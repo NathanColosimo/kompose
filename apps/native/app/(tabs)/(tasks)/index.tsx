@@ -1,38 +1,36 @@
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
-import {
-  formatDuration,
-  formatScheduledAt,
-  getSystemTimeZone,
-} from "@kompose/state/temporal-utils";
+import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import {
-  CalendarClock,
-  CalendarDays,
-  Clock,
-  Plus,
-  Tag,
-} from "lucide-react-native";
 import React from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import {
+  AccessibilityInfo,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import Animated, { LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import { FormChip } from "@/components/form/form";
+import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { TagManagerPopover } from "@/components/tags/tag-manager-popover";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Icon } from "@/components/ui/icon";
+import {
+  COMPLETED_NOTICE_HEIGHT,
+  CompletedNotice,
+} from "@/components/tasks/completed-notice";
+import type { TaskRowActions } from "@/components/tasks/task-row";
+import { TaskRow } from "@/components/tasks/task-row";
 import { Text } from "@/components/ui/text";
-import { useColorScheme } from "@/lib/color-scheme-context";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
-
-/**
- * Header text stops growing here, as iOS bar items do: past it the items
- * outgrow the bar, and iOS folds them into a "More" button that can't show
- * custom views, leaving Inbox, Today and New task unreachable.
- */
-const HEADER_MAX_FONT_SCALE = 1.35;
+import { useColor } from "@/hooks/use-color";
+import { askDeleteTask } from "@/lib/scope-alert";
+import { cn } from "@/lib/utils";
 
 interface TaskSection {
   data: TaskSelectDecoded[];
@@ -40,8 +38,8 @@ interface TaskSection {
   tone?: "overdue";
 }
 
-const BASE_TASK_TABS = ["Inbox", "Today"] as const;
-type BaseTaskTab = (typeof BASE_TASK_TABS)[number];
+/** How long a row stays, checked, after it is marked done. */
+const COMPLETE_BEAT_MS = 300;
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
@@ -107,200 +105,69 @@ function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
   return items;
 }
 
-function TaskRow({
-  hiddenTagId,
-  item,
-  onPress,
-  onToggleStatus,
-  timeZone,
-  today,
+/**
+ * The chips that pick the list: Inbox, Today, and one per tag. A tapped
+ * chip turns dark in the next frame; the rows, which take longer to build,
+ * follow in a transition.
+ */
+function ListChips({
+  list,
+  onPick,
+  tags,
 }: {
-  /** In a tag's own list, rows don't repeat that tag. */
-  hiddenTagId: string | null;
-  item: TaskSelectDecoded;
-  onPress: (task: TaskSelectDecoded) => void;
-  onToggleStatus: (task: TaskSelectDecoded) => void;
-  timeZone: string;
-  today: Temporal.PlainDate;
+  list: string;
+  onPick: (list: string) => void;
+  tags: TagSelect[];
 }) {
-  const tags = item.tags.filter((tag) => tag.id !== hiddenTagId);
-  const scheduled =
-    item.startDate && item.startTime
-      ? item.startDate.toZonedDateTime({
-          plainTime: item.startTime,
-          timeZone,
-        })
-      : null;
-  const isDone = item.status === "done";
-  const isPastDue =
-    !isDone &&
-    item.dueDate !== null &&
-    Temporal.PlainDate.compare(item.dueDate, today) < 0;
-
+  const [chosen, setChosen] = React.useOptimistic(list);
+  function pick(next: string) {
+    React.startTransition(() => {
+      setChosen(next);
+      onPick(next);
+    });
+  }
   return (
-    <View className="border-border/70 flex-row items-start gap-3 border-b py-3">
-      <Checkbox
-        accessibilityLabel={`Done: ${item.title}`}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: isDone }}
-        checked={isDone}
-        className="mt-0.5"
-        // 26 by 34pt. The slop makes 44pt inside the row (iOS clips slop at
-        // the parent's edge, and the row starts at the checkbox): up, down,
-        // and right over the title's edge, so it sits above the title.
-        hitSlop={{ bottom: 5, right: 18, top: 5 }}
-        onCheckedChange={() => onToggleStatus(item)}
-        style={{ zIndex: 1 }}
-      />
-
-      <Pressable
-        accessibilityRole="button"
-        className="flex-1 gap-1.5 active:opacity-70"
-        onPress={() => onPress(item)}
+    <ScrollView
+      // iOS has no tablist trait; "tabbar" makes VoiceOver say "tab, 1 of 3".
+      accessibilityRole="tabbar"
+      contentContainerClassName="gap-2 px-4 pt-1 pb-2"
+      horizontal
+      showsHorizontalScrollIndicator={false}
+    >
+      <FormChip
+        // A tag deleted while its list is open leaves the inbox on screen.
+        active={chosen !== "today" && !tags.some((tag) => tag.id === chosen)}
+        onPress={() => pick("inbox")}
       >
-        <Text
-          className={`text-base leading-snug ${isDone ? "text-muted-foreground line-through" : "text-foreground"}`}
-          numberOfLines={2}
-        >
-          {item.title}
-        </Text>
-        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <View className="flex-row items-center gap-1">
-            <Icon as={Clock} className="text-muted-foreground" size={12} />
-            <Text
-              accessibilityLabel={spokenDuration(item.durationMinutes)}
-              className="text-muted-foreground text-xs"
-            >
-              {formatDuration(item.durationMinutes)}
-            </Text>
-          </View>
-          {scheduled ? (
-            <View className="flex-row items-center gap-1">
-              <Icon
-                as={CalendarClock}
-                className="text-muted-foreground"
-                size={12}
-              />
-              <Text className="text-muted-foreground text-xs">
-                {formatScheduledAt(scheduled, today)}
-              </Text>
-            </View>
-          ) : null}
-          {item.dueDate ? (
-            <View className="flex-row items-center gap-1">
-              <Icon
-                as={CalendarDays}
-                className={
-                  isPastDue ? "text-destructive" : "text-muted-foreground"
-                }
-                size={12}
-              />
-              <Text
-                className={`text-xs ${isPastDue ? "text-destructive" : "text-muted-foreground"}`}
-              >
-                Due {formatShortDate(item.dueDate)}
-              </Text>
-            </View>
-          ) : null}
-          {tags.map((tag) => (
-            <View
-              className="bg-foreground/[0.06] max-w-full flex-row items-center gap-1 rounded px-1.5 py-0.5"
-              key={tag.id}
-            >
-              <TagGlyph className="text-muted-foreground" size={12} tag={tag} />
-              <Text
-                className="text-muted-foreground shrink text-xs"
-                numberOfLines={1}
-              >
-                {tag.name}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </Pressable>
-    </View>
-  );
-}
-
-interface TaskListProps {
-  emptyMessage: string;
-  hiddenTagId: string | null;
-  isLoading: boolean;
-  isRefreshing: boolean;
-  items: TaskListItem[];
-  onPressTask: (task: TaskSelectDecoded) => void;
-  onRefresh: () => void;
-  onToggleStatus: (task: TaskSelectDecoded) => void;
-  timeZone: string;
-  tintColor: string;
-}
-
-function TaskList({
-  items,
-  emptyMessage,
-  hiddenTagId,
-  isLoading,
-  isRefreshing,
-  timeZone,
-  tintColor,
-  onRefresh,
-  onPressTask,
-  onToggleStatus,
-}: TaskListProps) {
-  const today = Temporal.Now.plainDateISO(timeZone);
-  return (
-    <FlatList
-      contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
-      contentInsetAdjustmentBehavior="automatic"
-      data={items}
-      keyExtractor={(item) =>
-        item.type === "header" ? `header-${item.title}` : item.task.id
-      }
-      ListEmptyComponent={
-        <Text className="text-muted-foreground pt-8 text-center">
-          {isLoading ? "Loading tasks…" : emptyMessage}
-        </Text>
-      }
-      refreshControl={
-        <RefreshControl
-          onRefresh={onRefresh}
-          refreshing={isRefreshing}
-          tintColor={tintColor}
-        />
-      }
-      renderItem={({ item }) =>
-        item.type === "header" ? (
-          <View
-            accessibilityLabel={`${item.title}, ${item.count} ${item.count === 1 ? "task" : "tasks"}`}
-            accessibilityRole="header"
-            accessible
-            className="flex-row items-baseline gap-1.5 pt-5 pb-1"
+        Inbox
+      </FormChip>
+      <FormChip active={chosen === "today"} onPress={() => pick("today")}>
+        Today
+      </FormChip>
+      {tags.map((tag) => {
+        const active = tag.id === chosen;
+        return (
+          <FormChip
+            accessibilityLabel={tag.name}
+            active={active}
+            key={tag.id}
+            onPress={() => pick(tag.id)}
           >
-            <Text
-              className={`font-sans-medium text-sm ${item.tone === "overdue" ? "text-destructive" : "text-muted-foreground"}`}
-            >
-              {item.title}
+            <TagGlyph className="text-muted-foreground" size={15} tag={tag} />
+            <Text className={cn("text-[15px]", active && "text-background")}>
+              {tag.name}
             </Text>
-            <Text className="text-muted-foreground text-xs">{item.count}</Text>
-          </View>
-        ) : (
-          <TaskRow
-            hiddenTagId={hiddenTagId}
-            item={item.task}
-            onPress={onPressTask}
-            onToggleStatus={onToggleStatus}
-            timeZone={timeZone}
-            today={today}
-          />
-        )
-      }
-    />
+          </FormChip>
+        );
+      })}
+    </ScrollView>
   );
 }
 
 export default function TasksScreen() {
-  const { isDarkColorScheme } = useColorScheme();
   const timeZone = getSystemTimeZone();
+  const today = Temporal.Now.plainDateISO(timeZone);
+  const router = useRouter();
 
   const {
     tasksQuery,
@@ -311,38 +178,26 @@ export default function TasksScreen() {
     unplannedTasks,
     doneTasks,
   } = useTaskSections();
+  const { deleteTask } = useTasks();
+  const refreshTint = useColor("refreshTint");
 
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
-  const [selectedTagId, setSelectedTagId] = React.useState<string | null>(null);
+  /** The list on screen: "inbox", "today", or a tag's ID. */
+  const [list, setList] = React.useState("inbox");
+  // A tag deleted while its list is open leaves the inbox on screen.
+  const selectedTag = tags.find((tag) => tag.id === list) ?? null;
+  const isToday = list === "today";
 
   const {
     overdueTasks: tagOverdueTasks,
     todoTasks: tagTodoTasks,
     doneTasks: tagDoneTasks,
-  } = useTagTaskSections(selectedTagId);
-
-  const selectedTag = React.useMemo(
-    () => tags.find((tag) => tag.id === selectedTagId) ?? null,
-    [tags, selectedTagId]
-  );
-
-  const [activeTab, setActiveTab] = React.useState<BaseTaskTab>("Inbox");
-
-  const todaySections = React.useMemo(
-    () =>
-      buildTodaySections(overdueTasks, plannedTasks, unplannedTasks, doneTasks),
-    [doneTasks, overdueTasks, plannedTasks, unplannedTasks]
-  );
-  const tagSections = React.useMemo(
-    () => buildTagSections(tagOverdueTasks, tagTodoTasks, tagDoneTasks),
-    [tagDoneTasks, tagOverdueTasks, tagTodoTasks]
-  );
+  } = useTagTaskSections(selectedTag?.id ?? null);
 
   const [isTagManagerOpen, setIsTagManagerOpen] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const router = useRouter();
 
   function handleRefresh() {
     setIsRefreshing(true);
@@ -351,140 +206,218 @@ export default function TasksScreen() {
     });
   }
 
-  function handleToggleStatus(task: TaskSelectDecoded) {
-    const newStatus = task.status === "done" ? "todo" : "done";
-    updateTask.mutate({
-      id: task.id,
-      scope: "this",
-      task: { status: newStatus },
+  // Tasks marked done here whose write hasn't settled. Each shows as done
+  // in its place for a beat, and only then is written and leaves.
+  const [completing, setCompleting] = React.useState<ReadonlySet<string>>(
+    new Set()
+  );
+  // The beats still running, by task ID. One that has started ends in its
+  // write, whichever list or tab is on screen by then.
+  const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  /** The task the Undo notice is about. */
+  const [completed, setCompleted] = React.useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+
+  const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
+  function showRowButtons(row: SwipeableMethods) {
+    if (rowShowingButtons.current !== row) {
+      rowShowingButtons.current?.close();
+    }
+    rowShowingButtons.current = row;
+  }
+
+  function setIsCompleting(id: string, isCompleting: boolean) {
+    setCompleting((current) => {
+      const next = new Set(current);
+      if (isCompleting) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
     });
   }
 
-  const selectBaseTab = React.useCallback((tab: BaseTaskTab) => {
-    setSelectedTagId(null);
-    setActiveTab(tab);
-  }, []);
+  function complete(task: TaskSelectDecoded) {
+    beats.current.delete(task.id);
+    const notice = { id: task.id, title: task.title };
+    const hideNotice = () =>
+      setCompleted((current) => (current === notice ? null : current));
+    updateTask
+      .mutateAsync({ id: task.id, scope: "this", task: { status: "done" } })
+      // `notifyError` has shown the failure, and the task is to-do again.
+      .catch(hideNotice)
+      .finally(() => setIsCompleting(task.id, false));
 
-  const isTagView = selectedTagId !== null;
+    setCompleted(notice);
+    AccessibilityInfo.announceForAccessibility(
+      `Completed ${task.title}. Undo is above the tab bar.`
+    );
+    // VoiceOver needs longer than 4 seconds to read this and reach Undo.
+    AccessibilityInfo.isScreenReaderEnabled().then((isScreenReaderOn) =>
+      setTimeout(hideNotice, isScreenReaderOn ? 20_000 : 4000)
+    );
+  }
 
-  let listItems: TaskListItem[];
+  function markTodo(id: string) {
+    setIsCompleting(id, false);
+    updateTask.mutate({ id, scope: "this", task: { status: "todo" } });
+  }
+
+  const actions: TaskRowActions = {
+    onDelete: (task) =>
+      askDeleteTask(task, (scope) => deleteTask.mutate({ id: task.id, scope })),
+    onMoveTo: (task, startDate) =>
+      updateTask.mutate({
+        id: task.id,
+        scope: "this",
+        task: startDate ? { startDate } : { startDate: null, startTime: null },
+      }),
+    onToggleDone: (task) => {
+      const beat = beats.current.get(task.id);
+      if (beat) {
+        // Tapped again within the beat: it was never written.
+        clearTimeout(beat);
+        beats.current.delete(task.id);
+        setIsCompleting(task.id, false);
+      } else if (task.status === "done") {
+        markTodo(task.id);
+      } else {
+        setIsCompleting(task.id, true);
+        beats.current.set(
+          task.id,
+          setTimeout(() => complete(task), COMPLETE_BEAT_MS)
+        );
+      }
+    },
+  };
+
+  let items: TaskListItem[];
   let emptyMessage: string;
-  if (isTagView) {
-    listItems = buildSectionItems(tagSections);
+  if (selectedTag) {
+    items = buildSectionItems(
+      buildTagSections(tagOverdueTasks, tagTodoTasks, tagDoneTasks)
+    );
     emptyMessage = "No tasks with this tag yet.";
-  } else if (activeTab === "Today") {
-    listItems = buildSectionItems(todaySections);
+  } else if (isToday) {
+    items = buildSectionItems(
+      buildTodaySections(overdueTasks, plannedTasks, unplannedTasks, doneTasks)
+    );
     emptyMessage = "Nothing planned for today.";
   } else {
-    listItems = inboxTasks.map((task) => ({ task, type: "task" }));
+    items = inboxTasks.map((task) => ({ task, type: "task" }));
     emptyMessage = "Your inbox is empty. Tap + to add a task.";
   }
 
   return (
-    <View className="bg-background flex-1">
-      <Stack.Screen
-        options={{
-          headerLeft: () => (
-            <Pressable
-              accessibilityLabel="Manage tags"
-              accessibilityRole="button"
-              className="h-11 flex-row items-center gap-1.5 rounded-lg pr-3 pl-4 active:opacity-70"
-              onPress={() => setIsTagManagerOpen(true)}
-            >
-              {selectedTag ? (
-                <TagGlyph size={18} tag={selectedTag} />
-              ) : (
-                <Icon as={Tag} size={18} />
-              )}
-              {selectedTag ? (
-                <Text
-                  className="text-foreground text-sm font-medium"
-                  maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE}
-                >
-                  {selectedTag.name}
-                </Text>
-              ) : null}
-            </Pressable>
-          ),
-          headerRight: () => (
-            <View className="h-11 flex-row items-center gap-1.5 pr-2">
-              <View
-                // iOS has no tablist trait; "tabbar" makes VoiceOver say "tab, 1 of 2".
-                accessibilityRole="tabbar"
-                className="h-11 flex-row items-center gap-1.5"
-              >
-                {BASE_TASK_TABS.map((tab) => {
-                  const selected = !isTagView && activeTab === tab;
-                  return (
-                    <Pressable
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected }}
-                      className={`h-8 min-w-16 items-center justify-center rounded-full px-3 active:opacity-70 ${
-                        selected ? "bg-foreground/15" : ""
-                      }`}
-                      // 32pt to sit in the header's glass; the slop makes 44pt.
-                      hitSlop={{ bottom: 6, top: 6 }}
-                      key={tab}
-                      onPress={() => selectBaseTab(tab)}
-                    >
-                      <Text
-                        className={
-                          selected
-                            ? "font-sans-medium text-foreground"
-                            : "text-foreground"
-                        }
-                        maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE}
-                      >
-                        {tab}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable
-                accessibilityLabel="New task"
-                accessibilityRole="button"
-                className="items-center justify-center rounded-lg p-1.5 active:opacity-70"
-                // 30pt square; the slop makes the target 44pt.
-                hitSlop={7}
-                onPress={() => {
-                  const today = Temporal.Now.plainDateISO(timeZone);
-                  router.push({
-                    params: {
-                      dueDate: today.add({ days: 1 }).toString(),
-                      startDate: today.toString(),
-                    },
-                    pathname: "/task/new",
-                  });
-                }}
-              >
-                <Icon as={Plus} size={18} />
-              </Pressable>
-            </View>
-          ),
-          title: "Tasks",
+    <>
+      <TabTitle>Tasks</TabTitle>
+
+      {/* First, so the tab bar shrinks as this list scrolls. */}
+      <Animated.FlatList
+        contentContainerStyle={{
+          paddingBottom: 24 + (completed ? COMPLETED_NOTICE_HEIGHT : 0),
         }}
+        contentInsetAdjustmentBehavior="automatic"
+        data={items}
+        itemLayoutAnimation={LinearTransition.duration(180)}
+        keyExtractor={(item) =>
+          item.type === "header" ? `header-${item.title}` : item.task.id
+        }
+        ListEmptyComponent={
+          <Text className="text-muted-foreground px-8 pt-16 text-center">
+            {tasksQuery.isLoading ? "Loading tasks…" : emptyMessage}
+          </Text>
+        }
+        ListHeaderComponent={
+          <ListChips list={list} onPick={setList} tags={tags} />
+        }
+        onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        refreshControl={
+          <RefreshControl
+            onRefresh={handleRefresh}
+            refreshing={isRefreshing}
+            tintColor={refreshTint}
+          />
+        }
+        renderItem={({ item }) =>
+          item.type === "header" ? (
+            <View
+              accessibilityLabel={`${item.title}, ${item.count} ${item.count === 1 ? "task" : "tasks"}`}
+              accessibilityRole="header"
+              accessible
+              className="bg-background flex-row items-baseline gap-1.5 px-4 pt-6 pb-1"
+            >
+              <Text
+                className={cn(
+                  "font-sans-medium text-[15px]",
+                  item.tone === "overdue"
+                    ? "text-destructive"
+                    : "text-muted-foreground"
+                )}
+              >
+                {item.title}
+              </Text>
+              <Text className="text-muted-foreground text-[13px]">
+                {item.count}
+              </Text>
+            </View>
+          ) : (
+            <TaskRow
+              actions={actions}
+              completing={completing.has(item.task.id)}
+              hiddenTagId={selectedTag?.id ?? null}
+              onShowButtons={showRowButtons}
+              task={item.task}
+              timeZone={timeZone}
+              today={today}
+            />
+          )
+        }
       />
 
-      <TaskList
-        emptyMessage={emptyMessage}
-        hiddenTagId={selectedTagId}
-        isLoading={tasksQuery.isLoading}
-        isRefreshing={isRefreshing}
-        items={listItems}
-        onPressTask={(task) => router.push(`/task/${task.id}`)}
-        onRefresh={handleRefresh}
-        onToggleStatus={handleToggleStatus}
-        timeZone={timeZone}
-        tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
-      />
+      {completed ? (
+        <CompletedNotice
+          onUndo={() => {
+            setCompleted(null);
+            markTodo(completed.id);
+          }}
+          title={completed.title}
+        />
+      ) : null}
+
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel="Manage tags"
+          icon="tag"
+          onPress={() => setIsTagManagerOpen(true)}
+        />
+        <Stack.Toolbar.Button
+          accessibilityLabel="New task"
+          icon="plus"
+          onPress={() =>
+            // As on web: a new task starts today and is due tomorrow, with
+            // the open list's tag.
+            router.push({
+              params: {
+                dueDate: today.add({ days: 1 }).toString(),
+                startDate: today.toString(),
+                ...(selectedTag ? { tagId: selectedTag.id } : {}),
+              },
+              pathname: "/task/new",
+            })
+          }
+        />
+      </Stack.Toolbar>
 
       <TagManagerPopover
-        onChange={setSelectedTagId}
+        onChange={(tagId) => setList(tagId ?? "inbox")}
         onOpenChange={setIsTagManagerOpen}
         open={isTagManagerOpen}
-        value={selectedTagId}
+        value={selectedTag?.id ?? null}
       />
-    </View>
+    </>
   );
 }

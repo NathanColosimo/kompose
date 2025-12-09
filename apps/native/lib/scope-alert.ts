@@ -1,7 +1,12 @@
-import type { UpdateScope } from "@kompose/api/routers/task/contract";
+import type {
+  DeleteScope,
+  TaskSelectDecoded,
+  UpdateScope,
+} from "@kompose/api/routers/task/contract";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import {
   SCOPE_DIALOG_COPY,
+  TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { Alert } from "react-native";
@@ -28,6 +33,7 @@ export function askScope<TScope extends string>({
     { style: "cancel", text: "Cancel" },
   ]);
 }
+
 export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
   askScope({
     message: SCOPE_DIALOG_COPY.saveTask.description,
@@ -35,4 +41,25 @@ export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
     options: TASK_UPDATE_SCOPE_OPTIONS,
     title: SCOPE_DIALOG_COPY.saveTask.title,
   });
+}
+
+export function askDeleteTask(
+  task: Pick<TaskSelectDecoded, "seriesMasterId">,
+  onDelete: (scope: DeleteScope) => void
+) {
+  if (task.seriesMasterId) {
+    askScope({
+      destructive: true,
+      message: SCOPE_DIALOG_COPY.deleteTask.description,
+      onPick: onDelete,
+      options: TASK_DELETE_SCOPE_OPTIONS,
+      title: SCOPE_DIALOG_COPY.deleteTask.title,
+    });
+    return;
+  }
+  const { description, title } = SCOPE_DIALOG_COPY.deleteTaskAlone;
+  Alert.alert(title, description, [
+    { style: "cancel", text: "Cancel" },
+    { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
+  ]);
 }

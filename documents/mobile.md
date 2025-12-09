@@ -87,6 +87,9 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   `/calendar`, Settings and its pages `/settings/…`. A group in parentheses
   adds nothing to the address, so when all three tabs had an `index.tsx`,
   `/` matched them all and a link to the app opened the calendar.
+- **A screen returns its scroll view first,** its toolbar and anything
+  drawn over it after: the tab bar shrinks on scroll only for a scroll view
+  that is the screen's first child.
 
 ### Pages, sheets and menus
 
@@ -163,7 +166,7 @@ be set to today for its calendar to open) and is set in the system font.
 
 1. **For screens inside a Stack**: Use `ScrollView` or `FlatList` with `contentInsetAdjustmentBehavior="automatic"` - this automatically adjusts for headers, tab bars, and device notches.
 
-2. **For header controls**: Use `Stack.Screen` with `headerLeft`/`headerRight` options instead of custom header Views.
+2. **For header controls**: Use `Stack.Toolbar` items instead of custom header Views.
 
 Example:
 ```tsx
