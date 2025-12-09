@@ -13,6 +13,7 @@ import {
   plainTimeCodec,
 } from "../../lib/temporal-codecs";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
+import { SORT_KEY_PATTERN } from "./order";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
 export type { LinkMeta } from "@kompose/db/schema/link";
@@ -45,25 +46,30 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
   tagIds: tagIdsSchema.optional(),
 });
 
+// A new task has no place of its own yet: it sorts as the newest.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   createdAt: true,
+  sortKey: true,
   updatedAt: true,
   userId: true,
 });
 
-// A task's ID, owner and creation time never change through an update.
+// A task's ID and owner never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
     createdAt: true,
     id: true,
+    updatedAt: true,
     userId: true,
   })
   .extend({
-    updatedAt: z.iso
-      .datetime()
+    sortKey: z
+      .string()
+      .regex(SORT_KEY_PATTERN)
       .describe(
-        "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
+        "Leave out, unless putting the task at a place of its own in lists ordered by hand: letters and digits, the smaller sorting first (see `keyBetween`). Null puts it back where its creation time sorts."
       )
+      .nullable()
       .optional(),
   });
 
@@ -103,7 +109,6 @@ export const taskUpdateCodec = clientTaskUpdateSchema.extend({
   dueDate: plainDateCodec.nullable().optional(),
   startDate: plainDateCodec.nullable().optional(),
   startTime: plainTimeCodec.nullable().optional(),
-  updatedAt: instantCodec.optional(),
 });
 
 export type TaskUpdateDecoded = z.output<typeof taskUpdateCodec>;

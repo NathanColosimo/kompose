@@ -142,6 +142,12 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 - **No row renders when a chip is tapped.** `TaskRow` is memoized, and the
   screen passes it mutation functions, not mutation objects, which are new
   on every render.
+- **All of it needs React Compiler to compile the screen, its lists and
+  `useRowDrag`.** It skips a whole component or hook that reads a ref
+  while drawing, tests an optional chain in a comparison, or uses a name
+  before its declaration. Then every row gets new handlers and draws
+  again: 40 to 50 ms a chip. The calendar's day columns depend on it the
+  same way.
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
   its views out again and restarts its effects, so the rows came 50 to 150
   ms after the chip), and fading the rows in (it read as a blink).
@@ -155,6 +161,27 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 - Selecting several tasks changes a repeating task for this occurrence
   only, with no question per task. Each task is its own write: the API has
   no call for several.
+
+### Reordering by dragging
+
+The Inbox and Today's Unplanned section, in the order
+[task-order.md](./task-order.md) describes. The code is
+`components/reorder/`.
+
+- **It starts with a hold of 250 ms, then a move.** A finger that moves
+  sooner scrolls or swipes, and one that stays still gets the system's
+  menu at about 500 ms.
+- **One gesture for the list, not one per row:** a row whose view is moved
+  in the list loses its touch. It is a pan with `manualActivation`, and it
+  fails as soon as the touch isn't a pick-up, because the scroll view waits
+  for a gesture that hasn't decided.
+- Tried and dropped: a pan that takes the touch after a long press
+  (`activateAfterLongPress`). The system's menu then never opened, on any
+  row.
+- Not built: a handle on each row. The row's trailing edge is where a swipe
+  left starts.
+- The list keeps the dragged order until its own tasks change, so no frame
+  shows the old order between the drop and the optimistic update.
 
 ## Calendar tab
 

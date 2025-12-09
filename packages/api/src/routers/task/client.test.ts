@@ -29,6 +29,7 @@ const occurrence = (
   links: [],
   recurrence: id === "first" ? { freq: "DAILY", interval: 1, count: 3 } : null,
   seriesMasterId: "first",
+  sortKey: null,
   startDate,
   startTime: "09:00:00",
   status,

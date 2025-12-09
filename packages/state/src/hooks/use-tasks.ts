@@ -12,6 +12,7 @@ import {
   taskSelectCodec,
   taskUpdateCodec,
 } from "@kompose/api/routers/task/contract";
+import { keyAt } from "@kompose/api/routers/task/order";
 import {
   keepPreviousData,
   useMutation,
@@ -80,6 +81,7 @@ export function useTasks(options: UseTasksOptions = {}) {
         links: task.links ?? [],
         recurrence: null,
         seriesMasterId: null,
+        sortKey: null,
         startDate: task.startDate ?? null,
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
@@ -168,12 +170,20 @@ export function useTasks(options: UseTasksOptions = {}) {
               ? t.tags
               : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
 
+          // As the server does: a task given another day, or none, joins
+          // the list it moves to at the top.
+          const moves =
+            task.startDate !== undefined &&
+            task.startDate?.toString() !== t.startDate?.toString();
+          const movedKey = moves ? keyAt(Date.now()) : t.sortKey;
+
           return {
             ...t,
             ...task,
             createdAt: t.createdAt,
+            sortKey: task.sortKey === undefined ? movedKey : task.sortKey,
             tags: nextTags,
-            updatedAt: task.updatedAt ?? Temporal.Now.instant(),
+            updatedAt: Temporal.Now.instant(),
           };
         })
       );

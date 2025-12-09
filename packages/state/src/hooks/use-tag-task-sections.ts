@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { inOrder } from "@kompose/api/routers/task/order";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -108,23 +109,18 @@ export function getTagTaskSections(
     }
     return 0;
   });
-  todoTasks.sort((a, b) => {
-    const dueCompare = compareNullablePlainDate(a.dueDate, b.dueDate);
-    if (dueCompare !== 0) {
-      return dueCompare;
-    }
-    const startCompare = compareNullablePlainDate(a.startDate, b.startDate);
-    if (startCompare !== 0) {
-      return startCompare;
-    }
-    return Temporal.Instant.compare(b.updatedAt, a.updatedAt);
-  });
+  // Tasks with the same dates keep the order they were put in by hand.
+  const orderedTodoTasks = inOrder(todoTasks).sort(
+    (a, b) =>
+      compareNullablePlainDate(a.dueDate, b.dueDate) ||
+      compareNullablePlainDate(a.startDate, b.startDate)
+  );
   doneTasks.sort((a, b) => Temporal.Instant.compare(b.updatedAt, a.updatedAt));
 
   return {
     doneTasks,
     overdueTasks: overdue.map(({ task }) => task),
-    todoTasks,
+    todoTasks: orderedTodoTasks,
   };
 }
 
