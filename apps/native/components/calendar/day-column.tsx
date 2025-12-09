@@ -16,7 +16,11 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
-import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
+import {
+  formatClockTime,
+  formatDuration,
+  formatTimeRange,
+} from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
@@ -60,6 +64,7 @@ import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
   EventBlock,
   eventDetails,
+  LIFTED_Z_INDEX,
   MAX_CALENDAR_TEXT_SCALE,
   minDrawnMinutes,
   RailBlock,
@@ -77,7 +82,7 @@ import type {
 import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
 import { MoreBlocks, MoreRow } from "./more-blocks";
 
-export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const EVENT_BLOCK_INSET_PX = 1;
 /** From this width a day header has room for two calorie counts in full. */
 const WIDE_DAY_HEADER_PT = 150;
@@ -128,48 +133,143 @@ function blockHeight(minutes: number, hourHeight: number): number {
   return (drawn / 60) * hourHeight - EVENT_BLOCK_INSET_PX;
 }
 
-/** How far through the day it is, as a percentage of the column's height. */
-function calculateTimePosition(timeZone: string): number {
-  const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return ((now.hour * 60 + now.minute) / (24 * 60)) * 100;
+function nowToTheMinute(timeZone: string): Temporal.ZonedDateTime {
+  return Temporal.Now.zonedDateTimeISO(timeZone).round({
+    roundingMode: "floor",
+    smallestUnit: "minute",
+  });
 }
 
-function CurrentTimeIndicator({
-  part,
-  timeZone,
-}: {
-  part: "dot" | "line";
-  timeZone: string;
-}) {
-  const [topPosition, setTopPosition] = useState(() =>
-    calculateTimePosition(timeZone)
-  );
+/** The now line moves within this of a minute turning. */
+const NOW_CHECK_MS = 10_000;
 
+function useNow(timeZone: string): Temporal.ZonedDateTime {
+  const [now, setNow] = useState(() => nowToTheMinute(timeZone));
   useEffect(() => {
-    setTopPosition(calculateTimePosition(timeZone));
-    const interval = setInterval(() => {
-      setTopPosition(calculateTimePosition(timeZone));
-    }, 60_000);
+    const check = () =>
+      setNow((shown) => {
+        const next = nowToTheMinute(timeZone);
+        return next.equals(shown) ? shown : next;
+      });
+    check();
+    const interval = setInterval(check, NOW_CHECK_MS);
     return () => clearInterval(interval);
   }, [timeZone]);
+  return now;
+}
 
+function timeTop(time: Temporal.ZonedDateTime, hourHeight: number): number {
+  return (time.hour + time.minute / 60) * hourHeight;
+}
+
+const NOW_LINE_PT = 1.5;
+
+function NowLine({
+  hourHeight,
+  timeZone,
+}: {
+  hourHeight: number;
+  timeZone: string;
+}) {
+  const now = useNow(timeZone);
   return (
     <View
-      className="pointer-events-none absolute right-0 left-0 flex-row items-center"
-      // Centered on the time: the dot is 8pt tall, the line 2pt.
+      className="absolute right-0 left-0 bg-red-500"
+      pointerEvents="none"
       style={{
-        top: `${topPosition}%`,
-        transform: [{ translateY: part === "dot" ? -4 : -1 }],
+        height: NOW_LINE_PT,
+        top: timeTop(now, hourHeight) - NOW_LINE_PT / 2,
+        // The blocks' wrapper is flattened, so they stack with this line:
+        // over them and their badges, under a lifted one.
+        zIndex: LIFTED_Z_INDEX - 1,
       }}
-    >
-      {part === "dot" ? (
-        <View className="size-2 rounded-full bg-red-500" />
-      ) : (
-        <View className="h-0.5 flex-1 bg-red-500" />
-      )}
-    </View>
+    />
   );
 }
+
+/** At the default text size; its text is 11pt. */
+const NOW_PILL_PT = 18;
+
+function formatHourLabel(hour: number): string {
+  return new Temporal.PlainTime(hour, 0).toLocaleString(undefined, {
+    hour: "numeric",
+  });
+}
+
+/** The faint now line across the days beside today's. */
+const NOW_GUIDE_PT = 1;
+
+export const HourGutter = memo(function HourGutterInner({
+  daysWidth,
+  hourHeight,
+  showsNow,
+  timeZone,
+  width,
+}: {
+  daysWidth: number;
+  hourHeight: number;
+  showsNow: boolean;
+  timeZone: string;
+  width: number;
+}) {
+  const textScale = useCalendarTextScale();
+  const now = useNow(timeZone);
+  const nowTop = timeTop(now, hourHeight);
+  // An hour's label is about as tall as the pill.
+  const pill = NOW_PILL_PT * textScale;
+  const isUnderPill = (hour: number) =>
+    showsNow && Math.abs(hour * hourHeight - nowTop) < pill;
+  return (
+    <View className="border-border border-r" style={{ width }}>
+      {HOURS.map((hour) => (
+        <View
+          className="justify-center pr-1"
+          key={hour}
+          style={{ height: hourHeight }}
+        >
+          {hour === 0 || isUnderPill(hour) ? null : (
+            <Text
+              adjustsFontSizeToFit
+              className="text-muted-foreground dark:text-foreground/70 text-right text-[11px]"
+              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+              numberOfLines={1}
+              style={{ transform: [{ translateY: -hourHeight / 2 }] }}
+            >
+              {formatHourLabel(hour)}
+            </Text>
+          )}
+        </View>
+      ))}
+      {showsNow ? (
+        <View
+          className="absolute bg-red-500/35 dark:bg-red-500/50"
+          pointerEvents="none"
+          style={{
+            height: NOW_GUIDE_PT,
+            left: width,
+            top: nowTop - NOW_GUIDE_PT / 2,
+            width: daysWidth,
+          }}
+        />
+      ) : null}
+      {showsNow ? (
+        <View
+          className="absolute right-1 items-center justify-center rounded-full bg-red-500 px-1.5"
+          pointerEvents="none"
+          style={{ height: pill, top: nowTop - pill / 2 }}
+        >
+          <Text
+            className="font-sans-medium text-[11px] text-white"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            numberOfLines={1}
+          >
+            {formatClockTime(now)}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+});
 
 export function useGoogleEventColors(source: GoogleEventSource) {
   const palette = useAtomValue(
@@ -942,10 +1042,6 @@ export const DayColumn = memo(function DayColumnInner({
         />
       ))}
 
-      {isToday ? (
-        <CurrentTimeIndicator part="line" timeZone={timeZone} />
-      ) : null}
-
       <View
         pointerEvents="box-none"
         style={{
@@ -1115,7 +1211,7 @@ export const DayColumn = memo(function DayColumnInner({
         ))}
       </View>
 
-      {isToday ? <CurrentTimeIndicator part="dot" timeZone={timeZone} /> : null}
+      {isToday ? <NowLine hourHeight={hourHeight} timeZone={timeZone} /> : null}
     </Pressable>
   );
 });
