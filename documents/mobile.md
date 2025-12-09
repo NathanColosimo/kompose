@@ -99,15 +99,23 @@ app/
     _layout.tsx            <- NativeTabs with SF Symbols
     (tasks)/
       _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Tasks screen
+      index.tsx            <- Tasks screen (/)
     (calendar)/
       _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Calendar screen
+      calendar.tsx         <- Calendar screen (/calendar)
     (settings)/
       _layout.tsx          <- Stack (for headers)
       index.tsx            <- Settings screen
   +not-found.tsx
 ```
+
+Each tab has an address of its own: Tasks is `/`, the calendar is
+`/calendar`, and Settings and its pages are under `/settings`. Only one screen
+may answer `/`. A group in parentheses adds nothing to the address, so when
+all three tabs had an `index.tsx`, `/` matched all of them and a link to the
+app (`kompose://`, or the dev client's launch link) opened the first in
+alphabetical order, the calendar. The same addresses work as `kompose://`
+links, for example `kompose://calendar` or `kompose://settings/appearance`.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -169,7 +177,7 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 ### Calendar implementation
 
 - Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(calendar)/index.tsx`
+- Screen: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
   - Includes time gutter, day columns, event/task blocks, and create/edit modals.
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
