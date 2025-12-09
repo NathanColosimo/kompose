@@ -175,6 +175,10 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 ### Views
 
+- **Today is a round button beside the tab bar** (`today-button.tsx`). As a
+  header button it was the fourth, and iOS folded the + into a menu on a
+  402pt phone. As a pill over the calendar, it sat on the titles of the
+  blocks under it.
 - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
 - **The Event / Task chooser on an empty slot is the app's own drawing**
   (`slot-chooser.tsx`), not an action sheet: iOS runs an action sheet's
