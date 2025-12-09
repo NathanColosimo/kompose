@@ -11,6 +11,14 @@ The rules for repeats, scopes and guests are shared with the web:
 `packages/state/src/google-event-recurrence.ts`, `series-edit.ts`,
 `recurrence-scope-options.ts` and `google-event-guests.ts`.
 
+## Alert
+
+The Alert row saves to Google, as the event's `popup` reminder
+(`reminders.overrides`, or `useDefault`). Kompose keeps no alert of its own
+for an event, so Google Calendar reminds the same way everywhere. Whether
+this phone alerts is Settings → Notifications
+([mobile.md](./mobile.md#reminders)).
+
 ## Invitations and guests
 
 - **An answer to an invitation is its own write, `events.respond`.** The

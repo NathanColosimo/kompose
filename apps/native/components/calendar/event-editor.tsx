@@ -22,6 +22,7 @@ import type {
   EventDraft,
   EventPicker,
 } from "@/components/calendar/calendar-editor-types";
+import { EventAlertRow } from "@/components/calendar/event-alert-row";
 import { EventDetails } from "@/components/calendar/event-details";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { EventRepeatRows } from "@/components/calendar/event-repeat-rows";
@@ -360,6 +361,7 @@ function EventForm({
             today={today}
             togglePicker={togglePicker}
           />
+          <EventAlertRow draft={draft} updateDraft={updateDraft} />
         </FormSection>
 
         <FormSection>

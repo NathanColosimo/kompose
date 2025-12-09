@@ -113,6 +113,7 @@ export function draftFromEvent(
     location: event.location ?? "",
     mode: "edit",
     recurrence: event.recurrence ?? [],
+    reminders: event.reminders,
     sourceCalendar: calendar,
     sourceEvent: event,
     summary: event.summary ?? "",
@@ -307,6 +308,7 @@ export function useEventEditor({
       end: times.end,
       location: from.location.trim() || undefined,
       recurrence: recurrenceToSend(from, seriesRecurrence),
+      reminders: from.reminders,
       start: times.start,
       summary,
     };
