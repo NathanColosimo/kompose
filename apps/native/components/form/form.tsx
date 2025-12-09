@@ -511,6 +511,36 @@ export function FormMenu<TValue extends string>({
   );
 }
 
+export function FormChoiceGrid({ children }: { children: React.ReactNode }) {
+  // A cell's padding is half the gap to the next; the margin takes back the
+  // half around the outside.
+  return <View className="-m-1 flex-row flex-wrap">{children}</View>;
+}
+
+export function FormChoice({
+  accessibilityLabel,
+  children,
+  onPress,
+  selected,
+}: {
+  accessibilityLabel: string;
+  children: React.ReactNode;
+  onPress: () => void;
+  selected: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      className="aspect-square w-[14.28%] p-1 active:opacity-60"
+      onPress={onPress}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 export function FormStepper({
   accessibilityLabel,
   max,
