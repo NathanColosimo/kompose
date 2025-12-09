@@ -3,8 +3,10 @@ import {
   ColorsSchema,
   CreateCalendarInputSchema,
   CreateEventInputSchema,
+  EventResponseSchema,
   EventSchema,
   RecurrenceScopeSchema,
+  SendUpdatesSchema,
 } from "@kompose/google-cal/schema";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -103,6 +105,7 @@ export const CreateEventInputSchemaFull = z.object({
   accountId: z.string(),
   calendarId: z.string(),
   event: CreateEventInputSchema,
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const createEvent = google
@@ -115,10 +118,28 @@ export const UpdateEventInputSchema = z.object({
   event: CreateEventInputSchema,
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const updateEvent = googleEventEdit
   .input(UpdateEventInputSchema)
+  .output(EventSchema);
+
+/**
+ * The user's answer to an invitation: for this event, or for every event of
+ * its series. Google emails the organizer, as its own apps do.
+ */
+export const RespondToEventInputSchema = z.object({
+  accountId: z.string(),
+  calendarId: z.string(),
+  eventId: z.string(),
+  response: EventResponseSchema,
+  scope: z.enum(["this", "all"]),
+});
+export type RespondToEventInput = z.infer<typeof RespondToEventInputSchema>;
+
+export const respondToEvent = google
+  .input(RespondToEventInputSchema)
   .output(EventSchema);
 
 export const MoveEventInputSchema = z.object({
@@ -170,6 +191,7 @@ export const googleCalContract = {
     get: getEvent,
     list: listEvents,
     move: moveEvent,
+    respond: respondToEvent,
     update: updateEvent,
   },
 };

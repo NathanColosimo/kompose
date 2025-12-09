@@ -2,6 +2,7 @@ import {
   currentDateAtom,
   monthWindows,
 } from "@kompose/state/atoms/current-date";
+import { eventReply } from "@kompose/state/google-event-guests";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import * as Haptics from "expo-haptics";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -114,7 +115,7 @@ function Bar({
   color: string | undefined;
   continuesAfter: boolean;
   continuesBefore: boolean;
-  /** A done task: faded and struck through, as its block is. */
+  /** A done task, or a declined event: faded and struck through, as its block is. */
   done?: boolean;
   height: number;
   title: string;
@@ -161,6 +162,7 @@ function EventBar({
   return (
     <Bar
       color={background}
+      done={eventReply(source.event) === "declined"}
       height={height}
       title={source.event.summary || "(No title)"}
       {...ends}
