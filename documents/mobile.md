@@ -93,6 +93,24 @@ itself is the calendar's slot chooser (see "Calendar tab").
   (`useShortSheetScreenOptions`), a short choice is a native menu, and a
   question is a native `Alert` (`lib/scope-alert.ts`).
 
+### Opening a page fast
+
+A press that opens a page builds it as the finger comes down
+(`lib/page-prefetch.ts`), so the push only slides it in.
+
+- **A push reuses a built page of the same route whatever its params.** So
+  a route that is built early starts again from what it is pushed with
+  (`app/task/[id].tsx` keys its editor by the task), or reads what it shows
+  from an atom the press-in sets (`eventEditorDraftAtom`).
+- Dropped, for the code each took. All three helped only the first page of
+  a launch:
+  - a warm-up after launch that mounted one text field, text view and menu
+    out of sight (a first New task answered at 635 to 660 ms with it, 675
+    to 775 without);
+  - the New task page kept built while the composer was open (46 ms on the
+    first ⤢);
+  - a form's menus built after its page had slid in (35 to 55 ms).
+
 ### Links
 
 Every address works as a `kompose://` link, and any app can open one. So a

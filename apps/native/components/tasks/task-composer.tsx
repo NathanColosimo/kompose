@@ -39,6 +39,7 @@ import { useTitleReading } from "@/hooks/use-magic-task";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
+import { prefetchPage } from "@/lib/page-prefetch";
 import {
   formatDayLabel,
   formatPlainTime,
@@ -238,8 +239,8 @@ export function TaskComposer({
     },
   }));
 
-  function expand() {
-    router.push({
+  function expandedPage() {
+    return {
       params: {
         ...(initialDraft.startDate
           ? { startDate: initialDraft.startDate.toString() }
@@ -255,8 +256,12 @@ export function TaskComposer({
         ...(title ? { title } : {}),
         ...(without.size > 0 ? { without: [...without].join(",") } : {}),
       },
-      pathname: "/task/new",
-    });
+      pathname: "/task/new" as const,
+    };
+  }
+
+  function expand() {
+    router.push(expandedPage());
     composer.handOff(clear);
   }
 
@@ -284,6 +289,7 @@ export function TaskComposer({
         setAdded(null);
       }}
       onExpand={expand}
+      onExpandPressIn={() => prefetchPage(expandedPage())}
       placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >

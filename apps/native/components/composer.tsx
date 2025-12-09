@@ -21,6 +21,7 @@ import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
+import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
 const MARGIN = 8;
@@ -193,6 +194,7 @@ export function Composer({
   onChangeText,
   onClosed,
   onExpand,
+  onExpandPressIn,
   placeholder,
   value,
 }: {
@@ -205,6 +207,7 @@ export function Composer({
   onChangeText: (text: string) => void;
   onClosed?: () => void;
   onExpand: () => void;
+  onExpandPressIn: () => void;
   placeholder: string;
   value: string;
 }) {
@@ -351,6 +354,8 @@ export function Composer({
                 className="size-9 items-center justify-center rounded-full active:opacity-60"
                 hitSlop={4}
                 onPress={onExpand}
+                onPressIn={onExpandPressIn}
+                onPressOut={endPagePress}
               >
                 <Icon
                   as={Maximize2}

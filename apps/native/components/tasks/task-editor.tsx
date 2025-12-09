@@ -442,6 +442,8 @@ function TaskForm({
     />
   ));
 
+  // While the title has the keyboard the tags are on the keyboard's row, and
+  // the form has no Tags card.
   const [isTitleFocused, setIsTitleFocused] = React.useState(opensTyping);
   function setTitleFocus(focused: boolean) {
     if (focused !== isTitleFocused) {
