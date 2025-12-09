@@ -1,27 +1,16 @@
 import { Stack } from "expo-router/stack";
-import { useColor } from "@/hooks/use-color";
-import { useColorScheme } from "@/lib/color-scheme-context";
+import {
+  useTabRootScreenOptions,
+  useTabStackOptions,
+} from "@/lib/stack-options";
 
 export default function SettingsLayout() {
-  const textColor = useColor("text");
-  const { isDarkColorScheme } = useColorScheme();
-
   return (
-    <Stack
-      screenOptions={{
-        headerBackButtonDisplayMode: "minimal",
-        headerBlurEffect: isDarkColorScheme
-          ? "systemMaterialDark"
-          : "systemMaterial",
-        headerShadowVisible: false,
-        headerTintColor: textColor,
-        headerTitleStyle: {
-          color: textColor,
-        },
-        headerTransparent: true,
-      }}
-    >
-      <Stack.Screen name="index" options={{ title: "Settings" }} />
+    <Stack screenOptions={useTabStackOptions()}>
+      <Stack.Screen
+        name="index"
+        options={{ ...useTabRootScreenOptions(), title: "Settings" }}
+      />
     </Stack>
   );
 }
