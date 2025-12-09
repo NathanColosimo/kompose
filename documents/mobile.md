@@ -62,17 +62,6 @@ menu, or `Alert`, not a view the app draws.
 
 A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
 
-### Google calendar visibility picker
-
-- Shared persisted state:
-  - `packages/state/src/atoms/visible-calendars.ts`
-- Picker UI modal:
-  - `apps/native/components/calendar/calendar-picker-modal.tsx`
-- Google accounts / calendars / events hooks:
-  - `packages/state/src/hooks/use-google-accounts.ts` (imported via `@kompose/state/hooks`)
-  - `packages/state/src/atoms/google-data.ts` (calendars per account)
-  - `packages/state/src/hooks/use-google-events.ts` (imported via `@kompose/state/hooks`)
-
 ## Navigation and pages
 
 - **Only one screen may answer `/`.** Tasks is `/`, the calendar
@@ -82,6 +71,8 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - **A screen returns its scroll view first,** its toolbar and anything
   drawn over it after: the tab bar shrinks on scroll only for a scroll view
   that is the screen's first child.
+- **A tab's bar has room for its title and three buttons.** Given a fourth,
+  iOS folds the buttons into a menu.
 
 ### Pages, sheets and menus
 
