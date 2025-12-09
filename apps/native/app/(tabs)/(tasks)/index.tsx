@@ -16,10 +16,15 @@ import {
   Alert,
   RefreshControl,
   ScrollView,
-  View,
 } from "react-native";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import Animated from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
@@ -58,7 +63,54 @@ interface TaskSection {
 const COMPLETE_BEAT_MS = 100;
 
 const KEPT_ROWS = 30;
+/** A screenful. */
 const FIRST_ROWS = 12;
+
+// Beside the screen, where `removeClippedSubviews` takes a hidden list's rows
+// out of the window but keeps them built (`display: none` takes them down).
+const OFF_SCREEN = {
+  left: "200%",
+  position: "absolute",
+  top: 0,
+  width: "100%",
+} as const;
+
+const staged = (top: number) =>
+  ({ left: 0, position: "absolute", top, width: "100%" }) as const;
+
+/** The chip's `Pressable` still dims it, and is how VoiceOver picks it. */
+function ChipTap({
+  children,
+  id,
+  onPick,
+  onStage,
+  swap,
+}: {
+  children: React.ReactElement;
+  id: string;
+  onPick: (list: string) => void;
+  onStage: (list: string | null) => void;
+  swap: SharedValue<string | null>;
+}) {
+  const tap = useTapGesture({
+    onActivate: () => {
+      "worklet";
+      swap.set(id);
+      scheduleOnRN(onPick, id);
+    },
+    onBegin: () => {
+      "worklet";
+      scheduleOnRN(onStage, id);
+    },
+    onFinalize: (event) => {
+      "worklet";
+      if (event.canceled) {
+        scheduleOnRN(onStage, null);
+      }
+    },
+  });
+  return <GestureDetector gesture={tap}>{children}</GestureDetector>;
+}
 
 const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
 
@@ -90,11 +142,20 @@ const CHIP_EDGE = 16;
 
 function ListChips({
   list,
+  onBottom,
   onPick,
+  onStage,
+  swap,
   tags,
 }: {
   list: string;
+  /** Where the row of chips ends, which is where the lists start. */
+  onBottom: (y: number) => void;
   onPick: (list: string) => void;
+  /** A finger came down on a chip (the list's ID), or left it (null). */
+  onStage: (list: string | null) => void;
+  /** The list a tap is showing, set on the UI thread (`ChipTap`). */
+  swap: SharedValue<string | null>;
   tags: TagSelect[];
 }) {
   const scroll = React.useRef<ScrollViewInstance>(null);
@@ -134,13 +195,15 @@ function ListChips({
 
   function namedChip(id: string, label: string) {
     return (
-      <FormChip
-        active={list === id}
-        onLayout={chipLayout(id)}
-        onPress={() => onPick(id)}
-      >
-        {label}
-      </FormChip>
+      <ChipTap id={id} onPick={onPick} onStage={onStage} swap={swap}>
+        <FormChip
+          active={list === id}
+          onLayout={chipLayout(id)}
+          onPress={() => onPick(id)}
+        >
+          {label}
+        </FormChip>
+      </ChipTap>
     );
   }
 
@@ -152,6 +215,7 @@ function ListChips({
       horizontal
       onLayout={({ nativeEvent: { layout } }) => {
         shown.current.width = layout.width;
+        onBottom(layout.y + layout.height);
         reveal(list, false);
       }}
       onScroll={({ nativeEvent: { contentOffset } }) => {
@@ -167,27 +231,38 @@ function ListChips({
       {tags.map((tag) => {
         const active = tag.id === list;
         return (
-          <FormChip
-            accessibilityLabel={tag.name}
-            active={active}
+          <ChipTap
+            id={tag.id}
             key={tag.id}
-            onLayout={chipLayout(tag.id)}
-            onPress={() => onPick(tag.id)}
+            onPick={onPick}
+            onStage={onStage}
+            swap={swap}
           >
-            {active ? (
-              // The tag's own ink is too dark to see on the dark chip.
-              <Icon
-                as={tagIconMap[tag.icon]}
-                className="text-background"
-                size={15}
-              />
-            ) : (
-              <TagGlyph className="text-muted-foreground" size={15} tag={tag} />
-            )}
-            <Text className={cn("text-[15px]", active && "text-background")}>
-              {tag.name}
-            </Text>
-          </FormChip>
+            <FormChip
+              accessibilityLabel={tag.name}
+              active={active}
+              onLayout={chipLayout(tag.id)}
+              onPress={() => onPick(tag.id)}
+            >
+              {active ? (
+                // The tag's own ink is too dark to see on the dark chip.
+                <Icon
+                  as={tagIconMap[tag.icon]}
+                  className="text-background"
+                  size={15}
+                />
+              ) : (
+                <TagGlyph
+                  className="text-muted-foreground"
+                  size={15}
+                  tag={tag}
+                />
+              )}
+              <Text className={cn("text-[15px]", active && "text-background")}>
+                {tag.name}
+              </Text>
+            </FormChip>
+          </ChipTap>
         );
       })}
     </ScrollView>
@@ -225,6 +300,8 @@ function TaskRows({
   today: Temporal.PlainDate;
 }) {
   const timeZone = getSystemTimeZone();
+  // Only the list on screen animates: a hidden row that kept its exit
+  // would fade out over the list that replaces it.
   const moves = isShown ? ROW_MOVES : undefined;
   const leaves = isShown ? ROW_LEAVES : undefined;
   return (
@@ -324,19 +401,25 @@ function TaskList({
   completing,
   isShown,
   list,
+  listTop,
   onShowButtons,
   rows,
   selected,
+  swap,
 }: {
   actions: TaskRowActions;
   completing: ReadonlySet<string>;
   isShown: boolean;
   /** "inbox", "today", "upcoming", or a tag's ID. */
   list: string;
+  /** Where the lists start, while a finger is on this list's chip; else null. */
+  listTop: number | null;
   onShowButtons: (row: SwipeableMethods) => void;
   rows: number;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
+  /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
+  swap: SharedValue<string | null>;
 }) {
   const { empty, isTag, items, today } = useListItems(list);
 
@@ -346,14 +429,24 @@ function TaskList({
   const laterCompleting = React.useDeferredValue(completing);
   const source = isShown ? items : laterItems;
 
+  const waiting = listTop === null ? OFF_SCREEN : staged(listTop);
+  const isStaged = listTop !== null;
+  const swapStyle = useAnimatedStyle(() => {
+    const to = swap.get();
+    if (to === null) {
+      return { opacity: isStaged && !isShown ? 0 : 1 };
+    }
+    return { opacity: to === list ? 1 : 0 };
+  });
+
   return (
-    <View
+    <Animated.View
       accessibilityElementsHidden={!isShown}
-      className={isShown ? undefined : "hidden"}
       // Without it React Native drops the view while it has no style, and
       // showing or hiding the list moves every row to another parent.
       collapsable={false}
       pointerEvents={isShown ? "auto" : "none"}
+      style={[isShown ? undefined : waiting, swapStyle]}
     >
       {source.length === 0 ? (
         empty
@@ -370,7 +463,7 @@ function TaskList({
           today={today}
         />
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -391,15 +484,27 @@ export default function TasksScreen() {
 
   const lists = ["inbox", "today", "upcoming", ...tags.map((tag) => tag.id)];
   const [picked, setPicked] = React.useState("inbox");
+  const [pressedList, setPressedList] = React.useState<string | null>(null);
+  const [listTop, setListTop] = React.useState(0);
+  const swap = useSharedValue<string | null>(null);
   // A tag deleted while its list is open leaves the inbox on screen.
   const list = lists.includes(picked) ? picked : "inbox";
+  const committedList = React.useRef(list);
+  React.useLayoutEffect(() => {
+    if (committedList.current !== list) {
+      committedList.current = list;
+      swap.set(null);
+    }
+  });
   const [moreRows, setMoreRows] = React.useState(0);
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
+  // The hidden lists are built one per idle callback, in two rounds:
+  // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
   React.useEffect(() => {
-    if (!isLoaded || drawnLists >= lists.length) {
+    if (!isLoaded || drawnLists >= 2 * lists.length) {
       return;
     }
     const idle = requestIdleCallback(() =>
@@ -696,16 +801,21 @@ export default function TasksScreen() {
             tintColor={refreshTint}
           />
         }
+        removeClippedSubviews
         scrollEventThrottle={100}
       >
         <ListChips
           list={list}
+          onBottom={setListTop}
           onPick={(next) => {
             rowShowingButtons.current?.close();
             grewAt.current = 0;
             setMoreRows(0);
             setPicked(next);
+            setPressedList(null);
           }}
+          onStage={setPressedList}
+          swap={swap}
           tags={tags}
         />
         {lists.map((each, index) => {
@@ -713,6 +823,8 @@ export default function TasksScreen() {
           let rows = 0;
           if (isShown) {
             rows = KEPT_ROWS + moreRows;
+          } else if (index + lists.length < drawnLists) {
+            rows = KEPT_ROWS;
           } else if (index < drawnLists) {
             rows = FIRST_ROWS;
           }
@@ -723,9 +835,11 @@ export default function TasksScreen() {
               isShown={isShown}
               key={each}
               list={each}
+              listTop={pressedList === each ? listTop : null}
               onShowButtons={showRowButtons}
               rows={rows}
               selected={selected}
+              swap={swap}
             />
           );
         })}

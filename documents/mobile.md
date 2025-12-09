@@ -142,6 +142,18 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 - **No row renders when a chip is tapped.** `TaskRow` is memoized, and the
   screen passes it mutation functions, not mutation objects, which are new
   on every render.
+- **One scroll view for every list, and the screen's first child.** A
+  scroll view per list was tried, and the tab bar stopped shrinking.
+- **A hidden list is out of the window, not only out of sight**
+  (`OFF_SCREEN`, with `removeClippedSubviews`). Left see-through in the
+  window, its rows made a pushed page start its slide 50 to 60 ms later.
+  Not displayed (`display: none`), they were taken down, and a chip built
+  them again on each tap.
+- **All of it needs React Compiler to compile the screen and its lists.**
+  It skips a whole component or hook that reads a ref while drawing, tests
+  an optional chain in a comparison, or uses a name before its declaration.
+  Then every row gets new handlers and draws again: 40 to 50 ms a chip. The
+  calendar's day columns depend on it the same way.
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
   its views out again and restarts its effects, so the rows came 50 to 150
   ms after the chip), and fading the rows in (it read as a blink).
@@ -152,6 +164,9 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   also run on the rows a list builds after it is shown.
 - A tick is written after a beat of 100 ms. At 300 ms the list answered a
   third of a second after the check.
+- The done circle (`components/ui/checkbox.tsx`) is a gesture-handler tap,
+  not a `Pressable`: a `Pressable` stays pressed for React Native's 130 ms
+  minimum, and a quick tap's check was drawn faint for three frames.
 - Selecting several tasks changes a repeating task for this occurrence
   only, with no question per task. Each task is its own write: the API has
   no call for several.
