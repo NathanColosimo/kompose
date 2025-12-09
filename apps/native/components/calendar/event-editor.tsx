@@ -3,7 +3,6 @@ import {
   normalizedGoogleColorsAtomFamily,
   pastelizeColor,
 } from "@kompose/state/atoms/google-colors";
-import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import {
@@ -22,6 +21,7 @@ import type {
   EventDraft,
   EventPicker,
 } from "@/components/calendar/calendar-editor-types";
+import { EVENT_TITLE_EXAMPLE } from "@/components/calendar/event-composer";
 import { EventDetails } from "@/components/calendar/event-details";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { EventRepeatRows } from "@/components/calendar/event-repeat-rows";
@@ -40,18 +40,14 @@ import {
   FormSection,
   FormTextArea,
   FormTitleReading,
+  titleExampleHint,
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventEdits, EventTitleReading } from "@/hooks/use-event-editor";
-import { useEventEditor } from "@/hooks/use-event-editor";
-import { useMagicTask } from "@/hooks/use-magic-task";
+import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
+import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
-
-/** A calendar's value in the Calendar menu. */
-function calendarKey(calendar: { accountId: string; calendarId: string }) {
-  return `${calendar.accountId}::${calendar.calendarId}`;
-}
 
 function EventLocationRows({
   location,
@@ -221,6 +217,7 @@ export function EventEditor({
     <EventForm
       editsState={React.useState<EventEdits>({})}
       initialDraft={initialDraft}
+      opensTyping={false}
       reading={null}
     />
   );
@@ -228,17 +225,27 @@ export function EventEditor({
 
 export function NewEventEditor({
   initialDraft,
+  title,
+  without,
 }: {
   initialDraft: CreateEventDraft;
+  title?: string;
+  without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>({});
-  // An event has no tags, so the model is offered none: a "#tag" stays in
-  // the title.
-  const reading = useMagicTask((editsState[0].summary ?? "").trim(), []);
+  const editsState = React.useState<EventEdits>(
+    title ? { summary: title } : {}
+  );
+  const reading = useEventTitleReading({
+    day: initialDraft.startDate,
+    title: editsState[0].summary ?? "",
+    without,
+  });
   return (
     <EventForm
       editsState={editsState}
       initialDraft={initialDraft}
+      // With the composer's title, the page is opened for the fields under it.
+      opensTyping={!title}
       reading={reading}
     />
   );
@@ -247,16 +254,19 @@ export function NewEventEditor({
 function EventForm({
   editsState,
   initialDraft,
+  opensTyping,
   reading,
 }: {
   editsState: [EventEdits, React.Dispatch<React.SetStateAction<EventEdits>>];
   initialDraft: EventDraft;
+  opensTyping: boolean;
   reading: EventTitleReading | null;
 }) {
   const router = useRouter();
   const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
 
   const {
+    calendarMenu,
     calendarOptions,
     canSave,
     draft,
@@ -313,24 +323,30 @@ function EventForm({
     );
   }
 
+  const titleExample = reading ? EVENT_TITLE_EXAMPLE : undefined;
   return (
     <>
       <FormScroll
         heading={(titleLayout) => (
           <View className="px-1">
             <FormTextArea
+              accessibilityHint={titleExampleHint(titleExample)}
               accessibilityLabel="Title"
               className="font-sans-medium text-[26px]"
-              focusOnOpen={draft.mode === "create"}
+              focusOnOpen={opensTyping}
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
               }
               onLayout={titleLayout}
-              placeholder={reading ? "Lunch with Ana Friday 1pm 45m" : "Title"}
+              placeholder="Event title"
               submitBehavior="blurAndSubmit"
               value={draft.summary}
             />
-            <FormTitleReading saved={savedTitle} typed={draft.summary}>
+            <FormTitleReading
+              example={titleExample}
+              saved={savedTitle}
+              typed={draft.summary}
+            >
               {repeat.read ? (
                 <Text className="text-muted-foreground text-[13px]">
                   {repeat.words}
@@ -373,34 +389,7 @@ function EventForm({
           <FormRow
             label="Calendar"
             trailing={
-              <FormMenu
-                accessibilityLabel="Calendar"
-                onChange={(key) => {
-                  const picked = calendarOptions.find(
-                    (option) => calendarKey(option) === key
-                  );
-                  if (picked) {
-                    updateDraft((current) => ({
-                      ...current,
-                      calendar: {
-                        accountId: picked.accountId,
-                        calendarId: picked.calendarId,
-                      },
-                    }));
-                  }
-                }}
-                // Only calendars the user can write to are destinations.
-                options={calendarOptions
-                  .filter((option) => canWriteCalendar(option.accessRole))
-                  .map((option) => ({
-                    // The colour its events are drawn in, as the Color
-                    // row below shows it.
-                    color: pastelizeColor(option.color),
-                    label: option.label,
-                    value: calendarKey(option),
-                  }))}
-                value={calendarKey(draft.calendar)}
-              />
+              <FormMenu accessibilityLabel="Calendar" {...calendarMenu} />
             }
           />
           <EventColorRow

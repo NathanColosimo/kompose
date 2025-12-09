@@ -54,6 +54,31 @@ function repeatRule(
 }
 
 /**
+ * A repeat with no start of its own counts from `day`, not from today. Read
+ * before any chip is taken off, so taking off the repeat leaves the day it
+ * gave.
+ */
+export function readOnDay(
+  read: ParsedTask,
+  day: Temporal.PlainDate,
+  timeZone: string,
+  text?: string
+): ParsedTask {
+  const labels = new Set(read.spans.map((span) => span.label));
+  if (!labels.has("R") || labels.has("S")) {
+    return read;
+  }
+  return {
+    ...read,
+    ...resolveFields({
+      now: day.toZonedDateTime(timeZone),
+      spans: read.spans,
+      text,
+    }),
+  };
+}
+
+/**
  * `text` is the title as typed, when `read` is of it. A reading that leaves
  * no title isn't one, and `title` is null: "Lunch" alone is the title, not
  * noon.
@@ -67,23 +92,10 @@ export function readEventTitle(
   if (!(read && initial.startTime && initial.endTime)) {
     return { draft: initial, title: null };
   }
-  // A repeat with no start of its own counts from the day the page opened
-  // on, not from today: "every 2 weeks" typed in Thursday's slot repeats on
-  // Thursdays from that one.
-  const labels = new Set(read.spans.map((span) => span.label));
-  const fields =
-    labels.has("R") && !labels.has("S")
-      ? resolveFields({
-          now: initial.startDate.toZonedDateTime(timeZone),
-          spans: read.spans,
-          text,
-        })
-      : read;
-
   const dropped: Label[] = ["S", "M"];
-  if (fields.recurrence) {
+  if (read.recurrence) {
     dropped.push("R");
-    if (fields.recurrence.until && deadlineEndsRepeat(read.spans, text)) {
+    if (read.recurrence.until && deadlineEndsRepeat(read.spans, text)) {
       dropped.push("U");
     }
   }
@@ -93,17 +105,17 @@ export function readEventTitle(
   }
 
   const minutes =
-    fields.durationMinutes ??
+    read.durationMinutes ??
     initial.startDate
       .toPlainDateTime(initial.startTime)
       .until(initial.endDate.toPlainDateTime(initial.endTime))
       .total("minutes");
-  const start = (fields.startDate ?? initial.startDate).toPlainDateTime(
-    fields.startTime ?? initial.startTime
+  const start = (read.startDate ?? initial.startDate).toPlainDateTime(
+    read.startTime ?? initial.startTime
   );
   const end = start.add({ minutes });
-  const rule = fields.recurrence
-    ? repeatRule(fields.recurrence, start.toPlainDate(), timeZone)
+  const rule = read.recurrence
+    ? repeatRule(read.recurrence, start.toPlainDate(), timeZone)
     : null;
   return {
     draft: {

@@ -2,14 +2,29 @@
 
 A Google Calendar event is created and edited on one page
 (`apps/native/components/calendar/event-editor.tsx`, with its draft in
-`apps/native/hooks/use-event-editor.ts`), pushed over the tabs. What every
-pushed page shares is in [mobile.md](./mobile.md#pages-sheets-and-menus).
-How each part works, and why, is in its comments; this note holds what they
-don't say.
+`apps/native/hooks/use-event-editor.ts`), pushed over the tabs. A new event
+is typed into the composer instead, which opens the page when asked. What
+every pushed page shares is in
+[mobile.md](./mobile.md#pages-sheets-and-menus). How each part works, and
+why, is in its comments; this note holds what they don't say.
 
 The rules for repeats and scopes are shared with the web:
 `packages/state/src/google-event-recurrence.ts`, `series-edit.ts` and
 `recurrence-scope-options.ts`.
+
+## The composer
+
+`EventComposer` is the task composer's card
+([mobile-task-editor.md](./mobile-task-editor.md#the-composer)) with an
+event's chips.
+
+- **A notice says what was added**, with Undo (`UndoNotice`). In a busy
+  hour the new block hides behind a "+N" and only the count changes, so
+  without it nothing said the event was there.
+- The page that ⤢ opens doesn't focus its title. Letting it take the
+  keyboard was tried: iOS carried the composer's keyboard out with the
+  calendar under the page, and the page's own came up about 0.45 s after
+  the slide.
 
 ## Repeating events
 

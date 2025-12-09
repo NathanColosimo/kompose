@@ -4,7 +4,7 @@ import type { HostInstance } from "react-native";
 import { useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useKeyboardHeight } from "@/components/tasks/completed-notice";
+import { useKeyboardHeight } from "@/components/ui/undo-notice";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 

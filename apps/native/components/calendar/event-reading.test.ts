@@ -4,7 +4,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
-import { readEventTitle } from "@/components/calendar/event-reading";
+import { readEventTitle, readOnDay } from "@/components/calendar/event-reading";
 import { readingWithout } from "@/components/tasks/reading-without";
 
 const timeZone = "America/New_York";
@@ -37,7 +37,12 @@ function slot(day: string): CreateEventDraft {
 function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   const { spans, text } = parseMarkup(marked);
   const read: ParsedTask = readingWithout(
-    { ...resolveFields({ now, spans, text }), spans, tags: [] },
+    readOnDay(
+      { ...resolveFields({ now, spans, text }), spans, tags: [] },
+      Temporal.PlainDate.from(day),
+      timeZone,
+      text
+    ),
     new Set(without),
     now,
     text
@@ -231,5 +236,21 @@ describe("a repeat in a new event's title", () => {
         "repeat",
       ])
     ).toEqual(standup);
+  });
+
+  test("keeps the day the repeat gave when the repeat is taken off", () => {
+    // Opened on Monday the 7th; "9am" alone would be the next 9 AM.
+    expect(
+      reading("[T:Standup] [R:every weekday 9am] [M:15m]", "2026-12-07", [
+        "repeat",
+      ])
+    ).toMatchObject({
+      end: "2026-12-07 09:15:00",
+      start: "2026-12-07 09:00:00",
+    });
+    // Opened on Monday, repeating on Tuesdays: Tuesday stays.
+    expect(
+      reading("[T:Standup] [R:every tuesday 9am]", "2026-12-07", ["repeat"])
+    ).toMatchObject({ repeat: [], start: "2026-12-08 09:00:00" });
   });
 });

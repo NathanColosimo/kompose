@@ -2,16 +2,13 @@ import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import { eventTitle } from "@kompose/state/google-event-title";
 import type { MeetingLink } from "@kompose/state/meeting";
-import {
-  formatAllDayWhen,
-  formatEventWhen,
-} from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin } from "lucide-react-native";
 import { Linking, Pressable, View } from "react-native";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
+import { describeWhen } from "@/components/calendar/event-times";
 import {
   FormChip,
   FormHeading,
@@ -23,17 +20,6 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
-
-/** When the event happens, in words: "Thu, Nov 12 · All day". */
-function describeWhen(draft: EventDraft, timeZone: string): string {
-  if (draft.allDay || !(draft.startTime && draft.endTime)) {
-    return formatAllDayWhen(draft.startDate, draft.endDate);
-  }
-  return formatEventWhen(
-    draft.startDate.toZonedDateTime({ plainTime: draft.startTime, timeZone }),
-    draft.endDate.toZonedDateTime({ plainTime: draft.endTime, timeZone })
-  );
-}
 
 export function EventDetails({
   calendarColor,

@@ -14,19 +14,14 @@ import {
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
-  googleAccountsDataAtom,
   googleCalendarsDataAtom,
-  googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
-import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
-import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -68,6 +63,7 @@ import Animated, {
   useAnimatedRef,
   useSharedValue,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
 import {
@@ -80,10 +76,7 @@ import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
-import type {
-  CalendarOption,
-  EventDraft,
-} from "@/components/calendar/calendar-editor-types";
+import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -120,6 +113,8 @@ import {
   useDragSession,
 } from "@/components/calendar/drag-session";
 import { taskDropFields } from "@/components/calendar/drop-saves";
+import type { EventComposerHandle } from "@/components/calendar/event-composer";
+import { EventComposer } from "@/components/calendar/event-composer";
 import { useEventDrag } from "@/components/calendar/event-drag";
 import {
   HeaderSearch,
@@ -134,11 +129,12 @@ import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
+import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
-  newEventDraft,
+  useNewEventCalendar,
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
@@ -187,6 +183,44 @@ function nextHalfHourMinutes(timeZone: string): number {
   );
 }
 
+/** Scrolls only if the block isn't whole in view above the grid's bottom `covered` points. */
+function scrollToShow(
+  event: EventDraft,
+  grid: {
+    covered: number;
+    hourHeight: number;
+    scrollTop: number;
+    viewportHeight: number;
+  },
+  scrollTo: (y: number) => void
+) {
+  if (!(event.startTime && event.endTime)) {
+    return;
+  }
+  const at = (time: Temporal.PlainTime) =>
+    (time.hour + time.minute / 60) * grid.hourHeight;
+  const top = at(event.startTime);
+  const bottom = event.endDate.equals(event.startDate)
+    ? at(event.endTime)
+    : 24 * grid.hourHeight;
+  if (
+    top < grid.scrollTop ||
+    bottom > grid.scrollTop + grid.viewportHeight - grid.covered
+  ) {
+    scrollTo(Math.max(0, top - grid.hourHeight));
+  }
+}
+
+function isWithin(
+  day: Temporal.PlainDate,
+  { first, last }: { first: Temporal.PlainDate; last: Temporal.PlainDate }
+): boolean {
+  return (
+    Temporal.PlainDate.compare(first, day) <= 0 &&
+    Temporal.PlainDate.compare(day, last) <= 0
+  );
+}
+
 function wayToToday({
   count,
   first,
@@ -229,6 +263,7 @@ export default function CalendarTab() {
   const textColor = useColor("text");
   const refreshTint = useColor("refreshTint");
   const queryClient = useQueryClient();
+  const { bottom: tabBarHeight } = useSafeAreaInsets();
 
   const timeZone = useAtomValue(timezoneAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
@@ -267,8 +302,6 @@ export default function CalendarTab() {
 
   const calendarsMenu = useCalendarsMenu();
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-  const googleAccounts = useAtomValue(googleAccountsDataAtom);
-  const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
@@ -361,43 +394,24 @@ export default function CalendarTab() {
     [router]
   );
 
-  const allCalendarOptions = useMemo<CalendarOption[]>(
-    () =>
-      googleCalendars.map((calendar) => ({
-        accessRole: calendar.calendar.accessRole ?? null,
-        accountId: calendar.accountId,
-        calendarId: calendar.calendar.id,
-        color: calendar.calendar.backgroundColor ?? null,
-        label: calendar.calendar.summary ?? "Calendar",
-      })),
-    [googleCalendars]
-  );
-  const visibleCalendarOptions = useMemo(
-    () =>
-      allCalendarOptions.filter((option) =>
-        isCalendarVisible(
-          visibleCalendarIds,
-          option.accountId,
-          option.calendarId
-        )
-      ),
-    [allCalendarOptions, visibleCalendarIds]
-  );
+  // Declared before the callbacks that clear it: React Compiler leaves out a
+  // component that uses a name before its declaration.
+  const [chosenSlot, setChosenSlot] = useState<{
+    day: Temporal.PlainDate;
+    minutes: number;
+    scrollTop: number;
+    viewportHeight: number;
+  } | null>(null);
 
-  // New events go to a shown calendar the user can write to, so they don't
-  // land somewhere hidden (as on web).
-  const defaultCalendar = visibleCalendarOptions.find((option) =>
-    canWriteCalendar(option.accessRole)
-  );
+  const { calendar: defaultCalendar, blockedReason: eventBlockedReason } =
+    useNewEventCalendar();
+  const eventComposer = useRef<EventComposerHandle>(null);
   const openCreateEventAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
-      if (defaultCalendar) {
-        openEventEditor(
-          newEventDraft(defaultCalendar, day, nearestSlotMinutes(minutes))
-        );
-      }
+      setChosenSlot(null);
+      eventComposer.current?.openAtSlot(day, nearestSlotMinutes(minutes));
     },
-    [defaultCalendar, openEventEditor]
+    []
   );
 
   const openCreateTaskAt = useCallback(
@@ -425,14 +439,6 @@ export default function CalendarTab() {
       }),
     [router]
   );
-
-  // Why a new event is off, when it is.
-  const eventBlockedReason = defaultCalendar
-    ? null
-    : eventCreationBlockedReason({
-        hasGoogleAccount: googleAccounts.length > 0,
-        loading: isLoadingCalendars,
-      });
 
   const openCreateChooserAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
@@ -492,6 +498,8 @@ export default function CalendarTab() {
   // Not `pager.date` in the Month view: with Week on, the pager kept under it
   // is on the picked day's week, whose Sunday can be in the month before.
   const isMonth = view === "month";
+  const firstShown = isMonth ? currentDate : pager.date;
+  const shownCount = isMonth ? 1 : pager.count;
   const dragEvent = useEventDrag(lifted?.event ?? null);
   const dragTask = useCallback(
     (
@@ -572,16 +580,6 @@ export default function CalendarTab() {
     },
   });
 
-  // The empty slot the user tapped, which shows the Event / Task chooser
-  // there, and the part of the grid on screen. Any touch outside the chooser's
-  // bar removes it (the screen's `onTouchStart`): another slot, a scroll, a
-  // page swipe.
-  const [chosenSlot, setChosenSlot] = useState<{
-    day: Temporal.PlainDate;
-    minutes: number;
-    scrollTop: number;
-    viewportHeight: number;
-  } | null>(null);
   // The tap that puts a lifted block down isn't also a tap on a slot.
   const putBlockDownRef = useRef(false);
   const chooseSlot = useCallback(
@@ -700,12 +698,7 @@ export default function CalendarTab() {
 
   const todayWay = isAgenda
     ? agendaTodayWay
-    : wayToToday({
-        count: pager.count,
-        first: pager.date,
-        isMonth: view === "month",
-        today,
-      });
+    : wayToToday({ count: shownCount, first: firstShown, isMonth, today });
 
   const navigation = useNavigation();
   const onTabPress = useEffectEvent(() => {
@@ -721,17 +714,42 @@ export default function CalendarTab() {
     [navigation]
   );
 
+  const shownDays = () => {
+    if (isAgenda) {
+      return agendaShownDaysRef.current;
+    }
+    return {
+      first: firstShown,
+      last: firstShown.add({ days: shownCount - 1 }),
+    };
+  };
+
   const createFromHeader = () => {
-    const shownDays = view === "month" ? 1 : pager.count;
-    const shown = isAgenda
-      ? agendaShownDaysRef.current
-      : { first: pager.date, last: pager.date.add({ days: shownDays - 1 }) };
-    const isTodayShown =
-      Temporal.PlainDate.compare(shown.first, today) <= 0 &&
-      Temporal.PlainDate.compare(today, shown.last) <= 0;
-    const create = eventBlockedReason ? openCreateChooserAt : openCreateEventAt;
+    const shown = shownDays();
+    const day = isWithin(today, shown) ? today : shown.first;
+    const minutes = nextHalfHourMinutes(timeZone);
     setChosenSlot(null);
-    create(isTodayShown ? today : shown.first, nextHalfHourMinutes(timeZone));
+    if (eventBlockedReason) {
+      openCreateChooserAt(day, minutes);
+    } else {
+      eventComposer.current?.open(day, minutes);
+    }
+  };
+
+  const showAddedEvent = (event: EventDraft) => {
+    if (!isWithin(event.startDate, shownDays())) {
+      setCurrentDate(event.startDate);
+    }
+    scrollToShow(
+      event,
+      {
+        covered: tabBarHeight + UNDO_NOTICE_ROOM,
+        hourHeight,
+        scrollTop: scrollOffsetRef.current,
+        viewportHeight: gridViewportHeight.get(),
+      },
+      (y) => scrollRef.current?.scrollTo({ animated: true, y })
+    );
   };
 
   const refreshControl = (alsoOnPull?: () => void) => (
@@ -759,9 +777,7 @@ export default function CalendarTab() {
       <WhileSearchClosed>
         {/* The agenda's title is the month at its top. */}
         {isAgenda ? null : (
-          <TabTitle>
-            {visibleMonthsTitle(pager.date, view === "month" ? 1 : pager.count)}
-          </TabTitle>
+          <TabTitle>{visibleMonthsTitle(firstShown, shownCount)}</TabTitle>
         )}
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
@@ -1067,6 +1083,14 @@ export default function CalendarTab() {
         timedEvents={timedEventsByDay}
         today={today}
       />
+      {/* Last, over the Today button too. */}
+      {defaultCalendar ? (
+        <EventComposer
+          calendar={defaultCalendar}
+          onAdded={showAddedEvent}
+          ref={eventComposer}
+        />
+      ) : null}
     </View>
   );
 }

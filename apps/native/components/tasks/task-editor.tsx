@@ -35,12 +35,14 @@ import {
   FormTimePicker,
   FormTitleReading,
   FormWheel,
+  titleExampleHint,
   VALUE_FILL,
 } from "@/components/form/form";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { readChecklist, withNotes } from "@/components/tasks/checklist";
 import { defaultStartTime } from "@/components/tasks/schedule-days";
 import { TaskChecklist } from "@/components/tasks/task-checklist";
+import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -459,6 +461,7 @@ function TaskForm({
     setOpenPicker(null);
   }
 
+  const titleExample = task ? undefined : TASK_TITLE_EXAMPLE;
   return (
     <>
       <FormScroll
@@ -478,6 +481,7 @@ function TaskForm({
             ) : null}
             <View className="flex-1">
               <FormTextArea
+                accessibilityHint={titleExampleHint(titleExample)}
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={opensTyping}
@@ -487,13 +491,17 @@ function TaskForm({
                 }
                 onFocus={() => setTitleFocus(true)}
                 onLayout={titleLayout}
-                placeholder={task ? "Title" : "Call mom tomorrow at 4 for 30m"}
+                placeholder="Task title"
                 submitBehavior="blurAndSubmit"
                 value={draft.title}
               />
               {/* The tags that were read too: one can be off the end of the
                   row of tags on the keyboard. */}
-              <FormTitleReading saved={savedTitle} typed={draft.title}>
+              <FormTitleReading
+                example={titleExample}
+                saved={savedTitle}
+                typed={draft.title}
+              >
                 {readTags.length > 0
                   ? readTags.map((tag) => (
                       <View
