@@ -60,7 +60,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "./day-items";
-import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
+import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
 
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** All-day chips shown per day before "+N more". */
@@ -70,7 +70,7 @@ const EVENT_BLOCK_INSET_PX = 1;
 const WIDE_DAY_HEADER_PT = 150;
 
 /** Workouts use one teal, matching the web's --workout. */
-const WORKOUT_COLOR = {
+export const WORKOUT_COLOR = {
   dark: "hsl(176, 45%, 50%)",
   light: "hsl(178, 45%, 38%)",
 };
@@ -78,10 +78,6 @@ const WORKOUT_COLOR = {
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 function createGutterPt(visibleDays: number): number {
   return visibleDays >= 3 ? 10 : 16;
-}
-
-function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
-  return `${accountId}-${calendarId}-${event.id}`;
 }
 
 function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
@@ -149,7 +145,7 @@ function CurrentTimeIndicator({
   );
 }
 
-function useGoogleEventColors(
+export function useGoogleEventColors(
   source: GoogleEventSource
 ): ReturnType<typeof resolveGoogleEventColors> {
   const palette = useAtomValue(
@@ -227,7 +223,7 @@ function TimedGoogleEventBlock({
 }
 
 /** The task's first tag, plus a count of the rest, then its due date. */
-function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   const details: BlockDetail[] = [];
   const [first, ...rest] = task.tags;
   if (first) {
@@ -257,7 +253,9 @@ const WORKOUT_STAT_ICONS: Record<WorkoutStatKey, LucideIcon> = {
 };
 
 /** A workout's numbers as block details: "13.8 strain", "792 cal.". */
-function workoutDetails(details: WorkoutActivity["details"]): BlockDetail[] {
+export function workoutDetails(
+  details: WorkoutActivity["details"]
+): BlockDetail[] {
   return workoutBlockStats(details).map((stat) => ({
     icon: WORKOUT_STAT_ICONS[stat.key],
     label: stat.blockLabel,

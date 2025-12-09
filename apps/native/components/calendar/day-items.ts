@@ -59,7 +59,26 @@ export interface PositionedWorkout extends DaySegment {
 }
 
 /** Items by day; keys are dates in YYYY-MM-DD format. */
-type ByDay<T> = Map<string, T[]>;
+export type ByDay<T> = Map<string, T[]>;
+
+/** One thing on a day, of any kind. */
+export type DayItem =
+  | { item: AllDayGoogleEvent; type: "allDay" }
+  | { item: PositionedGoogleEvent; type: "event" }
+  | { item: TaskSegment; type: "task" }
+  | { item: PositionedWorkout; type: "workout" };
+
+/** Everything loaded, by day. */
+export interface ItemsByDay {
+  allDay: ByDay<AllDayGoogleEvent>;
+  tasks: ByDay<TaskSegment>;
+  timed: ByDay<PositionedGoogleEvent>;
+  workouts: ByDay<PositionedWorkout>;
+}
+
+export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+  return `${accountId}-${calendarId}-${event.id}`;
+}
 
 export function minutesFromMidnight(zdt: Temporal.ZonedDateTime): number {
   return zdt.hour * 60 + zdt.minute;
@@ -252,4 +271,37 @@ export function workoutSegmentsByDay(
     }
   }
   return byDay;
+}
+
+/**
+ * A day's items in the order a list shows them: the all-day ones, then the
+ * rest by the time their part of the day starts, a shorter one first.
+ */
+export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
+  const timed: Extract<DayItem, { item: DaySegment }>[] = [
+    ...(items.timed.get(day) ?? []).map((item) => ({
+      item,
+      type: "event" as const,
+    })),
+    ...(items.tasks.get(day) ?? []).map((item) => ({
+      item,
+      type: "task" as const,
+    })),
+    ...(items.workouts.get(day) ?? []).map((item) => ({
+      item,
+      type: "workout" as const,
+    })),
+  ];
+  const { compare } = Temporal.ZonedDateTime;
+  return [
+    ...(items.allDay.get(day) ?? []).map((item) => ({
+      item,
+      type: "allDay" as const,
+    })),
+    ...timed.sort(
+      (a, b) =>
+        compare(a.item.segmentStart, b.item.segmentStart) ||
+        compare(a.item.segmentEnd, b.item.segmentEnd)
+    ),
+  ];
 }
