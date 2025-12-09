@@ -34,3 +34,7 @@ three scopes. The web asks from the same shared functions.
   UNTIL, COUNT or exception dates.
 - Entire series applies edited times to the series' first event, keeping
   its date. This and following ends the old series and starts a new one.
+- A drag on the calendar asks the same question. Its series loads while the
+  event is lifted; if it hasn't loaded by the drop, the alert says so and
+  nothing changes. A series change from a drag sends only the new start and
+  end.

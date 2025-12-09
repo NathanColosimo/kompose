@@ -1,11 +1,11 @@
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 
-/** A dragged task snaps to this many minutes. */
+/** A dragged block (a task or an event) snaps to this many minutes. */
 const SLOT_MINUTES = 15;
 
-/** How far a dropped task moves: whole days, and minutes within the day. */
-export interface TaskMove {
+/** How far a dropped block moves: whole days, and minutes within the day. */
+export interface BlockMove {
   days: number;
   minutes: number;
 }
@@ -16,18 +16,18 @@ export interface TaskMove {
  */
 export function moveTime(
   time: Temporal.ZonedDateTime,
-  move: TaskMove
+  move: BlockMove
 ): Temporal.ZonedDateTime {
   return time.add({ days: move.days }).add({ minutes: move.minutes });
 }
 
 /**
- * Where a dragged task lands: the visible day under the finger, and the
+ * Where a dragged block lands: the visible day under the finger, and the
  * 15-minute slot nearest its moved top. The grid is 60pt an hour, so the
  * finger's vertical travel in points is minutes. Under half a slot of
  * travel keeps the time as it was.
  */
-export function snapTaskMove({
+export function snapBlockMove({
   dayWidth,
   daysAfter,
   daysBefore,
@@ -45,7 +45,7 @@ export function snapTaskMove({
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
   translationY: number;
-}): TaskMove {
+}): BlockMove {
   const days = Math.min(
     Math.max(Math.floor(fingerX / dayWidth), -daysBefore),
     daysAfter
