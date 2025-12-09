@@ -200,6 +200,11 @@ closes the field without telling the app.
   (`slot-chooser.tsx`), not an action sheet: iOS runs an action sheet's
   choice only after the sheet has closed, which left the calendar bare for
   about 400 ms before the editor came.
+- **In the Month view a day's accessibility element is its number,** not
+  its cell. A week's row keeps its whole height in the layout while it is
+  drawn small over an open list, so an element the size of the cell was a
+  week tall, and a press on it (VoiceOver's, or a test tool's) landed a
+  week or two later.
 
 ### Paging
 

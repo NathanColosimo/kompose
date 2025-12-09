@@ -7,6 +7,7 @@ import { weekOf } from "./day-paging";
 /** Every month is drawn as six weeks, so each page is the same height. */
 export const MONTH_WEEKS = 6;
 const MAX_DAY_BARS = 3;
+const MAX_DAY_DOTS = 3;
 /** Two, so a second swipe that starts before the first has settled still finds its month drawn. */
 const MONTHS_AROUND = 2;
 
@@ -106,6 +107,8 @@ export interface WeekBar {
 
 interface WeekDay {
   count: number;
+  /** Its first items: a dot each, while the weeks are drawn small. */
+  dots: MonthBar[];
   /** How many of its items have no bar on this day. */
   more: number;
   /** The line the "+N" is on, under the day's last bar. */
@@ -199,6 +202,7 @@ export function weekBars(
     );
     return {
       count: 0,
+      dots: [...(byColumn[column]?.values() ?? [])].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
       shownLines: lineCount <= room ? room : Math.min(room, lines - 1),

@@ -1,3 +1,4 @@
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
   monthWindows,
@@ -6,9 +7,9 @@ import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useAtom } from "jotai";
+import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, useDeferredValue, useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import {
   GestureDetector,
@@ -19,6 +20,7 @@ import {
 import type {
   ExitAnimationsValues,
   LayoutAnimation,
+  SharedValue,
 } from "react-native-reanimated";
 import Animated, {
   cancelAnimation,
@@ -31,18 +33,25 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
+import { formatLongDay, plural } from "@/lib/time-format";
+import { itemKey } from "./agenda-rows";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
 import { useGoogleEventColors } from "./day-column";
-import type { GoogleEventSource, ItemsByDay } from "./day-items";
+import type {
+  GoogleEventSource,
+  ItemsByDay,
+  PositionedWorkout,
+} from "./day-items";
+import { dayItemsInOrder } from "./day-items";
 import { releasePage } from "./day-paging";
 import {
   LANDED_PT,
@@ -50,6 +59,7 @@ import {
   PAGE_VERTICAL_TOLERANCE_PT,
   SETTLE_SPRING,
 } from "./day-strip";
+import { MonthDayList } from "./month-day-list";
 import type { MonthStrip, WeekBar } from "./month-grid";
 import {
   jumpedMonthStrip,
@@ -72,6 +82,12 @@ const CELL_INSET_PT = 1;
 const BAR_PT = 14;
 const BAR_GAP_PT = 2;
 const BAR_RADIUS_PT = 3;
+const DOT_PT = 5;
+const DOTS_ROOM_PT = 12;
+const LIST_MS = 260;
+/** Let go with the list dragged this far closed, or this fast, it closes. */
+const LIST_CLOSE_PART = 0.4;
+const LIST_CLOSE_PT_PER_S = 600;
 const PRESS_DELAY_MS = 100;
 const HELD_TAP_MS = 60_000;
 const OPEN_DAY_MS = 200;
@@ -157,49 +173,55 @@ function EventBar({
   );
 }
 
-/**
- * A day of the grid: its number. Its bars are drawn over its week's row,
- * and the grid's tap opens it; VoiceOver opens it from here.
- */
-function DayCell({
+function Dot({ color }: { color: string | undefined }) {
+  const surface = useEventSurface(color);
+  return (
+    <View
+      className="rounded-full"
+      style={{ backgroundColor: surface.bar, height: DOT_PT, width: DOT_PT }}
+    />
+  );
+}
+
+function EventDot({ source }: { source: GoogleEventSource }) {
+  const { background } = useGoogleEventColors(source);
+  return <Dot color={background} />;
+}
+
+function DayNumber({
   count,
   day,
   isOutside,
+  isSelected,
   isToday,
-  onOpen,
   scale,
 }: {
-  /** How many events and tasks the day has. */
   count: number;
   day: Temporal.PlainDate;
   isOutside: boolean;
+  isSelected: boolean;
   isToday: boolean;
-  onOpen: (day: Temporal.PlainDate) => void;
   scale: number;
 }) {
   return (
     <View
-      accessibilityHint="Opens this day"
-      accessibilityLabel={[
-        isToday ? "Today" : null,
-        day.toLocaleString(undefined, {
-          day: "numeric",
-          month: "long",
-          weekday: "long",
-        }),
-        count === 0
-          ? "nothing planned"
-          : `${count} ${count === 1 ? "item" : "items"}`,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      accessibilityRole="button"
-      accessible
       className={`flex-1 ${isOutside ? "opacity-40" : ""}`}
-      onAccessibilityTap={() => onOpen(day)}
       style={{ paddingTop: CELL_PADDING_PT }}
     >
       <View
+        accessibilityHint={
+          isSelected ? "Opens this day" : "Lists what is on this day"
+        }
+        accessibilityLabel={[
+          isToday ? "Today" : null,
+          formatLongDay(day),
+          count === 0 ? "nothing planned" : plural(count, "item"),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
+        accessible
         className={`items-center justify-center self-center rounded-full ${isToday ? "bg-primary" : ""}`}
         style={{
           height: DAY_NUMBER_PT * scale,
@@ -221,54 +243,76 @@ function daysWide(days: number) {
   return `${(days * 100) / 7}%` as const;
 }
 
-function WeekRow({
+/**
+ * As a day's list opens, only transforms and opacity change, so the grid
+ * follows a finger on the list without a layout.
+ */
+const WeekRow = memo(function WeekRowInner({
+  index,
   items,
   lines,
-  month,
-  onOpenDay,
+  monthKey,
+  open,
   scale,
+  selectedKey,
+  shrink,
   todayKey,
-  week,
+  weekKey,
 }: {
+  index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
   lines: number;
-  month: Temporal.PlainYearMonth;
-  onOpenDay: (day: Temporal.PlainDate) => void;
+  /** YYYY-MM. */
+  monthKey: string;
+  /** How far the day's list is open, 0 to 1. */
+  open: SharedValue<number>;
   scale: number;
+  /** The day whose list is open, if it is in this week (YYYY-MM-DD). */
+  selectedKey: string | null;
+  /** How much shorter a week is drawn while the list is open. */
+  shrink: number;
   /** YYYY-MM-DD. */
   todayKey: string;
-  week: Temporal.PlainDate[];
+  /** The week's first day (YYYY-MM-DD). */
+  weekKey: string;
 }) {
+  const month = Temporal.PlainYearMonth.from(monthKey);
+  const first = Temporal.PlainDate.from(weekKey);
+  const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
   const { bars, days } = weekBars(week, items, lines, month);
   const barHeight = BAR_PT * scale;
+  const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
-    CELL_PADDING_PT +
-    DAY_NUMBER_PT * scale +
-    BAR_GAP_PT +
-    line * (barHeight + BAR_GAP_PT);
+    underNumber + BAR_GAP_PT + line * (barHeight + BAR_GAP_PT);
+  const rowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -index * shrink * open.get() }],
+  }));
+  const barsStyle = useAnimatedStyle(() => ({ opacity: 1 - open.get() }));
+  const dotsStyle = useAnimatedStyle(() => ({ opacity: open.get() }));
   return (
-    <View
-      className="border-border flex-1 flex-row border-t"
-      style={{ paddingHorizontal: ROW_INSET_PT }}
+    <Animated.View
+      // Its background covers the bars of the week it moves up over.
+      className="border-border bg-background flex-1 flex-row border-t"
+      style={[{ paddingHorizontal: ROW_INSET_PT }, rowStyle]}
     >
       {week.map((day, column) => (
-        <DayCell
+        <DayNumber
           count={days[column]?.count ?? 0}
           day={day}
           isOutside={day.month !== month.month}
+          isSelected={day.toString() === selectedKey}
           isToday={day.toString() === todayKey}
           key={day.day}
-          onOpen={onOpenDay}
           scale={scale}
         />
       ))}
-      <View
+      <Animated.View
         // The days say how much is on them: VoiceOver skips the bars.
         accessibilityElementsHidden
         className="absolute top-0 bottom-0"
         pointerEvents="none"
-        style={{ left: ROW_INSET_PT, right: ROW_INSET_PT }}
+        style={[{ left: ROW_INSET_PT, right: ROW_INSET_PT }, barsStyle]}
       >
         {bars.map(({ bar, column, isOutside, key, line, ...ends }) => (
           <View
@@ -312,24 +356,65 @@ function WeekRow({
             </Text>
           ) : null
         )}
-      </View>
-    </View>
+      </Animated.View>
+      <Animated.View
+        accessibilityElementsHidden
+        className="absolute flex-row"
+        pointerEvents="none"
+        style={[
+          {
+            left: ROW_INSET_PT,
+            right: ROW_INSET_PT,
+            top: underNumber + (DOTS_ROOM_PT - DOT_PT) / 2 - 1,
+          },
+          dotsStyle,
+        ]}
+      >
+        {days.map(({ dots }, column) => (
+          <View
+            className={`flex-1 flex-row justify-center gap-[3px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
+            key={week[column]?.day}
+          >
+            {dots.map((dot) =>
+              dot.type === "task" ? (
+                <Dot
+                  color={taskTagSwatch(dot.item.task.tags)}
+                  key={itemKey(dot)}
+                />
+              ) : (
+                <EventDot key={itemKey(dot)} source={dot.item.source} />
+              )
+            )}
+          </View>
+        ))}
+      </Animated.View>
+    </Animated.View>
   );
-}
+});
 
 /** Its props stay the same while the months page, so a month already drawn isn't drawn again. */
 const MonthPage = memo(function MonthPageInner({
   monthKey,
+  selectedKey,
   ...row
-}: Omit<ComponentProps<typeof WeekRow>, "month" | "week"> & {
-  /** YYYY-MM. */
-  monthKey: string;
-}) {
+}: Omit<ComponentProps<typeof WeekRow>, "index" | "weekKey">) {
   const month = Temporal.PlainYearMonth.from(monthKey);
   return (
     <>
-      {monthGridWeeks(month).map((week) => (
-        <WeekRow key={week[0]?.toString()} month={month} week={week} {...row} />
+      {monthGridWeeks(month).map((week, index) => (
+        <WeekRow
+          index={index}
+          key={week[0]?.toString()}
+          monthKey={monthKey}
+          // Only its own week is drawn again when the day changes.
+          selectedKey={
+            week.some((day) => day.toString() === selectedKey)
+              ? selectedKey
+              : null
+          }
+          weekKey={week[0]?.toString() ?? ""}
+          {...row}
+        />
       ))}
     </>
   );
@@ -337,13 +422,24 @@ const MonthPage = memo(function MonthPageInner({
 
 export function MonthView({
   items,
+  onCreate,
   onOpenDay,
+  onOpenEvent,
+  onOpenTask,
+  onOpenWorkout,
+  onToggleTask,
   today,
 }: {
   items: ItemsByDay;
+  onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
+  onOpenEvent: (source: GoogleEventSource) => void;
+  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenWorkout: (workout: PositionedWorkout) => void;
+  onToggleTask: (task: TaskSelectDecoded) => void;
   today: Temporal.PlainDate;
 }) {
+  const store = useStore();
   const [date, setDate] = useAtom(currentDateAtom);
   const month = date.toPlainYearMonth();
   const { height: windowHeight, width } = useWindowDimensions();
@@ -351,12 +447,25 @@ export function MonthView({
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const scale = useCalendarTextScale();
-  const rowHeight =
-    (windowHeight - headerHeight - WEEKDAY_ROW_PT - tabBarHeight) / MONTH_WEEKS;
+  const gridHeight = windowHeight - headerHeight - WEEKDAY_ROW_PT;
+  const rowHeight = (gridHeight - tabBarHeight) / MONTH_WEEKS;
   const lines = Math.floor(
     (rowHeight - CELL_PADDING_PT - DAY_NUMBER_PT * scale) /
       (BAR_PT * scale + BAR_GAP_PT)
   );
+  const smallRowHeight = CELL_PADDING_PT + DAY_NUMBER_PT * scale + DOTS_ROOM_PT;
+  const shrink = rowHeight - smallRowHeight;
+
+  const [list, setList] = useState(() => ({
+    date,
+    isOpen: month.equals(today.toPlainYearMonth()),
+  }));
+  let isOpen = list.isOpen;
+  if (!list.date.equals(date)) {
+    // The date was set from outside (Today, a picked date): list that day.
+    isOpen = true;
+    setList({ date, isOpen: true });
+  }
 
   const [savedStrip, setStrip] = useState<MonthStrip>(() => ({
     center: month,
@@ -379,11 +488,16 @@ export function MonthView({
 
   const turnMonth = (months: number) => {
     selectionHaptic();
+    // From the store: a second swipe can come before this is drawn again.
+    const next = monthDate(
+      store.get(currentDateAtom).toPlainYearMonth().add({ months }),
+      today
+    );
+    setDate(next);
+    // Another month has the whole grid.
+    setList({ date: next, isOpen: false });
     // The month being left stays drawn with its neighbours until the strip
     // comes to rest on the new one.
-    setDate((current) =>
-      monthDate(current.toPlainYearMonth().add({ months }), today)
-    );
     setStrip((current) => ({
       ...current,
       center: current.month,
@@ -445,34 +559,92 @@ export function MonthView({
     transform: [{ translateX: -position.get() * width }],
   }));
 
-  // The day under the finger, and whether it is lit. All on the UI thread:
-  // a tap's day lights up in the frame the finger lifts, while React is
-  // still drawing the day view.
+  // Shared values: a tapped day is marked and its list starts to open in
+  // the frame the finger lifts, while React is still drawing the list.
+  const weeks = monthGridWeeks(month);
+  const dateKey = date.toString();
+  const daysIntoPage = weeks[0]?.[0]?.until(date).days ?? 0;
+  const dateWeek = Math.floor(daysIntoPage / 7);
+  const dateColumn = daysIntoPage % 7;
+  const open = useSharedValue(isOpen ? 1 : 0);
+  const chosenColumn = useSharedValue(dateColumn);
+  const chosenWeek = useSharedValue(dateWeek);
+  const isChosen = useSharedValue(isOpen);
+  useEffect(() => {
+    isChosen.set(isOpen);
+    if (isOpen) {
+      chosenColumn.set(dateColumn);
+      chosenWeek.set(dateWeek);
+    }
+    open.set(
+      withTiming(isOpen ? 1 : 0, { duration: LIST_MS, easing: EASE_OUT })
+    );
+  }, [chosenColumn, chosenWeek, dateColumn, dateWeek, isChosen, isOpen, open]);
+
+  /** A style passes `open.get()` itself, so it is worked out again as the list moves. */
+  const rowHeightAt = (opened: number) => {
+    "worklet";
+    return rowHeight - shrink * opened;
+  };
   const dayWidth = (width - 2 * ROW_INSET_PT) / 7;
+  const chosenStyle = useAnimatedStyle(() => {
+    const height = rowHeightAt(open.get());
+    return {
+      height,
+      opacity: isChosen.get() ? 1 : 0,
+      transform: [
+        { translateX: ROW_INSET_PT + chosenColumn.get() * dayWidth },
+        { translateY: chosenWeek.get() * height },
+      ],
+    };
+  });
+
   const pressedColumn = useSharedValue(0);
   const pressedWeek = useSharedValue(0);
   const lit = useSharedValue(0);
-  const litStyle = useAnimatedStyle(() => ({
-    opacity: lit.get(),
-    transform: [
-      { translateX: ROW_INSET_PT + pressedColumn.get() * dayWidth },
-      { translateY: pressedWeek.get() * rowHeight },
-    ],
-  }));
-  const openPressedDay = (week: number, column: number) => {
-    const day = monthGridWeeks(month)[week]?.[column];
-    if (day) {
-      onOpenDay(day);
+  const litStyle = useAnimatedStyle(() => {
+    const height = rowHeightAt(open.get());
+    return {
+      height,
+      opacity: lit.get(),
+      transform: [
+        { translateX: ROW_INSET_PT + pressedColumn.get() * dayWidth },
+        { translateY: pressedWeek.get() * height },
+      ],
+    };
+  });
+  const pickPressedDay = (week: number, column: number) => {
+    const day = weeks[week]?.[column];
+    if (!day) {
+      return;
     }
+    if (isOpen && day.equals(date)) {
+      onOpenDay(day);
+      return;
+    }
+    selectionHaptic();
+    setDate(day);
+    setList({ date: day, isOpen: true });
   };
+  const closeList = () => setList({ date, isOpen: false });
   const tap = useTapGesture({
     maxDistance: PAGE_ACTIVATION_PT,
-    // A day opens however long it was held.
+    // A day is picked however long it was held.
     maxDuration: HELD_TAP_MS,
     onActivate: () => {
       "worklet";
-      lit.set(1);
-      scheduleOnRN(openPressedDay, pressedWeek.get(), pressedColumn.get());
+      // The picked day again: it opens, and stays lit over its mark until
+      // the day view is drawn, so the tap has an answer in this frame.
+      const opens =
+        isChosen.get() &&
+        chosenColumn.get() === pressedColumn.get() &&
+        chosenWeek.get() === pressedWeek.get();
+      lit.set(opens ? 1 : 0);
+      chosenColumn.set(pressedColumn.get());
+      chosenWeek.set(pressedWeek.get());
+      isChosen.set(true);
+      open.set(withTiming(1, { duration: LIST_MS, easing: EASE_OUT }));
+      scheduleOnRN(pickPressedDay, pressedWeek.get(), pressedColumn.get());
     },
     onBegin: (event) => {
       "worklet";
@@ -484,7 +656,7 @@ export function MonthView({
       );
       // Under the last week is the room the tab bar is over.
       pressedWeek.set(
-        Math.min(Math.floor(event.y / rowHeight), MONTH_WEEKS - 1)
+        Math.min(Math.floor(event.y / rowHeightAt(open.get())), MONTH_WEEKS - 1)
       );
       // A swipe starts on a day too: the day lights up before the finger
       // lifts only for a touch that stays.
@@ -499,6 +671,37 @@ export function MonthView({
   });
   const gesture = useCompetingGestures(pan, tap);
 
+  const dragDown = usePanGesture({
+    activeOffsetY: PAGE_ACTIVATION_PT,
+    failOffsetX: [-PAGE_VERTICAL_TOLERANCE_PT, PAGE_VERTICAL_TOLERANCE_PT],
+    onDeactivate: (event) => {
+      "worklet";
+      const closes =
+        1 - open.get() > LIST_CLOSE_PART ||
+        event.velocityY > LIST_CLOSE_PT_PER_S;
+      if (closes) {
+        isChosen.set(false);
+        scheduleOnRN(closeList);
+      }
+      open.set(
+        withTiming(closes ? 0 : 1, { duration: LIST_MS, easing: EASE_OUT })
+      );
+    },
+    onUpdate: (event) => {
+      "worklet";
+      open.set(
+        Math.min(
+          Math.max(1 - event.translationY / (MONTH_WEEKS * shrink), 0),
+          1
+        )
+      );
+    },
+  });
+  const listStyle = useAnimatedStyle(() => ({
+    opacity: open.get(),
+    transform: [{ translateY: MONTH_WEEKS * rowHeightAt(open.get()) }],
+  }));
+
   /** Grows about the picked day, or about its middle for a view chosen in the menu. */
   const zoomIntoDay = (values: ExitAnimationsValues): LayoutAnimation => {
     "worklet";
@@ -506,15 +709,15 @@ export function MonthView({
     // Under the app's ease-out a fade is over in two frames, a cut.
     const fade = { duration: OPEN_DAY_MS, easing: Easing.out(Easing.quad) };
     const middle = { x: values.currentWidth / 2, y: values.currentHeight / 2 };
-    const from =
-      lit.get() === 1
-        ? {
-            x: ROW_INSET_PT + (pressedColumn.get() + 0.5) * dayWidth,
-            y: WEEKDAY_ROW_PT + (pressedWeek.get() + 0.5) * rowHeight,
-          }
-        : middle;
+    const from = isChosen.get()
+      ? {
+          x: ROW_INSET_PT + (chosenColumn.get() + 0.5) * dayWidth,
+          y:
+            WEEKDAY_ROW_PT + (chosenWeek.get() + 0.5) * rowHeightAt(open.get()),
+        }
+      : middle;
     // A scale is about the view's middle, so the view is also moved to
-    // keep the tapped day where it is.
+    // keep the picked day where it is.
     const grown = OPEN_DAY_SCALE - 1;
     return {
       animations: {
@@ -533,15 +736,11 @@ export function MonthView({
   };
 
   const todayKey = today.toString();
-  const weekdays = monthGridWeeks(month)[0] ?? [];
+  const weekdays = weeks[0] ?? [];
   return (
     // Over the day view, which stays built under it.
     <Animated.View className="bg-background flex-1" exiting={zoomIntoDay}>
       <View
-        accessibilityActions={[
-          { label: "Next month", name: "increment" },
-          { label: "Previous month", name: "decrement" },
-        ]}
         accessibilityLabel={visibleMonthsTitle(
           month.toPlainDate({ day: 1 }),
           1
@@ -549,9 +748,6 @@ export function MonthView({
         accessibilityRole="header"
         accessible
         className="border-border flex-row items-center border-t"
-        onAccessibilityAction={({ nativeEvent: { actionName } }) =>
-          scheduleOnUI(slide, actionName === "increment" ? 1 : -1, 0)
-        }
         style={{ height: WEEKDAY_ROW_PT, paddingHorizontal: ROW_INSET_PT }}
       >
         {weekdays.map((day) => (
@@ -564,41 +760,75 @@ export function MonthView({
           </Text>
         ))}
       </View>
-      <GestureDetector gesture={gesture}>
-        <View className="flex-1 overflow-hidden">
-          <Animated.View className="flex-1" style={stripStyle}>
-            {monthStripSlots(strip, settled).map((slot) => {
-              const page = strip.origin.add({ months: slot }).toString();
-              return (
-                <View
-                  accessibilityElementsHidden={slot !== inView}
-                  className="absolute top-0 bottom-0"
-                  key={page}
-                  style={{
-                    left: slot * width,
-                    paddingBottom: tabBarHeight,
-                    width,
-                  }}
-                >
-                  <MonthPage
-                    items={items}
-                    lines={lines}
-                    monthKey={page}
-                    onOpenDay={onOpenDay}
-                    scale={scale}
-                    todayKey={todayKey}
-                  />
-                </View>
-              );
-            })}
-          </Animated.View>
-          <Animated.View
-            className="bg-foreground/10 absolute top-0 left-0"
-            pointerEvents="none"
-            style={[{ height: rowHeight, width: dayWidth }, litStyle]}
+      <View className="flex-1">
+        <GestureDetector gesture={gesture}>
+          <View className="flex-1 overflow-hidden">
+            <Animated.View className="flex-1" style={stripStyle}>
+              {monthStripSlots(strip, settled).map((slot) => {
+                const page = strip.origin.add({ months: slot }).toString();
+                return (
+                  <View
+                    accessibilityElementsHidden={slot !== inView}
+                    className="absolute top-0 bottom-0"
+                    key={page}
+                    style={{
+                      left: slot * width,
+                      paddingBottom: tabBarHeight,
+                      width,
+                    }}
+                  >
+                    <MonthPage
+                      items={items}
+                      lines={lines}
+                      monthKey={page}
+                      open={open}
+                      scale={scale}
+                      selectedKey={slot === inView && isOpen ? dateKey : null}
+                      shrink={shrink}
+                      todayKey={todayKey}
+                    />
+                  </View>
+                );
+              })}
+              <Animated.View
+                // The picked day, on its month's page: it leaves with the page.
+                className="bg-foreground/10 absolute top-0 rounded-lg"
+                pointerEvents="none"
+                style={[{ left: inView * width, width: dayWidth }, chosenStyle]}
+              />
+            </Animated.View>
+            <Animated.View
+              className="bg-foreground/10 absolute top-0 left-0 rounded-lg"
+              pointerEvents="none"
+              style={[{ width: dayWidth }, litStyle]}
+            />
+          </View>
+        </GestureDetector>
+        <Animated.View
+          accessibilityElementsHidden={!isOpen}
+          className="border-border bg-background absolute top-0 right-0 left-0 border-t"
+          pointerEvents={isOpen ? "auto" : "none"}
+          style={[
+            { height: gridHeight - MONTH_WEEKS * smallRowHeight },
+            listStyle,
+          ]}
+        >
+          <MonthDayList
+            bottomInset={tabBarHeight}
+            day={date}
+            dragDown={dragDown}
+            onClose={closeList}
+            onCreate={onCreate}
+            onOpenDay={onOpenDay}
+            onOpenEvent={onOpenEvent}
+            onOpenTask={onOpenTask}
+            onOpenWorkout={onOpenWorkout}
+            onToggleTask={onToggleTask}
+            rows={dayItemsInOrder(dateKey, items)}
+            today={today}
           />
-        </View>
-      </GestureDetector>
+        </Animated.View>
+      </View>
     </Animated.View>
   );
 }
