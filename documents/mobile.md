@@ -698,10 +698,61 @@ system font.
   lines fit): a block sets its own text sizes from one scale, which holds the
   system text size (capped at 1.5), so the system's scaling is off on its
   texts. A block with the 1-day view's column to itself is 1.15 times larger.
-  A title wraps onto as many whole lines as its block holds, up to three,
-  before it is cut with an ellipsis; the time and details take the room
-  left under it, so a 45-minute block with a two-line title shows no time.
+  A title wraps onto as many whole lines as its block holds before it is
+  cut with an ellipsis; the time and details take the room left under it,
+  so they go before the title is cut, and a 45-minute block with a
+  two-line title shows no time.
+  A title keeps its words whole. It is cut after a whole word ("Design
+  review…"), and before a word too long for a line of its own. iOS does
+  neither by itself: it cuts the last line mid-word and breaks a long word
+  anywhere across two lines, with no hyphen ("Farme / rs"). So the title is
+  laid out with one line more than it may take, out of sight, and words go
+  from its end until what is left fits (`BlockTitle`; `wholeWordsThatFit`
+  in `block-fit.ts` reads the lines iOS reports). The first draw of a
+  title that needs cutting is a frame behind.
+  In a narrow block a word of six letters or more carries soft hyphens
+  between its syllables (`hyphenate` in `block-fit.ts`), from TeX's
+  American English patterns (Liang's, as browsers use; the `hyphen`
+  package, about 96 KB of bytecode and 9 µs a title in Hermes, its
+  patterns read on first use in about 3 ms): "Quar-ter-ly", "plan-ning",
+  "Farm-ers", and "Standup" not at all. A list of rules of our own broke
+  "plann-ing" and "Stan-dup". iOS's own hyphenation
+  (`NSParagraphStyle.hyphenationFactor`) isn't reachable from React
+  Native's `Text` on iOS (only Android has `android_hyphenationFrequency`).
+  iOS doesn't choose a soft hyphen to break a word too long for a line:
+  it breaks after as many letters as fit and only draws the hyphen there
+  ("plann- / ing"). So the first word it broke so is given a break of our
+  own at its last soft hyphen before that point, a hyphen and a
+  zero-width space ("plan- / ning"), and the title is laid out again,
+  until no word is left broken that way (`breakAtSoftHyphen`). A line
+  ending at a soft hyphen or at such a break ends at a drawn hyphen. As in
+  a book, a word that would fit the next line may be broken too where the
+  line it starts on has room for a syllable ("tag fil- / ter"). A wider
+  block's title takes them too once its first word is too long for a
+  line, as it can be with larger text beside a "+N" tile ("Refac- /
+  tor").
+  VoiceOver reads the block's label, which has none. A word broken at a
+  hyphen counts as whole. A first word with no break that fits a line is
+  cut on one line ("Stand…"); it was broken anywhere ("Ro / ad / ma / p").
+  Where that line holds fewer than six of its letters, so the ellipsis
+  would leave a stub ("R…", "Sta…" in a lane inside a lane in the week,
+  22–30pt wide; `isStub`), the block draws no title, only its colour and
+  bar. A tap opens it as any block, and VoiceOver reads its label. Sending
+  such blocks to the group's "+N" was the other choice; it hides that the
+  hour is taken, and the lane is a block inside another, not a column a
+  "+N" stands for. Where no word fits before the ellipsis, iOS ends the
+  last line itself ("sync eng…").
+  Rules without a dictionary get some words wrong ("Stan-dup"), and still
+  read. A hyphenation dictionary would add a package and its pattern data
+  for words these rules mostly get right.
   A block under 45 minutes, and an all-day chip, keep one line.
+  A short block is drawn at least 22pt tall, one line of title with room
+  around it, as Apple Calendar draws a short event: a 15-minute block is
+  otherwise a 14pt strip. It grows only into room that is free: no further
+  than the next block to start under it in its day (`minBlockHeight` in
+  `block-fit.ts`). Only the drawing grows. The block's times, and what a
+  drag or a handle does, are as before; the bottom handle sits on the drawn
+  edge.
   A block 80pt or taller keeps its text in view while its top is scrolled
   away, as Apple Calendar does: the text (a task's checkbox with it) is
   drawn at the top of the block's part on screen, or of its next stretch
@@ -714,10 +765,18 @@ system font.
   sets the text's height from where each line ends (`lineBottoms` and
   `wholeLinesHeight` in `block-fit.ts`). The title's first line always
   stays.
-  A block narrower than 72pt (side by side in the 3-day view) drops the time,
-  takes a 10pt title and 2pt side padding so short words stay whole, and
-  breaks longer ones at a soft hyphen. Text beside a one-line title shares
-  its line height, so a 15-minute block cuts none of it off.
+  A block narrower than 72pt (side by side in the 3-day view) drops the time
+  and takes a 10pt title and 2pt side padding, so short words ("Lunch",
+  "Dentist") fit a line. Two side by side in a 3-day column are about 52pt
+  each on an iPhone 17, which holds six or seven letters a line. Three
+  side by side are about 35pt, which holds two letters and the ellipsis
+  ("Lu…"): a start time is no shorter, and says what the block's place
+  already does. A block under 32pt (four side by side) is its colour alone,
+  with no text; VoiceOver still reads it, and a tap opens it. Not built: one
+  target that lists the events of such a group. It would have to hide
+  events behind a count to make room for itself.
+  Text beside a one-line title shares its line height, so a 15-minute block
+  cuts none of it off.
   A done task is the whole block at 75% opacity with its title struck
   through in the text colour (about 5:1 against the block in light, 6.5:1 in
   dark; an open task is 9:1 or more). Muted text under the fade was 2:1.

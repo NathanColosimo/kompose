@@ -1,6 +1,5 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { extractMeetingLink } from "@kompose/state/meeting";
-import { withSoftHyphens } from "@kompose/state/soft-hyphens";
 import {
   formatClockRange,
   formatTimeRange,
@@ -29,10 +28,16 @@ import { THEME } from "@/lib/theme";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
 import {
+  breakAtSoftHyphen,
+  cutTitle,
   fitBlockRest,
+  hyphenate,
+  isStub,
   lineBottoms,
   TIME_PT,
+  titleWords,
   wholeLinesHeight,
+  wholeWordsThatFit,
 } from "./block-fit";
 import { GridScrollTopContext } from "./time-grid";
 import type { Span } from "./title-pin";
@@ -75,19 +80,18 @@ export function minDrawnMinutes(hourHeight: number): number {
  */
 function shownMinutes(
   minutes: number,
-  uncoveredMinutes: number | undefined,
-  hourHeight: number
+  { hourHeight, minHeight = 0, uncoveredMinutes }: BlockPosition
 ) {
   const pointsPerMinute = hourHeight / DEFAULT_HOUR_PT;
-  const drawn =
+  const timed =
     Math.max(minutes, minDrawnMinutes(hourHeight)) * pointsPerMinute;
-  return {
-    drawn,
-    text:
-      uncoveredMinutes === undefined
-        ? drawn
-        : Math.min(drawn, uncoveredMinutes * pointsPerMinute),
-  };
+  const uncovered =
+    uncoveredMinutes === undefined
+      ? timed
+      : Math.min(timed, uncoveredMinutes * pointsPerMinute);
+  // A short block drawn taller than its time has that room for its text.
+  const drawn = Math.max(timed, minHeight);
+  return { drawn, text: uncovered < timed ? uncovered : drawn };
 }
 
 /** Blocks shorter than this show only their title, on one line. */
@@ -172,6 +176,8 @@ interface BlockPosition {
   hitSlop?: { bottom: number; top: number };
   /** The grid's hour height in points. */
   hourHeight: number;
+  /** The least it is drawn tall, however short its time; see `minBlockHeight`. */
+  minHeight?: number;
   /** Indent level from the collision layout; see ItemLayout.stackDepth. */
   stackDepth?: number;
   top: number;
@@ -216,8 +222,6 @@ function positionStyle({
 }
 
 interface BlockTextProps {
-  /** Short of room for AM/PM: the time reads "11:30 – 12:30". */
-  clockTime?: boolean;
   /** Free text under everything else, in whatever whole lines are left. */
   description?: string | null;
   details?: BlockDetail[];
@@ -225,27 +229,17 @@ interface BlockTextProps {
   /** Visible minutes, which set how much text fits. */
   minutes: number;
   /**
-   * Too narrow for the time (side by side on a busy day): the title takes
-   * its lines instead. There's no hover on a phone, so the title matters most.
-   */
-  narrow?: boolean;
-  /**
    * Points the text has when the block's height bounds it to one line (a
    * compact block, or a strip left above a later one); see `textRoom`.
    */
   room?: number;
-  /**
-   * Narrower than a short word: one line with an ellipsis, since iOS would
-   * otherwise wrap a word letter by letter.
-   */
-  sliver?: boolean;
   start: Temporal.ZonedDateTime;
   struck?: boolean;
   /** Fit the title on one 12pt line, for a thin block or strip. */
   tight?: boolean;
   title: string;
-  /** Wide enough for the larger text; see `WIDE_BLOCK_PT`. */
-  wide?: boolean;
+  /** The block's width, which sets how its text is laid out; see `blockWidths`. */
+  width: number;
 }
 
 /**
@@ -288,14 +282,22 @@ function isTight(textMinutes: number) {
   return textMinutes < TIGHT_MINUTES;
 }
 
-/** Narrower than this, a block shows its title in place of the time. */
+/**
+ * Narrower than this (side by side on a busy day), a block shows its title
+ * in place of the time. There's no hover on a phone, so the title matters
+ * most.
+ */
 const NARROW_BLOCK_PT = 72;
 
 /** Narrower than this, times drop AM/PM (the 3-day view on a phone). */
 const CLOCK_TIME_BLOCK_PT = 120;
 
-/** Narrower than this, the title keeps to one line (see BlockText `sliver`). */
-const SLIVER_BLOCK_PT = 44;
+/**
+ * Narrower than this (four side by side in a 3-day column), a block is its
+ * colour alone: it holds one letter and an ellipsis, which says nothing,
+ * and no time fits either.
+ */
+const BARE_BLOCK_PT = 32;
 
 /**
  * A block at least this wide (one with the 1-day view's column to itself)
@@ -313,33 +315,26 @@ const WIDE_TYPE_SCALE = 1.15;
 /** The widths that set how a block's text is laid out. */
 function blockWidths(width: number) {
   return {
+    bare: width < BARE_BLOCK_PT,
     clockTime: width < CLOCK_TIME_BLOCK_PT,
     narrow: width < NARROW_BLOCK_PT,
-    sliver: width < SLIVER_BLOCK_PT,
     wide: width >= WIDE_BLOCK_PT,
   };
 }
 
 /**
- * Title lines that fit a block taller than one line, up to three: the title
- * wraps before it is cut, and the time and details under it take what is
- * left. A narrow block drops its time line and padding and sets the title
- * on 12pt lines, as many as its visible minutes hold (60pt an hour, less
- * 6pt: the 1pt gap below it, its ring, border, and 1pt top padding).
+ * Title lines that fit a block taller than one line: the title wraps onto
+ * as many as the block holds before it is cut, and the time and details
+ * under it take what is left. A narrow block drops its time line and
+ * padding and sets the title on 12pt lines, as many as its visible minutes
+ * hold (60pt an hour, less 6pt: the 1pt gap below it, its ring, border,
+ * and 1pt top padding).
  */
-function titleLines(
-  minutes: number,
-  narrow: boolean,
-  sliver: boolean,
-  scale: number
-): number {
-  if (sliver) {
-    return 1;
-  }
+function titleLines(minutes: number, narrow: boolean, scale: number): number {
   const lines = narrow
     ? (minutes - 6) / (12 * scale)
     : (minutes - BLOCK_CHROME_PT) / (14 * scale);
-  return Math.min(3, Math.max(1, Math.floor(lines)));
+  return Math.max(1, Math.floor(lines));
 }
 
 /** The title's line: 12pt in a thin or narrow block, 14pt otherwise. */
@@ -347,7 +342,44 @@ function titleLinePt(tight: boolean, narrow: boolean) {
   return tight || narrow ? 12 : 14;
 }
 
-/** A block's title: one line in a short block, as many as fit when narrow. */
+/** `BlockTitle` with no word that fits before an ellipsis: iOS cuts it. */
+const CUT_BY_IOS = 0;
+/** `BlockTitle` whose first word is too long for a line: cut on one line. */
+const FIRST_WORD_TOO_LONG = -1;
+/** `BlockTitle` with too little of its first word on a line to be read: none. */
+const NOT_DRAWN = -2;
+
+/**
+ * The lines a title is laid out on: one more than it may take, out of
+ * sight, to find the words that fit, until iOS is left to cut it.
+ */
+function titleLinesLaidOut(kept: number, maxLines: number) {
+  if (kept === FIRST_WORD_TOO_LONG) {
+    return 1;
+  }
+  return kept === CUT_BY_IOS ? maxLines : maxLines + 1;
+}
+
+/**
+ * A block's title: one line in a short block, as many as fit otherwise.
+ * It keeps its words whole. Left to itself iOS cuts the last line in the
+ * middle of a word, and breaks a word too long for a line across two. So
+ * the title is laid out with one line more than it may take, the extra one
+ * out of sight, and loses words from its end until what is left fits
+ * (`wholeWordsThatFit`), ending in an ellipsis after a whole word.
+ *
+ * A narrow block's long words carry soft hyphens (`hyphenate`), so one too
+ * long for a line breaks between syllables with a hyphen drawn ("Quar-",
+ * "terly"; `breakAtSoftHyphen` sets each break), and a word cut there
+ * counts as whole. Another block's take them once its first word is too
+ * long for a line, as with larger text. A first word with no break that
+ * fits a line (in a lane inside a lane in the week) is cut on one line
+ * ("Stan…"): iOS would break it anywhere, with no hyphen. Where that leaves
+ * too little to read ("R…", `isStub`) the block draws no title: its colour
+ * says what calendar it is, and a tap or VoiceOver (the block's label)
+ * gives the rest. Where no word fits before the ellipsis, iOS ends the
+ * last line itself.
+ */
 function BlockTitle({
   maxLines,
   narrow,
@@ -368,25 +400,63 @@ function BlockTitle({
   tight: boolean;
   title: string;
 }) {
+  // A narrow block's long words may break at a hyphen from the start, and
+  // another's once its first word is too long for a line (larger text).
+  const [hyphenated, setHyphenated] = useState(narrow);
+  // With the breaks set in it so far (`breakAtSoftHyphen`).
+  const [broken, setBroken] = useState<string | null>(null);
+  const text = broken ?? (hyphenated ? hyphenate(title) : title);
+  const words = titleWords(text);
+  // How many of its words are drawn whole, or how iOS cuts it.
+  const [kept, setKept] = useState(words.length);
+  const linePt = titleLinePt(tight, narrow);
+  if (kept === NOT_DRAWN) {
+    return null;
+  }
   return (
-    <Text
-      allowFontScaling={false}
-      className={`font-sans-medium text-foreground ${oneLine ? "max-w-full" : "shrink"} ${struck ? "line-through" : ""}`}
-      numberOfLines={maxLines}
-      onTextLayout={
-        onLines
-          ? (event) =>
-              onLines(Math.min(event.nativeEvent.lines.length, maxLines))
-          : undefined
-      }
-      // A narrow block's smaller title keeps short words ("Lunch",
-      // "Dentist") whole on a line.
-      style={blockType(narrow ? 10 : 11, titleLinePt(tight, narrow), scale)}
+    <View
+      className={oneLine ? "max-w-full" : "shrink"}
+      // `scroll` clips as `hidden` does, and Yoga then lays the text out
+      // at its own height: under `hidden` the text gets only the lines
+      // that fit here, and the extra line never shows up.
+      style={{ maxHeight: maxLines * linePt * scale, overflow: "scroll" }}
     >
-      {/* Narrow blocks break long words at a soft hyphen ("Road-map")
-          rather than cutting them to an ellipsis. */}
-      {narrow ? withSoftHyphens(title) : title}
-    </Text>
+      <Text
+        allowFontScaling={false}
+        className={`font-sans-medium text-foreground ${struck ? "line-through" : ""}`}
+        numberOfLines={titleLinesLaidOut(kept, maxLines)}
+        onTextLayout={(event) => {
+          const lines = event.nativeEvent.lines.map((line) => line.text);
+          const withBreak =
+            kept === words.length ? breakAtSoftHyphen(text, lines) : null;
+          if (withBreak !== null) {
+            setBroken(withBreak);
+            return;
+          }
+          const fit = kept > 0 ? wholeWordsThatFit(lines, maxLines) : null;
+          if (fit === null) {
+            onLines?.(Math.min(lines.length, maxLines));
+            return;
+          }
+          const firstTooLong = fit === 0 && kept === words.length;
+          if (firstTooLong && !hyphenated) {
+            setHyphenated(true);
+            return;
+          }
+          if (firstTooLong) {
+            setKept(isStub(lines[0] ?? "") ? NOT_DRAWN : FIRST_WORD_TOO_LONG);
+            return;
+          }
+          // The ellipsis can push the last word kept off its line.
+          setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
+        }}
+        // A narrow block's smaller title keeps short words ("Lunch",
+        // "Dentist") whole on a line.
+        style={blockType(narrow ? 10 : 11, linePt, scale)}
+      >
+        {kept <= 0 || kept === words.length ? text : cutTitle(words, kept)}
+      </Text>
+    </View>
   );
 }
 
@@ -524,20 +594,18 @@ function BlockRest({
  * a task's description in the whole lines left.
  */
 function BlockText({
-  clockTime = false,
   description,
   details = [],
   end,
   minutes,
-  narrow = false,
   room,
-  sliver = false,
   start,
   struck = false,
   tight = false,
   title,
-  wide = false,
+  width,
 }: BlockTextProps) {
+  const { clockTime, narrow, wide } = blockWidths(width);
   // Secondary text at AA contrast on every Google color in both themes.
   const { isDarkColorScheme } = useColorScheme();
   const meta = isDarkColorScheme ? "text-foreground/70" : "text-foreground/80";
@@ -556,11 +624,12 @@ function BlockText({
   // lines (titleLines) and the time is left out.
   const isShort =
     !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const maxTitleLines = isShort
-    ? 1
-    : titleLines(minutes, narrow, sliver, scale);
-  // Until the title is laid out, assume it takes all its lines.
-  const [titleLineCount, setTitleLineCount] = useState(maxTitleLines);
+  const maxTitleLines = isShort ? 1 : titleLines(minutes, narrow, scale);
+  // Until the title is laid out, assume it takes its lines up to three,
+  // which few titles pass, so the time under it rarely shows a frame late.
+  const [titleLineCount, setTitleLineCount] = useState(
+    Math.min(maxTitleLines, 3)
+  );
   const titleCount = Math.min(titleLineCount, maxTitleLines);
   const titlePt = titleCount * 14;
   // Under the title's lines: the time line, then a detail line (13pt and a
@@ -596,6 +665,8 @@ function BlockText({
         style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle
+          // The words that fit are found again for another title or room.
+          key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
           maxLines={maxTitleLines}
           narrow={narrow}
           oneLine={isShort}
@@ -938,7 +1009,7 @@ export interface BlockDrag
 function useBlockDrag(
   drag: BlockDrag | undefined,
   placement: { height: number; left: number },
-  hourHeight: number
+  { hourHeight, minHeight = 0 }: BlockPosition
 ) {
   const [change, setChange] = useState<BlockChange | null>(null);
   // Where the finger picked the block up, from the block's left edge.
@@ -1000,9 +1071,12 @@ function useBlockDrag(
   });
   const lifted = drag?.lifted ?? false;
   const { days, lengthen, minutes } = change ?? NO_CHANGE;
-  // How far down the block is drawn from its own place, and how much taller.
+  // How far down the block is drawn from its own place, and how tall.
   const movedPt = (minutes * hourHeight) / 60;
-  const height = placement.height + (lengthen * hourHeight) / 60;
+  const height = Math.max(
+    placement.height + (lengthen * hourHeight) / 60,
+    minHeight
+  );
   const handles: ResizeHandleProps[] =
     lifted && drag
       ? drag.edges.map((edge) => ({
@@ -1024,7 +1098,6 @@ function useBlockDrag(
     style:
       drag && (lifted || change)
         ? {
-            height,
             opacity: lifted ? 0.9 : 1,
             transform: [
               { translateX: days * drag.dayWidth },
@@ -1038,7 +1111,7 @@ function useBlockDrag(
 
 interface EventBlockProps
   extends BlockPosition,
-    Omit<BlockTextProps, "struck"> {
+    Omit<BlockTextProps, "struck" | "width"> {
   color: string | undefined;
   /** Lets a hold pick the event up to move it; without it the block stays put. */
   drag?: BlockDrag;
@@ -1061,11 +1134,10 @@ export function EventBlock({
   const surface = useEventSurface(color);
   const placement = positionStyle(position);
   const widths = blockWidths(placement.width);
-  const dragged = useBlockDrag(drag, placement, position.hourHeight);
+  const dragged = useBlockDrag(drag, placement, position);
   const { drawn, text: textMinutes } = shownMinutes(
     minutes + (dragged.change?.lengthen ?? 0),
-    position.uncoveredMinutes,
-    position.hourHeight
+    position
   );
   // While dragged, the block sits and reads as it would drop.
   const shown = dragged.change
@@ -1085,7 +1157,7 @@ export function EventBlock({
           onPress?.();
         }}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, dragged.style]}
+        style={[placement, { height: dragged.height }, dragged.style]}
       >
         <LiftedCard lifted={dragged.lifted} pointerEvents="none">
           <Surface
@@ -1095,22 +1167,24 @@ export function EventBlock({
             surface={surface}
             tight={isTight(textMinutes)}
           >
-            <PinnedText
-              className="min-w-0 flex-1"
-              spans={position.clearSpans}
-              top={position.top + dragged.movedPt}
-            >
-              <BlockText
-                {...widths}
-                details={details}
-                end={shown.end}
-                minutes={textMinutes}
-                room={textRoom(textMinutes, drawn, dragged.height)}
-                start={shown.start}
-                tight={isTight(textMinutes)}
-                title={title}
-              />
-            </PinnedText>
+            {widths.bare ? null : (
+              <PinnedText
+                className="min-w-0 flex-1"
+                spans={position.clearSpans}
+                top={position.top + dragged.movedPt}
+              >
+                <BlockText
+                  details={details}
+                  end={shown.end}
+                  minutes={textMinutes}
+                  room={textRoom(textMinutes, drawn, dragged.height)}
+                  start={shown.start}
+                  tight={isTight(textMinutes)}
+                  title={title}
+                  width={placement.width}
+                />
+              </PinnedText>
+            )}
           </Surface>
         </LiftedCard>
         {dragged.lifted && drag ? (
@@ -1126,7 +1200,7 @@ export function EventBlock({
   );
 }
 
-interface TaskBlockProps extends BlockPosition, BlockTextProps {
+interface TaskBlockProps extends BlockPosition, Omit<BlockTextProps, "width"> {
   /** Its tag's color; without one the task is a plain card. */
   color: string | undefined;
   done: boolean;
@@ -1191,18 +1265,16 @@ export function TaskBlock({
   ...position
 }: TaskBlockProps) {
   const placement = positionStyle(position);
-  const dragged = useBlockDrag(drag, placement, position.hourHeight);
+  const dragged = useBlockDrag(drag, placement, position);
   const { drawn, text: textMinutes } = shownMinutes(
     minutes + (dragged.change?.lengthen ?? 0),
-    position.uncoveredMinutes,
-    position.hourHeight
+    position
   );
   const compact = textMinutes < COMPACT_MINUTES;
   const isCovered = textMinutes < drawn;
   const tight = isTight(textMinutes);
   const surface = useEventSurface(color);
-  const widths = blockWidths(placement.width);
-  const { narrow } = widths;
+  const { bare, narrow } = blockWidths(placement.width);
   // While dragged, the block sits and reads as it would drop.
   const shown = dragged.change
     ? changedTimes(start, end, dragged.change)
@@ -1222,7 +1294,7 @@ export function TaskBlock({
           onPress();
         }}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, dragged.style]}
+        style={[placement, { height: dragged.height }, dragged.style]}
       >
         <LiftedCard lifted={dragged.lifted}>
           <View
@@ -1264,20 +1336,22 @@ export function TaskBlock({
                   onPress();
                 }}
               >
-                <View className="min-w-0 flex-1" pointerEvents="none">
-                  <BlockText
-                    {...widths}
-                    description={description}
-                    details={details}
-                    end={shown.end}
-                    minutes={textMinutes}
-                    room={textRoom(textMinutes, drawn, dragged.height)}
-                    start={shown.start}
-                    struck={done}
-                    tight={tight}
-                    title={title}
-                  />
-                </View>
+                {bare ? null : (
+                  <View className="min-w-0 flex-1" pointerEvents="none">
+                    <BlockText
+                      description={description}
+                      details={details}
+                      end={shown.end}
+                      minutes={textMinutes}
+                      room={textRoom(textMinutes, drawn, dragged.height)}
+                      start={shown.start}
+                      struck={done}
+                      tight={tight}
+                      title={title}
+                      width={placement.width}
+                    />
+                  </View>
+                )}
               </Pressable>
             </PinnedText>
           </View>
