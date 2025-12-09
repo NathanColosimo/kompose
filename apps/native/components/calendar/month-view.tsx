@@ -2,6 +2,7 @@ import {
   currentDateAtom,
   monthWindows,
 } from "@kompose/state/atoms/current-date";
+import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -148,6 +149,7 @@ function EventBar({
   return (
     <Bar
       color={background}
+      done={eventReply(source.event) === "declined"}
       height={height}
       title={eventTitle(source.event)}
       {...ends}
