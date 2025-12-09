@@ -148,6 +148,11 @@ thread, and React draws the next neighbours only once it has landed.
 `calendar-blocks.tsx` draws a block, and `block-fit.ts` decides what fits
 it; its tests hold the cases.
 
+- **Blocks are laid out in JavaScript,** because which text fits a block
+  depends on its height. That is too slow to redo on each frame of a pinch,
+  so a pinch sets one transform on the laid-out grid, and on release the
+  screen draws a new `TimeGrid` (a new `key`) at the new hour height.
+
 ## Settings
 
 - `connections/[plugin].tsx` draws any plugin from `@kompose/plugins`. What

@@ -4,7 +4,6 @@ import Animated, { FadeOut } from "react-native-reanimated";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
-import { PIXELS_PER_HOUR } from "./day-column";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 
 /** A new event's length, which the ghost block shows. */
@@ -23,6 +22,7 @@ export function SlotChooser({
   column,
   dayWidth,
   eventBlockedReason,
+  hourHeight,
   minutes,
   onEvent,
   onTask,
@@ -35,6 +35,7 @@ export function SlotChooser({
   dayWidth: number;
   /** Why a new event can't be made; "Event" is then off. */
   eventBlockedReason: string | null;
+  hourHeight: number;
   /** The slot's start, in minutes from midnight. */
   minutes: number;
   onEvent: () => void;
@@ -46,8 +47,8 @@ export function SlotChooser({
   timeLabel: string;
 }) {
   const { width: screenWidth } = useWindowDimensions();
-  const top = (minutes / 60) * PIXELS_PER_HOUR;
-  const height = (GHOST_MINUTES / 60) * PIXELS_PER_HOUR;
+  const top = (minutes / 60) * hourHeight;
+  const height = (GHOST_MINUTES / 60) * hourHeight;
   const columnLeft = TIME_GUTTER_WIDTH_PT + column * dayWidth;
 
   const barWidth = eventBlockedReason ? BAR_WITH_REASON_WIDTH_PT : BAR_WIDTH_PT;
@@ -95,7 +96,7 @@ export function SlotChooser({
         style={[
           { left: barLeft, width: barWidth },
           above
-            ? { bottom: 24 * PIXELS_PER_HOUR - top + BAR_GAP_PT }
+            ? { bottom: 24 * hourHeight - top + BAR_GAP_PT }
             : { top: top + height + BAR_GAP_PT },
         ]}
       >

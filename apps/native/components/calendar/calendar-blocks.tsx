@@ -37,21 +37,35 @@ export function useCalendarTextScale(): number {
   return Math.min(useWindowDimensions().fontScale, MAX_CALENDAR_TEXT_SCALE);
 }
 
-/**
- * A block is drawn at least this many minutes tall (points, at 60pt an
- * hour), the same as web: one slot, so back-to-back 15-minute blocks sit
- * side by side in time rather than overlapping. The collision layout
- * measures what covers a block against this drawn length too.
- */
-export const MIN_DRAWN_MINUTES = 15;
+/** The grid's hour height until a pinch changes it, where a minute is a point. */
+const DEFAULT_HOUR_PT = 60;
+/** A block is drawn at least this tall, so one line of text fits. */
+const MIN_DRAWN_PT = 15;
 
 /**
- * A block's drawn minutes, and the part of them a later block leaves in
- * view (`ItemLayout.uncoveredMinutes`, measured against the drawn length).
+ * One slot, as on web, so back-to-back 15-minute blocks don't overlap; more
+ * where a pinch makes a slot shorter than `MIN_DRAWN_PT`. The collision
+ * layout is given the same length.
  */
-function shownMinutes(minutes: number, uncoveredMinutes: number | undefined) {
-  const drawn = Math.max(minutes, MIN_DRAWN_MINUTES);
-  return { drawn, text: Math.min(drawn, uncoveredMinutes ?? drawn) };
+export function minDrawnMinutes(hourHeight: number): number {
+  return Math.max(15, (MIN_DRAWN_PT * DEFAULT_HOUR_PT) / hourHeight);
+}
+
+function shownMinutes(
+  minutes: number,
+  uncoveredMinutes: number | undefined,
+  hourHeight: number
+) {
+  const pointsPerMinute = hourHeight / DEFAULT_HOUR_PT;
+  const drawn =
+    Math.max(minutes, minDrawnMinutes(hourHeight)) * pointsPerMinute;
+  return {
+    drawn,
+    text:
+      uncoveredMinutes === undefined
+        ? drawn
+        : Math.min(drawn, uncoveredMinutes * pointsPerMinute),
+  };
 }
 
 /** Blocks shorter than this show only their title, on one line. */
@@ -125,6 +139,7 @@ interface BlockPosition {
   height: number;
   /** How far past its top and bottom a short block takes touches. */
   hitSlop?: { bottom: number; top: number };
+  hourHeight: number;
   /** Indent level from the collision layout; see ItemLayout.stackDepth. */
   stackDepth?: number;
   top: number;
@@ -711,7 +726,11 @@ export interface BlockDrag
   span: () => Pick<SnapBlockMove, "daysAfter" | "daysBefore">;
 }
 
-function useBlockDrag(drag: BlockDrag | undefined, left: number) {
+function useBlockDrag(
+  drag: BlockDrag | undefined,
+  left: number,
+  hourHeight: number
+) {
   const [move, setMove] = useState<BlockMove | null>(null);
   const [held, setHeld] = useState(false);
   // Where the finger picked the block up, from the block's left edge.
@@ -723,12 +742,14 @@ function useBlockDrag(drag: BlockDrag | undefined, left: number) {
           dayWidth: drag.dayWidth,
           fingerX: left + grabXRef.current + event.translationX,
           startMinutes: drag.startMinutes,
-          translationY: event.translationY,
+          travelMinutes: (event.translationY * 60) / hourHeight,
         })
       : { days: 0, minutes: 0 };
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: drag !== undefined,
+    // Two fingers are a pinch, which zooms the grid.
+    maxPointers: 1,
     onActivate: (event) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
         () => undefined
@@ -757,9 +778,11 @@ function useBlockDrag(drag: BlockDrag | undefined, left: number) {
     },
     runOnJS: true,
   });
+  const movedPt = move ? (move.minutes * hourHeight) / 60 : 0;
   return {
     held,
     move,
+    movedPt,
     pan,
     style:
       move && drag
@@ -767,7 +790,7 @@ function useBlockDrag(drag: BlockDrag | undefined, left: number) {
             opacity: held ? 0.9 : 1,
             transform: [
               { translateX: move.days * drag.dayWidth },
-              { translateY: move.minutes },
+              { translateY: movedPt },
             ],
             zIndex: DRAGGED_Z_INDEX,
           }
@@ -798,7 +821,8 @@ export function EventBlock({
 }: EventBlockProps) {
   const { drawn, text: textMinutes } = shownMinutes(
     minutes,
-    position.uncoveredMinutes
+    position.uncoveredMinutes,
+    position.hourHeight
   );
   const surface = useEventSurface(color);
   const placement = positionStyle(position);
@@ -806,9 +830,10 @@ export function EventBlock({
   const {
     held,
     move,
+    movedPt,
     pan,
     style: draggedStyle,
-  } = useBlockDrag(drag, placement.left);
+  } = useBlockDrag(drag, placement.left, position.hourHeight);
   // While dragged, the block sits and reads where it would drop.
   const shownStart = move ? moveTime(start, move) : start;
   const shownEnd = move ? moveTime(end, move) : end;
@@ -852,7 +877,7 @@ export function EventBlock({
             blockHeight={placement.height}
             end={shownEnd}
             start={shownStart}
-            visibleTop={position.top + move.minutes - drag.scrollTop}
+            visibleTop={position.top + movedPt - drag.scrollTop}
           />
         ) : null}
       </Pressable>
@@ -926,7 +951,8 @@ export function TaskBlock({
 }: TaskBlockProps) {
   const { drawn, text: textMinutes } = shownMinutes(
     minutes,
-    position.uncoveredMinutes
+    position.uncoveredMinutes,
+    position.hourHeight
   );
   const compact = textMinutes < COMPACT_MINUTES;
   const isCovered = textMinutes < drawn;
@@ -938,9 +964,10 @@ export function TaskBlock({
   const {
     held,
     move,
+    movedPt,
     pan,
     style: draggedStyle,
-  } = useBlockDrag(drag, placement.left);
+  } = useBlockDrag(drag, placement.left, position.hourHeight);
   // While dragged, the block sits and reads where it would drop.
   const shownStart = move ? moveTime(start, move) : start;
   const shownEnd = move ? moveTime(end, move) : end;
@@ -1017,7 +1044,7 @@ export function TaskBlock({
             blockHeight={placement.height}
             end={shownEnd}
             start={shownStart}
-            visibleTop={position.top + move.minutes - drag.scrollTop}
+            visibleTop={position.top + movedPt - drag.scrollTop}
           />
         ) : null}
       </Pressable>
