@@ -26,7 +26,7 @@ the tabs from the Tasks tab, the Calendar tab, or a link.
 
 The same paths work as `kompose://` links. The Tasks tab's + makes a task
 for the list on screen: no dates from Inbox, today as the start from Today,
-and the tag from a tag's list. The calendar passes the slot that was tapped.
+tomorrow from Upcoming, and the tag from a tag's list. The calendar passes the slot that was tapped.
 
 ## Layout
 
