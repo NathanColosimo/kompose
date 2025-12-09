@@ -32,17 +32,15 @@ import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
+import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 import { upcomingSections } from "@/components/tasks/upcoming-tasks";
+import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
-import {
-  UNDO_NOTICE_HEIGHT,
-  UndoNotice,
-  useUndoNotice,
-} from "@/components/ui/undo-notice";
+import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { useColor } from "@/hooks/use-color";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { cn } from "@/lib/utils";
@@ -52,14 +50,6 @@ interface TaskSection {
   title: string;
   tone?: "overdue";
 }
-
-/**
- * How long a row stays, checked, after it is marked done: long enough for
- * the check to be seen in its place before the row starts to leave. The
- * check is on screen for about 200 ms by then, with the time the write and
- * the next frame take.
- */
-const COMPLETE_BEAT_MS = 100;
 
 const KEPT_ROWS = 30;
 /** A screenful. */
@@ -309,29 +299,14 @@ function TaskRows({
     <>
       {items.slice(0, limit).map((item) =>
         item.type === "header" ? (
-          <Animated.View
-            accessibilityLabel={`${item.title}, ${item.count} ${item.count === 1 ? "task" : "tasks"}`}
-            accessibilityRole="header"
-            accessible
-            className="bg-background flex-row items-baseline gap-1.5 px-4 pt-6 pb-1"
+          <TaskSectionHeading
+            count={item.count}
             exiting={leaves}
             key={`header-${item.title}`}
             layout={moves}
-          >
-            <Text
-              className={cn(
-                "font-sans-medium text-[15px]",
-                item.tone === "overdue"
-                  ? "text-destructive"
-                  : "text-muted-foreground"
-              )}
-            >
-              {item.title}
-            </Text>
-            <Text className="text-muted-foreground text-[13px]">
-              {item.count}
-            </Text>
-          </Animated.View>
+            title={item.title}
+            tone={item.tone}
+          />
         ) : (
           <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
             <TaskRow
@@ -601,7 +576,7 @@ export default function TasksScreen() {
   const { deleteTask, tasksQuery, updateTask } = useTasks();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
-  const { mutate: update, mutateAsync: updateAndWait } = updateTask;
+  const { mutate: update } = updateTask;
   const { mutate: remove } = deleteTask;
 
   const { tagsQuery } = useTags();
@@ -700,26 +675,8 @@ export default function TasksScreen() {
     });
   }
 
-  // Tasks marked done here whose write hasn't settled. Each shows as done
-  // in its place for a beat, and only then is written and leaves.
-  const [completing, setCompleting] = React.useState<ReadonlySet<string>>(
-    new Set()
-  );
-  // The beats still running, by task ID. One that has started ends in its
-  // write, whichever list or tab is on screen by then.
-  const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /**
-   * What the Undo notice says, and the tasks it is about, each with the
-   * `updatedAt` it had before it was completed.
-   */
-  const {
-    hide: hideCompleted,
-    notice: completed,
-    show: showCompleted,
-  } = useUndoNotice<{
-    message: string;
-    tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
-  }>();
+  const { completeAll, completing, isNoticeShown, toggleDone, undoNotice } =
+    useTaskTicks();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -753,66 +710,6 @@ export default function TasksScreen() {
     rowShowingButtons.current = row;
   }
 
-  function setIsCompleting(id: string, isCompleting: boolean) {
-    setCompleting((current) => {
-      const next = new Set(current);
-      if (isCompleting) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
-      return next;
-    });
-  }
-
-  /**
-   * Shows the notice that offers to undo completing `tasks`. Returns what
-   * hides it again, unless a later completion has replaced it by then.
-   */
-  function offerUndo(tasks: TaskSelectDecoded[]) {
-    const notice = {
-      message:
-        tasks.length === 1
-          ? `Completed “${tasks[0]?.title}”`
-          : `Completed ${tasks.length} tasks`,
-      tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
-    };
-    showCompleted(notice);
-    return () => hideCompleted(notice);
-  }
-
-  /** Writes `tasks` as done, each its own write. */
-  function writeDone(tasks: TaskSelectDecoded[], hideNotice: () => void) {
-    for (const task of tasks) {
-      beats.current.delete(task.id);
-      updateAndWait({ id: task.id, scope: "this", task: { status: "done" } })
-        // `notifyError` has shown the failure, and the task is to-do again.
-        .catch(hideNotice)
-        .finally(() => setIsCompleting(task.id, false));
-    }
-  }
-
-  /** Stops a completion still in its beat. False when `id` has none. */
-  function cancelBeat(id: string) {
-    const beat = beats.current.get(id);
-    if (!beat) {
-      return false;
-    }
-    clearTimeout(beat);
-    beats.current.delete(id);
-    setIsCompleting(id, false);
-    return true;
-  }
-
-  /**
-   * Undo passes the `updatedAt` the task had before it was completed, so the
-   * Inbox, which lists the newest update first, shows it where it was.
-   */
-  function markTodo(id: string, updatedAt?: Temporal.Instant) {
-    setIsCompleting(id, false);
-    update({ id, scope: "this", task: { status: "todo", updatedAt } });
-  }
-
   // Outside `actions`: a callback that reaches into `actions` (as `onSchedule`
   // would) has the compiler build it again on every render, and every row too.
   function moveTo(
@@ -840,22 +737,7 @@ export default function TasksScreen() {
         return next;
       });
     },
-    onToggleDone: (task) => {
-      if (cancelBeat(task.id)) {
-        // Tapped again within the beat: it was never written.
-        hideCompleted();
-      } else if (task.status === "done") {
-        markTodo(task.id);
-      } else {
-        // Undo shows with the check; the row leaves after the beat.
-        const hideNotice = offerUndo([task]);
-        setIsCompleting(task.id, true);
-        beats.current.set(
-          task.id,
-          setTimeout(() => writeDone([task], hideNotice), COMPLETE_BEAT_MS)
-        );
-      }
-    },
+    onToggleDone: toggleDone,
   };
 
   // The bar works out `isOnAll`: a function here that its props call during
@@ -905,7 +787,7 @@ export default function TasksScreen() {
       {/* First, so the tab bar shrinks as this scrolls. */}
       <ScrollView
         contentContainerStyle={{
-          paddingBottom: 24 + (completed ? UNDO_NOTICE_HEIGHT : 0),
+          paddingBottom: 24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -993,20 +875,7 @@ export default function TasksScreen() {
 
       <TaskComposer list={list} onShowList={setPicked} ref={composer} />
 
-      {completed ? (
-        <UndoNotice
-          notice={completed}
-          onDismiss={hideCompleted}
-          onUndo={() => {
-            hideCompleted();
-            for (const task of completed.tasks) {
-              if (!cancelBeat(task.id)) {
-                markTodo(task.id, task.updatedAt);
-              }
-            }
-          }}
-        />
-      ) : null}
+      {undoNotice}
 
       <TasksHeader
         isAllSelected={isAllSelected}
@@ -1030,7 +899,7 @@ export default function TasksScreen() {
           canComplete={selectedTodo.length > 0}
           onComplete={() => {
             setSelected(null);
-            writeDone(selectedTodo, offerUndo(selectedTodo));
+            completeAll(selectedTodo);
           }}
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}

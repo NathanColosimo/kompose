@@ -180,8 +180,8 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 - Rows have `layout` and `exiting` animations and no `entering`: it would
   also run on the rows a list builds after it is shown.
-- A tick is written after a beat of 100 ms. At 300 ms the list answered a
-  third of a second after the check.
+- A tick is written after a beat of 100 ms (`useTaskTicks`). At 300 ms the
+  list answered a third of a second after the check.
 - The done circle (`components/ui/checkbox.tsx`) is a gesture-handler tap,
   not a `Pressable`: a `Pressable` stays pressed for React Native's 130 ms
   minimum, and a quick tap's check was drawn faint for three frames.
