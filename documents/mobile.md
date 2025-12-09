@@ -1,35 +1,5 @@
 # Mobile app (Expo / React Native)
 
-## Screens
-
-`apps/native` has three tabs:
-
-- **Tasks tab**
-  - Inbox, Today, and tag-filtered task lists.
-  - Create / edit / delete tasks.
-  - Mark done / mark todo.
-  - Uses the existing `tasks.*` oRPC endpoints.
-
-- **Calendar tab**
-  - 1–3 day time grid (toggle 1d/2d/3d).
-  - Shows:
-    - **Scheduled tasks** (tasks with `startDate` + `startTime`).
-    - **Google Calendar timed events** (all-day events display in a small row).
-  - Calendar visibility picker (per-account calendars, persisted).
-  - Empty-slot tap offers `New event` or `New task`.
-  - Create / edit / delete **Google Calendar** timed events.
-  - Create scheduled tasks directly from the calendar tab.
-  - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
-  - Hold a scheduled task, then drag it to a new time or another visible
-    day. It snaps to 15 minutes and shows the new time while it moves;
-    a recurring task asks "Only this occurrence" or "This and following"
-    on drop. The grid stops scrolling while a task is held.
-
-- **Settings tab**
-  - Theme toggle (Light / Dark / System).
-  - Sign in / Sign out functionality.
-  - Account info display when signed in.
-
 ## Architecture
 
 - **Expo SDK 58** with React Native 0.88.1 and the New Architecture.
@@ -88,41 +58,6 @@ Components live in `apps/native/components/ui/`:
 
 ## Implementation
 
-### App structure / navigation
-
-Uses **NativeTabs** for native iOS/Android tab bar experience:
-
-```
-app/
-  _layout.tsx              <- Root layout with Stack + providers
-  (tabs)/
-    _layout.tsx            <- NativeTabs with SF Symbols
-    (tasks)/
-      _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Tasks screen
-    (calendar)/
-      _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Calendar screen
-    (settings)/
-      _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Settings screen
-  +not-found.tsx
-```
-
-Key files:
-- `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
-- `apps/native/app/_layout.tsx` - Root layout with QueryClient, StateProvider, and Better Auth session gating
-
-### NativeTabs implementation
-
-Uses `expo-router/native-tabs` for platform-native tab bars:
-- iOS: Native UITabBar with SF Symbols, liquid glass on iOS 26+
-- Android: Material 3 bottom navigation
-
-Tab labels/icons use `NativeTabs.Trigger.Label` and `NativeTabs.Trigger.Icon`.
-
-Each tab is wrapped in a Stack for native headers. Header controls use `Stack.Screen` with `headerLeft`/`headerRight` options.
-
 ### Modal dismissal
 
 A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
@@ -166,7 +101,7 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - React Navigation theme tokens:
   - `apps/native/lib/theme.ts`
 
-### Auth + RPC
+## Auth + RPC
 
 - Better Auth client: `apps/native/lib/auth-client.ts`
   - Includes Expo `lastLoginMethodClient` for "Last used" auth UI hints.
