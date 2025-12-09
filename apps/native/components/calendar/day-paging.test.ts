@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import type { DayStrip } from "./day-paging";
-import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
+import { jumpedStrip, releasePage, stripSlots, weekOf } from "./day-paging";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
 
@@ -98,4 +98,11 @@ test("a fling pages in its direction, however short the drag", () => {
   expect(releasePage(-0.1, -900)).toBe(-1);
   // A fling back toward the page it started on returns to it.
   expect(releasePage(0.7, -900)).toBe(0);
+});
+
+test("a week starts on its Sunday", () => {
+  const weekOfDay = (date: string) => weekOf(day(date)).toString();
+  expect(weekOfDay("2026-12-09")).toBe("2026-12-06");
+  expect(weekOfDay("2026-12-06")).toBe("2026-12-06");
+  expect(weekOfDay("2026-12-12")).toBe("2026-12-06");
 });

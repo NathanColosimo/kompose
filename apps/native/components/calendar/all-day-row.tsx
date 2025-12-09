@@ -47,11 +47,13 @@ const AllDayEventBar = memo(function AllDayEventBarInner({
   continuesBefore,
   item,
   onOpen,
+  width,
 }: {
   continuesAfter: boolean;
   continuesBefore: boolean;
   item: AllDayGoogleEvent;
   onOpen: (source: GoogleEventSource) => void;
+  width: number;
 }) {
   const { background } = useGoogleEventColors(item.source);
   return (
@@ -62,6 +64,7 @@ const AllDayEventBar = memo(function AllDayEventBarInner({
       onPress={() => onOpen(item.source)}
       reply={eventReply(item.source.event)}
       title={eventTitle(item.source.event)}
+      width={width}
     />
   );
 });
@@ -175,6 +178,7 @@ function itemTitle(item: AllDayItem): string {
 function MoreAllDay({
   count,
   date,
+  isShort,
   items,
   onOpen,
   onOpenTask,
@@ -182,6 +186,8 @@ function MoreAllDay({
   /** How many of the day's items have no bar. */
   count: number;
   date: Temporal.PlainDate;
+  /** "+2" alone, in a week's narrow day. */
+  isShort: boolean;
   items: AllDayItem[];
   onOpen: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
@@ -224,7 +230,7 @@ function MoreAllDay({
           className="text-muted-foreground text-[10px]"
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         >
-          +{count} more
+          {isShort ? `+${count}` : `+${count} more`}
         </Text>
       </View>
     </MenuView>
@@ -366,6 +372,7 @@ export function AllDayRow({
                 onPress={() => onOpenTask(item.task)}
                 onToggleDone={() => onToggleTask(item.task)}
                 title={item.task.title}
+                width={width}
               />
             ) : (
               <AllDayEventBar
@@ -373,6 +380,7 @@ export function AllDayRow({
                 continuesBefore={bar.continuesBefore}
                 item={item}
                 onOpen={onOpen}
+                width={width}
               />
             )}
           </BarPlace>
@@ -395,6 +403,7 @@ export function AllDayRow({
               <MoreAllDay
                 count={layout.hidden[day.slot] ?? 0}
                 date={day.date}
+                isShort={count === 7}
                 items={items.get(day.key) ?? []}
                 onOpen={onOpen}
                 onOpenTask={onOpenTask}

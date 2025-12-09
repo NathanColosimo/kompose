@@ -293,6 +293,30 @@ function useGridDays(
   return view === "agenda" || readyDay === dayKey ? "page" : "none";
 }
 
+function stripRowHeights({
+  allDayRows,
+  days,
+  hasStats,
+  textScale,
+}: {
+  /** The all-day row's lines of bars, by slot. */
+  allDayRows: Record<number, number>;
+  days: { key: string; slot: number }[];
+  hasStats: (key: string) => boolean;
+  textScale: number;
+}) {
+  const headerHeights: Record<number, number> = {};
+  const allDayHeights: Record<number, number> = {};
+  for (const day of days) {
+    headerHeights[day.slot] = dayHeaderRowHeight(hasStats(day.key), textScale);
+    allDayHeights[day.slot] = allDayRowHeight(
+      allDayRows[day.slot] ?? 0,
+      textScale
+    );
+  }
+  return { allDayHeights, headerHeights };
+}
+
 type TabsNavigation = NavigationProp<
   ParamListBase,
   string,
@@ -315,6 +339,7 @@ export default function CalendarTab() {
   const gridWindows = useAtomValue(eventWindowsAtom);
   const [view, setView] = useState<"days" | "agenda" | "month">("days");
   const isAgenda = view === "agenda";
+  const [isWeek, setWeek] = useState(false);
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
@@ -537,6 +562,8 @@ export default function CalendarTab() {
     drawn: useGridDays(view, currentDate),
     enabled: !dragging,
     keptDay: lifted?.day,
+    // The agenda starts at the day itself.
+    week: isWeek && !isAgenda,
   });
   // Not `pager.date` in the Month view: with Week on, the pager kept under it
   // is on the picked day's week, whose Sunday can be in the month before.
@@ -684,6 +711,14 @@ export default function CalendarTab() {
       router.push({ params: { date }, pathname: "/day-numbers" }),
     [router]
   );
+  const openWeekDay = useCallback(
+    (day: Temporal.PlainDate) => {
+      setWeek(false);
+      setVisibleDaysCount(1);
+      setCurrentDate(day);
+    },
+    [setCurrentDate, setVisibleDaysCount]
+  );
   const openDay = useCallback(
     (day: Temporal.PlainDate) => {
       setCurrentDate(day);
@@ -700,18 +735,13 @@ export default function CalendarTab() {
     days: pager.days,
     firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
   });
-  const headerHeights: Record<number, number> = {};
-  const allDayHeights: Record<number, number> = {};
-  for (const day of pager.days) {
-    headerHeights[day.slot] = dayHeaderRowHeight(
-      hasDayStats(metricsByDay.get(day.key)),
-      textScale
-    );
-    allDayHeights[day.slot] = allDayRowHeight(
-      allDay.rows[day.slot] ?? 0,
-      textScale
-    );
-  }
+  const { allDayHeights, headerHeights } = stripRowHeights({
+    allDayRows: allDay.rows,
+    days: pager.days,
+    // The week's days have no room for their numbers.
+    hasStats: (key) => pager.count < 7 && hasDayStats(metricsByDay.get(key)),
+    textScale,
+  });
   const headerStyle = useStripRowHeight(
     pager,
     headerHeights,
@@ -728,7 +758,7 @@ export default function CalendarTab() {
     : -1;
   const goToToday = () => {
     setChosenSlot(null);
-    const days = pager.date.until(today).days;
+    const days = pager.date.until(pager.todayPage).days;
     if (isAgenda && days === 0 && agendaDays.earlier > 0) {
       // Today is somewhere down the list: it goes back to starting there.
       agendaDays.startOver();
@@ -836,12 +866,23 @@ export default function CalendarTab() {
                   onPress={() => {
                     setChosenSlot(null);
                     setView("days");
+                    setWeek(false);
                     setVisibleDaysCount(days);
                   }}
                 >
                   {days === 1 ? "1 day" : `${days} days`}
                 </Stack.Toolbar.MenuAction>
               ))}
+              <Stack.Toolbar.MenuAction
+                isOn={view === "days" && isWeek}
+                onPress={() => {
+                  setChosenSlot(null);
+                  setView("days");
+                  setWeek(true);
+                }}
+              >
+                Week
+              </Stack.Toolbar.MenuAction>
               <Stack.Toolbar.MenuAction
                 isOn={isAgenda}
                 onPress={() => {
@@ -931,8 +972,10 @@ export default function CalendarTab() {
                 <DayHeader
                   dayKey={key}
                   dayWidth={pager.dayWidth}
+                  inWeek={pager.count === 7}
                   isToday={key === todayKey}
                   metrics={metricsByDay.get(key)}
+                  onOpenDay={openWeekDay}
                   onOpenNumbers={openDayNumbers}
                 />
               )}

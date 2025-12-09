@@ -213,6 +213,9 @@ closes the field without telling the app.
   header button it was the fourth, and iOS folded the + into a menu on a
   402pt phone. As a pill over the calendar, it sat on the titles of the
   blocks under it.
+- **The week is the screen's own `isWeek`,** not the day count atom: that
+  atom is shared with the web, whose default is 7. The view, the week and
+  the hour height last until the app is closed, and aren't saved.
 - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
 - **The day grid stays mounted under the Agenda and the Month view,**
   see-through, with only its page in view drawn. Taking it down held the

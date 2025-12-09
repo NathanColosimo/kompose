@@ -21,7 +21,7 @@ import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import type { DayStrip } from "./day-paging";
-import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
+import { jumpedStrip, releasePage, stripSlots, weekOf } from "./day-paging";
 
 export const TIME_GUTTER_WIDTH_PT = 56;
 
@@ -55,15 +55,19 @@ export function useDayPager({
   drawn,
   enabled,
   keptDay,
+  week,
 }: {
   /** The pages drawn: the one in view and those around it, only the one in view, or none. */
   drawn: "around" | "page" | "none";
   enabled: boolean;
   /** A day (YYYY-MM-DD) that stays drawn however far the strip is paged. */
   keptDay?: string;
+  week: boolean;
 }) {
-  const [date, setDate] = useAtom(currentDateAtom);
-  const count = useAtomValue(mobileVisibleDaysCountAtom);
+  const [pickedDate, setDate] = useAtom(currentDateAtom);
+  const pickedCount = useAtomValue(mobileVisibleDaysCountAtom);
+  const count = week ? 7 : pickedCount;
+  const date = week ? weekOf(pickedDate) : pickedDate;
   const { width } = useWindowDimensions();
   // Whole pixels, so a column far along the strip still lands on one.
   const dayWidth =
@@ -89,13 +93,14 @@ export function useDayPager({
   );
   const firstInView = strip.origin.until(strip.date).days;
   const today = useAtomValue(todayPlainDateAtom);
+  const todayPage = week ? weekOf(today) : today;
   const slots =
     drawn === "none"
       ? []
       : stripSlots(
           strip,
           settled,
-          today,
+          todayPage,
           keptDay ? Temporal.PlainDate.from(keptDay) : undefined
         );
   const days: StripDay[] = slots.map((slot) => {
@@ -200,6 +205,7 @@ export function useDayPager({
     position,
     /** The slot the strip rests at, or is sliding to. */
     rest,
+    todayPage,
     /** `page`, for a worklet. */
     slide,
     stripStyle,

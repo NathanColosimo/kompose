@@ -23,6 +23,10 @@ const EXISTING_WIDTH_PT = 128;
 const BAR_HEIGHT_PT = 44;
 /** A row of the column the three take, one under another, in one day's width. */
 const COLUMN_ROW_PT = 36;
+/** Holds "Pick a task" beside its icon: in the week, the column is wider than the slot's day. */
+const COLUMN_MIN_PT = 116;
+/** A day narrower than this (the week's) has its ghost block fill it. */
+const NARROW_DAY_PT = 72;
 const COLUMN_HEIGHT_PT = 3 * COLUMN_ROW_PT;
 const BAR_GAP_PT = 6;
 /** The bar and the ghost block keep this far from the edges of the days' area. */
@@ -147,7 +151,8 @@ export function SlotChooser({
   // The ghost block's place: the last day's column ends at the screen's edge.
   const columnLeft = TIME_GUTTER_WIDTH_PT + column * dayWidth;
   const slotLeft = columnLeft + 1;
-  const slotWidth = dayWidth - 1 - SCREEN_MARGIN_PT;
+  const slotWidth =
+    dayWidth - 1 - (dayWidth < NARROW_DAY_PT ? 3 : SCREEN_MARGIN_PT);
 
   // Centred on the slot's day, as far as the days' own area lets it: the
   // hour labels stay in view.
@@ -161,12 +166,19 @@ export function SlotChooser({
     ),
     width: BAR_WIDTH_PT,
   };
-  const narrow = {
-    left: slotLeft,
-    width: Math.min(
+  // As wide as the slot's day, whose blocks it is kept off; the last day's
+  // stops short of the screen's edge, as its slot does. A week's day is too
+  // narrow for its words: there it covers the days beside it too.
+  const narrowWidth = Math.max(
+    Math.min(
       column < segments.length - 1 ? dayWidth - 3 : slotWidth,
       BAR_WIDTH_PT
     ),
+    COLUMN_MIN_PT
+  );
+  const narrow = {
+    left: Math.min(slotLeft, screenWidth - narrowWidth - SCREEN_MARGIN_PT),
+    width: narrowWidth,
   };
   const dayAt = (x: number) =>
     Math.floor((x - TIME_GUTTER_WIDTH_PT) / dayWidth);
@@ -222,8 +234,11 @@ export function SlotChooser({
         style={{ height: height - 1, left: slotLeft, top, width: slotWidth }}
       >
         <Text
+          // A week's narrow day holds "10:30 AM" a little smaller.
+          adjustsFontSizeToFit
           className="font-sans-medium text-foreground text-[11px] leading-[14px]"
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          minimumFontScale={0.75}
           numberOfLines={1}
         >
           {timeLabel}
