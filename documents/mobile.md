@@ -148,6 +148,11 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 - Rows have `layout` and `exiting` animations and no `entering`: it would
   also run on the rows a list builds after it is shown.
+- A tick is written after a beat of 100 ms. At 300 ms the list answered a
+  third of a second after the check.
+- Selecting several tasks changes a repeating task for this occurrence
+  only, with no question per task. Each task is its own write: the API has
+  no call for several.
 
 ## Calendar tab
 
