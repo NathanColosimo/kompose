@@ -12,7 +12,7 @@
 
 ## `packages/state` contents
 
-- `collision-utils.ts`: Shared layout for overlapping calendar items (web + native). Items that start within 30 minutes of a group's first one sit side by side in it; a later one stacks on top, indented one level, so a long block keeps its width and its title shows. Nothing is covered before 15 minutes of it shows.
+- `collision-utils.ts`: Shared layout for overlapping calendar items (web + native). Items that start within 30 minutes of a group's first one sit side by side in it; a later one stacks on top, indented one level, so a long block keeps its width and its title shows. Nothing is covered before 15 minutes of it shows. With `stacks: false` (the phone) nothing stacks: overlapping items take lanes side by side, at most `maxColumns` of them: each item, as they start, takes the first lane free at its start, and one that finds none is `hiddenBy` the last lane's item there, for that item's "+N".
 - `atoms/command-bar.ts`: Command bar open state and focused task id atoms.
 - `atoms/current-date.ts`: Calendar date, timezone, visible days, event window atoms, and reactive `todayPlainDateAtom` / `nowZonedDateTimeAtom` (refreshed every 60s and on window focus/visibility via `todayTickAtom`).
 - `atoms/google-colors.ts`: Google color palette atoms with normalization helpers.

@@ -2,13 +2,18 @@
 
 import { expect, test } from "bun:test";
 import {
+  badgeTop,
   breakAtSoftHyphen,
   cutTitle,
   fitBlockRest,
   hyphenate,
   isStub,
+  laneCount,
+  laneTitleFits,
   lineBottoms,
   minBlockHeight,
+  textAboveBadge,
+  titleTextWidth,
   wholeLinesHeight,
   wholeWordsThatFit,
 } from "./block-fit";
@@ -183,4 +188,79 @@ test("a cut title ends after a word, not a dash", () => {
   expect(cutTitle(words, 4)).toBe("Design review — mobile…");
   expect(cutTitle(words, 3)).toBe("Design review…");
   expect(cutTitle(words, 0)).toBe("Design…");
+});
+
+// A 3-day column's block area is 104pt on a 402pt phone and 95pt on a
+// 375pt one; a 2-day column's is 156pt, a 1-day column's 329pt and a day
+// of the week's 44pt.
+test("a 3-day column has two lanes, a 2-day three, and 1 day seven", () => {
+  expect(laneCount(104, 1)).toBe(2);
+  expect(laneCount(95, 1)).toBe(2);
+  expect(laneCount(156, 1)).toBe(3);
+  expect(laneCount(329, 1)).toBe(7);
+});
+
+test("a day of the week has one lane", () => {
+  expect(laneCount(44, 1)).toBe(1);
+});
+
+test("larger text needs wider lanes", () => {
+  expect(laneCount(104, 1.5)).toBe(1);
+  expect(laneCount(156, 1.5)).toBe(2);
+});
+
+test("measures a title in the titles' face", () => {
+  // Sentient Medium's advances, as iOS sets them.
+  expect(titleTextWidth("Roadmap", 10)).toBeCloseTo(46.5, 1);
+  expect(titleTextWidth("Standup", 9)).toBeCloseTo(36.9, 1);
+});
+
+test("a lane fits a title whose first word it shows whole", () => {
+  // Three lanes of a 2-day column are 52pt, 41 for text at 10pt.
+  expect(laneTitleFits("Roadmap review", 52, 1)).toBe(false);
+  expect(laneTitleFits("Dentist", 52, 1)).toBe(true);
+  // A word it may break at a hyphen fits by its pieces: "Plan-", "ning".
+  expect(laneTitleFits("Planning", 52, 1)).toBe(true);
+  // Two lanes are 78pt: a block that wide sets its words on wider lines.
+  expect(laneTitleFits("Roadmap review", 78, 1)).toBe(true);
+  // A week's day is slim, 9pt: 33pt holds "Design", not "Standup".
+  expect(laneTitleFits("Design critique", 44, 1)).toBe(true);
+  expect(laneTitleFits("Standup", 44, 1)).toBe(false);
+});
+
+// Below, a point a minute from midnight, as in a week's hour of 60pt.
+const run = (top: number, bottom: number) => ({ bottom, top });
+
+test("a badge leaves a tall block's title above it", () => {
+  // A run at 7:30 behind a flight from 7:15: at 7:30 the flight would keep
+  // one line; 56pt down it keeps four.
+  expect(badgeTop(run(435, 815), 450)).toBe(491);
+});
+
+test("a badge marks when the blocks it counts start, where that covers no text", () => {
+  // A meeting at 11:00 behind deep work from 10:00, which keeps its four
+  // lines above the badge there.
+  expect(badgeTop(run(600, 720), 660)).toBe(660);
+});
+
+test("a badge on a short block sits at its foot", () => {
+  // A 1:1 at 2:00 behind a task from 2:00 to 2:45: its foot leaves it the
+  // most lines.
+  expect(badgeTop(run(840, 885), 840)).toBe(869);
+});
+
+test("a badge never covers a block's first line where it fits under it", () => {
+  // A dentist at 9:30 behind a 30pt standup: the standup's one line fits
+  // above the badge at its foot.
+  expect(badgeTop(run(570, 600), 570)).toBe(584);
+  // A block too short for a line above a badge has it at its top.
+  expect(badgeTop(run(570, 592), 570)).toBe(570);
+});
+
+test("a block's text stops above its badge", () => {
+  expect(textAboveBadge({ bottom: 885, top: 840 }, 869)).toBe(29);
+});
+
+test("a block keeps its text where its badge is at its top", () => {
+  expect(textAboveBadge({ bottom: 885, top: 840 }, 846)).toBeUndefined();
 });

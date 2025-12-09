@@ -38,6 +38,9 @@ import {
   hyphenate,
   isStub,
   lineBottoms,
+  NARROW_BLOCK_PT,
+  RAIL_BAR_PT,
+  SLIM_BLOCK_PT,
   TIME_PT,
   titleWords,
   wholeLinesHeight,
@@ -78,6 +81,10 @@ export function minDrawnMinutes(hourHeight: number): number {
   return Math.max(15, (MIN_DRAWN_PT * DEFAULT_HOUR_PT) / hourHeight);
 }
 
+/**
+ * In points. The text's cut-offs below call them minutes: they are written
+ * for the default hour height, where a minute is a point.
+ */
 function shownMinutes(
   minutes: number,
   { hourHeight, minHeight = 0, uncoveredMinutes }: CardFit
@@ -163,10 +170,7 @@ interface CardFit {
   hourHeight: number;
   /** The least it is drawn tall, however short its time; see `minBlockHeight`. */
   minHeight?: number;
-  /**
-   * Minutes before a later item is drawn over this one (ItemLayout); the
-   * text fits that part, top-aligned, so it isn't cut off mid-line.
-   */
+  /** Minutes before a "+N" badge is drawn over it; the text fits that part. */
   uncoveredMinutes?: number;
 }
 
@@ -177,40 +181,33 @@ interface BlockPosition extends CardFit {
   columnSpan?: number;
   height: number;
   hitSlop?: { bottom: number; top: number };
-  /** Indent level from the collision layout; see ItemLayout.stackDepth. */
-  stackDepth?: number;
+  /** Points at the area's left kept for rails beside the lanes. */
+  inset?: number;
   top: number;
   totalColumns?: number;
   zIndex?: number;
 }
 
-/** Points per indent level, so the items underneath keep an edge in view. */
-const STACK_INDENT_PT = 8;
-/** Deeper levels stop indenting, so a block never gets too narrow to read. */
-const MAX_STACK_INDENT_LEVELS = 3;
-
 /**
  * Shared collision layout (packages/state/src/collision-utils.ts) in points:
- * indent by the level, then split the rest into the group's columns.
+ * the area split into the group's lanes.
  */
 function positionStyle({
   areaWidth,
   columnIndex = 0,
   columnSpan = 1,
   height,
-  stackDepth = 0,
+  inset = 0,
   top,
   totalColumns = 1,
   zIndex = 1,
 }: BlockPosition) {
-  const indent =
-    Math.min(stackDepth, MAX_STACK_INDENT_LEVELS) * STACK_INDENT_PT;
-  const rest = Math.max(areaWidth - indent, 0);
+  const lane = (areaWidth - inset) / totalColumns;
   return {
     height,
-    left: indent + (rest * columnIndex) / totalColumns,
+    left: inset + lane * columnIndex,
     top,
-    width: (rest * columnSpan) / totalColumns,
+    width: lane * columnSpan,
     zIndex,
   };
 }
@@ -275,28 +272,8 @@ function isTight(textMinutes: number) {
   return textMinutes < TIGHT_MINUTES;
 }
 
-/**
- * Narrower than this (side by side on a busy day), a block shows its title
- * in place of the time. There's no hover on a phone, so the title matters
- * most.
- */
-const NARROW_BLOCK_PT = 72;
-
-/**
- * Narrower than this (a day of the week view), a block sets its title
- * smaller still, with less padding, so a word of six letters fits a line.
- */
-const SLIM_BLOCK_PT = 48;
-
 /** Narrower than this, times drop AM/PM (the 3-day view on a phone). */
 const CLOCK_TIME_BLOCK_PT = 120;
-
-/**
- * Narrower than this (four side by side in a 3-day column), a block is its
- * colour alone: it holds one letter and an ellipsis, which says nothing,
- * and no time fits either.
- */
-const BARE_BLOCK_PT = 32;
 
 /**
  * A block at least this wide (one with the 1-day view's column to itself)
@@ -308,7 +285,6 @@ const WIDE_TYPE_SCALE = 1.15;
 
 function blockWidths(width: number) {
   return {
-    bare: width < BARE_BLOCK_PT,
     clockTime: width < CLOCK_TIME_BLOCK_PT,
     narrow: width < NARROW_BLOCK_PT,
     slim: width < SLIM_BLOCK_PT,
@@ -355,6 +331,13 @@ function titleType(
   }
   return { line: tight ? 12 : 14, narrow, size: 11 };
 }
+
+/**
+ * A block narrower than this (a lane of a busy day in 3 days) caps its
+ * title's lines: a word or a syllable a line, a dozen lines read as none.
+ */
+const CAPPED_TITLE_BLOCK_PT = 60;
+const CAPPED_TITLE_LINES = 4;
 
 /** `BlockTitle` with no word that fits before an ellipsis: iOS cuts it. */
 const CUT_BY_IOS = 0;
@@ -609,7 +592,14 @@ function BlockText({
   // lines (titleLines) and the time is left out.
   const isShort =
     !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const maxTitleLines = isShort ? 1 : titleLines(minutes, type, scale);
+  const maxTitleLines = isShort
+    ? 1
+    : Math.min(
+        titleLines(minutes, type, scale),
+        width < CAPPED_TITLE_BLOCK_PT
+          ? CAPPED_TITLE_LINES
+          : Number.POSITIVE_INFINITY
+      );
   // Until the title is laid out, assume it takes its lines up to three,
   // which few titles pass, so the time under it rarely shows a frame late.
   const [titleLineCount, setTitleLineCount] = useState(
@@ -841,6 +831,7 @@ function Surface({
   continuesAfter = false,
   continuesBefore = false,
   covered = false,
+  cutTop = false,
   surface,
   tight = false,
   widths = { narrow: false, slim: false },
@@ -853,6 +844,8 @@ function Surface({
   continuesBefore?: boolean;
   /** Something is drawn over the block's lower part: keep text at the top. */
   covered?: boolean;
+  /** Drawn from later than its start: its top is square and open. */
+  cutTop?: boolean;
   /** No top padding, for the tight title line. */
   tight?: boolean;
   surface: ReturnType<typeof useEventSurface>;
@@ -860,7 +853,7 @@ function Surface({
 }) {
   return (
     <View
-      className={`h-full flex-row overflow-hidden rounded-[5px] ${continuesBefore ? "rounded-l-none border-l-0" : ""} ${continuesAfter ? "rounded-r-none border-r-0" : ""}`}
+      className={`h-full flex-row overflow-hidden rounded-[5px] ${continuesBefore ? "rounded-l-none border-l-0" : ""} ${continuesAfter ? "rounded-r-none border-r-0" : ""} ${cutTop ? "rounded-t-none border-t-0" : ""}`}
       style={{
         backgroundColor: surface.fill,
         borderColor: surface.border,
@@ -974,9 +967,11 @@ export interface BlockDrag {
  */
 function useBlockDrag(
   drag: BlockDrag | undefined,
-  placement: { height: number; left: number; width: number },
-  { hourHeight, minHeight = 0 }: CardFit
+  position: BlockPosition,
+  times: Pick<BlockTextProps, "end" | "minutes" | "start">
 ) {
+  const placement = positionStyle(position);
+  const { hourHeight, minHeight = 0 } = position;
   const session = useGridDrag();
   const [resized, setResized] = useState<BlockChange | null>(null);
   // How far the grid was scrolled at the block's last step.
@@ -1037,33 +1032,43 @@ function useBlockDrag(
   };
   const lifted = drag?.lifted ?? false;
   const { lengthen, minutes } = resized ?? NOT_RESIZED;
-  const movedPt = (minutes * hourHeight) / 60;
+  const top = position.top + (minutes * hourHeight) / 60;
   const height = Math.max(
     placement.height + (lengthen * hourHeight) / 60,
     minHeight
   );
-  const handles: ResizeHandleProps[] =
-    lifted && drag
-      ? drag.edges.map((edge) => ({
-          blockHeight: height,
-          edge,
-          onGrab: (at) => {
-            "worklet";
-            const scrolledTo = session.grab({ ...taken, part: edge }, at);
-            if (scrolledTo !== null) {
-              scheduleOnRN(holdHandle, scrolledTo);
-            }
-          },
-        }))
-      : [];
+  const shown = resized ? changedTimes(times.start, times.end, resized) : times;
+  const liftedParts = drag?.lifted && {
+    blockHeight: height,
+    handles: drag.edges.map(
+      (edge): ResizeHandleProps => ({
+        blockHeight: height,
+        edge,
+        onGrab: (at) => {
+          "worklet";
+          const scrolledTo = session.grab({ ...taken, part: edge }, at);
+          if (scrolledTo !== null) {
+            scheduleOnRN(holdHandle, scrolledTo);
+          }
+        },
+      })
+    ),
+    label: formatTimeRange(shown.start, shown.end),
+    visibleTop: top - scrollTop,
+  };
   return {
-    handles,
-    height,
-    lifted,
-    movedPt,
+    card: {
+      end: shown.end,
+      height,
+      lifted,
+      minutes: times.minutes + lengthen,
+      start: shown.start,
+      top,
+      width: placement.width,
+    },
+    liftedParts,
     pan: carried.pan,
-    resized,
-    scrollTop,
+    placement: { ...placement, height },
     style: [
       // The session's place for it while a handle is dragged, and from the
       // drop until its save draws it there.
@@ -1079,22 +1084,29 @@ function useBlockDrag(
   };
 }
 
-/** What an event's card shows, apart from where it is. */
-type EventCardProps = CardFit &
-  Omit<BlockTextProps, "struck" | "width"> & {
-    color: string | undefined;
-    height: number;
-    lifted: boolean;
-    /** The user's answer, when the event is one they were invited to. */
-    reply?: EventReply | null;
-    /** The card's top, in points from midnight, for its pinned text. */
-    top: number;
-    /** The card's width, which sets how its text is laid out. */
-    width: number;
-  };
+interface CardProps
+  extends CardFit,
+    Pick<
+      BlockTextProps,
+      "details" | "end" | "minutes" | "start" | "title" | "width"
+    > {
+  /** Without one a task is a plain card. */
+  color: string | undefined;
+  cutTop?: boolean;
+  height: number;
+  lifted: boolean;
+  /** The card's top, in points from midnight, for its pinned text. */
+  top: number;
+}
+
+interface EventCardProps extends CardProps {
+  /** The user's answer, when the event is one they were invited to. */
+  reply?: EventReply | null;
+}
 
 export function EventCard({
   color,
+  cutTop,
   details,
   end,
   height,
@@ -1115,6 +1127,7 @@ export function EventCard({
       <Surface
         compact={textMinutes < COMPACT_MINUTES}
         covered={textMinutes < drawn}
+        cutTop={cutTop}
         surface={surface}
         tight={isTight(textMinutes)}
         widths={widths}
@@ -1145,8 +1158,7 @@ interface EventBlockProps
   extends BlockPosition,
     Omit<EventCardProps, "height" | "lifted" | "top" | "width"> {
   drag?: BlockDrag;
-  /** Opens the editor. Without it, taps still don't fall through to the grid. */
-  onPress?: () => void;
+  onPress: () => void;
   onPressIn?: () => void;
   onPressOut?: () => void;
 }
@@ -1156,78 +1168,39 @@ const HELD = { opacity: 0.8 };
 
 /** A timed Google event, or a workout, on the grid. */
 export function EventBlock({
-  color,
-  details,
   drag,
   end,
   minutes,
   onPress,
   onPressIn,
   onPressOut,
-  reply,
   start,
-  title,
-  ...position
+  ...rest
 }: EventBlockProps) {
-  const placement = positionStyle(position);
-  const dragged = useBlockDrag(drag, placement, position);
+  const dragged = useBlockDrag(drag, rest, { end, minutes, start });
   const held = useHeldPress();
-  // While a handle is dragged, the block reads as it would drop.
-  const shown = dragged.resized
-    ? changedTimes(start, end, dragged.resized)
-    : { end, start };
   return (
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
-        accessibilityLabel={describeBlock(title, start, end, details)}
-        accessibilityRole={onPress ? "button" : undefined}
+        accessibilityLabel={describeBlock(rest.title, start, end, rest.details)}
+        accessibilityRole="button"
         // The background ring keeps whatever is underneath from showing
         // through the gap between side-by-side blocks.
-        className={`bg-background absolute rounded-md p-px ${onPress ? "active:opacity-80" : ""}`}
-        hitSlop={position.hitSlop}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""}`}
+        hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
-          if (onPress) {
-            held.hold();
-            onPress();
-          }
+          held.hold();
+          onPress();
         }}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onTouchStart={dragged.lifted ? keepLifted : undefined}
+        onTouchStart={dragged.liftedParts ? keepLifted : undefined}
         // Held in the style: an opacity class here never reached the screen.
-        style={[
-          placement,
-          { height: dragged.height },
-          held.isHeld && HELD,
-          dragged.style,
-        ]}
+        style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
-        <EventCard
-          clearSpans={position.clearSpans}
-          color={color}
-          details={details}
-          end={shown.end}
-          height={dragged.height}
-          hourHeight={position.hourHeight}
-          lifted={dragged.lifted}
-          minHeight={position.minHeight}
-          minutes={minutes + (dragged.resized?.lengthen ?? 0)}
-          reply={reply}
-          start={shown.start}
-          title={title}
-          top={position.top + dragged.movedPt}
-          uncoveredMinutes={position.uncoveredMinutes}
-          width={placement.width}
-        />
-        {dragged.lifted && drag ? (
-          <LiftedParts
-            blockHeight={dragged.height}
-            handles={dragged.handles}
-            label={formatTimeRange(shown.start, shown.end)}
-            visibleTop={position.top + dragged.movedPt - dragged.scrollTop}
-          />
-        ) : null}
+        <EventCard {...rest} {...dragged.card} />
+        {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>
   );
@@ -1287,24 +1260,14 @@ export function taskCardStyle(
     : undefined;
 }
 
-/** What a task's card shows, apart from where it is. */
-type TaskCardProps = CardFit &
-  Omit<BlockTextProps, "width"> & {
-    /** Its tag's color; without one the task is a plain card. */
-    color: string | undefined;
-    done: boolean;
-    /** The card's height, in points. */
-    height: number;
-    lifted: boolean;
-    onToggleDone: () => void;
-    /** The card's top, in points from midnight, for its pinned text. */
-    top: number;
-    /** The card's width, which sets how its text is laid out. */
-    width: number;
-  };
+interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
+  done: boolean;
+  onToggleDone: () => void;
+}
 
 export function TaskCard({
   color,
+  cutTop,
   description,
   details,
   done,
@@ -1329,7 +1292,7 @@ export function TaskCard({
   return (
     <LiftedCard lifted={lifted}>
       <View
-        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${cutTop ? "rounded-t-none border-t-0" : ""} ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
         style={taskCardStyle(color, surface)}
       >
         <PinnedText
@@ -1399,13 +1362,8 @@ export function TaskBlock({
   start,
   ...rest
 }: TaskBlockProps) {
-  const placement = positionStyle(rest);
-  const dragged = useBlockDrag(drag, placement, rest);
+  const dragged = useBlockDrag(drag, rest, { end, minutes, start });
   const held = useHeldPress();
-  // While a handle is dragged, the block reads as it would drop.
-  const shown = dragged.resized
-    ? changedTimes(start, end, dragged.resized)
-    : { end, start };
   // A done task's title stays in the text colour: muted text under the
   // block's fade fell to 2:1 against it. The checkbox and the editor are
   // sibling controls, so VoiceOver reaches both.
@@ -1413,7 +1371,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${done ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done ? "opacity-75" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
@@ -1422,36 +1380,69 @@ export function TaskBlock({
         }}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onTouchStart={dragged.lifted ? keepLifted : undefined}
+        onTouchStart={dragged.liftedParts ? keepLifted : undefined}
         // Held in the style: an opacity class here never reached the screen.
-        style={[
-          placement,
-          { height: dragged.height },
-          held.isHeld && HELD,
-          dragged.style,
-        ]}
+        style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
-        <TaskCard
-          {...rest}
-          done={done}
-          end={shown.end}
-          height={dragged.height}
-          lifted={dragged.lifted}
-          minutes={minutes + (dragged.resized?.lengthen ?? 0)}
-          start={shown.start}
-          top={rest.top + dragged.movedPt}
-          width={placement.width}
-        />
-        {dragged.lifted ? (
-          <LiftedParts
-            blockHeight={dragged.height}
-            handles={dragged.handles}
-            label={formatTimeRange(shown.start, shown.end)}
-            visibleTop={rest.top + dragged.movedPt - dragged.scrollTop}
-          />
-        ) : null}
+        <TaskCard {...rest} done={done} {...dragged.card} />
+        {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>
+  );
+}
+
+/** A rail takes touches this far left of it, over the day's edge. */
+const RAIL_TOUCH_LEFT_PT = 6;
+
+export function RailBlock({
+  color,
+  end,
+  height,
+  left,
+  onPress,
+  onPressIn,
+  onPressOut,
+  start,
+  title,
+  top,
+}: {
+  color: string | undefined;
+  end: Temporal.ZonedDateTime;
+  height: number;
+  left: number;
+  onPress: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  start: Temporal.ZonedDateTime;
+  title: string;
+  top: number;
+}) {
+  const surface = useEventSurface(color);
+  const held = useHeldPress();
+  return (
+    <Pressable
+      accessibilityLabel={describeBlock(title, start, end)}
+      accessibilityRole="button"
+      className="absolute rounded-full active:opacity-80"
+      hitSlop={{ left: RAIL_TOUCH_LEFT_PT }}
+      onPress={(event) => {
+        event.stopPropagation();
+        held.hold();
+        onPress();
+      }}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[
+        {
+          backgroundColor: surface.bar,
+          height,
+          left,
+          top,
+          width: RAIL_BAR_PT,
+        },
+        held.isHeld && HELD,
+      ]}
+    />
   );
 }
 

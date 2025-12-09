@@ -171,9 +171,7 @@ const isSearchOpenAtom = atom((get) => get(searchTextAtom) !== null);
 
 export function useOpenEventSearch() {
   const setText = useSetAtom(searchTextAtom);
-  return useCallback(() => {
-    setText("");
-  }, [setText]);
+  return useCallback(() => setText(""), [setText]);
 }
 
 export function WhileSearchClosed({ children }: { children: ReactNode }) {

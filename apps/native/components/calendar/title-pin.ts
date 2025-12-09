@@ -5,24 +5,6 @@ export interface Span {
 }
 
 /**
- * The stretches of a block `height` points tall that nothing is drawn over,
- * top first. `covers` are the blocks drawn over it, from its top.
- */
-export function clearSpans(height: number, covers: Span[]): Span[] {
-  const spans: Span[] = [];
-  let top = 0;
-  for (const cover of [...covers].sort((a, b) => a.top - b.top)) {
-    if (cover.top > top) {
-      spans.push({ bottom: Math.min(cover.top, height), top });
-    }
-    top = Math.max(top, cover.bottom);
-  }
-  if (top < height) {
-    spans.push({ bottom: height, top });
-  }
-  return spans;
-}
-/**
  * Where pinned text is drawn, in points down its block: in the first clear
  * span with `textHeight` of room left below `visibleTop`, at the span's top
  * or at `visibleTop` if that is lower. Else 0, the text's own place.
