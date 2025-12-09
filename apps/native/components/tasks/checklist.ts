@@ -1,0 +1,66 @@
+export interface ChecklistItem {
+  done: boolean;
+  text: string;
+}
+
+/**
+ * A Markdown task item: "- [ ] Book flights". The text after the box's one
+ * space is kept as it is. A box with no text is not an item.
+ */
+const ITEM_LINE = /^\s*[-*] \[(?<box>[ xX])\] (?<text>.+)$/u;
+const LINE_BREAK = /\r?\n/u;
+
+function readItem(line: string): ChecklistItem | null {
+  const { box, text } = ITEM_LINE.exec(line)?.groups ?? {};
+  return box === undefined || text === undefined
+    ? null
+    : { done: box !== " ", text };
+}
+
+function startsWithItem(lines: string[]) {
+  return readItem(lines.find((line) => line !== "") ?? "") !== null;
+}
+
+/** Only the items `description` starts with: one further down is notes. */
+export function readChecklist(description: string): {
+  items: ChecklistItem[];
+  notes: string;
+} {
+  const lines = description.split(LINE_BREAK);
+  const items: ChecklistItem[] = [];
+  for (const line of lines) {
+    const item = readItem(line);
+    if (!item) {
+      break;
+    }
+    items.push(item);
+  }
+  const notes = lines.slice(items.length);
+  // The blank line `writeChecklist` puts over the notes isn't theirs.
+  if (notes[0] === "" && (items.length > 0 || startsWithItem(notes.slice(1)))) {
+    notes.shift();
+  }
+  return { items, notes: notes.join("\n") };
+}
+
+/**
+ * A blank line parts items and notes, and comes before notes that start with
+ * a task item when there is no checklist, so `readChecklist` reads them back.
+ */
+export function writeChecklist(
+  items: readonly ChecklistItem[],
+  notes: string
+): string {
+  const lines = items.map(
+    (item) => `- [${item.done ? "x" : " "}] ${item.text}`
+  );
+  if (notes === "") {
+    return lines.join("\n");
+  }
+  const isParted = items.length > 0 || startsWithItem(notes.split(LINE_BREAK));
+  return [...lines, ...(isParted ? [""] : []), notes].join("\n");
+}
+
+export function withNotes(description: string, notes: string): string {
+  return writeChecklist(readChecklist(description).items, notes);
+}

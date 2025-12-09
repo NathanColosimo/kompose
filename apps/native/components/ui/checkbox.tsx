@@ -20,6 +20,7 @@ interface CheckboxProps extends Omit<PressableProps, "onPress" | "children"> {
   style?: ViewStyle;
   labelStyle?: TextStyle;
   onCheckedChange: (checked: boolean) => void;
+  size?: number;
 }
 
 export function Checkbox({
@@ -31,6 +32,7 @@ export function Checkbox({
   style,
   labelStyle,
   onCheckedChange,
+  size = BORDER_RADIUS,
   ...props
 }: CheckboxProps) {
   const primary = useColor("primary");
@@ -56,9 +58,9 @@ export function Checkbox({
     >
       <View
         style={{
-          width: BORDER_RADIUS,
-          height: BORDER_RADIUS,
-          borderRadius: BORDER_RADIUS,
+          width: size,
+          height: size,
+          borderRadius: size,
           borderWidth: 1.5,
           borderColor: checked ? primary : borderColor,
           backgroundColor: checked ? primary : "transparent",
@@ -70,7 +72,7 @@ export function Checkbox({
         {checked && (
           <Check
             color={primaryForegroundColor}
-            size={16}
+            size={Math.round(size * 0.62)}
             strokeLinecap="round"
             strokeWidth={3}
           />
