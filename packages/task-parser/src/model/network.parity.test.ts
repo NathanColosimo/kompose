@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createTaskParser } from "../parser";
 import { parityFixture, shippedWeights } from "../test-fixtures";
 import { encode, viterbi } from "./features";
+import { Kernel } from "./kernel";
 import { createNetwork } from "./network";
 import { WordPiece } from "./tokenizer";
 import { readWeights } from "./weights";
@@ -12,7 +13,7 @@ import { readWeights } from "./weights";
 test("int8 logits stay close to the dequantized PyTorch model", () => {
   const weights = readWeights(shippedWeights());
   const tokenizer = new WordPiece(weights.vocab);
-  const forward = createNetwork(weights);
+  const forward = createNetwork(weights, new Kernel());
   const cases =
     parityFixture<
       {

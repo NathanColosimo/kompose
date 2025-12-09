@@ -6,6 +6,7 @@ import type {
   LinkMeta,
 } from "@kompose/api/routers/task/contract";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
+import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -37,7 +38,6 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { formatPlainDate } from "@/lib/temporal-utils";
-import type { MagicParse } from "@/lib/use-magic-task";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { cn } from "@/lib/utils";
 

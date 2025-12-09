@@ -243,6 +243,25 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
+## Task parser
+
+The app parses quick-add text ("call mom tomorrow 3pm for 20m #home") with
+the same model as the web's command bar
+([command-bar.md](./command-bar.md#create-task)), on the phone, with no
+network (`hooks/use-magic-task.ts`).
+
+- **The model's math is C** (`modules/task-parser-kernel`, a local Expo
+  module), because Hermes has no WebAssembly. The same math in TypeScript
+  took 240 to 650 ms a parse in Hermes. In C a parse takes 7 ms without
+  tags and 18 ms with ten, so it runs on every change with no debounce.
+- **The C gives the WebAssembly kernel's results bit for bit:** it repeats
+  that kernel's float32 steps in the same order. `kernel.parity.test.ts`
+  compiles it with Bun and checks.
+- **The weights** (`packages/task-parser/task-parser.bin`, 14 MB, Git LFS)
+  are a Metro asset. Run `git lfs pull` before a local build, or Metro
+  bundles the pointer file and `useMagicTask` reports `off`. It reports
+  `off` too in a development build made before the module existed.
+
 ## Production releases
 
 See [ci-cd.md](./ci-cd.md) for fingerprint-based OTA updates, native builds,

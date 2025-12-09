@@ -70,6 +70,14 @@ is in `packages/task-parser/training/README.md`.
   load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
 
+### On the phone
+
+The iPhone app runs the same parser for its quick-add, with the model's
+math in a native module; see [mobile.md](./mobile.md#task-parser). The
+platform-neutral half of the hook (the queries, `MagicParse`, `resolve`) is
+`useMagicParse` in `packages/state/src/hooks/use-magic-task.ts`; each
+platform passes it the query that loads its model.
+
 ### URL detection
 
 The model returns the input's URLs as `links: string[]`. On task creation, `tasks.parseLink` is called for each URL to build the `links: LinkMeta[]` array. Auto-fill (title, duration) uses the first link's metadata only. Each link is displayed as a separate badge showing its provider name.
@@ -120,7 +128,7 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
 - **Root actions:** `apps/web/src/components/command-bar/command-bar-root.tsx`
 - **Search tasks:** `apps/web/src/components/command-bar/command-bar-search-tasks.tsx`
 - **Create task:** `apps/web/src/components/command-bar/command-bar-create-task.tsx`
-- **Model parse hook:** `apps/web/src/lib/use-magic-task.ts`
+- **Model parse hook:** `packages/state/src/hooks/use-magic-task.ts`, with the web's model loading and preloading in `apps/web/src/lib/use-magic-task.ts`
 - **Parser worker:** `packages/task-parser/src/worker.ts`, a SharedWorker (server in `worker-server.ts`, contract in `worker-contract.ts`, client in `worker-client.ts`)
 - **State atom:** `packages/state/src/atoms/command-bar.ts`
 - **Hotkey registration:** `apps/web/src/components/hotkeys/calendar-hotkeys.tsx`
