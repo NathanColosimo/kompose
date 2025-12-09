@@ -7,6 +7,7 @@ import {
   columnUnder,
   edgePageDirection,
   edgeScrollSpeed,
+  isHeadedTo,
   snapBlockMove,
   snapBlockResize,
 } from "./block-drag";
@@ -114,4 +115,15 @@ test("a block held at a side edge pages toward that side", () => {
   expect(edgePageDirection({ ...days, x: 30 })).toBe(-1);
   expect(edgePageDirection({ ...days, x: 250 })).toBe(0);
   expect(edgePageDirection({ ...days, x: 430 })).toBe(1);
+});
+
+test("a block taken near an edge waits to be dragged toward it", () => {
+  // Held still, or moved away, at the left edge.
+  expect(isHeadedTo(-1, 0)).toBe(false);
+  expect(isHeadedTo(-1, 30)).toBe(false);
+  expect(isHeadedTo(-1, -12)).toBe(true);
+  // Down toward the bottom edge, whatever the scroll's speed there.
+  expect(isHeadedTo(600, 11)).toBe(false);
+  expect(isHeadedTo(600, 40)).toBe(true);
+  expect(isHeadedTo(0, 40)).toBe(false);
 });

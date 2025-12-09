@@ -201,6 +201,9 @@ it; its tests hold the cases.
   depends on its height. That is too slow to redo on each frame of a pinch,
   so a pinch sets one transform on the laid-out grid, and on release the
   screen draws a new `TimeGrid` (a new `key`) at the new hour height.
+- Not built: carrying an all-day bar in the lane it would land in. Lanes
+  are laid out again when the item is saved, so a preview would lay the
+  whole row out on every step of a drag.
 
 ## Settings
 
