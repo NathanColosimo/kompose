@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { createContext, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -14,6 +14,11 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+
+/** How far the grid is scrolled, in points from midnight, on the UI thread. */
+export const GridScrollTopContext = createContext<SharedValue<number> | null>(
+  null
+);
 
 /** A pinch takes an hour's height between these, in points. */
 const MIN_HOUR_HEIGHT_PT = 40;
@@ -138,7 +143,9 @@ export function TimeGrid({
           scrollsToTop={false}
         >
           <Animated.View className="flex-row" style={zoomStyle}>
-            {children}
+            <GridScrollTopContext value={scrollTop}>
+              {children}
+            </GridScrollTopContext>
           </Animated.View>
         </Animated.ScrollView>
       </View>
