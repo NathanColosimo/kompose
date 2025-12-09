@@ -112,6 +112,24 @@ function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
  */
 export type TaskEdits = Partial<TaskDraft>;
 
+/**
+ * The fields `next` changed in `shown`: what one change in an editor touched.
+ * Compared by value, because a change can rebuild what it leaves the same:
+ * moving an event's day makes new objects for its unchanged times.
+ */
+export function changedFields<Draft extends object>(
+  shown: Draft,
+  next: Draft
+): Partial<Draft> {
+  // Object.entries and fromEntries widen the draft's keys to string.
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(shown[key as keyof Draft])
+    )
+  ) as Partial<Draft>;
+}
+
 /** The model's reading of a new task's title, from `useMagicTask`. */
 export interface TitleReading {
   /** Titles and durations of the links read so far, by address. */
@@ -202,13 +220,7 @@ export function useTaskEditor({
         };
       }
       // Only what this change touched becomes the user's own.
-      const changed: TaskEdits = Object.fromEntries(
-        Object.entries(next).filter(
-          // Object.entries widens the keys of TaskDraft to string.
-          ([key, value]) => value !== shown[key as keyof TaskDraft]
-        )
-      );
-      return { ...current, ...changed };
+      return { ...current, ...changedFields(shown, next) };
     });
   }
 

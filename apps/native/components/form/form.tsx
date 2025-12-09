@@ -447,6 +447,38 @@ export function FormNotes({
 }
 
 /**
+ * Under a title that is read as it's typed: what it will be saved as, when
+ * that isn't what was typed. The field itself keeps the typed text, so
+ * nothing moves under the cursor. `children` follow on the same line.
+ */
+export function FormTitleReading({
+  children,
+  saved,
+  typed,
+}: {
+  children?: React.ReactNode;
+  saved: string;
+  typed: string;
+}) {
+  // A capital letter alone isn't worth a line.
+  const savesAs =
+    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+  if (!(savesAs || children)) {
+    return null;
+  }
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
+      {savesAs ? (
+        <Text className="text-muted-foreground text-[13px]">
+          {`Saves as “${saved}”`}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+/**
  * A label on the left and its controls on the right. `children` go under
  * the row, inside it: the place for the `FormDrawer` of each picker the row
  * opens.
