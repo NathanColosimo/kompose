@@ -15,7 +15,7 @@
   - Uses the existing `tasks.*` oRPC endpoints.
 
 - **Calendar tab**
-  - 1–3 day time grid (toggle 1d/2d/3d).
+  - 1–3 day time grid. Swipe sideways to page through the days.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
@@ -464,9 +464,50 @@ system font.
 
 - Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
-  - Includes time gutter, day columns, event/task blocks, and create/edit modals.
+  - Includes the time gutter, the strip of days and the create/edit modals.
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
+- Paging (`apps/native/components/calendar/`):
+  - `day-strip.tsx` is the pager. The days sit in one strip: the page in view,
+    two pages each side and today's page are drawn, and the day headers, the
+    all-day row and the time grid are three rows of it that move together. A sideways drag
+    moves the strip on the UI thread (Reanimated and Gesture Handler), so it
+    follows the finger with those days already there; on release it settles on
+    a spring that carries the finger's speed, a fling pages however short the
+    drag, and React draws the next neighbours only once it has landed
+    (within 4pt of its resting place; the spring's last point of travel takes
+    another 300 ms). A turn with no speed to carry (Today, a day header's page
+    action, a block held at an edge) eases out over 300 ms instead
+    (`TURN_TIMING`): the spring from rest moved 3% of a page in its first
+    frame and 10% by the second, so the page seemed to wait before it went. Don't make a page turn set state that the columns read:
+    a redraw before the strip moves is what made paging slow.
+  - The all-day row is as tall as the days on screen need, and its height
+    follows a swipe: an animated style in `calendar.tsx` reads the strip's
+    place (`pager.position`) on the UI thread, and with the strip between
+    two slots the row is between the heights of the days in view from
+    each. So the grid under it glides to its place while the page turns,
+    and nothing moves after the page has landed. A change the strip doesn't
+    move for (Today, a picked date, events arriving) sets the height at
+    once, with the days it belongs to. Changing the height once the page
+    had landed, even over 180 ms, read as a jump after the swipe.
+  - A day has a slot, a whole number of column widths from the strip's
+    `origin`. Setting `currentDateAtom` or the day count from anywhere else
+    (Today, a picked date, a link) is a jump: the new date takes the slot the
+    old one had, so the strip shows it without moving, and days already drawn
+    are kept. `day-paging.ts` holds these rules and where a release lands.
+  - `day-items.ts` sorts every loaded event, task and workout under its days
+    once. `day-column.tsx` is one day's header, all-day cell and column; each
+    is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn
+    redraws none of them. Keep their props stable (`useCallback`, the same
+    array from the by-day maps). The hour lines are not a column's: `HourLines` draws
+    them once behind the strip, since they are the same on every day and
+    don't move with a page. Drawn by each column they were 360 views with
+    the pages either side, and the draw that follows a view switch ended
+    10 to 30 ms later.
+  - A drag up or down scrolls the grid instead (the pan fails after 10pt of
+    vertical travel), and the pager is off while a task is held, so the task
+    drag gets every move. Days drawn ahead are hidden from VoiceOver; a day
+    header's increment and decrement actions page.
 
 ### Settings + Theming
 
