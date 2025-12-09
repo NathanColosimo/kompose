@@ -9,7 +9,8 @@ import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { GestureResponderEvent } from "react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useReducedMotion } from "react-native-reanimated";
@@ -20,8 +21,8 @@ import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { THEME } from "@/lib/theme";
-import type { BlockMove } from "./block-drag";
-import { moveTime, snapBlockMove } from "./block-drag";
+import type { BlockChange, BlockEdge } from "./block-drag";
+import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
 import { fitBlockRest } from "./block-fit";
 
 /**
@@ -727,26 +728,51 @@ function LiftedCard({
 
 /** How long a press on a block waits before it picks the block up to drag. */
 const DRAG_HOLD_MS = 400;
-/** A dragged block is drawn over every other block in its day. */
-const DRAGGED_Z_INDEX = 1000;
-/** The dragged block's time tag sits this far above it. */
+/** A lifted block is drawn over every other block in its day. */
+const LIFTED_Z_INDEX = 1000;
+/** A lifted block's time tag sits this far above it. */
 const DRAG_TIME_TAG_PT = 20;
 /** Room for the tag's longest range, "12:45 AM – 12:45 PM", past a narrow block. */
 const DRAG_TIME_TAG_WIDTH_PT = 160;
+/**
+ * A handle takes touches this far into the block from its edge and this far
+ * out of it; no further in than a third of a short block, whose body still
+ * has to take a hold.
+ */
+const HANDLE_TOUCH_INSIDE_PT = 12;
+const HANDLE_TOUCH_OUTSIDE_PT = 20;
+/** How thick a handle's bar is. */
+const HANDLE_BAR_PT = 6;
+
+const NO_CHANGE: BlockChange = { days: 0, lengthen: 0, minutes: 0 };
 
 type SnapBlockMove = Parameters<typeof snapBlockMove>[0];
 
-/** What a block needs to be dragged to a new time; see snapBlockMove. */
+/** What a block needs to be dragged to a new time or length; see snapBlockMove. */
 export interface BlockDrag
   extends Pick<SnapBlockMove, "dayWidth" | "startMinutes"> {
   /**
-   * The drag ended: where it moved the block, or null if nowhere. A moved
-   * block stays drawn where it was dropped until its save draws it there
-   * (as a new block: its key has its start). `putBack` is for a move that
-   * isn't saved after all.
+   * The edges that can be dragged: an item's start on the day it starts
+   * and its end on the day it ends, so an overnight item has one each day.
    */
-  onEnd: (move: BlockMove | null, putBack: () => void) => void;
-  onStart: () => void;
+  edges: BlockEdge[];
+  /** Minutes from midnight to the block's bottom on its day. */
+  endMinutes: number;
+  /**
+   * Whether this is the lifted block: held, or held and let go where it
+   * was. It then shows the time it would have, and a handle on each edge
+   * that can be dragged.
+   */
+  lifted: boolean;
+  /**
+   * The finger let go: what the drag changed, or null if nothing. A changed
+   * block stays drawn as it was dropped until its save draws it there (as a
+   * new block: its key has its times). `putBack` is for a change that isn't
+   * saved after all.
+   */
+  onEnd: (change: BlockChange | null, putBack: () => void) => void;
+  /** A finger picked the block up, by a hold or by its handle. */
+  onHold: () => void;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: number;
   /**
@@ -758,30 +784,60 @@ export interface BlockDrag
 
 /**
  * A hold picks a block up and a drag then moves it, by visible days and
- * 15-minute steps: the gesture for the block's `GestureDetector`, whether
- * the block is held, where the drag has moved it (null when it hasn't; kept
- * after a drop until the save redraws the block), and the style that draws
- * it there. A block with no `drag` can't be picked up.
+ * 15-minute steps. Let go where it was, it stays lifted, and a drag on a
+ * handle then changes its start or its end. Returns the gesture for the
+ * block's `GestureDetector`, what its handles need, what the drag has
+ * changed (null when nothing; kept after a drop until the save
+ * redraws the block), and the style that draws it so. A block with no
+ * `drag` can't be picked up.
  */
 function useBlockDrag(
   drag: BlockDrag | undefined,
-  left: number,
+  placement: { height: number; left: number },
   hourHeight: number
 ) {
-  const [move, setMove] = useState<BlockMove | null>(null);
-  const [held, setHeld] = useState(false);
+  const [change, setChange] = useState<BlockChange | null>(null);
   // Where the finger picked the block up, from the block's left edge.
   const grabXRef = useRef(0);
-  const snap = (event: { translationX: number; translationY: number }) =>
+  const moved = (event: { translationX: number; translationY: number }) =>
     drag
       ? snapBlockMove({
           ...drag.span(),
           dayWidth: drag.dayWidth,
-          fingerX: left + grabXRef.current + event.translationX,
+          fingerX: placement.left + grabXRef.current + event.translationX,
           startMinutes: drag.startMinutes,
           travelMinutes: (event.translationY * 60) / hourHeight,
         })
-      : { days: 0, minutes: 0 };
+      : NO_CHANGE;
+  const resized = (edge: BlockEdge, travelPt: number) =>
+    drag
+      ? snapBlockResize({
+          edge,
+          endMinutes: drag.endMinutes,
+          startMinutes: drag.startMinutes,
+          travelMinutes: (travelPt * 60) / hourHeight,
+        })
+      : NO_CHANGE;
+  const isSame = (a: BlockChange, b: BlockChange) =>
+    a.days === b.days && a.minutes === b.minutes && a.lengthen === b.lengthen;
+  const follow = (next: BlockChange) => {
+    if (!isSame(next, change ?? NO_CHANGE)) {
+      Haptics.selectionAsync().catch(() => undefined);
+      setChange(next);
+    }
+  };
+  // The drop is told to the latest `onEnd`, not the one of the moment the
+  // hold began: a repeating event's series loads while it is held, and the
+  // drop's question needs it.
+  const latestDrag = useRef(drag);
+  useEffect(() => {
+    latestDrag.current = drag;
+  });
+  const letGo = (next: BlockChange, canceled: boolean) => {
+    const dropped = canceled || isSame(next, NO_CHANGE) ? null : next;
+    setChange(dropped);
+    latestDrag.current?.onEnd(dropped, () => setChange(null));
+  };
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: drag !== undefined,
@@ -792,45 +848,45 @@ function useBlockDrag(
         () => undefined
       );
       grabXRef.current = event.x;
-      setMove({ days: 0, minutes: 0 });
-      setHeld(true);
-      drag?.onStart();
+      drag?.onHold();
     },
-    onDeactivate: (event) => {
-      const next = snap(event);
-      const dropped =
-        !event.canceled && (next.days !== 0 || next.minutes !== 0)
-          ? next
-          : null;
-      setHeld(false);
-      setMove(dropped);
-      drag?.onEnd(dropped, () => setMove(null));
-    },
-    onUpdate: (event) => {
-      const next = snap(event);
-      if (next.days !== move?.days || next.minutes !== move.minutes) {
-        Haptics.selectionAsync().catch(() => undefined);
-        setMove(next);
-      }
-    },
+    onDeactivate: (event) => letGo(moved(event), event.canceled),
+    onUpdate: (event) => follow(moved(event)),
     runOnJS: true,
   });
-  // How far down the block is drawn from its own place.
-  const movedPt = move ? (move.minutes * hourHeight) / 60 : 0;
+  const lifted = drag?.lifted ?? false;
+  const { days, lengthen, minutes } = change ?? NO_CHANGE;
+  // How far down the block is drawn from its own place, and how much taller.
+  const movedPt = (minutes * hourHeight) / 60;
+  const height = placement.height + (lengthen * hourHeight) / 60;
+  const handles: ResizeHandleProps[] =
+    lifted && drag
+      ? drag.edges.map((edge) => ({
+          blockHeight: height,
+          edge,
+          onDrag: (travelPt) => follow(resized(edge, travelPt)),
+          onHold: drag.onHold,
+          onLetGo: (travelPt, canceled) =>
+            letGo(resized(edge, travelPt), canceled),
+        }))
+      : [];
   return {
-    held,
-    move,
+    change,
+    handles,
+    height,
+    lifted,
     movedPt,
     pan,
     style:
-      move && drag
+      drag && (lifted || change)
         ? {
-            opacity: held ? 0.9 : 1,
+            height,
+            opacity: lifted ? 0.9 : 1,
             transform: [
-              { translateX: move.days * drag.dayWidth },
+              { translateX: days * drag.dayWidth },
               { translateY: movedPt },
             ],
-            zIndex: DRAGGED_Z_INDEX,
+            zIndex: LIFTED_Z_INDEX,
           }
         : null,
   };
@@ -858,26 +914,21 @@ export function EventBlock({
   title,
   ...position
 }: EventBlockProps) {
-  const { drawn, text: textMinutes } = shownMinutes(
-    minutes,
-    position.uncoveredMinutes,
-    position.hourHeight
-  );
   const surface = useEventSurface(color);
   const placement = positionStyle(position);
   const widths = blockWidths(placement.width);
-  const {
-    held,
-    move,
-    movedPt,
-    pan,
-    style: draggedStyle,
-  } = useBlockDrag(drag, placement.left, position.hourHeight);
-  // While dragged, the block sits and reads where it would drop.
-  const shownStart = move ? moveTime(start, move) : start;
-  const shownEnd = move ? moveTime(end, move) : end;
+  const dragged = useBlockDrag(drag, placement, position.hourHeight);
+  const { drawn, text: textMinutes } = shownMinutes(
+    minutes + (dragged.change?.lengthen ?? 0),
+    position.uncoveredMinutes,
+    position.hourHeight
+  );
+  // While dragged, the block sits and reads as it would drop.
+  const shown = dragged.change
+    ? changedTimes(start, end, dragged.change)
+    : { end, start };
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={dragged.pan}>
       <Pressable
         accessibilityLabel={describeBlock(title, start, end, details)}
         accessibilityRole={onPress ? "button" : undefined}
@@ -889,9 +940,10 @@ export function EventBlock({
           event.stopPropagation();
           onPress?.();
         }}
-        style={[placement, draggedStyle]}
+        onTouchStart={dragged.lifted ? keepLifted : undefined}
+        style={[placement, dragged.style]}
       >
-        <LiftedCard lifted={held} pointerEvents="none">
+        <LiftedCard lifted={dragged.lifted} pointerEvents="none">
           <Surface
             compact={textMinutes < COMPACT_MINUTES}
             covered={textMinutes < drawn}
@@ -902,21 +954,21 @@ export function EventBlock({
             <BlockText
               {...widths}
               details={details}
-              end={shownEnd}
+              end={shown.end}
               minutes={textMinutes}
-              room={textRoom(textMinutes, drawn, placement.height)}
-              start={shownStart}
+              room={textRoom(textMinutes, drawn, dragged.height)}
+              start={shown.start}
               tight={isTight(textMinutes)}
               title={title}
             />
           </Surface>
         </LiftedCard>
-        {held && move && drag ? (
-          <DragTimeTag
-            blockHeight={placement.height}
-            end={shownEnd}
-            start={shownStart}
-            visibleTop={position.top + movedPt - drag.scrollTop}
+        {dragged.lifted && drag ? (
+          <LiftedParts
+            {...shown}
+            blockHeight={dragged.height}
+            handles={dragged.handles}
+            visibleTop={position.top + dragged.movedPt - drag.scrollTop}
           />
         ) : null}
       </Pressable>
@@ -988,34 +1040,29 @@ export function TaskBlock({
   title,
   ...position
 }: TaskBlockProps) {
+  const placement = positionStyle(position);
+  const dragged = useBlockDrag(drag, placement, position.hourHeight);
   const { drawn, text: textMinutes } = shownMinutes(
-    minutes,
+    minutes + (dragged.change?.lengthen ?? 0),
     position.uncoveredMinutes,
     position.hourHeight
   );
   const compact = textMinutes < COMPACT_MINUTES;
   const isCovered = textMinutes < drawn;
   const tight = isTight(textMinutes);
-  const placement = positionStyle(position);
   const surface = useEventSurface(color);
   const widths = blockWidths(placement.width);
   const { narrow } = widths;
-  const {
-    held,
-    move,
-    movedPt,
-    pan,
-    style: draggedStyle,
-  } = useBlockDrag(drag, placement.left, position.hourHeight);
-  // While dragged, the block sits and reads where it would drop.
-  const shownStart = move ? moveTime(start, move) : start;
-  const shownEnd = move ? moveTime(end, move) : end;
+  // While dragged, the block sits and reads as it would drop.
+  const shown = dragged.change
+    ? changedTimes(start, end, dragged.change)
+    : { end, start };
   // A done task is the whole block faded, its title struck through in the
   // text colour: muted text under the fade fell to 2:1 against the block.
   // The checkbox and the editor are sibling controls, so VoiceOver reaches
   // both; the outer press area only catches taps on the card's padding.
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={dragged.pan}>
       <Pressable
         accessible={false}
         className={`bg-background absolute rounded-md p-px active:opacity-80 ${done ? "opacity-75" : ""}`}
@@ -1024,9 +1071,10 @@ export function TaskBlock({
           event.stopPropagation();
           onPress();
         }}
-        style={[placement, draggedStyle]}
+        onTouchStart={dragged.lifted ? keepLifted : undefined}
+        style={[placement, dragged.style]}
       >
-        <LiftedCard lifted={held}>
+        <LiftedCard lifted={dragged.lifted}>
           <View
             className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
             style={
@@ -1066,10 +1114,10 @@ export function TaskBlock({
                   {...widths}
                   description={description}
                   details={details}
-                  end={shownEnd}
+                  end={shown.end}
                   minutes={textMinutes}
-                  room={textRoom(textMinutes, drawn, placement.height)}
-                  start={shownStart}
+                  room={textRoom(textMinutes, drawn, dragged.height)}
+                  start={shown.start}
                   struck={done}
                   tight={tight}
                   title={title}
@@ -1078,12 +1126,12 @@ export function TaskBlock({
             </Pressable>
           </View>
         </LiftedCard>
-        {held && move ? (
-          <DragTimeTag
-            blockHeight={placement.height}
-            end={shownEnd}
-            start={shownStart}
-            visibleTop={position.top + movedPt - drag.scrollTop}
+        {dragged.lifted ? (
+          <LiftedParts
+            {...shown}
+            blockHeight={dragged.height}
+            handles={dragged.handles}
+            visibleTop={position.top + dragged.movedPt - drag.scrollTop}
           />
         ) : null}
       </Pressable>
@@ -1091,42 +1139,114 @@ export function TaskBlock({
   );
 }
 
+/** A touch on the lifted block isn't a touch elsewhere, which puts it down. */
+function keepLifted(event: GestureResponderEvent) {
+  event.stopPropagation();
+}
+
 /**
- * The time a dragged block would drop at, which short and narrow blocks
- * leave out: a tag above the block, or below it at the top of the visible
- * grid, where one above would be cut off.
+ * What a lifted block shows around itself. The time it would have, which
+ * short and narrow blocks leave out: a tag above the block, or below it at
+ * the top of the visible grid, where one above would be cut off. And a
+ * handle on each edge that can be dragged.
  */
-function DragTimeTag({
+function LiftedParts({
   blockHeight,
   end,
+  handles,
   start,
   visibleTop,
 }: {
   blockHeight: number;
   end: Temporal.ZonedDateTime;
+  handles: ResizeHandleProps[];
   start: Temporal.ZonedDateTime;
   /** The block's top, in points below the top of the visible grid. */
   visibleTop: number;
 }) {
   return (
-    <View
-      className="absolute left-0 items-start"
-      pointerEvents="none"
-      style={{
-        top: visibleTop < DRAG_TIME_TAG_PT ? blockHeight : -DRAG_TIME_TAG_PT,
-        width: DRAG_TIME_TAG_WIDTH_PT,
-      }}
-    >
-      <View className="bg-foreground rounded px-1">
-        <Text
-          className="text-background text-[11px]"
-          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          numberOfLines={1}
-        >
-          {formatTimeRange(start, end)}
-        </Text>
+    <>
+      <View
+        className="absolute left-0 items-start"
+        pointerEvents="none"
+        style={{
+          // Below, it clears the handle's bar.
+          top:
+            visibleTop < DRAG_TIME_TAG_PT ? blockHeight + 6 : -DRAG_TIME_TAG_PT,
+          width: DRAG_TIME_TAG_WIDTH_PT,
+        }}
+      >
+        <View className="bg-foreground rounded px-1">
+          <Text
+            className="text-background text-[11px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            numberOfLines={1}
+          >
+            {formatTimeRange(start, end)}
+          </Text>
+        </View>
       </View>
-    </View>
+      {handles.map((handle) => (
+        <ResizeHandle key={handle.edge} {...handle} />
+      ))}
+    </>
+  );
+}
+
+interface ResizeHandleProps {
+  blockHeight: number;
+  edge: BlockEdge;
+  /** The finger is `travelPt` points below where it took the handle. */
+  onDrag: (travelPt: number) => void;
+  onHold: () => void;
+  onLetGo: (travelPt: number, canceled: boolean) => void;
+}
+
+/**
+ * The bar on a lifted block's top or bottom edge, which drags its start or
+ * its end. It has its own gesture, made only while the block is lifted.
+ */
+function ResizeHandle({
+  blockHeight,
+  edge,
+  onDrag,
+  onHold,
+  onLetGo,
+}: ResizeHandleProps) {
+  const pan = usePanGesture({
+    maxPointers: 1,
+    // It takes the touch before the grid's scroll does.
+    minDistance: 0,
+    onActivate: onHold,
+    onDeactivate: (event) => onLetGo(event.translationY, event.canceled),
+    onUpdate: (event) => onDrag(event.translationY),
+    runOnJS: true,
+  });
+  const inside = Math.min(HANDLE_TOUCH_INSIDE_PT, blockHeight / 3);
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        className="absolute right-0 left-0 items-center"
+        style={{
+          height: inside + HANDLE_TOUCH_OUTSIDE_PT,
+          // The bar's middle is on the block's edge.
+          ...(edge === "start"
+            ? {
+                paddingTop: HANDLE_TOUCH_OUTSIDE_PT - HANDLE_BAR_PT / 2,
+                top: -HANDLE_TOUCH_OUTSIDE_PT,
+              }
+            : {
+                bottom: -HANDLE_TOUCH_OUTSIDE_PT,
+                paddingTop: inside - HANDLE_BAR_PT / 2,
+              }),
+        }}
+      >
+        <View
+          className="border-background bg-foreground w-7 rounded-full border"
+          style={{ height: HANDLE_BAR_PT }}
+        />
+      </View>
+    </GestureDetector>
   );
 }
 
