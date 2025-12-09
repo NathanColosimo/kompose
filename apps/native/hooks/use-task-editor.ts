@@ -186,12 +186,21 @@ export function useTaskEditor({
   editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  onCreate,
   reading,
   task,
 }: {
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
   onClose: () => void;
+  /**
+   * Called with a new task as it is sent, and with what the server makes
+   * of it: one task, or every occurrence of one that repeats.
+   */
+  onCreate?: (
+    task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
+    created: Promise<TaskSelectDecoded[]>
+  ) => void;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -282,7 +291,7 @@ export function useTaskEditor({
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
     };
-    createTask.mutate({
+    const created = createTask.mutateAsync({
       description: final.description.trim() || null,
       dueDate: final.dueDate,
       durationMinutes: final.durationMinutes,
@@ -296,6 +305,9 @@ export function useTaskEditor({
       tagIds: final.tagIds,
       title: resolvedTitle(final, finalRead),
     });
+    // A failed add has shown its alert (`useTasks`).
+    created.catch(() => undefined);
+    onCreate?.(final, created);
   }
 
   function save() {

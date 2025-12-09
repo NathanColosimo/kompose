@@ -6,7 +6,9 @@ import { newTaskDraft } from "@/hooks/use-task-editor";
 /**
  * A new task. Opens as `/task/new`; `startDate`, `dueDate` (YYYY-MM-DD),
  * `startTime` (HH:MM) and `tagId` fill those fields in, and no dates make
- * an inbox task.
+ * an inbox task. The composer's expand button also passes `title`, what
+ * was typed there, and `without`, the parts taken off its reading, joined
+ * with commas.
  */
 export default function NewTaskScreen() {
   const params = useLocalSearchParams<{
@@ -14,6 +16,8 @@ export default function NewTaskScreen() {
     startDate?: string;
     startTime?: string;
     tagId?: string;
+    title?: string;
+    without?: string;
   }>();
   const startDate = params.startDate
     ? Temporal.PlainDate.from(params.startDate)
@@ -31,6 +35,8 @@ export default function NewTaskScreen() {
             : null,
         tagIds: params.tagId ? [params.tagId] : [],
       })}
+      title={params.title}
+      without={new Set(params.without?.split(","))}
     />
   );
 }

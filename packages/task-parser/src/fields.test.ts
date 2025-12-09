@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { resolveFields, titleWithout } from "./fields";
+import { resolveFields, splitRepeatTime, titleWithout } from "./fields";
 import { createTaskParser } from "./parser";
-import { parseMarkup } from "./spans";
+import { parseMarkup, toMarkup } from "./spans";
 import { shippedWeights } from "./test-fixtures";
 
 const now = Temporal.ZonedDateTime.from(
@@ -394,5 +394,39 @@ describe("titleWithout", () => {
 
   test("is empty when only the fields named were read", () => {
     expect(title("[S:lunch]")).toBe("");
+  });
+});
+
+describe("splitRepeatTime", () => {
+  /** The repeat span of `marked`, split, as markup of the whole text. */
+  const split = (marked: string) => {
+    const { spans, text } = parseMarkup(marked);
+    return toMarkup(
+      text,
+      spans.flatMap((span) =>
+        span.label === "R" ? splitRepeatTime(span) : [span]
+      )
+    );
+  };
+
+  test("splits a time of day off the end or the start of a repeat", () => {
+    expect(split("[T:Standup] [R:every weekday 9am] [M:15m]")).toBe(
+      "[T:Standup] [R:every weekday] [S:9am] [M:15m]"
+    );
+    expect(split("[T:Gym] [R:every monday at 6am]")).toBe(
+      "[T:Gym] [R:every monday] [S:at 6am]"
+    );
+    expect(split("[T:Gym] [R:6am every monday]")).toBe(
+      "[T:Gym] [S:6am] [R:every monday]"
+    );
+  });
+
+  test("keeps a repeat with no time of its own whole", () => {
+    expect(split("[T:Water plants] [R:every monday]")).toBe(
+      "[T:Water plants] [R:every monday]"
+    );
+    expect(split("[T:Rent] [R:monthly on the 1st]")).toBe(
+      "[T:Rent] [R:monthly on the 1st]"
+    );
   });
 });

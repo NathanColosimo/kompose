@@ -456,12 +456,15 @@ its route params and then clears, so the same link works a second time:
 | Link | Does |
 |------|------|
 | `kompose:///(tasks)?view=today` | Shows the Today list, closing a search |
-| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the new-task page for today. `tag` and `start` are optional |
-| `kompose:///(tasks)?compose=inbox` | Opens the new-task page with no date |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the composer for a task today. `tag` and `start` are optional |
+| `kompose:///(tasks)?compose=inbox` | Opens the composer for a task with no date |
+| `kompose:///(tasks)?compose=<text>` | Opens the composer with that text typed, and no date. Any value but `task` and `inbox` is text |
 | `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
 
-- `newTaskParamsFromLink` (`components/tasks/new-task-link.ts`) turns a link
-  into what `/task/new` takes. Any app can open a `kompose://` link, so a
+- `newTaskFromLink` (`components/tasks/new-task-link.ts`) turns a link
+  into what the composer opens with
+  ([mobile-task-editor.md](./mobile-task-editor.md#the-composer)). Any app
+  can open a `kompose://` link, so a
   `start` that isn't a moment and a `tag` that isn't one of the user's are left
   out. A widget draws its link ahead of time, so a `start` that has passed
   becomes the next quarter hour. A link with a `tag` waits for the tags to
@@ -530,9 +533,11 @@ calendar bare for about 400 ms before the editor came.
 ### Tasks implementation
 
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. A new task belongs
-  to the list on screen: no dates from Inbox, today's date from Today,
-  tomorrow's from Upcoming, the tag from a tag's list.
+- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. The header's + opens
+  the composer, a card on the keyboard that the screen keeps mounted
+  ([mobile-task-editor.md](./mobile-task-editor.md#the-composer)). A new
+  task belongs to the list on screen: no dates from Inbox, today's date
+  from Today, tomorrow's from Upcoming, the tag from a tag's list.
 - Upcoming is every task still to do whose day is after today, under a
   heading per day ("Tomorrow", "Fri, Dec 4"), soonest first. A task's day
   is its start. A task with a due date and no start is on its due day, as
@@ -1302,8 +1307,10 @@ on the phone, with no network.
 - **`hooks/use-magic-task.ts`** is the way in: `useMagicTask(text, tags)`
   returns the live `parse` (`off`, `reading` or `done`, with the last
   `ParsedTask`) and `resolve()` for submit, as on the web. It loads the model
-  on first use and keeps it for the session. Its callers are the new-task
-  page ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task))
+  on first use and keeps it for the session. Its callers are
+  `useTitleReading` in the same file, for the composer and the full New
+  task page
+  ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task)),
   and the new-event page, which takes only the day, the start time and the
   length from it
   ([mobile-event-editor.md](./mobile-event-editor.md#typing-a-whole-event)).

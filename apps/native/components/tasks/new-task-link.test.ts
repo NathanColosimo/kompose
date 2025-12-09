@@ -2,76 +2,96 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { newTaskParamsFromLink } from "./new-task-link";
+import { newTaskForList, newTaskFromLink } from "./new-task-link";
 
 // 2:07 in the afternoon in New York.
 const now = Temporal.ZonedDateTime.from(
   "2026-12-02T14:07:30-05:00[America/New_York]"
 );
 const tagIds = ["tag-health", "tag-work"];
-const params = (link: Parameters<typeof newTaskParamsFromLink>[0]) =>
-  newTaskParamsFromLink(link, now, tagIds);
+
+/** What a link gives, with its dates and times as text. */
+function linked(
+  link: Parameters<typeof newTaskFromLink>[0],
+  at: Temporal.ZonedDateTime = now
+) {
+  const task = newTaskFromLink(link, at, tagIds);
+  return (
+    task && {
+      start: [task.given.startDate, task.given.startTime]
+        .filter(Boolean)
+        .join(" "),
+      tagIds: task.given.tagIds,
+      text: task.text,
+    }
+  );
+}
 
 test("an inbox link asks for a task with no date, whatever else it carries", () => {
-  expect(params({ compose: "inbox" })).toEqual({});
+  const nothing = { start: "", tagIds: [], text: "" };
+  expect(linked({ compose: "inbox" })).toEqual(nothing);
   expect(
-    params({
+    linked({
       compose: "inbox",
       start: "2026-12-02T21:00:00Z",
       tag: "tag-health",
     })
-  ).toEqual({});
+  ).toEqual(nothing);
 });
 
 test("a task link asks for a task today", () => {
-  expect(params({ compose: "task" })).toEqual({ startDate: "2026-12-02" });
+  expect(linked({ compose: "task" })?.start).toBe("2026-12-02");
 });
 
 test("a start still to come is kept, in the phone's time zone", () => {
-  expect(params({ compose: "task", start: "2026-12-02T21:00:00Z" })).toEqual({
-    startDate: "2026-12-02",
-    startTime: "16:00",
-  });
-  expect(params({ compose: "task", start: "2026-12-03T14:30:00Z" })).toEqual({
-    startDate: "2026-12-03",
-    startTime: "09:30",
-  });
+  expect(
+    linked({ compose: "task", start: "2026-12-02T21:00:00Z" })?.start
+  ).toBe("2026-12-02 16:00:00");
+  expect(
+    linked({ compose: "task", start: "2026-12-03T14:30:00Z" })?.start
+  ).toBe("2026-12-03 09:30:00");
 });
 
 test("a start that has passed becomes the next quarter hour", () => {
-  expect(params({ compose: "task", start: "2026-12-02T18:00:00Z" })).toEqual({
-    startDate: "2026-12-02",
-    startTime: "14:15",
-  });
+  const passed = { compose: "task", start: "2026-12-02T18:00:00Z" };
+  expect(linked(passed)?.start).toBe("2026-12-02 14:15:00");
   const lateEvening = Temporal.ZonedDateTime.from(
     "2026-12-02T23:50:00-05:00[America/New_York]"
   );
-  expect(
-    newTaskParamsFromLink(
-      { compose: "task", start: "2026-12-02T18:00:00Z" },
-      lateEvening,
-      tagIds
-    )
-  ).toEqual({ startDate: "2026-12-03", startTime: "00:00" });
+  expect(linked(passed, lateEvening)?.start).toBe("2026-12-03 00:00:00");
 });
 
 test("a start that isn't a moment is left out", () => {
-  expect(params({ compose: "task", start: "soon" })).toEqual({
-    startDate: "2026-12-02",
-  });
+  expect(linked({ compose: "task", start: "soon" })?.start).toBe("2026-12-02");
 });
 
 test("a tag is kept only when it is one of the user's", () => {
-  expect(params({ compose: "task", tag: "tag-work" })).toEqual({
-    startDate: "2026-12-02",
-    tagId: "tag-work",
-  });
-  expect(params({ compose: "task", tag: "someone-elses" })).toEqual({
-    startDate: "2026-12-02",
+  expect(linked({ compose: "task", tag: "tag-work" })?.tagIds).toEqual([
+    "tag-work",
+  ]);
+  expect(linked({ compose: "task", tag: "someone-elses" })?.tagIds).toEqual([]);
+});
+
+test("any other compose is the text to start from, with no date", () => {
+  expect(linked({ compose: "Call mom tomorrow 3pm" })).toEqual({
+    start: "",
+    tagIds: [],
+    text: "Call mom tomorrow 3pm",
   });
 });
 
 test("a link that asks for no new task gives none", () => {
-  expect(params({})).toBeNull();
-  expect(params({ compose: "event" })).toBeNull();
+  expect(linked({})).toBeNull();
+  expect(linked({ start: "2026-12-02T21:00:00Z" })).toBeNull();
+});
+
+test("a task added from a list belongs to it", () => {
+  const today = now.toPlainDate();
+  const start = (list: string) =>
+    newTaskForList(list, today).startDate?.toString();
+  expect(start("inbox")).toBeUndefined();
+  expect(start("today")).toBe("2026-12-02");
+  expect(start("upcoming")).toBe("2026-12-03");
+  expect(start("tag-work")).toBeUndefined();
+  expect(newTaskForList("tag-work", today).tagIds).toEqual(["tag-work"]);
 });
