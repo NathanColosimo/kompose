@@ -97,7 +97,14 @@
       Sunday).
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
-    - **Google Calendar timed events** (all-day events display in a small row).
+    - **Google Calendar timed events.** All-day events are in a row above
+      the grid. One over several days is one bar across the days it covers
+      on the page, with its title once. A bar that goes on past the page
+      runs to the page's edge with a square end, and the part of one that
+      began on an earlier page has no colour bar at its start. Two rows of
+      bars show; a day with more has "+N more" under them, which lists
+      every all-day event that day. VoiceOver reads it as "3 more all-day
+      events".
     - **Workouts and sleep** from a connected plugin (WHOOP, Apple Health),
       as on the web. A workout is a block. A sleep is a violet band behind
       the day's blocks (`SleepBand` in `day-column.tsx`), which takes no
@@ -937,7 +944,7 @@ system font.
   Rules without a dictionary get some words wrong ("Stan-dup"), and still
   read. A hyphenation dictionary would add a package and its pattern data
   for words these rules mostly get right.
-  A block under 45 minutes, and an all-day chip, keep one line.
+  A block under 45 minutes, and an all-day bar, keep one line.
   A short block is drawn at least 22pt tall, one line of title with room
   around it, as Apple Calendar draws a short event: a 15-minute block is
   otherwise a 14pt strip. It grows only into room that is free: no further
@@ -990,6 +997,17 @@ system font.
     (`TURN_TIMING`): the spring from rest moved 3% of a page in its first
     frame and 10% by the second, so the page seemed to wait before it went. Don't make a page turn set state that the columns read:
     a redraw before the strip moves is what made paging slow.
+  - The all-day row (`all-day-row.tsx`) is drawn in the strip too, so its
+    bars move with the page; a bar is drawn over the row's days
+    (`DayStripRow`'s `over`). `allDayLayout` (`all-day-bars.ts`) makes the
+    bars: an event has one for each page it is on, so a page is whole while
+    the strip slides, and the two parts of an event meet at the page's edge
+    and read as one bar during the swipe. On a page a bar takes the first
+    row free on all of its days, the earlier and then the longer event
+    first. The row is drawn over the time grid, with a 6pt fade to the
+    page colour under its divider (`calendar.tsx`): the bottom edge of a
+    block scrolled most of the way out fades there, where a hard cut left
+    a thin bar of colour that read as one more all-day event.
   - The all-day row is as tall as the days on screen need, and its height
     follows a swipe: an animated style in `calendar.tsx` reads the strip's
     place (`pager.position`) on the UI thread, and with the strip between
@@ -1051,7 +1069,7 @@ system font.
     simulator with release JavaScript, the month is drawn 23 ms after the
     menu's choice arrives and the four months beside it by 100 ms.
   - `day-items.ts` sorts every loaded event, task and workout under its days
-    once. `day-column.tsx` is one day's header, all-day cell and column; each
+    once. `day-column.tsx` is one day's header and column; each
     is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn
     redraws none of them. Keep their props stable (`useCallback`, the same
     array from the by-day maps). The hour lines are not a column's: `HourLines` draws

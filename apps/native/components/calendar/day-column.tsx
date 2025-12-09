@@ -1,4 +1,3 @@
-import { MenuView } from "@expo/ui/community/menu";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type {
   DayMetrics,
@@ -45,8 +44,6 @@ import { minBlockHeight } from "./block-fit";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
-  ALL_DAY_CHIP_PT,
-  AllDayBlock,
   EventBlock,
   eventDetails,
   MAX_CALENDAR_TEXT_SCALE,
@@ -55,7 +52,6 @@ import {
   useCalendarTextScale,
 } from "./calendar-blocks";
 import type {
-  AllDayGoogleEvent,
   DaySegment,
   GoogleEventSource,
   PositionedGoogleEvent,
@@ -68,8 +64,6 @@ import type { Span } from "./title-pin";
 import { clearSpans } from "./title-pin";
 
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-/** All-day chips shown per day before "+N more". */
-const MAX_ALL_DAY_CHIPS = 2;
 const EVENT_BLOCK_INSET_PX = 1;
 /** From this width a day header has room for two calorie counts in full. */
 const WIDE_DAY_HEADER_PT = 150;
@@ -92,7 +86,7 @@ const WIDE_SLEEP_LABEL_PT = 208;
 const PINNED_TITLE_BLOCK_PT = 80;
 
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
-function createGutterPt(visibleDays: number): number {
+export function createGutterPt(visibleDays: number): number {
   return visibleDays >= 3 ? 10 : 16;
 }
 
@@ -179,24 +173,6 @@ export function useGoogleEventColors(
     colorId: source.event.colorId,
     palette: palette?.event,
   });
-}
-
-/** An all-day event chip, colored like its timed events. */
-function AllDayEventChip({
-  item,
-  onPress,
-}: {
-  item: AllDayGoogleEvent;
-  onPress: () => void;
-}) {
-  const { background } = useGoogleEventColors(item.source);
-  return (
-    <AllDayBlock
-      color={background}
-      onPress={onPress}
-      title={item.source.event.summary || "(No title)"}
-    />
-  );
 }
 
 /** A timed Google event on the grid, tinted with its calendar color. */
@@ -542,96 +518,6 @@ export const DayHeader = memo(function DayHeaderInner({
       </View>
       {showStats ? <DayStats metrics={metrics} /> : null}
     </Pressable>
-  );
-});
-
-const ALL_DAY_GAP_PT = 4;
-const ALL_DAY_MORE_PT = 14;
-
-/**
- * The all-day row's height for the most events any day in view holds: its
- * padding, each chip, and the "+N more" line (`scale` is the text scale).
- */
-export function allDayRowHeight(items: number, scale: number): number {
-  "worklet";
-  const chips = Math.min(items, MAX_ALL_DAY_CHIPS);
-  const lines =
-    chips * ALL_DAY_CHIP_PT * scale +
-    (items > MAX_ALL_DAY_CHIPS ? ALL_DAY_MORE_PT * scale : 0);
-  const gaps =
-    Math.max(0, chips - 1 + (items > MAX_ALL_DAY_CHIPS ? 1 : 0)) *
-    ALL_DAY_GAP_PT;
-  return Math.max(28, 2 * ALL_DAY_GAP_PT + lines + gaps);
-}
-
-/**
- * A day's first all-day chips, then "+N more", which opens a native menu of
- * every all-day event that day; picking one opens it.
- */
-export const AllDayCell = memo(function AllDayCellInner({
-  dayKey,
-  items,
-  onOpen,
-  visibleDays,
-}: {
-  /** YYYY-MM-DD. */
-  dayKey: string;
-  items: AllDayGoogleEvent[];
-  onOpen: (source: GoogleEventSource) => void;
-  visibleDays: number;
-}) {
-  const scale = useCalendarTextScale();
-  return (
-    <View
-      className="border-border flex-1 gap-1 border-r py-1 pl-px"
-      // Same edges as the timed cards below, inside their 1pt ring.
-      style={{ paddingRight: createGutterPt(visibleDays) + 1 }}
-    >
-      {items.slice(0, MAX_ALL_DAY_CHIPS).map((item) => (
-        <AllDayEventChip
-          item={item}
-          key={eventKey(item.source)}
-          onPress={() => onOpen(item.source)}
-        />
-      ))}
-      {items.length > MAX_ALL_DAY_CHIPS ? (
-        <MenuView
-          actions={items.map((item) => ({
-            id: eventKey(item.source),
-            title: item.source.event.summary || "(No title)",
-          }))}
-          onPressAction={({ nativeEvent }) => {
-            const picked = items.find(
-              (item) => eventKey(item.source) === nativeEvent.event
-            );
-            if (picked) {
-              onOpen(picked.source);
-            }
-          }}
-          // The menu's host has no size of its own in a column.
-          style={{ height: ALL_DAY_MORE_PT * scale }}
-          title={Temporal.PlainDate.from(dayKey).toLocaleString(undefined, {
-            day: "numeric",
-            month: "long",
-            weekday: "long",
-          })}
-        >
-          <View
-            accessibilityHint="Lists every all-day event this day"
-            accessibilityRole="button"
-            accessible
-            className="h-full justify-center rounded px-1"
-          >
-            <Text
-              className="text-muted-foreground text-[10px]"
-              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-            >
-              +{items.length - MAX_ALL_DAY_CHIPS} more
-            </Text>
-          </View>
-        </MenuView>
-      ) : null}
-    </View>
   );
 });
 
