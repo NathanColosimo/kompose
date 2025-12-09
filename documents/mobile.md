@@ -166,7 +166,7 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 The Inbox and Today's Unplanned section, in the order
 [task-order.md](./task-order.md) describes. The code is
-`components/reorder/`.
+`components/reorder/`, which the task page's checklist uses too.
 
 - **It starts with a hold of 250 ms, then a move.** A finger that moves
   sooner scrolls or swipes, and one that stays still gets the system's

@@ -311,7 +311,9 @@ function TaskRows({
         )
       )}
       {held?.type === "task" ? (
-        <RowCopy copy={reorder.copy}>{row(held.task)}</RowCopy>
+        <RowCopy className="bg-background" copy={reorder.copy}>
+          {row(held.task)}
+        </RowCopy>
       ) : null}
     </>
   );

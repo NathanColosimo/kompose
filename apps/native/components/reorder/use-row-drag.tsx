@@ -26,6 +26,7 @@ import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
+import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
 
@@ -75,12 +76,18 @@ interface Held extends Slots {
 
 export function useRowDrag({
   enabled,
+  grip = null,
   holdMs,
   onMove,
   run,
   scroll,
 }: {
   enabled: boolean;
+  /**
+   * How wide a strip at the rows' trailing edge picks a row up, for rows
+   * with a handle there. Null when a touch anywhere on a row does.
+   */
+  grip?: number | null;
   holdMs: number;
   onMove: (move: RowMove) => void;
   /** The rows that can be moved among each other, by ID, in order. */
@@ -248,7 +255,13 @@ export function useRowDrag({
       "worklet";
       const point = event.allTouches[0];
       const rows = span.get();
-      if (!(point && rows) || point.y < rows.top || point.y >= rows.bottom) {
+      const width = grip === null ? 0 : (measure(containerRef)?.width ?? 0);
+      if (
+        !(point && rows) ||
+        point.y < rows.top ||
+        point.y >= rows.bottom ||
+        (grip !== null && point.x < width - grip)
+      ) {
         GestureStateManager.fail(event.handlerTag);
         return;
       }
@@ -410,9 +423,12 @@ export function useRowDrag({
  */
 export function RowCopy({
   children,
+  className,
   copy,
 }: {
   children: ReactNode;
+  /** The colour of what the rows are on: a row has none of its own. */
+  className: string;
   copy: {
     copyStyle: AnimatedStyle<ViewStyle>;
     rimStyle: AnimatedStyle<ViewStyle>;
@@ -422,7 +438,7 @@ export function RowCopy({
   return (
     <Animated.View
       accessibilityElementsHidden
-      className="bg-background absolute inset-x-0 top-0"
+      className={cn("absolute inset-x-0 top-0", className)}
       pointerEvents="none"
       style={[
         {

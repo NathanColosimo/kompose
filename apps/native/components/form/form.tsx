@@ -26,9 +26,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { useAnimatedRef } from "react-native-reanimated";
+import Animated, {
+  useAnimatedRef,
+  useScrollOffset,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
+import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
@@ -54,6 +58,16 @@ const RevealContext = React.createContext<(row: HostInstance) => void>(
 
 export function useFormReveal() {
   return React.useContext(RevealContext);
+}
+
+const ScrollContext = React.createContext<RowScroll | null>(null);
+
+export function useFormScroll(): RowScroll {
+  const scroll = React.useContext(ScrollContext);
+  if (!scroll) {
+    throw new Error("useFormScroll must be used inside FormScroll");
+  }
+  return scroll;
 }
 
 const BUILD_GAP_MS = 120;
@@ -127,6 +141,15 @@ export function FormScroll({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
+  const offset = useScrollOffset(scroll);
+  const rowScroll = React.useMemo(
+    () => ({
+      bars: { bottom: insets.bottom, top: headerHeight },
+      offset,
+      ref: scroll,
+    }),
+    [headerHeight, insets.bottom, offset, scroll]
+  );
   const titleRoom = useTitleRoom();
   const reveal = React.useCallback(
     (row: HostInstance) => {
@@ -173,11 +196,14 @@ export function FormScroll({
         onContentSizeChange={titleRoom.onContentSizeChange}
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+        scrollToOverflowEnabled
       >
         <BuildQueueContext value={useBuildQueue()}>
           <RevealContext value={reveal}>
-            {heading(titleRoom.onTitleLayout)}
-            {children}
+            <ScrollContext value={rowScroll}>
+              {heading(titleRoom.onTitleLayout)}
+              {children}
+            </ScrollContext>
           </RevealContext>
         </BuildQueueContext>
       </Animated.ScrollView>

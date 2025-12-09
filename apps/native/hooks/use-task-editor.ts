@@ -310,6 +310,15 @@ export function useTaskEditor({
     }
   }
 
+  // On a saved task a tick or a reorder saves at once, as the Done circle
+  // does. Over unsaved notes or items it waits for ✓ with them.
+  function arrangeChecklist(description: string) {
+    if (task && draft.description === (task.description ?? "")) {
+      updateTask.mutate({ id: task.id, scope: "this", task: { description } });
+    }
+    updateDraft((current) => ({ ...current, description }));
+  }
+
   function requestDelete() {
     if (!task) {
       return;
@@ -328,6 +337,7 @@ export function useTaskEditor({
     requestDelete,
     save,
     savedTitle,
+    arrangeChecklist,
     toggleDone,
     updateDraft,
   };
