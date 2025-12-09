@@ -14,6 +14,8 @@
     completion can be undone from a notice above the tab bar.
   - Swipe a row left for "Today" (or "Tomorrow") and Delete; hold it for the
     full menu.
+  - Select several tasks and schedule, tag, complete or delete them
+    together: "Select" in the header's ⋯ menu or in a row's long-press menu.
   - Uses the existing `tasks.*` oRPC endpoints.
 
 - **Calendar tab**
@@ -254,6 +256,7 @@ app/
     (tasks)/
       _layout.tsx          <- Stack (for headers)
       index.tsx            <- Tasks screen (/)
+      pick-date.tsx        <- A day for the selected tasks (/pick-date)
     (calendar)/
       _layout.tsx          <- Stack (for headers)
       calendar.tsx         <- Calendar screen (/calendar)
@@ -571,29 +574,115 @@ calendar bare for about 400 ms before the editor came.
   once, with a light haptic tap from the circle or the menu. The circle
   (`components/ui/checkbox.tsx`) is a `Pressable`, dimmed only while held: a
   `TouchableOpacity` fades back over 250 ms, which left a new check faint
-  for about 170 ms. The row stays for a beat (300 ms) and then
-  leaves, or moves to "Done" in Today and in a tag's list. The write waits
-  for the beat, so a second tap inside it cancels with nothing sent; the
-  beat's timer belongs to the screen, so the write still happens after a
-  switch to another list or tab. Marking a done task not done is immediate.
-- When the row leaves, "Completed “title”" with **Undo** shows just above the
-  tab bar (`components/tasks/completed-notice.tsx`) for 4 seconds, 20 with
+  for about 170 ms. The row stays for a beat (100 ms) and then
+  leaves, or moves to "Done" in Today and in a tag's list. The beat is as
+  short as leaves the check seen in its place: with the write and the next
+  frame, the check has been on screen for about 200 ms when the row starts
+  to fade, and it fades with the row. At 300 ms the list answered a third
+  of a second after the check. The write waits for the beat, so a second
+  tap inside it cancels with nothing sent; the beat's timer belongs to the
+  screen, so the write still happens after a switch to another list or tab.
+  Marking a done task not done is immediate.
+- In the frame the check is drawn, "Completed “title”" with **Undo** shows
   VoiceOver on, which also announces it. The next completion replaces it.
-  Undo marks the task not done and sends the `updatedAt` it had before it
+  Undo inside the beat stops the write. After it, Undo marks the task not
+  done and sends the `updatedAt` it had before it
   was completed, which the server stores in place of the time of the Undo.
   The Inbox lists the newest update first, so the task returns to where it
   was, not to the top. Marking a done task not done from a Done section is
   an edit like any other and is stamped now. Delete asks first and has no
   undo. While the notice shows, the list has its height more room at the
   bottom, so the last row can be scrolled out from under it.
-- Tags: the header's tag button is a native menu, "New tag" and one item per
-  tag, which open the `/tag/new` and `/tag/<id>` sheets
+- Tags: "Tags" in the header's ⋯ menu is a submenu, "New tag" and one item
+  per tag, which push the `/tag/new` and `/tag/<id>` pages
   (`apps/native/components/tags/tag-editor.tsx`), built as a task's page
   is: the icon and the name as the heading, then Color and Icon; ✓ saves,
   Delete tag is in •••, and Back asks before unsaved changes go. It was a
   sheet with ✕ and ✓, the one editor that wasn't a page. The name takes
   no autocorrect, spell-check or suggestions: a tag's name is the user's
   own word, and without them the keyboard has no strip over its keys.
+  Tags moved under ⋯ when Select joined the header: four buttons crowd the
+  title once it is small.
+- Selecting several tasks:
+  - It starts from "Select" in the ⋯ menu, with nothing picked, or from
+    "Select" in a row's long-press menu, with that row picked.
+  - While selecting, a row's circle is its selection mark and a picked row
+    is tinted. A tap anywhere on a row picks it or lets it go: a `Pressable`
+    lies over the whole row (`TaskRow`), so its link, its menu and its
+    circle are out of reach, and its swipe is off. To VoiceOver each row is
+    one button, selected or not.
+  - The title is the count ("3 Selected", or "Select Tasks" with none), the
+    header's right button is Done, and Search, ⋯ and New task are gone.
+    Done is a plain bar button, as the bar's others are: as a filled pill on
+    the left it was the loudest thing in the header.
+  - The header's left button is Select All, which picks every task of the
+    list on screen, its Done section and the rows not yet drawn included.
+    Once they are all picked it reads Deselect All and lets them go. Tasks
+    picked in another list stay picked either way. It is off for a list
+    with no tasks. Done and Select All are in the title's typeface, as the
+    calendar's Today is (`style` on `Stack.Toolbar.Button`).
+  - The actions are one bar in the screen's native bottom toolbar
+    (`components/tasks/selection-bar.tsx`): Schedule, Tag, Complete, Delete,
+    each dimmed and off while it has nothing to act on, in the title's
+    typeface (SwiftUI's `font` modifier takes the family's name). Each word
+    has a share of the bar in proportion to its length, so the room
+    between the four is even on a 390pt screen. A "More" menu for Tag was
+    not needed: four words fit. The toolbar is drawn
+    where the tab bar is, so the tab bar hides while selecting (`hidden` on
+    `NativeTabs`). That is why the picked IDs are a jotai atom
+    (`components/tasks/task-selection.ts`) and not the screen's state: the
+    tab layout reads it.
+  - The bar is a single toolbar item holding the four labels
+    (`Stack.Toolbar.View`), not four toolbar buttons. iOS gives every
+    toolbar button with a text label a glass capsule of its own, whatever
+    `sharesBackground` says, and the row under them showed between
+    them. The item has an explicit width and height: the toolbar sizes
+    the glass from those, not from what is inside it. The list scrolls
+    under the bar as it does under the tab bar, and its last row stops
+    above it.
+  - The list ends above the bar. `SelectionBar` draws the page's colour
+    from the bar's top edge to the bottom of the screen, and a 24pt fade
+    to it above that, so no row is behind the glass. The screen also asks
+    iOS for the soft scroll edge at its bottom (`scrollEdgeEffects` in the
+    tab's `_layout.tsx`), but that only blurs: the words of a row behind
+    the bar still read through it, among the bar's own four.
+  - The item is a SwiftUI `Host` (`@expo/ui/swift-ui`) holding two `Menu`s
+    and two `Button`s, not a React Native `View`. iOS turns off frame layout
+    on the view it puts in a toolbar item and gives it size constraints.
+    React Native recycles a `View`'s native view when it is removed, so
+    the next `View` created got that one and sat at the top left of the
+    screen: the Undo notice after Complete, which is created as the bar is
+    removed. Expo's views are never recycled. A header's
+    `Stack.Toolbar.View` (`TabTitle`) is hosted another way and is fine.
+  - **Schedule** is a native menu: Today, Tomorrow, This weekend (the coming
+    Saturday, or today on a weekend), Next week (the next Monday), No date.
+    The days are `scheduleDays` in `components/tasks/schedule-days.ts`. It
+    sets the start date as a row's swipe does, and No date also clears the
+    time, which puts a task back in the Inbox. Under those, "Pick date…"
+    opens a month of days in a small sheet (`/pick-date`, a form sheet in
+    the tab's stack, as the calendar's "Go to date…" is), titled with the
+    count ("Schedule 3 tasks"). No day is chosen there; a day picked is
+    the start date.
+  - **Tag** is a native menu of every tag. A tag every picked task has is
+    checked, and choosing it takes it off them all. Any other tag is put
+    on those that don't have it. It is off while there are no tags.
+  - **Complete** marks the picked tasks that aren't done, with no beat, and
+    shows one notice, "Completed 3 tasks", whose Undo marks them all not
+    done, each with the `updatedAt` it had. If a write fails the notice
+    goes, as it does for one task.
+  - **Delete** asks once, with the count, and has no undo.
+  - A repeating task is changed for this occurrence only, by all four,
+    with no question per task. Delete says so in its question when a
+    repeating task is among those picked. A row alone still asks which
+    occurrences to delete, and still can't move a repeating task to a day.
+  - Every action ends selecting and writes each task with the mutation a
+    row uses: the API has no call for several tasks. The list changes at
+    once; a write that fails shows the usual alert, one per task.
+  - A task stays picked when another chip or a search is on screen, and the
+    count is of every picked task, so tasks from several lists can be
+    acted on together. While the search field is open the header is that
+    field: the count and Done are back when it closes, and the toolbar
+    works throughout.
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
 - Editor: the `/task/new` and `/task/<id>` pages, opened from both the Tasks
   and Calendar tabs with `router.push`. See
@@ -700,8 +789,8 @@ an editor and in Settings.
 
 `apps/native/components/form/day-picker.tsx` holds `DayPicker`, the one
 calendar a day is picked from: the Start and Due rows of a task, an event's
-Starts and Ends, the end date of a task's or an event's repeat and the
-calendar's "Go to date…". It replaced SwiftUI's
+Starts and Ends, the end date of a task's or an event's repeat, "Pick date…"
+for selected tasks and the calendar's "Go to date…". It replaced SwiftUI's
 graphical `DatePicker`, which always draws some day as chosen (so an unset
 date had to be set to today for its calendar to open) and is set in the
 system font.
