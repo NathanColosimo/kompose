@@ -12,6 +12,8 @@ import { Temporal } from "temporal-polyfill";
 const MIN_TASK_MINUTES = 15;
 
 export interface GoogleEventSource {
+  /** Its calendar's Google access role, once the calendars have loaded. */
+  accessRole: string | null;
   accountId: string;
   calendarBackgroundColor: string | null;
   calendarColorId: string | null;
@@ -128,6 +130,22 @@ function zoned(instant: string, timeZone: string) {
   return Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone);
 }
 
+/** An event with what the grid needs of its calendar, when that has loaded. */
+function eventSource(
+  event: GoogleEventWithSource,
+  calendar: CalendarWithSource["calendar"] | undefined
+): GoogleEventSource {
+  return {
+    accessRole: calendar?.accessRole ?? null,
+    accountId: event.accountId,
+    calendarBackgroundColor: calendar?.backgroundColor ?? null,
+    calendarColorId: calendar?.colorId ?? null,
+    calendarForegroundColor: calendar?.foregroundColor ?? null,
+    calendarId: event.calendarId,
+    event: event.event,
+  };
+}
+
 /**
  * Every loaded Google event under each day it is on, timed and all-day
  * apart. Each event is read once however far the calendar is paged.
@@ -147,15 +165,10 @@ export function googleEventsByDay(
   const timed: ByDay<PositionedGoogleEvent> = new Map();
 
   for (const { accountId, calendarId, event } of events) {
-    const calendar = calendarByKey.get(`${accountId}:${calendarId}`);
-    const source: GoogleEventSource = {
-      accountId,
-      calendarBackgroundColor: calendar?.backgroundColor ?? null,
-      calendarColorId: calendar?.colorId ?? null,
-      calendarForegroundColor: calendar?.foregroundColor ?? null,
-      calendarId,
-      event,
-    };
+    const source = eventSource(
+      { accountId, calendarId, event },
+      calendarByKey.get(`${accountId}:${calendarId}`)
+    );
     const startDateTime = event.start.dateTime;
     const endDateTime = event.end.dateTime;
 
