@@ -314,6 +314,36 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
+## Reminders
+
+The phone reminds of a task at its start and alerts for an event when Google
+Calendar says it does. All are local notifications (`expo-notifications`)
+that the app schedules with iOS while it is open. There is no push, no
+server part and no background fetch.
+
+- **So alerts reflect what the phone knew when the app was last open, and
+  iOS keeps 64 of them.** A change made on another device reaches this
+  phone's alerts the next time Kompose is opened here. The plan
+  (`plannedNotifications`) is the next 64 of every kind together, over the
+  next four weeks. Reaching a closed app needs push: the Push Notifications
+  capability, an APNs key, and a server job.
+- **Which tasks:** one that isn't done and has a start day and a start
+  time. A task with only a day doesn't remind.
+- **Which events:** those on the calendars shown in the Calendar tab,
+  except cancelled ones and ones the user declined, at each `popup`
+  reminder Google lists: the event's own, or its calendar's default. Email
+  reminders are Google's to send. An all-day event alerts only for its own
+  reminders: the calendar's default for all-day events isn't in what the
+  API returns.
+- **`app.json`** lists the `expo-notifications` plugin with
+  `enableRemoteNotifications: false`. Left to its default the plugin adds
+  the `aps-environment` entitlement, which is the Push Notifications
+  capability and needs a step by hand at Apple
+  ([ci-cd.md](./ci-cd.md#eas)).
+- **To test in the simulator:** give a task a start time two minutes ahead
+  and wait, in the app for the banner or on the Home Screen with the app
+  closed. Pull a banner down for the buttons.
+
 ## Task parser
 
 The app parses quick-add text ("call mom tomorrow 3pm for 20m #home") with

@@ -289,6 +289,12 @@ gh variable set TURBO_TEAM --body nathan-colosimo
      Choose `production`, sign in to Apple, then "Build Credentials" and "All:
      Set up all the required credentials". Reuse the certificate and the
      profile. It reports the old profile as no longer valid and updates it.
+  A config plugin can add an entitlement that isn't written in `app.json`:
+  `expo-notifications` adds `aps-environment` (Push Notifications) unless it
+  is listed with `enableRemoteNotifications: false`, as it is, since the app
+  only schedules local notifications. To see what a build will ask for, run
+  `bunx expo config --type introspect` in `apps/native` and read
+  `ios.entitlements`.
 - **Keep `EXPO_NO_CAPABILITY_SYNC=1` on any EAS command you run signed in to
   Apple.** Without it EAS tries to switch off Sign In with Apple, because the
   app's entitlements don't list it (the app signs in with Apple through the

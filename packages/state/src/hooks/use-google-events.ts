@@ -53,6 +53,9 @@ export function useGoogleEvents({
       });
       return {
         events: [...events.values()],
+        // Every calendar and month has been read at least once, so a
+        // missing event is gone and not just not loaded.
+        isComplete: queries.every((query) => query.data !== undefined),
         isFetching: queries.some((query) => query.isFetching),
         isLoading: queries.some((query) => query.isLoading),
       };

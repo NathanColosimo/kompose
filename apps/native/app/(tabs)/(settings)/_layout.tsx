@@ -15,6 +15,10 @@ export default function SettingsLayout() {
         name="settings/appearance"
         options={{ title: "Appearance" }}
       />
+      <Stack.Screen
+        name="settings/notifications"
+        options={{ title: "Notifications" }}
+      />
       <Stack.Screen name="settings/agents" options={{ title: "AI agents" }} />
       {/* The page sets its title to the plugin's name. */}
       <Stack.Screen

@@ -3,9 +3,11 @@ import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections"
 import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
 import Constants from "expo-constants";
 import { useAtomValue } from "jotai";
-import { Bot, SunMoon } from "lucide-react-native";
+import { Bell, Bot, SunMoon } from "lucide-react-native";
 import { Alert, Pressable, View } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
+import { useNotificationPermission } from "@/components/reminders/notification-permission";
+import { reminderSettingsAtom } from "@/components/reminders/reminder-settings";
 import {
   linkAccount,
   pluginSettings,
@@ -78,6 +80,38 @@ function ConnectionLink({
   );
 }
 
+function NotificationsLink() {
+  const { eventAlerts, taskReminders } = useAtomValue(reminderSettingsAtom);
+  const permission = useNotificationPermission();
+  // Not asked counts too: the choices outlive a reinstall, and iOS's answer
+  // doesn't.
+  const blocked =
+    permission !== undefined &&
+    permission !== "granted" &&
+    (eventAlerts || taskReminders);
+
+  let value = "Off";
+  if (blocked) {
+    value = "Not allowed";
+  } else if (eventAlerts && taskReminders) {
+    value = "Tasks, events";
+  } else if (taskReminders) {
+    value = "Tasks";
+  } else if (eventAlerts) {
+    value = "Events";
+  }
+
+  return (
+    <SettingsLink
+      href="/settings/notifications"
+      leading={<Icon as={Bell} size={22} />}
+      title="Notifications"
+      value={value}
+      warning={blocked}
+    />
+  );
+}
+
 export default function SettingsScreen() {
   const user = authClient.useSession().data?.user;
   const { userPreference } = useColorScheme();
@@ -107,6 +141,7 @@ export default function SettingsScreen() {
               ?.label
           }
         />
+        <NotificationsLink />
       </FormSection>
 
       <FormSection
