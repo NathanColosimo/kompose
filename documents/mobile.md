@@ -2,8 +2,9 @@
 
 `apps/native` is the iPhone app. This note holds what its code and comments
 don't say: rules for new code, what was tried and dropped, and limits that
-are deliberate. Why an odd piece of code is the way it is, is in the comment
-on it; read that before simplifying it. The task and event pages have
+are deliberate. Why an odd piece of code is the way it is, is in the
+comment on it; read that before simplifying it. The task and event pages
+and their composers have
 [mobile-task-editor.md](./mobile-task-editor.md) and
 [mobile-event-editor.md](./mobile-event-editor.md).
 
@@ -105,8 +106,9 @@ from its route params and clears them:
 | Link | Does |
 |------|------|
 | `kompose:///(tasks)?view=today` | Shows the Today list |
-| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the New task page for today. `tag` and `start` are optional |
-| `kompose:///(tasks)?compose=inbox` | Opens the New task page with no date |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the composer for a task today. `tag` and `start` are optional |
+| `kompose:///(tasks)?compose=inbox` | Opens the composer for a task with no date |
+| `kompose:///(tasks)?compose=<text>` | Opens the composer with that text typed, and no date. Any value but `task` and `inbox` is text |
 | `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
 
 ## Forms

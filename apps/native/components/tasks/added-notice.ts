@@ -1,0 +1,36 @@
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { Temporal } from "temporal-polyfill";
+import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
+
+const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
+
+/** Null when the task is in the list on screen, where its row says the same. */
+export function addedNotice(
+  task: Pick<TaskSelectDecoded, "startDate" | "startTime"> & {
+    tagIds: readonly string[];
+  },
+  list: string,
+  today: Temporal.PlainDate
+): { label: string; list: keyof typeof LIST_NAMES } | null {
+  let home: keyof typeof LIST_NAMES = "inbox";
+  if (task.startDate) {
+    home =
+      Temporal.PlainDate.compare(task.startDate, today) > 0
+        ? "upcoming"
+        : "today";
+  }
+  if (list === home || task.tagIds.includes(list)) {
+    return null;
+  }
+  const when = [
+    // Today's list is the day already.
+    task.startDate && home === "upcoming"
+      ? formatDayLabel(task.startDate, today)
+      : null,
+    task.startDate && task.startTime ? formatPlainTime(task.startTime) : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const name = LIST_NAMES[home];
+  return { label: when ? `${name} · ${when}` : name, list: home };
+}

@@ -9,6 +9,8 @@ export default function NewTaskScreen() {
     startDate?: string;
     startTime?: string;
     tagId?: string;
+    title?: string;
+    without?: string;
   }>();
   const startDate = dayFromLink(params.startDate);
   return (
@@ -19,6 +21,8 @@ export default function NewTaskScreen() {
         startTime: startDate ? timeFromLink(params.startTime) : null,
         tagIds: params.tagId ? [params.tagId] : [],
       })}
+      title={params.title}
+      without={new Set(params.without?.split(","))}
     />
   );
 }

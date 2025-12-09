@@ -9,6 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import React from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -84,7 +85,7 @@ function RootLayoutContent() {
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <Stack>
+          <Stack screenListeners={{ transitionEnd: pageSlid }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="task/new" options={pageOptions} />
             <Stack.Screen name="task/[id]" options={pageOptions} />
