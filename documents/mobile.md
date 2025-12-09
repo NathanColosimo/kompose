@@ -425,6 +425,19 @@ an event at 605 to 620 ms (570 to 605 ms); a new event at 590 to 620 ms
 (600 to 630 ms). A page with no keyboard is at rest 20 to 40 ms sooner than
 its sheet was.
 
+The first editor of a launch has more to do than the ones after it: the
+editors' code runs for the first time, and iOS builds its first text view,
+text field and SwiftUI menu several times more slowly than the next.
+`EditorWarmUp` (`apps/native/components/form/warm-up.tsx`, mounted beside the
+stack in the root layout) does that work once the app is idle after launch:
+it loads the editors' code and mounts one of each control, out of sight.
+On pages that is worth a frame or two to the first New task of a launch
+(635 to 660 ms with it, 675 to 775 ms without) and a frame at most to the
+first task (600 to 650 ms, 665 to 690 ms) or new event (665 to 680 ms, 685
+to 710 ms). Nothing is prepared in the stack, so the first page still
+slides in. The file says what was tried and left out (the pickers and the
+keyboard) and why.
+
 Something small that only shows (a day's numbers, a
 workout) is a sheet instead, with `useShortSheetScreenOptions`: a form sheet as tall
 as its content (react-native-screens' `fitToContents` detent), with a grabber
