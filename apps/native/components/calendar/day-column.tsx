@@ -37,6 +37,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatShortDate } from "@/lib/time-format";
+import { touchSlops } from "./block-touch";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   ALL_DAY_CHIP_PT,
@@ -193,6 +194,7 @@ function TimedGoogleEventBlock({
   areaWidth: number;
   columnIndex?: number;
   columnSpan?: number;
+  hitSlop?: { bottom: number; top: number };
   item: PositionedGoogleEvent;
   onPress: () => void;
   stackDepth?: number;
@@ -622,20 +624,35 @@ export const DayColumn = memo(function DayColumnInner({
     startMinutes: minutesFromMidnight(segment.segmentStart),
     type,
   });
+  const blocks = [
+    ...tasks.map((segment) => ({
+      id: segment.task.id,
+      segment,
+      type: "task" as const,
+    })),
+    ...events.map((segment) => ({
+      id: eventKey(segment.source),
+      segment,
+      type: "google-event" as const,
+    })),
+    ...workouts.map((segment) => ({
+      id: `workout-${segment.id}`,
+      segment,
+      type: "workout" as const,
+    })),
+  ];
   // Cover is measured against each block's drawn length (blockHeight).
   const layouts = calculateCollisionLayout(
-    [
-      ...tasks.map((segment) =>
-        collisionItem(segment, segment.task.id, "task")
-      ),
-      ...events.map((event) =>
-        collisionItem(event, eventKey(event.source), "google-event")
-      ),
-      ...workouts.map((workout) =>
-        collisionItem(workout, `workout-${workout.id}`, "workout")
-      ),
-    ],
+    blocks.map(({ id, segment, type }) => collisionItem(segment, id, type)),
     { minDrawnMinutes: MIN_DRAWN_MINUTES }
+  );
+  // A 15-minute block is 14pt tall: short blocks take touches a little
+  // past their edges.
+  const slops = touchSlops(
+    blocks.map(({ id, segment }) => {
+      const top = blockTop(segment);
+      return { bottom: top + blockHeight(segmentMinutes(segment)), id, top };
+    })
   );
 
   return (
@@ -668,6 +685,7 @@ export const DayColumn = memo(function DayColumnInner({
         {events.map((event) => (
           <TimedGoogleEventBlock
             areaWidth={areaWidth}
+            hitSlop={slops.get(eventKey(event.source))}
             item={event}
             key={`${eventKey(event.source)}-${event.segmentStart.toString()}`}
             onPress={() => onOpenEvent(event)}
@@ -686,6 +704,7 @@ export const DayColumn = memo(function DayColumnInner({
               details={workoutDetails(workout.details)}
               end={workout.end}
               height={blockHeight(minutes)}
+              hitSlop={slops.get(`workout-${workout.id}`)}
               key={workout.id}
               minutes={minutes}
               onPress={() => onOpenWorkout(workout)}
@@ -722,6 +741,7 @@ export const DayColumn = memo(function DayColumnInner({
               }}
               end={end}
               height={blockHeight(minutes)}
+              hitSlop={slops.get(task.id)}
               key={`${task.id}-${segment.segmentStart.toString()}`}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
