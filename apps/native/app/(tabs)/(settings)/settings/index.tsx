@@ -1,58 +1,148 @@
-import { ScrollView, View } from "react-native";
-import { ModeToggle } from "@/components/mode-toggle";
-import { ConnectedAgentsSection } from "@/components/settings/connected-agents-section";
-import { PluginConnectionsSections } from "@/components/settings/plugin-connections-section";
+import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
+import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
+import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
+import Constants from "expo-constants";
+import { useAtomValue } from "jotai";
+import { Bot, SunMoon } from "lucide-react-native";
+import { Alert, View } from "react-native";
+import { FormDestructiveButton, FormSection } from "@/components/form/form";
 import {
-  RowAction,
+  linkAccount,
+  pluginSettings,
+} from "@/components/settings/plugin-settings";
+import {
+  Avatar,
+  SettingsLink,
+  SettingsPage,
   SettingsRow,
-  SettingsSection,
-} from "@/components/settings/settings-section";
+} from "@/components/settings/settings-list";
 import { TabTitle } from "@/components/tab-title";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
+import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 import { queryClient } from "@/utils/orpc";
 
-export default function SettingsScreen() {
-  const { data: session } = authClient.useSession();
-  const handleSignOut = async () => {
-    await authClient.signOut();
-    // Not clear(): that leaves the shared atoms holding the data they last
-    // read, and the next sign-in would show it.
-    queryClient.resetQueries();
-  };
+function confirmSignOut() {
+  Alert.alert("Sign out of Kompose?", undefined, [
+    { style: "cancel", text: "Cancel" },
+    {
+      onPress: async () => {
+        await authClient.signOut();
+        // Not clear(): that leaves the shared atoms holding the data they
+        // last read, and the next sign-in would show it.
+        queryClient.resetQueries();
+      },
+      style: "destructive",
+      text: "Sign out",
+    },
+  ]);
+}
+
+/** A plugin's row: how many accounts it has, or that it needs the user. */
+function ConnectionLink({
+  loaded,
+  section: { connections, plugin },
+}: {
+  /** False until the connections arrive, while the row says nothing. */
+  loaded: boolean;
+  section: PluginSection;
+}) {
+  const { icon, syncProblemAtom } = pluginSettings[plugin.id];
+  const syncProblem = useAtomValue(syncProblemAtom);
+  const connected = connections.length > 0;
+  const needsReauth = connections.some(
+    (connection) => connection.status === "needs-reauth"
+  );
+
+  let value = "";
+  if (needsReauth) {
+    value = "Reconnect";
+  } else if (connected && syncProblem) {
+    value = "Not syncing";
+  } else if (connected && plugin.link === "oauth" && plugin.multipleAccounts) {
+    value =
+      connections.length === 1 ? "1 account" : `${connections.length} accounts`;
+  } else if (connected) {
+    value = "Connected";
+  } else if (loaded) {
+    value = "Not connected";
+  }
 
   return (
-    <ScrollView
-      className="bg-background flex-1"
-      contentInsetAdjustmentBehavior="automatic"
-    >
+    <SettingsLink
+      href={`/settings/connections/${plugin.id}`}
+      leading={<Icon as={icon} size={22} />}
+      title={plugin.name}
+      value={value}
+      warning={needsReauth || (connected && syncProblem !== null)}
+    />
+  );
+}
+
+export default function SettingsScreen() {
+  const user = authClient.useSession().data?.user;
+  const { userPreference } = useColorScheme();
+  const { connectionsQuery, sections } = usePluginConnections(linkAccount);
+  const agents = useConnectedAgents().agentsQuery.data;
+
+  return (
+    <SettingsPage isList>
       <TabTitle>Settings</TabTitle>
-      <View className="px-4 pt-4 pb-10">
-        <SettingsSection title="Appearance">
-          <ModeToggle />
-        </SettingsSection>
+      {user ? (
+        <FormSection>
+          <SettingsRow
+            detail={user.email}
+            leading={<Avatar image={user.image} name={user.name} size={48} />}
+            title={user.name}
+          />
+        </FormSection>
+      ) : null}
 
-        {session?.user ? <PluginConnectionsSections /> : null}
+      <FormSection>
+        <SettingsLink
+          href="/settings/appearance"
+          leading={<Icon as={SunMoon} size={22} />}
+          title="Appearance"
+          value={
+            colorSchemeOptions.find(({ value }) => value === userPreference)
+              ?.label
+          }
+        />
+      </FormSection>
 
-        {session?.user ? <ConnectedAgentsSection /> : null}
+      <FormSection
+        footer={
+          connectionsQuery.isError
+            ? "Couldn't load your connections."
+            : undefined
+        }
+        title="Connections"
+      >
+        {sections.map((section) => (
+          <ConnectionLink
+            key={section.plugin.id}
+            loaded={connectionsQuery.data !== undefined}
+            section={section}
+          />
+        ))}
+      </FormSection>
 
-        {session?.user ? (
-          <SettingsSection title="Account">
-            <SettingsRow
-              action={
-                <RowAction
-                  destructive
-                  label="Sign out"
-                  onPress={handleSignOut}
-                />
-              }
-              detail={session.user.email}
-              first
-              image={session.user.image}
-              name={session.user.name}
-            />
-          </SettingsSection>
-        ) : null}
+      <FormSection>
+        <SettingsLink
+          href="/settings/agents"
+          leading={<Icon as={Bot} size={22} />}
+          title="AI agents"
+          value={agents?.length === 0 ? "None" : agents?.length.toString()}
+        />
+      </FormSection>
+
+      <View className="gap-3">
+        <FormDestructiveButton label="Sign out" onPress={confirmSignOut} />
+        <Text className="text-muted-foreground text-center text-[13px]">
+          Kompose {Constants.expoConfig?.version}
+        </Text>
       </View>
-    </ScrollView>
+    </SettingsPage>
   );
 }

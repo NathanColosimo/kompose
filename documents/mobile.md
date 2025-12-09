@@ -26,9 +26,14 @@
     on drop. The grid stops scrolling while a task is held.
 
 - **Settings tab**
-  - Theme toggle (Light / Dark / System).
-  - Sign in / Sign out functionality.
-  - Account info display when signed in.
+  - A short grouped list. Each row opens its own page and shows its current
+    state on the right.
+  - The account at the top: picture, name and email. Sign out is at the
+    foot of the list.
+  - Appearance: Light / Dark / System.
+  - Connections: a page per plugin (Google Calendar, WHOOP, Apple Health)
+    to link, reconnect, and unlink accounts.
+  - AI agents: the MCP connector URL and the apps connected through it.
 
 ## Architecture
 
@@ -107,7 +112,12 @@ app/
       calendar.tsx         <- Calendar screen (/calendar)
     (settings)/
       _layout.tsx          <- Stack (for headers)
-      index.tsx            <- Settings screen
+      settings/
+        index.tsx          <- Settings list (/settings)
+        appearance.tsx     <- Light / Dark / System
+        agents.tsx         <- AI agents
+        connections/
+          [plugin].tsx     <- One plugin's accounts
   task/
     new.tsx                <- New task page (/task/new)
     [id].tsx               <- Task page (/task/<id>)
@@ -157,8 +167,8 @@ without using it, and its swipe down fights the form's scroll.
   ("Saves as …") don't hold it back. `ScrolledBar`
   (`apps/native/components/ui/scrolled-bar.tsx`) draws both from the scroll
   offset, so a page at its top, or sliding in, has a clear bar. Every page
-  with a bar of no background has one: these pages. iOS's own edge effect is off
-  for them (`scrollEdgeEffects` `top: "hidden"`): its soft fade left a title's
+  with a bar of no background has one: these pages and the Settings pages. iOS's own
+  edge effect is off for them (`scrollEdgeEffects` `top: "hidden"`): its soft fade left a title's
   words showing between the buttons and behind the clock, and its "hard"
   one draws a band on a page that hasn't scrolled, lighter than the page.
   The bar had a hairline at its foot, which the fade replaces.
@@ -253,8 +263,12 @@ from, so every editor has the same sizes and behaviour:
   and a title of two lines or more had its first lines behind the buttons.
 - `FormNotes`: the notes card that ends an editor. It takes the height the
   page has left (two lines at least, 72pt) and all of it is the field.
-- `FormSection`: a card of items with a hairline between them. Anything that
-  isn't a `FormRow` goes in a `FormItem`, which draws the hairline.
+- `FormSection`: a card of items with a hairline between them, with an
+  optional heading above and note below. Anything that isn't a `FormRow`
+  goes in a `FormItem`, which draws the hairline.
+- `FormDestructiveButton`: a card that is one centred red button: Delete
+  tag in the tag sheet and Sign out on the Account page. A page's Delete is
+  in its ••• menu instead.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
   Its children render under the row: a `FormDrawer` for each picker the row
   opens. The row is clipped, so a picker is uncovered as its row grows.
@@ -312,7 +326,9 @@ from, so every editor has the same sizes and behaviour:
     field keeps the touch, and takes the keyboard when the drag ends inside
     it, as most drags do in a title or notes as tall as the screen.
 
-Text is 16pt for labels and 15pt in chips; touch targets are 44pt.
+Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
+pages are made of the same `FormSection` cards, so a row looks the same in
+an editor and in Settings.
 
 ### Picking a day
 
@@ -395,11 +411,33 @@ system font.
 
 ### Settings + Theming
 
-- Layout: `apps/native/app/(tabs)/(settings)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(settings)/index.tsx`
-  - Theme toggle and auth UI
-- Theme toggle component: `apps/native/components/mode-toggle.tsx`
-- Color scheme hook (derived from the Uniwind theme, with SecureStore persistence):
+Settings is a list that pushes into pages, in one native stack
+(`apps/native/app/(tabs)/(settings)/`), so the back swipe and the title
+moving from large to inline are iOS's own.
+
+- **The list (`index.tsx`)** has the account at the top, then Appearance, a
+  Connections group with a row per plugin, and AI agents. Each row shows its
+  state on the right: the appearance, "2 accounts", "Connected", "Not
+  connected", or how many AI apps are connected. A plugin row shows a warning
+  mark with "Reconnect" when an account needs reconnecting, and with "Not
+  syncing" when this phone's last sync sent nothing.
+- **Pages:** `account.tsx`, `appearance.tsx`, `agents.tsx`, and
+  `connections/[plugin].tsx`, which draws any plugin from `@kompose/plugins`.
+  Unlink and Sign out ask before they act.
+- **Every page is built from `components/settings/settings-list.tsx`**
+  (`SettingsPage`, the scroll view clear of the header and the tab bar;
+  `SettingsRow`; and `SettingsLink`, a row that opens a page) inside the
+  `FormSection` cards the editors use. Row titles are 17pt, values
+  and second lines 15pt, headings and footers 13pt. Use these for a new page
+  so sizes stay the same across Settings.
+- **Large text:** from a font scale of 1.2, a row's value and its actions
+  move under its title, so nothing is cut off or squeezed.
+- **What the phone knows about each plugin** (its icon, how to ask the phone
+  for its data, and why its last sync sent nothing) is one table keyed by
+  plugin ID, `pluginSettings` in `components/settings/plugin-settings.ts`. A
+  new plugin adds a row there.
+- Color scheme hook (derived from the Uniwind theme, with SecureStore
+  persistence) and the list of appearance choices:
   - `apps/native/lib/color-scheme-context.tsx`
 - React Navigation theme tokens:
   - `apps/native/lib/theme.ts`
@@ -506,7 +544,7 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 
 - **`modules/apple-health`** is a local Expo module in Swift, linked from the `modules` folder with no package of its own. It has two functions: `requestAuthorization` and `dailySums`, which runs one `HKStatisticsCollectionQuery` with daily buckets. Kompose's metric names stay in `lib/apple-health.ts`.
 - **`app.json`** has the HealthKit entitlement and two purpose strings. `NSHealthShareUsageDescription` is the one the permission sheet shows. `NSHealthUpdateUsageDescription` is never shown, because the app asks to read only, but App Store Connect rejects a binary that has the entitlement without it (ITMS-90683). All three change the app's fingerprint, so they ship in a new binary.
-- **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health row then says to check both in the Health app. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
+- **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health page then says to check both in the Health app, and its row in the Settings list shows a warning mark. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
