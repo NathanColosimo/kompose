@@ -16,6 +16,11 @@
 
 - **Calendar tab**
   - 1–3 day time grid. Swipe sideways to page through the days.
+  - Native header: the months in view as the title, Today (in the title's
+    typeface) and a ⋯ menu. The menu has the day count (1, 2 or 3),
+    "Go to date…", which opens the iOS calendar in a small sheet, and
+    "Calendars", a submenu that shows and hides calendars.
+    The title is at the bar's left, as on Tasks and Settings.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
@@ -114,6 +119,7 @@ app/
     (calendar)/
       _layout.tsx          <- Stack (for headers)
       calendar.tsx         <- Calendar screen (/calendar)
+      go-to-date.tsx       <- Date picker sheet (/go-to-date)
     (settings)/
       _layout.tsx          <- Stack (for headers)
       settings/
@@ -226,16 +232,18 @@ titles in the app's serif, no bar background (a page that scrolls under the
 bar draws it one, see `ScrolledBar` below), buttons in the text colour. Bar buttons are native items,
 declared with `Stack.Toolbar`.
 
-Tasks and Settings have their title at the left of the bar, with the buttons
-at the right in the same row. The title is `TabTitle`
-(`apps/native/components/tab-title.tsx`), a bar item, not the native title:
-iOS centres a native title on a bar with no buttons and left-aligns it on a
-bar with them, and a large title takes a row of its own under the buttons.
+A tab's first screen has its title at the left of the bar and its buttons at
+the right, in one row: "Tasks", "Settings", and on the calendar the months in
+view. The title is `TabTitle` (`apps/native/components/tab-title.tsx`), a bar
+item, not the native title: iOS centres a native title on a bar with no
+buttons and left-aligns it on a bar with them, and a large title takes a row
+of its own under the buttons.
 
-- The title has no glass of its own, so a tab's first screen has an opaque
+- The title has no glass of its own, so these three screens have an opaque
   bar in the page's colour (`useTabRootScreenOptions`) and nothing scrolls
-  behind it. The calendar has the same bar, because its day row is pinned
-  under it.
+  behind it.
+- A title too wide for the room beside the calendar's buttons shrinks to fit
+  ("Dec 2026 – Jan 2027"). Left wider, iOS folds the buttons into a menu.
 - Pages and sheets opened from a tab keep the native centred title.
 
 The tab bar shrinks only when the screen's scroll view is its first child, so
@@ -392,8 +400,8 @@ an editor and in Settings.
 ### Picking a day
 
 `apps/native/components/form/day-picker.tsx` holds `DayPicker`, the one
-calendar a day is picked from: the Start and Due rows of a task and the end
-date of its repeat. It replaced SwiftUI's
+calendar a day is picked from: the Start and Due rows of a task, the end date
+of its repeat and the calendar's "Go to date…". It replaced SwiftUI's
 graphical `DatePicker`, which always draws some day as chosen (so an unset
 date had to be set to today for its calendar to open) and is set in the
 system font.
@@ -443,7 +451,7 @@ system font.
 - **In a sheet.** react-native-screens takes a scroll view that is a direct
   native child of a form sheet's content for the sheet's own and gives it
   the whole sheet's frame. React Native folds plain wrapper views away, so
-  the month pager became that child and was drawn over
+  in "Go to date…" the month pager became that child and was drawn over
   the heading. The view around the pager is kept (`collapsable={false}`).
 - **With Reduce Motion on** the month changes without a slide.
 - Not built: a way back to today from a far month other than paging or the
@@ -453,11 +461,10 @@ system font.
 
 - Shared persisted state:
   - `packages/state/src/atoms/visible-calendars.ts`
-- Picker UI modal:
-  - `apps/native/components/calendar/calendar-picker-modal.tsx`
-- Google accounts / calendars / events hooks:
-  - `packages/state/src/hooks/use-google-accounts.ts` (imported via `@kompose/state/hooks`)
-  - `packages/state/src/atoms/google-data.ts` (calendars per account)
+- Picker UI, the Calendars submenu of the Calendar tab's ⋯ menu:
+  - `apps/native/components/calendar/calendars-menu.tsx`
+- Google accounts / calendars / events:
+  - `packages/state/src/atoms/google-data.ts` (accounts, and calendars per account)
   - `packages/state/src/hooks/use-google-events.ts` (imported via `@kompose/state/hooks`)
 
 ### Calendar implementation
@@ -467,6 +474,12 @@ system font.
   - Includes the time gutter, the strip of days and the create/edit modals.
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
+- Header: the title is the months of the days in view (`visible-months.ts`:
+  "December 2026", "Nov – Dec 2026"). There are no previous and next buttons;
+  a swipe pages, and VoiceOver pages from a day header. Today slides when
+  today is the next page and jumps otherwise. `go-to-date.tsx` is a form
+  sets `currentDateAtom` and closes it.
+  sheet in the calendar's own stack that fits a `DayPicker`, the day the
 - Paging (`apps/native/components/calendar/`):
   - `day-strip.tsx` is the pager. The days sit in one strip: the page in view,
     two pages each side and today's page are drawn, and the day headers, the

@@ -62,23 +62,17 @@ import {
 } from "@kompose/state/temporal-utils";
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
-import { ChevronLeft, ChevronRight, Eye } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollViewInstance,
 } from "react-native";
-import {
-  Keyboard,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  View,
-} from "react-native";
+import { Keyboard, RefreshControl, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
@@ -94,7 +88,7 @@ import type {
 } from "@/components/calendar/calendar-editor-types";
 import { isEditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventEditorSheet } from "@/components/calendar/calendar-event-editor-sheet";
-import { CalendarPickerModal } from "@/components/calendar/calendar-picker-modal";
+import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import {
   AllDayCell,
   AllDayEventChip,
@@ -123,10 +117,11 @@ import {
 import { draftTimes } from "@/components/calendar/event-times";
 import type { TaskMove } from "@/components/calendar/task-drag";
 import { moveTime } from "@/components/calendar/task-drag";
+import { visibleMonthsTitle } from "@/components/calendar/visible-months";
+import { TabTitle } from "@/components/tab-title";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { RadioGroup } from "@/components/ui/radio";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -429,6 +424,7 @@ export default function CalendarTab() {
     updateTask: { mutate: mutateTask },
   } = useTasks();
 
+  const calendarsMenu = useCalendarsMenu();
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const googleAccounts = useAtomValue(googleAccountsDataAtom);
   const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
@@ -438,8 +434,6 @@ export default function CalendarTab() {
     visibleCalendars: visibleCalendarIds,
     windows,
   });
-
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
@@ -1116,13 +1110,6 @@ export default function CalendarTab() {
   }, []);
 
   const textScale = useCalendarTextScale();
-  // "Nov", or "Oct–Nov" when the days in view cross a month.
-  const firstMonth = pager.date.toLocaleString(undefined, { month: "short" });
-  const lastMonth = pager.date
-    .add({ days: pager.count - 1 })
-    .toLocaleString(undefined, { month: "short" });
-  const gutterMonths =
-    firstMonth === lastMonth ? firstMonth : `${firstMonth}–${lastMonth}`;
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
   // The all-day row is as tall as the days on screen need. It follows a
@@ -1153,6 +1140,7 @@ export default function CalendarTab() {
     if (Math.abs(days) === pager.count) {
       pager.page(days > 0 ? 1 : -1);
     } else {
+      Haptics.selectionAsync().catch(() => undefined);
       setCurrentDate(today);
     }
   };
@@ -1165,88 +1153,45 @@ export default function CalendarTab() {
 
   return (
     <View className="bg-background flex-1">
-      <Stack.Screen
-        options={{
-          headerLeft: () => (
-            <View className="flex-row items-center gap-1.5 pl-2">
-              <Pressable
-                accessibilityLabel="Select visible calendars"
-                className="rounded-lg px-3 py-1.5 active:opacity-70"
-                onPress={() => setIsPickerOpen(true)}
+      <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel="Go to today"
+          onPress={goToToday}
+          style={{ fontFamily: "Sentient-Medium" }}
+        >
+          Today
+        </Stack.Toolbar.Button>
+        <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+          <Stack.Toolbar.Menu inline>
+            {[1, 2, 3].map((days) => (
+              <Stack.Toolbar.MenuAction
+                isOn={pager.count === days}
+                key={days}
+                onPress={() => setVisibleDaysCount(days)}
               >
-                <Icon as={Eye} size={18} />
-              </Pressable>
-              {[1, 2, 3].map((n) => (
-                <Pressable
-                  accessibilityLabel={`Show ${n} day${n > 1 ? "s" : ""}`}
-                  className={`h-8 min-w-8 items-center justify-center rounded-full px-2.5 active:opacity-70 ${
-                    pager.count === n ? "bg-foreground/15" : ""
-                  }`}
-                  key={n}
-                  onPress={() => setVisibleDaysCount(n)}
-                >
-                  <Text
-                    className={
-                      pager.count === n
-                        ? "font-sans-medium text-foreground"
-                        : "text-foreground"
-                    }
-                  >
-                    {n}d
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ),
-          headerRight: () => (
-            <View className="flex-row items-center gap-1.5 pr-2">
-              <Pressable
-                accessibilityLabel="Go to today"
-                className="rounded-lg px-3 py-1.5 active:opacity-70"
-                onPress={goToToday}
-              >
-                <Text className="text-foreground font-medium">Today</Text>
-              </Pressable>
-              <Pressable
-                accessibilityLabel="Previous days"
-                className="rounded-lg p-1.5 active:opacity-70"
-                onPress={() => pager.page(-1)}
-              >
-                <Icon as={ChevronLeft} size={18} />
-              </Pressable>
-              <Pressable
-                accessibilityLabel="Next days"
-                className="rounded-lg p-1.5 active:opacity-70"
-                onPress={() => pager.page(1)}
-              >
-                <Icon as={ChevronRight} size={18} />
-              </Pressable>
-            </View>
-          ),
-          // The tab already names the screen, and a phone's bar has no
-          // room for a title beside the view and paging controls.
-          headerTitle: "",
-          title: "Calendar",
-        }}
-      />
+                {days === 1 ? "1 day" : `${days} days`}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+          <Stack.Toolbar.MenuAction
+            icon="calendar"
+            onPress={() => router.push("/go-to-date")}
+          >
+            Go to date…
+          </Stack.Toolbar.MenuAction>
+          {calendarsMenu}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
 
       <GestureDetector gesture={pager.gesture}>
         <View className="flex-1">
           {/* Day headers */}
           <View className="border-border flex-row border-t border-b">
             <View
-              className="border-border items-end justify-center border-r pr-2"
+              className="border-border border-r"
               style={{ width: TIME_GUTTER_WIDTH_PT }}
-            >
-              <Text
-                adjustsFontSizeToFit
-                className="text-muted-foreground text-[11px]"
-                maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                numberOfLines={1}
-              >
-                {gutterMonths}
-              </Text>
-            </View>
+            />
             <DayStripRow pager={pager}>
               {({ key }) => (
                 <DayHeader
@@ -1335,7 +1280,7 @@ export default function CalendarTab() {
                     {hour === 0 ? null : (
                       <Text
                         adjustsFontSizeToFit
-                        className="text-muted-foreground text-right text-[10px]"
+                        className="text-muted-foreground dark:text-foreground/70 text-right text-[11px]"
                         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
                         numberOfLines={1}
                         style={{
@@ -1381,11 +1326,6 @@ export default function CalendarTab() {
           </ScrollView>
         </View>
       </GestureDetector>
-
-      <CalendarPickerModal
-        onClose={() => setIsPickerOpen(false)}
-        open={isPickerOpen}
-      />
 
       {eventDraft ? (
         <EventEditorSheet
