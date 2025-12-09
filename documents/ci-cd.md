@@ -12,7 +12,7 @@ Two GitHub Actions workflows run everything; nothing ships from a laptop.
 | --- | --- |
 | Lint and format | `biome ci .` |
 | Lint workflows | `actionlint` (with `shellcheck` on `run:` blocks) on `.github/workflows/` |
-| Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; `task-parser`'s weights come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
+| Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; the tests of `task-parser` and `native` read the task parser's weights, which come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
 | Migrations | `bun run db:check`: `drizzle-kit check` validates the migrations and fails if the schema differs from them |
 
 `--affected` runs only the packages changed since the PR base
@@ -61,6 +61,10 @@ push to main
 - Desktop also rechecks the fingerprint in `shipped/desktop` once its turn
   comes, so an earlier run that already shipped the same shell doesn't produce
   a duplicate release.
+- The mobile job pulls the task parser's weights from Git LFS, through the
+  same `actions/cache` as CI: the app bundles them as an asset
+  ([mobile.md](./mobile.md#task-parser)), in an OTA update and in a binary.
+  Without them Metro would bundle the 130-byte LFS pointer.
 - The staged deployment (`vercel deploy --prod --skip-domain`) is built on
   Vercel with the project's production env vars and turbo remote cache, but
   serves no traffic until `vercel promote`. A failed migration leaves the
