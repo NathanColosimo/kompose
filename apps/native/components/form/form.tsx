@@ -12,6 +12,7 @@ import React from "react";
 import type {
   HostInstance,
   LayoutChangeEvent,
+  PressableProps,
   TextInputInstance,
   TextInputProps,
 } from "react-native";
@@ -429,6 +430,7 @@ export function FormChip({
   children,
   disabled,
   muted = false,
+  onLayout,
   onPress,
 }: {
   accessibilityLabel?: string;
@@ -436,6 +438,7 @@ export function FormChip({
   children: React.ReactNode;
   disabled?: boolean;
   muted?: boolean;
+  onLayout?: PressableProps["onLayout"];
   onPress?: () => void;
 }) {
   return (
@@ -450,6 +453,7 @@ export function FormChip({
       )}
       disabled={disabled}
       hitSlop={4}
+      onLayout={onLayout}
       onPress={onPress}
     >
       {typeof children === "string" ? (
