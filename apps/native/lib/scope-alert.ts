@@ -2,8 +2,15 @@ import type {
   DeleteScope,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
-import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
+import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import type {
+  EventSaveChanges,
+  RecurrenceScopeOption,
+} from "@kompose/state/recurrence-scope-options";
 import {
+  eventSaveDescription,
+  eventSaveDisabledScopes,
+  RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
   TASK_DELETE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
@@ -12,7 +19,8 @@ import { Alert } from "react-native";
 /**
  * Asks which occurrences of a repeating task or event an action applies to.
  * A native alert, so it shows over a page and takes no state of its own;
- * Cancel calls nothing.
+ * Cancel calls nothing. An alert can't grey a button out, so pass only the
+ * scopes the action can use and say in `message` why any are missing.
  */
 export function askScope<TScope extends string>({
   destructive = false,
@@ -35,6 +43,38 @@ export function askScope<TScope extends string>({
     })),
     { style: "cancel", text: "Cancel" },
   ]);
+}
+
+/**
+ * Asks which events of a series a save of `changes` applies to. When no
+ * scope can take it (the series hasn't loaded, or the edit moves both the
+ * day and the calendar), says which, with "Try again" for a failed load.
+ */
+export function askEventSaveScope(
+  changes: EventSaveChanges,
+  onPick: (scope: RecurrenceScope) => void,
+  retry: () => void
+) {
+  const off = eventSaveDisabledScopes(changes);
+  const options = RECURRENCE_SCOPE_OPTIONS.filter(
+    (option) => !off[option.value]
+  );
+  const { title } = SCOPE_DIALOG_COPY.saveEvent;
+  const message = eventSaveDescription(changes);
+  if (options.length > 0) {
+    askScope({ message, onPick, options, title });
+    return;
+  }
+  Alert.alert(
+    title,
+    message,
+    changes.seriesRuleFailed
+      ? [
+          { style: "cancel", text: "Cancel" },
+          { onPress: retry, text: "Try again" },
+        ]
+      : undefined
+  );
 }
 
 /**

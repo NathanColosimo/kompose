@@ -590,7 +590,7 @@ function BlockText({
 }
 
 /** Surface colors for an event: a tint of its color, with the full color as a bar. */
-function useEventSurface(color: string | undefined) {
+export function useEventSurface(color: string | undefined) {
   const { isDarkColorScheme } = useColorScheme();
   const theme = isDarkColorScheme ? THEME.dark : THEME.light;
   const base = color ?? theme.foreground;

@@ -1,7 +1,4 @@
-import type {
-  Event as GoogleEvent,
-  RecurrenceScope,
-} from "@kompose/google-cal/schema";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
 
@@ -277,19 +274,6 @@ export function isRecurringGoogleEvent(params: {
       params.event?.recurrence?.length ||
       params.masterRecurrence?.length
   );
-}
-
-export function getDefaultRecurrenceScopeForEvent(params: {
-  event?: Pick<GoogleEvent, "recurringEventId" | "recurrence"> | null;
-  masterRecurrence?: string[] | null;
-}): RecurrenceScope {
-  if (params.event?.recurringEventId) {
-    return "this";
-  }
-  if (params.event?.recurrence?.length || params.masterRecurrence?.length) {
-    return "all";
-  }
-  return "this";
 }
 
 /**

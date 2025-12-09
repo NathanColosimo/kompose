@@ -1,3 +1,4 @@
+import { MenuView } from "@expo/ui/community/menu";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type {
   DayMetrics,
@@ -168,7 +169,7 @@ function useGoogleEventColors(
 }
 
 /** An all-day event chip, colored like its timed events. */
-export function AllDayEventChip({
+function AllDayEventChip({
   item,
   onPress,
 }: {
@@ -251,9 +252,7 @@ const WORKOUT_STAT_ICONS: Record<WorkoutStatKey, LucideIcon> = {
 };
 
 /** A workout's numbers as block details: "13.8 strain", "792 cal.". */
-export function workoutDetails(
-  details: WorkoutActivity["details"]
-): BlockDetail[] {
+function workoutDetails(details: WorkoutActivity["details"]): BlockDetail[] {
   return workoutBlockStats(details).map((stat) => ({
     icon: WORKOUT_STAT_ICONS[stat.key],
     label: stat.blockLabel,
@@ -477,19 +476,20 @@ export function allDayRowHeight(items: number, scale: number): number {
   return Math.max(28, 2 * ALL_DAY_GAP_PT + lines + gaps);
 }
 
-/** A day's first all-day chips, then "+N more" for the rest. */
+/**
+ * A day's first all-day chips, then "+N more", which opens a native menu of
+ * every all-day event that day; picking one opens it.
+ */
 export const AllDayCell = memo(function AllDayCellInner({
   dayKey,
   items,
-  onMore,
   onOpen,
   visibleDays,
 }: {
   /** YYYY-MM-DD. */
   dayKey: string;
   items: AllDayGoogleEvent[];
-  onMore: (day: Temporal.PlainDate) => void;
-  onOpen: (item: AllDayGoogleEvent) => void;
+  onOpen: (source: GoogleEventSource) => void;
   visibleDays: number;
 }) {
   const scale = useCalendarTextScale();
@@ -503,24 +503,45 @@ export const AllDayCell = memo(function AllDayCellInner({
         <AllDayEventChip
           item={item}
           key={eventKey(item.source)}
-          onPress={() => onOpen(item)}
+          onPress={() => onOpen(item.source)}
         />
       ))}
       {items.length > MAX_ALL_DAY_CHIPS ? (
-        <Pressable
-          accessibilityRole="button"
-          className="active:bg-muted justify-center rounded px-1"
-          hitSlop={6}
-          onPress={() => onMore(Temporal.PlainDate.from(dayKey))}
+        <MenuView
+          actions={items.map((item) => ({
+            id: eventKey(item.source),
+            title: item.source.event.summary || "(No title)",
+          }))}
+          onPressAction={({ nativeEvent }) => {
+            const picked = items.find(
+              (item) => eventKey(item.source) === nativeEvent.event
+            );
+            if (picked) {
+              onOpen(picked.source);
+            }
+          }}
+          // The menu's host has no size of its own in a column.
           style={{ height: ALL_DAY_MORE_PT * scale }}
+          title={Temporal.PlainDate.from(dayKey).toLocaleString(undefined, {
+            day: "numeric",
+            month: "long",
+            weekday: "long",
+          })}
         >
-          <Text
-            className="text-muted-foreground text-[10px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          <View
+            accessibilityHint="Lists every all-day event this day"
+            accessibilityRole="button"
+            accessible
+            className="h-full justify-center rounded px-1"
           >
-            +{items.length - MAX_ALL_DAY_CHIPS} more
-          </Text>
-        </Pressable>
+            <Text
+              className="text-muted-foreground text-[10px]"
+              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            >
+              +{items.length - MAX_ALL_DAY_CHIPS} more
+            </Text>
+          </View>
+        </MenuView>
       ) : null}
     </View>
   );
@@ -593,7 +614,7 @@ export const DayColumn = memo(function DayColumnInner({
     start: Temporal.ZonedDateTime,
     move: TaskMove
   ) => void;
-  onOpenEvent: (item: PositionedGoogleEvent) => void;
+  onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   /** A task of this day was picked up, or (null) put down. */
@@ -688,7 +709,7 @@ export const DayColumn = memo(function DayColumnInner({
             hitSlop={slops.get(eventKey(event.source))}
             item={event}
             key={`${eventKey(event.source)}-${event.segmentStart.toString()}`}
-            onPress={() => onOpenEvent(event)}
+            onPress={() => onOpenEvent(event.source)}
             {...layouts.get(eventKey(event.source))}
           />
         ))}

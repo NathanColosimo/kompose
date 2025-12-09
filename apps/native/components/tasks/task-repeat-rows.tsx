@@ -1,5 +1,4 @@
 import type {
-  TaskRecurrenceDayCode,
   TaskRecurrenceEditorState,
   TaskRecurrenceEndType,
   TaskRecurrenceFrequency,
@@ -9,10 +8,8 @@ import {
   getTaskRecurrenceDisplayText,
   getTaskRecurrenceEditorState,
   getTaskRecurrenceIntervalLabel,
-  TASK_RECURRENCE_DAYS,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
-import { Pressable } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
 import {
@@ -22,21 +19,11 @@ import {
   FormMenu,
   FormRow,
   FormStepper,
+  FormWeekdays,
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { formatDayLabel } from "@/lib/time-format";
-import { cn } from "@/lib/utils";
-
-const DAY_NAMES: Record<TaskRecurrenceDayCode, string> = {
-  FR: "Friday",
-  MO: "Monday",
-  SA: "Saturday",
-  SU: "Sunday",
-  TH: "Thursday",
-  TU: "Tuesday",
-  WE: "Wednesday",
-};
 
 const FREQUENCY_OPTIONS = [
   { label: "Never", value: "NONE" },
@@ -135,35 +122,13 @@ export function TaskRepeatRows({
         }
       />
       {state.freq === "WEEKLY" ? (
-        <FormItem className="min-h-[52px] flex-row items-center justify-between px-3 py-2">
-          {TASK_RECURRENCE_DAYS.map((day) => {
-            const selected = state.byDay.includes(day.value);
-            return (
-              <Pressable
-                // "T" and "S" each stand for two days.
-                accessibilityLabel={DAY_NAMES[day.value]}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                className={cn(
-                  "size-10 items-center justify-center rounded-full active:opacity-60",
-                  selected ? "bg-foreground" : "bg-secondary"
-                )}
-                hitSlop={2}
-                key={day.value}
-                onPress={() =>
-                  update({
-                    byDay: toggleTaskRecurrenceDay(state.byDay, day.value),
-                  })
-                }
-              >
-                <Text
-                  className={cn("text-[15px]", selected && "text-background")}
-                >
-                  {day.shortLabel}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <FormItem>
+          <FormWeekdays
+            onToggle={(day) =>
+              update({ byDay: toggleTaskRecurrenceDay(state.byDay, day) })
+            }
+            selected={state.byDay}
+          />
         </FormItem>
       ) : null}
       {state.freq === "MONTHLY" ? (

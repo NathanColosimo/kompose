@@ -1,5 +1,8 @@
+import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Stack } from "expo-router/stack";
 import type { ComponentProps } from "react";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 
 /**
@@ -56,5 +59,54 @@ export function usePageScreenOptions(): ComponentProps<
     // name.
     headerBackButtonMenuEnabled: false,
     headerTitle: "",
+  };
+}
+
+/** A short sheet grows with its content up to this much of the screen. */
+const SHORT_SHEET_MAX_HEIGHT = 0.85;
+
+/**
+ * A sheet over the tabs, for something small that only shows (a day's
+ * numbers, a workout): as
+ * tall as its content, with a grabber, a native title bar and the page's
+ * own background. Swiping it down closes it, and iOS lifts it over the
+ * keyboard. Spread `useShortSheetScrollProps()` onto its scroll view.
+ */
+export function useShortSheetScreenOptions(): ComponentProps<
+  typeof Stack.Screen
+>["options"] {
+  const textColor = useColor("text");
+  const backgroundColor = useColor("background");
+
+  return {
+    contentStyle: { backgroundColor },
+    headerShadowVisible: false,
+    headerStyle: { backgroundColor },
+    headerTintColor: textColor,
+    headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
+    presentation: "formSheet",
+    sheetAllowedDetents: "fitToContents",
+    sheetGrabberVisible: true,
+  };
+}
+
+/**
+ * What a short sheet's scroll view needs for the sheet to fit it. iOS sizes
+ * the sheet to the scroll view's content, which starts under the title bar,
+ * so the content is padded by the bar's height; and a list longer than the
+ * screen stops growing the sheet and scrolls instead. Under the content
+ * iOS leaves the height of the home indicator's strip, which is margin
+ * enough; a phone with no strip gets one.
+ */
+export function useShortSheetScrollProps() {
+  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  return {
+    contentContainerStyle: {
+      paddingBottom: Math.max(16 - insets.bottom, 0),
+      paddingTop: headerHeight,
+    },
+    style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
   };
 }

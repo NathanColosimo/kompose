@@ -125,7 +125,7 @@ function useBuildQueue() {
 
 /**
  * The scroll view of a page. `heading` draws the page's own heading, first
- * in its content: the title field of an editor. It puts
+ * in its content: the title field of an editor, or a `FormHeading`. It puts
  * `onTitleLayout` on the title, which starts the heading, and once that has
  * scrolled out, the bar
  * shows `title` in its place (`ScrolledBar`): not once the lines under the
@@ -326,7 +326,10 @@ export function FormTextArea({
   fill = false,
   focusOnOpen = false,
   ...props
-}: Omit<TextInputProps, "multiline" | "scrollEnabled" | "value"> & {
+}: Omit<
+  TextInputProps,
+  "autoFocus" | "multiline" | "scrollEnabled" | "value"
+> & {
   /** Takes the height its parent has left, and a tap anywhere in it. */
   fill?: boolean;
   focusOnOpen?: boolean;
@@ -369,9 +372,43 @@ export function FormTextArea({
         // inside it, as most do in a title or notes as tall as the screen.
         rejectResponderTermination={false}
         scrollEnabled={false}
+        selectionColor={textColor}
         style={{ color: textColor }}
         {...props}
       />
+    </View>
+  );
+}
+
+/**
+ * The heading of a page that only shows something: its title, large, and
+ * under it the lines that say when. A page that edits has its title field
+ * here instead.
+ */
+export function FormHeading({
+  lines,
+  onTitleLayout,
+  title,
+}: {
+  lines: string[];
+  onTitleLayout: (event: LayoutChangeEvent) => void;
+  title: string;
+}) {
+  return (
+    <View className="gap-1 px-1">
+      <Text
+        accessibilityRole="header"
+        className="font-sans-medium text-[26px]"
+        onLayout={onTitleLayout}
+        selectable
+      >
+        {title}
+      </Text>
+      {lines.map((line) => (
+        <Text className="text-muted-foreground text-[17px]" key={line}>
+          {line}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -538,8 +575,9 @@ export function FormChip({
   );
 }
 
-/** A choice a native menu offers. */
+/** A choice a native menu offers; a `color` shows as a dot beside it. */
 export interface MenuOption<TValue extends string> {
+  color?: string;
   label: string;
   value: TValue;
 }
@@ -574,6 +612,8 @@ export function ChoiceMenu<TValue extends string>({
     <MenuView
       actions={options.map((option) => ({
         id: option.value,
+        image: option.color ? "circle.fill" : undefined,
+        imageColor: option.color,
         state: option.value === value ? "on" : "off",
         title: option.label,
       }))}
@@ -591,7 +631,10 @@ export function ChoiceMenu<TValue extends string>({
   );
 }
 
-/** A chip that opens a native menu of choices, the current one checked. */
+/**
+ * A chip that opens a native menu of choices, the current one checked. An
+ * option with a `color` shows it as a dot, in the chip and in the menu.
+ */
 export function FormMenu<TValue extends string>({
   accessibilityLabel,
   label,
@@ -619,6 +662,12 @@ export function FormMenu<TValue extends string>({
           "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
         )}
       >
+        {chosen?.color ? (
+          <View
+            className="size-2.5 rounded-full"
+            style={{ backgroundColor: chosen.color }}
+          />
+        ) : null}
         <Text className="shrink text-[15px]" numberOfLines={1}>
           {label ?? chosen?.label}
         </Text>
@@ -661,6 +710,55 @@ export function FormChoice({
     >
       {children}
     </Pressable>
+  );
+}
+
+const WEEKDAYS = [
+  { label: "Monday", short: "M", value: "MO" },
+  { label: "Tuesday", short: "T", value: "TU" },
+  { label: "Wednesday", short: "W", value: "WE" },
+  { label: "Thursday", short: "T", value: "TH" },
+  { label: "Friday", short: "F", value: "FR" },
+  { label: "Saturday", short: "S", value: "SA" },
+  { label: "Sunday", short: "S", value: "SU" },
+] as const;
+
+/**
+ * The days of the week as seven circles, the chosen ones filled. Days are
+ * the two-letter codes a repeat rule uses ("MO").
+ */
+export function FormWeekdays({
+  onToggle,
+  selected,
+}: {
+  onToggle: (day: (typeof WEEKDAYS)[number]["value"]) => void;
+  selected: readonly string[];
+}) {
+  return (
+    <View className="min-h-[52px] flex-row items-center justify-between px-3 py-2">
+      {WEEKDAYS.map((day) => {
+        const on = selected.includes(day.value);
+        return (
+          <Pressable
+            // "T" and "S" each stand for two days.
+            accessibilityLabel={day.label}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            className={cn(
+              "size-10 items-center justify-center rounded-full active:opacity-60",
+              on ? "bg-foreground" : VALUE_FILL
+            )}
+            hitSlop={2}
+            key={day.value}
+            onPress={() => onToggle(day.value)}
+          >
+            <Text className={cn("text-[15px]", on && "text-background")}>
+              {day.short}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

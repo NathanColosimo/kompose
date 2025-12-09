@@ -25,8 +25,9 @@
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
   - Calendar visibility picker (per-account calendars, persisted).
-  - Empty-slot tap offers `New event` or `New task`.
-  - Create / edit / delete **Google Calendar** timed events.
+  - A tap on an empty slot outlines the new block there, with "Event" and
+    "Task" buttons floating above it.
+  - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
   - Hold a scheduled task, then drag it to a new time or another visible
@@ -69,9 +70,8 @@
     the server signs the app out without waiting for the next foreground.
   - A network error while checking the session keeps the signed-in state;
     only a missing or expired session signs the app out.
-- **Date/time inputs**: the task editor uses the native iOS pickers from
-  `@expo/ui`, opened inside the form row (see "Forms"). The event editor still
-  uses the BNA UI `DatePicker` (bottom-sheet based).
+- **Date/time inputs**: the editors use the native iOS pickers from
+  `@expo/ui`, opened inside the form row (see "Forms").
 - **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
@@ -97,10 +97,11 @@ The project uses BNA UI as its component library for utility-class-styled primit
 Components live in `apps/native/components/ui/`:
 - `button.tsx` - Primary button + icon/loading variants
 - `checkbox.tsx` - Styled checkbox control
-- `input.tsx` / `textarea.tsx` - Text and multiline inputs
+- `input.tsx` - Text input
 - `text.tsx` / `icon.tsx` / `view.tsx` - Shared primitives
-- `date-picker.tsx` - Date/time picker for all scheduling flows
-- `bottom-sheet.tsx`, `tabs.tsx`, `switch.tsx`, `alert-dialog.tsx` - Core app interaction patterns
+- `bottom-sheet.tsx`, `alert-dialog.tsx`, `radio.tsx` - Only the tag manager
+  on the Tasks tab still uses these. New overlays are native: a route
+  presented as a sheet, a native menu, or `Alert`.
 
 ## Implementation
 
@@ -134,6 +135,9 @@ app/
   tag/
     new.tsx                <- New tag page (/tag/new)
     [id].tsx               <- Tag page (/tag/<id>)
+  event.tsx                <- Event page (/event)
+  workout/
+    [id].tsx               <- A workout's details (/workout/<id>)
   +not-found.tsx
 ```
 
@@ -151,7 +155,7 @@ screen takes the date before it paints, sets `currentDateAtom`, and clears the
 parameter so the same link works again; a `date` that isn't `YYYY-MM-DD` is
 ignored.
 
-A task and a tag each open as a page pushed on the root stack,
+A task, an event and a tag each open as a page pushed on the root stack,
 over the tabs, with `usePageScreenOptions` (`apps/native/lib/stack-options.ts`).
 A route has an address, so the same page opens from a tap, from another tab,
 or from a `kompose://` link, and it keeps its own state instead of the screen
@@ -159,8 +163,9 @@ underneath holding it. Not a sheet: one that tall takes the whole screen
 without using it, and its swipe down fights the form's scroll.
 
 - The bar has no title and no background. The page's heading is the first
-  thing in its content, large, in the serif: the title field of a task,
-  written in place.
+  thing in its content, large, in the serif: the title field of a task or an
+  event, written in place, or `FormHeading` on a page that only shows
+  something (an event that can't be changed).
 - Once anything has scrolled under the bar, the bar takes the page's colour
   down to its foot, and what scrolls fades out over the 36 points under
   that, about a line of a heading, slowly at both ends (smoothstep), so a
@@ -176,14 +181,14 @@ without using it, and its swipe down fights the form's scroll.
   buttons; with room kept for ••• and ✓ on both sides, it was cut at 14.
   A page that holds little still scrolls its title out: below its
   content it has just the room for that (`useTitleRoom`), and none once
-  it is longer. On a short page with a three-line title, the last
+  it is longer. On a short event page with a three-line title, the last
   line stayed in the fade at the page's bottom and the bar never showed
-  the title. The task and tag pages have it.
+  the title. The task, event and tag pages have it.
   The buttons are native, so `ScrolledBar` keeps their size and iOS's
   margins as numbers, and a page says how many it has on the right. A
   title of several lines goes under the bar first: the
   bar doesn't say the title over lines of it. The lines under the title
-  ("Saves as …") don't hold it back. `ScrolledBar`
+  ("Saves as …", an event's day and time) don't hold it back. `ScrolledBar`
   (`apps/native/components/ui/scrolled-bar.tsx`) draws both from the scroll
   offset, so a page at its top, or sliding in, has a clear bar. Every page
   with a bar of no background has one: these pages and the Settings pages. iOS's own
@@ -205,16 +210,37 @@ without using it, and its swipe down fights the form's scroll.
 - Leaving: the system's swipe back works from the left edge and, on iOS 26,
   from anywhere on the page. An editor with unsaved changes turns the swipe
   off (`gestureEnabled`) and its back button asks "Discard changes?" first;
-  for that it draws its own back button, the same chevron. A new task
-  with nothing typed just leaves. A page with nothing to lose keeps
+  for that it draws its own back button, the same chevron. A new task or
+  event with nothing typed just leaves. A page with nothing to lose keeps
   the system's back button.
 
 A push and a sheet take the same time to appear. Recorded on the release
 build (iPhone 18 Pro simulator, 30 fps, so a frame is 33 ms; counted from the
 touch going down, where a tab switch reads 420 to 510 ms; the first of a
 launch aside): an existing task answers at 595 to 600 ms as a page, where
-its sheet took 570 to 600 ms; a new task at 565 to 570 ms (570 to 615 ms).
-A page with no keyboard is at rest 20 to 40 ms sooner than its sheet was.
+its sheet took 570 to 600 ms; a new task at 565 to 570 ms (570 to 615 ms);
+an event at 605 to 620 ms (570 to 605 ms); a new event at 590 to 620 ms
+(600 to 630 ms). A page with no keyboard is at rest 20 to 40 ms sooner than
+its sheet was.
+
+Something small that only shows (a day's numbers, a
+workout) is a sheet instead, with `useShortSheetScreenOptions`: a form sheet as tall
+as its content (react-native-screens' `fitToContents` detent), with a grabber
+and a native title bar holding ✕ on the left. iOS sizes it to the scroll
+view's content, which starts under the title bar, so the screen spreads
+`useShortSheetScrollProps()` onto its scroll view: padding for the title bar,
+and a height limit of 85% of the screen, past which the sheet stops growing
+and the list scrolls. Under the content iOS leaves the home indicator's
+strip, and that is the bottom margin. `fitToContents` can't be combined
+with the half and full detents.
+
+A workout (`app/workout/[id].tsx`) is laid out to fit one: when it was, its
+length, and each number WHOOP gave as a tile, the number large over its
+name, three to a row; then the time in each heart rate zone as a bar. A
+workout with every number is about 580pt tall. As a page of one row per
+number, a workout with two numbers was a heading, two rows and 65% of the
+screen empty, and as a sheet of rows one with zones was taller than the
+sheet's limit and scrolled.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -255,9 +281,18 @@ of its own under the buttons.
 The tab bar shrinks only when the screen's scroll view is its first child, so
 a screen returns its list first and its toolbar after it.
 
-### Modal dismissal
+### Overlays
 
-A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
+Nothing on the Calendar tab draws its own modal. An editor is a route
+pushed as a page, a short list is a route presented as a sheet, a short
+choice is a native menu (`MenuView` from
+`@expo/ui`), and a question is a native `Alert` (`askScope` for which events
+of a series). iOS owns the animation and the swipe that leaves each one.
+
+The one choice the tab draws itself is on an empty slot (`slot-chooser.tsx`),
+and it is not a modal: it sits on the grid with no backdrop. iOS runs an
+action sheet's choice only after the sheet has closed, which left the
+calendar bare for about 400 ms before the editor came.
 
 ### Tasks implementation
 
@@ -331,6 +366,9 @@ from, so every editor has the same sizes and behaviour:
   changes, and won't put it higher than minus the inset it was given; with
   iOS's own inset that was 0, so a page at its top went up under the bar
   and a title of two lines or more had its first lines behind the buttons.
+- `FormHeading`: the heading of a page that only shows something, its title
+  at 26pt and the lines under it that say when. An editor has its title
+  field there, a `FormTextArea` at the same size.
 - `FormNotes`: the notes card that ends an editor. It takes the height the
   page has left (two lines at least, 72pt) and all of it is the field.
 - `FormSection`: a card of items with a hairline between them, with an
@@ -343,13 +381,14 @@ from, so every editor has the same sizes and behaviour:
   Its children render under the row: a `FormDrawer` for each picker the row
   opens. The row is clipped, so a picker is uncovered as its row grows.
 - `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
-  a chip that opens a native menu. `FormStepper` is a whole number with minus
-  and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
-  light and its `accent` in dark, where `secondary` is two points of
-  lightness off the card and a pill could hardly be seen.
+  a chip that opens a native menu; an option with a `color` shows it as a dot.
+  `FormStepper` is a whole number with minus and plus. `FormWeekdays` is the
+  days of the week as seven circles. All are filled with `VALUE_FILL`: the
+  theme's `secondary` in light and its `accent` in dark, where `secondary`
+  is two points of lightness off the card and a pill could hardly be seen.
 - `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
-  colour and icon), seven to a row. A circle is as wide as it takes for the
-  seven to reach both edges of the card.
+  colour and icon, an event's colour), seven to a row. A circle is as wide
+  as it takes for the seven to reach both edges of the card.
 - `FormDrawer`: a picker's place under its row, with whatever goes with the
   picker (a "Remove" chip). `DayPicker` (a month of days, see "Picking a
   day" below), `FormTimePicker` (the iOS time wheels) and `FormWheel` (a
@@ -375,7 +414,7 @@ from, so every editor has the same sizes and behaviour:
   - Its menus (`FormMenu`, `ChoiceMenu`) wait for the same turn, ahead of
     the drawers; until then the chip shows alone, and the swap can't be
     seen. A SwiftUI menu is slow to build and lay out the first time in a
-    launch, and built with the page, the menus held the first task
+    launch, and built with the page, the menus held the first task or event
     page of a launch 35 to 55 ms longer before it slid in. Warming one up
     out of sight at launch didn't help; only building them later did.
     Outside a form (Settings) a menu is built at once.
@@ -392,6 +431,9 @@ from, so every editor has the same sizes and behaviour:
   placeholder in the title's medium weight doesn't read as typed text.
   `fill` makes it take the height its parent has left.
   - `focusOnOpen` gives it the keyboard when its page starts to slide in
+    (the stack's `transitionStart`), which is how a new task or event opens
+    on its title. It takes no `autoFocus`: iOS then brings the keyboard up
+    before it starts the slide, and a New task answered the tap 20 to 30 ms
     later (570 to 640 ms, against 565 to 595), and the first of a launch
     about 100 ms later (710 to 740 ms, against 620 to 630).
   - A drag that starts on the field scrolls the page
@@ -406,8 +448,9 @@ an editor and in Settings.
 ### Picking a day
 
 `apps/native/components/form/day-picker.tsx` holds `DayPicker`, the one
-calendar a day is picked from: the Start and Due rows of a task, the end date
-of its repeat and the calendar's "Go to date…". It replaced SwiftUI's
+calendar a day is picked from: the Start and Due rows of a task, an event's
+Starts and Ends, the end date of a task's or an event's repeat and the
+calendar's "Go to date…". It replaced SwiftUI's
 graphical `DatePicker`, which always draws some day as chosen (so an unset
 date had to be set to today for its calendar to open) and is set in the
 system font.
@@ -439,8 +482,8 @@ system font.
   is filled and this month is ringed. A tapped month shows its days. A
   wheel of months and years was the other choice; this one is in the app's
   type and builds nothing native.
-- **`minimum`** is the first day that can be picked (a task's start, for
-  its repeat's end). Earlier days are dimmed and can't be tapped, ‹ is off in that
+- **`minimum`** is the first day that can be picked (an event's start, for
+  its end). Earlier days are dimmed and can't be tapped, ‹ is off in that
   day's month, and a swipe stops there: the scroll view's left inset is
   negative, which is where UIKit stops it.
 - **When the value changes from outside** (a date typed in a title, an end
@@ -477,7 +520,13 @@ system font.
 
 - Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
-  - Includes the time gutter, the strip of days and the create/edit modals.
+  - Includes the time gutter and the strip of days. The gutter's hour
+    labels are 11pt, in the muted text colour in light (5.4:1 on the
+    background) and 70% of the text colour in dark (7.5:1); at 10pt in the
+    muted colour, 5.4:1 in dark too, they read small and dim beside the
+    blocks. It opens the event,
+    and task pages and the workout and calendar-list sheets with `router.push`; see
+    [mobile-event-editor.md](./mobile-event-editor.md).
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
 - Header: the title is the months of the days in view (`visible-months.ts`:
@@ -622,7 +671,7 @@ Example:
 ## Editor behavior
 
 See [mobile-task-editor.md](./mobile-task-editor.md) and
-[mobile-event-popover.md](./mobile-event-popover.md) for editor layouts,
+[mobile-event-editor.md](./mobile-event-editor.md) for editor layouts,
 creation flows, and recurrence scope prompts.
 
 ## Dependency baseline
