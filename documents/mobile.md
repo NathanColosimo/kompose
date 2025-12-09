@@ -55,7 +55,9 @@
     the server signs the app out without waiting for the next foreground.
   - A network error while checking the session keeps the signed-in state;
     only a missing or expired session signs the app out.
-- **Date/time inputs**: BNA UI `DatePicker` (bottom-sheet based).
+- **Date/time inputs**: the task editor uses the native iOS pickers from
+  `@expo/ui`, opened inside the form row (see "Forms"). The event editor still
+  uses the BNA UI `DatePicker` (bottom-sheet based).
 - **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
@@ -106,6 +108,9 @@ app/
     (settings)/
       _layout.tsx          <- Stack (for headers)
       index.tsx            <- Settings screen
+  task/
+    new.tsx                <- New task page (/task/new)
+    [id].tsx               <- Task page (/task/<id>)
   +not-found.tsx
 ```
 
@@ -116,6 +121,71 @@ all three tabs had an `index.tsx`, `/` matched all of them and a link to the
 app (`kompose://`, or the dev client's launch link) opened the first in
 alphabetical order, the calendar. The same addresses work as `kompose://`
 links, for example `kompose://calendar` or `kompose://settings/appearance`.
+
+A task opens as a page pushed on the root stack,
+over the tabs, with `usePageScreenOptions` (`apps/native/lib/stack-options.ts`).
+A route has an address, so the same page opens from a tap, from another tab,
+or from a `kompose://` link, and it keeps its own state instead of the screen
+underneath holding it. Not a sheet: one that tall takes the whole screen
+without using it, and its swipe down fights the form's scroll.
+
+- The bar has no title and no background. The page's heading is the first
+  thing in its content, large, in the serif: the title field of a task,
+  written in place.
+- Once anything has scrolled under the bar, the bar takes the page's colour
+  down to its foot, and what scrolls fades out over the 36 points under
+  that, about a line of a heading, slowly at both ends (smoothstep), so a
+  line halfway under the bar fades instead of being cut through its
+  letters. Over 20 points, linearly, the tops of a heading's letters still
+  ended on a hard line; started at the buttons' foot, the fade let a
+  heading's descenders show under ••• and ✓. When the title
+  has scrolled out the bar shows it in small type, as a large title does
+  when it collapses. It sits on the buttons' row, centred on the screen
+  while it fits, then over all the room up to the buttons, as iOS sets a
+  bar's title: on the larger phones a long task's title shows about 25
+  letters beside ••• and ✓. Set under the row, it stood 10 points below the
+  buttons; with room kept for ••• and ✓ on both sides, it was cut at 14.
+  A page that holds little still scrolls its title out: below its
+  content it has just the room for that (`useTitleRoom`), and none once
+  it is longer. On a short page with a three-line title, the last
+  line stayed in the fade at the page's bottom and the bar never showed
+  the title. The task pages have it.
+  The buttons are native, so `ScrolledBar` keeps their size and iOS's
+  margins as numbers, and a page says how many it has on the right. A
+  title of several lines goes under the bar first: the
+  bar doesn't say the title over lines of it. The lines under the title
+  ("Saves as …") don't hold it back. `ScrolledBar`
+  (`apps/native/components/ui/scrolled-bar.tsx`) draws both from the scroll
+  offset, so a page at its top, or sliding in, has a clear bar. Every page
+  with a bar of no background has one: these pages. iOS's own edge effect is off
+  for them (`scrollEdgeEffects` `top: "hidden"`): its soft fade left a title's
+  words showing between the buttons and behind the clock, and its "hard"
+  one draws a band on a page that hasn't scrolled, lighter than the page.
+  The bar had a hairline at its foot, which the fade replaces.
+- Bar buttons are `Stack.Toolbar` items, in the tabs' glass: back at the left;
+  at the right ✓ (Save or Add), and before it a ••• menu with what is done
+  rarely, Delete among it. A page has no red button at its end. ✓ is filled
+  (`variant="prominent"`) only while it can be pressed. With nothing to
+  save it is plain glass like Back, its check in the secondary colour: a
+  filled grey disc read as a button held down.
+- Notes are last (`FormNotes`) and take the height the page has left, so a
+  page with little on it ends in room to write, not in bare background.
+  On a page longer than the screen the card is as tall as its text, two
+  lines at least. The last card ends at the home indicator's strip: the
+  page has no margin of its own under it, which was 16pt of nothing more.
+- Leaving: the system's swipe back works from the left edge and, on iOS 26,
+  from anywhere on the page. An editor with unsaved changes turns the swipe
+  off (`gestureEnabled`) and its back button asks "Discard changes?" first;
+  for that it draws its own back button, the same chevron. A new task
+  with nothing typed just leaves. A page with nothing to lose keeps
+  the system's back button.
+
+A push and a sheet take the same time to appear. Recorded on the release
+build (iPhone 18 Pro simulator, 30 fps, so a frame is 33 ms; counted from the
+touch going down, where a tab switch reads 420 to 510 ms; the first of a
+launch aside): an existing task answers at 595 to 600 ms as a page, where
+its sheet took 570 to 600 ms; a new task at 565 to 570 ms (570 to 615 ms).
+A page with no keyboard is at rest 20 to 40 ms sooner than its sheet was.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -135,9 +205,9 @@ scrolls down (`minimizeBehavior="onScrollDown"`).
 
 Each tab is wrapped in a Stack for native headers, and all three take their
 `screenOptions` from `useTabStackOptions` (`apps/native/lib/stack-options.ts`):
-titles in the app's serif, no bar background (content scrolls under the bar and
-iOS fades the edge), buttons in the text colour. Header controls use
-`Stack.Screen` with `headerLeft`/`headerRight` options.
+titles in the app's serif, no bar background (a page that scrolls under the
+bar draws it one, see `ScrolledBar` below), buttons in the text colour. Header
+controls use `Stack.Screen` with `headerLeft`/`headerRight` options.
 
 Settings has its title at the left of the bar. The title is `TabTitle`
 (`apps/native/components/tab-title.tsx`), a bar item, not the native title:
@@ -159,9 +229,150 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
-- Editor flow (shared by the Tasks and Calendar tabs): `apps/native/hooks/use-task-editor-flow.ts`
-  owns the draft, create/save/delete/toggle-done, and the recurring-task scope prompts,
-  which render through `apps/native/components/tasks/task-scope-dialogs.tsx`.
+- Editor: the `/task/new` and `/task/<id>` pages, opened from both the Tasks
+  and Calendar tabs with `router.push`. See
+  [mobile-task-editor.md](./mobile-task-editor.md).
+
+### Forms
+
+`apps/native/components/form/form.tsx` holds what an editor page is built
+from, so every editor has the same sizes and behaviour:
+
+- `FormScroll`: the page's scroll view. It takes the page's `heading` and
+  the `title` the bar shows once the heading has scrolled out
+  (`ScrolledBar`). Its content is at least as tall as
+  the room between the bar and the bottom of the screen, so a last section
+  that grows reaches the bottom. It moves with the keyboard, keeping the
+  field being typed in above it, and scrolls a picker into view when a row
+  opens one that reaches below the screen. The bars' heights are insets the
+  page sets itself (`contentInset`, with
+  `contentInsetAdjustmentBehavior="never"`), not ones iOS adds. React
+  Native puts a page back where it was each time the keyboard's frame
+  changes, and won't put it higher than minus the inset it was given; with
+  iOS's own inset that was 0, so a page at its top went up under the bar
+  and a title of two lines or more had its first lines behind the buttons.
+- `FormNotes`: the notes card that ends an editor. It takes the height the
+  page has left (two lines at least, 72pt) and all of it is the field.
+- `FormSection`: a card of items with a hairline between them. Anything that
+  isn't a `FormRow` goes in a `FormItem`, which draws the hairline.
+- `FormRow`: a label on the left, controls on the right, 52pt tall or more.
+  Its children render under the row: a `FormDrawer` for each picker the row
+  opens. The row is clipped, so a picker is uncovered as its row grows.
+- `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
+  a chip that opens a native menu. `FormStepper` is a whole number with minus
+  and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
+  light and its `accent` in dark, where `secondary` is two points of
+  lightness off the card and a pill could hardly be seen.
+- `FormDrawer`: a picker's place under its row, with whatever goes with the
+  picker (a "Remove" chip). `DayPicker` (a month of days, see "Picking a
+  day" below), `FormTimePicker` (the iOS time wheels) and `FormWheel` (a
+  wheel of choices) go in one. Call
+  `animateFormLayout()` before the state change that opens or closes a
+  drawer: the drawer and the rows below slide to their new place in 200 ms.
+  Nothing fades.
+  - A drawer's content is built while the drawer is closed, and kept. A
+    closed drawer is clipped to no height and hidden from VoiceOver, so
+    opening it only uncovers what is already there, and closing one as
+    another opens moves both at once with their pickers in them.
+  - iOS takes 45 to 65 ms to build a wheel, and the app stands
+    still meanwhile. Built as its row opened, a picker held the row's first
+    frames back: the row stood still for about 100 ms after the finger
+    lifted (with the old picker's place empty, when one was open) and then
+    showed most of the way open in one step. Now the row moves in the frame
+    after the finger lifts, 65 to 100 ms sooner (release build, iPhone 18
+    Pro simulator).
+  - `FormScroll` builds its drawers one at a time, 120 ms apart, once the
+    screen has finished arriving (`transitionEnd`), so no pause is long
+    enough to feel and none falls in the arrival. A drawer opened before
+    its turn is built then, as before.
+  - Its menus (`FormMenu`, `ChoiceMenu`) wait for the same turn, ahead of
+    the drawers; until then the chip shows alone, and the swap can't be
+    seen. A SwiftUI menu is slow to build and lay out the first time in a
+    launch, and built with the page, the menus held the first task
+    page of a launch 35 to 55 ms longer before it slid in. Warming one up
+    out of sight at launch didn't help; only building them later did.
+    Outside a form (Settings) a menu is built at once.
+  - The wheels' height is set in code, 216pt: a closed drawer's picker
+    needs its size before iOS has reported one. The month of days is React
+    Native views and has its own height, the same for every month.
+  - Wheels always have a value to show, so "Add time" sets one as it opens
+    them. A date doesn't: its month of days opens with no day chosen (see
+    [mobile-task-editor.md](./mobile-task-editor.md)).
+- `FormTextArea`: a text field that grows with its text. A hidden copy of
+  the text sets its height, because the iOS text view sized by its own
+  measure drops its last line. Give it a font and a size, and no line height.
+  Its placeholder is in the regular weight whatever the font, so a
+  placeholder in the title's medium weight doesn't read as typed text.
+  `fill` makes it take the height its parent has left.
+  - `focusOnOpen` gives it the keyboard when its page starts to slide in
+    later (570 to 640 ms, against 565 to 595), and the first of a launch
+    about 100 ms later (710 to 740 ms, against 620 to 630).
+  - A drag that starts on the field scrolls the page
+    (`rejectResponderTermination` off). By default a React Native text
+    field keeps the touch, and takes the keyboard when the drag ends inside
+    it, as most drags do in a title or notes as tall as the screen.
+
+Text is 16pt for labels and 15pt in chips; touch targets are 44pt.
+
+### Picking a day
+
+`apps/native/components/form/day-picker.tsx` holds `DayPicker`, the one
+calendar a day is picked from: the Start and Due rows of a task and the end
+date of its repeat. It replaced SwiftUI's
+graphical `DatePicker`, which always draws some day as chosen (so an unset
+date had to be set to today for its calendar to open) and is set in the
+system font.
+
+- **What it shows.** A heading with the month and year and ‹ › at its right,
+  the weekdays, and six weeks of days, so every month is the same height.
+  The week starts where the Month view's does (`WEEK_START` in
+  `components/calendar/month-grid.ts`, which also makes the weeks:
+  `monthGridWeeks`). The chosen day is filled, today is ringed, the days of
+  the months before and after are quieter and can be tapped too (the grid
+  then slides to their month). With no `value` no day is filled, and
+  nothing changes until one is tapped.
+- **Sizes.** A day's cell is 44pt tall and a seventh of the grid wide, its
+  circle 38pt, its number 17pt. ‹ and › are each one column wide, so they
+  sit over Friday and Saturday. The heading starts 16pt into a card, level
+  with a row's label. The numbers stop growing with the system text size
+  at 1.3 times, because a cell is a fixed size.
+- **A swipe turns the month.** The months are pages of a native paging
+  scroll view, sideways, so the swipe has the system's own feel, and on a
+  pushed page iOS decides between it and the swipe back as it does for any
+  sideways scroller. The scroll view is 2,401 pages wide (a hundred years
+  each way from the month it opened on) and only the month in view and the
+  one on each side are drawn, each at its own page's place, so nothing is
+  moved or redrawn when a swipe ends. The heading changes when a swipe is
+  half way. ‹ and › change the heading at once and slide the page; a tap
+  that comes while a slide is going ends that slide first.
+- **A month far off.** The heading opens the twelve months of a year in
+  the grid's place, with ‹ › stepping the year. The month the days are on
+  is filled and this month is ringed. A tapped month shows its days. A
+  wheel of months and years was the other choice; this one is in the app's
+  type and builds nothing native.
+- **`minimum`** is the first day that can be picked (a task's start, for
+  its repeat's end). Earlier days are dimmed and can't be tapped, ‹ is off in that
+  day's month, and a swipe stops there: the scroll view's left inset is
+  negative, which is where UIKit stops it.
+- **When the value changes from outside** (a date typed in a title, an end
+  moved with its start) the grid goes to the value's month.
+- **It is drawn again only when what it shows changes.** A form draws its
+  rows again with every letter typed in its title, closed pickers
+  included. A month's page (`MonthPage`) is memoised on text props, the
+  month, the chosen day, today and the minimum. That this matters is
+  reasoned from the 126 cells of a picker's three pages, not measured.
+- **VoiceOver.** Each day is a button whose frame is its own cell, labelled
+  "Tuesday, December 8" (with the year when it isn't this one, and "Today,"
+  first on today), selected when chosen and dimmed when it can't be picked.
+  The pages either side and the weekday row are hidden from it.
+- **In a sheet.** react-native-screens takes a scroll view that is a direct
+  native child of a form sheet's content for the sheet's own and gives it
+  the whole sheet's frame. React Native folds plain wrapper views away, so
+  the month pager became that child and was drawn over
+  the heading. The view around the pager is kept (`collapsable={false}`).
+- **With Reduce Motion on** the month changes without a slide.
+- Not built: a way back to today from a far month other than paging or the
+  months of the year, and a range drawn between two days.
 
 ### Google calendar visibility picker
 
@@ -234,7 +445,7 @@ Example:
 
 ## Editor behavior
 
-See [mobile-task-popover.md](./mobile-task-popover.md) and
+See [mobile-task-editor.md](./mobile-task-editor.md) and
 [mobile-event-popover.md](./mobile-event-popover.md) for editor layouts,
 creation flows, and recurrence scope prompts.
 

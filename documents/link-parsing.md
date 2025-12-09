@@ -4,7 +4,7 @@ Server-side metadata extraction for URLs attached to tasks. Detects the content 
 
 ## How it works
 
-1. User pastes one or more URLs into the command bar input, web task edit popover, or mobile task editor sheet.
+1. User pastes one or more URLs into the command bar input, web task edit popover, or mobile task editor page.
 2. The command bar calls `tasks.parseLink` through `useLinkMetadata`, one in-memory TanStack query per URL. The task editors call it from the add-link handler and await each call's own promise.
 3. `LinkParserService` asks each resolver in turn (`linkResolvers` in `service.ts`) and uses the first whose `matches(url)` is true, or the Open Graph fallback when none does.
 4. The resolver fetches metadata (via API or scraping), validates the response with Zod, and returns a `LinkMeta` object. Resolvers fetch through `fetchJson(request, schema)` and `fetchText(request)` in `fetch.ts`, which turn a failed request, a non-2xx status, unreadable JSON, or a schema mismatch into a `LinkParseError`.
@@ -133,7 +133,7 @@ Links come from users, so every fetch made while parsing one, by a resolver or t
 - The shared `TaskFields` adds a placeholder, then replaces it with the `parseLink` result; auto-fill uses the first link
 - Each link card is clickable to open the URL in a new tab
 
-### Mobile task editor sheet
+### Mobile task editor page
 
 - Multi-link UI via `NativeLinkListEditor` component (extracted to reduce `TaskEditorSheet` complexity)
 - Receives clean callbacks (`onAddLink`, `onRemoveLink`, `onLinkInputChange`)

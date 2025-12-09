@@ -4,8 +4,9 @@ import { useColor } from "@/hooks/use-color";
 
 /**
  * The header every tab's stack shares: the app's serif for titles, no
- * background of its own (content scrolls under it and iOS fades the edge),
- * and bar buttons in the text colour.
+ * background of its own, and bar buttons in the text colour. A page draws
+ * the bar's background itself once it has scrolled (`ScrolledBar`), so
+ * iOS's own fade at the top is off.
  */
 export function useTabStackOptions(): ComponentProps<
   typeof Stack
@@ -20,6 +21,12 @@ export function useTabStackOptions(): ComponentProps<
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerTransparent: true,
+    scrollEdgeEffects: {
+      bottom: "automatic",
+      left: "automatic",
+      right: "automatic",
+      top: "hidden",
+    },
   };
 }
 
@@ -33,4 +40,21 @@ export function useTabRootScreenOptions(): ComponentProps<
 >["options"] {
   const backgroundColor = useColor("background");
   return { headerStyle: { backgroundColor }, headerTransparent: false };
+}
+
+/**
+ * A page pushed over the tabs, for a task or an event: the whole screen
+ * under a bar with no title and no background, so the page's own heading is
+ * the first thing in its content. The swipe back comes with it.
+ */
+export function usePageScreenOptions(): ComponentProps<
+  typeof Stack.Screen
+>["options"] {
+  return {
+    ...useTabStackOptions(),
+    // Held down, iOS's Back button would list the tabs under their route's
+    // name.
+    headerBackButtonMenuEnabled: false,
+    headerTitle: "",
+  };
 }
