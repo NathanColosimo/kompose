@@ -117,6 +117,11 @@ import {
   useDragSession,
 } from "@/components/calendar/drag-session";
 import { useEventDrag } from "@/components/calendar/event-drag";
+import {
+  HeaderSearch,
+  useOpenEventSearch,
+  WhileSearchClosed,
+} from "@/components/calendar/header-search";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import { TimeGrid } from "@/components/calendar/time-grid";
@@ -231,6 +236,7 @@ export default function CalendarTab() {
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
   const store = useStore();
+  const openSearch = useOpenEventSearch();
   const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
   const [agendaTodayWay, setAgendaTodayWay] = useState<TodayWay | null>(null);
   const showAgendaDays = useCallback(
@@ -734,62 +740,68 @@ export default function CalendarTab() {
         setLifted(null);
       }}
     >
-      {/* The agenda's title is the month at its top. */}
-      {isAgenda ? null : (
-        <TabTitle>
-          {visibleMonthsTitle(pager.date, view === "month" ? 1 : pager.count)}
-        </TabTitle>
-      )}
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button />
-        <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
-          <Stack.Toolbar.Menu inline>
-            {[1, 2, 3].map((days) => (
+      <WhileSearchClosed>
+        {/* The agenda's title is the month at its top. */}
+        {isAgenda ? null : (
+          <TabTitle>
+            {visibleMonthsTitle(pager.date, view === "month" ? 1 : pager.count)}
+          </TabTitle>
+        )}
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+            <Stack.Toolbar.Menu inline>
+              {[1, 2, 3].map((days) => (
+                <Stack.Toolbar.MenuAction
+                  isOn={view === "days" && pager.count === days}
+                  key={days}
+                  onPress={() => {
+                    setChosenSlot(null);
+                    setView("days");
+                    setVisibleDaysCount(days);
+                  }}
+                >
+                  {days === 1 ? "1 day" : `${days} days`}
+                </Stack.Toolbar.MenuAction>
+              ))}
               <Stack.Toolbar.MenuAction
-                isOn={view === "days" && pager.count === days}
-                key={days}
+                isOn={isAgenda}
                 onPress={() => {
-                  setChosenSlot(null);
-                  setView("days");
-                  setVisibleDaysCount(days);
+                  setView("agenda");
+                  setCurrentDate(today);
                 }}
               >
-                {days === 1 ? "1 day" : `${days} days`}
+                Agenda
               </Stack.Toolbar.MenuAction>
-            ))}
+              <Stack.Toolbar.MenuAction
+                isOn={isMonth}
+                onPress={() => {
+                  setChosenSlot(null);
+                  setView("month");
+                }}
+              >
+                Month
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
             <Stack.Toolbar.MenuAction
-              isOn={isAgenda}
-              onPress={() => {
-                setView("agenda");
-                setCurrentDate(today);
-              }}
+              icon="calendar"
+              onPress={() => router.push("/go-to-date")}
             >
-              Agenda
+              Go to date…
             </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction
-              isOn={isMonth}
-              onPress={() => {
-                setChosenSlot(null);
-                setView("month");
-              }}
-            >
-              Month
-            </Stack.Toolbar.MenuAction>
+            {calendarsMenu}
           </Stack.Toolbar.Menu>
-          <Stack.Toolbar.MenuAction
-            icon="calendar"
-            onPress={() => router.push("/go-to-date")}
-          >
-            Go to date…
-          </Stack.Toolbar.MenuAction>
-          {calendarsMenu}
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button
-          accessibilityLabel="New event"
-          icon="plus"
-          onPress={createFromHeader}
-        />
-      </Stack.Toolbar>
+          <Stack.Toolbar.Button
+            accessibilityLabel="New event"
+            icon="plus"
+            onPress={createFromHeader}
+          />
+          <Stack.Toolbar.Button
+            accessibilityLabel="Search events"
+            icon="magnifyingglass"
+            onPress={openSearch}
+          />
+        </Stack.Toolbar>
+      </WhileSearchClosed>
 
       {isAgenda ? (
         <Agenda
@@ -993,6 +1005,12 @@ export default function CalendarTab() {
         onPress={goToToday}
         // Not over a block that is held, or the chooser on a slot.
         way={lifted || chosenSlot ? null : todayWay}
+      />
+      <HeaderSearch
+        allDayEvents={allDayEventsByDay}
+        onOpen={openEvent}
+        timedEvents={timedEventsByDay}
+        today={today}
       />
     </View>
   );

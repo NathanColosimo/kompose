@@ -27,6 +27,7 @@ import { TabTitle } from "@/components/tab-title";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
+import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
@@ -103,7 +104,7 @@ export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
 }
 
 /** With `last`, the heading of a run of days with nothing on them. */
-function DayHeading({
+export function DayHeading({
   day,
   isEmpty,
   last = day,
@@ -169,6 +170,7 @@ function ItemRow({
   details,
   mark,
   onPress,
+  search = "",
   struck = false,
   times,
   title,
@@ -179,6 +181,8 @@ function ItemRow({
   details: BlockDetail[];
   mark?: ReactNode;
   onPress: () => void;
+  /** The search the row was found by, whose words are tinted in it. */
+  search?: string;
   struck?: boolean;
   /** The start and, under it, the end; or "All day". */
   times: string[];
@@ -219,7 +223,7 @@ function ItemRow({
             className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
           >
-            {title}
+            <MatchText search={search} text={title} />
           </Text>
           {details.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -237,7 +241,7 @@ function ItemRow({
                     className="text-muted-foreground shrink text-[13px]"
                     numberOfLines={1}
                   >
-                    {detail.label}
+                    <MatchText search={search} text={detail.label} />
                   </Text>
                 </View>
               ))}
@@ -256,17 +260,22 @@ function segmentTimes({ segmentEnd, segmentStart }: DaySegment): string[] {
   return segmentEnd.equals(segmentStart) ? [start] : [start, end];
 }
 
-function EventRow({
+export function EventRow({
+  details: found,
   onOpen,
   row,
+  search,
 }: {
+  /** In place of the event's usual details: what a search found it by. */
+  details?: BlockDetail[];
   onOpen: (source: GoogleEventSource) => void;
   row: Extract<DayItem, { type: "allDay" | "event" }>;
+  search?: string;
 }) {
   const { source } = row.item;
   const { background } = useGoogleEventColors(source);
   const title = eventTitle(source.event);
-  const details = eventDetails(source.event);
+  const details = found ?? eventDetails(source.event);
   return (
     <ItemRow
       accessibilityLabel={
@@ -279,6 +288,7 @@ function EventRow({
       color={background}
       details={details}
       onPress={() => onOpen(source)}
+      search={search}
       struck={eventReply(source.event) === "declined"}
       times={row.type === "event" ? segmentTimes(row.item) : ["All day"]}
       title={title}

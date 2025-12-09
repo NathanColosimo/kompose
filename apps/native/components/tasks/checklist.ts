@@ -61,6 +61,19 @@ export function writeChecklist(
   return [...lines, ...(isParted ? [""] : []), notes].join("\n");
 }
 
+export function checklistProgress(
+  description: string | null
+): { done: number; total: number } | null {
+  const { items } = readChecklist(description ?? "");
+  if (items.length === 0) {
+    return null;
+  }
+  return {
+    done: items.filter((item) => item.done).length,
+    total: items.length,
+  };
+}
+
 export function withNotes(description: string, notes: string): string {
   return writeChecklist(readChecklist(description).items, notes);
 }

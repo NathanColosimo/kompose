@@ -105,7 +105,7 @@ from its route params and clears them:
 
 | Link | Does |
 |------|------|
-| `kompose:///(tasks)?view=today` | Shows the Today list |
+| `kompose:///(tasks)?view=today` | Shows the Today list, closing a search |
 | `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the composer for a task today. `tag` and `start` are optional |
 | `kompose:///(tasks)?compose=inbox` | Opens the composer for a task with no date |
 | `kompose:///(tasks)?compose=<text>` | Opens the composer with that text typed, and no date. Any value but `task` and `inbox` is text |
@@ -170,6 +170,20 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 - Selecting several tasks changes a repeating task for this occurrence
   only, with no question per task. Each task is its own write: the API has
   no call for several.
+
+### Search
+
+Both tabs' search is `SearchHeader` (`components/ui/search-header.tsx`):
+the app's own field in a bar item, not `Stack.SearchBar`. Placed `stacked`,
+the native one cost a row above the chips; placed `integratedButton`, its ✕
+closes the field without telling the app.
+
+- Event search asks the server (`events.list` with a `query`), one request
+  per shown calendar. Google looks for the typed text as a whole, so two
+  words find only events with those two words together.
+- Its window is whole months, 12 before this month to 12 after, the same
+  all month, so the server's cached copy answers every search after the
+  first.
 
 ## Calendar tab
 
