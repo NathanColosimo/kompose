@@ -5,6 +5,7 @@ import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
 import { readEventTitle } from "@/components/calendar/event-reading";
+import { readingWithout } from "@/components/tasks/reading-without";
 
 const timeZone = "America/New_York";
 // A Wednesday.
@@ -32,15 +33,16 @@ function slot(day: string): CreateEventDraft {
 
 /**
  * The title a typed text saves as, when the event is and how it repeats,
- * typed today in the slot on `day`.
+ * typed today in the slot on `day`, with the chips in `without` taken off.
  */
-function reading(marked: string, day = "2026-12-02") {
+function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   const { spans, text } = parseMarkup(marked);
-  const read: ParsedTask = {
-    ...resolveFields({ now, spans, text }),
-    spans,
-    tags: [],
-  };
+  const read: ParsedTask = readingWithout(
+    { ...resolveFields({ now, spans, text }), spans, tags: [] },
+    new Set(without),
+    now,
+    text
+  );
   const { draft, title } = readEventTitle(slot(day), read, timeZone, text);
   return {
     end: `${draft.endDate} ${draft.endTime}`,
@@ -196,5 +198,39 @@ describe("a repeat in a new event's title", () => {
       repeat: [],
       title: "Book club first monday of every month",
     });
+  });
+
+  test("gives a time taken off back to the title as it was typed", () => {
+    expect(
+      reading("[T:Lunch with Sam] [S:tomorrow 1pm] for [M:1h]", "2026-12-02", [
+        "start",
+        "duration",
+      ])
+    ).toEqual({
+      end: "2026-12-02 15:30:00",
+      repeat: [],
+      start: "2026-12-02 15:00:00",
+      title: "Lunch with Sam tomorrow 1pm for 1h",
+    });
+  });
+
+  test("keeps the time when the repeat is taken off", () => {
+    const standup = {
+      end: "2026-12-02 09:15:00",
+      repeat: [],
+      start: "2026-12-02 09:00:00",
+      title: "Standup every weekday",
+    };
+    expect(
+      reading("[T:Standup] [R:every weekday] [S:9am] [M:15m]", "2026-12-02", [
+        "repeat",
+      ])
+    ).toEqual(standup);
+    // As the model reads it: the time inside the repeat.
+    expect(
+      reading("[T:Standup] [R:every weekday 9am] [M:15m]", "2026-12-02", [
+        "repeat",
+      ])
+    ).toEqual(standup);
   });
 });

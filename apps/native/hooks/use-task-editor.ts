@@ -176,12 +176,21 @@ export function useTaskEditor({
   editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  onCreate,
   reading,
   task,
 }: {
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
   onClose: () => void;
+  /**
+   * `created` resolves to what the server made: one task, or every occurrence
+   * of one that repeats.
+   */
+  onCreate?: (
+    task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
+    created: Promise<TaskSelectDecoded[]>
+  ) => void;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -258,12 +267,15 @@ export function useTaskEditor({
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
     };
-    createTask.mutate({
+    const created = createTask.mutateAsync({
       ...writtenFields(final, finalRead),
       isException: false,
       seriesMasterId: null,
       status: "todo",
     });
+    // A failed add has shown its alert (`useTasks`).
+    created.catch(() => undefined);
+    onCreate?.(final, created);
   }
 
   function save() {

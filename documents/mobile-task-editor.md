@@ -2,10 +2,28 @@
 
 A task is created and edited on one page
 (`apps/native/components/tasks/task-editor.tsx`, with its draft in
-`apps/native/hooks/use-task-editor.ts`), pushed over the tabs. What every
-pushed page shares is in [mobile.md](./mobile.md#pages-sheets-and-menus).
-How each part works, and why, is in its comments; this note holds what they
-don't say.
+`apps/native/hooks/use-task-editor.ts`), pushed over the tabs. On the Tasks
+tab a new task is typed into the composer instead, which opens the page
+when asked. What every pushed page shares is in
+[mobile.md](./mobile.md#pages-sheets-and-menus). How each part works, and
+why, is in its comments; this note holds what they don't say.
+
+## The composer
+
+`TaskComposer`, on the card in `apps/native/components/composer.tsx`. That
+file's comments say why the card goes to its place ahead of the keyboard,
+what the first open of a launch does, and how ⤢ hands the draft to the page.
+
+- A task that went to another list says so where the chips were. Not a
+  toast: the tab bar's own notice is under the keyboard.
+- The page that ⤢ opens doesn't focus its title: taking the keyboard back
+  while the composer's was still leaving left the page scrolled, its title
+  under the header's buttons.
+- Tried and dropped:
+  - on the first open of a launch, when no keyboard height is known yet,
+    sending the card ahead to a guessed height: it stood over an empty gap;
+  - asking for the keyboard at the press, without waiting a frame for the
+    card to be drawn: the screen answered the touch about 200 ms later.
 
 ## Layout
 
