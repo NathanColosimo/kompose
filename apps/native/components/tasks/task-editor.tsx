@@ -40,6 +40,11 @@ import {
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { readChecklist, withNotes } from "@/components/tasks/checklist";
 import { defaultStartTime } from "@/components/tasks/schedule-days";
+import {
+  TASK_ALERT_OFF_NOTE,
+  TaskAlertRow,
+  useDefaultTaskLead,
+} from "@/components/tasks/task-alert-row";
 import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
@@ -448,6 +453,15 @@ function TaskForm({
     }
   }
 
+  // A day with no time has nothing to alert at, so it has no Alert row.
+  const hasStartTime = Boolean(draft.startDate && draft.startTime);
+  const defaultLead = useDefaultTaskLead();
+  const alertIsOff =
+    hasStartTime &&
+    defaultLead === null &&
+    draft.alert !== null &&
+    draft.alert !== "none";
+
   const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
   function togglePicker(picker: OpenPicker) {
     Keyboard.dismiss();
@@ -518,7 +532,7 @@ function TaskForm({
         rightButtons={task ? 2 : 1}
         title={savedTitle || draft.title}
       >
-        <FormSection>
+        <FormSection footer={alertIsOff ? TASK_ALERT_OFF_NOTE : undefined}>
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
@@ -534,6 +548,15 @@ function TaskForm({
             today={today}
             updateDraft={updateDraft}
           />
+          {hasStartTime ? (
+            <TaskAlertRow
+              alert={draft.alert}
+              defaultLead={defaultLead}
+              onChange={(alert) =>
+                updateDraft((current) => ({ ...current, alert }))
+              }
+            />
+          ) : null}
         </FormSection>
 
         <TaskChecklist

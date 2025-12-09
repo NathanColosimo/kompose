@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
 import { eventAlertMinutes } from "@/components/reminders/event-alerts";
 import type { ReminderSettings } from "@/components/reminders/reminder-settings";
+import { taskAlertMinutes } from "@/components/reminders/task-alerts";
 import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
 
 /** iOS keeps this many pending local notifications and drops the rest. */
@@ -47,7 +48,7 @@ export interface PlannedNotification {
 
 type ReminderTask = Pick<
   TaskSelectDecoded,
-  "id" | "startDate" | "startTime" | "status" | "title"
+  "alert" | "id" | "startDate" | "startTime" | "status" | "title"
 >;
 
 interface ReminderCalendar {
@@ -81,11 +82,16 @@ function onTheMinute(moment: Temporal.ZonedDateTime) {
 
 function taskNotifications(
   tasks: ReminderTask[],
-  leadMinutes: number,
+  defaultLeadMinutes: number,
   timeZone: string
 ): PlannedNotification[] {
   return tasks.flatMap((task) => {
-    if (task.status === "done" || !(task.startDate && task.startTime)) {
+    const leadMinutes = taskAlertMinutes(task.alert, defaultLeadMinutes);
+    if (
+      task.status === "done" ||
+      leadMinutes === null ||
+      !(task.startDate && task.startTime)
+    ) {
       return [];
     }
     // A task's time is a time on the wall, wherever the phone is.

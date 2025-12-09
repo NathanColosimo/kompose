@@ -1,5 +1,6 @@
 import type {
   LinkMeta,
+  TaskAlert,
   TaskRecurrence,
   TaskSelectDecoded,
   UpdateScope,
@@ -22,6 +23,8 @@ import { Temporal } from "temporal-polyfill";
 import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
 
 export interface TaskDraft {
+  /** The task's own alert; null for the one Settings gives. */
+  alert: TaskAlert | null;
   description: string;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number;
@@ -39,6 +42,7 @@ export function newTaskDraft(
 ): TaskDraft {
   return {
     ...given,
+    alert: null,
     description: "",
     durationMinutes: 30,
     links: [],
@@ -50,6 +54,7 @@ export function newTaskDraft(
 
 export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
   return {
+    alert: task.alert,
     description: task.description ?? "",
     dueDate: task.dueDate,
     durationMinutes: task.durationMinutes,
@@ -74,6 +79,7 @@ function resolvedTitle(draft: TaskDraft, read: ParsedTask | null): string {
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   return {
+    alert: draft.alert,
     description: draft.description.trim() || null,
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
@@ -87,10 +93,9 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
 }
 
 function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
-  const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
-    next: draft,
-    previous: task,
-  });
+  const hasCoreFieldChanges =
+    draft.alert !== task.alert ||
+    haveTaskCoreFieldsChanged({ next: draft, previous: task });
   const previousTagIds = task.tags.map((tag) => tag.id);
   const hasChanges =
     hasCoreFieldChanges ||

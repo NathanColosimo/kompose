@@ -32,6 +32,9 @@ what the first open of a launch does, and how ⤢ hands the draft to the page.
   `InputAccessoryView` was tried first, when the editor was a modal screen:
   opened with its field focused it never showed, and the field couldn't be
   focused again. It hasn't been tried on the page.
+- **Alert** is offered only for a task with a start time, and the choice is
+  the task's own, saved with it. What "Default" means, and what still
+  depends on the phone in hand, is in [mobile.md](./mobile.md#reminders).
 
 ## Checklist
 

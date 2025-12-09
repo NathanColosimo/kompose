@@ -70,9 +70,14 @@ export const taskStatusEnum = pgEnum("task_status", [
   "done",
 ]);
 
+/** Not at all, or so many minutes before the task's start. */
+export const TASK_ALERTS = ["none", "0", "5", "10", "15", "30", "60"] as const;
+
 export const taskTable = pgTable(
   "task",
   {
+    /** Null: as each device's own settings say. */
+    alert: text("alert", { enum: TASK_ALERTS }),
     createdAt: timestamp("created_at", { mode: "string" })
       .notNull()
       .defaultNow(),

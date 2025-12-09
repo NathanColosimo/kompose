@@ -380,6 +380,12 @@ server part and no background fetch.
 - **To test in the simulator:** give a task a start time two minutes ahead
   and wait, in the app for the banner or on the Home Screen with the app
   closed. Pull a banner down for the buttons.
+- **A task can have its own alert:** the task's `alert` column (null,
+  `"none"` or the minutes as a string; `TASK_ALERTS` in
+  `packages/db/src/schema/task.ts`), so it follows the task to every phone.
+  Null means the lead time in this phone's Settings, and the switch in
+  Settings still decides whether this phone reminds at all. The web app has
+  no control for it and keeps it: it saves only the fields it edits.
 
 ## Task parser
 

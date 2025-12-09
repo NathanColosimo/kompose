@@ -1,5 +1,6 @@
 import { linkMetaSchema } from "@kompose/db/schema/link";
 import {
+  TASK_ALERTS,
   taskInsertSchema,
   taskSelectSchema,
   taskStatusEnum,
@@ -18,6 +19,8 @@ import { SORT_KEY_PATTERN } from "./order";
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
 export type { LinkMeta } from "@kompose/db/schema/link";
 export type { TaskRecurrence } from "@kompose/db/schema/task";
+export { TASK_ALERTS } from "@kompose/db/schema/task";
+export type TaskAlert = (typeof TASK_ALERTS)[number];
 
 // ============================================================================
 // SCOPE ENUMS (for recurring task operations)
@@ -38,11 +41,21 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
   tags: tagsSchema,
 });
 
+const alertSchema = z
+  .enum(TASK_ALERTS)
+  .describe(
+    'When the user\'s phone alerts for a task that has a start time: "none", or how many minutes before the start ("0" is at the start). Null leaves it to the phone\'s own setting.'
+  )
+  .nullable()
+  .optional();
+
 const taskInsertSchemaWithTagIds = taskInsertSchema.extend({
+  alert: alertSchema,
   tagIds: tagIdsSchema.optional(),
 });
 
 const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
+  alert: alertSchema,
   tagIds: tagIdsSchema.optional(),
 });
 
