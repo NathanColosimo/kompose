@@ -628,6 +628,42 @@ export function FormMenu<TValue extends string>({
   );
 }
 
+/**
+ * Circles to choose one of, seven to a row. A circle is as wide as it takes
+ * for the seven to reach both edges of the card (43pt on a 402pt phone), so
+ * no part of a column is left over at the right.
+ */
+export function FormChoiceGrid({ children }: { children: React.ReactNode }) {
+  // A cell's padding is half the gap to the next; the margin takes back the
+  // half around the outside.
+  return <View className="-m-1 flex-row flex-wrap">{children}</View>;
+}
+
+/** One choice of a grid. `children` is its circle; the whole cell is the target. */
+export function FormChoice({
+  accessibilityLabel,
+  children,
+  onPress,
+  selected,
+}: {
+  accessibilityLabel: string;
+  children: React.ReactNode;
+  onPress: () => void;
+  selected: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      className="aspect-square w-[14.28%] p-1 active:opacity-60"
+      onPress={onPress}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 /** A whole number with minus and plus, so a wrong value can't be typed. */
 export function FormStepper({
   accessibilityLabel,

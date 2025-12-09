@@ -43,7 +43,7 @@ export function useTabRootScreenOptions(): ComponentProps<
 }
 
 /**
- * A page pushed over the tabs, for a task or an event: the whole screen
+ * A page pushed over the tabs, for a task, an event or a tag: the whole screen
  * under a bar with no title and no background, so the page's own heading is
  * the first thing in its content. The swipe back comes with it.
  */

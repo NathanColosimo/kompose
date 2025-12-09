@@ -125,6 +125,9 @@ app/
   task/
     new.tsx                <- New task page (/task/new)
     [id].tsx               <- Task page (/task/<id>)
+  tag/
+    new.tsx                <- New tag page (/tag/new)
+    [id].tsx               <- Tag page (/tag/<id>)
   +not-found.tsx
 ```
 
@@ -136,7 +139,7 @@ app (`kompose://`, or the dev client's launch link) opened the first in
 alphabetical order, the calendar. The same addresses work as `kompose://`
 links, for example `kompose://calendar` or `kompose://settings/appearance`.
 
-A task opens as a page pushed on the root stack,
+A task and a tag each open as a page pushed on the root stack,
 over the tabs, with `usePageScreenOptions` (`apps/native/lib/stack-options.ts`).
 A route has an address, so the same page opens from a tap, from another tab,
 or from a `kompose://` link, and it keeps its own state instead of the screen
@@ -163,7 +166,7 @@ without using it, and its swipe down fights the form's scroll.
   content it has just the room for that (`useTitleRoom`), and none once
   it is longer. On a short page with a three-line title, the last
   line stayed in the fade at the page's bottom and the bar never showed
-  the title. The task pages have it.
+  the title. The task and tag pages have it.
   The buttons are native, so `ScrolledBar` keeps their size and iOS's
   margins as numbers, and a page says how many it has on the right. A
   title of several lines goes under the bar first: the
@@ -282,6 +285,14 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   Undo marks the task not done. Delete asks first and has no undo. While
   the notice shows, the list has its height more room at the bottom, so the
   last row can be scrolled out from under it.
+- Tags: the header's tag button is a native menu, "New tag" and one item per
+  tag, which open the `/tag/new` and `/tag/<id>` sheets
+  (`apps/native/components/tags/tag-editor.tsx`), built as a task's page
+  is: the icon and the name as the heading, then Color and Icon; ✓ saves,
+  Delete tag is in •••, and Back asks before unsaved changes go. It was a
+  sheet with ✕ and ✓, the one editor that wasn't a page. The name takes
+  no autocorrect, spell-check or suggestions: a tag's name is the user's
+  own word, and without them the keyboard has no strip over its keys.
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
 - Editor: the `/task/new` and `/task/<id>` pages, opened from both the Tasks
   and Calendar tabs with `router.push`. See
@@ -310,8 +321,8 @@ from, so every editor has the same sizes and behaviour:
 - `FormSection`: a card of items with a hairline between them, with an
   optional heading above and note below. Anything that isn't a `FormRow`
   goes in a `FormItem`, which draws the hairline.
-- `FormDestructiveButton`: a card that is one centred red button: Delete
-  tag in the tag sheet and Sign out on the Account page. A page's Delete is
+- `FormDestructiveButton`: a card that is one centred red button: Sign
+  out at the foot of Settings. A page's Delete is
   in its ••• menu instead.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
   Its children render under the row: a `FormDrawer` for each picker the row
@@ -321,6 +332,9 @@ from, so every editor has the same sizes and behaviour:
   and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
   light and its `accent` in dark, where `secondary` is two points of
   lightness off the card and a pill could hardly be seen.
+- `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
+  colour and icon), seven to a row. A circle is as wide as it takes for the
+  seven to reach both edges of the card.
 - `FormDrawer`: a picker's place under its row, with whatever goes with the
   picker (a "Remove" chip). `DayPicker` (a month of days, see "Picking a
   day" below), `FormTimePicker` (the iOS time wheels) and `FormWheel` (a
