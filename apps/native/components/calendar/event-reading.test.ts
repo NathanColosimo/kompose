@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+import { resolveFields } from "@kompose/task-parser/fields";
+import type { ParsedTask } from "@kompose/task-parser/parser";
+import { parseMarkup } from "@kompose/task-parser/spans";
+import { Temporal } from "temporal-polyfill";
+import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
+import { readEventTitle } from "@/components/calendar/event-reading";
+
+const timeZone = "America/New_York";
+// A Wednesday.
+const now = Temporal.ZonedDateTime.from(
+  "2026-12-02T09:00:00-05:00[America/New_York]"
+);
+
+/** A 30-minute event at 3:00 PM on `day`, as an empty slot opens one. */
+function slot(day: string): CreateEventDraft {
+  return {
+    allDay: false,
+    calendar: { accountId: "account", calendarId: "calendar" },
+    description: "",
+    endDate: Temporal.PlainDate.from(day),
+    endTime: Temporal.PlainTime.from("15:30"),
+    location: "",
+    mode: "create",
+    recurrence: [],
+    startDate: Temporal.PlainDate.from(day),
+    startTime: Temporal.PlainTime.from("15:00"),
+    summary: "",
+  };
+}
+
+/**
+ * The title a typed text saves as, when the event is and how it repeats,
+ * typed today in the slot on `day`.
+ */
+function reading(marked: string, day = "2026-12-02") {
+  const { spans, text } = parseMarkup(marked);
+  const read: ParsedTask = {
+    ...resolveFields({ now, spans, text }),
+    spans,
+    tags: [],
+  };
+  const { draft, title } = readEventTitle(slot(day), read, timeZone, text);
+  return {
+    end: `${draft.endDate} ${draft.endTime}`,
+    repeat: draft.recurrence,
+    start: `${draft.startDate} ${draft.startTime}`,
+    title,
+  };
+}
+
+describe("readEventTitle", () => {
+  test("sets the day, the start and the length, and keeps the rest as the title", () => {
+    expect(reading("[T:Lunch with Ana] [S:Friday 1pm] [M:45m]")).toEqual({
+      end: "2026-12-04 13:45:00",
+      repeat: [],
+      start: "2026-12-04 13:00:00",
+      title: "Lunch with Ana",
+    });
+  });
+
+  test("keeps the slot's time for a day alone, and its length for a time alone", () => {
+    expect(reading("[T:Team offsite] [S:next tuesday]")).toMatchObject({
+      end: "2026-12-08 15:30:00",
+      start: "2026-12-08 15:00:00",
+      title: "Team offsite",
+    });
+    expect(reading("[T:Dentist] at [S:10am]")).toMatchObject({
+      end: "2026-12-02 10:30:00",
+      start: "2026-12-02 10:00:00",
+      title: "Dentist",
+    });
+  });
+
+  test("ends the next day when the length runs past midnight", () => {
+    expect(reading("[T:Flight home] [S:11pm] [M:2h]")).toMatchObject({
+      end: "2026-12-03 01:00:00",
+      start: "2026-12-02 23:00:00",
+      title: "Flight home",
+    });
+  });
+
+  test("leaves tags and other words an event has no field for in the title", () => {
+    expect(
+      reading("[T:Review] [S:thursday 2pm] [D:high priority] [G:#work]").title
+    ).toBe("Review high priority #work");
+  });
+
+  test("leaves a number alone in the title, at the slot's time", () => {
+    for (const marked of [
+      "[T:Review chapter] [S:4]",
+      "[T:Buy stamps] [M:30]",
+    ]) {
+      expect(reading(marked)).toMatchObject({
+        end: "2026-12-02 15:30:00",
+        start: "2026-12-02 15:00:00",
+        title: parseMarkup(marked).text,
+      });
+    }
+  });
+
+  test("reads nothing from a title that would be empty", () => {
+    expect(reading("[S:Lunch]")).toEqual({
+      end: "2026-12-02 15:30:00",
+      repeat: [],
+      start: "2026-12-02 15:00:00",
+      title: null,
+    });
+    expect(reading("[R:every Monday]").repeat).toEqual([]);
+  });
+});
+
+describe("a repeat in a new event's title", () => {
+  test("repeats on the weekdays named, from the first of them", () => {
+    expect(reading("[T:Standup] [R:every weekday 9am] [M:15m]")).toEqual({
+      end: "2026-12-02 09:15:00",
+      repeat: ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"],
+      start: "2026-12-02 09:00:00",
+      title: "Standup",
+    });
+    expect(reading("[T:Yoga] [R:every Tue and Thu 6pm]")).toMatchObject({
+      repeat: ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"],
+      start: "2026-12-03 18:00:00",
+      title: "Yoga",
+    });
+  });
+
+  test("counts from the slot's day, not from today", () => {
+    // Thursday of the week after: the Monday before it has gone by.
+    expect(reading("[T:Standup] [R:every Monday]", "2026-12-10")).toMatchObject(
+      { repeat: ["RRULE:FREQ=WEEKLY"], start: "2026-12-14 15:00:00" }
+    );
+    expect(
+      reading("[T:Team sync] [R:every 2 weeks]", "2026-12-10")
+    ).toMatchObject({
+      repeat: ["RRULE:FREQ=WEEKLY;INTERVAL=2"],
+      start: "2026-12-10 15:00:00",
+      title: "Team sync",
+    });
+  });
+
+  test("counts from the start it is given, when it has one", () => {
+    expect(
+      reading(
+        "[T:Team sync] [R:every 2 weeks] starting [S:tomorrow]",
+        "2026-12-10"
+      )
+    ).toMatchObject({
+      repeat: ["RRULE:FREQ=WEEKLY;INTERVAL=2"],
+      start: "2026-12-03 15:00:00",
+    });
+  });
+
+  test("leaves the day of the month to the start when it is the start's", () => {
+    expect(reading("[T:Pay rent] [R:monthly on the 1st]")).toMatchObject({
+      repeat: ["RRULE:FREQ=MONTHLY"],
+      start: "2027-01-01 15:00:00",
+      title: "Pay rent",
+    });
+    // February has no 31st, so the series' first day isn't its day.
+    expect(
+      reading("[T:Close the books] [R:monthly on the 31st]", "2027-02-10")
+    ).toMatchObject({
+      repeat: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=31"],
+      start: "2027-02-28 15:00:00",
+    });
+  });
+
+  test("ends after a number of times, or at the end of a day", () => {
+    expect(reading("[T:Water plants] [R:daily for 10 days]").repeat).toEqual([
+      "RRULE:FREQ=DAILY;COUNT=10",
+    ]);
+    // The last second of January 31 in New York.
+    expect(reading("[T:Review] [R:every Sunday until Jan 31]").repeat).toEqual([
+      "RRULE:FREQ=WEEKLY;UNTIL=20270201T045959Z",
+    ]);
+  });
+
+  test("drops a deadline's words when it is where the repeat ends", () => {
+    expect(
+      reading("[T:Review] [R:every Sunday] through [U:January]")
+    ).toMatchObject({
+      repeat: ["RRULE:FREQ=WEEKLY;UNTIL=20270201T045959Z"],
+      title: "Review",
+    });
+    expect(reading("[T:Send invoice] [R:every Friday] by [U:noon]").title).toBe(
+      "Send invoice noon"
+    );
+  });
+
+  test("leaves a repeat the model couldn't resolve in the title", () => {
+    expect(
+      reading("[T:Book club] [R:first monday of every month]")
+    ).toMatchObject({
+      repeat: [],
+      title: "Book club first monday of every month",
+    });
+  });
+});

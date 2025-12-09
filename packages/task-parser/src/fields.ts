@@ -14,7 +14,7 @@ import {
 } from "./datetime/tokens";
 import { parseDuration } from "./duration";
 import type { TaskRecurrence } from "./recurrence";
-import type { Span } from "./spans";
+import type { Label, Span } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
@@ -451,6 +451,25 @@ function collectFields(
   };
 }
 
+/**
+ * The title for a form that has only some of a task's fields: what was read
+ * as `fields` and the filler go, and everything else read stays in it.
+ */
+export function titleWithout(original: Span[], fields: Label[], text?: string) {
+  const dropped = new Set<Label>(["F", ...fields]);
+  const spans = prepareSpans(original, text);
+  let title = "";
+  let previous: Span | undefined;
+  for (const each of spans) {
+    const span: Span = dropped.has(each.label) ? each : { ...each, label: "T" };
+    if (span.label === "T") {
+      title += (title ? proseJoiner(span, previous, text) : "") + span.text;
+    }
+    previous = span;
+  }
+  return sentence(cleanField(title).replace(LEADING_TO_PATTERN, ""));
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   now,
@@ -531,6 +550,14 @@ function weekdayList(
 
 const UNTIL_GAP_PATTERN =
   /\b(?<cue>until|till|til|thru|through|ending(?: on)?)\s*$/iu;
+
+/** As in "every Sunday through January". */
+export function deadlineEndsRepeat(spans: Span[], text?: string) {
+  const due = spans
+    .filter(({ label }) => label === "U")
+    .sort((a, b) => a.start - b.start)[0];
+  return repeatEndCue(due, text) !== null;
+}
 
 /** Whether the first due span follows "until"/"through" (a repeat's end). */
 function repeatEndCue(due: Span | undefined, text?: string) {
