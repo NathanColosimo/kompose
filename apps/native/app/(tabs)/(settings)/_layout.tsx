@@ -11,6 +11,16 @@ export default function SettingsLayout() {
         name="settings/index"
         options={{ ...useTabRootScreenOptions(), title: "Settings" }}
       />
+      <Stack.Screen
+        name="settings/appearance"
+        options={{ title: "Appearance" }}
+      />
+      <Stack.Screen name="settings/agents" options={{ title: "AI agents" }} />
+      {/* The page sets its title to the plugin's name. */}
+      <Stack.Screen
+        name="settings/connections/[plugin]"
+        options={{ title: "" }}
+      />
     </Stack>
   );
 }

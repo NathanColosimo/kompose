@@ -187,21 +187,33 @@ const CARD = "bg-card overflow-hidden rounded-[20px]";
 
 export function FormSection({
   children,
+  footer,
   title,
 }: {
   children: React.ReactNode;
+  footer?: string;
   title?: string;
 }) {
   return (
     <View className="gap-2">
       {title ? (
-        <Text className="text-muted-foreground px-4 text-sm">{title}</Text>
+        <Text
+          accessibilityRole="header"
+          className="font-sans-medium text-muted-foreground px-4 text-[13px]"
+        >
+          {title}
+        </Text>
       ) : null}
       <View className={CARD} style={{ borderCurve: "continuous" }}>
         {/* Every item draws a hairline above itself; the first one's is
             pulled out of the card and clipped. */}
         <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
       </View>
+      {footer ? (
+        <Text className="text-muted-foreground px-4 text-[13px] leading-snug">
+          {footer}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -324,7 +336,7 @@ export function FormRow({
       {/* Clipped: a picker is uncovered as its row grows. */}
       <View className="overflow-hidden" ref={row}>
         <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
-          <Text className="shrink-0 text-base">{label}</Text>
+          <Text className="shrink-0 text-[17px]">{label}</Text>
           <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
             {trailing}
           </View>
