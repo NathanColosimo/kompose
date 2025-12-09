@@ -33,7 +33,7 @@ import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   useCallback,
   useDeferredValue,
@@ -96,6 +96,11 @@ import {
   useDayPager,
   useStripRowHeight,
 } from "@/components/calendar/day-strip";
+import {
+  blockDraggingAtom,
+  DragSessionContext,
+  useDragSession,
+} from "@/components/calendar/drag-session";
 import { useEventDrag } from "@/components/calendar/event-drag";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
@@ -173,7 +178,6 @@ export default function CalendarTab() {
   const agendaRef = useAnimatedRef<FlatList>();
   // The first and last days with a row on screen; the agenda keeps it.
   const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
-  const store = useStore();
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
   // The mutation object is new on every render and `mutate` is not; the day
@@ -372,14 +376,14 @@ export default function CalendarTab() {
   // up with its handles.
   const [lifted, setLifted] = useState<{
     day: string;
-    dragging: boolean;
     event: GoogleEventSource | null;
     id: string;
-    scrollTop: number;
   } | null>(null);
+  const [dragging, setDragging] = useAtom(blockDraggingAtom);
   const pager = useDayPager({
     drawn: view === "days",
-    enabled: !lifted?.dragging,
+    enabled: !dragging,
+    keptDay: lifted?.day,
   });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   // A move changes only the start, and a dragged end only the length, so a
@@ -425,13 +429,23 @@ export default function CalendarTab() {
   const gridViewportHeight = useSharedValue(0);
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
 
-  const scrollOffsetRef = useRef(
-    DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX
-  );
+  const firstScrollTop =
+    DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX;
+  const scrollOffsetRef = useRef(firstScrollTop);
+  const gridScrollTop = useSharedValue(firstScrollTop);
+  const dragSession = useDragSession({
+    active: dragging,
+    hourHeight,
+    pager,
+    scrollRef,
+    scrollTop: gridScrollTop,
+    viewportHeight: gridViewportHeight,
+  });
   // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
   const [zooms, setZooms] = useState(0);
   const zoomTo = (height: number, scrollTop: number) => {
     scrollOffsetRef.current = scrollTop;
+    gridScrollTop.set(scrollTop);
     setHourHeight(height);
     setZooms((count) => count + 1);
   };
@@ -509,34 +523,20 @@ export default function CalendarTab() {
       day: Temporal.PlainDate,
       id: string,
       event: GoogleEventSource | null = null
-    ) =>
-      setLifted({
-        day: day.toString(),
-        dragging: true,
-        event,
-        id,
-        scrollTop: scrollOffsetRef.current,
-      }),
-    []
+    ) => {
+      setLifted({ day: day.toString(), event, id });
+      setDragging(true);
+    },
+    [setDragging]
   );
   const letGoOfBlock = useCallback(
-    (stillLifted: boolean) =>
-      setLifted((block) =>
-        block && stillLifted ? { ...block, dragging: false } : null
-      ),
-    []
-  );
-  // Read when a drag moves, so a day already drawn isn't drawn again each
-  // time the days in view change.
-  const dragSpan = useCallback(
-    (day: Temporal.PlainDate) => {
-      const daysBefore = store.get(currentDateAtom).until(day).days;
-      return {
-        daysAfter: store.get(mobileVisibleDaysCountAtom) - 1 - daysBefore,
-        daysBefore,
-      };
+    (stillLifted: boolean) => {
+      setDragging(false);
+      if (!stillLifted) {
+        setLifted(null);
+      }
     },
-    [store]
+    [setDragging]
   );
   const openTask = useCallback(
     (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
@@ -790,8 +790,9 @@ export default function CalendarTab() {
               onScroll={handleScroll}
               onZoom={zoomTo}
               refreshControl={refreshControl()}
-              scrollEnabled={!lifted?.dragging}
+              scrollEnabled={!dragging}
               scrollRef={scrollRef}
+              scrollTop={gridScrollTop}
               viewportHeight={gridViewportHeight}
             >
               <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
@@ -823,36 +824,34 @@ export default function CalendarTab() {
                 ))}
               </View>
 
-              <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                {({ key }) => (
-                  <DayColumn
-                    dayKey={key}
-                    dayWidth={pager.dayWidth}
-                    dragScrollTop={
-                      lifted?.day === key ? lifted.scrollTop : null
-                    }
-                    dragSpan={dragSpan}
-                    events={timedEventsByDay.get(key) ?? NO_ITEMS}
-                    hourHeight={hourHeight}
-                    isToday={key === todayKey}
-                    liftedId={lifted?.day === key ? lifted.id : null}
-                    onBlockHeld={holdBlock}
-                    onBlockLetGo={letGoOfBlock}
-                    onCreateAt={chooseSlot}
-                    onDragEvent={dragEvent}
-                    onDragTask={dragTask}
-                    onOpenEvent={openEvent}
-                    onOpenTask={openTask}
-                    onOpenWorkout={openWorkout}
-                    onToggleTask={toggleTaskDone}
-                    sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                    tasks={taskSegments.get(key) ?? NO_ITEMS}
-                    timeZone={timeZone}
-                    visibleDays={pager.count}
-                    workouts={workoutSegments.get(key) ?? NO_ITEMS}
-                  />
-                )}
-              </DayStripRow>
+              <DragSessionContext value={dragSession}>
+                <DayStripRow pager={pager} raisedDay={lifted?.day}>
+                  {({ key }) => (
+                    <DayColumn
+                      dayKey={key}
+                      dayWidth={pager.dayWidth}
+                      events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                      hourHeight={hourHeight}
+                      isToday={key === todayKey}
+                      liftedId={lifted?.day === key ? lifted.id : null}
+                      onBlockHeld={holdBlock}
+                      onBlockLetGo={letGoOfBlock}
+                      onCreateAt={chooseSlot}
+                      onDragEvent={dragEvent}
+                      onDragTask={dragTask}
+                      onOpenEvent={openEvent}
+                      onOpenTask={openTask}
+                      onOpenWorkout={openWorkout}
+                      onToggleTask={toggleTaskDone}
+                      sleeps={sleepSegments.get(key) ?? NO_ITEMS}
+                      tasks={taskSegments.get(key) ?? NO_ITEMS}
+                      timeZone={timeZone}
+                      visibleDays={pager.count}
+                      workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                    />
+                  )}
+                </DayStripRow>
+              </DragSessionContext>
               {chosenSlot &&
               chosenSlotColumn >= 0 &&
               chosenSlotColumn < pager.count ? (

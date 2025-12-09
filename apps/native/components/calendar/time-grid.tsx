@@ -13,12 +13,23 @@ import Animated, {
   useScrollOffset,
   useSharedValue,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 /** How far the grid is scrolled, in points from midnight, on the UI thread. */
 export const GridScrollTopContext = createContext<SharedValue<number> | null>(
   null
 );
+
+/** Until midnight is above the tab bar, which covers the viewport's last `tabBarHeight` points. */
+export function furthestScrollTop(
+  hourHeight: number,
+  viewportHeight: number,
+  tabBarHeight: number
+): number {
+  "worklet";
+  return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
+}
 
 /** A pinch takes an hour's height between these, in points. */
 const MIN_HOUR_HEIGHT_PT = 40;
@@ -43,6 +54,7 @@ export function TimeGrid({
   refreshControl,
   scrollEnabled,
   scrollRef,
+  scrollTop,
   viewportHeight,
 }: {
   /** The grid, 24 hours tall. */
@@ -56,12 +68,17 @@ export function TimeGrid({
   refreshControl: ReactElement<RefreshControlProps>;
   scrollEnabled: boolean;
   scrollRef: AnimatedRef<Animated.ScrollView>;
+  /** Set to how far the grid is scrolled, in points from midnight. */
+  scrollTop: SharedValue<number>;
   /** Set to the height of the grid's part on screen. */
   viewportHeight: SharedValue<number>;
 }) {
+  // The grid runs under the tab bar, which the bottom inset is as tall as;
+  // the day's last hour scrolls clear of it.
+  const { bottom: tabBarHeight } = useSafeAreaInsets();
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
-  const scrollTop = useScrollOffset(scrollRef, useSharedValue(contentOffset.y));
+  useScrollOffset(scrollRef, scrollTop);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
@@ -91,12 +108,11 @@ export function TimeGrid({
       );
       // The anchor hour stays under the fingers, as far as the grid's ends
       // let it scroll.
-      const furthest = Math.max(0, 24 * height - viewportHeight.get());
       zoom.set({
         hourHeight: height,
         scrollTop: Math.min(
           Math.max(anchorHour.get() * height - event.focalY, 0),
-          furthest
+          furthestScrollTop(height, viewportHeight.get(), tabBarHeight)
         ),
       });
     },
@@ -132,6 +148,7 @@ export function TimeGrid({
       >
         <Animated.ScrollView
           className="flex-1"
+          contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
           onScroll={onScroll}
           ref={scrollRef}
