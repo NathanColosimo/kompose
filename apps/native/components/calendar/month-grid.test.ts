@@ -7,9 +7,11 @@ import { googleEventsByDay, tasksByDay } from "./day-items";
 import type { MonthStrip } from "./month-grid";
 import {
   jumpedMonthStrip,
+  lastLoadedDay,
   monthDate,
   monthGridWeeks,
   monthStripSlots,
+  nextPlannedDays,
   weekBars,
 } from "./month-grid";
 
@@ -291,4 +293,39 @@ test("a day's dots are its first three items, the all-day ones first", () => {
   );
   // Sunday to Saturday; the tasks are on Wednesday the 9th.
   expect(dots).toEqual([[], [], ["trip"], ["trip", "t1", "t2"], [], [], []]);
+});
+
+test("an empty day lists the next days that have something, in order", () => {
+  const tasks = [
+    task("late", "2026-12-30T09:00"),
+    task("soon", "2026-12-23T10:00"),
+    task("sooner", "2026-12-23T09:00"),
+    task("before", "2026-12-21T09:00"),
+    task("next", "2026-12-28T09:00"),
+  ];
+  const items = itemsOf([allDay("party", "2026-12-24")], tasks);
+  const next = nextPlannedDays(Temporal.PlainDate.from("2026-12-22"), items, 3);
+  expect(
+    next.map(({ day, rows }) => [
+      day.toString(),
+      rows.map((item) => {
+        if (item.type === "task" || item.type === "allDayTask") {
+          return item.item.task.id;
+        }
+        return item.type === "workout"
+          ? item.item.id
+          : item.item.source.event.id;
+      }),
+    ])
+  ).toEqual([
+    ["2026-12-23", ["sooner", "soon"]],
+    ["2026-12-24", ["party"]],
+    ["2026-12-28", ["next"]],
+  ]);
+});
+
+test("the Month has loaded up to two months past the day's own", () => {
+  expect(lastLoadedDay(Temporal.PlainDate.from("2026-12-22")).toString()).toBe(
+    "2027-02-28"
+  );
 });

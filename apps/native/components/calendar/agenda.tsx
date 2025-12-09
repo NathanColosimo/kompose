@@ -57,6 +57,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
   PositionedWorkout,
+  TaskSegment,
 } from "./day-items";
 import { visibleMonthsTitle } from "./visible-months";
 
@@ -185,7 +186,7 @@ function ItemRow({
   /** The search the row was found by, whose words are tinted in it. */
   search?: string;
   struck?: boolean;
-  /** The start and, under it, the end; or "All day". */
+  /** The start and, under it, the end; "All day"; or none, for no day. */
   times: string[];
   title: string;
 }) {
@@ -203,18 +204,20 @@ function ItemRow({
         }}
         style={{ gap: ROW_GAP_PT, paddingHorizontal: ROW_MARGIN_PT }}
       >
-        <View style={{ width: TIME_WIDTH_PT }}>
-          {times.map((time, index) => (
-            <Text
-              className={`text-[13px] ${index === 0 ? "font-sans-medium text-foreground leading-[22px]" : "text-muted-foreground"}`}
-              key={time}
-              maxFontSizeMultiplier={MAX_TIME_TEXT_SCALE}
-              numberOfLines={1}
-            >
-              {time}
-            </Text>
-          ))}
-        </View>
+        {times.length > 0 ? (
+          <View style={{ width: TIME_WIDTH_PT }}>
+            {times.map((time, index) => (
+              <Text
+                className={`text-[13px] ${index === 0 ? "font-sans-medium text-foreground leading-[22px]" : "text-muted-foreground"}`}
+                key={time}
+                maxFontSizeMultiplier={MAX_TIME_TEXT_SCALE}
+                numberOfLines={1}
+              >
+                {time}
+              </Text>
+            ))}
+          </View>
+        ) : null}
         <View className="items-center" style={{ width: MARK_WIDTH_PT }}>
           {mark ? null : (
             <View
@@ -301,6 +304,66 @@ export function EventRow({
   );
 }
 
+/** `times` is null for a task with no day. */
+export function TaskRow({
+  onOpenTask,
+  onToggleTask,
+  task,
+  times,
+}: {
+  onOpenTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded) => void;
+  task: TaskSelectDecoded;
+  times: TaskSegment | "allDay" | null;
+}) {
+  const details = taskDetails(task);
+  const isDone = task.status === "done";
+  let timeLines: string[] = [];
+  if (times === "allDay") {
+    timeLines = ["All day"];
+  } else if (times !== null) {
+    timeLines = segmentTimes(times);
+  }
+  return (
+    <ItemRow
+      accessibilityLabel={
+        times !== null && times !== "allDay"
+          ? describeBlock(task.title, times.start, times.end, details)
+          : [
+              task.title,
+              times === "allDay" ? "all day" : null,
+              ...details.map(({ label }) => label),
+            ]
+              .filter(Boolean)
+              .join(", ")
+      }
+      details={details}
+      // Over the row, not inside it, so the row and the circle are
+      // each one thing to VoiceOver.
+      mark={
+        <Checkbox
+          accessibilityLabel={`Done: ${task.title}`}
+          checked={isDone}
+          // 26 by 34pt. The slop makes the target 44pt.
+          hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
+          onCheckedChange={() => onToggleTask(task)}
+          style={{
+            left:
+              ROW_MARGIN_PT +
+              (timeLines.length > 0 ? TIME_WIDTH_PT + ROW_GAP_PT : 0),
+            position: "absolute",
+            top: 2,
+          }}
+        />
+      }
+      onPress={() => onOpenTask(task)}
+      struck={isDone}
+      times={timeLines}
+      title={task.title}
+    />
+  );
+}
+
 export function DayItemRow({
   onOpenEvent,
   onOpenTask,
@@ -316,43 +379,12 @@ export function DayItemRow({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   if (row.type === "task" || row.type === "allDayTask") {
-    const { task } = row.item;
-    const details = taskDetails(task);
-    const isDone = task.status === "done";
     return (
-      <ItemRow
-        accessibilityLabel={
-          row.type === "task"
-            ? describeBlock(task.title, row.item.start, row.item.end, details)
-            : [
-                task.title,
-                "all day",
-                ...details.map(({ label }) => label),
-              ].join(", ")
-        }
-        details={details}
-        // Over the row, not inside it, so the row and the circle are
-        // each one thing to VoiceOver.
-        mark={
-          <Checkbox
-            accessibilityLabel={`Done: ${task.title}`}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: isDone }}
-            checked={isDone}
-            // 26 by 34pt. The slop makes the target 44pt.
-            hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-            onCheckedChange={() => onToggleTask(task)}
-            style={{
-              left: ROW_MARGIN_PT + TIME_WIDTH_PT + ROW_GAP_PT,
-              position: "absolute",
-              top: 2,
-            }}
-          />
-        }
-        onPress={() => onOpenTask(task)}
-        struck={isDone}
-        times={row.type === "task" ? segmentTimes(row.item) : ["All day"]}
-        title={task.title}
+      <TaskRow
+        onOpenTask={onOpenTask}
+        onToggleTask={onToggleTask}
+        task={row.item.task}
+        times={row.type === "task" ? row.item : "allDay"}
       />
     );
   }

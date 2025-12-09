@@ -1,4 +1,4 @@
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { itemKey } from "./agenda-rows";
 import type { DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder } from "./day-items";
@@ -86,6 +86,34 @@ export function monthsToLoad(month: Temporal.PlainYearMonth) {
     first: month.subtract({ months: MONTHS_AROUND }),
     last: month.add({ months: MONTHS_AROUND }),
   };
+}
+
+export function nextPlannedDays(
+  day: Temporal.PlainDate,
+  items: ItemsByDay,
+  count: number
+): { day: Temporal.PlainDate; rows: DayItem[] }[] {
+  const after = day.toString();
+  const planned = new Set<string>();
+  for (const byDay of Object.values(items)) {
+    for (const [key, list] of byDay) {
+      if (key > after && list.length > 0) {
+        planned.add(key);
+      }
+    }
+  }
+  return [...planned]
+    .sort()
+    .slice(0, count)
+    .map((key) => ({
+      day: Temporal.PlainDate.from(key),
+      rows: dayItemsInOrder(key, items),
+    }));
+}
+
+export function lastLoadedDay(day: Temporal.PlainDate): Temporal.PlainDate {
+  const { last } = monthsToLoad(day.toPlainYearMonth());
+  return last.toPlainDate({ day: last.daysInMonth });
 }
 
 type MonthBar = Exclude<DayItem, { type: "workout" }>;

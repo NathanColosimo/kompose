@@ -1,13 +1,18 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { ChevronRight, Plus } from "lucide-react-native";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { PanGesture } from "react-native-gesture-handler";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { formatDayLabel, formatLongDay, plural } from "@/lib/time-format";
-import { DayItemRow } from "./agenda";
+import {
+  formatDayLabel,
+  formatLongDay,
+  formatShortDate,
+  plural,
+} from "@/lib/time-format";
+import { DayHeading, DayItemRow, TaskRow } from "./agenda";
 import { itemKey } from "./agenda-rows";
 import type {
   DayItem,
@@ -28,8 +33,11 @@ export function MonthDayList({
   onOpenTask,
   onOpenWorkout,
   onToggleTask,
+  planned,
+  plannedThrough,
   rows,
   today,
+  undated,
 }: {
   /** The tab bar's height, which the list scrolls under. */
   bottomInset: number;
@@ -42,8 +50,13 @@ export function MonthDayList({
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
+  /** For a day with nothing: the next days with something, and their items. */
+  planned: { day: Temporal.PlainDate; rows: DayItem[] }[];
+  /** The last day `planned` could come from: the last one loaded. */
+  plannedThrough: Temporal.PlainDate;
   rows: DayItem[];
   today: Temporal.PlainDate;
+  undated: TaskSelectDecoded[];
 }) {
   const daysAway = today.until(day).days;
   const spoken = formatLongDay(day);
@@ -97,18 +110,26 @@ export function MonthDayList({
               size={15}
             />
           </Pressable>
-          <Pressable
-            accessibilityLabel={`New event or task on ${spoken}`}
-            accessibilityRole="button"
-            className="size-11 items-center justify-center active:opacity-60"
-            onPress={() => onCreate(day)}
-          >
-            <Icon as={Plus} className="text-foreground" size={20} />
-          </Pressable>
+          {rows.length > 0 ? (
+            <Pressable
+              accessibilityLabel={`New event or task on ${spoken}`}
+              accessibilityRole="button"
+              className="size-11 items-center justify-center active:opacity-60"
+              onPress={() => onCreate(day)}
+            >
+              <Icon as={Plus} className="text-foreground" size={20} />
+            </Pressable>
+          ) : (
+            // The row under it has the day's one Add; this keeps the
+            // heading's height.
+            <View className="size-11" />
+          )}
         </View>
       </GestureDetector>
       <ScrollView
         contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
+        // A day's own list, so a newly picked day starts at its top.
+        key={day.toString()}
         onScrollEndDrag={({ nativeEvent }) => {
           if (nativeEvent.contentOffset.y < -CLOSE_PULL_PT) {
             onClose();
@@ -117,9 +138,58 @@ export function MonthDayList({
         scrollIndicatorInsets={{ bottom: bottomInset }}
       >
         {rows.length === 0 ? (
-          <Text className="text-muted-foreground px-4 py-3 text-[15px]">
-            Nothing planned
-          </Text>
+          <>
+            <Pressable
+              accessibilityHint="Adds an event or task on this day"
+              accessibilityLabel="Nothing planned"
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 px-4 py-3 active:opacity-60"
+              onPress={() => onCreate(day)}
+            >
+              <Text className="text-muted-foreground flex-1 text-[15px]">
+                Nothing planned
+              </Text>
+              <Text className="font-sans-medium text-primary text-[15px]">
+                Add
+              </Text>
+            </Pressable>
+            <View
+              className="border-border"
+              style={{ borderTopWidth: StyleSheet.hairlineWidth }}
+            />
+            {planned.length === 0 ? (
+              <>
+                <Text className="text-muted-foreground px-4 pt-4 text-[13px]">
+                  Nothing else planned through {formatShortDate(plannedThrough)}
+                </Text>
+                {undated.length > 0 ? (
+                  <Text
+                    accessibilityRole="header"
+                    className="font-sans-medium text-muted-foreground border-border px-4 pt-4 pb-1.5 text-[15px]"
+                    style={{ borderBottomWidth: StyleSheet.hairlineWidth }}
+                  >
+                    No day yet
+                  </Text>
+                ) : null}
+                {undated.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    onOpenTask={onOpenTask}
+                    onToggleTask={onToggleTask}
+                    task={task}
+                    times={null}
+                  />
+                ))}
+              </>
+            ) : (
+              planned.map((next) => (
+                <View key={next.day.toString()}>
+                  <DayHeading day={next.day} isEmpty={false} today={today} />
+                  {next.rows.map(itemRow)}
+                </View>
+              ))
+            )}
+          </>
         ) : (
           rows.map(itemRow)
         )}
