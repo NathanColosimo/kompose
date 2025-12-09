@@ -41,7 +41,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { RefreshControl, View } from "react-native";
+import { ActionSheetIOS, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -97,6 +97,7 @@ import {
   eventEditorDraftAtom,
   newEventDraft,
 } from "@/hooks/use-event-editor";
+import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import { dayFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
@@ -134,7 +135,18 @@ function formatSlot(
     });
 }
 
+/** In minutes from midnight; 11:30 PM at the latest, the day's last slot. */
+function nextHalfHourMinutes(timeZone: string): number {
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  return Math.min(
+    Math.ceil((now.hour * 60 + now.minute) / 30) * 30,
+    23 * 60 + 30
+  );
+}
+
 export default function CalendarTab() {
+  const { colorScheme } = useColorScheme();
+  const textColor = useColor("text");
   const refreshTint = useColor("refreshTint");
   const queryClient = useQueryClient();
 
@@ -145,6 +157,8 @@ export default function CalendarTab() {
   const [isAgenda, setIsAgenda] = useState(false);
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
+  // The first and last days with a row on screen; the agenda keeps it.
+  const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
   const store = useStore();
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
@@ -292,6 +306,38 @@ export default function CalendarTab() {
         hasGoogleAccount: googleAccounts.length > 0,
         loading: isLoadingCalendars,
       });
+
+  const openCreateChooserAt = useCallback(
+    (day: Temporal.PlainDate, minutes: number) => {
+      const slot = nearestSlotMinutes(minutes);
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          cancelButtonIndex: 2,
+          disabledButtonIndices: eventBlockedReason ? [0] : [],
+          message: eventBlockedReason ?? undefined,
+          options: ["New event", "New task", "Cancel"],
+          tintColor: textColor,
+          title: formatSlot(day, slot, timeZone),
+          userInterfaceStyle: colorScheme,
+        },
+        (choice) => {
+          if (choice === 0) {
+            openCreateEventAt(day, slot);
+          } else if (choice === 1) {
+            openCreateTaskAt(day, slot);
+          }
+        }
+      );
+    },
+    [
+      colorScheme,
+      eventBlockedReason,
+      openCreateEventAt,
+      openCreateTaskAt,
+      textColor,
+      timeZone,
+    ]
+  );
 
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
@@ -521,6 +567,18 @@ export default function CalendarTab() {
     }
   };
 
+  const createFromHeader = () => {
+    const shown = isAgenda
+      ? agendaShownDaysRef.current
+      : { first: pager.date, last: pager.date.add({ days: pager.count - 1 }) };
+    const isTodayShown =
+      Temporal.PlainDate.compare(shown.first, today) <= 0 &&
+      Temporal.PlainDate.compare(today, shown.last) <= 0;
+    const create = eventBlockedReason ? openCreateChooserAt : openCreateEventAt;
+    setChosenSlot(null);
+    create(isTodayShown ? today : shown.first, nextHalfHourMinutes(timeZone));
+  };
+
   const refreshControl = (alsoOnPull?: () => void) => (
     <RefreshControl
       onRefresh={() => {
@@ -588,6 +646,11 @@ export default function CalendarTab() {
           </Stack.Toolbar.MenuAction>
           {calendarsMenu}
         </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Button
+          accessibilityLabel="New event"
+          icon="plus"
+          onPress={createFromHeader}
+        />
       </Stack.Toolbar>
 
       {isAgenda ? (
@@ -602,6 +665,7 @@ export default function CalendarTab() {
           onOpenWorkout={openWorkout}
           onToggleTask={toggleTaskDone}
           refreshControl={refreshControl(agendaDays.loadEarlier)}
+          shownDaysRef={agendaShownDaysRef}
           start={currentDate}
           today={today}
         />
