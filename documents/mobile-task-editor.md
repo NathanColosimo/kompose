@@ -24,9 +24,9 @@ the tabs from the Tasks tab, the Calendar tab, or a link.
 | `/task/new?startDate=2026-12-02&startTime=09:00&dueDate=2026-12-03` | A new task with those fields filled in. Each is optional; `startTime` needs `startDate`. |
 | `/task/<id>` | That task. If the list hasn't loaded yet it waits; if the task is gone it says so. |
 
-The same paths work as `kompose://` links. The Tasks tab's + passes today
-as the start and tomorrow as the due date; the calendar passes the slot
-that was tapped.
+The same paths work as `kompose://` links. The Tasks tab's + makes a task
+for the list on screen: no dates from Inbox, today as the start from Today,
+and the tag from a tag's list. The calendar passes the slot that was tapped.
 
 ## Layout
 
@@ -38,7 +38,8 @@ bottom:
 
 1. **Title**, the page's heading: 26pt, in the serif, written in place, with
    no card around it. An existing task has its done circle beside the
-   title. A new task opens with the title focused.
+   title. A new task opens with the title focused, and reads it as it's
+   typed (see "Typing a whole task").
 2. **Schedule**, a card (`FormSection`), as is each group below. Start (a
    date chip, then a time chip once there is a date),
    Due, Duration, Repeat. A chip opens its picker inside the row: the app's
@@ -64,7 +65,18 @@ bottom:
    (never, on a date, or after a number of times). Choosing a repeat for a
    task with no start date sets the start to today. A repeat can't end before
    the task starts; moving the start past the end moves the end too.
-4. **Tags.** Every tag as a chip; tapping one turns it on or off.
+4. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
+   title has the keyboard, the chips sit in one scrolling row on top of the
+   keyboard instead (`KeyboardRow` in `task-editor.tsx`) and the form has
+   no Tags card, so the tags show once. The row moves with the keyboard
+   frame by frame (Reanimated's `useAnimatedKeyboard`), a drag that pulls
+   the keyboard down included, and fades out when the title loses the
+   keyboard, as the card comes back. It is solid, and so is the page
+   behind the keyboard under it: the keyboard is translucent, and the form
+   showed through. React Native's `InputAccessoryView` was tried first, when
+   the editor was a modal screen: opened with its field focused it never
+   showed, and the field couldn't be focused again. It hasn't been tried
+   on the page.
 5. **Links.** Rows that open the link, each with a remove button, and a field
    that adds a link when a web address is entered. The link appears at once;
    `tasks.parseLink` fills in its title when it answers. The first link fills
@@ -77,6 +89,31 @@ A new section (a checklist, say) goes between the links and the notes.
 
 Numbers are steppers and choices are native menus, so a value that can't be
 saved can't be entered.
+
+## Typing a whole task
+
+A new task's title is read by the same model as the web's command bar
+([mobile.md](./mobile.md#task-parser)), on every change: "call mom tomorrow
+at 4 for 45m #health" sets the start to tomorrow at 4:00 PM, the duration to
+45 minutes and the Health tag, and the task saves as "Call mom".
+
+- **The form shows the reading as it changes.** The rows below are the
+  preview; there is no separate one.
+- **The title field keeps what was typed**, so the text never moves under
+  the cursor. A line under it, "Saves as …", gives the title that will be
+  saved when it differs, and the tags that were read, because a tag that
+  was read can be off the end of the row of tags on the keyboard.
+- **A field set by hand stays.** `useTaskEditor` keeps only the user's own
+  changes (`TaskEdits`) and lays them over the reading, which is laid over
+  what the page opened with. Removing a start date the model read keeps it
+  removed.
+- **Links typed in the title** become link rows. Their titles are looked up
+  once the text has been still for half a second; a title that is only a
+  link saves as the link's title.
+- **✓ before the model has loaded** waits for the reading, then saves. The
+  page has already closed.
+- **Editing an existing task reads nothing** and doesn't load the model
+  (`TaskEditor` and `NewTaskEditor` in `task-editor.tsx`).
 
 ## Closing and saving
 
@@ -114,6 +151,8 @@ function.
 
 - New task from the Tasks tab, and from an empty calendar slot with the
   slot's day and time filled in.
+- "call mom tomorrow at 4 for 45m #health" fills the rows and saves as
+  "Call mom"; a start date removed by hand stays removed.
 - Each picker opens in its row and closes when another opens.
 - Open Start on a task with no start date: no day is filled, the chip
   reads "None", there is no "Remove start date", and Back leaves without
@@ -128,3 +167,6 @@ function.
   leaves.
 - Focusing Notes or the link field brings it above the keyboard, and the line
   being typed stays above it as notes grow.
+- With the title focused, the tags ride on the keyboard and the form shows
+  no Tags card; a tap turns one on and the keyboard stays up. The card
+  comes back, with that tag on, when the keyboard goes.
