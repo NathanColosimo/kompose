@@ -1,5 +1,6 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useAtomValue } from "jotai";
+import { useState } from "react";
 import { isSelectingTasksAtom } from "@/components/tasks/task-selection";
 import { useAppleHealthSync } from "@/hooks/use-apple-health-sync";
 import { useColor } from "@/hooks/use-color";
@@ -11,6 +12,7 @@ export default function TabLayout() {
   useAppleHealthSync();
   const tintColor = useColor("foreground");
   const isSelectingTasks = useAtomValue(isSelectingTasksAtom);
+  const [focusedTab, setFocusedTab] = useState("(tasks)");
 
   // Labels are hidden, not left out: a hidden label is still the tab's name
   // for VoiceOver.
@@ -18,7 +20,12 @@ export default function TabLayout() {
     <NativeTabs
       // The toolbar for the selected tasks takes the tab bar's place.
       hidden={isSelectingTasks}
-      minimizeBehavior="onScrollDown"
+      // Not on the calendar: minimized, the bar is a button at its left,
+      // over the tray's button, and a press there only grew it back.
+      minimizeBehavior={focusedTab === "(calendar)" ? "never" : "onScrollDown"}
+      screenListeners={({ route }) => ({
+        focus: () => setFocusedTab(route.name),
+      })}
       tintColor={tintColor}
     >
       <NativeTabs.Trigger name="(tasks)">

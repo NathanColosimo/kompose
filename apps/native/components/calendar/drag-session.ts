@@ -21,13 +21,20 @@ import {
   columnUnder,
   edgePageDirection,
   edgeScrollSpeed,
+  INTO_TRAY,
   isHeadedTo,
+  isOtherArea,
   isOverAllDayRow,
+  isOverTray,
+  isOverTrayButtonCorner,
+  isSameChange,
   snapBlockResize,
+  unmoved,
 } from "./block-drag";
 import type { DayPager } from "./day-strip";
 import { LANDED_PT, TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { furthestScrollTop } from "./time-grid";
+import { useBesideTabBar } from "./today-button";
 
 /** A block, one of its handles, or an all-day bar is being dragged. */
 export const blockDraggingAtom = atom(false);
@@ -38,6 +45,9 @@ const NEXT_PAGE_MS = 900;
 
 /** This much of a dragged block stays above the tab bar. */
 const KEPT_IN_VIEW_PT = 30;
+
+/** A finger this near the tray's button, past its right side, is on it. */
+const TRAY_BUTTON_SLOP_PT = 8;
 
 /** A block's top is this far under its start: half the gap between blocks. */
 const BLOCK_GAP_PT = 0.5;
@@ -62,6 +72,8 @@ export interface Grab {
   endMinutes: number;
   /** Whether it was taken from the all-day row: a bar, with days and no time. */
   fromRow: boolean;
+  /** Taken from the tray: carried as a bar out of the row is, and it starts in the tray. */
+  fromTray?: boolean;
   /** The block's height, and the least it is drawn tall. */
   height: number;
   /** As drawn while carried over the hours: `left` is from the day's left edge. */
@@ -78,6 +90,8 @@ export interface Grab {
   rowDay: number;
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
+  /** A task, which the tray takes. */
+  toTray?: boolean;
 }
 
 const NO_FRAME: Frame = { height: 0, left: 0, top: 0, width: 0 };
@@ -93,89 +107,13 @@ interface Held extends Grab {
 
 /** Where the calendar's parts are on screen, in window points. */
 interface Bounds {
+  /** The hours' part on screen ends at the tab bar, or at the tray over it. */
   gridBottom: number;
   gridTop: number;
   /** The top of the all-day row, where the carry layer starts. */
   rowTop: number;
 }
 
-/** A block's change before a drag has moved it. */
-function unchanged(block: Pick<Grab, "fromRow">): BlockChange {
-  "worklet";
-  return { allDay: block.fromRow, days: 0, lengthen: 0, minutes: 0 };
-}
-
-/**
- * How far down the grid the finger has carried what it holds, in points,
- * with the grid scrolled `scrolledTo`. What it moves stays on screen however
- * far past the grid's edge the finger is: a block's top, or the edge it
- * drags.
- */
-function travelInView(
-  block: Held,
-  fingerY: number,
-  scrolledTo: number,
-  hourHeight: number,
-  { gridBottom, gridTop }: Bounds
-): number {
-  "worklet";
-  const edgePt =
-    ((block.part === "end" ? block.endMinutes : block.startMinutes) *
-      hourHeight) /
-    60;
-  const room =
-    gridBottom - gridTop - (block.part === "end" ? 0 : KEPT_IN_VIEW_PT);
-  return Math.min(
-    Math.max(
-      fingerY - block.fingerY + scrolledTo - block.scrollTop,
-      scrolledTo - edgePt
-    ),
-    scrolledTo + room - edgePt
-  );
-}
-/**
- * What a held block does at the edges with the finger at `to`: how fast it
- * scrolls the grid, in points a second, and which way it turns the page
- * (-1, 0 or 1). A handle turns no page, and nothing in the all-day row,
- * which is above the grid, scrolls it. The finger has to have come 12pt
- * toward an edge from the furthest it has been from it (`reach`), so
- * something taken near an edge, or carried down out of the row past the
- * grid's top, doesn't scroll or page at once.
- */
-function edgePull({
-  block,
-  bounds: { gridBottom, gridTop },
-  inRow,
-  reach,
-  screenWidth,
-  to,
-}: {
-  block: Held;
-  bounds: Bounds;
-  inRow: boolean;
-  reach: { bottom: number; top: number };
-  screenWidth: number;
-  to: Point;
-}) {
-  "worklet";
-  const toward = inRow
-    ? 0
-    : edgeScrollSpeed({ bottom: gridBottom, top: gridTop, y: to.y });
-  const side =
-    block.part === "body"
-      ? edgePageDirection({
-          left: TIME_GUTTER_WIDTH_PT,
-          right: screenWidth,
-          x: to.x,
-        })
-      : 0;
-  return {
-    direction: isHeadedTo(side, to.x - block.fingerX) ? side : 0,
-    speed: isHeadedTo(toward, to.y - (toward < 0 ? reach.bottom : reach.top))
-      ? toward
-      : 0,
-  };
-}
 interface DragListener {
   /** The finger let go, or the system took the touch away (`canceled`). */
   onDrop: (change: BlockChange, canceled: boolean) => void;
@@ -195,6 +133,7 @@ export function useDragSession({
   pager: { count, dayWidth, position, rest, slide },
   scrollRef,
   scrollTop,
+  trayHeight,
   viewportHeight,
 }: {
   /** Whether a block is being dragged, as the screen knows it. */
@@ -208,8 +147,13 @@ export function useDragSession({
   scrollTop: SharedValue<number>;
   /** The height of the grid's part on screen, tab bar included. */
   viewportHeight: SharedValue<number>;
+  /** How much of the grid's bottom, over the tab bar, the tray covers. */
+  trayHeight: SharedValue<number>;
 }) {
   const { width: screenWidth } = useWindowDimensions();
+  const trayButton = useBesideTabBar();
+  const trayButtonRight =
+    trayButton.side + trayButton.size + TRAY_BUTTON_SLOP_PT;
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -219,7 +163,7 @@ export function useDragSession({
   const finger = useSharedValue<Point>({ x: 0, y: 0 });
   /** The highest and lowest the finger has been since it took the block. */
   const reach = useSharedValue({ bottom: 0, top: 0 });
-  const change = useSharedValue<BlockChange>(unchanged({ fromRow: false }));
+  const change = useSharedValue<BlockChange>(unmoved({ fromRow: false }));
   const bounds = useSharedValue<Bounds>({
     gridBottom: 0,
     gridTop: 0,
@@ -260,14 +204,29 @@ export function useDragSession({
       const grid = measure(scrollRef);
       const gridTop = grid?.pageY ?? 0;
       bounds.set({
-        gridBottom: gridTop + (grid?.height ?? 0) - tabBarHeight,
+        gridBottom:
+          gridTop + (grid?.height ?? 0) - tabBarHeight - trayHeight.get(),
         gridTop,
         rowTop: measure(layerRef)?.pageY ?? 0,
       });
     };
+    /**
+     * In the carry layer's own points. Over the tray, where the layer
+     * doesn't draw it, it is its block around the finger, which it grows
+     * out of on the way to the hours.
+     */
     const placeOf = (block: Held, to: BlockChange): Frame => {
       "worklet";
       const { gridTop, rowTop } = bounds.get();
+      if (to.tray) {
+        const at = finger.get();
+        return {
+          height: block.hours.height,
+          left: at.x - TIME_GUTTER_WIDTH_PT - block.hours.width / 2,
+          top: at.y - rowTop - block.hours.height / 2,
+          width: block.hours.width,
+        };
+      }
       // Kept in the finger's column while the days turn under it.
       const dayLeft = (block.slot + to.days - rest.get()) * dayWidth;
       if (to.allDay) {
@@ -312,65 +271,156 @@ export function useDragSession({
       };
     };
 
+    /**
+     * Over the open tray, or for a task, the closed tray's button too. A
+     * handle is no carry: it scrolls the grid there, as anywhere at the
+     * bottom.
+     */
+    const isOverTrayWith = (block: Held) => {
+      "worklet";
+      const { x, y } = finger.get();
+      const isOpen = trayHeight.get() > 0;
+      return (
+        block.part === "body" &&
+        (isOpen || block.toTray === true) &&
+        isOverTray({
+          buttonRight: trayButtonRight,
+          gridBottom: bounds.get().gridBottom,
+          isOpen,
+          x,
+          y,
+        })
+      );
+    };
+
+    const holdsGridStill = (block: Held) => {
+      "worklet";
+      if (isOverTrayWith(block)) {
+        return true;
+      }
+      const { x, y } = finger.get();
+      return (
+        block.toTray === true &&
+        trayHeight.get() === 0 &&
+        isOverTrayButtonCorner({
+          bottom: bounds.get().gridBottom,
+          left: TIME_GUTTER_WIDTH_PT,
+          x,
+          y,
+        })
+      );
+    };
+
+    /**
+     * `speed` is in points a second. A handle turns no page, and nothing
+     * in the all-day row scrolls the grid. Travel up or down counts from
+     * the furthest the finger has been (`reach`), so a bar carried down
+     * out of the row past the grid's top doesn't scroll at once.
+     */
+    const edgePull = (block: Held) => {
+      "worklet";
+      if (holdsGridStill(block)) {
+        return { direction: 0, speed: 0 };
+      }
+      const { x, y } = finger.get();
+      const { gridBottom, gridTop } = bounds.get();
+      const toward = change.get().allDay
+        ? 0
+        : edgeScrollSpeed({ bottom: gridBottom, top: gridTop, y });
+      const side =
+        block.part === "body"
+          ? edgePageDirection({
+              left: TIME_GUTTER_WIDTH_PT,
+              right: screenWidth,
+              x,
+            })
+          : 0;
+      const { bottom, top } = reach.get();
+      return {
+        direction: isHeadedTo(side, x - block.fingerX) ? side : 0,
+        speed: isHeadedTo(toward, y - (toward < 0 ? bottom : top)) ? toward : 0,
+      };
+    };
+
+    /**
+     * What `block` moves (its top, or the edge it drags) stays on screen
+     * however far past the grid's edge the finger is.
+     */
+    const travelMinutes = (block: Held, fingerY: number) => {
+      "worklet";
+      const { gridBottom, gridTop } = bounds.get();
+      const scrolledTo = scrolled.get();
+      const edgePt =
+        ((block.part === "end" ? block.endMinutes : block.startMinutes) *
+          hourHeight) /
+        60;
+      const room =
+        gridBottom - gridTop - (block.part === "end" ? 0 : KEPT_IN_VIEW_PT);
+      const travelPt = Math.min(
+        Math.max(
+          fingerY - block.fingerY + scrolledTo - block.scrollTop,
+          scrolledTo - edgePt
+        ),
+        scrolledTo + room - edgePt
+      );
+      return (travelPt * 60) / hourHeight;
+    };
+
+    const changeUnder = (block: Held, last: BlockChange): BlockChange => {
+      "worklet";
+      if (isOverTrayWith(block)) {
+        return INTO_TRAY;
+      }
+      const { x, y } = finger.get();
+      if (block.part !== "body") {
+        return snapBlockResize({
+          edge: block.part,
+          endMinutes: block.endMinutes,
+          startMinutes: block.startMinutes,
+          travelMinutes: travelMinutes(block, y),
+        });
+      }
+      const { gridBottom, gridTop } = bounds.get();
+      return carriedChange({
+        // The day under the finger on the page shown, or the page being
+        // turned to.
+        days:
+          rest.get() +
+          columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+          block.slot,
+        // A bar's new block keeps its top above the tab bar.
+        fingerMinutes:
+          ((Math.min(Math.max(y, gridTop), gridBottom - KEPT_IN_VIEW_PT) -
+            gridTop +
+            scrolled.get()) *
+            60) /
+          hourHeight,
+        fromRow: block.fromRow,
+        overRow: isOverAllDayRow(y, gridTop, last.allDay),
+        startMinutes: block.startMinutes,
+        travelMinutes: travelMinutes(block, y),
+      });
+    };
+
     return {
-      /** Tells the block's gesture where the block was dropped. */
       drop: (canceled: boolean) => {
         "worklet";
         scheduleOnRN(onDrop, change.get(), canceled);
       },
+      edgePull,
       findBounds,
-      /** Moves the block to where the finger, the scroll and the page put it. */
       follow: () => {
         "worklet";
         const block = held.get();
         if (!block) {
           return;
         }
-        const { x, y } = finger.get();
         const last = change.get();
-        const area = bounds.get();
-        let next: BlockChange;
-        if (block.part === "body") {
-          next = carriedChange({
-            // The day under the finger on the page shown, or the page being
-            // turned to.
-            days:
-              rest.get() +
-              columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
-              block.slot,
-            // A bar's new block keeps its top above the tab bar.
-            fingerMinutes:
-              ((Math.min(y, area.gridBottom - KEPT_IN_VIEW_PT) -
-                area.gridTop +
-                scrolled.get()) *
-                60) /
-              hourHeight,
-            fromRow: block.fromRow,
-            overRow: isOverAllDayRow(y, area.gridTop, last.allDay),
-            startMinutes: block.startMinutes,
-            travelMinutes:
-              (travelInView(block, y, scrolled.get(), hourHeight, area) * 60) /
-              hourHeight,
-          });
-        } else {
-          next = snapBlockResize({
-            edge: block.part,
-            endMinutes: block.endMinutes,
-            startMinutes: block.startMinutes,
-            travelMinutes:
-              (travelInView(block, y, scrolled.get(), hourHeight, area) * 60) /
-              hourHeight,
-          });
-        }
-        if (
-          next.allDay === last.allDay &&
-          next.days === last.days &&
-          next.minutes === last.minutes &&
-          next.lengthen === last.lengthen
-        ) {
+        const next = changeUnder(block, last);
+        if (isSameChange(next, last)) {
           return;
         }
-        if (next.allDay !== last.allDay) {
+        if (isOtherArea(next, last)) {
           reshapedFrom.set(frameOf(block, last));
           reshaped.set(0);
           reshaped.set(
@@ -398,7 +448,7 @@ export function useDragSession({
         scrolled.set(scrollTop.get());
         finger.set(at);
         reach.set({ bottom: at.y, top: at.y });
-        change.set(unchanged(block));
+        change.set(unmoved(block));
         reshaped.set(1);
         dropping.set(null);
         turn.set({ direction: 0, heldMs: 0, waitMs: FIRST_PAGE_MS });
@@ -420,20 +470,27 @@ export function useDragSession({
       listen: (next: DragListener) => {
         listener.current = next;
       },
+      /**
+       * The drop is told once the days have stopped turning, so the block
+       * lands on a day that is where it shows. An event let go of over the
+       * tray is put back.
+       */
       release: (part: Grab["part"], canceled: boolean) => {
         "worklet";
         const block = held.get();
         if (block?.part !== part) {
           return;
         }
+        const putBack =
+          canceled || (!block.toTray && change.get().tray === true);
         held.set(null);
-        if (canceled) {
-          change.set(unchanged(block));
+        if (putBack) {
+          change.set(unmoved(block));
         }
         if (isLanded()) {
-          scheduleOnRN(onDrop, change.get(), canceled);
+          scheduleOnRN(onDrop, change.get(), putBack);
         } else {
-          dropping.set(canceled ? "canceled" : "dropped");
+          dropping.set(putBack ? "canceled" : "dropped");
         }
       },
       undo: (then: () => void) => {
@@ -441,7 +498,7 @@ export function useDragSession({
           "worklet";
           const block = taken.get();
           if (block) {
-            change.set(unchanged(block));
+            change.set(unmoved(block));
           }
           scheduleOnRN(then);
         });
@@ -463,11 +520,14 @@ export function useDragSession({
     reshaped,
     reshapedFrom,
     rest,
+    screenWidth,
     scrollRef,
     scrollTop,
     scrolled,
     tabBarHeight,
     taken,
+    trayButtonRight,
+    trayHeight,
     turn,
   ]);
 
@@ -485,14 +545,7 @@ export function useDragSession({
     // The rows above the grid change height while a page turns.
     session.findBounds();
     const elapsedMs = timeSincePreviousFrame ?? 0;
-    const { direction, speed } = edgePull({
-      block,
-      bounds: bounds.get(),
-      inRow: change.get().allDay,
-      reach: reach.get(),
-      screenWidth,
-      to: finger.get(),
-    });
+    const { direction, speed } = session.edgePull(block);
     const next = Math.min(
       Math.max(scrolled.get() + (speed * elapsedMs) / 1000, 0),
       furthestScrollTop(hourHeight, viewportHeight.get(), tabBarHeight)

@@ -124,6 +124,7 @@ import {
 } from "@/components/calendar/header-search";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
+import { TaskTray } from "@/components/calendar/task-tray";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
@@ -488,21 +489,19 @@ export default function CalendarTab() {
       const slot = nearestSlotMinutes(minutes);
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          cancelButtonIndex: 2,
+          cancelButtonIndex: 3,
           disabledButtonIndices: eventBlockedReason ? [0] : [],
           message: eventBlockedReason ?? undefined,
-          options: ["New event", "New task", "Cancel"],
+          options: ["New event", "New task", "Pick a task", "Cancel"],
           tintColor: textColor,
           title: formatSlot(day, slot, timeZone),
           userInterfaceStyle: colorScheme,
         },
-        (choice) => {
-          if (choice === 0) {
-            openCreateEventAt(day, slot);
-          } else if (choice === 1) {
-            openCreateTaskAt(day, slot);
-          }
-        }
+        (choice) =>
+          [openCreateEventAt, openCreateTaskAt, openScheduleTaskAt][choice]?.(
+            day,
+            slot
+          )
       );
     },
     [
@@ -510,6 +509,7 @@ export default function CalendarTab() {
       eventBlockedReason,
       openCreateEventAt,
       openCreateTaskAt,
+      openScheduleTaskAt,
       textColor,
       timeZone,
     ]
@@ -556,7 +556,9 @@ export default function CalendarTab() {
         scope: "this" as const,
         task: taskDropFields(item, change, timeZone),
       };
-      if (task.seriesMasterId) {
+      // Put back first: the answer may be Cancel. Unscheduling asks nothing
+      // and changes only this one, as on the web.
+      if (task.seriesMasterId && !change.tray) {
         putBack();
         askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
         return;
@@ -570,6 +572,7 @@ export default function CalendarTab() {
   const carryLayerRef = useAnimatedRef<Animated.View>();
   const gridViewportHeight = useSharedValue(0);
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
+  const trayHeight = useSharedValue(0);
 
   const firstScrollTop =
     DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX;
@@ -582,6 +585,7 @@ export default function CalendarTab() {
     pager,
     scrollRef,
     scrollTop: gridScrollTop,
+    trayHeight,
     viewportHeight: gridViewportHeight,
   });
   // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
@@ -1136,6 +1140,23 @@ export default function CalendarTab() {
         // Not over a block that is held, or the chooser on a slot.
         way={lifted || chosenSlot ? null : todayWay}
       />
+      <DragSessionContext value={dragSession}>
+        <TaskTray
+          count={pager.count}
+          dayWidth={pager.dayWidth}
+          dragging={dragging}
+          firstDay={pager.date}
+          height={trayHeight}
+          hourHeight={hourHeight}
+          isShown={view === "days"}
+          onDrop={dragTask}
+          onHold={() => setDragging(true)}
+          onLetGo={() => setDragging(false)}
+          onOpen={openTask}
+          tasks={tasksQuery.data}
+          today={today}
+        />
+      </DragSessionContext>
       <HeaderSearch
         allDayEvents={allDayEventsByDay}
         onOpen={openEvent}

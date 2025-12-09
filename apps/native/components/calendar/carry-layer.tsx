@@ -189,6 +189,9 @@ export function CarryLayer({
   style: AnimatedStyle<ViewStyle>;
 }) {
   const carried = useAtomValue(carriedAtom);
+  // Over the tray nothing is: the tray shows where a task would go, and
+  // an event there goes back.
+  const isDrawn = carried !== null && !carried.change.tray;
   return (
     <Animated.View
       className="absolute top-0 right-0 bottom-0 overflow-hidden"
@@ -196,7 +199,7 @@ export function CarryLayer({
       ref={layerRef}
       style={{ left: TIME_GUTTER_WIDTH_PT }}
     >
-      {carried ? (
+      {isDrawn ? (
         <Animated.View
           style={[{ opacity: LIFTED_OPACITY, position: "absolute" }, style]}
         >

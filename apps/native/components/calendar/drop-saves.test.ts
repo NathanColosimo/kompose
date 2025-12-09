@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
+import { INTO_TRAY } from "./block-drag";
 import { eventDropTimes, taskDropFields } from "./drop-saves";
 
 const ZONE = "America/New_York";
@@ -127,6 +128,17 @@ test("an all-day event carried along the row keeps its days", () => {
 test("a task carried into the all-day row keeps the day under the finger and loses its time", () => {
   expect(taskDropFields(taskBlock, intoRow(1), ZONE)).toEqual({
     startDate: day("2026-12-09"),
+    startTime: null,
+  });
+});
+
+test("a task carried into the tray loses its day and its time", () => {
+  expect(taskDropFields(taskBlock, INTO_TRAY, ZONE)).toEqual({
+    startDate: null,
+    startTime: null,
+  });
+  expect(taskDropFields({ date: day("2026-12-08") }, INTO_TRAY, ZONE)).toEqual({
+    startDate: null,
     startTime: null,
   });
 });

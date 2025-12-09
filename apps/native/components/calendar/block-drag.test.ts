@@ -10,8 +10,11 @@ import {
   columnUnder,
   edgePageDirection,
   edgeScrollSpeed,
+  INTO_TRAY,
   isHeadedTo,
   isOverAllDayRow,
+  isOverTray,
+  isOverTrayButtonCorner,
   isUnchanged,
   snapBlockMove,
   snapBlockResize,
@@ -187,11 +190,37 @@ test("a carried block is all day over the row, and has a time over the hours", (
 
 test("a drag that comes back to where it took the block changes nothing", () => {
   const none = { days: 0, lengthen: 0, minutes: 0 };
-  expect(isUnchanged({ ...none, allDay: false }, false)).toBe(true);
-  expect(isUnchanged({ ...none, allDay: true }, true)).toBe(true);
+  const block = { fromRow: false };
+  const bar = { fromRow: true };
+  const chip = { fromRow: true, fromTray: true };
+  expect(isUnchanged({ ...none, allDay: false }, block)).toBe(true);
+  expect(isUnchanged({ ...none, allDay: true }, bar)).toBe(true);
   // The same day, but out of the row or into it.
-  expect(isUnchanged({ ...none, allDay: false }, true)).toBe(false);
-  expect(isUnchanged({ ...none, allDay: true }, false)).toBe(false);
+  expect(isUnchanged({ ...none, allDay: false }, bar)).toBe(false);
+  expect(isUnchanged({ ...none, allDay: true }, block)).toBe(false);
+  // Into the tray, or out of it onto the first day in view.
+  expect(isUnchanged(INTO_TRAY, block)).toBe(false);
+  expect(isUnchanged(INTO_TRAY, chip)).toBe(true);
+  expect(isUnchanged({ ...none, allDay: true }, chip)).toBe(false);
+});
+
+test("a task is over the tray below the grid, or on its button when it is closed", () => {
+  const tray = { buttonRight: 70, gridBottom: 700 };
+  expect(isOverTray({ ...tray, isOpen: true, x: 300, y: 720 })).toBe(true);
+  expect(isOverTray({ ...tray, isOpen: true, x: 300, y: 690 })).toBe(false);
+  expect(isOverTray({ ...tray, isOpen: false, x: 40, y: 720 })).toBe(true);
+  // Closed, the rest of the tab bar's row is the grid's bottom edge.
+  expect(isOverTray({ ...tray, isOpen: false, x: 300, y: 720 })).toBe(false);
+});
+
+test("a task on its way down to the closed tray's button holds the grid still", () => {
+  const corner = { bottom: 790, left: 56 };
+  // Where a slow drag down to the button turned the page, and the button.
+  expect(isOverTrayButtonCorner({ ...corner, x: 66, y: 715 })).toBe(true);
+  expect(isOverTrayButtonCorner({ ...corner, x: 32, y: 822 })).toBe(true);
+  // Higher up the left edge it pages, and right of the zone it scrolls.
+  expect(isOverTrayButtonCorner({ ...corner, x: 66, y: 600 })).toBe(false);
+  expect(isOverTrayButtonCorner({ ...corner, x: 120, y: 780 })).toBe(false);
 });
 
 test("a timed event is all day on the days it covers", () => {

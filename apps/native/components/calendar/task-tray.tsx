@@ -1,0 +1,455 @@
+import { Button, Host, Image } from "@expo/ui/swift-ui";
+import {
+  accessibilityHint,
+  accessibilityLabel,
+  buttonBorderShape,
+  buttonStyle,
+  frame,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { taskTagSwatch } from "@kompose/state/tag-colors";
+import { formatDuration } from "@kompose/state/temporal-utils";
+import { atom, useAtomValue } from "jotai";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import type { SharedValue } from "react-native-reanimated";
+import Animated, {
+  FadeOut,
+  Keyframe,
+  useReducedMotion,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Temporal } from "temporal-polyfill";
+import { Text } from "@/components/ui/text";
+import { useColor } from "@/hooks/use-color";
+import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
+import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
+import type { BlockChange } from "./block-drag";
+import {
+  LiftedCard,
+  minDrawnMinutes,
+  taskCardStyle,
+  useCalendarTextScale,
+  useEventSurface,
+} from "./calendar-blocks";
+import { carriedAtom, useCarryGesture } from "./carry";
+import { createGutterPt } from "./day-column";
+import { taskMinutes } from "./day-items";
+import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
+import { slotTasks } from "./slot-tasks";
+import { useBesideTabBar } from "./today-button";
+
+/** A chip's width: two lines of a title of three or four short words. */
+const CHIP_WIDTH_PT = 136;
+/** The tray's gap to the tab bar under it, and to the screen's sides. */
+const TRAY_MARGIN_PT = 8;
+const MAX_TRAY_TEXT_SCALE = 1.3;
+/** While a chip's task is over the hours, the chip is its faint place. */
+const CARRIED_AWAY_OPACITY = 0.35;
+/** The tray while an event is carried, which it doesn't take. */
+const EVENT_OVER_OPACITY = 0.5;
+/** The closed tray's button grows this much while a task is over it. */
+const BUTTON_OVER_SCALE = 1.2;
+
+const ENTERING = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 12 }] },
+  100: { easing: EASE_OUT, opacity: 1, transform: [{ translateY: 0 }] },
+}).duration(180);
+const EXITING = FadeOut.duration(120);
+
+/** Changes only as the finger crosses the tray's edge, not on each step. */
+const carriedOverTrayAtom = atom((get) => {
+  const carried = get(carriedAtom);
+  return carried === null || carried.change.tray === true;
+});
+
+/**
+ * While something of the grid is carried: a task the tray would take, one
+ * "over" it, which a drop unschedules, or an event, which it doesn't take.
+ */
+const trayDropAtom = atom((get) => {
+  const carried = get(carriedAtom);
+  if (!carried || carried.dropped || carried.fromTray) {
+    return null;
+  }
+  if ("source" in carried.what) {
+    return "event";
+  }
+  return carried.change.tray ? "over" : "task";
+});
+
+const BUTTON_DROP_SYMBOLS = {
+  over: "tray.and.arrow.down.fill",
+  task: "tray.and.arrow.down",
+} as const;
+
+const DROP_HINTS = {
+  event: "Only a task can be unscheduled",
+  over: "Let go to unschedule it",
+  task: "Drop a task here to unschedule it",
+} as const;
+
+function chipDate(
+  task: TaskSelectDecoded,
+  today: Temporal.PlainDate
+): { isLate: boolean; label: string } | null {
+  if (task.dueDate) {
+    return {
+      isLate: Temporal.PlainDate.compare(task.dueDate, today) < 0,
+      label: `Due ${formatShortDate(task.dueDate)}`,
+    };
+  }
+  return task.startDate
+    ? { isLate: false, label: formatShortDate(task.startDate) }
+    : null;
+}
+
+function TrayChip({
+  count,
+  dayWidth,
+  firstDay,
+  hourHeight,
+  onDrop,
+  onHold,
+  onLetGo,
+  onOpen,
+  task,
+  today,
+}: {
+  /** Days in view, which sets a block's room in its day. */
+  count: number;
+  dayWidth: number;
+  /** The first day in view, which the drag counts its days from. */
+  firstDay: Temporal.PlainDate;
+  hourHeight: number;
+  /** A drop on the grid: `item` with its day, the first in view when taken. */
+  onDrop: (
+    item: { date: Temporal.PlainDate; task: TaskSelectDecoded },
+    change: BlockChange,
+    putBack: () => void
+  ) => void;
+  onHold: () => void;
+  /** The finger let go, before `onDrop`, which a drop back on the tray skips. */
+  onLetGo: () => void;
+  onOpen: (task: TaskSelectDecoded) => void;
+  task: TaskSelectDecoded;
+  today: Temporal.PlainDate;
+}) {
+  const color = taskTagSwatch(task.tags);
+  const surface = useEventSurface(color);
+  const scale = useCalendarTextScale();
+  const minutes = taskMinutes(task);
+  const gutter = createGutterPt(count);
+  // Its block over the hours, as a block of a day is drawn.
+  const hours = {
+    height:
+      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    width: dayWidth - 1 - gutter,
+  };
+  // Its bar in the all-day row's first lane, with the row's bars' edges.
+  const row = {
+    height: ALL_DAY_BAR_PT * scale,
+    left: 1,
+    top: allDayBarTop(0, scale),
+    width: dayWidth - 3 - gutter,
+  };
+  // The page turns under a drag, so the drop counts from the day in view
+  // when the chip was taken.
+  const takenOn = useRef(firstDay);
+  const { carried, pan } = useCarryGesture({
+    carry: {
+      from: { day: firstDay, length: minutes },
+      fromTray: true,
+      hours,
+      id: task.id,
+      what: { task },
+    },
+    onEnd: (change, putBack) => {
+      onLetGo();
+      if (!change) {
+        return;
+      }
+      // Dropped on the day it has already, it is as it was.
+      if (
+        change.allDay &&
+        task.startDate?.equals(takenOn.current.add({ days: change.days }))
+      ) {
+        putBack();
+        return;
+      }
+      onDrop({ date: takenOn.current, task }, change, putBack);
+    },
+    onHold: () => {
+      takenOn.current = firstDay;
+      onHold();
+    },
+    take: () => {
+      "worklet";
+      return {
+        block: {
+          endMinutes: minutes,
+          fromRow: true,
+          fromTray: true,
+          height: hours.height,
+          hours: { ...hours, left: 0 },
+          minHeight: 0,
+          row,
+          rowDay: 0,
+          startMinutes: 0,
+        },
+        // Days are counted from the first in view.
+        dayLeft: TIME_GUTTER_WIDTH_PT,
+      };
+    },
+  });
+  const overTray = useAtomValue(carriedOverTrayAtom);
+  const date = chipDate(task, today);
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        style={{
+          opacity: carried && !overTray ? CARRIED_AWAY_OPACITY : 1,
+          transitionDuration: 120,
+          transitionProperty: "opacity",
+          width: CHIP_WIDTH_PT,
+        }}
+      >
+        <LiftedCard lifted={carried && overTray}>
+          <Pressable
+            accessibilityHint="Opens the task"
+            accessibilityLabel={[
+              task.title,
+              spokenDuration(task.durationMinutes),
+              date?.label,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            accessibilityRole="button"
+            className={`h-full gap-0.5 rounded-[5px] border px-2 py-1.5 active:opacity-80 ${color ? "" : "border-foreground/20 bg-card"}`}
+            onPress={() => onOpen(task)}
+            style={taskCardStyle(color, surface)}
+          >
+            <Text
+              className="font-sans-medium text-foreground text-[13px] leading-[17px]"
+              maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+              numberOfLines={2}
+            >
+              {task.title}
+            </Text>
+            <View className="mt-auto flex-row">
+              <Text
+                className="text-muted-foreground text-[11px] leading-[14px]"
+                maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+              >
+                {formatDuration(task.durationMinutes)}
+              </Text>
+              {date ? (
+                <Text
+                  className={`shrink text-[11px] leading-[14px] ${date.isLate ? "text-destructive" : "text-muted-foreground"}`}
+                  maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+                  numberOfLines={1}
+                >
+                  {` · ${date.label}`}
+                </Text>
+              ) : null}
+            </View>
+          </Pressable>
+        </LiftedCard>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** Sets `height` to the room it covers over the tab bar, where a drag doesn't drop. */
+function TrayCard({
+  count,
+  dayWidth,
+  dragging,
+  firstDay,
+  height,
+  hourHeight,
+  onDrop,
+  onHold,
+  onLetGo,
+  onOpen,
+  tasks,
+  today,
+}: Omit<Parameters<typeof TrayChip>[0], "task"> & {
+  /** Something is being dragged, so the row holds still. */
+  dragging: boolean;
+  height: SharedValue<number>;
+  tasks: TaskSelectDecoded[];
+}) {
+  const { bottom: tabBarHeight } = useSafeAreaInsets();
+  const drop = useAtomValue(trayDropAtom);
+  // Closed, it covers nothing.
+  useEffect(() => () => height.set(0), [height]);
+  const idleHint = tasks.length > 0 ? "Hold and drag to a day or time" : null;
+  const hint = drop ? DROP_HINTS[drop] : idleHint;
+  return (
+    <Animated.View
+      className="border-border bg-card absolute overflow-hidden rounded-[18px] border shadow-lg shadow-black/20"
+      entering={ENTERING}
+      exiting={EXITING}
+      onLayout={({ nativeEvent: { layout } }) =>
+        height.set(layout.height + TRAY_MARGIN_PT)
+      }
+      style={{
+        bottom: tabBarHeight + TRAY_MARGIN_PT,
+        left: TRAY_MARGIN_PT,
+        right: TRAY_MARGIN_PT,
+      }}
+    >
+      <View className="flex-row items-baseline gap-2 px-3 pt-2.5 pb-1.5">
+        <Text
+          accessibilityRole="header"
+          className="font-sans-medium text-[13px]"
+          maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+        >
+          No time set
+          {tasks.length > 0 ? (
+            <Text className="text-muted-foreground text-[13px]">{`  ${tasks.length}`}</Text>
+          ) : null}
+        </Text>
+        {hint ? (
+          <Text
+            className={`flex-1 text-right text-[12px] ${drop === "over" ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
+            maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+            numberOfLines={1}
+          >
+            {hint}
+          </Text>
+        ) : null}
+      </View>
+      {tasks.length > 0 ? (
+        <ScrollView
+          contentContainerClassName="gap-2 px-3 pb-3"
+          horizontal
+          scrollEnabled={!dragging}
+          showsHorizontalScrollIndicator={false}
+          // An event can't go in it, so its tasks stand back.
+          style={{ opacity: drop === "event" ? EVENT_OVER_OPACITY : 1 }}
+        >
+          {tasks.map((task) => (
+            <TrayChip
+              count={count}
+              dayWidth={dayWidth}
+              firstDay={firstDay}
+              hourHeight={hourHeight}
+              // A new day draws a new chip, which ends the carry of the
+              // old one: given a day and no time, the task stays here.
+              key={`${task.id} ${task.startDate}`}
+              onDrop={onDrop}
+              onHold={onHold}
+              onLetGo={onLetGo}
+              onOpen={onOpen}
+              task={task}
+              today={today}
+            />
+          ))}
+        </ScrollView>
+      ) : (
+        <Text
+          className="text-muted-foreground px-3 pb-3 text-[13px]"
+          maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+        >
+          Every task still to do has a time.
+        </Text>
+      )}
+      {/* A task over it: a drop here takes its day and time away. */}
+      <View
+        className="border-foreground absolute inset-0 rounded-[18px] border-2"
+        pointerEvents="none"
+        style={{ opacity: drop === "over" ? 1 : 0 }}
+      />
+    </Animated.View>
+  );
+}
+
+function TrayButton({
+  isOpen,
+  onPress,
+}: {
+  isOpen: boolean;
+  onPress: () => void;
+}) {
+  const { bottom, side, size } = useBesideTabBar();
+  const foreground = useColor("foreground");
+  const reducedMotion = useReducedMotion();
+  const drop = useAtomValue(trayDropAtom);
+  const isOver = drop === "over" && !isOpen;
+  const idleSymbol = isOpen ? "tray.fill" : "tray";
+  const symbol =
+    drop === "task" || drop === "over" ? BUTTON_DROP_SYMBOLS[drop] : idleSymbol;
+  return (
+    <Animated.View
+      className="absolute"
+      style={{
+        bottom,
+        left: side,
+        transform: [
+          { scale: isOver && !reducedMotion ? BUTTON_OVER_SCALE : 1 },
+        ],
+        transitionDuration: 150,
+        transitionProperty: "transform",
+        transitionTimingFunction: EASE_OUT_CSS,
+      }}
+    >
+      <Host matchContents>
+        <Button
+          modifiers={[
+            buttonStyle("glass"),
+            buttonBorderShape("circle"),
+            tint(foreground),
+            accessibilityLabel(
+              isOpen ? "Hide tasks with no time" : "Tasks with no time"
+            ),
+            accessibilityHint("Lists the tasks still to do that have no time"),
+          ]}
+          onPress={onPress}
+        >
+          <Image
+            color={foreground}
+            modifiers={[frame({ height: size - 14, width: size - 14 })]}
+            size={18}
+            systemName={symbol}
+          />
+        </Button>
+      </Host>
+    </Animated.View>
+  );
+}
+
+export function TaskTray({
+  isShown,
+  tasks,
+  today,
+  ...props
+}: Omit<Parameters<typeof TrayCard>[0], "tasks"> & {
+  /** Off in the views that have no grid; it stays open for when it is back. */
+  isShown: boolean;
+  /** Every task loaded. */
+  tasks: TaskSelectDecoded[] | undefined;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  if (!isShown) {
+    return null;
+  }
+  let card: ReactNode = null;
+  if (isOpen) {
+    const { due, inbox, later } = slotTasks(tasks ?? [], today);
+    card = (
+      <TrayCard {...props} tasks={[...due, ...inbox, ...later]} today={today} />
+    );
+  }
+  return (
+    <>
+      <TrayButton isOpen={isOpen} onPress={() => setOpen((open) => !open)} />
+      {card}
+    </>
+  );
+}

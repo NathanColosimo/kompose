@@ -989,7 +989,8 @@ function useBlockDrag(
   const holdHandle = (scrolledTo: number) => {
     session.listen({
       onDrop: (next, canceled) => {
-        const dropped = canceled || isUnchanged(next, false) ? null : next;
+        const dropped =
+          canceled || isUnchanged(next, { fromRow: false }) ? null : next;
         setResized(dropped);
         latestDrag.current?.onEnd(dropped, () =>
           session.undo(() => setResized(null))
@@ -1242,7 +1243,7 @@ function TaskCheckbox({
   );
 }
 
-function taskCardStyle(
+export function taskCardStyle(
   color: string | undefined,
   surface: ReturnType<typeof useEventSurface>
 ) {

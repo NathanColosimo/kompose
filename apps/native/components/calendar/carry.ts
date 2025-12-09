@@ -1,12 +1,11 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import * as Haptics from "expo-haptics";
 import { atom, useStore } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
-import { impactHaptic } from "@/lib/haptics";
+import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import type { BlockChange, CarriedFrom } from "./block-drag";
-import { isUnchanged } from "./block-drag";
+import { isOtherArea, isUnchanged, unmoved } from "./block-drag";
 import type { GoogleEventSource } from "./day-items";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
@@ -17,6 +16,8 @@ const DRAG_HOLD_MS = 400;
 export interface Carry {
   /** For a bar, from its first day on the page; see `CarriedFrom`. */
   from: CarriedFrom;
+  /** A task taken from the tray: the layer draws it only out of the tray. */
+  fromTray?: boolean;
   /** Its card's size over the hours, in points. */
   hours: { height: number; width: number };
   /** A task's id or an event's key. */
@@ -98,17 +99,24 @@ export function useCarryGesture({
     if (!last) {
       return;
     }
-    // Into the all-day row or out of it is a bigger step.
-    if (next.allDay === last.change.allDay) {
-      Haptics.selectionAsync().catch(() => undefined);
-    } else {
+    // Into the all-day row or the tray, or out of one, is a bigger step.
+    if (isOtherArea(next, last.change)) {
       impactHaptic("Light");
+    } else {
+      selectionHaptic();
     }
     store.set(carriedAtom, { ...last, change: next, scrollTop });
   };
   const drop = (next: BlockChange, canceled: boolean) => {
     const last = store.get(carriedAtom);
-    if (!last || canceled || isUnchanged(next, "day" in last.from)) {
+    if (
+      !last ||
+      canceled ||
+      isUnchanged(next, {
+        fromRow: "day" in last.from,
+        fromTray: last.fromTray,
+      })
+    ) {
       putDown();
       latestOnEnd.current(null, putDown, rowDay.current);
       return;
@@ -127,7 +135,7 @@ export function useCarryGesture({
     setCarried(true);
     store.set(carriedAtom, {
       ...carry,
-      change: { allDay: taken.fromRow, days: 0, lengthen: 0, minutes: 0 },
+      change: unmoved({ fromRow: taken.fromRow, fromTray: carry.fromTray }),
       // A bar is carried from the day the finger took it by.
       from:
         "day" in carry.from
@@ -138,6 +146,8 @@ export function useCarryGesture({
     });
     onHold();
   };
+  // The tray takes a task back; an event keeps a time or a day.
+  const toTray = carry !== undefined && "task" in carry.what;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: carry !== undefined,
@@ -147,7 +157,7 @@ export function useCarryGesture({
       "worklet";
       const { block, dayLeft } = take(event);
       const scrollTop = session.grab(
-        { ...block, part: "body" },
+        { ...block, part: "body", toTray },
         { x: event.absoluteX, y: event.absoluteY },
         dayLeft
       );
