@@ -1,12 +1,12 @@
 import { Stack } from "expo-router/stack";
-import { useColor } from "@/hooks/use-color";
 import {
+  useShortSheetScreenOptions,
   useTabRootScreenOptions,
   useTabStackOptions,
 } from "@/lib/stack-options";
 
 export default function CalendarLayout() {
-  const backgroundColor = useColor("background");
+  const sheet = { ...useShortSheetScreenOptions(), headerTransparent: false };
 
   return (
     <Stack screenOptions={useTabStackOptions()}>
@@ -16,15 +16,9 @@ export default function CalendarLayout() {
       />
       <Stack.Screen
         name="go-to-date"
-        options={{
-          headerStyle: { backgroundColor },
-          headerTransparent: false,
-          presentation: "formSheet",
-          sheetAllowedDetents: "fitToContents",
-          sheetGrabberVisible: true,
-          title: "Go to date",
-        }}
+        options={{ ...sheet, title: "Go to date" }}
       />
+      <Stack.Screen name="day-numbers" options={sheet} />
     </Stack>
   );
 }

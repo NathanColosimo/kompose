@@ -8,6 +8,7 @@ import type { DaySegment } from "./day-items";
 import {
   googleEventsByDay,
   segmentEndMinutes,
+  sleepSegmentsByDay,
   taskSegmentsByDay,
 } from "./day-items";
 
@@ -100,4 +101,32 @@ test("a task is at least fifteen minutes long, and unscheduled ones are left out
     TIME_ZONE
   );
   expect(parts(byDay)).toEqual({ "2026-12-02": ["09:00–09:15"] });
+});
+
+test("a night's sleep is on both of its days, and a nap on one", () => {
+  const sleep = (id: string, startAt: string, endAt: string, nap: boolean) => ({
+    date: "2026-12-02",
+    details: { asleepMinutes: null, nap },
+    endAt,
+    id,
+    kind: "sleep" as const,
+    pluginId: "whoop" as const,
+    startAt,
+    title: null,
+  });
+  const byDay = sleepSegmentsByDay(
+    [
+      sleep("night", "2026-12-02T03:50:00Z", "2026-12-02T11:20:00Z", false),
+      sleep("nap", "2026-12-02T20:15:00Z", "2026-12-02T20:45:00Z", true),
+    ],
+    TIME_ZONE
+  );
+  expect(parts(byDay)).toEqual({
+    "2026-12-01": ["22:50–00:00"],
+    "2026-12-02": ["00:00–06:20", "15:15–15:45"],
+  });
+  expect(byDay.get("2026-12-02")?.map((part) => part.isNap)).toEqual([
+    false,
+    true,
+  ]);
 });
