@@ -92,7 +92,20 @@ itself is the calendar's slot chooser (see "Calendar tab").
 
 ### Links
 
-Every address works as a `kompose://` link, and any app can open one.
+Every address works as a `kompose://` link, and any app can open one. So a
+route leaves out a param that isn't what it should be, and a link that
+arrives while an editor is open is dropped
+(`components/tasks/open-editor.ts`).
+
+The Home Screen widgets' buttons open these. The Tasks screen reads them
+from its route params and clears them:
+
+| Link | Does |
+|------|------|
+| `kompose:///(tasks)?view=today` | Shows the Today list |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the New task page for today. `tag` and `start` are optional |
+| `kompose:///(tasks)?compose=inbox` | Opens the New task page with no date |
+| `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
 
 ## Forms
 
