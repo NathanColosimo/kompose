@@ -18,6 +18,7 @@ import Animated, {
   useDerivedValue,
   useReducedMotion,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -27,7 +28,7 @@ import { EASE_OUT_CSS } from "@/lib/easing";
 import { THEME } from "@/lib/theme";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
+import { changedTimes } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -40,6 +41,7 @@ import {
   wholeLinesHeight,
   wholeWordsThatFit,
 } from "./block-fit";
+import { useGridDrag } from "./drag-session";
 import { GridScrollTopContext } from "./time-grid";
 import type { Span } from "./title-pin";
 import { pinnedTextRoom, pinnedTextTop } from "./title-pin";
@@ -972,11 +974,11 @@ const HANDLE_BAR_PT = 6;
 
 const NO_CHANGE: BlockChange = { days: 0, lengthen: 0, minutes: 0 };
 
-type SnapBlockMove = Parameters<typeof snapBlockMove>[0];
+/** A block of the grid, which a drag moves on the UI thread. */
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-/** What a block needs to be dragged to a new time or length; see snapBlockMove. */
-export interface BlockDrag
-  extends Pick<SnapBlockMove, "dayWidth" | "startMinutes"> {
+/** What a block needs to be dragged to a new time or length. */
+export interface BlockDrag {
   /**
    * The edges that can be dragged: an item's start on the day it starts
    * and its end on the day it ends, so an overnight item has one each day.
@@ -999,21 +1001,18 @@ export interface BlockDrag
   onEnd: (change: BlockChange | null, putBack: () => void) => void;
   /** A finger picked the block up, by a hold or by its handle. */
   onHold: () => void;
-  /** How far the grid is scrolled, in points from midnight. */
-  scrollTop: number;
-  /**
-   * The days in view each side of the block's, read when the finger moves:
-   * they change as the calendar pages, and the block isn't drawn again.
-   */
-  span: () => Pick<SnapBlockMove, "daysAfter" | "daysBefore">;
+  /** Minutes from midnight to the block's top on its day. */
+  startMinutes: number;
 }
 
 /**
- * A hold picks a block up and a drag then moves it, by visible days and
- * 15-minute steps. Let go where it was, it stays lifted, and a drag on a
- * handle then changes its start or its end. Returns the gesture for the
- * block's `GestureDetector`, what its handles need, what the drag has
- * changed (null when nothing; kept after a drop until the save
+ * A hold picks a block up and a drag then moves it, by 15-minute steps and
+ * to the day under the finger. Let go where it was, it stays lifted, and a
+ * drag on a handle then changes its start or its end. The grid's drag
+ * session (`drag-session.ts`) follows the finger on the UI thread: it moves
+ * the block, scrolls the grid and turns the page. This hook returns the
+ * gesture for the block's `GestureDetector`, what its handles need, what
+ * the drag has changed (null when nothing; kept after a drop until the save
  * redraws the block), and the style that draws it so. A block with no
  * `drag` can't be picked up.
  */
@@ -1022,35 +1021,16 @@ function useBlockDrag(
   placement: { height: number; left: number },
   { hourHeight, minHeight = 0 }: BlockPosition
 ) {
+  const session = useGridDrag();
   const [change, setChange] = useState<BlockChange | null>(null);
-  // Where the finger picked the block up, from the block's left edge.
-  const grabXRef = useRef(0);
-  const moved = (event: { translationX: number; translationY: number }) =>
-    drag
-      ? snapBlockMove({
-          ...drag.span(),
-          dayWidth: drag.dayWidth,
-          fingerX: placement.left + grabXRef.current + event.translationX,
-          startMinutes: drag.startMinutes,
-          travelMinutes: (event.translationY * 60) / hourHeight,
-        })
-      : NO_CHANGE;
-  const resized = (edge: BlockEdge, travelPt: number) =>
-    drag
-      ? snapBlockResize({
-          edge,
-          endMinutes: drag.endMinutes,
-          startMinutes: drag.startMinutes,
-          travelMinutes: (travelPt * 60) / hourHeight,
-        })
-      : NO_CHANGE;
-  const isSame = (a: BlockChange, b: BlockChange) =>
-    a.days === b.days && a.minutes === b.minutes && a.lengthen === b.lengthen;
-  const follow = (next: BlockChange) => {
-    if (!isSame(next, change ?? NO_CHANGE)) {
-      Haptics.selectionAsync().catch(() => undefined);
-      setChange(next);
-    }
+  // While a finger has the block or one of its handles.
+  const [held, setHeld] = useState(false);
+  // How far the grid was scrolled at the block's last step.
+  const [scrollTop, setScrollTop] = useState(0);
+  const follow = (next: BlockChange, scrolledTo: number) => {
+    Haptics.selectionAsync().catch(() => undefined);
+    setChange(next);
+    setScrollTop(scrolledTo);
   };
   // The drop is told to the latest `onEnd`, not the one of the moment the
   // hold began: a repeating event's series loads while it is held, and the
@@ -1060,9 +1040,25 @@ function useBlockDrag(
     latestDrag.current = drag;
   });
   const letGo = (next: BlockChange, canceled: boolean) => {
-    const dropped = canceled || isSame(next, NO_CHANGE) ? null : next;
+    const isSame = next.days === 0 && next.minutes === 0 && next.lengthen === 0;
+    const dropped = canceled || isSame ? null : next;
+    setHeld(false);
     setChange(dropped);
-    latestDrag.current?.onEnd(dropped, () => setChange(null));
+    latestDrag.current?.onEnd(dropped, () =>
+      session.undo(() => setChange(null))
+    );
+  };
+  const hold = (scrolledTo: number) => {
+    session.listen({ onDrop: letGo, onStep: follow });
+    setHeld(true);
+    setScrollTop(scrolledTo);
+    drag?.onHold();
+  };
+  const taken = {
+    endMinutes: drag?.endMinutes ?? 0,
+    height: placement.height,
+    minHeight,
+    startMinutes: drag?.startMinutes ?? 0,
   };
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
@@ -1070,18 +1066,29 @@ function useBlockDrag(
     // Two fingers are a pinch, which zooms the grid.
     maxPointers: 1,
     onActivate: (event) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-        () => undefined
+      "worklet";
+      const scrolledTo = session.grab(
+        { ...taken, part: "body" },
+        { x: event.absoluteX, y: event.absoluteY },
+        // The left edge of the block's day.
+        event.absoluteX - event.x - placement.left
       );
-      grabXRef.current = event.x;
-      drag?.onHold();
+      if (scrolledTo !== null) {
+        scheduleOnRN(hold, scrolledTo);
+        scheduleOnRN(liftHaptic);
+      }
     },
-    onDeactivate: (event) => letGo(moved(event), event.canceled),
-    onUpdate: (event) => follow(moved(event)),
-    runOnJS: true,
+    onDeactivate: (event) => {
+      "worklet";
+      session.release("body", event.canceled);
+    },
+    onUpdate: (event) => {
+      "worklet";
+      session.move("body", { x: event.absoluteX, y: event.absoluteY });
+    },
   });
   const lifted = drag?.lifted ?? false;
-  const { days, lengthen, minutes } = change ?? NO_CHANGE;
+  const { lengthen, minutes } = change ?? NO_CHANGE;
   // How far down the block is drawn from its own place, and how tall.
   const movedPt = (minutes * hourHeight) / 60;
   const height = Math.max(
@@ -1093,10 +1100,13 @@ function useBlockDrag(
       ? drag.edges.map((edge) => ({
           blockHeight: height,
           edge,
-          onDrag: (travelPt) => follow(resized(edge, travelPt)),
-          onHold: drag.onHold,
-          onLetGo: (travelPt, canceled) =>
-            letGo(resized(edge, travelPt), canceled),
+          onGrab: (at) => {
+            "worklet";
+            const scrolledTo = session.grab({ ...taken, part: edge }, at);
+            if (scrolledTo !== null) {
+              scheduleOnRN(hold, scrolledTo);
+            }
+          },
         }))
       : [];
   return {
@@ -1106,18 +1116,23 @@ function useBlockDrag(
     lifted,
     movedPt,
     pan,
+    scrollTop,
     style:
       drag && (lifted || change)
-        ? {
-            opacity: lifted ? 0.9 : 1,
-            transform: [
-              { translateX: days * drag.dayWidth },
-              { translateY: movedPt },
-            ],
-            zIndex: LIFTED_Z_INDEX,
-          }
+        ? [
+            { opacity: lifted ? 0.9 : 1, zIndex: LIFTED_Z_INDEX },
+            // The session's place for it, from the hold until its save
+            // draws it there.
+            held || change ? session.style : null,
+          ]
         : null,
   };
+}
+
+function liftHaptic() {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+    () => undefined
+  );
 }
 
 interface EventBlockProps
@@ -1156,7 +1171,7 @@ export function EventBlock({
     : { end, start };
   return (
     <GestureDetector gesture={dragged.pan}>
-      <Pressable
+      <AnimatedPressable
         accessibilityLabel={describeBlock(title, start, end, details)}
         accessibilityRole={onPress ? "button" : undefined}
         // The background ring keeps whatever is underneath from showing
@@ -1203,10 +1218,10 @@ export function EventBlock({
             {...shown}
             blockHeight={dragged.height}
             handles={dragged.handles}
-            visibleTop={position.top + dragged.movedPt - drag.scrollTop}
+            visibleTop={position.top + dragged.movedPt - dragged.scrollTop}
           />
         ) : null}
-      </Pressable>
+      </AnimatedPressable>
     </GestureDetector>
   );
 }
@@ -1296,7 +1311,7 @@ export function TaskBlock({
   // both; the outer press area only catches taps on the card's padding.
   return (
     <GestureDetector gesture={dragged.pan}>
-      <Pressable
+      <AnimatedPressable
         accessible={false}
         className={`bg-background absolute rounded-md p-px active:opacity-80 ${done ? "opacity-75" : ""}`}
         hitSlop={position.hitSlop}
@@ -1372,10 +1387,10 @@ export function TaskBlock({
             {...shown}
             blockHeight={dragged.height}
             handles={dragged.handles}
-            visibleTop={position.top + dragged.movedPt - drag.scrollTop}
+            visibleTop={position.top + dragged.movedPt - dragged.scrollTop}
           />
         ) : null}
-      </Pressable>
+      </AnimatedPressable>
     </GestureDetector>
   );
 }
@@ -1437,31 +1452,32 @@ function LiftedParts({
 interface ResizeHandleProps {
   blockHeight: number;
   edge: BlockEdge;
-  /** The finger is `travelPt` points below where it took the handle. */
-  onDrag: (travelPt: number) => void;
-  onHold: () => void;
-  onLetGo: (travelPt: number, canceled: boolean) => void;
+  /** A finger took the handle at `at`, in window points; a worklet. */
+  onGrab: (at: { x: number; y: number }) => void;
 }
 
 /**
  * The bar on a lifted block's top or bottom edge, which drags its start or
  * its end. It has its own gesture, made only while the block is lifted.
  */
-function ResizeHandle({
-  blockHeight,
-  edge,
-  onDrag,
-  onHold,
-  onLetGo,
-}: ResizeHandleProps) {
+function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
+  const session = useGridDrag();
   const pan = usePanGesture({
     maxPointers: 1,
     // It takes the touch before the grid's scroll does.
     minDistance: 0,
-    onActivate: onHold,
-    onDeactivate: (event) => onLetGo(event.translationY, event.canceled),
-    onUpdate: (event) => onDrag(event.translationY),
-    runOnJS: true,
+    onActivate: (event) => {
+      "worklet";
+      onGrab({ x: event.absoluteX, y: event.absoluteY });
+    },
+    onDeactivate: (event) => {
+      "worklet";
+      session.release(edge, event.canceled);
+    },
+    onUpdate: (event) => {
+      "worklet";
+      session.move(edge, { x: event.absoluteX, y: event.absoluteY });
+    },
   });
   const inside = Math.min(HANDLE_TOUCH_INSIDE_PT, blockHeight / 3);
   return (

@@ -18,7 +18,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
@@ -71,10 +71,13 @@ interface StripDay {
 export function useDayPager({
   drawn,
   enabled,
+  keptDay,
 }: {
   /** Whether the strip is on screen, not another view in its place. */
   drawn: boolean;
   enabled: boolean;
+  /** A day (YYYY-MM-DD) that stays drawn however far the strip is paged. */
+  keptDay?: string;
 }) {
   const [date, setDate] = useAtom(currentDateAtom);
   const count = useAtomValue(mobileVisibleDaysCountAtom);
@@ -101,7 +104,14 @@ export function useDayPager({
   const firstInView = strip.origin.until(strip.date).days;
   const today = useAtomValue(todayPlainDateAtom);
   // A strip kept built under another view draws no days until it shows.
-  const slots = drawn ? stripSlots(strip, settled, today) : [];
+  const slots = drawn
+    ? stripSlots(
+        strip,
+        settled,
+        today,
+        keptDay ? Temporal.PlainDate.from(keptDay) : undefined
+      )
+    : [];
   const days: StripDay[] = slots.map((slot) => {
     const day = strip.origin.add({ days: slot });
     return {
@@ -212,6 +222,10 @@ export function useDayPager({
      * for what follows a swipe on the UI thread.
      */
     position,
+    /** The slot the strip rests at, or is sliding to. */
+    rest,
+    /** `page`, for a worklet. */
+    slide,
     stripStyle,
   };
 }

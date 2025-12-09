@@ -146,7 +146,7 @@
   - Hold a scheduled task or a timed event, then drag it to a new time or
     another visible day (`block-drag.ts`, `useBlockDrag` in
     `calendar-blocks.tsx`). It snaps to 15 minutes and shows the new time
-    while it moves, and the grid stops scrolling and paging while a finger
+    while it moves, and the grid's own scroll and swipe stop while a finger
     is on it. The drop saves at once: the block stays where it was dropped
     until the saved one is drawn there, and a failed save puts it back and
     shows the error alert.
@@ -158,6 +158,28 @@
       keeps the shadow and not the growing. The shadow is black and
       can't be seen on the dark page, so in dark mode the card also has a
       1pt rim in the text colour at 60% (an outline, which takes no room).
+    - One drag session on the UI thread follows the finger
+      (`drag-session.ts`): the block's steps, the grid's scroll and the page
+      turns are worklets, and the JS thread hears of each step only for the
+      tag's text and the tick. The grid has one session, whose animated
+      style the block being dragged takes, so the other blocks cost
+      nothing. `blockDraggingAtom` there says a drag is on, for what gets
+      out of its way.
+    - Held within 64pt of the grid's top or bottom edge on screen (the
+      bottom is the tab bar's top), a block or a handle scrolls the grid:
+      90pt a second where the zone starts, rising with the square of the
+      depth to 600pt a second at the edge and past it
+      (`edgeScrollSpeed` in `block-drag.ts`). The block's time keeps
+      following the finger, and what is dragged stays in view: a moved
+      block's top 30pt, or the dragged edge. The grid's content ends a tab
+      bar's height below 12 AM, so the day's last hour can be reached.
+    - A moved block held within 24pt of the days' left or right edge pages
+      to the days before or after: after 500 ms, then every 900 ms while it
+      stays. The block stays in the finger's column while the days slide
+      under it, and its own day stays drawn however far the drag pages
+      (`kept` in `stripSlots`), since the block is drawn in that day's
+      column. Letting go drops it on the day shown; a release while a page
+      is still turning waits for it to land. A handle doesn't page.
     - A recurring task asks "Only this occurrence" or "This and following"
       on drop. A repeating event asks the event editor's question for a new
       time (`event-drag.ts`; see mobile-event-editor.md). The block waits
@@ -178,9 +200,10 @@
     which block is lifted (`lifted` in `calendar.tsx`), so only one is.
     - A handle is on the day its edge is: an overnight item's top handle is
       on its first day and its bottom handle on its second.
-    - Not built: changing an all-day event's days, and scrolling the grid
-      when a drag reaches its top or bottom edge. The editor does the
-      first.
+    - A touch on a handle is on the block too. The session gives the
+      finger to whichever took it first, so a slow drag of a handle isn't
+      taken over by the hold that moves the block.
+    - Not built: changing an all-day event's days. The editor does it.
   - Pinch the time grid to change how tall an hour is, from 40 to 120
     points (60 to start with), around the hour under the fingers. The height
     is kept until the app is closed (`mobileHourHeightAtom`, not saved).

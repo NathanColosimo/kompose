@@ -1,4 +1,3 @@
-import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 
 /** A dragged block (a task or an event) snaps to this many minutes. */
@@ -39,39 +38,40 @@ export function changedTimes(
 }
 
 /**
- * Where a dragged block lands: the visible day under the finger, and the
- * 15-minute slot nearest its moved top. Under half a slot of travel keeps
+ * The day column under a finger `x` points from the left edge of the days
+ * in view, counted from the first: a finger past either side is on the day
+ * at that side.
+ */
+export function columnUnder(
+  x: number,
+  dayWidth: number,
+  count: number
+): number {
+  "worklet";
+  return Math.min(Math.max(Math.floor(x / dayWidth), 0), count - 1);
+}
+
+/**
+ * How many minutes later a dragged block starts: at the 15-minute slot
+ * nearest its moved top, inside its day. Under half a slot of travel keeps
  * the time as it was.
  */
 export function snapBlockMove({
-  dayWidth,
-  daysAfter,
-  daysBefore,
-  fingerX,
   startMinutes,
   travelMinutes,
 }: {
-  dayWidth: number;
-  /** Visible days after the block's day. */
-  daysAfter: number;
-  /** Visible days before the block's day. */
-  daysBefore: number;
-  /** The finger's x in points from the left edge of the block's day. */
-  fingerX: number;
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
   /** The finger's travel down the grid, in minutes at the grid's hour height. */
   travelMinutes: number;
-}): BlockChange {
-  const days = Math.min(
-    Math.max(Math.floor(fingerX / dayWidth), -daysBefore),
-    daysAfter
-  );
-  const minutes =
-    Math.round(travelMinutes / SLOT_MINUTES) === 0
-      ? 0
-      : nearestSlotMinutes(startMinutes + travelMinutes) - startMinutes;
-  return { days, lengthen: 0, minutes };
+}): number {
+  "worklet";
+  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+    return 0;
+  }
+  const slot =
+    Math.round((startMinutes + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
+  return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES) - startMinutes;
 }
 
 /**
@@ -94,6 +94,7 @@ export function snapBlockResize({
   /** The finger's travel down the grid, in minutes at the grid's hour height. */
   travelMinutes: number;
 }): BlockChange {
+  "worklet";
   if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
     return { days: 0, lengthen: 0, minutes: 0 };
   }
@@ -107,4 +108,64 @@ export function snapBlockResize({
   return edge === "start"
     ? { days: 0, lengthen: from - to, minutes: to - from }
     : { days: 0, lengthen: to - from, minutes: 0 };
+}
+
+/** A held block scrolls the grid from this near its top or bottom edge. */
+const EDGE_SCROLL_ZONE_PT = 64;
+/** The scroll's speed where the zone starts and at the edge itself, in points a second. */
+const EDGE_SCROLL_SLOWEST = 90;
+const EDGE_SCROLL_FASTEST = 600;
+
+/**
+ * How fast the grid scrolls under a block held at `y`, in points a second:
+ * negative toward midnight, 0 away from the grid's `top` and `bottom` edges
+ * on screen. It is faster the nearer the edge, slowly at first so a block
+ * can be eased the last quarter hour, and fastest at the edge and past it.
+ */
+export function edgeScrollSpeed({
+  bottom,
+  top,
+  y,
+}: {
+  bottom: number;
+  top: number;
+  y: number;
+}): number {
+  "worklet";
+  const into = Math.max(
+    top + EDGE_SCROLL_ZONE_PT - y,
+    y - (bottom - EDGE_SCROLL_ZONE_PT)
+  );
+  if (into <= 0) {
+    return 0;
+  }
+  const depth = Math.min(into / EDGE_SCROLL_ZONE_PT, 1);
+  const speed =
+    EDGE_SCROLL_SLOWEST +
+    (EDGE_SCROLL_FASTEST - EDGE_SCROLL_SLOWEST) * depth * depth;
+  return y < (top + bottom) / 2 ? -speed : speed;
+}
+
+/** A held block pages the days from this near the left or right edge. */
+const EDGE_PAGE_ZONE_PT = 24;
+
+/**
+ * Which way a block held at `x` pages the days: -1 to the days before at
+ * the `left` edge of the days in view, 1 to the days after at the `right`
+ * edge, 0 between them.
+ */
+export function edgePageDirection({
+  left,
+  right,
+  x,
+}: {
+  left: number;
+  right: number;
+  x: number;
+}): -1 | 0 | 1 {
+  "worklet";
+  if (x < left + EDGE_PAGE_ZONE_PT) {
+    return -1;
+  }
+  return x > right - EDGE_PAGE_ZONE_PT ? 1 : 0;
 }
