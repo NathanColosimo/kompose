@@ -8,7 +8,7 @@ export default function SettingsLayout() {
   return (
     <Stack screenOptions={useTabStackOptions()}>
       <Stack.Screen
-        name="index"
+        name="settings/index"
         options={{ ...useTabRootScreenOptions(), title: "Settings" }}
       />
     </Stack>
