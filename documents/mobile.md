@@ -353,10 +353,10 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 
 ## Reminders
 
-The phone reminds of a task at its start and alerts for an event when Google
-Calendar says it does. All are local notifications (`expo-notifications`)
-that the app schedules with iOS while it is open. There is no push, no
-server part and no background fetch.
+The phone reminds of a task at its start, tells of a task on the day it is
+due, and alerts for an event when Google Calendar says it does. All are
+local notifications (`expo-notifications`) that the app schedules with iOS
+while it is open. There is no push, no server part and no background fetch.
 
 - **So alerts reflect what the phone knew when the app was last open, and
   iOS keeps 64 of them.** A change made on another device reaches this

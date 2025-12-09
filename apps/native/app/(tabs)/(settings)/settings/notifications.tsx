@@ -1,8 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import { ChevronRight, TriangleAlert } from "lucide-react-native";
+import React from "react";
 import { Linking, Switch } from "react-native";
-import { FormMenu, FormSection } from "@/components/form/form";
+import { Temporal } from "temporal-polyfill";
+import {
+  animateFormLayout,
+  FormChip,
+  FormDrawer,
+  FormMenu,
+  FormSection,
+  FormTimePicker,
+} from "@/components/form/form";
 import {
   requestNotificationPermission,
   useNotificationPermission,
@@ -17,6 +26,7 @@ import { SettingsPage, SettingsRow } from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { formatPlainTime } from "@/lib/time-format";
 
 const LEAD_OPTIONS = TASK_LEAD_MINUTES.map((minutes) => ({
   label: leadLabel(minutes),
@@ -42,24 +52,29 @@ export default function NotificationsScreen() {
   const permission = useNotificationPermission();
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
+  const dueAlertTime = Temporal.PlainTime.from(settings.dueAlertTime);
+  const [isTimeOpen, setIsTimeOpen] = React.useState(false);
 
   function change(patch: Partial<ReminderSettings>) {
-    setSettings((current) => ({ ...current, ...patch }));
+    setSettings(patch);
     if (
       permission === "undetermined" &&
-      (patch.taskReminders || patch.eventAlerts)
+      (patch.taskReminders || patch.dueAlerts || patch.eventAlerts)
     ) {
       requestNotificationPermission(queryClient);
     }
   }
 
   const toggle = (
-    key: "eventAlerts" | "taskReminders",
+    key: "dueAlerts" | "eventAlerts" | "taskReminders",
     accessibilityLabel: string
   ) => (
     <Switch
       accessibilityLabel={accessibilityLabel}
-      onValueChange={(value) => change({ [key]: value })}
+      onValueChange={(value) => {
+        animateFormLayout();
+        change({ [key]: value });
+      }}
       thumbColor={settings[key] ? backgroundColor : undefined}
       trackColor={{ true: textColor }}
       value={settings[key]}
@@ -94,7 +109,7 @@ export default function NotificationsScreen() {
       </FormSection>
 
       <FormSection
-        footer="A task with a start time reminds you then, or when its own Alert says. A task with only a day doesn't."
+        footer="A task reminds you at its start time or its own Alert. One that's due comes up once that day."
         title="Tasks"
       >
         <SettingsRow
@@ -113,6 +128,39 @@ export default function NotificationsScreen() {
             }
             title="Remind me"
           />
+        ) : null}
+        <SettingsRow
+          action={toggle("dueAlerts", "Due today")}
+          title="Due today"
+        />
+        {settings.dueAlerts ? (
+          <>
+            <SettingsRow
+              action={
+                <FormChip
+                  accessibilityLabel={`Tell me at, ${formatPlainTime(dueAlertTime)}`}
+                  active={isTimeOpen}
+                  onPress={() => {
+                    animateFormLayout();
+                    setIsTimeOpen((open) => !open);
+                  }}
+                >
+                  {formatPlainTime(dueAlertTime)}
+                </FormChip>
+              }
+              title="Tell me at"
+            />
+            <FormDrawer open={isTimeOpen}>
+              <FormTimePicker
+                onChange={(time) =>
+                  change({
+                    dueAlertTime: time.toString({ smallestUnit: "minute" }),
+                  })
+                }
+                value={dueAlertTime}
+              />
+            </FormDrawer>
+          </>
         ) : null}
       </FormSection>
 

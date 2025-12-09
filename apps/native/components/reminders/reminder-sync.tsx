@@ -35,8 +35,6 @@ import { isEditorOpen } from "@/components/tasks/open-editor";
 import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
 import { orpc } from "@/utils/orpc";
 
-/** The buttons under a task's reminder when it is held or pulled down. */
-const TASK_CATEGORY = "task";
 const COMPLETE_ACTION = "complete";
 const LATER_ACTION = "later";
 
@@ -51,18 +49,22 @@ Notifications.setNotificationHandler({
     }),
 });
 
-Notifications.setNotificationCategoryAsync(TASK_CATEGORY, [
-  {
-    buttonTitle: "Complete",
-    identifier: COMPLETE_ACTION,
-    options: { opensAppToForeground: false },
-  },
+// Neither button opens the app: each is a write the app makes when iOS
+// hands it the tap.
+const COMPLETE_BUTTON = {
+  buttonTitle: "Complete",
+  identifier: COMPLETE_ACTION,
+  options: { opensAppToForeground: false },
+};
+Notifications.setNotificationCategoryAsync("task", [
+  COMPLETE_BUTTON,
   {
     buttonTitle: "In 1 hour",
     identifier: LATER_ACTION,
     options: { opensAppToForeground: false },
   },
 ]);
+Notifications.setNotificationCategoryAsync("due", [COMPLETE_BUTTON]);
 
 async function schedule(planned: PlannedNotification[]) {
   const pending = await Notifications.getAllScheduledNotificationsAsync();
@@ -88,8 +90,7 @@ async function schedule(planned: PlannedNotification[]) {
         Notifications.scheduleNotificationAsync({
           content: {
             body,
-            categoryIdentifier:
-              target.kind === "task" ? TASK_CATEGORY : undefined,
+            categoryIdentifier: target.kind,
             data: { ...target, fireAt },
             sound: true,
             title,
@@ -196,7 +197,11 @@ export function ReminderSync() {
     if (isEditorOpen()) {
       return;
     }
-    if (target.kind === "task") {
+    if (target.kind === "dueList") {
+      router.navigate({ params: { view: "today" }, pathname: "/" });
+      return;
+    }
+    if (target.kind === "task" || target.kind === "due") {
       router.push(`/task/${target.taskId}`);
       return;
     }
@@ -230,7 +235,10 @@ export function ReminderSync() {
     if (!target) {
       return;
     }
-    if (target.kind === "task" && actionIdentifier === COMPLETE_ACTION) {
+    if (
+      (target.kind === "task" || target.kind === "due") &&
+      actionIdentifier === COMPLETE_ACTION
+    ) {
       updateTask.mutate({
         id: target.taskId,
         scope: "this",

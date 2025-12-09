@@ -13,6 +13,8 @@ const NEW_YORK = "America/New_York";
 /** Wednesday, 9:00 AM in New York. */
 const NOW = Temporal.Instant.from("2026-12-02T14:00:00Z");
 const ALL_ON = {
+  dueAlertTime: "09:00",
+  dueAlerts: true,
   eventAlerts: true,
   taskLeadMinutes: 0,
   taskReminders: true,
@@ -25,11 +27,22 @@ const task = (
   status: "done" | "in_progress" | "todo" = "todo"
 ) => ({
   alert: null,
+  dueDate: null,
   id,
   startDate: startDate ? Temporal.PlainDate.from(startDate) : null,
   startTime: startTime ? Temporal.PlainTime.from(startTime) : null,
   status,
   title: `Task ${id}`,
+});
+
+/** A task with no start that is due on a day. */
+const due = (
+  id: string,
+  dueDate: string,
+  status: "done" | "todo" = "todo"
+) => ({
+  ...task(id, null, null, status),
+  dueDate: Temporal.PlainDate.from(dueDate),
 });
 
 type GoogleEvent = GoogleEventWithSource["event"];
@@ -172,14 +185,71 @@ test("no reminder for a done task, one with no time, one with only a day, or one
 test("a switch that is off plans nothing of its kind", () => {
   const input = {
     events: [event("e", { dateTime: "2026-12-02T20:00:00Z" })],
-    tasks: [task("a", "2026-12-02", "15:00")],
+    tasks: [task("a", "2026-12-02", "15:00"), due("d", "2026-12-03")],
   };
   expect(
     shown(plan({ ...input, settings: { ...ALL_ON, taskReminders: false } }))
-  ).toEqual(["event:acct:work:e:10 @ 2026-12-02T14:50"]);
+  ).toEqual([
+    "event:acct:work:e:10 @ 2026-12-02T14:50",
+    "due:d @ 2026-12-03T09:00",
+  ]);
   expect(
     shown(plan({ ...input, settings: { ...ALL_ON, eventAlerts: false } }))
-  ).toEqual(["task:a @ 2026-12-02T15:00"]);
+  ).toEqual(["task:a @ 2026-12-02T15:00", "due:d @ 2026-12-03T09:00"]);
+  expect(
+    shown(plan({ ...input, settings: { ...ALL_ON, dueAlerts: false } }))
+  ).toEqual([
+    "event:acct:work:e:10 @ 2026-12-02T14:50",
+    "task:a @ 2026-12-02T15:00",
+  ]);
+});
+
+test("a task that is due and not done is told of that day, at the time in Settings", () => {
+  const planned = plan({
+    settings: { ...ALL_ON, dueAlertTime: "07:30" },
+    tasks: [
+      // 7:30 has passed today.
+      due("today", "2026-12-02"),
+      due("tomorrow", "2026-12-03"),
+      due("done", "2026-12-03", "done"),
+      // Its start reminds too: the two say different things.
+      {
+        ...task("both", "2026-12-04", "15:00"),
+        dueDate: Temporal.PlainDate.from("2026-12-04"),
+      },
+    ],
+  });
+  expect(shown(planned)).toEqual([
+    "due:tomorrow @ 2026-12-03T07:30",
+    "due:both @ 2026-12-04T07:30",
+    "task:both @ 2026-12-04T15:00",
+  ]);
+  expect(planned[0]).toMatchObject({
+    body: "Due today",
+    target: { kind: "due", taskId: "tomorrow" },
+    title: "Task tomorrow",
+  });
+});
+
+test("up to three tasks due the same day are told of one by one, and more as one", () => {
+  const three = ["a", "b", "c"].map((id) => due(id, "2026-12-03"));
+  expect(shown(plan({ tasks: three }))).toEqual([
+    "due:a @ 2026-12-03T09:00",
+    "due:b @ 2026-12-03T09:00",
+    "due:c @ 2026-12-03T09:00",
+  ]);
+  const planned = plan({
+    tasks: [...three, due("d", "2026-12-03"), due("e", "2026-12-03")],
+  });
+  expect(planned).toEqual([
+    {
+      body: "Task a, Task b, Task c and 2 more",
+      fireAt: Temporal.Instant.from("2026-12-03T14:00:00Z").epochMilliseconds,
+      id: "due:2026-12-03",
+      target: { kind: "dueList" },
+      title: "5 tasks due today",
+    },
+  ]);
 });
 
 test("an event on the calendar's defaults alerts at its popup reminders only", () => {
@@ -301,11 +371,12 @@ test("the next 64 of every kind together in four weeks are planned, soonest firs
   const hourly = Array.from({ length: 40 }, (_, hour) =>
     event(`e${hour}`, { dateTime: NOW.add({ hours: hour + 1 }).toString() })
   );
-  // One a day from tomorrow, at 8:00.
+  // One a day from tomorrow: its start at 8:00, and due the day after.
   const daily = Array.from({ length: 40 }, (_, day) => {
     const date = Temporal.PlainDate.from("2026-12-03").add({ days: day });
     return {
       ...task(`t${day}`, date.toString(), "08:00"),
+      dueDate: date.add({ days: 1 }),
     };
   });
   const planned = plan({ events: hourly.reverse(), tasks: daily });
@@ -313,11 +384,11 @@ test("the next 64 of every kind together in four weeks are planned, soonest firs
   const times = planned.map(({ fireAt }) => fireAt);
   expect(times).toEqual(times.toSorted((a, b) => a - b));
   // The 40 hours of events end on the second day; the other 24 are the
-  // tasks' starts, one a day to the 26th.
+  // tasks' starts and due days in turn, and stop mid-morning on the 15th.
   expect(shown(planned).slice(-3)).toEqual([
-    "task:t21 @ 2026-12-24T08:00",
-    "task:t22 @ 2026-12-25T08:00",
-    "task:t23 @ 2026-12-26T08:00",
+    "task:t11 @ 2026-12-14T08:00",
+    "due:t10 @ 2026-12-14T09:00",
+    "task:t12 @ 2026-12-15T08:00",
   ]);
   // Four weeks on from 9:00 on the 2nd is 9:00 on the 30th.
   expect(
