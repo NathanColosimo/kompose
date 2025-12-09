@@ -41,7 +41,11 @@ export interface EditEventDraft extends EventDraftBase {
 }
 
 export type EventDraft = CreateEventDraft | EditEventDraft;
-
-export function isEditEventDraft(draft: EventDraft): draft is EditEventDraft {
-  return draft.mode === "edit";
-}
+export type EventPicker =
+  | "color"
+  | "count"
+  | "endDate"
+  | "endTime"
+  | "startDate"
+  | "startTime"
+  | "until";

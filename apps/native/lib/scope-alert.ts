@@ -3,14 +3,25 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
+import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import type {
+  EventSaveChanges,
+  RecurrenceScopeOption,
+} from "@kompose/state/recurrence-scope-options";
 import {
+  eventSaveDescription,
+  eventSaveDisabledScopes,
+  RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
   TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { Alert } from "react-native";
 
+/**
+ * An alert can't grey a button out, so pass only the scopes the action can
+ * use and say in `message` why any are missing.
+ */
 export function askScope<TScope extends string>({
   destructive = false,
   message,
@@ -32,6 +43,33 @@ export function askScope<TScope extends string>({
     })),
     { style: "cancel", text: "Cancel" },
   ]);
+}
+
+export function askEventSaveScope(
+  changes: EventSaveChanges,
+  onPick: (scope: RecurrenceScope) => void,
+  retry: () => void
+) {
+  const off = eventSaveDisabledScopes(changes);
+  const options = RECURRENCE_SCOPE_OPTIONS.filter(
+    (option) => !off[option.value]
+  );
+  const { title } = SCOPE_DIALOG_COPY.saveEvent;
+  const message = eventSaveDescription(changes);
+  if (options.length > 0) {
+    askScope({ message, onPick, options, title });
+    return;
+  }
+  Alert.alert(
+    title,
+    message,
+    changes.seriesRuleFailed
+      ? [
+          { style: "cancel", text: "Cancel" },
+          { onPress: retry, text: "Try again" },
+        ]
+      : undefined
+  );
 }
 
 export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {

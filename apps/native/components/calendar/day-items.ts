@@ -1,6 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { pluginName } from "@kompose/plugins";
 import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
 import type {
   CalendarWithSource,
@@ -48,7 +47,6 @@ export interface PositionedWorkout extends DaySegment {
   details: WorkoutActivity["details"];
   end: Temporal.ZonedDateTime;
   id: string;
-  source: string;
   start: Temporal.ZonedDateTime;
   /** The provider's name for it, such as its sport. */
   title: string | null;
@@ -213,7 +211,6 @@ export function workoutSegmentsByDay(
       details: workout.details,
       end: zoned(workout.endAt, timeZone),
       id: workout.id,
-      source: pluginName(workout.pluginId),
       start: zoned(workout.startAt, timeZone),
       title: workout.title,
     };

@@ -1,4 +1,7 @@
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 
 /**
@@ -41,5 +44,41 @@ export function usePageScreenOptions(): NativeStackNavigationOptions {
     // name.
     headerBackButtonMenuEnabled: false,
     headerTitle: "",
+  };
+}
+
+const SHORT_SHEET_MAX_HEIGHT = 0.85;
+
+/** Spread `useShortSheetScrollProps()` onto the sheet's scroll view. */
+export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
+  const textColor = useColor("text");
+  const backgroundColor = useColor("background");
+
+  return {
+    contentStyle: { backgroundColor },
+    headerShadowVisible: false,
+    headerStyle: { backgroundColor },
+    headerTintColor: textColor,
+    headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
+    presentation: "formSheet",
+    sheetAllowedDetents: "fitToContents",
+    sheetGrabberVisible: true,
+  };
+}
+
+/**
+ * iOS sizes the sheet to the scroll view's content, which starts under the
+ * title bar, so the content is padded by the bar's height.
+ */
+export function useShortSheetScrollProps() {
+  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  return {
+    contentContainerStyle: {
+      paddingBottom: Math.max(16 - insets.bottom, 0),
+      paddingTop: headerHeight,
+    },
+    style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
   };
 }
