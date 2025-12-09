@@ -1,0 +1,682 @@
+import { MenuView } from "@expo/ui/community/menu";
+import { Picker } from "@expo/ui/community/picker";
+import { DatePicker, Host } from "@expo/ui/swift-ui";
+import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
+import { useNavigation, useRouter } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import type { ParamListBase } from "expo-router/react-navigation";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { Stack } from "expo-router/stack";
+import { ChevronsUpDown, Minus, Plus } from "lucide-react-native";
+import React from "react";
+import type {
+  HostInstance,
+  LayoutChangeEvent,
+  TextInputInstance,
+  TextInputProps,
+} from "react-native";
+import {
+  Alert,
+  LayoutAnimation,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Temporal } from "temporal-polyfill";
+import { Icon } from "@/components/ui/icon";
+import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
+import { Text } from "@/components/ui/text";
+import { useColor } from "@/hooks/use-color";
+import { useColorScheme } from "@/lib/color-scheme-context";
+import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
+import { cn } from "@/lib/utils";
+
+/**
+ * Call before a state change that opens or closes part of a form. Nothing
+ * fades: a closing picker stayed in sight under the rows sliding over it.
+ */
+export function animateFormLayout() {
+  LayoutAnimation.configureNext({
+    duration: 200,
+    update: { type: "easeOut" },
+  });
+}
+
+const RevealContext = React.createContext<(row: HostInstance) => void>(
+  () => undefined
+);
+
+const BUILD_GAP_MS = 120;
+
+/** Null outside a form. */
+const BuildQueueContext = React.createContext<
+  ((build: () => void) => () => void) | null
+>(null);
+
+/**
+ * Builds a form's closed pickers one at a time, once its page has arrived:
+ * iOS takes 45 to 65 ms to build a wheel.
+ */
+function useBuildQueue() {
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const waiting = React.useRef<(() => void)[]>([]);
+  const isAtRest = React.useRef(false);
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const buildNext = React.useCallback(() => {
+    timer.current = undefined;
+    const build = waiting.current.shift();
+    if (build) {
+      build();
+      timer.current = setTimeout(buildNext, BUILD_GAP_MS);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    // Once: the event comes again when a swipe back is let go of.
+    const unsubscribe = navigation.addListener("transitionEnd", () => {
+      unsubscribe();
+      isAtRest.current = true;
+      buildNext();
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer.current);
+    };
+  }, [navigation, buildNext]);
+
+  return React.useCallback(
+    (build: () => void) => {
+      waiting.current.push(build);
+      if (isAtRest.current && timer.current === undefined) {
+        timer.current = setTimeout(buildNext, BUILD_GAP_MS);
+      }
+      return () => {
+        waiting.current = waiting.current.filter((each) => each !== build);
+      };
+    },
+    [buildNext]
+  );
+}
+
+/** `heading` draws the page's heading and puts `onTitleLayout` on its title. */
+export function FormScroll({
+  children,
+  heading,
+  rightButtons,
+  title,
+}: {
+  children: React.ReactNode;
+  heading: (
+    onTitleLayout: (event: LayoutChangeEvent) => void
+  ) => React.ReactNode;
+  rightButtons: number;
+  title: string;
+}) {
+  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const scroll = useAnimatedRef<Animated.ScrollView>();
+  const titleRoom = useTitleRoom();
+  const reveal = React.useCallback(
+    (row: HostInstance) => {
+      const view = scroll.current;
+      if (!view) {
+        return;
+      }
+      const frame = view.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      // A row taller than the screen shows from its top, under the bar.
+      const by = Math.min(
+        rect.top - frame.top - headerHeight,
+        rect.bottom + 16 - frame.bottom
+      );
+      if (by > 0) {
+        view.scrollTo({ animated: true, y: view.scrollTop + by });
+      }
+    },
+    [headerHeight, scroll]
+  );
+  return (
+    <>
+      <Animated.ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerClassName="gap-5 px-4 pt-1"
+        // Not `grow`: as tall as the screen, the content would always have
+        // the bars' height to scroll.
+        contentContainerStyle={{
+          minHeight: height - headerHeight - insets.bottom,
+          paddingBottom: Math.max(16 - insets.bottom, 0),
+        }}
+        // Not iOS's own insets ("automatic"): when the keyboard's frame
+        // changed, React Native then put a page at its top up under the bar.
+        contentInset={{
+          bottom: insets.bottom + titleRoom.bottomInset,
+          top: headerHeight,
+        }}
+        contentInsetAdjustmentBehavior="never"
+        contentOffset={{ x: 0, y: -headerHeight }}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={titleRoom.onContentSizeChange}
+        ref={scroll}
+        scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+      >
+        <BuildQueueContext value={useBuildQueue()}>
+          <RevealContext value={reveal}>
+            {heading(titleRoom.onTitleLayout)}
+            {children}
+          </RevealContext>
+        </BuildQueueContext>
+      </Animated.ScrollView>
+      <ScrolledBar
+        rightButtons={rightButtons}
+        scrollRef={scroll}
+        title={title}
+        titleBottom={titleRoom.titleBottom}
+      />
+    </>
+  );
+}
+
+const CARD = "bg-card overflow-hidden rounded-[20px]";
+
+export function FormSection({
+  children,
+  title,
+}: {
+  children: React.ReactNode;
+  title?: string;
+}) {
+  return (
+    <View className="gap-2">
+      {title ? (
+        <Text className="text-muted-foreground px-4 text-sm">{title}</Text>
+      ) : null}
+      <View className={CARD} style={{ borderCurve: "continuous" }}>
+        {/* Every item draws a hairline above itself; the first one's is
+            pulled out of the card and clipped. */}
+        <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
+      </View>
+    </View>
+  );
+}
+
+export function FormItem({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <View>
+      <View
+        className="bg-border ml-4"
+        style={{ height: StyleSheet.hairlineWidth }}
+      />
+      <View className={className}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * A hidden copy of the text sets the field's height: sized by its own
+ * measure, the iOS text view drops its last line. `className` sets the font
+ * and its size, and no line height. The placeholder is in the regular
+ * weight, so in a heavier field it doesn't read as text that was typed.
+ */
+export function FormTextArea({
+  className,
+  fill = false,
+  focusOnOpen = false,
+  ...props
+}: Omit<TextInputProps, "multiline" | "scrollEnabled" | "value"> & {
+  fill?: boolean;
+  /** Not `autoFocus`: iOS then brings the keyboard up before the slide in. */
+  focusOnOpen?: boolean;
+  value: string;
+}) {
+  const placeholderColor = useColor("textMuted");
+  const textColor = useColor("text");
+  const font = cn(className, !props.value && "font-sans");
+  const field = React.useRef<TextInputInstance>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  React.useEffect(() => {
+    if (!focusOnOpen) {
+      return;
+    }
+    // Once: the event comes again when a swipe back is let go of.
+    const unsubscribe = navigation.addListener("transitionStart", () => {
+      unsubscribe();
+      field.current?.focus();
+    });
+    return unsubscribe;
+  }, [focusOnOpen, navigation]);
+  return (
+    // The spare room overlaps the padding under the field.
+    <View className={cn("-mb-2", fill && "grow")}>
+      <Text
+        accessibilityElementsHidden
+        className={cn(font, "pb-2 leading-[1.42] opacity-0")}
+      >
+        {/* The zero-width space gives an empty last line its height. */}
+        {`${props.value || props.placeholder || ""}\u200b`}
+      </Text>
+      <TextInput
+        className={cn("absolute inset-0", font)}
+        multiline
+        placeholderTextColor={placeholderColor}
+        ref={field}
+        // A drag that starts on the field scrolls the page. By default the
+        // field keeps the touch, and takes the keyboard when the drag ends.
+        rejectResponderTermination={false}
+        scrollEnabled={false}
+        style={{ color: textColor }}
+        {...props}
+      />
+    </View>
+  );
+}
+
+export function FormNotes({
+  onChangeText,
+  value,
+}: {
+  onChangeText: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View
+      className={cn(CARD, "min-h-[72px] grow px-4 py-3")}
+      style={{ borderCurve: "continuous" }}
+    >
+      <FormTextArea
+        accessibilityLabel="Notes"
+        className="font-sans text-[16px]"
+        fill
+        onChangeText={onChangeText}
+        placeholder="Notes"
+        value={value}
+      />
+    </View>
+  );
+}
+
+/** `children` go under the row, inside it: the place for its `FormDrawer`s. */
+export function FormRow({
+  children,
+  label,
+  trailing,
+}: {
+  children?: React.ReactNode;
+  label: string;
+  trailing?: React.ReactNode;
+}) {
+  const reveal = React.useContext(RevealContext);
+  const row = React.useRef<HostInstance>(null);
+  return (
+    <FormItem>
+      {/* Clipped: a picker is uncovered as its row grows. */}
+      <View className="overflow-hidden" ref={row}>
+        <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
+          <Text className="shrink-0 text-base">{label}</Text>
+          <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
+            {trailing}
+          </View>
+        </View>
+        {/* Laid out again when a picker opens or changes height. */}
+        <View
+          onLayout={(event) => {
+            if (event.nativeEvent.layout.height > 0 && row.current) {
+              reveal(row.current);
+            }
+          }}
+        >
+          {children}
+        </View>
+      </View>
+    </FormItem>
+  );
+}
+
+/**
+ * A picker's place under its row. Its content is built while it is closed,
+ * and kept: built as its row opened, a wheel held its first frames back.
+ */
+export function FormDrawer({
+  children,
+  open,
+}: {
+  children: React.ReactNode;
+  open: boolean;
+}) {
+  const enqueue = React.useContext(BuildQueueContext);
+  const [isBuilt, setIsBuilt] = React.useState(open);
+  if (open && !isBuilt) {
+    setIsBuilt(true);
+  }
+  React.useEffect(() => enqueue?.(() => setIsBuilt(true)), [enqueue]);
+  return (
+    <View
+      accessibilityElementsHidden={!open}
+      className="overflow-hidden"
+      pointerEvents={open ? "auto" : "none"}
+      style={open ? undefined : { height: 0 }}
+    >
+      {isBuilt ? children : null}
+    </View>
+  );
+}
+
+/**
+ * In dark the theme's `secondary` is two points of lightness off the card,
+ * so a pill there takes `accent`.
+ */
+export const VALUE_FILL = "bg-secondary dark:bg-accent";
+
+export function FormChip({
+  accessibilityLabel,
+  active = false,
+  children,
+  disabled,
+  muted = false,
+  onPress,
+}: {
+  accessibilityLabel?: string;
+  active?: boolean;
+  children: React.ReactNode;
+  disabled?: boolean;
+  muted?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={cn(
+        "h-9 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-60",
+        active ? "bg-foreground" : VALUE_FILL,
+        disabled && "opacity-40"
+      )}
+      disabled={disabled}
+      hitSlop={4}
+      onPress={onPress}
+    >
+      {typeof children === "string" ? (
+        <Text
+          className={cn(
+            "text-[15px]",
+            active && "text-background",
+            muted && !active && "text-muted-foreground"
+          )}
+        >
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
+
+/** A choice a native menu offers. */
+export interface MenuOption<TValue extends string> {
+  label: string;
+  value: TValue;
+}
+
+export function ChoiceMenu<TValue extends string>({
+  children,
+  onChange,
+  options,
+  value,
+}: {
+  children: React.ReactNode;
+  onChange: (value: TValue) => void;
+  options: readonly MenuOption<TValue>[];
+  value: TValue;
+}) {
+  return (
+    <MenuView
+      actions={options.map((option) => ({
+        id: option.value,
+        state: option.value === value ? "on" : "off",
+        title: option.label,
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const picked = options.find(
+          (option) => option.value === nativeEvent.event
+        );
+        if (picked) {
+          onChange(picked.value);
+        }
+      }}
+    >
+      {children}
+    </MenuView>
+  );
+}
+
+/** A chip that opens a native menu of choices, the current one checked. */
+export function FormMenu<TValue extends string>({
+  accessibilityLabel,
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  accessibilityLabel: string;
+  label?: string;
+  onChange: (value: TValue) => void;
+  options: readonly MenuOption<TValue>[];
+  value: TValue;
+}) {
+  const chosen = options.find((option) => option.value === value);
+  return (
+    <ChoiceMenu onChange={onChange} options={options} value={value}>
+      <View
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="button"
+        accessibilityValue={{ text: label ?? chosen?.label }}
+        accessible
+        className={cn(
+          VALUE_FILL,
+          "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
+        )}
+      >
+        <Text className="shrink text-[15px]" numberOfLines={1}>
+          {label ?? chosen?.label}
+        </Text>
+        <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
+      </View>
+    </ChoiceMenu>
+  );
+}
+
+export function FormStepper({
+  accessibilityLabel,
+  max,
+  onChange,
+  value,
+}: {
+  accessibilityLabel: string;
+  max: number;
+  onChange: (value: number) => void;
+  value: number;
+}) {
+  const step = (delta: number) =>
+    onChange(Math.min(max, Math.max(1, value + delta)));
+  return (
+    <View
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="adjustable"
+      accessibilityValue={{ text: String(value) }}
+      accessible
+      className={cn(VALUE_FILL, "h-9 flex-row items-center rounded-full")}
+      onAccessibilityAction={(event) =>
+        step(event.nativeEvent.actionName === "increment" ? 1 : -1)
+      }
+    >
+      <Pressable
+        className="h-9 w-10 items-center justify-center active:opacity-50"
+        disabled={value <= 1}
+        hitSlop={{ bottom: 4, left: 4, top: 4 }}
+        onPress={() => step(-1)}
+      >
+        <Icon
+          as={Minus}
+          className={value <= 1 ? "text-muted-foreground/50" : undefined}
+          size={16}
+        />
+      </Pressable>
+      <Text className="min-w-6 text-center text-[15px]">{value}</Text>
+      <Pressable
+        className="h-9 w-10 items-center justify-center active:opacity-50"
+        disabled={value >= max}
+        hitSlop={{ bottom: 4, right: 4, top: 4 }}
+        onPress={() => step(1)}
+      >
+        <Icon
+          as={Plus}
+          className={value >= max ? "text-muted-foreground/50" : undefined}
+          size={16}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * iOS wheels are 216pt tall. They sit at the leading edge of their host, so
+ * the host gets the wheels' width and is centred in the row.
+ */
+const WHEEL_SLOT = { alignSelf: "center", height: 216, width: 300 } as const;
+
+export function FormTimePicker({
+  minimum,
+  onChange,
+  value,
+}: {
+  minimum?: Temporal.PlainTime;
+  onChange: (value: Temporal.PlainTime) => void;
+  value: Temporal.PlainTime;
+}) {
+  const { colorScheme } = useColorScheme();
+  return (
+    <View style={WHEEL_SLOT}>
+      <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
+        <DatePicker
+          displayedComponents={["hourAndMinute"]}
+          modifiers={[datePickerStyle("wheel")]}
+          onDateChange={(date) => onChange(dateToPlainTime(date))}
+          range={minimum ? { start: plainTimeToDate(minimum) } : undefined}
+          selection={plainTimeToDate(value)}
+        />
+      </Host>
+    </View>
+  );
+}
+
+export function FormWheel<TValue extends string>({
+  onChange,
+  options,
+  value,
+}: {
+  onChange: (value: TValue) => void;
+  options: readonly { label: string; value: TValue }[];
+  value: TValue;
+}) {
+  return (
+    <View style={WHEEL_SLOT}>
+      <Picker onValueChange={onChange} selectedValue={value}>
+        {options.map((option) => (
+          <Picker.Item
+            key={option.value}
+            label={option.label}
+            value={option.value}
+          />
+        ))}
+      </Picker>
+    </View>
+  );
+}
+
+export function EditorBar({
+  canSave,
+  hasChanges,
+  name,
+  onDelete,
+  onSave,
+}: {
+  canSave: boolean;
+  hasChanges: boolean;
+  /** "Task", "Event" or "Tag". */
+  name: string;
+  /** Asks to delete the saved one. Without it, the page adds a new one. */
+  onDelete?: () => void;
+  onSave: () => void;
+}) {
+  const router = useRouter();
+  const noun = name.toLowerCase();
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          gestureEnabled: !hasChanges,
+          title: onDelete ? name : `New ${noun}`,
+        }}
+      />
+      {/* With nothing to lose the page keeps iOS's own Back button, which
+          starts the slide back without waiting for JavaScript. */}
+      {hasChanges ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button
+            accessibilityLabel="Back"
+            icon="chevron.backward"
+            onPress={() =>
+              Alert.alert("Discard changes?", undefined, [
+                { style: "cancel", text: "Keep editing" },
+                {
+                  onPress: () => router.back(),
+                  style: "destructive",
+                  text: "Discard",
+                },
+              ])
+            }
+          />
+        </Stack.Toolbar>
+      ) : null}
+      <Stack.Toolbar placement="right">
+        {onDelete ? (
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+            <Stack.Toolbar.MenuAction
+              destructive
+              icon="trash"
+              onPress={onDelete}
+            >
+              {`Delete ${noun}`}
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        ) : null}
+        <Stack.Toolbar.Button
+          accessibilityLabel={onDelete ? `Save ${noun}` : `Add ${noun}`}
+          disabled={!canSave}
+          icon="checkmark"
+          onPress={onSave}
+          // A disc of its own in both states, so ••• doesn't change shape.
+          separateBackground
+          // Filled only when it can be pressed: a filled grey disc on a
+          // page with nothing to save read as a button held down.
+          variant={canSave ? "prominent" : "plain"}
+        />
+      </Stack.Toolbar>
+    </>
+  );
+}

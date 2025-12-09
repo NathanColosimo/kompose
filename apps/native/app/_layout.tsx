@@ -16,6 +16,7 @@ import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { usePageScreenOptions } from "@/lib/stack-options";
 import { createSecureStoreAdapter } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { orpc, queryClient } from "@/utils/orpc";
@@ -68,6 +69,7 @@ function RootLayoutContent() {
   }, [colorScheme]);
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
+  const pageOptions = usePageScreenOptions();
 
   // A session saved on the phone shows the app at once, while the check with
   // the server is still running and after one fails.
@@ -78,14 +80,10 @@ function RootLayoutContent() {
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <Stack
-            screenOptions={{
-              contentStyle: { backgroundColor: theme.colors.background },
-              headerStyle: { backgroundColor: theme.colors.background },
-              headerTintColor: theme.colors.text,
-            }}
-          >
+          <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="task/new" options={pageOptions} />
+            <Stack.Screen name="task/[id]" options={pageOptions} />
           </Stack>
         </View>
       </ThemeProvider>
