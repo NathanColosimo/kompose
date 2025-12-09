@@ -145,6 +145,12 @@ app (`kompose://`, or the dev client's launch link) opened the first in
 alphabetical order, the calendar. The same addresses work as `kompose://`
 links, for example `kompose://calendar` or `kompose://settings/appearance`.
 
+A day has an address too: `/calendar?date=2026-12-02` (so
+`kompose://calendar?date=2026-12-02`) opens the calendar on that day. The
+screen takes the date before it paints, sets `currentDateAtom`, and clears the
+parameter so the same link works again; a `date` that isn't `YYYY-MM-DD` is
+ignored.
+
 A task and a tag each open as a page pushed on the root stack,
 over the tabs, with `usePageScreenOptions` (`apps/native/lib/stack-options.ts`).
 A route has an address, so the same page opens from a tap, from another tab,
