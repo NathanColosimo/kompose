@@ -346,18 +346,41 @@ function dayHeaderLabel(
     .join(", ");
 }
 
+/** Whether a day has a number for the line under its date; see `DayStats`. */
+export function hasDayStats(metrics: DayMetrics | undefined): boolean {
+  return (
+    metrics?.recovery_score !== undefined ||
+    metrics?.strain !== undefined ||
+    metrics?.sleep_performance !== undefined
+  );
+}
+
+const DAY_HEADER_PAD_PT = 8;
+const DAY_HEADER_DATE_PT = 24;
+const DAY_HEADER_GAP_PT = 2;
+const DAY_HEADER_STATS_PT = 14;
+
+/**
+ * The day header row's height, with its top and bottom borders: the date,
+ * and the line of numbers under it when a day in view has one (`scale` is
+ * the text scale).
+ */
+export function dayHeaderRowHeight(hasStats: boolean, scale: number): number {
+  const stats = hasStats ? DAY_HEADER_GAP_PT + DAY_HEADER_STATS_PT * scale : 0;
+  return 2 + 2 * DAY_HEADER_PAD_PT + DAY_HEADER_DATE_PT * scale + stats;
+}
+
 /** Recovery, strain and the sleep score under a day's date. */
-function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
+function DayStats({ metrics }: { metrics: DayMetrics }) {
   const scale = useCalendarTextScale();
-  // The day header reads these out; see dayHeaderLabel. The row keeps its
-  // height when empty, so every header is the same height, and an item that
+  // The day header reads these out; see dayHeaderLabel. An item that
   // doesn't fit the column wraps out of sight.
   return (
     <View
       className="flex-row flex-wrap items-center justify-center gap-x-2 overflow-hidden"
-      style={{ height: 14 * scale }}
+      style={{ height: DAY_HEADER_STATS_PT * scale }}
     >
-      {metrics?.recovery_score === undefined ? null : (
+      {metrics.recovery_score === undefined ? null : (
         <View className="flex-row items-center gap-1">
           <View
             className={`size-1.5 rounded-full ${recoveryColor(metrics.recovery_score)}`}
@@ -370,7 +393,7 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
           </Text>
         </View>
       )}
-      {metrics?.strain === undefined ? null : (
+      {metrics.strain === undefined ? null : (
         <View className="flex-row items-center gap-0.5">
           <Icon as={Activity} className="text-muted-foreground" size={10} />
           <Text
@@ -381,7 +404,7 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
           </Text>
         </View>
       )}
-      {metrics?.sleep_performance === undefined ? null : (
+      {metrics.sleep_performance === undefined ? null : (
         <View className="flex-row items-center gap-0.5">
           <Icon as={Moon} className="text-muted-foreground" size={10} />
           <Text
@@ -443,7 +466,9 @@ function DayCalories({
  * A day's weekday, date and numbers, above its column. A tap on a day with
  * numbers opens all of them. VoiceOver can't tap an empty slot or swipe the
  * grid, so the header offers both: creating on this day, and paging; its
- * label reads every number.
+ * label reads every number. The date is at the top, so it stays where it is
+ * while the row grows for a day that has the line of numbers under it; the
+ * screen sets the row's height (`dayHeaderRowHeight`).
  */
 export const DayHeader = memo(function DayHeaderInner({
   dayKey,
@@ -453,7 +478,6 @@ export const DayHeader = memo(function DayHeaderInner({
   onCreate,
   onOpenNumbers,
   onPage,
-  showStats,
 }: {
   /** YYYY-MM-DD. */
   dayKey: string;
@@ -464,8 +488,6 @@ export const DayHeader = memo(function DayHeaderInner({
   /** Opens every number of the day; see `day-numbers.tsx`. */
   onOpenNumbers: (dayKey: string) => void;
   onPage: (pages: 1 | -1) => void;
-  /** Kept while a plugin that records day data is linked, so every header is the same height. */
-  showStats: boolean;
 }) {
   const textScale = useCalendarTextScale();
   const day = Temporal.PlainDate.from(dayKey);
@@ -480,7 +502,7 @@ export const DayHeader = memo(function DayHeaderInner({
       accessibilityLabel={dayHeaderLabel(day, metrics, isToday)}
       accessibilityRole="button"
       accessible
-      className={`border-border items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isToday ? "bg-foreground/[0.03]" : ""} ${metrics ? "active:bg-foreground/10" : ""}`}
+      className={`border-border flex-1 items-center border-r px-0.5 ${isToday ? "bg-foreground/[0.03]" : ""} ${metrics ? "active:bg-foreground/10" : ""}`}
       // Fabric sends a VoiceOver double-tap to onAccessibilityTap; the
       // named actions cover the actions rotor.
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
@@ -494,6 +516,7 @@ export const DayHeader = memo(function DayHeaderInner({
       }}
       onAccessibilityTap={() => onCreate(day)}
       onPress={metrics ? () => onOpenNumbers(dayKey) : undefined}
+      style={{ gap: DAY_HEADER_GAP_PT, paddingTop: DAY_HEADER_PAD_PT }}
     >
       <View className="max-w-full flex-row items-center gap-1.5">
         <Text
@@ -505,7 +528,10 @@ export const DayHeader = memo(function DayHeaderInner({
         <View
           className={`items-center justify-center rounded-full px-1 ${isToday ? "bg-primary" : ""}`}
           // The circle grows with its number.
-          style={{ height: 24 * textScale, minWidth: 24 * textScale }}
+          style={{
+            height: DAY_HEADER_DATE_PT * textScale,
+            minWidth: DAY_HEADER_DATE_PT * textScale,
+          }}
         >
           <Text
             className={`font-sans-medium text-sm ${isToday ? "text-primary-foreground" : "text-foreground"}`}
@@ -516,7 +542,7 @@ export const DayHeader = memo(function DayHeaderInner({
         </View>
         <DayCalories metrics={metrics} short={dayWidth < WIDE_DAY_HEADER_PT} />
       </View>
-      {showStats ? <DayStats metrics={metrics} /> : null}
+      {metrics && hasDayStats(metrics) ? <DayStats metrics={metrics} /> : null}
     </Pressable>
   );
 });

@@ -123,6 +123,10 @@
       rest. VoiceOver reads them all from
       the header's label, and its double-tap still creates on that day.
       The agenda shows neither the band nor the numbers.
+      Recovery, strain and the sleep score are a second line under the
+      date. The header row has that line's height only while a day in view
+      has one of them, so a page of days with no numbers is 16pt shorter.
+      The date stays at the top of the row either way.
   - Calendar visibility picker (per-account calendars, persisted).
   - A tap on an empty slot outlines the new block there, with "Event" and
     "Task" buttons in a bar beside it. The bar never covers a block
@@ -1008,11 +1012,12 @@ system font.
     page colour under its divider (`calendar.tsx`): the bottom edge of a
     block scrolled most of the way out fades there, where a hard cut left
     a thin bar of colour that read as one more all-day event.
-  - The all-day row is as tall as the days on screen need, and its height
-    follows a swipe: an animated style in `calendar.tsx` reads the strip's
+  - The day header row and the all-day row are each as tall as the days on
+    screen need, and their heights follow a swipe: an animated style
+    (`useStripRowHeight` in `day-strip.tsx`) reads the strip's
     place (`pager.position`) on the UI thread, and with the strip between
     two slots the row is between the heights of the days in view from
-    each. So the grid under it glides to its place while the page turns,
+    each. So the grid under them glides to its place while the page turns,
     and nothing moves after the page has landed. A change the strip doesn't
     move for (Today, a picked date, events arriving) sets the height at
     once, with the days it belongs to. Changing the height once the page
