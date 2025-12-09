@@ -4,21 +4,31 @@ import type { Temporal } from "temporal-polyfill";
 /** A dragged block (a task or an event) snaps to this many minutes. */
 const SLOT_MINUTES = 15;
 
-/** How far a dropped block moves: whole days, and minutes within the day. */
-export interface BlockMove {
+export interface BlockChange {
   days: number;
+  /** Minutes its end moves on top of that; negative makes it shorter. */
+  lengthen: number;
   minutes: number;
 }
 
+/** A block's top edge, which is its start, or its bottom, which is its end. */
+export type BlockEdge = "end" | "start";
+
 /**
- * `time` moved by `move`. Days and minutes go on separately: a move right
- * and up mixes signs, which one Temporal duration rejects.
+ * Days and minutes go on separately: a move right and up mixes signs, which
+ * one Temporal duration rejects.
  */
-export function moveTime(
-  time: Temporal.ZonedDateTime,
-  move: BlockMove
-): Temporal.ZonedDateTime {
-  return time.add({ days: move.days }).add({ minutes: move.minutes });
+export function changedTimes(
+  start: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime,
+  change: BlockChange
+): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
+  return {
+    end: end
+      .add({ days: change.days })
+      .add({ minutes: change.minutes + change.lengthen }),
+    start: start.add({ days: change.days }).add({ minutes: change.minutes }),
+  };
 }
 
 export function snapBlockMove({
@@ -40,7 +50,7 @@ export function snapBlockMove({
   startMinutes: number;
   /** The finger's travel down the grid, in minutes at the grid's hour height. */
   travelMinutes: number;
-}): BlockMove {
+}): BlockChange {
   const days = Math.min(
     Math.max(Math.floor(fingerX / dayWidth), -daysBefore),
     daysAfter
@@ -49,5 +59,35 @@ export function snapBlockMove({
     Math.round(travelMinutes / SLOT_MINUTES) === 0
       ? 0
       : nearestSlotMinutes(startMinutes + travelMinutes) - startMinutes;
-  return { days, minutes };
+  return { days, lengthen: 0, minutes };
+}
+
+/**
+ * The dragged edge leaves the block at least one slot long and inside its
+ * day. Under half a slot of travel keeps the edge as it was.
+ */
+export function snapBlockResize({
+  edge,
+  endMinutes,
+  startMinutes,
+  travelMinutes,
+}: {
+  edge: BlockEdge;
+  endMinutes: number;
+  startMinutes: number;
+  travelMinutes: number;
+}): BlockChange {
+  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+    return { days: 0, lengthen: 0, minutes: 0 };
+  }
+  const from = edge === "start" ? startMinutes : endMinutes;
+  const [earliest, latest] =
+    edge === "start"
+      ? [0, endMinutes - SLOT_MINUTES]
+      : [startMinutes + SLOT_MINUTES, 24 * 60];
+  const slot = Math.round((from + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
+  const to = Math.min(Math.max(slot, earliest), latest);
+  return edge === "start"
+    ? { days: 0, lengthen: from - to, minutes: to - from }
+    : { days: 0, lengthen: to - from, minutes: 0 };
 }
