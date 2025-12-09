@@ -178,6 +178,8 @@ the app's own field in a bar item, not `Stack.SearchBar`. Placed `stacked`,
 the native one cost a row above the chips; placed `integratedButton`, its ✕
 closes the field without telling the app.
 
+- "Schedule a task" does use the native field: on a page with no tab bar,
+  iOS puts it at the foot of the screen.
 - Event search asks the server (`events.list` with a `query`), one request
   per shown calendar. Google looks for the typed text as a whole, so two
   words find only events with those two words together.

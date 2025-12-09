@@ -396,6 +396,18 @@ export default function CalendarTab() {
     [router]
   );
 
+  const openScheduleTaskAt = useCallback(
+    (day: Temporal.PlainDate, minutes: number) =>
+      router.push({
+        params: {
+          startDate: day.toString(),
+          startTime: slotTime(nearestSlotMinutes(minutes)).toString(),
+        },
+        pathname: "/schedule-task",
+      }),
+    [router]
+  );
+
   // Why a new event is off, when it is.
   const eventBlockedReason = defaultCalendar
     ? null
@@ -968,6 +980,9 @@ export default function CalendarTab() {
                   minutes={chosenSlot.minutes}
                   onEvent={() =>
                     openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  onExisting={() =>
+                    openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
                   }
                   onTask={() =>
                     openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)

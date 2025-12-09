@@ -20,7 +20,9 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerTransparent: true,
     scrollEdgeEffects: {
-      bottom: "automatic",
+      // Left to iOS, a row's words showed sharp under the tab bar and
+      // between the select bar's buttons.
+      bottom: "soft",
       left: "automatic",
       right: "automatic",
       top: "hidden",

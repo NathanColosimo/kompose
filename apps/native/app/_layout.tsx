@@ -92,6 +92,10 @@ function RootLayoutContent() {
             <Stack.Screen name="tag/new" options={pageOptions} />
             <Stack.Screen name="tag/[id]" options={pageOptions} />
             <Stack.Screen name="event" options={pageOptions} />
+            <Stack.Screen
+              name="schedule-task"
+              options={{ ...pageOptions, headerTitle: "Schedule a task" }}
+            />
             <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
           </Stack>
         </View>

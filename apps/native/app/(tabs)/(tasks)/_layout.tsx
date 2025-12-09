@@ -16,15 +16,6 @@ export default function TasksLayout() {
         name="index"
         options={{
           ...useTabRootScreenOptions(),
-          // The list fades under the bar for the selected tasks as iOS
-          // fades it under the tab bar. Left to iOS, that bar gets no fade
-          // and a row's words show between its buttons.
-          scrollEdgeEffects: {
-            bottom: "soft",
-            left: "automatic",
-            right: "automatic",
-            top: "automatic",
-          },
           title: "Tasks",
         }}
       />

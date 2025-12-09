@@ -49,11 +49,14 @@ function fadeGradient(color: string) {
  * page's own title ends `titleBottom` down the content.
  */
 export function ScrolledBar({
+  pinned = 0,
   rightButtons = 0,
   scrollRef,
   title,
   titleBottom,
 }: {
+  /** Points under the bar that hold a pinned line, drawn after this. */
+  pinned?: number;
   rightButtons?: number;
   // biome-ignore lint/suspicious/noExplicitAny: any scrollable; Reanimated's own hook takes the same.
   scrollRef: AnimatedRef<any>;
@@ -99,14 +102,14 @@ export function ScrolledBar({
     <Animated.View
       className="bg-background absolute inset-x-0 top-0"
       pointerEvents="none"
-      style={[{ height: headerHeight }, fill]}
+      style={[{ height: headerHeight + pinned }, fill]}
     >
       <View
         className="absolute inset-x-0"
         style={{
           backgroundImage: fadeGradient(background),
           height: FADE_PT,
-          top: headerHeight,
+          top: headerHeight + pinned,
         }}
       />
       {title ? (
