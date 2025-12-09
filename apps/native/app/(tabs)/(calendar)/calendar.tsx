@@ -34,7 +34,10 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
+import {
+  nearestSlotMinutes,
+  todayPlainDate,
+} from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -139,6 +142,18 @@ function formatSlot(
     });
 }
 
+/**
+ * The next half hour, in minutes from midnight: where a new item starts
+ * when no slot was tapped. 11:30 PM at the latest, the day's last slot.
+ */
+function nextHalfHourMinutes(timeZone: string): number {
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  return Math.min(
+    Math.ceil((now.hour * 60 + now.minute) / 30) * 30,
+    23 * 60 + 30
+  );
+}
+
 /** The day a link's `date` names (YYYY-MM-DD), or null when it isn't one. */
 function plainDateFromLink(date: string): Temporal.PlainDate | null {
   try {
@@ -162,6 +177,8 @@ export default function CalendarTab() {
   const [isAgenda, setIsAgenda] = useState(false);
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
+  // The first and last days with a row on screen; the agenda keeps it.
+  const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
   const store = useStore();
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
@@ -349,16 +366,13 @@ export default function CalendarTab() {
   // VoiceOver can't tap an empty slot, so each day header offers the create
   // chooser: today at the next half hour, other days at 9 AM.
   const openCreateChooserForDay = useCallback(
-    (day: Temporal.PlainDate) => {
-      const now = Temporal.Now.zonedDateTimeISO(timeZone);
-      if (day.equals(now.toPlainDate())) {
-        // Late at night this clamps to 11:30 PM, the last slot of the day.
-        const nextHalfHour = Math.ceil((now.hour * 60 + now.minute) / 30) * 30;
-        openCreateChooserAt(day, Math.min(nextHalfHour, 23 * 60 + 30));
-      } else {
-        openCreateChooserAt(day, 9 * 60);
-      }
-    },
+    (day: Temporal.PlainDate) =>
+      openCreateChooserAt(
+        day,
+        day.equals(todayPlainDate(timeZone))
+          ? nextHalfHourMinutes(timeZone)
+          : 9 * 60
+      ),
     [openCreateChooserAt, timeZone]
   );
 
@@ -610,6 +624,21 @@ export default function CalendarTab() {
     }
   };
 
+  // The header's +: a new event at the next half hour, on today when today
+  // is on screen and otherwise on the first day shown. Where an event can't
+  // be made, the chooser says why and offers a task.
+  const createFromHeader = () => {
+    const shown = isAgenda
+      ? agendaShownDaysRef.current
+      : { first: pager.date, last: pager.date.add({ days: pager.count - 1 }) };
+    const isTodayShown =
+      Temporal.PlainDate.compare(shown.first, today) <= 0 &&
+      Temporal.PlainDate.compare(today, shown.last) <= 0;
+    const create = eventBlockedReason ? openCreateChooserAt : openCreateEventAt;
+    setChosenSlot(null);
+    create(isTodayShown ? today : shown.first, nextHalfHourMinutes(timeZone));
+  };
+
   // A pull past the top reads everything again. In the agenda it also
   // lists earlier days.
   const refreshControl = (alsoOnPull?: () => void) => (
@@ -679,6 +708,11 @@ export default function CalendarTab() {
           </Stack.Toolbar.MenuAction>
           {calendarsMenu}
         </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Button
+          accessibilityLabel="New event"
+          icon="plus"
+          onPress={createFromHeader}
+        />
       </Stack.Toolbar>
 
       {isAgenda ? (
@@ -693,6 +727,7 @@ export default function CalendarTab() {
           onOpenWorkout={openWorkout}
           onToggleTask={toggleTaskDone}
           refreshControl={refreshControl(agendaDays.loadEarlier)}
+          shownDaysRef={agendaShownDaysRef}
           start={currentDate}
           today={today}
         />

@@ -17,10 +17,17 @@
 - **Calendar tab**
   - 1–3 day time grid. Swipe sideways to page through the days.
   - Native header: the months in view as the title, Today (in the title's
-    typeface) and a ⋯ menu. The menu has the view (1, 2 or 3 days, or
+    typeface), a ⋯ menu and +. The menu has the view (1, 2 or 3 days, or
     Agenda), "Go to date…", which opens the iOS calendar in a small sheet,
     and "Calendars", a submenu that shows and hides calendars.
-    The title is at the bar's left, as on Tasks and Settings.
+    The title is at the bar's left, as on Tasks and Settings, and shrinks
+    before it would push a button off a narrow phone's bar.
+  - + opens a new event at the next half hour, in every view: on today when
+    today is on screen, otherwise on the first day shown (in the agenda, the
+    day of the first row on screen). When no event can be made (no Google
+    calendar that can be written to is shown), it opens the action sheet
+    that says why and offers a task. It has no long-press menu for a task:
+    a native bar button has either an action or a menu.
   - Agenda: the days from today on as one list. Each day has a heading
     ("Today", "Tomorrow", then "Fri, Dec 4"), which stays at the top while
     its items scroll, then its all-day events, and its events, tasks and
@@ -53,8 +60,8 @@
       Native 0.88 pull-to-refresh then stops firing on it.
     - The view is kept until the app is closed. Choosing Agenda starts it at
       today, and the grid then shows the agenda's first day.
-    - Not built: creating from the agenda (the grid's slots do that),
-      swipe actions on a row, and a now line.
+    - Not built: swipe actions on a row, and a now line. The header's +
+      is how the agenda creates.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
