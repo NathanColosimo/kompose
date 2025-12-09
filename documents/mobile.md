@@ -477,9 +477,13 @@ calendar bare for about 400 ms before the editor came.
 - When the row leaves, "Completed “title”" with **Undo** shows just above the
   tab bar (`components/tasks/completed-notice.tsx`) for 4 seconds, 20 with
   VoiceOver on, which also announces it. The next completion replaces it.
-  Undo marks the task not done. Delete asks first and has no undo. While
-  the notice shows, the list has its height more room at the bottom, so the
-  last row can be scrolled out from under it.
+  Undo marks the task not done and sends the `updatedAt` it had before it
+  was completed, which the server stores in place of the time of the Undo.
+  The Inbox lists the newest update first, so the task returns to where it
+  was, not to the top. Marking a done task not done from a Done section is
+  an edit like any other and is stamped now. Delete asks first and has no
+  undo. While the notice shows, the list has its height more room at the
+  bottom, so the last row can be scrolled out from under it.
 - Tags: the header's tag button is a native menu, "New tag" and one item per
   tag, which open the `/tag/new` and `/tag/<id>` sheets
   (`apps/native/components/tags/tag-editor.tsx`), built as a task's page
