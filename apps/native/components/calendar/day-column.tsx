@@ -40,7 +40,9 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatLongDay, formatShortDate } from "@/lib/time-format";
+import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
+import { allDayDates } from "./block-drag";
 import { minBlockHeight } from "./block-fit";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
@@ -588,6 +590,7 @@ export const DayColumn = memo(function DayColumnInner({
   workouts: PositionedWorkout[];
 }) {
   const { isDarkColorScheme } = useColorScheme();
+  const textScale = useCalendarTextScale();
   const day = Temporal.PlainDate.from(dayKey);
   const createGutter = createGutterPt(visibleDays);
   // Its border and the create strip aren't for blocks.
@@ -662,29 +665,61 @@ export const DayColumn = memo(function DayColumnInner({
         }))
     );
   };
+  // Same edges as the all-day row's bars, inside their 1pt ring.
+  const barInset = { left: 1, right: createGutter + 2 };
+  // In the all-day row an event is a bar over the days it covers, and a
+  // task a bar on the day it is carried to.
   const dragOf = (
     id: string,
     segment: DayBlock["segment"],
     onDrop: (change: BlockChange, putBack: () => void) => void,
-    event?: GoogleEventSource
-  ): BlockDrag => ({
-    // An overnight item's start is dragged on the day it starts, and its
-    // end on the day it ends.
-    edges: [
-      ...(segment.segmentStart.equals(segment.start) ? ["start" as const] : []),
-      ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
-    ],
-    endMinutes: segmentEndMinutes(segment),
-    lifted: liftedId === id,
-    onEnd: (change, putBack) => {
-      onBlockLetGo(change === null);
-      if (change) {
-        onDrop(change, putBack);
-      }
-    },
-    onHold: () => onBlockHeld(day, id, event),
-    startMinutes: minutesFromMidnight(segment.segmentStart),
-  });
+    what: BlockDrag["carry"]["what"]
+  ): BlockDrag => {
+    const allDay =
+      "source" in what ? allDayDates(segment.start, segment.end) : null;
+    const days = allDay ? allDay.start.until(allDay.end).days : 1;
+    return {
+      carry: {
+        from: {
+          end: segment.end,
+          start: segment.start,
+          top: minutesFromMidnight(segment.segmentStart),
+        },
+        id,
+        what,
+      },
+      // An overnight item's start is dragged on the day it starts, and its
+      // end on the day it ends.
+      edges: [
+        ...(segment.segmentStart.equals(segment.start)
+          ? ["start" as const]
+          : []),
+        ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
+      ],
+      endMinutes: segmentEndMinutes(segment),
+      lifted: liftedId === id,
+      onEnd: (change, putBack) => {
+        onBlockLetGo(change === null);
+        if (change) {
+          onDrop(change, putBack);
+        }
+      },
+      onHold: () =>
+        onBlockHeld(day, id, "source" in what ? what.source : undefined),
+      row: {
+        row: {
+          height: ALL_DAY_BAR_PT * textScale,
+          left: barInset.left,
+          top: allDayBarTop(0, textScale),
+          width: days * dayWidth - barInset.left - barInset.right,
+        },
+        // The day of its bar the finger has: an overnight event's second
+        // day is its bar's second.
+        rowDay: allDay ? allDay.start.until(day).days : 0,
+      },
+      startMinutes: minutesFromMidnight(segment.segmentStart),
+    };
+  };
 
   return (
     <Pressable
@@ -733,7 +768,7 @@ export const DayColumn = memo(function DayColumnInner({
                     eventKey(event.source),
                     event,
                     (change, putBack) => onDragEvent(event, change, putBack),
-                    event.source
+                    { source: event.source }
                   )
                 : undefined
             }
@@ -786,8 +821,11 @@ export const DayColumn = memo(function DayColumnInner({
               description={task.description}
               details={taskDetails(task)}
               done={task.status === "done"}
-              drag={dragOf(task.id, segment, (change, putBack) =>
-                onDragTask(segment, change, putBack)
+              drag={dragOf(
+                task.id,
+                segment,
+                (change, putBack) => onDragTask(segment, change, putBack),
+                { task }
               )}
               end={end}
               height={blockHeight(minutes, hourHeight)}

@@ -97,7 +97,12 @@ export function searchRows({
   today: Temporal.PlainDate;
 }): SearchRow[] {
   const byDay = googleEventsByDay(events, calendars, timeZone);
-  const items = { ...byDay, tasks: NO_ITEMS, workouts: NO_ITEMS };
+  const items = {
+    ...byDay,
+    allDayTasks: NO_ITEMS,
+    tasks: NO_ITEMS,
+    workouts: NO_ITEMS,
+  };
   const dayKeys = [
     ...new Set([...byDay.allDay.keys(), ...byDay.timed.keys()]),
   ].sort();
@@ -107,7 +112,7 @@ export function searchRows({
   for (const dayKey of dayKeys) {
     const day = Temporal.PlainDate.from(dayKey);
     const found = dayItemsInOrder(dayKey, items).filter(
-      (row): row is FoundEvent => row.type !== "task" && row.type !== "workout"
+      (row): row is FoundEvent => row.type === "allDay" || row.type === "event"
     );
     const started = found.filter((row) => startsOn(row, day));
     const over = started.filter((row) => isOver(row, today, timeZone));

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { agendaRows } from "./agenda-rows";
-import { googleEventsByDay, taskSegmentsByDay } from "./day-items";
+import { googleEventsByDay, tasksByDay } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
 const start = Temporal.PlainDate.from("2026-12-02");
@@ -29,7 +29,8 @@ function rows(
     earlier: 0,
     items: {
       allDay,
-      tasks: taskSegmentsByDay(tasks, TIME_ZONE),
+      allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
+      tasks: tasksByDay(tasks, TIME_ZONE).timed,
       timed,
       workouts: new Map(),
     },
@@ -43,8 +44,8 @@ function rows(
     if (row.type === "gap") {
       return `gap ${row.day} to ${row.last}`;
     }
-    if (row.type === "task") {
-      return `task ${row.item.task.id}`;
+    if ("task" in row.item) {
+      return `${row.type} ${row.item.task.id}`;
     }
     return row.type === "workout"
       ? `workout ${row.item.id}`
@@ -78,10 +79,8 @@ test("earlier days go above, and join the gap at the top as the same row", () =>
       earlier,
       items: {
         allDay: new Map(),
-        tasks: taskSegmentsByDay(
-          [task("t1", "2026-11-20", "09:00")],
-          TIME_ZONE
-        ),
+        allDayTasks: new Map(),
+        tasks: tasksByDay([task("t1", "2026-11-20", "09:00")], TIME_ZONE).timed,
         timed: new Map(),
         workouts: new Map(),
       },

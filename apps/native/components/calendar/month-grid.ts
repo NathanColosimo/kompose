@@ -117,8 +117,8 @@ interface WeekDay {
   shownLines: number;
 }
 
-function firstDayKey({ item, type }: MonthBar): string {
-  return (type === "allDay" ? item.date : item.start.toPlainDate()).toString();
+function firstDayKey({ item }: MonthBar): string {
+  return ("date" in item ? item.date : item.start.toPlainDate()).toString();
 }
 
 function dayBars(
