@@ -42,11 +42,8 @@ also sees an update downloaded before it mounted.
 Desktop releases are only needed for main-process or preload changes; UI changes
 ship with the web deploy.
 
-Releases ship as **Kompose** with the Tauri app's bundle ID
-(`com.nathancolosimo.kompose`): installing the DMG replaces the Tauri app in
-`/Applications`. Users sign in once, because the Electron profile is new.
-Existing Tauri installs do not auto-update to Electron; they need the new DMG.
-Builds are Apple Silicon (arm64) only.
+Releases ship as **Kompose** (`com.nathancolosimo.kompose`), Apple Silicon
+(arm64) only.
 
 See [ci-cd.md](./ci-cd.md) for release fingerprints, versioning, signing,
 notarization, publishing, and retries.

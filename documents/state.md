@@ -1,60 +1,172 @@
-## State consolidation summary
+# Shared state (`packages/state`)
 
-- Added a shared state package at `packages/state` with Jotai atoms, shared hooks, and a `StateProvider` to centralize data/query logic between web and native.
-- Implemented a storage adapter layer with `createPersistedAtom` and platform adapters (web localStorage, native SecureStore) so persisted atoms stay in sync.
-- Wired both apps to the shared state package: web `Providers` now wraps `StateProvider`, native root layout now wraps it too.
-- Session ownership is now centralized in the shared state layer. Web dashboard and native root layout both gate off the shared session query instead of issuing separate first-load `getSession()` reads.
-- While the web dashboard waits for the session check, `DashboardQueries` (`apps/web/src/components/dashboard-queries.tsx`) subscribes to its first queries (tasks, tags, plugin connections, calendars, events, day data), so they run alongside the check; nothing is stored on the device. A signed-out visitor's requests fail as oRPC `UNAUTHORIZED`. The web query client neither retries nor toasts these, and the layout redirects to `/login`. The same error with a session loaded means the session ended, so the query client refetches it and the layout redirects.
-- The Jotai store and the query client live as long as the page, and `queryClient.clear()` does not empty a Jotai query atom: it keeps the last result it read. So when the web dashboard finds it has no session (sign-out here or in another tab, or a session the server ended), its layout does a full page load of `/login`, not a client navigation, and the next sign-in starts with a new store and client. Sign-out does the same full load once `authClient.signOut()` succeeds, without waiting for the session check.
-- Migrated web and native imports to use shared atoms/hooks; removed legacy web atoms/hooks and added web-only replacements at `apps/web/src/state/sidebar.ts` and `apps/web/src/lib/use-mobile.ts`.
-- The dashboard and native calendar now rely directly on the normal granular TanStack Query hooks instead of a separate bootstrap prefetch path.
-- Updated dependencies to include `@kompose/state` and adjusted TypeScript config/types for the new package; verified `@kompose/state` type-check passes.
+The Jotai atoms, TanStack Query hooks and pure helpers the web app and the
+iPhone app share. Each app wraps itself in `StateProvider`, which sets the
+storage adapter (web `localStorage`, native SecureStore), the oRPC client
+and the QueryClient. This note holds the rules that aren't obvious from a
+file's own comments.
 
-## `packages/state` contents
+## Session and sign-out
 
-- `collision-utils.ts`: Shared layout for overlapping calendar items (web + native). Items that start within 30 minutes of a group's first one sit side by side in it; a later one stacks on top, indented one level, so a long block keeps its width and its title shows. Nothing is covered before 15 minutes of it shows. With `stacks: false` (the phone) nothing stacks: overlapping items take lanes side by side, at most `maxColumns` of them: each item, as they start, takes the first lane free at its start, and one that finds none is `hiddenBy` the last lane's item there, for that item's "+N".
-- `atoms/command-bar.ts`: Command bar open state and focused task id atoms.
-- `atoms/current-date.ts`: Calendar date, timezone, visible days, event window atoms, and reactive `todayPlainDateAtom` / `nowZonedDateTimeAtom` (refreshed every 60s and on window focus/visibility via `todayTickAtom`).
-- `atoms/google-colors.ts`: Google color palette atoms with normalization helpers.
-- `atoms/google-data.ts`: The user's Google accounts (`googleAccountsDataAtom`, from the connections in `atoms/plugin-connections.ts`, so the calendar and Settings share one request), per-account calendars, and derived visible calendar ids. An account's `accountId` here is Google's ID for it, as in every calendar request. Until the connections answer, calendar lists load for the accounts in the saved calendar choice, so on app start they are requested alongside the connections, like events, and not after them. The effective visible set is calculated during reads: if no explicit preference is saved yet, all currently loaded calendars are treated as visible; explicit saved selections are filtered against linked accounts once the connections have loaded, and against each account’s calendars only after its calendar-list query succeeds. Failed or pending lists keep saved IDs in the live selection. Derivation never rewrites persisted preferences. `googleCalendarsLoadingAtom` is true until the connections, each Google account's calendars, and the saved calendar choice have loaded once.
-- `atoms/visible-calendars.ts`: Visible calendar selection atoms, a persisted-storage hydration flag, and toggle helpers. Missing persisted state remains `null` as "no explicit preference yet".
-- `atoms/day-data.ts`: What the user's plugins recorded about the visible days (`days.list`): a month-anchored query with ±7 day padding, requested on app start alongside the connections, not after them, and shown only while the user has a connection to a plugin with `dayData` (`hasDayDataAtom`). The previous month stays on screen while the next loads. Linking or unlinking refetches it (`refreshDayData`), since a connection's days are stored and deleted with it. Derived `dayMetricsByDayAtom` (each day's numbers), `sleepsAtom` and `workoutsAtom`. On the web the day headers keep their stats row while `hasDayDataAtom` is true, so the grid doesn't move when paging to days without data; the iPhone app sizes the row to the days in view (see [mobile.md](./mobile.md#sleep-and-the-days-numbers)). Components read directly via `useAtomValue` — no prop drilling needed.
-- `event-creation.ts`: Why a new event can't be made yet (`eventCreationBlockedReason`: calendars loading, no Google account, or no visible calendar you can edit), in the same words on web and iOS.
-- `event-recurrence-words.ts`: A series repeat in words and the monthly day choices. Unsupported rule parts are marked custom. Optional end labels show UNTIL dates or counts.
-- `config.ts`: Shared config atom (`orpc`, and how the app reports an error) plus helpers for reading it.
-- `hooks/use-google-event-mutations.ts`: Create/update/delete Google event mutations with optimistic updates. An editor or dialog that stays open while saving passes `HeldSave` (`failureMessage`, reported through `reportHeldSaveFailure`; the create's, update's and delete's options are `createGoogleEventMutationOptions`, `updateGoogleEventMutationOptions` and `deleteGoogleEventMutationOptions`) and, for an update, `optimistic: false`, so the event isn't moved under it mid-save. Only a one-off create, an unheld update of one occurrence and a delete change the cache before the server answers, and a failure takes back only that change (the stand-in; each list's old copy, where the edit still shows; the removed event, to the lists it left), so what a refetch brought meanwhile stays. After every write the calendar's series masters are invalidated too (`invalidateGoogleEventQueries` in `google-calendar-query-keys.ts`), so the next save never reads a stale rule.
-- `hooks/use-google-events.ts`: Query hook for events, one query per calendar and month window (`eventWindowsAtom`: each month the visible days ±7 touch, so the page after the visible one is already loaded). Events crossing a month boundary come back in both months and are deduped by ID.
-- `hooks/use-plugin-connections.ts`: The user's connections to each plugin (`plugins.connections`), with `link`, `unlink`, and `refresh`. The list alone, with each account's name and email, is `pluginConnectionsQueryAtom` in `atoms/plugin-connections.ts`; `google-data.ts` and `day-data.ts` read it. See `documents/plugins.md`.
-- `hooks/use-move-google-event-mutation.ts`: Google event move mutation (`moveGoogleEventMutationOptions`). It changes nothing in the cache before the server answers, then refetches both calendars' events and series. An editor holding the save passes `HeldSave` (`failureMessage`), reported through `reportHeldSaveFailure` as for updates.
-- `hooks/use-recurring-event-master.ts`: Recurring master query hook. A failed load uses the app's normal error toast; the editor can also show a short retry note beside Repeat.
-- `hooks/use-realtime-sync.ts`: Shared SSE sync hook. Initial connects now stay quiet; broad task/calendar invalidation only happens after an explicit `reconnect` event.
-- `hooks/use-tasks.ts`: Shared task query + optimistic mutations. Editors close immediately; failed writes roll back and use the app's error toast.
-- `hooks/use-today-tick.ts`: Keeps `todayPlainDateAtom` and `nowZonedDateTimeAtom` fresh by incrementing `todayTickAtom` every 60 seconds and on window focus/visibility change. Mounted in `StateProvider`.
-- `task-presentation.ts`: Pure `deriveTaskPresentation(task, ctx)` shared by date sections, tag sections, and search. Returns independent Inbox membership, a section for the target date, and a navigation destination. The context supplies today, now, timezone, and an optional target date (defaults to today).
-- `task-search-routing.ts`: Creates and serializes command-bar open requests from the derived destination, including the date for sidebar navigation.
-- `hooks/use-task-sections.ts`: Shared Inbox and date sections, partitioned in one pass using `deriveTaskPresentation`. Uses reactive today/now atoms for correct overdue detection across midnight boundaries.
-- `hooks/use-tag-task-sections.ts`: Partitions non-recurring tagged tasks in one pass into Overdue/Todo/Done. Evaluates presentation for real today and computes each overdue sort timestamp once, before sorting.
-- `google-event-editability.ts`: Calendar access-role checks for the UI, combined with Google event editability. Readers get read-only event details and cannot be selected as write destinations.
-- `google-event-times.ts`: The `EventTime` type and `withEditedTime`, which gives an event's start or end the edited time without the date form it no longer has.
-- `google-event-recurrence.ts`: The repeat editor model: parse and build rules, preserve parts the editor cannot show, select days and frequencies, and hydrate the occurrence repeat display. Moving an event does not rewrite its rule.
-- `recurrence-scope-options.ts`: The three Google event scopes and shared dialog wording. Saves wait for the series to load. A new repeat disables Only this occurrence; a move to another day disables Entire series because the server keeps the series date. A new calendar disables the other two: Google moves a series to another calendar only as a whole, and an occurrence can't move on its own.
-- `series-edit.ts`: Only the details changed in the editor are sent for a series update, so an occurrence’s unchanged title and other details do not spread to the series. Times are sent directly. savedSeriesRecurrence reads the saved repeat for change detection.
-- `soft-hyphens.ts`: `withSoftHyphens`, which lets long words in the web's narrow calendar blocks break with a hyphen, three letters kept on each side.
-- `state-provider.tsx`: `StateProvider`, which sets the storage adapter, hydrates the config and shared QueryClient atoms, and runs the today-tick refresh.
-- `storage.ts`: Storage adapter interface, persisted atom helper, and web adapter. Startup storage reads never overwrite a preference the user has already changed. Calendar selection follows the same rule and becomes ready immediately on a user write.
-- `temporal-utils.ts`: Shared Temporal helpers for date math, and the time and range words web and iOS both show (`formatEventWhen`, `formatAllDayWhen`, `formatTimeRange`, `formatClockTime`/`formatClockRange`, `formatDuration`, `formatScheduledAt`, with a fallback where Hermes lacks `Intl.RelativeTimeFormat`). It also snaps a touch to the nearest slot (`nearestSlotMinutes`), and `moveEventStart` keeps an event's length when its start moves (real time when given the zone, so over a clock change too, and then with its ends as moments, since a clock time alone can't say which half of a repeated hour it's in; a start the clocks skip comes back as the time it lands on; zero stays zero).
-- `types.ts`: Shared auth client types.
+- **The first queries run alongside the session check.** While the web
+  dashboard waits for the session, `DashboardQueries`
+  (`apps/web/src/components/dashboard-queries.tsx`) subscribes to its first
+  queries (tasks, tags, plugin connections, calendars, events, day data).
+  A signed-out visitor's requests fail as oRPC `UNAUTHORIZED`; the web query
+  client neither retries nor toasts these, and the layout redirects to
+  `/login`. The same error with a session loaded means the session ended, so
+  the query client refetches it and the layout redirects.
+- **Sign-out on the web is a full page load of `/login`**, not a client
+  navigation. The Jotai store and the query client live as long as the page,
+  and `queryClient.clear()` does not empty a Jotai query atom: it keeps the
+  last result it read. A full load starts the next sign-in with a new store
+  and client. The same goes for a session that ended elsewhere. The iPhone
+  app resets its queries instead; see [mobile.md](./mobile.md#auth--rpc).
 
-Event repeat parsing, serialization and descriptions use `rrule-temporal` 2.2.8 (MIT), with the existing `temporal-polyfill` passed to it. The editors keep Google date-only UNTIL values and preserve rule options they do not edit. Date and time labels use Temporal `toLocaleString` and `Intl.DateTimeFormat`.
+## Calendars shown
+
+- **No saved choice means every calendar.** Missing persisted state stays
+  `null` ("no explicit preference yet"), and all loaded calendars count as
+  visible, so a calendar added later shows too.
+- **Deriving never rewrites the saved choice.** A saved selection is
+  filtered against the linked accounts once the connections have loaded, and
+  against an account's calendars only after that account's calendar-list
+  query succeeds. Failed or pending lists keep their saved IDs in the live
+  selection.
+- **Startup storage reads never overwrite a preference the user has already
+  changed** (`storage.ts`). The calendar selection is ready at once on a
+  user write.
+- **Requests go out together on app start.** Until the connections answer,
+  calendar lists load for the accounts in the saved choice, so they are
+  requested alongside the connections, not after them. Day data does the
+  same. The Google accounts come from the plugin connections
+  (`googleAccountsDataAtom`), so the calendar and Settings share one
+  request. An account's `accountId` here is Google's ID for it, as in every
+  calendar request ([caching.md](./caching.md#account-id-invariant)).
+- `googleCalendarsLoadingAtom` is true until the connections, each Google
+  account's calendars, and the saved choice have loaded once.
+
+## Events
+
+- **One query per calendar and month** (`eventWindowsAtom`,
+  `use-google-events.ts`): each month the visible days ±7 touch. Every view
+  within a month shares its query, and the page after the visible one is
+  already loaded. An event crossing a month boundary comes back in both
+  months and is deduped by ID.
+- **A save that keeps its editor open passes `HeldSave`**
+  (`use-google-event-mutations.ts`): a `failureMessage`, reported through
+  `reportHeldSaveFailure`, and for an update `optimistic: false`, so the
+  event isn't moved under the editor mid-save.
+- **What changes the cache before the server answers:** only a one-off
+  create, an unheld update of one occurrence, and a delete. A failure takes
+  back only that change (the stand-in; each list's old copy, where the edit
+  still shows; the removed event, to the lists it left), so what a refetch
+  brought meanwhile stays.
+- **A move to another calendar changes nothing in the cache first**
+  (`use-move-google-event-mutation.ts`), then refetches both calendars'
+  events and series.
+- **After every write the calendar's series masters are invalidated too**
+  (`invalidateGoogleEventQueries`), so the next save never reads a stale
+  rule.
+- **Repeat rules** are parsed and written with `rrule-temporal`, given the
+  app's `temporal-polyfill`. The editors keep Google's date-only UNTIL
+  values and every rule part they don't edit, and moving an event doesn't
+  rewrite its rule. Which scopes a save can use, and what a series save
+  sends, is in
+  [mobile-event-editor.md](./mobile-event-editor.md#repeating-events); the
+  functions (`recurrence-scope-options.ts`, `series-edit.ts`) are shared
+  with the web.
+- **`moveEventStart`** (`temporal-utils.ts`) keeps an event's length when
+  its start moves, in real time when given the zone, so over a clock change
+  too. A start the clocks skip comes back as the time it lands on.
+
+## Day data
+
+`atoms/day-data.ts` reads what the user's plugins recorded about the
+visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
+
+- One month-anchored query with ±7 days of padding, only while the user has
+  a connection to a plugin with `dayData` (`hasDayDataAtom`). The previous
+  month stays on screen while the next loads.
+- Linking or unlinking refetches it (`refreshDayData`), since a
+  connection's days are stored and deleted with it.
+- On the web the day headers keep their stats row while `hasDayDataAtom` is
+  true, so the grid doesn't move when paging to days without data. The
+  iPhone app sizes the row to the days in view (`useStripRowHeight`).
+
+## Overlapping blocks
+
+`collision-utils.ts` lays out overlapping calendar items for both apps.
+
+- **Web:** items that start within 30 minutes of a group's first one sit
+  side by side in it. A later one stacks on top, indented one level, so a
+  long block keeps its width and its title shows. Nothing is covered before
+  15 minutes of it shows.
+- **Phone** (`stacks: false`): nothing stacks. Overlapping items take lanes
+  side by side, at most `maxColumns`: each item, as they start, takes the
+  first lane free at its start, and one that finds none is `hiddenBy` the
+  last lane's item there, for that item's "+N"
+  ([mobile.md](./mobile.md#blocks)).
+- `soft-hyphens.ts` (`withSoftHyphens`) is the web's: long words in narrow
+  blocks break with a hyphen, three letters kept on each side. The phone
+  has its own ([mobile.md](./mobile.md#blocks)).
+
+## Today and now
+
+`todayPlainDateAtom` and `nowZonedDateTimeAtom` refresh every 60 seconds and
+on window focus or visibility (`use-today-tick.ts`, mounted in
+`StateProvider`). Read them, not `Temporal.Now`, for anything that must
+change at midnight or as time passes (overdue, the now line).
+
+## Realtime
+
+`use-realtime-sync.ts` is the shared SSE hook. An initial connect
+invalidates nothing; tasks and calendar data are invalidated broadly only
+after an explicit `reconnect` event. The connection's lifecycle is in
+[services.md](./services.md#sse-realtime-sync).
 
 ## Task presentation rules
 
-- Inbox contains unfinished, non-recurring tasks without a start date, including legacy rows with an orphaned start time. Inbox membership is independent of date sections: a past-due Inbox task also appears in today's Overdue section.
-- Overdue contains unfinished tasks with a due date before today or a scheduled end (`startDate` + `startTime` + duration, in the user's timezone) strictly before now. A due date of today is not overdue. Overdue takes precedence over Planned/Unplanned only in the date view for real today.
-- Planned contains unfinished tasks with both a start date matching the selected date and a start time. Historical and future date views retain date-specific Planned/Unplanned sections and have no Overdue section.
-- Unplanned contains unfinished tasks with a matching start date and no start time. Today also carries forward older non-recurring untimed tasks unless overdue. Recurring masters and occurrences do not carry forward; their untimed instances stay on their own date unless overdue. Today's Unplanned also holds every unfinished task due today that no other Today section holds, whatever its start date (none, past, or future, timed or not, recurring or not), so a task due today is in Today exactly once. A task starting today and due today belongs in Unplanned.
-- Done contains completed tasks whose `updatedAt` falls on the selected local date. Tag Done includes all completed tasks, regardless of update date. Tag Todo includes every unfinished non-overdue task in that tag, regardless of its scheduled date; tags exclude both recurring masters and occurrences.
-- Search destinations are independent of the currently selected date. Calendar takes precedence for tasks with both scheduling fields, followed by Inbox. Other overdue tasks open today's sidebar with an explicit date, before considering their historical or future start date. Remaining unfinished dated untimed tasks open their own date. Completed untimed tasks updated today open today's sidebar; other completed untimed tasks remain unmapped (search currently excludes completed and recurring tasks).
-- Both section hooks retain their existing ordering. Inbox sorts by newest update. Date sections retain query order. Tags sort Overdue by the earliest due-date midnight or scheduled start, Todo by due date then start date (nulls last) then newest update, and Done by newest update.
+`deriveTaskPresentation(task, ctx)` in `task-presentation.ts` is the one
+place that decides where a task shows: its Inbox membership, its section for
+a date, and where search opens it. Date sections, tag sections and search
+all read it.
 
-`bun test` in `packages/state` covers the 64 combinations of start date (null/past/today/future), start time (null/set), due date (null/past/today/future), and completion status, each across past/today/future selected dates. It checks derived membership, both section selectors, search destinations, and whether sidebar navigation mounts the result. Additional cases cover recurrence, overdue boundaries, DST, local completion dates, ordering, and serialized desktop navigation.
+- **Inbox:** unfinished, non-recurring tasks without a start date, including
+  legacy rows with an orphaned start time. Inbox membership is independent
+  of date sections: a past-due Inbox task also appears in today's Overdue.
+- **Overdue:** unfinished tasks with a due date before today, or a scheduled
+  end (`startDate` + `startTime` + duration, in the user's time zone)
+  strictly before now. A due date of today is not overdue. Overdue takes
+  precedence over Planned and Unplanned only in the date view for real
+  today; past and future date views have no Overdue section.
+- **Planned:** unfinished tasks with a start date matching the selected date
+  and a start time.
+- **Unplanned:** unfinished tasks with a matching start date and no start
+  time.
+  - Today also carries forward older non-recurring untimed tasks unless
+    overdue. Recurring masters and occurrences do not carry forward.
+  - Today's Unplanned also holds every unfinished task due today that no
+    other Today section holds, whatever its start date, so a task due today
+    is in Today exactly once.
+- **Done:** completed tasks whose `updatedAt` falls on the selected local
+  date.
+- **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
+  its date; Done is every completed one. Tag lists exclude recurring masters
+  and occurrences.
+- **Search destinations** don't depend on the selected date. Calendar wins
+  for a task with both scheduling fields, then Inbox. Other overdue tasks
+  open today's sidebar with an explicit date, before their own start date is
+  considered. Remaining unfinished dated untimed tasks open their own date.
+  Completed untimed tasks updated today open today's sidebar; other
+  completed untimed tasks have no destination (search excludes completed and
+  recurring tasks today).
+- **Order:** Inbox sorts by newest update. Date sections keep query order.
+  Tags sort Overdue by the earliest due-date midnight or scheduled start,
+  Todo by due date then start date (nulls last) then newest update, and
+  Done by newest update.
+
+`bun test` in `packages/state` covers the 64 combinations of start date,
+start time, due date and completion, each across past, today and future
+selected dates, plus recurrence, overdue boundaries, DST and ordering. Add a
+case there when a rule changes.

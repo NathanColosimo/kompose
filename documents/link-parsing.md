@@ -1,17 +1,17 @@
 # Link Parsing
 
-Server-side metadata extraction for URLs attached to tasks. Detects the content provider, fetches structured metadata via APIs, and auto-fills task fields (title, duration, description).
+The server reads metadata for the URLs attached to a task
+(`tasks.parseLink`, one URL a call), and the clients fill task fields from
+it. The service is `packages/api/src/services/link-parser/`; `LinkMeta` is a
+Zod discriminated union on `provider` (`packages/db/src/schema/link.ts`),
+stored as a JSONB array in `task.links`.
 
 ## How it works
 
-1. User pastes one or more URLs into the command bar input, web task edit popover, or mobile task editor page.
-2. The command bar calls `tasks.parseLink` through `useLinkMetadata`, one in-memory TanStack query per URL. The task editors call it from the add-link handler and await each call's own promise.
-3. `LinkParserService` asks each resolver in turn (`linkResolvers` in `service.ts`) and uses the first whose `matches(url)` is true, or the Open Graph fallback when none does.
-4. The resolver fetches metadata (via API or scraping), validates the response with Zod, and returns a `LinkMeta` object. Resolvers fetch through `fetchJson(request, schema)` and `fetchText(request)` in `fetch.ts`, which turn a failed request, a non-2xx status, unreadable JSON, or a schema mismatch into a `LinkParseError`.
-5. Client auto-fills task fields from the **first** link's metadata:
-   - **Title** — from `meta.title` (only if the task title is empty)
-   - **Duration** — from `meta.durationSeconds` (only if no explicit duration was set)
-6. All parsed links are stored in the task's `links` JSONB array and displayed in the UI.
+1. `LinkParserService` asks each resolver in turn (`linkResolvers` in `service.ts`) and uses the first whose `matches(url)` is true, or the Open Graph fallback when none does.
+2. A resolver fetches through `fetchJson(request, schema)` and `fetchText(request)` in `fetch.ts`, which turn a failed request, a non-2xx status, unreadable JSON, or a schema mismatch into a `LinkParseError`.
+3. The client fills task fields from the **first** link's metadata only: the title if it is empty, and the duration if none was set.
+4. Links alone are enough to save a task: the title comes from the first link.
 
 ## Provider detection
 
@@ -37,21 +37,10 @@ Substack publications can use custom domains (e.g. `blog.ai-futures.org`). Two s
 
 ## Providers
 
-### Spotify
+### Spotify and YouTube
 
-- **API**: Spotify Web API with client credentials flow (no user auth needed)
-- **Env vars**: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (optional — gracefully fails if not set)
-- **Resources**: tracks, episodes, shows, albums (album duration = sum of track durations)
-- **Metadata**: title, description, duration (from `duration_ms`), thumbnail, artist/show/publisher name
-- **Response validation**: `spotifyTokenResponse` and `spotifyResourceResponse` Zod schemas
-
-### YouTube
-
-- **API**: YouTube Data API v3
-- **Env vars**: `YOUTUBE_API_KEY` (optional — gracefully fails if not set)
-- **Resources**: videos (watch, short URL, shorts)
-- **Metadata**: title, description, duration (ISO 8601 → seconds), thumbnail, channel name
-- **Response validation**: `youtubeVideosResponse` Zod schema
+- Spotify uses the Web API with client credentials (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`); YouTube uses the Data API v3 (`YOUTUBE_API_KEY`). All three are optional: without them the link fails to parse and nothing else does.
+- An album's duration is the sum of its tracks'.
 
 ### Substack
 
@@ -60,30 +49,12 @@ Substack publications can use custom domains (e.g. `blog.ai-futures.org`). Two s
   1. the `post_id` query param
   2. an `/inbox/post/{id}` or `/home/post/p-{id}` path
   3. for a `/p/{slug}` path, `GET {origin}/api/v1/posts/{slug}` on the publication's own domain
-- The archive search (`/api/v1/archive?search=`) is no longer used: Substack rejects its `offset` parameter. Reading a post ID out of the page HTML is gone too, because the first ID on a page can belong to another post.
-- **Metadata**: title, description, word count, cover image, estimated reading duration
+- Tried and dropped: the archive search (`/api/v1/archive?search=`), since Substack rejects its `offset` parameter; and reading a post ID out of the page HTML, because the first ID on a page can belong to another post.
 - **Duration logic**: if the post has an `audio_items` entry with `type === "voiceover"`, its duration (rounded to nearest 15 minutes) overrides the word-count-based reading time estimate (238 WPM)
-- **Response validation**: `postSchema` and `archiveResponseSchema` / `postByIdResponseSchema` Zod schemas
 
 ### Unknown (fallback)
 
-- **Method**: fetches the page HTML and extracts Open Graph meta tags (`og:title`, `og:description`, `og:image`)
-- **No duration** — only title, description, and thumbnail
-
-## Schema
-
-`LinkMeta` is a Zod discriminated union on the `provider` field, defined in `packages/db/src/schema/link.ts`. Each variant has provider-specific fields:
-
-| Provider | Extra fields |
-|----------|-------------|
-| `spotify` | `resourceType`, `durationSeconds`, `artistName` |
-| `youtube` | `durationSeconds`, `channelName` |
-| `substack` | `durationSeconds`, `wordCount`, `authorName` |
-| `unknown` | (none beyond base) |
-
-All variants share: `provider`, `title`, `url`, `fetchedAt`, and optional `description`, `thumbnailUrl`.
-
-Stored as a JSONB array in the `links` column on the `task` table. Each task can have zero or more links. The `url` field on each `LinkMeta` object stores the original URL.
+Fetches the page and reads its Open Graph tags (`og:title`, `og:description`, `og:image`). It has no duration.
 
 ## Deduplication
 
@@ -103,64 +74,3 @@ Links come from users, so every fetch made while parsing one, by a resolver or t
 - Hostnames are resolved by `publicOnlyLookup`, the `lookup` of the undici `Agent` the fetch uses. It runs when the connection is made, with `dns.lookup(host, { all: true })` (A, AAAA and `/etc/hosts`), and fails unless every address is public. The check is on the addresses the socket connects to, so DNS rebinding between a check and the connect isn't possible. Node only; Bun's fetch ignores the dispatcher, but the app runs on Node.
 
 `fetch.test.ts` covers the lookup, the redirect checks, the dropped `Authorization` and the missing trace headers (with a stubbed `fetch`).
-
-## Shared utilities
-
-`packages/state/src/link-meta-utils.ts` provides shared helpers used by both web and native:
-
-- `getProviderLabel(provider)` — human-readable provider name (e.g. "YouTube")
-- `getLinkDurationMinutes(meta)` — extracts duration from any `LinkMeta` variant
-- `getLinkWordCount(meta)` — extracts word count (Substack only)
-- `dedupeLinks(links)` — deduplicate by URL, last wins
-- `URL_REGEX` — validation pattern for URL inputs
-
-## Client integration
-
-### Command bar
-
-- `parseTaskInput()` in `task-input-parser.ts` extracts all URLs from the input text into a `links: string[]` array
-- Links alone (no title text) are valid for task creation — the title comes from the first link's metadata
-- All URLs are parsed after a 500ms debounce; metadata and pending state come from per-URL queries
-- Auto-fill (title, duration) uses the **first** link's metadata only
-- On creation, all parsed metadata is assembled into a `links: LinkMeta[]` array via `dedupeLinks`; unparsed URLs fall back to `unknown` provider
-- Each link is displayed as a separate badge showing its provider name
-
-### Web task edit popover
-
-- Multi-link UI: `LinkListEditor` component receives clean callbacks (`onAddLink`, `onRemoveLink`) instead of form internals
-- Existing links are shown as `LinkMetaPreview` cards (with `next/image` for thumbnails) with remove buttons
-- An "Add link" input at the bottom accepts new URLs via paste, blur, or Enter; duplicate URLs are rejected
-- The shared `TaskFields` adds a placeholder, then replaces it with the `parseLink` result; auto-fill uses the first link
-- Each link card is clickable to open the URL in a new tab
-
-### Mobile task editor page
-
-- Multi-link UI via `NativeLinkListEditor` component (extracted to reduce `TaskEditorSheet` complexity)
-- Receives clean callbacks (`onAddLink`, `onRemoveLink`, `onLinkInputChange`)
-- "Add link" input at the bottom; `parseLink` fires on blur; duplicate URLs are rejected
-- The parent handles the `parseLink` result, auto-fill (from first link), and deduplication via `dedupeLinks`
-- `canSave` allows saving with just links (no title required)
-
-## Files
-
-| File | Purpose |
-|------|---------|
-| `packages/db/src/schema/link.ts` | `linkMetaSchema` Zod discriminated union, `LinkMeta` type |
-| `packages/db/src/schema/task.ts` | `links` JSONB array column definition, task Zod schemas |
-| `packages/api/src/services/link-parser/service.ts` | `LinkParserService` Effect service: the resolvers in match order, else Open Graph |
-| `packages/api/src/services/link-parser/types.ts` | `LinkResolver`, `LinkParseError`, text helpers |
-| `packages/api/src/services/link-parser/fetch.ts` | SSRF-checked `fetchJson` / `fetchText` |
-| `packages/api/src/services/link-parser/providers/spotify.ts` | URL matching, Spotify client credentials + metadata fetch |
-| `packages/api/src/services/link-parser/providers/youtube.ts` | Video ID matching, YouTube Data API v3 metadata fetch |
-| `packages/api/src/services/link-parser/providers/substack.ts` | URL matching (`SUBSTACK_CUSTOM_DOMAINS`), Substack by-slug/by-id API + reading time estimate |
-| `packages/api/src/services/link-parser/providers/unknown.ts` | OG meta tag fallback |
-| `packages/api/src/routers/task/contract.ts` | `parseLink` oRPC procedure contract |
-| `packages/api/src/routers/task/router.ts` | `parseLink` handler |
-| `packages/state/src/link-meta-utils.ts` | Shared formatting, deduplication, and validation helpers |
-| `packages/state/src/hooks/use-link-metadata.ts` | Per-URL metadata queries for the command bar |
-| `packages/state/src/hooks/use-tasks.ts` | `parseLink` mutation for the task editors |
-| `packages/env/src/index.ts` | Optional `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `YOUTUBE_API_KEY` |
-| `apps/web/src/lib/task-input-parser.ts` | URL extraction from command bar input |
-| `apps/web/src/components/command-bar/command-bar-create-task.tsx` | Link-aware task creation flow |
-| `apps/web/src/components/task-form/task-edit-popover.tsx` | Link input + `LinkMetaPreview` |
-| `apps/native/components/tasks/task-editor-sheet.tsx` | Mobile link input + preview |

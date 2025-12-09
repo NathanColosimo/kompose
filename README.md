@@ -83,18 +83,24 @@ install it with `bun run --cwd apps/native ios`, then start Metro with
 ```
 kompose/
 ├── apps/
-│   ├── native/      # iOS application (React Native, Expo)
-│   ├── electron/    # Desktop shell (Electron)
-│   └── web/         # Web application and API (Next.js)
+│   ├── native/        # iOS application (React Native, Expo)
+│   ├── electron/      # Desktop shell (Electron)
+│   └── web/           # Web application and API (Next.js)
 ├── packages/
-│   ├── api/         # API layer and business logic
-│   ├── auth/        # Authentication configuration and logic
-│   ├── db/          # Database schema and queries
-│   ├── env/         # Environment validation
-│   ├── google-cal/  # Google Calendar integration
-│   ├── state/       # Shared client state and data hooks
-│   └── whoop/       # WHOOP integration
-└── documents/       # Product and operational documentation
+│   ├── api/           # API layer and business logic
+│   ├── auth/          # Authentication configuration and logic
+│   ├── config/        # Shared TypeScript config
+│   ├── cronometer/    # Cronometer client
+│   ├── db/            # Database schema and queries
+│   ├── desktop/       # The desktop shell's preload bridge
+│   ├── env/           # Environment validation
+│   ├── google-cal/    # Google Calendar client
+│   ├── plugins/       # The list of plugins a user can connect
+│   ├── redis/         # The shared Redis connection
+│   ├── state/         # Shared client state and data hooks
+│   ├── task-parser/   # The on-device model that reads a typed task
+│   └── whoop/         # WHOOP client
+└── documents/         # A design note per feature
 ```
 
 ## Available Scripts

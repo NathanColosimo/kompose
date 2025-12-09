@@ -67,7 +67,6 @@ One `connection` table for every plugin: `id`, `userId`, `pluginId`, `accountId`
 - **Linking:** `connectLinkedAccount` in `packages/auth/src/connections.ts` is a Better Auth `account.create.after` hook. It adds a row whenever an account from a plugin's provider is linked.
 - **Disconnecting:** the apps call `plugins.disconnect` with the connection's ID, whatever the plugin. For a connection with an account, the server unlinks the account through Better Auth (`auth.api.unlinkAccount`, as the request's session), which deletes the account row, and the connection with it; the plugin's [unlink cleanup](#unlinking) runs first. For a [plugin the phone feeds](#plugins-the-phone-feeds) it deletes the connection row. Either way the rows the plugin stored go with the connection, and the `days` realtime event tells the user's other clients. A connection that isn't the user's, or is already gone, changes nothing.
 - **No app unlinks over HTTP.** Better Auth's `/unlink-account` is in `disabledPaths`, which turns the route off over HTTP only; `auth.api.unlinkAccount` still runs its checks and hooks. The call passes `disableRefresh`, for the reason `createContext` does: the mobile app saves a refreshed session cookie only from `/get-session`.
-- **Existing accounts:** the migration that creates the table adds rows for the Google and WHOOP accounts linked before it.
 
 Columns are added by the first plugin that needs them.
 
@@ -117,9 +116,7 @@ Better Auth doesn't store a linked account's name, email, or picture. `accountIn
 
 Web (`plugin-connections-settings.tsx`) draws one section per plugin from the list, with the accounts linked to it. Native lists the plugins under Connections and gives each its own page (`connections/[plugin].tsx`; see [mobile.md](./mobile.md#settings)). Both use `usePluginConnections` in `@kompose/state`.
 
-- `plugins.connections` returns each connection with the account's name, email, and picture, read from the `connection` row in one query. See [Profiles](#profiles).
 - **Link account** calls `linkSocial` with the plugin's provider. A plugin that allows one account hides it once it has one.
-- **Unlink** calls `plugins.disconnect` for any connection. See [Connections](#connections).
 - **A plugin the phone feeds** has no Link account button: its section says to connect it on the iPhone. Its connection shows as "Your iPhone" with when data last arrived.
 - **Reconnect** shows on a connection that is `needs-reauth`, and links the same account again.
 
@@ -275,7 +272,7 @@ Settings, connections, encryption, token refresh, the webhook route, the unlink 
 
 When two plugins bring the same kind of data, both write it into one Kompose table, and screens read the table. The table is the whole contract: a screen never calls a plugin, and a second provider of that kind changes no screen.
 
-Tasks already work this way: a task is a row in `task` wherever it came from. A Linear or Notion plugin writes tasks; it doesn't get its own task list.
+Tasks already work this way: a task is a row in `task` wherever it came from. A Linear or Notion plugin (not planned for now) writes tasks; it doesn't get its own task list. `task` first needs columns for the connection and the outside ID, and such a plugin starts as a one-way import.
 
 What a plugin records about a user's day has its tables, below. Calendar events don't yet: see [Later: calendar tables](#later-calendar-tables).
 
@@ -368,7 +365,9 @@ Both rows stay stored. Unlinking the first plugin shows the other's.
 Google Calendar serves its events through its own router, cached in Redis. They move to shared tables when the second calendar provider is built, in this order:
 
 1. Build the tables and move Google Calendar onto them.
-2. Add the second plugin, which only has to write rows.
+2. Add the second plugin (Outlook), which only has to write rows.
+
+Search across events and local-first both need events in Kompose tables, so they come after.
 
 The sketch below records what was already decided. Check it against the real second provider before building.
 

@@ -18,19 +18,14 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 - Searches open tasks (`status !== "done"`) that do not belong to a series. Recurring tasks show on the calendar instead.
 - Each result shows where it opens: the calendar (with its date), Today (or
   Tomorrow, Yesterday, a date), or Inbox.
-- Selecting a task:
-  - Resolves a single destination before opening anything
-    (`deriveTaskPresentation`). Every searchable task has one:
-    - Calendar for tasks with both `startDate` and `startTime`
-    - Inbox for non-recurring tasks without `startDate`
-    - Today for other overdue tasks, explicitly navigating to today's date
-    - Today for remaining tasks with a start date but no start time, navigating to that date
-    - Today for completed untimed tasks updated today, explicitly navigating to today (search currently excludes completed tasks)
-  - If scheduled on calendar: navigates to the task's date and opens only the calendar popover
-  - If routed to sidebar: switches the left sidebar to the canonical base view and opens only the sidebar popover
-  - The editor scrolls its task into view as it opens and follows it, so a
-    task outside the calendar's visible hours or scrolled out of the list
-    still gets an editor on screen.
+- Selecting a task resolves one destination before opening anything
+  (`deriveTaskPresentation`; the rules are in
+  [state.md](./state.md#task-presentation-rules)). A task on the calendar
+  navigates to its date and opens only the calendar popover; any other
+  switches the left sidebar to its list and opens only the sidebar popover.
+- The editor scrolls its task into view as it opens and follows it, so a
+  task outside the calendar's visible hours or scrolled out of the list
+  still gets an editor on screen.
 
 ### Narrow windows
 
@@ -100,46 +95,24 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
 
 ## Desktop Global Shortcut (Electron)
 
-- Desktop uses a dedicated `command-bar` popup window (separate from the main
-  dashboard window). The popup renders the exact same `CommandBarContent`
-  component used in the web dialog -- no custom scroll modes or layout
-  overrides.
-- Selecting a task from the dedicated popup does not try to open the task in
-  the popup window. Instead it emits the same typed open request used by the
-  in-page command bar, focuses the main dashboard window, and lets the main
-  app route to calendar or sidebar before opening the matching popover.
-- On web, the dialog shell is mounted eagerly but the heavy command-bar content
-  is lazy-loaded on first open so dashboard visits do not pay for search/create
-  command UI up front.
-- The popup window is undecorated; on macOS it uses a rounded native HUD-style
-  vibrancy treatment so the dedicated popup keeps soft corners instead of a
-  square frameless shell.
-- The popup auto-sizes to exactly fit the dialog content via a
-  `ResizeObserver` (up to a max height of 520px).
-- A global shortcut toggles the popup:
-  - First press shows and focuses only the popup window.
-  - Second press hides the popup.
-- Clicking outside the popup hides it immediately (focus-loss hide behavior).
-- Pressing Esc from a sub-view (Search/Create) returns to the root action
-  list. Pressing Esc from the root view dismisses the popup. On macOS,
-  dismissal restores focus to the app that was active before the popup
-  opened (e.g. browser) without flickering the main Kompose window.
-- Electron creates the popup hidden at startup and keeps it loaded for quick access.
-- Preset shortcuts in Settings: `CommandOrControl+Shift+K` (default),
-  `Control+Space`, and `Alt+Space`. Electron's `globalShortcut` registers them;
-  `conf` persists the selection. A failed registration preserves the old shortcut.
-
-## Implementation
-
-- **Main component:** `apps/web/src/components/command-bar/command-bar.tsx`
-- **Shared dialog body:** `apps/web/src/components/command-bar/command-bar-content.tsx`
-- **Root actions:** `apps/web/src/components/command-bar/command-bar-root.tsx`
-- **Search tasks:** `apps/web/src/components/command-bar/command-bar-search-tasks.tsx`
-- **Create task:** `apps/web/src/components/command-bar/command-bar-create-task.tsx`
-- **Model parse hook:** `packages/state/src/hooks/use-magic-task.ts`, with the web's model loading and preloading in `apps/web/src/lib/use-magic-task.ts`
-- **Parser worker:** `packages/task-parser/src/worker.ts`, a SharedWorker (server in `worker-server.ts`, contract in `worker-contract.ts`, client in `worker-client.ts`)
-- **State atom:** `packages/state/src/atoms/command-bar.ts`
-- **Hotkey registration:** `apps/web/src/components/hotkeys/calendar-hotkeys.tsx`
-- **Desktop popup route:** `apps/web/src/app/(app)/desktop/command-bar/page.tsx`
-- **Desktop shortcut settings:** `apps/web/src/app/(app)/dashboard/settings/desktop-shortcut-settings.tsx`
-- **Desktop shortcut config/helpers:** `packages/desktop/src/index.ts`
+- The desktop app has a dedicated `command-bar` popup window, separate from
+  the dashboard window. It renders the same `CommandBarContent` as the web
+  dialog.
+- **Selecting a task in the popup doesn't open it there.** The popup emits
+  the same typed open request as the in-page bar and focuses the dashboard
+  window, which routes to the calendar or the sidebar and opens the
+  matching popover.
+- Electron creates the popup hidden at startup and keeps it loaded. A global
+  shortcut toggles it, and a click outside hides it.
+- Esc from Search or Create returns to the root list; Esc from the root
+  dismisses the popup. On macOS, dismissal gives focus back to the app that
+  had it before, without showing the main Kompose window.
+- The popup sizes itself to the dialog's content with a `ResizeObserver`,
+  up to 520px tall.
+- Shortcut presets in Settings: `CommandOrControl+Shift+K` (default),
+  `Control+Space` and `Alt+Space`. Electron's `globalShortcut` registers
+  them and `conf` saves the choice. A failed registration keeps the old
+  shortcut.
+- On the web, the dialog shell is mounted eagerly and the command bar's
+  content is lazy-loaded on first open, so a dashboard visit doesn't pay
+  for it.

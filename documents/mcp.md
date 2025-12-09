@@ -46,14 +46,11 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 
 `packages/api/src/mcp/tools.ts` exposes the app's own procedures as tools: `tool(procedure, meta)` copies a procedure from `taskRouter` / `tagRouter` and adds `mcp.tool()` meta (name, description, annotations). `McpRegistrar` from `@orpc/mcp` registers them on each request's `McpServer`. Inputs, outputs, validation, recurrence handling, realtime sync events, and rate limits are the apps' own; there are no MCP-specific schemas. `/api/mcp` puts the token's user in the context, so the procedures' `requireAuth` works unchanged.
 
-| Tool | Procedure | Does |
-| --- | --- | --- |
-| `search_tasks` | `tasks.list` | Filters by text, status, start and due date ranges, and tags; newest created first. The description tells agents to set `params.limit`, since the procedure returns every match without one. |
-| `get_task` | `tasks.get` | One task by ID. |
-| `create_task` | `tasks.create` | Creates a task, or a whole series when given a `recurrence`. Returns every created occurrence. |
-| `update_task` | `tasks.update` | Changes only the given fields; `null` clears one. `scope` is `this` or `following` for recurring tasks. |
-| `delete_task` | `tasks.delete` | Marked destructive so clients confirm first. Same `scope` as update. |
-| `list_tags` | `tags.list` | The user's tags, for filtering and `tagIds`. |
+The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task` and `list_tags`.
+
+- `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
+- `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.
+- `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` is marked destructive so clients confirm first.
 
 Agents get the same task shape as the apps. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 34 KB.
 

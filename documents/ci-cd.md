@@ -254,9 +254,6 @@ gh variable set TURBO_TEAM --body nathan-colosimo
 
 ### Vercel
 
-- Clear the project's dashboard Build Command (Settings → Build and
-  Deployment), which used to run `db:migrate`. `vercel.json`'s `buildCommand`
-  overrides it anyway; clearing it avoids confusion.
 - Keep Git deployments disabled until preview environments exist.
 - `BETTER_AUTH_SECRET_V2` is Better Auth's only key, and Production must have
   it. To replace it, put the new key first in `secrets` with a higher version
@@ -296,32 +293,11 @@ gh variable set TURBO_TEAM --body nathan-colosimo
 
 ### First run
 
-Missing marker tags count as "changed", so the first run ships every target.
-That is what the Expo 58 / Electron 45 upgrade needs anyway (a new iOS binary
-and a new desktop build), so no bootstrap is required for this rollout.
-
-To start tracking from a known state instead (e.g. when re-creating the
-workflow later), tag what is already live before the first run:
-
-```bash
-git fetch origin --tags --force  # --force updates tags that moved
-LIVE=<sha of the commit currently deployed>
-git checkout "$LIVE"
-git tag -f shipped/web "$LIVE" && git tag -f shipped/mobile "$LIVE"
-
-# The binary in the App Store: its runtime version is its fingerprint.
-FP=$(cd apps/native && bunx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
-git tag -fa shipped/ios-binary -m "$FP" "$LIVE"
-
-# The latest desktop release (run on the commit it was built from).
-DFP=$(bunx turbo run build --filter=@kompose/electron --dry=json \
-  | jq -c '[.tasks[] | {taskId, inputs, hashOfExternalDependencies}]' \
-  | shasum -a 256 | cut -c1-16)
-git tag -fa shipped/desktop -m "$DFP" "$LIVE"
-
-git push -f origin refs/tags/shipped/web refs/tags/shipped/mobile \
-  refs/tags/shipped/ios-binary refs/tags/shipped/desktop
-```
+Missing marker tags count as "changed", so a run with no `shipped/*` tags
+ships every target. To start from a known state instead (when re-creating
+the workflow, say), first tag the commit that is live with each
+`shipped/*` tag; `release.yml` shows how the two fingerprints in the tag
+messages are computed.
 
 ## Xcode version
 

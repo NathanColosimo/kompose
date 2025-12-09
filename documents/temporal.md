@@ -46,20 +46,9 @@ from `packages/api/src/lib/temporal-codecs.ts`:
 - `plainTimeCodec`: time string ↔ `Temporal.PlainTime`
 - `instantCodec`: timestamp string ↔ `Temporal.Instant` for `createdAt` and `updatedAt`
 
-`useTasks` in `packages/state/src/hooks/use-tasks.ts` encodes mutation inputs and
-decodes responses. Callers pass Temporal values, not UTC timestamps, for task
-scheduling:
-
-```ts
-updateTask.mutate({
-  id: task.id,
-  scope: "this",
-  task: {
-    startDate: target.toPlainDate(),
-    startTime: target.toPlainTime(),
-  },
-});
-```
+`useTasks` (`packages/state/src/hooks/use-tasks.ts`) encodes mutation inputs
+and decodes responses, so callers pass Temporal values for task scheduling,
+never UTC timestamps.
 
 ## Parse once, at the edge
 
@@ -80,22 +69,12 @@ A date that only passes through, such as a `days.list` row going from the
 database to the apps, stays a string. A `Map` keyed by day uses the date's
 string, because each `PlainDate` is a different object.
 
-## Shared and web helpers
+## Helpers
 
-`packages/state/src/temporal-utils.ts` (`@kompose/state/temporal-utils`) owns:
-
-- `getSystemTimeZone()`
-- `todayPlainDate(timeZone?)`
-- `startOfDayZoned(date, timeZone)`
-- `endOfDayZoned(date, timeZone)` — the exclusive end, at the start of the next day
-
-`apps/web/src/lib/temporal-utils.ts` imports those day-bound helpers and adds:
-
-- Calendar math: `getDayBoundsZoned`, `isSameDay`, `clampZonedDateTime`, `minutesFromMidnight`
-- Display: `formatPlainDate`, `formatTime`, `formatHourLabel`, `formatDuration`
-- Timestamp parsing: `isoStringToZonedDateTime`
-- Native `Date` boundaries: `zonedDateTimeToDate`, `temporalToPickerDate`,
-  `pickerDateToTemporal`, `dateToDateString`, `formatTimeString`
+Shared day-bound helpers are `packages/state/src/temporal-utils.ts`
+(`endOfDayZoned` is the exclusive end, the start of the next day). The web's
+calendar math, display and native `Date` conversions are
+`apps/web/src/lib/temporal-utils.ts`.
 
 ## UI boundaries
 
@@ -135,13 +114,9 @@ payloads also carry `timeZone` to preserve recurrence behavior. Calendar drag
 payloads use offset strings with `timeZoneName: "never"` and
 `calendarName: "never"`, rather than bracketed Temporal timezone annotations.
 
-## Date math
+## Comparing
 
-Use `.add()`, `.subtract()`, `.with()`, `.since()`, and Temporal comparison
-methods directly. For example, `date.with({ day: date.daysInMonth })` finds the
-last day of a month, and `end.since(start).total({ unit: "minutes" })` measures a
-duration.
-
-Use `.equals()` for Temporal value equality; `===` compares object references.
-Timezone-aware arithmetic accounts for DST, so distinguish adding calendar days
-from adding a fixed number of hours.
+- Use `.equals()` for Temporal value equality; `===` compares object
+  references.
+- Time-zone-aware arithmetic accounts for DST, so adding calendar days is
+  not adding a fixed number of hours.

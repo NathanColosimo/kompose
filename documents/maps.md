@@ -1,43 +1,19 @@
 # Maps & Location Search
 
-## Overview
-Location search uses the **Places API (New)** via a server-side oRPC route. The API key never ships to the client.
+Location search is `maps.search` (`packages/api/src/routers/maps/router.ts`),
+a server route over Google's **Places API (New)** autocomplete
+(`POST https://places.googleapis.com/v1/places:autocomplete`). The key,
+`GOOGLE_MAPS_API_KEY`, is server-side and never ships to a client.
 
-Primary entry points:
-- Router: `packages/api/src/routers/maps/router.ts`
-- Contract: `packages/api/src/routers/maps/contract.ts`
-- Hook: `packages/state/src/hooks/use-location-search.ts`
-- Maps URL helper: `packages/state/src/locations.ts`
-
-## Server route
-`maps.search` calls:
-- `POST https://places.googleapis.com/v1/places:autocomplete`
-
-Headers:
-- `X-Goog-Api-Key: ${GOOGLE_MAPS_API_KEY}`
-- `X-Goog-FieldMask: suggestions.placePrediction.placeId, suggestions.placePrediction.place, suggestions.placePrediction.text.text, suggestions.placePrediction.structuredFormat.mainText.text, suggestions.placePrediction.structuredFormat.secondaryText.text`
-
-Parsing:
-- Reads `suggestions[].placePrediction`
-- `description` from `text.text` (fallback to `mainText + secondaryText`)
-- `placeId` from `placeId` or `place` resource name suffix
-
-## Debounce + query behavior
-`useLocationSearch(query)`:
-- Debounces input by 250ms
-- Does not query for strings shorter than 2 characters
-- Uses React Query with `keepPreviousData` to avoid flicker
-
-## UI usage
-- Web popover: `apps/web/src/components/calendar/events/event-edit-popover.tsx`
-- Native event page: `apps/native/components/calendar/event-editor.tsx`
-
-Both UIs show suggestions as the user types and allow selection to fill the location field.
-
-## Maps shortcut
-`getMapsSearchUrl(location)` creates a Google Maps search URL and is used for the “open in maps” icon next to the location field.
-
-## Environment
-Set the server-side key:
-- `GOOGLE_MAPS_API_KEY`
-
+- The request's `X-Goog-FieldMask` names only the fields read
+  (`placePrediction` `placeId`, `place`, `text` and `structuredFormat`).
+  A new field needs adding there, or Google leaves it out.
+- `placeId` comes from `placeId`, or from the end of the `place` resource
+  name; `description` from `text.text`, or the main and secondary text.
+- `useLocationSearch(query)` (`packages/state/src/hooks/use-location-search.ts`)
+  debounces by 250 ms, sends nothing under 2 characters, and keeps the
+  previous results while the next load.
+- Rate limit: 20 requests a minute per user, on top of the global limit
+  ([services.md](./services.md#rate-limits)).
+- `getMapsSearchUrl(location)` (`packages/state/src/locations.ts`) is the
+  "open in maps" link beside a location field.

@@ -1,6 +1,6 @@
 # Hotkeys
 
-Keyboard shortcuts for Kompose calendar. Implemented using `react-hotkeys-hook`.
+Keyboard shortcuts of the web app, with `react-hotkeys-hook`. The global ones are `apps/web/src/components/hotkeys/calendar-hotkeys.tsx`.
 
 ## Global Hotkeys
 
@@ -43,13 +43,6 @@ When an edit popover is open:
 | `Backspace` / `Delete` | Delete item (shows confirmation dialog) |
 
 > **Note:** Delete hotkey is disabled when focus is on text inputs to allow normal editing.
-
-## Implementation
-
-- **Global hotkeys:** `apps/web/src/components/hotkeys/calendar-hotkeys.tsx`
-- **Command bar:** `apps/web/src/components/command-bar/`
-- **Task delete:** `apps/web/src/components/task-form/task-edit-popover.tsx`
-- **Event delete:** `apps/web/src/components/calendar/events/event-edit-popover.tsx`
 
 ## Notes
 

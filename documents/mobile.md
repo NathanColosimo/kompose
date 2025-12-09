@@ -10,55 +10,21 @@ and their composers have
 
 ## Architecture
 
-- **Expo SDK 58** with React Native 0.88.1 and the New Architecture.
-- **Online-first**: no SQLite/offline sync yet; everything goes through `/api/rpc`.
-- **Auth**: Better Auth Expo plugin + cookie header injection + client-side
-  last-login-method tracking via Expo storage.
-  - Native oRPC requests must manually attach the Better Auth cookie from
-    SecureStore **and** use `credentials: "omit"` so iOS/native cookie
-    handling does not interfere with session resolution on `/api/rpc`.
-  - Sessions last 60 days and slide forward at most once a day. Only
-    `/get-session` extends them: the Expo client saves cookies from Better
-    Auth responses but not from `/api/rpc`, so `/api/rpc` reads the session
-    with `disableRefresh`. Otherwise an RPC call extends the session on the
-    server while the app's saved cookie keeps its old expiry and the app
-    signs out.
-  - The app opens on the session saved on the phone while it checks that
-    session with the server. When the check fails and no session is saved,
-    the app shows "Couldn't check your sign-in" with **Try again**, not the
-    sign-in screen. Better Auth also checks again when the app returns to the
-    foreground or the network comes back.
-  - A request the server answers with 401 is not retried. It checks the
-    session, unless a check is already running, so a session that ended on
-    the server signs the app out without waiting for the next foreground.
-  - A network error while checking the session keeps the signed-in state;
-    only a missing or expired session signs the app out.
-- **Date/time inputs**: the editors use the native iOS pickers from
-  `@expo/ui`, opened inside the form row (see "Forms").
-- **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
-- **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
-- **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
-- **Navigation**: NativeTabs from `expo-router/native-tabs` for native iOS/Android tab bar.
-
-## UI components
-
-**Always check [BNA UI](https://ui.ahmedbna.com/docs/components) before hand-rolling UI components.**
-
-The project uses BNA UI as its component library for utility-class-styled primitives and higher-level components.
-
-### Adding a new component
-
-1. Check if the component exists at https://ui.ahmedbna.com/docs/components
-2. If available, add it via CLI:
-   ```bash
-   bunx bna-ui add <component-name> --bun -y
-   ```
-3. Adjust generated component APIs to match app conventions (`Icon as={...}`, shared `Text` variants, theme hooks).
-
-
-What opens over a screen is native: a pushed page, a short sheet, a native
-menu, or `Alert`, not a view the app draws. The one chooser the app draws
-itself is the calendar's slot chooser (see "Calendar tab").
+- **Online-first:** no SQLite or offline sync yet; everything goes through
+  `/api/rpc`, with the shared state of `packages/state`
+  ([state.md](./state.md)).
+- **Styling:** Uniwind + Tailwind CSS v4, on Uniwind's default `rem` base
+  (16px) with no NativeWind polyfill. Tokens, fonts and theme switching are
+  in [mobile-theme.md](./mobile-theme.md).
+- **Small primitives** in `components/ui/` came from
+  [BNA UI](https://ui.ahmedbna.com/docs/components). Check there before
+  hand-rolling one (`bunx bna-ui add <name> --bun -y`).
+- **What opens over a screen is native:** a pushed page, a short sheet, a
+  native menu, or `Alert`, not a view the app draws. The one chooser the app
+  draws itself is the calendar's slot chooser (see "Calendar tab").
+- **Do not use `SafeAreaView`.** A screen's scroll view sets
+  `contentInsetAdjustmentBehavior="automatic"`, and header controls are
+  `Stack.Toolbar` items. `FormScroll` sets its own insets, on purpose.
 
 ## Navigation and pages
 
@@ -216,7 +182,6 @@ closes the field without telling the app.
 - **The week is the screen's own `isWeek`,** not the day count atom: that
   atom is shared with the web, whose default is 7. The view, the week and
   the hour height last until the app is closed, and aren't saved.
-- Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
 - **The day grid stays mounted under the Agenda and the Month view,**
   see-through, with only its page in view drawn. Taking it down held the
   app 45 to 60 ms, and coming back drew the grid 35 to 41 ms after the
@@ -296,103 +261,57 @@ it; its tests hold the cases.
 
 ## Auth + RPC
 
-- Better Auth client: `apps/native/lib/auth-client.ts`
-  - Includes Expo `lastLoginMethodClient` for "Last used" auth UI hints.
-- Session gating:
-  - The root layout subscribes through `authClient.useSession()` and starts
-    realtime sync with the authenticated user's ID. AppState changes pass foreground
-    status to the shared hook, which disconnects after 30 s in the background and
-    reconnects on return.
-- oRPC client (cookie injection + required server URL):
-  - Uses `expo/fetch` for streaming and forces `credentials: "omit"` on
-    authenticated requests because the session cookie is attached manually.
-  - `apps/native/utils/orpc.ts`
-  - Sign-out resets every cached query (`queryClient.resetQueries()`), and
-    sign-in marks every one stale, so no list of query keys has to keep up
-    with the app. It is a reset, not `clear()` or `removeQueries()`: those
-    drop a query from the cache without telling the shared Jotai query atoms,
-    which would keep the last session's data and show it after the next
-    sign-in.
-- Google / Apple social sign-in buttons (shown by the root layout when signed out):
-  - `apps/native/components/social-auth-buttons.tsx`
+- **oRPC requests attach the Better Auth cookie from SecureStore by hand
+  and use `credentials: "omit"`,** so iOS's own cookie handling doesn't
+  interfere with the session on `/api/rpc`.
+- **Only `/get-session` extends a session.** Sessions last 60 days and
+  slide forward at most once a day. The Expo client saves cookies from
+  Better Auth responses but not from `/api/rpc`, so `/api/rpc` reads the
+  session with `disableRefresh`. Otherwise an RPC call extends the session
+  on the server while the app's saved cookie keeps its old expiry, and the
+  app signs out.
+- **A session check that fails isn't a sign-out.** The app opens on the
+  session saved on the phone, and a network error while checking keeps the
+  signed-in state. Only a missing or expired session signs the app out.
+- **Sign-out resets every cached query** (`queryClient.resetQueries()`),
+  and sign-in marks every one stale, so no list of query keys has to keep
+  up with the app. It is a reset, not `clear()` or `removeQueries()`: those
+  drop a query from the cache without telling the shared Jotai query atoms,
+  which would keep the last session's data and show it after the next
+  sign-in.
 
-## Safe area handling
+## Running locally
 
-**Do NOT use SafeAreaView.** Instead:
+1. Copy `apps/native/.env.example` to `apps/native/.env`. It holds the
+   local value, `EXPO_PUBLIC_SERVER_URL=https://local.kompose.dev`. That
+   hostname is Portless on the Mac, so it works in the simulator; a
+   physical device needs a URL it can resolve and trusts.
+2. Start the Portless proxy once (`bun run portless:proxy`), then the server
+   that serves `/api/rpc`: `bun run dev:web`.
+3. Start Metro: `bun run dev:native`.
+4. Build and run the dev client: `bun run --cwd apps/native ios`. The app
+   uses a development client, not Expo Go.
 
-1. **For screens inside a Stack**: Use `ScrollView` or `FlatList` with `contentInsetAdjustmentBehavior="automatic"` - this automatically adjusts for headers, tab bars, and device notches.
-
-2. **For header controls**: Use `Stack.Toolbar` items instead of custom header Views.
-
-Example:
-```tsx
-<FlatList
-  contentInsetAdjustmentBehavior="automatic"
-  contentContainerStyle={{ paddingHorizontal: 16 }}
-  ...
-/>
-```
-
-## Dependency baseline
-
-Expo and React Native versions are listed above; exact Expo package versions
-and the Uniwind version live in `apps/native/package.json`. Tailwind CSS uses
-the root workspace catalog.
-
-## Local troubleshooting
-
-Restart Metro with `bun run dev:native` after route-resolution problems.
-Use `bunx expo start --clear` from `apps/native` only when troubleshooting a
-stale Metro cache; clearing it on every normal start makes startup slower.
-
-If simulator Google OAuth fails while device sign-in works, keep the server
-hostname consistent throughout the flow. For a corrupted simulator, erase only
-the affected device in Xcode's Devices and Simulators window, then reinstall
-with `bun run --cwd apps/native ios`.
-
-## Environment variables
-
-- `apps/native/.env`: copy `apps/native/.env.example`, which already holds the
-  local value.
-  - `EXPO_PUBLIC_SERVER_URL=https://local.kompose.dev`
-  - A physical device needs a URL that is resolvable and trusted from that
-    device; the Mac-only Portless hostname is intended for the simulator.
-
-## How to run
-
-### 1) Start the Next.js server (serves `/api/rpc`)
-
-Start the Portless proxy once with `bun run portless:proxy`, then from the repo root:
-
-```bash
-bun run dev:web
-```
-
-### 2) Start Metro for the native app
-
-From repo root:
-
-```bash
-bun run dev:native
-```
-
-### 3) Build + run the dev client (iOS)
-
-From repo root:
-
-```bash
-bun run --cwd apps/native ios
-```
+- After route-resolution problems, restart Metro. Use `bunx expo start
+  --clear` from `apps/native` only for a stale Metro cache: clearing it on
+  every start makes startup slower.
+- If Google OAuth fails in the simulator, keep the server hostname the same
+  through the whole flow.
 
 ## Apple Health
 
-The app reads HealthKit and sends each day's nutrition totals to the server. What is sent and when is in [`plugins.md`](./plugins.md#apple-health-on-the-iphone).
+The app reads HealthKit and sends each day's nutrition totals to the
+server. What is sent and when is in
+[plugins.md](./plugins.md#apple-health-on-the-iphone).
 
-- **`modules/apple-health`** is a local Expo module in Swift, linked from the `modules` folder with no package of its own. It has two functions: `requestAuthorization` and `dailySums`, which runs one `HKStatisticsCollectionQuery` with daily buckets. Kompose's metric names stay in `lib/apple-health.ts`.
-- **`app.json`** has the HealthKit entitlement and two purpose strings. `NSHealthShareUsageDescription` is the one the permission sheet shows. `NSHealthUpdateUsageDescription` is never shown, because the app asks to read only, but App Store Connect rejects a binary that has the entitlement without it (ITMS-90683). All three change the app's fingerprint, so they ship in a new binary.
-- **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health page then says to check both in the Health app, and its row in the Settings list shows a warning mark. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
-- **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
-- **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
+- **`app.json`** has the HealthKit entitlement and two purpose strings.
+  `NSHealthUpdateUsageDescription` is never shown, because the app asks to
+  read only, but App Store Connect rejects a binary that has the
+  entitlement without it (ITMS-90683). All three change the app's
+  fingerprint, so they ship in a new binary.
+- **To test in the simulator:** open the Health app, Browse, Nutrition,
+  pick a type such as Protein, and Add Data. The simulator can't show
+  another app as the source, and has no background delivery.
 
 ## Task parser
 
