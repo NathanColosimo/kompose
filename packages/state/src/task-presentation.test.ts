@@ -62,6 +62,22 @@ describe("task presentation regressions", () => {
     expect(deriveTaskPresentation(task, context).section).toBe("unplanned");
   });
 
+  test("a task due today is in Today once, whatever its start", () => {
+    for (const startDate of [null, past, future]) {
+      const task = makeTask({ dueDate: today, startDate });
+      const sections = getTaskSections([task], context);
+      expect([
+        ...sections.overdueTasks,
+        ...sections.plannedTasks,
+        ...sections.unplannedTasks,
+      ]).toEqual([task]);
+      expect(
+        getTaskSections([task], { ...context, targetDate: future })
+          .unplannedTasks
+      ).toEqual(startDate?.equals(future) ? [task] : []);
+    }
+  });
+
   test("search opens today's date for an older overdue untimed task", () => {
     const task = makeTask({ dueDate: past, startDate: past });
     const { destination } = deriveTaskPresentation(task, context);
@@ -113,7 +129,7 @@ const matrix: {
     pastSection: null,
     startDate: null,
     startTime: null,
-    todaySections: [null, "overdue", null, null],
+    todaySections: [null, "overdue", "unplanned", null],
   },
   {
     destinations: [
@@ -129,7 +145,7 @@ const matrix: {
     pastSection: null,
     startDate: null,
     startTime,
-    todaySections: [null, "overdue", null, null],
+    todaySections: [null, "overdue", "unplanned", null],
   },
   {
     destinations: [
@@ -199,7 +215,7 @@ const matrix: {
     pastSection: null,
     startDate: future,
     startTime: null,
-    todaySections: [null, "overdue", null, null],
+    todaySections: [null, "overdue", "unplanned", null],
   },
   {
     destinations: [
@@ -215,7 +231,7 @@ const matrix: {
     pastSection: null,
     startDate: future,
     startTime,
-    todaySections: [null, "overdue", null, null],
+    todaySections: [null, "overdue", "unplanned", null],
   },
 ];
 
@@ -329,7 +345,7 @@ describe("recurring tasks", () => {
       const cases = [
         { dueDate: null, expected: null, startDate: null },
         { dueDate: null, expected: null, startDate: past },
-        { dueDate: today, expected: null, startDate: past },
+        { dueDate: today, expected: "unplanned", startDate: past },
         { dueDate: today, expected: "unplanned", startDate: today },
         { dueDate: null, expected: null, startDate: future },
         { dueDate: past, expected: "overdue", startDate: past },

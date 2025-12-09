@@ -97,6 +97,9 @@ export function deriveTaskPresentation(
     Temporal.PlainDate.compare(task.startDate, today) < 0
   ) {
     section = "unplanned";
+  } else if (isTargetToday && task.dueDate?.equals(today)) {
+    // Due today is today's work, whatever its start.
+    section = "unplanned";
   }
 
   return {
