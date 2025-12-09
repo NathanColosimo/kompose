@@ -1,99 +1,132 @@
 import { Check } from "lucide-react-native";
-import {
-  Pressable,
-  type PressableProps,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
-import { Text } from "@/components/ui/text";
-import { View } from "@/components/ui/view";
+import React from "react";
+import type { Insets, ViewProps, ViewStyle } from "react-native";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useColor } from "@/hooks/use-color";
 import { cn } from "@/lib/utils";
 import { BORDER_RADIUS } from "@/theme/globals";
 
-interface CheckboxProps extends Omit<PressableProps, "onPress" | "children"> {
+interface CheckboxProps
+  extends Omit<ViewProps, "children" | "hitSlop" | "style"> {
   checked: boolean;
-  label?: string;
-  error?: string;
   disabled?: boolean;
   className?: string;
+  hitSlop?: Insets;
   style?: ViewStyle;
-  labelStyle?: TextStyle;
   onCheckedChange: (checked: boolean) => void;
   size?: number;
 }
 
+/**
+ * A gesture, not a `Pressable`: the tap draws the new state on the UI
+ * thread as the finger lifts, and then tells JavaScript.
+ */
 export function Checkbox({
   checked,
-  error,
   disabled = false,
-  label,
   className,
+  hitSlop,
   style,
-  labelStyle,
   onCheckedChange,
   size = BORDER_RADIUS,
   ...props
 }: CheckboxProps) {
   const primary = useColor("primary");
   const primaryForegroundColor = useColor("primaryForeground");
-  const danger = useColor("red");
   // The hairline border colour is too faint for an empty circle.
   const borderColor = useColor("textMuted");
 
+  const shown = useSharedValue(checked);
+  const pressed = useSharedValue(false);
+  React.useEffect(() => {
+    shown.set(checked);
+  }, [checked, shown]);
+  // Built once it can be needed (checked, or a finger down), so an empty
+  // circle in a long list costs no view for it.
+  const [hasCheck, setHasCheck] = React.useState(checked);
+  if (checked && !hasCheck) {
+    setHasCheck(true);
+  }
+
+  const tap = useTapGesture({
+    enabled: !disabled,
+    hitSlop,
+    onActivate: () => {
+      "worklet";
+      const next = !shown.get();
+      shown.set(next);
+      scheduleOnRN(onCheckedChange, next);
+    },
+    onBegin: () => {
+      "worklet";
+      pressed.set(true);
+      scheduleOnRN(setHasCheck, true);
+    },
+    onFinalize: () => {
+      "worklet";
+      pressed.set(false);
+    },
+  });
+
+  const pressStyle = useAnimatedStyle(() => ({
+    opacity: pressed.get() ? 0.6 : 1,
+  }));
+  const circleStyle = useAnimatedStyle(() => ({
+    backgroundColor: shown.get() ? primary : "transparent",
+    borderColor: shown.get() ? primary : borderColor,
+  }));
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: shown.get() ? 1 : 0,
+  }));
+
   return (
-    // A Pressable, which is dimmed only while it is held. A
-    // TouchableOpacity fades back over 250 ms after the touch, so the check
-    // a tap had just drawn was faint at first.
-    <Pressable
-      className={cn(
-        "flex-row items-center py-1 active:opacity-60",
-        disabled && "opacity-50",
-        className
-      )}
-      disabled={disabled}
-      onPress={() => onCheckedChange(!checked)}
-      style={style}
-      {...props}
-    >
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size,
-          borderWidth: 1.5,
-          borderColor: checked ? primary : borderColor,
-          backgroundColor: checked ? primary : "transparent",
-          alignItems: "center",
-          justifyContent: "center",
-          marginRight: label ? 8 : 0,
-        }}
-      >
-        {checked && (
-          <Check
-            color={primaryForegroundColor}
-            size={Math.round(size * 0.62)}
-            strokeLinecap="round"
-            strokeWidth={3}
-          />
+    <GestureDetector gesture={tap}>
+      <Animated.View
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked, disabled }}
+        accessible
+        className={cn(
+          "flex-row items-center py-1",
+          disabled && "opacity-50",
+          className
         )}
-      </View>
-      {label && (
-        <Text
-          ellipsizeMode="tail"
-          numberOfLines={1}
-          pointerEvents="none"
+        // VoiceOver's double tap, which the gesture never sees.
+        onAccessibilityTap={
+          disabled ? undefined : () => onCheckedChange(!checked)
+        }
+        style={[style, pressStyle]}
+        {...props}
+      >
+        <Animated.View
           style={[
             {
-              color: error ? danger : primary,
+              alignItems: "center",
+              borderRadius: size,
+              borderWidth: 1.5,
+              height: size,
+              justifyContent: "center",
+              width: size,
             },
-            labelStyle,
+            circleStyle,
           ]}
-          variant="caption"
         >
-          {label}
-        </Text>
-      )}
-    </Pressable>
+          {hasCheck ? (
+            <Animated.View style={checkStyle}>
+              <Check
+                color={primaryForegroundColor}
+                size={Math.round(size * 0.62)}
+                strokeLinecap="round"
+                strokeWidth={3}
+              />
+            </Animated.View>
+          ) : null}
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
   );
 }
