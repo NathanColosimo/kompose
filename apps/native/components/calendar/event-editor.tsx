@@ -23,7 +23,7 @@ import type {
   EventPicker,
 } from "@/components/calendar/calendar-editor-types";
 import { EventDetails } from "@/components/calendar/event-details";
-import { EventGuests } from "@/components/calendar/event-guests";
+import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { EventRepeatRows } from "@/components/calendar/event-repeat-rows";
 import { EventTimeRows } from "@/components/calendar/event-time-rows";
 import {
@@ -342,6 +342,8 @@ function EventForm({
         rightButtons={draft.mode === "edit" ? 2 : 1}
         title={savedTitle}
       >
+        <EventReply draft={draft} />
+
         <FormSection>
           <EventTimeRows
             draft={draft}
@@ -440,7 +442,12 @@ function EventForm({
           />
         </FormSection>
 
-        <EventGuests event={sourceEvent} />
+        <EventGuests
+          draft={draft}
+          onChange={(attendees) =>
+            updateDraft((current) => ({ ...current, attendees }))
+          }
+        />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes

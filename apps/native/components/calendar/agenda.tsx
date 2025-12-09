@@ -1,5 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { monthWindows } from "@kompose/state/atoms/current-date";
+import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
 import {
@@ -276,6 +277,7 @@ function EventRow({
       color={background}
       details={details}
       onPress={() => onOpen(source)}
+      struck={eventReply(source.event) === "declined"}
       times={row.type === "event" ? segmentTimes(row.item) : ["All day"]}
       title={title}
     />

@@ -14,6 +14,7 @@ import {
 import type { PositionedItem } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { eventReply } from "@kompose/state/google-event-guests";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
@@ -200,6 +201,7 @@ function TimedGoogleEventBlock({
       height={blockHeight(minutes, position.hourHeight)}
       minutes={minutes}
       onPress={onPress}
+      reply={eventReply(item.source.event)}
       start={item.start}
       title={item.source.event.summary || "(No title)"}
       top={blockTop(item, position.hourHeight)}

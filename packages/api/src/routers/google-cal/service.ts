@@ -200,16 +200,18 @@ export const createEvent = Effect.fnUntraced(function* (
 ) {
   const link = yield* getGoogleAccount(userId, input.accountId);
   const google = yield* getGoogleCalendar(link);
-  return yield* google.createEvent(input.calendarId, input.event).pipe(
-    Effect.ensuring(
-      invalidateGoogleCalendarEvents({
-        linkedAccountId: link.id,
-        accountId: input.accountId,
-        calendarIds: [input.calendarId],
-        userId,
-      })
-    )
-  );
+  return yield* google
+    .createEvent(input.calendarId, input.event, input.sendUpdates)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          userId,
+        })
+      )
+    );
 });
 
 export const deleteEvent = Effect.fnUntraced(function* (
@@ -345,6 +347,35 @@ export const moveEvent = Effect.fnUntraced(function* (
   return event;
 });
 
+export const respondToEvent = Effect.fnUntraced(function* (
+  userId: string,
+  input: Input["events"]["respond"]
+) {
+  const link = yield* getGoogleAccount(userId, input.accountId);
+  const google = yield* getGoogleCalendar(link);
+  const currentEvent = yield* google.getEvent(input.calendarId, input.eventId);
+  // An answer for every event goes on the series' own event.
+  const answered =
+    input.scope === "all" && currentEvent.recurringEventId
+      ? yield* google.getMasterRecurrence(input.calendarId, currentEvent)
+      : currentEvent;
+
+  return yield* google
+    .respondToEvent(input.calendarId, answered, input.response)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          recurringEventId: currentEvent.recurringEventId,
+          eventId: input.eventId,
+          userId,
+        })
+      )
+    );
+});
+
 export const updateEvent = Effect.fnUntraced(function* (
   userId: string,
   input: Input["events"]["update"]
@@ -360,7 +391,8 @@ export const updateEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.event,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.sendUpdates
     )
     .pipe(
       Effect.ensuring(

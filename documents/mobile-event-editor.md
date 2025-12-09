@@ -7,9 +7,27 @@ pushed page shares is in [mobile.md](./mobile.md#pages-sheets-and-menus).
 How each part works, and why, is in its comments; this note holds what they
 don't say.
 
-The rules for repeats and scopes are shared with the web:
-`packages/state/src/google-event-recurrence.ts`, `series-edit.ts` and
-`recurrence-scope-options.ts`.
+The rules for repeats, scopes and guests are shared with the web:
+`packages/state/src/google-event-recurrence.ts`, `series-edit.ts`,
+`recurrence-scope-options.ts` and `google-event-guests.ts`.
+
+## Invitations and guests
+
+- **An answer to an invitation is its own write, `events.respond`.** The
+  server reads the event again and sends it back to Google with only the
+  user's `responseStatus` changed, so an old copy on the phone can't undo
+  what the organiser changed meanwhile. It sends `sendUpdates: "all"`, so
+  Google tells the organiser as its own apps do.
+- An occurrence of a repeating invitation asks Only this occurrence or
+  Entire series. There is no "this and following": Google has no such
+  answer.
+- **A save that added or removed a guest asks "Send invitations?" first,**
+  before any question about a repeating event's scope. A save that changed
+  no one sends no `sendUpdates`, which Google takes as "none".
+- **The web app has no guests UI.** Its saves send an event's guests back
+  as they were, or leave them out of a series save, so neither drops them
+  (tests in `drop-handlers.test.ts` and
+  `packages/google-cal/client.test.ts`).
 
 ## Repeating events
 

@@ -1,5 +1,6 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
+import type { EventGuest } from "@kompose/state/google-event-guests";
 import type { Temporal } from "temporal-polyfill";
 
 export type CalendarOption = CalendarIdentifier & {
@@ -11,6 +12,8 @@ export type CalendarOption = CalendarIdentifier & {
 
 interface EventDraftBase {
   allDay: boolean;
+  /** Everyone invited, rooms included, as Google lists them. */
+  attendees: EventGuest[];
   calendar: CalendarIdentifier;
   colorId?: string | null;
   conferenceData?: GoogleEvent["conferenceData"] | null;

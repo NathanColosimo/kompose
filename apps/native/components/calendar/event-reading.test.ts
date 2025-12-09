@@ -16,6 +16,7 @@ const now = Temporal.ZonedDateTime.from(
 function slot(day: string): CreateEventDraft {
   return {
     allDay: false,
+    attendees: [],
     calendar: { accountId: "account", calendarId: "calendar" },
     description: "",
     endDate: Temporal.PlainDate.from(day),

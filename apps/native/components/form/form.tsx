@@ -18,6 +18,7 @@ import type {
 } from "react-native";
 import {
   Alert,
+  Keyboard,
   LayoutAnimation,
   Pressable,
   StyleSheet,
@@ -50,6 +51,10 @@ export function animateFormLayout() {
 const RevealContext = React.createContext<(row: HostInstance) => void>(
   () => undefined
 );
+
+export function useFormReveal() {
+  return React.useContext(RevealContext);
+}
 
 const BUILD_GAP_MS = 120;
 
@@ -131,10 +136,12 @@ export function FormScroll({
       }
       const frame = view.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
+      // The keyboard covers the foot of the page, which reaches the screen's.
+      const bottom = frame.bottom - (Keyboard.metrics()?.height ?? 0);
       // A row taller than the screen shows from its top, under the bar.
       const by = Math.min(
         rect.top - frame.top - headerHeight,
-        rect.bottom + 16 - frame.bottom
+        rect.bottom + 16 - bottom
       );
       if (by > 0) {
         view.scrollTo({ animated: true, y: view.scrollTop + by });

@@ -172,6 +172,21 @@ export function getGoogleEventEditBlockReason(
 export const RecurrenceScopeSchema = z.enum(["this", "all", "following"]);
 export type RecurrenceScope = z.infer<typeof RecurrenceScopeSchema>;
 
+/**
+ * Google's `sendUpdates`: which guests are emailed about a change to an
+ * event. Left out, Google emails no one.
+ */
+export const SendUpdatesSchema = z.enum(["all", "externalOnly", "none"]);
+export type SendUpdates = z.infer<typeof SendUpdatesSchema>;
+
+/** A guest's answer to an invitation, as Google's `responseStatus` has it. */
+export const EventResponseSchema = z.enum([
+  "accepted",
+  "tentative",
+  "declined",
+]);
+export type EventResponse = z.infer<typeof EventResponseSchema>;
+
 export const CreateEventInputSchema = EventSchema.omit({
   id: true,
   htmlLink: true,

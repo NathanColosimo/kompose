@@ -3,7 +3,7 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import type { RecurrenceScope, SendUpdates } from "@kompose/google-cal/schema";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
@@ -43,6 +43,25 @@ export function askScope<TScope extends string>({
     })),
     { style: "cancel", text: "Cancel" },
   ]);
+}
+
+export function askGuestInvitations(
+  changed: boolean,
+  onPick: (sendUpdates: SendUpdates | undefined) => void
+) {
+  if (!changed) {
+    onPick(undefined);
+    return;
+  }
+  Alert.alert(
+    "Send invitations?",
+    "Google Calendar can email the guests about this change.",
+    [
+      { onPress: () => onPick("all"), text: "Send" },
+      { onPress: () => onPick("none"), text: "Don't send" },
+      { style: "cancel", text: "Cancel" },
+    ]
+  );
 }
 
 export function askEventSaveScope(

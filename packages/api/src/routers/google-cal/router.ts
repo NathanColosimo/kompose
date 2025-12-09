@@ -20,6 +20,7 @@ import {
   listColors,
   listEvents,
   moveEvent,
+  respondToEvent,
   updateCalendar,
   updateEvent,
 } from "./service";
@@ -117,6 +118,11 @@ export const googleCalRouter = {
     move: os.events.move.effect(function* ({ input, context, errors }) {
       return yield* moveEvent(context.user.id, input).pipe(
         sendGoogleEventEditErrors(errors)
+      );
+    }),
+    respond: os.events.respond.effect(function* ({ input, context, errors }) {
+      return yield* respondToEvent(context.user.id, input).pipe(
+        sendGoogleErrors(errors)
       );
     }),
     update: os.events.update.effect(function* ({ input, context, errors }) {

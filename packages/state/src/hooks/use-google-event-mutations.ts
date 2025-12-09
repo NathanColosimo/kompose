@@ -3,9 +3,10 @@
 import type {
   CreateEventInput,
   DeleteEventInput,
+  RespondToEventInput,
 } from "@kompose/api/routers/google-cal/contract";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, SendUpdates } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   replaceEqualDeep,
@@ -20,6 +21,8 @@ import {
   getGoogleEventsByCalendarQueryKey,
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
+import type { EventReply } from "../google-event-guests";
+import { eventReply, withEventReply } from "../google-event-guests";
 import {
   parseGoogleEventRecurrenceRule,
   recurrenceEndDay,
@@ -37,6 +40,8 @@ export interface UpdateGoogleEventInput {
   event: Event;
   eventId: string;
   recurrenceScope?: "this" | "all" | "following";
+  /** Which guests Google emails about the change; no one when left out. */
+  sendUpdates?: SendUpdates;
 }
 
 /** An update's variables, with how an editor holds the save. */
@@ -67,7 +72,11 @@ export function useGoogleEventMutations() {
     deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  return { createEvent, updateEvent, deleteEvent };
+  const respondToEvent = useMutation(
+    respondToGoogleEventMutationOptions(queryClient, { notifyError, orpc })
+  );
+
+  return { createEvent, updateEvent, deleteEvent, respondToEvent };
 }
 
 /**
@@ -240,6 +249,7 @@ export function updateGoogleEventMutationOptions(
         eventId: variables.eventId,
         event: eventWithRecurrenceEnd(sanitizeEventPayload(variables.event)),
         scope: variables.recurrenceScope ?? "this",
+        sendUpdates: variables.sendUpdates,
       }),
     onMutate: async (variables: UpdateGoogleEventVariables) => {
       // Only one occurrence, saved without holding, changes the cache
@@ -360,6 +370,71 @@ export function deleteGoogleEventMutationOptions(
       _data: unknown,
       _error: Error | null,
       variables: DeleteEventInput & HeldSave
+    ) => {
+      invalidateGoogleEventQueries(queryClient, [
+        { accountId: variables.accountId, calendarId: variables.calendarId },
+      ]);
+    },
+  };
+}
+
+export function respondToGoogleEventMutationOptions(
+  queryClient: QueryClient,
+  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+) {
+  return {
+    networkMode: HELD_WRITE_NETWORK_MODE,
+    mutationFn: async ({
+      failureMessage: _failureMessage,
+      ...variables
+    }: RespondToEventInput & HeldSave) =>
+      orpc.googleCal.events.respond(variables),
+    onMutate: async (variables: RespondToEventInput & HeldSave) => {
+      const queryKey = getGoogleEventsByCalendarQueryKey(variables);
+      await queryClient.cancelQueries({ queryKey });
+
+      const seriesId = cachedCopies(queryClient, queryKey, variables.eventId)[0]
+        ?.event.recurringEventId;
+      // Each event answered, with the answer it had.
+      const previous = new Map<string, EventReply>();
+      editCachedEvents(queryClient, variables, (events) =>
+        events.map((event) => {
+          const answered =
+            event.id === variables.eventId ||
+            (variables.scope === "all" &&
+              seriesId !== undefined &&
+              event.recurringEventId === seriesId);
+          const reply = answered ? eventReply(event) : null;
+          if (reply === null) {
+            return event;
+          }
+          previous.set(event.id, reply);
+          return withEventReply(event, variables.response);
+        })
+      );
+
+      return { previous };
+    },
+    onError: (
+      err: Error,
+      variables: RespondToEventInput & HeldSave,
+      context: { previous: Map<string, EventReply> } | undefined
+    ) => {
+      reportHeldSaveFailure(notifyError, err, variables);
+      editCachedEvents(queryClient, variables, (events) =>
+        events.map((event) => {
+          const old = context?.previous.get(event.id);
+          // A newer answer a refetch brought stays.
+          return old && eventReply(event) === variables.response
+            ? withEventReply(event, old)
+            : event;
+        })
+      );
+    },
+    onSettled: (
+      _data: unknown,
+      _error: Error | null,
+      variables: RespondToEventInput & HeldSave
     ) => {
       invalidateGoogleEventQueries(queryClient, [
         { accountId: variables.accountId, calendarId: variables.calendarId },
