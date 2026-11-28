@@ -63,12 +63,10 @@ export interface WhoopChange {
   whoopUserId: string;
 }
 
-/** A WHOOP connection, with the account a sync fetches as. */
-interface WhoopConnection {
-  id: string;
+/** A WHOOP connection's row, with the account a sync fetches as. */
+interface WhoopConnection
+  extends Pick<typeof connectionTable.$inferSelect, "id" | "syncedFrom"> {
   link: LinkedAccount;
-  /** The earliest day stored; null before the first sync. */
-  syncedFrom: string | null;
 }
 
 /** One day's WHOOP records, as `groupRawDataByDay` assigns them. */
