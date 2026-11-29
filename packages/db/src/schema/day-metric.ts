@@ -6,6 +6,7 @@ import {
   text,
   uuid,
 } from "drizzle-orm/pg-core";
+import { createSelectSchema } from "drizzle-orm/zod";
 import { connectionTable } from "./connection";
 
 /**
@@ -43,3 +44,5 @@ export const dayMetricTable = pgTable(
     primaryKey({ columns: [table.connectionId, table.date, table.metric] }),
   ]
 );
+
+export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);

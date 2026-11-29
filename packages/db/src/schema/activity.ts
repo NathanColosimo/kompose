@@ -73,16 +73,21 @@ export const activityTable = pgTable(
 
 const activityRowSchema = createSelectSchema(activityTable);
 
-/** A row with its `details` checked against its `kind`. */
-export const activitySelectSchema = z.discriminatedUnion("kind", [
-  activityRowSchema.safeExtend({
+/** A row of each kind, with its `details` checked against its `kind`. */
+export const activitySelectSchemas = {
+  sleep: activityRowSchema.safeExtend({
     details: activityDetailsSchemas.sleep,
     kind: z.literal("sleep"),
   }),
-  activityRowSchema.safeExtend({
+  workout: activityRowSchema.safeExtend({
     details: activityDetailsSchemas.workout,
     kind: z.literal("workout"),
   }),
+} satisfies Record<ActivityKind, z.ZodType>;
+
+export const activitySelectSchema = z.discriminatedUnion("kind", [
+  activitySelectSchemas.sleep,
+  activitySelectSchemas.workout,
 ]);
 
 export type Activity = z.infer<typeof activitySelectSchema>;

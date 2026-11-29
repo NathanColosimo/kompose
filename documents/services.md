@@ -6,12 +6,12 @@ All backend services live in `packages/api/src/`. Routers are aggregated in `pac
 
 ```
 appRouter
+├── days        → Day metrics and activities from every plugin
 ├── googleCal   → Google Calendar CRUD
 ├── maps        → Google Places autocomplete
 ├── sync        → SSE realtime event stream
 ├── tags        → Tag CRUD
-├── tasks       → Task CRUD (with recurrence)
-└── whoop       → WHOOP day summaries
+└── tasks       → Task CRUD (with recurrence)
 ```
 
 Supporting systems sit alongside routers:
@@ -230,7 +230,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 ### How it works
 
 1. Client opens SSE connection via `sync.events` endpoint
-2. Router fires-and-forgets `WebhookService.refreshAll` to ensure Google push notifications are active
+2. Router fires-and-forgets each plugin's connect work (`connectWork`; see [`plugins.md`](./plugins.md#when-a-client-connects)): `WebhookService.refreshAll` to ensure Google push notifications are active, and `WhoopService.syncRecent`
 3. `createUserSyncEventIterator` subscribes to the Redis channel `user:{userId}` and yields events as they arrive. Each stream opens its own subscriber connection (`createSubscriber()` in `@kompose/redis`), since a subscribed connection can't run other commands; if that connection drops, the stream ends so the client reconnects instead of silently missing events
 4. After 11 minutes, a `reconnect` event is pushed and the iterator closes (prevents stale connections)
 5. Mutations across other routers (task create/update/delete, calendar CRUD) call `publishToUser` to push events to the channel
@@ -238,7 +238,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 
 Client note:
 
-- The server sends an initial keepalive after Redis subscribes. Clients leave the first connection quiet and refresh task, calendar and WHOOP queries on the first event of each replacement stream, covering changes missed during a disconnect. Browser blur/visibility loss and native backgrounding share the 30 s disconnect timer; returning reconnects. Closing a stream aborts its RPC request so a pending read cannot hold the connection open.
+- The server sends an initial keepalive after Redis subscribes. Clients leave the first connection quiet and refresh task, calendar and day data queries on the first event of each replacement stream, covering changes missed during a disconnect. Browser blur/visibility loss and native backgrounding share the 30 s disconnect timer; returning reconnects. Closing a stream aborts its RPC request so a pending read cannot hold the connection open.
 
 ### Redis pub/sub functions
 
@@ -376,32 +376,26 @@ No client-side OTel SDK. Network latency is measured via `x-request-start` heade
 
 | File | Purpose |
 |------|---------|
-| `routers/whoop/contract.ts` | oRPC contract (day summaries) |
-| `routers/whoop/router.ts` | oRPC handler implementations |
-| `routers/whoop/service.ts` | `WhoopService` (Effect.Service) — day summary aggregation |
-| `routers/whoop/cache.ts` | `WhoopCacheService` — Redis caching for per-day raw data |
-| `routers/whoop/errors.ts` | `Schema.TaggedError` error types |
+| `routers/whoop/service.ts` | `WhoopService` (Effect.Service): grouping, sync into Postgres |
 
 The actual WHOOP API client lives in `packages/whoop/src/client.ts` — the service resolves an OAuth access token per-request via Better Auth's generic OAuth plugin.
 
-### Router operations
-
-**Days:** `list` — aggregated day summaries (recovery, strain, sleep, workouts) for a date range
+WHOOP has no route of its own: the apps read its data with `days.list`.
 
 ### WhoopService
 
-Uses `Effect.Service` with `accessors: true`. Depends on `WhoopCacheService`.
+Uses `Effect.Service`. Its methods need `Database`.
 
 | Method | Purpose |
 |--------|---------|
-| `listDaySummaries` | Fetch cycles, recoveries, sleeps, workouts for a date range; group by day; cache per-day payloads |
-| `dataChanged` | For a WHOOP webhook: drop the cached days the changed record can be on, for the account linked to that WHOOP user, and publish a `whoop` sync event |
+| `dataChanged` | For a WHOOP webhook: fetch and store the days the changed record can be on, for the connection of that WHOOP user, and publish a `whoop` sync event |
+| `syncMissing` | For `days.list`: fetch and store the days of a read that the user's WHOOP connections never stored |
+| `syncRecent` | When a user's client connects: fetch and store their last three days, at most once in 10 minutes, and publish a `whoop` sync event |
 
-### Caching
+### Storage
 
-- Per-day raw data cached in Redis via `WhoopCacheService`.
-- Today, empty days, and unfinished WHOOP days: 15-minute TTL. Complete past days: 7-day TTL.
-- Cache failures are logged as `WHOOP_CACHE_ERROR` and never fail the request (degrade to API fetch).
+- WHOOP days are rows in `day_metric` and `activity`, not a cache. See "Storage and sync" in [`whoop.md`](./whoop.md#storage-and-sync).
+- `connection.synced_from` is the earliest day stored; `connection.synced_at` limits the fetch on connect.
 
 ### Errors (`Schema.TaggedError`)
 
@@ -410,7 +404,6 @@ Uses `Effect.Service` with `accessors: true`. Depends on `WhoopCacheService`.
 | `LinkedAccountError` | Account not linked, or Better Auth couldn't refresh its token (`lib/linked-account.ts`) |
 | `WhoopApiError` | WHOOP API returned an error |
 | `WhoopParseError` | Response failed Zod parse |
-| `WhoopInvalidRangeError` | Date range invalid or exceeds 62-day limit |
 
 ---
 
@@ -515,7 +508,7 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
 
 | Error | Code |
 |-------|------|
-| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError`, `WhoopInvalidRangeError` | `BAD_REQUEST` |
+| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError` | `BAD_REQUEST` |
 | `TagNotFoundError`, `TaskNotFoundError` | `NOT_FOUND` |
 | `TagConflictError` | `CONFLICT` |
 | `LinkedAccountError` | `PRECONDITION_FAILED` |
@@ -530,5 +523,5 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
 | Entry point | File | Behavior |
 |-------------|------|----------|
 | oRPC handler | `apps/web/src/app/api/rpc/[[...rest]]/route.ts` | All oRPC routes — tasks, tags, google-cal, maps, sync |
-| SSE connect | `routers/sync/router.ts` | Fire-and-forget `refreshAll` then return Redis iterator |
+| SSE connect | `routers/sync/router.ts` | Fire-and-forget each plugin's connect work (`refreshAll`, `syncRecent`), then return Redis iterator |
 | Webhooks | `apps/web/src/app/api/webhooks/[source]/route.ts` | The source's handler checks the call and replies; its work (for Google Calendar: `handleGoogleNotification`, then `refreshAll` if the calendar list changed) runs in `after()` through `appRuntime` |

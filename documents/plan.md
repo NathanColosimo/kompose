@@ -150,7 +150,8 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
   - App tables:
     - `task` (includes `links` jsonb: link metadata, a Zod discriminated union on `provider`: spotify, youtube, substack, unknown), `tag`, `task_tag`
     - `connection` (one row per account linked to a plugin) and `webhook_subscription`
-    - Calendar events and health data have no tables yet; see 4.7.
+    - `day_metric` and `activity` (what a plugin records about a day; WHOOP writes them)
+    - Calendar events have no tables yet; see 4.7.
 
 ### 4.5 Auth & Security
 
@@ -174,7 +175,7 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
 A plugin is an outside service a user links an account to. The design and its rules are in [`plugins.md`](./plugins.md).
 
 - **Built:** the plugin list, one `connection` row per linked account, encrypted tokens with a locked refresh, one webhook route, and a Settings section per plugin on web and mobile. Google Calendar and WHOOP use all of it.
-- **Not built: stored data.** Google Calendar events and WHOOP days are fetched when a screen asks and cached in Redis. A second provider of the same kind of data, search (4.8), and local-first all need that data in Kompose tables.
+- **Partly built: stored data.** WHOOP days are stored in `day_metric` and `activity`. Google Calendar events are still fetched when a screen asks and cached in Redis. A second provider of the same kind of data, search (4.8), and local-first all need that data in Kompose tables.
 - **Sync has no background jobs or cron.** It runs on webhooks, when the app connects, and when a screen reads a range that is missing or stale.
 
 Order of work:
@@ -375,7 +376,7 @@ separate `Kompose Dev` profile.
 - **Event types**: `google-calendar` (calendar data changed), `tasks` (task data changed), `reconnect` (server requests reconnect), `keepalive` (heartbeat ping).
 - **Connection lifecycle**: Auto-closes after 11 minutes with a `reconnect` event to prevent stale connections.
 - **Keepalive**: Server sends `keepalive` events every 10 seconds. Client resets an inactivity timer (30s) on every event; if the timer fires (no events received), the connection is assumed dead and force-closed to trigger a reconnect.
-- **On connect**: Fire-and-forgets `WebhookService.refreshAll` to ensure Google push notifications are active.
+- **On connect**: Fire-and-forgets each plugin's connect work: `WebhookService.refreshAll` to ensure Google push notifications are active, and `WhoopService.syncRecent`.
 
 ### 6.13 Rate Limiting
 - **Implementation**: Redis-backed via `@orpc/ratelimit` with Lua script evaluation (`EVAL`) on the shared `@kompose/redis` (ioredis) connection.
@@ -422,13 +423,12 @@ shortcuts, window sizing, focus restoration, and settings persistence. See
 ### 6.20 WHOOP Integration
 - **OAuth**: WHOOP linked via Better Auth `genericOAuth` plugin with `read:profile`, `read:sleep`, `read:workout`, `read:recovery`, `read:cycles`, `offline` scopes. Limited to one account per user.
 - **API client**: `packages/whoop/` — typed Zod-validated client wrapping WHOOP Developer API v1/v2 endpoints (profile, cycles, recoveries, sleeps, workouts).
-- **Backend service**: `WhoopService` in `packages/api/src/routers/whoop/` — fetches raw data for a date range, groups by day, and returns aggregated `WhoopDaySummary` objects. Per-day Redis caching (15 min TTL for today, 7 day TTL for past days).
-- **oRPC endpoints**: `whoop.days.list` (day summaries).
+- **Backend service**: `WhoopService` in `packages/api/src/routers/whoop/` — fetches raw data for a date range, groups it by day, and stores it in the `day_metric` and `activity` tables.
+- **oRPC endpoints**: none of its own; the apps read the stored rows with `days.list`.
 - **Settings page**: WHOOP is one of the plugin sections (`plugin-connections-settings.tsx`); its name and email come from Better Auth's account info.
 - **Calendar week view** (web):
   - **Day header badges**: Recovery score (color-coded dot: green 67-100, yellow 34-66, red 0-33), strain score, and sleep performance percentage shown as compact badges below the date.
   - **Sleep background band**: Sleep blocks rendered as translucent indigo bands behind all events, clamped to the column's day boundaries. All visible sleep blocks are checked per column so overnight sleep (e.g. 11pm-7am) renders on both the evening and morning day columns. Does not participate in collision layout.
   - **Workout event blocks**: Workouts rendered as timed event blocks with teal WHOOP styling (sport name, time range, strain score). Participates in collision layout alongside Google events and tasks.
   - **Cross-day event rendering**: Events spanning midnight (Google events, tasks, WHOOP sleep) are split into per-day segments clamped to midnight boundaries. Each segment renders independently in its column with correct positioning and collision layout.
-- **State layer**: WHOOP data uses the same `atomWithQuery` pattern as Google data (`atoms/whoop-data.ts`). Account atom, month-anchored summaries query atom with ±7 day padding and `keepPreviousData`, and derived `whoopSummariesByDayAtom` map. `DaysView` reads directly via `useAtomValue` — no prop drilling from the page component. `useWhoopAccount` hook kept for the settings page.
-- **Data flow**: WHOOP atoms resolve independently alongside Google atoms. `DaysView` reads `whoopSummariesByDayAtom` directly and distributes per-day summaries to `DayHeader`, `WhoopSleepBand`, and `WhoopWorkoutEvent` components.
+- **State layer**: `atoms/day-data.ts` reads every plugin's day data with one month-anchored query (±7 days of padding) and derives the per-day metrics, sleeps, and workouts that `DaysView` hands to `DayHeader`, `SleepBand`, and `WorkoutEvent`. See [`state.md`](./state.md).

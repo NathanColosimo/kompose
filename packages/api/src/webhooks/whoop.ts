@@ -39,9 +39,10 @@ function parseNotification(body: string) {
 
 /**
  * WHOOP webhooks: a workout, sleep or recovery of a user was updated or
- * deleted. The work drops the cached days that record can be on and tells the
- * user's clients to refetch. WHOOP may skip or repeat a call; the cache's own
- * expiry covers a skipped one, and a repeat only clears the cache again.
+ * deleted. The work fetches and stores the days that record can be on again,
+ * and tells the user's clients to refetch. WHOOP may skip or repeat a call;
+ * the fetch when a client connects covers a skipped one for the last three
+ * days, and a repeat only fetches the same days again.
  * See documents/whoop.md.
  */
 export async function handleWhoopWebhook(request: Request) {

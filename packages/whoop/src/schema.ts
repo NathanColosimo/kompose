@@ -1,7 +1,10 @@
 import z from "zod";
 
-const whoopDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u);
 const whoopDateTimeSchema = z.iso.datetime({ offset: true });
+/** "+hh:mm", "-hh:mm", or "Z" for UTC, which Temporal takes only as an offset. */
+const whoopTimezoneOffsetSchema = z
+  .string()
+  .transform((offset) => (offset === "Z" ? "+00:00" : offset));
 /**
  * SCORED means the cycle was scored and the measurement values will be present.
  * PENDING_SCORE means WHOOP is currently evaluating the cycle.
@@ -26,7 +29,7 @@ export const whoopCycleSchema = z
     score: whoopCycleScoreSchema.nullable().optional(),
     score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
   })
@@ -98,7 +101,7 @@ export const whoopSleepSchema = z
     score: whoopSleepScoreSchema.nullable().optional(),
     score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),
@@ -140,7 +143,7 @@ export const whoopWorkoutSchema = z
     sport_id: z.number().int().nullable().optional(),
     sport_name: z.string(),
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),
@@ -166,18 +169,7 @@ export const whoopSleepCollectionSchema =
 export const whoopWorkoutCollectionSchema =
   whoopCollectionResponseSchema(whoopWorkoutSchema);
 
-export const whoopCachedDayRawSchema = z.object({
-  cycle: whoopCycleSchema.nullable(),
-  day: whoopDateSchema,
-  recovery: whoopRecoverySchema.nullable(),
-  sleeps: z.array(whoopSleepSchema),
-  workouts: z.array(whoopWorkoutSchema),
-});
-
-export const whoopCachedDayRawArraySchema = z.array(whoopCachedDayRawSchema);
-
 export type WhoopCycle = z.infer<typeof whoopCycleSchema>;
 export type WhoopRecovery = z.infer<typeof whoopRecoverySchema>;
 export type WhoopSleep = z.infer<typeof whoopSleepSchema>;
 export type WhoopWorkout = z.infer<typeof whoopWorkoutSchema>;
-export type WhoopCachedDayRaw = z.infer<typeof whoopCachedDayRawSchema>;
