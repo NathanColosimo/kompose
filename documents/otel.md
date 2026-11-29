@@ -68,7 +68,7 @@ export const authRuntime = ManagedRuntime.make(Layer.merge(DatabaseLive, Telemet
 
 A runtime without it records its spans with Effect's own tracer, which exports nothing. `authRuntime` had none, so the token refresh and the unlink cleanup that Better Auth's hooks run left no spans.
 
-An Effect span with no Effect parent takes the active OpenTelemetry span as its parent. That is how a span from `authRuntime` lands under the Better Auth span of the hook that ran it (see [Better Auth hooks](#better-auth-hooks)).
+An Effect span with no Effect parent takes the active OpenTelemetry span as its parent, when that span was made active outside Effect. That is how a span from `authRuntime` lands under the Better Auth span of the hook that ran it (see [Better Auth hooks](#better-auth-hooks)). A span that another Effect fiber made active is skipped: calling `authRuntime` straight from an `appRuntime` handler, with no Better Auth span in between, would start a new trace.
 
 When no exporter is configured, `TelemetryLive` resolves to `Layer.empty` — everything no-ops gracefully.
 

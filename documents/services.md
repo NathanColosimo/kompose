@@ -359,14 +359,7 @@ Redis-backed rate limiters using `@orpc/ratelimit`, with a small `RedisRateLimit
 
 **File:** `telemetry.ts`
 
-Full details in [`otel.md`](./otel.md). Summary:
-
-1. **`TracerProvider`** — single global provider (wired by hand, not `NodeSDK`, to keep cold starts small) with `ORPCInstrumentation` for automatic oRPC handler/middleware spans. Exports to Axiom (or local Jaeger) via OTLP HTTP.
-2. **`Tracer.layerGlobal`** — bridges `Effect.fn` spans into the same provider. Exported as the `TelemetryLive` layer from `@kompose/db`, merged into both `AppLayer` and `authRuntime`.
-3. **`ExportSpanProcessor`** — the batch processor; strips noisy Next.js internal attributes and, on Vercel, flushes when a request ends.
-4. **`instrumentation.ts`** — Next.js hook ensuring the provider is registered early to prevent orphaned root spans.
-
-No client-side OTel SDK. Network latency is measured via `x-request-start` headers from both web and native clients.
+Registers the OpenTelemetry provider. The `TelemetryLive` layer that sends Effect spans to it is in `@kompose/db`. Full details in [`otel.md`](./otel.md).
 
 ---
 

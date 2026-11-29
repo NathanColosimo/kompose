@@ -27,6 +27,7 @@
     "@effect/sql-pg": "catalog:",
     "@kompose/env": "workspace:*",
     "@kompose/plugins": "workspace:*",
+    "@opentelemetry/api": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "postgres": "^4.1.1",
