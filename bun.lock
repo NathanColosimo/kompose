@@ -157,7 +157,6 @@
       "dependencies": {
         "@better-auth/core": "catalog:",
         "@better-auth/mcp": "catalog:",
-        "@effect/opentelemetry": "catalog:",
         "@kompose/auth": "workspace:*",
         "@kompose/db": "workspace:*",
         "@kompose/env": "workspace:*",
@@ -230,6 +229,7 @@
     "packages/db": {
       "name": "@kompose/db",
       "dependencies": {
+        "@effect/opentelemetry": "catalog:",
         "@effect/sql-pg": "catalog:",
         "@kompose/env": "workspace:*",
         "@kompose/plugins": "workspace:*",

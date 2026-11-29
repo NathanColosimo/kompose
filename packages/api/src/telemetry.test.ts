@@ -20,11 +20,9 @@ Object.assign(globalThis, {
   },
 });
 mock.module("@kompose/env", () => ({
-  env: {
-    OTEL_EXPORTER_OTLP_ENDPOINT: collector.url.origin,
-    // Export when a request's span ends, as production does.
-    VERCEL: "1",
-  },
+  // Export when a request's span ends, as production does.
+  env: { VERCEL: "1" },
+  traceExporter: { url: `${collector.url.origin}/v1/traces` },
 }));
 await import("./telemetry");
 

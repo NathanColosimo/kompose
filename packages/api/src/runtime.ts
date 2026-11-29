@@ -1,11 +1,10 @@
-import { DatabaseLive, runtimeMemoMap } from "@kompose/db";
+import { DatabaseLive, runtimeMemoMap, TelemetryLive } from "@kompose/db";
 import { Layer, ManagedRuntime } from "effect";
 import { GoogleCalendarCacheService } from "./routers/google-cal/cache";
 import { TagService } from "./routers/tag/client";
 import { TaskService } from "./routers/task/client";
 import { WhoopService } from "./routers/whoop/service";
 import { LinkParserService } from "./services/link-parser/service";
-import { TelemetryLive } from "./telemetry";
 import { WebhookService } from "./webhooks/webhook-service";
 
 /**

@@ -32,10 +32,12 @@ ExportSpanProcessor (a BatchSpanProcessor) → OTLPTraceExporter → Axiom (or J
 ### Components
 
 1. **`TracerProvider`** (`@opentelemetry/sdk-trace`) — the single global provider, with a `BatchSpanProcessor` and `OTLPTraceExporter`. `telemetry.ts` also registers the async-hooks context manager, W3C `traceparent` propagation, and `ORPCInstrumentation` for automatic oRPC handler/middleware spans. It records every span (`AlwaysOnSampler`). The SDK's default follows the caller's `traceparent`, and an outside caller can send one marked "not sampled", which leaves no request span. WHOOP's webhook calls left none in Axiom while their `Webhook.work` traces arrived.
-2. **Effect `layerGlobal` from `@effect/opentelemetry/OtelTracer`** — bridges `Effect.fn` spans into the same global `TracerProvider` so oRPC and Effect spans share parent-child links.
+2. **Effect `layerGlobal` from `@effect/opentelemetry/OtelTracer`** — bridges `Effect.fn` spans into the same global `TracerProvider` so oRPC and Effect spans share parent-child links. It is `TelemetryLive` in `@kompose/db` (see [Effect telemetry layer](#effect-telemetry-layer)).
 3. **`ExportSpanProcessor`** — a `BatchSpanProcessor` subclass that strips noisy Next.js internal attributes (`next.span_name`, `next.span_type`) and, on Vercel, flushes when a request's root span (or an `after()` job's `CONSUMER` root) ends (see [Flushing before Vercel freezes the instance](#flushing-before-vercel-freezes-the-instance)).
 
 ### Exporter priority
+
+`traceExporter` in `@kompose/env` picks the target. It is the one place that decides whether tracing is on: `telemetry.ts` registers the provider with it, and `TelemetryLive` is empty without it.
 
 | Priority | Source | Target |
 |----------|--------|--------|
@@ -51,13 +53,22 @@ The resource is the OTel default (`telemetry.sdk.*`) plus `service.name`. No res
 
 `@opentelemetry/sdk-node` statically imports every exporter it can build from env vars (gRPC, protobuf, Prometheus, Zipkin) plus the logs and metrics SDKs. That put ~540 KB into the `/api/rpc` server bundle (2.67 MB → 2.13 MB without it). The API runs on Node 26 on Vercel; every cold start loads the server bundle. Wiring the provider by hand halved `register instrumentation` locally (~21 ms → ~10 ms) and saves ~8 MB RSS per instance. Keep new OTel imports to the specific packages, not `sdk-node` or the `@effect/opentelemetry` barrel (import `@effect/opentelemetry/OtelTracer`).
 
+Next bundles `instrumentation.ts` apart from the routes, so a module that both `telemetry.ts` and a route import is loaded twice in that route's function. Keep `telemetry.ts` to the OTel SDK: it doesn't import `effect`, and no route imports it. When `runtime.ts` imported `TelemetryLive` from it, a cold `/api/rpc` function loaded a second copy of the SDK, and instrumentation loaded its own copy of `effect`: 4.84 MB of JavaScript against 4.43 MB now (a local production build, instrumentation plus the route module).
+
 ### Effect telemetry layer
 
-Exported as `TelemetryLive` — a `Layer<never>` that is merged into `AppLayer` in `runtime.ts`, so every effectful handler runs with it:
+`TelemetryLive` is exported from `@kompose/db`, next to `runtimeMemoMap`, because every `ManagedRuntime` in the process needs both and `@kompose/auth` can't import `@kompose/api`. Each runtime merges it into its layer:
 
 ```ts
+// packages/api/src/runtime.ts
 const AppLayer = Layer.mergeAll(DatabaseLive, TaskService.layer, /* ... */, TelemetryLive);
+// packages/auth/src/runtime.ts
+export const authRuntime = ManagedRuntime.make(Layer.merge(DatabaseLive, TelemetryLive), { memoMap: runtimeMemoMap });
 ```
+
+A runtime without it records its spans with Effect's own tracer, which exports nothing. `authRuntime` had none, so the token refresh and the unlink cleanup that Better Auth's hooks run left no spans.
+
+An Effect span with no Effect parent takes the active OpenTelemetry span as its parent. That is how a span from `authRuntime` lands under the Better Auth span of the hook that ran it (see [Better Auth hooks](#better-auth-hooks)).
 
 When no exporter is configured, `TelemetryLive` resolves to `Layer.empty` — everything no-ops gracefully.
 
@@ -104,6 +115,18 @@ BaseServer.handleRequest (Next.js internal)
         │   ├── GoogleCalendar.listEvents (Effect.fn via google-cal client)
         │   └── GoogleCalendarCacheService.setCachedEvents (Effect.fn)
         └── validate_output (ORPCInstrumentation)
+```
+
+### Better Auth hooks
+
+Better Auth traces its own routes, hooks and database calls (scope `better-auth`). The Effect code its hooks run on `authRuntime` (`OAuthTokens.refreshExpiring`, the unlink cleanup) appears under the hook's span, whether the request came through `/api/auth` or through an oRPC handler that asks Better Auth for a token:
+
+```
+GET /api/auth/[...all] (Next.js internal)
+└── GET /account-info (better-auth)
+    └── hook before /account-info plugin:plugin-oauth-tokens (better-auth)
+        └── OAuthTokens.refreshExpiring (Effect.fn)
+            └── <database name> (one per query, from @effect/sql-pg)
 ```
 
 ### SSE endpoint (sync)

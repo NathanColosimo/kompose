@@ -43,3 +43,33 @@ export const env = createEnv({
 
 export const isProductionDeployment =
   env.NEXT_PUBLIC_DEPLOYMENT_ENV === "production";
+
+/**
+ * Where spans are exported. A local OTLP endpoint wins over Axiom; with
+ * neither, tracing is off. See documents/otel.md.
+ */
+function getTraceExporter(): {
+  headers?: Record<string, string>;
+  url: string;
+} | null {
+  const otlpEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  if (otlpEndpoint) {
+    return { url: `${otlpEndpoint}/v1/traces` };
+  }
+
+  const token = env.AXIOM_API_TOKEN;
+  const dataset = env.AXIOM_DATASET;
+  if (token !== undefined && dataset !== undefined) {
+    return {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "X-Axiom-Dataset": dataset,
+      },
+      url: "https://api.axiom.co/v1/traces",
+    };
+  }
+
+  return null;
+}
+
+export const traceExporter = getTraceExporter();

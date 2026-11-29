@@ -1,5 +1,4 @@
-import { layerGlobal } from "@effect/opentelemetry/OtelTracer";
-import { env } from "@kompose/env";
+import { env, traceExporter } from "@kompose/env";
 import { context, propagation, SpanKind, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
@@ -18,41 +17,12 @@ import {
 } from "@opentelemetry/sdk-trace";
 import { ORPCInstrumentation } from "@orpc/opentelemetry";
 import { waitUntil } from "@vercel/functions";
-import { Layer } from "effect";
 
 /**
  * Share one provider between oRPC and Effect to preserve span parentage.
  * Wiring it directly avoids ~540 KB of NodeSDK exporter/SDK imports on cold
  * starts. See documents/otel.md for setup, export targets and measurements.
  */
-
-interface OtlpExporterConfig {
-  headers?: Record<string, string>;
-  url: string;
-}
-
-function getExporterConfig(): OtlpExporterConfig | null {
-  const otlpEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  if (otlpEndpoint) {
-    return { url: `${otlpEndpoint}/v1/traces` };
-  }
-
-  const token = env.AXIOM_API_TOKEN;
-  const dataset = env.AXIOM_DATASET;
-  if (token !== undefined && dataset !== undefined) {
-    return {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "X-Axiom-Dataset": dataset,
-      },
-      url: "https://api.axiom.co/v1/traces",
-    };
-  }
-
-  return null;
-}
-
-const exporterConfig = getExporterConfig();
 
 const STRIP_ATTRIBUTES = ["next.span_name", "next.span_type"];
 const flushAtRequestEnd = env.VERCEL === "1";
@@ -129,7 +99,7 @@ class ExportSpanProcessor extends BatchSpanProcessor {
   }
 }
 
-if (exporterConfig) {
+if (traceExporter) {
   context.setGlobalContextManager(
     new AsyncLocalStorageContextManager().enable()
   );
@@ -143,24 +113,9 @@ if (exporterConfig) {
       // "not sampled" leaves no request span. WHOOP's webhook calls left none.
       sampler: new AlwaysOnSampler(),
       spanProcessors: [
-        new ExportSpanProcessor(
-          new OTLPTraceExporter({
-            headers: exporterConfig.headers,
-            url: exporterConfig.url,
-          })
-        ),
+        new ExportSpanProcessor(new OTLPTraceExporter(traceExporter)),
       ],
     })
   );
   registerInstrumentations({ instrumentations: [new ORPCInstrumentation()] });
 }
-
-function buildTelemetryLayer(): Layer.Layer<never> {
-  if (!exporterConfig) {
-    return Layer.empty;
-  }
-
-  return layerGlobal;
-}
-
-export const TelemetryLive = buildTelemetryLayer();

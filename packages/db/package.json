@@ -23,6 +23,7 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@effect/opentelemetry": "catalog:",
     "@effect/sql-pg": "catalog:",
     "@kompose/env": "workspace:*",
     "@kompose/plugins": "workspace:*",

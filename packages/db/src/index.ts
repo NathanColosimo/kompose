@@ -1,5 +1,6 @@
+import { layerGlobal } from "@effect/opentelemetry/OtelTracer";
 import { layer as pgClientLayer } from "@effect/sql-pg/PgClient";
-import { env } from "@kompose/env";
+import { env, traceExporter } from "@kompose/env";
 import {
   DefaultServices,
   make as makePgDrizzle,
@@ -43,3 +44,12 @@ export const DatabaseLive = Layer.effect(Database, databaseEffect).pipe(
  * Postgres pool.
  */
 export const runtimeMemoMap = Layer.makeMemoMapUnsafe();
+
+/**
+ * Sends Effect spans to the OpenTelemetry provider that
+ * `@kompose/api/telemetry` registers. Include it in every `ManagedRuntime`:
+ * a runtime without it records spans that are never exported.
+ */
+export const TelemetryLive: Layer.Layer<never> = traceExporter
+  ? layerGlobal
+  : Layer.empty;
