@@ -47,11 +47,8 @@ packages/whoop/          — WHOOP API client + schemas (standalone, no app depe
 ├── src/errors.ts        — WhoopApiError, WhoopParseError (Schema.TaggedError)
 └── src/schema.ts        — Zod schemas for all WHOOP API response types
 
-packages/api/src/routers/whoop/   — oRPC router + Effect service
-├── contract.ts          — oRPC contract (days.list)
-├── router.ts            — oRPC handler implementations
-├── service.ts           — WhoopService (grouping, sync into day_metric and activity, day summaries)
-└── errors.ts            — Service-level errors (InvalidRange)
+packages/api/src/routers/whoop/   — Effect service; WHOOP has no route of its own
+└── service.ts           — WhoopService (grouping, sync into day_metric and activity)
 
 packages/api/src/routers/days/           — `days.list`, the request the apps read every plugin's day data with
 packages/state/src/atoms/day-data.ts     — Jotai atoms for frontend state
@@ -91,7 +88,7 @@ Cycles start when you fall asleep (~11pm), which is the **previous** calendar da
 
 ## Storage and sync
 
-WHOOP's data is stored in Postgres, in the two tables every plugin of this kind writes: `day_metric` and `activity` (see [Data tables in `plugins.md`](./plugins.md#data-tables)). `whoop.days.list` answers from them and builds the same day summaries as before.
+WHOOP's data is stored in Postgres, in the two tables every plugin of this kind writes: `day_metric` and `activity` (see [Data tables in `plugins.md`](./plugins.md#data-tables)). The apps read them with `days.list`.
 
 What one WHOOP day becomes (`toRows` in `service.ts`):
 
@@ -138,15 +135,7 @@ WHOOP calls `POST /api/webhooks/whoop` when a workout, sleep or recovery of a li
 
 ## oRPC Endpoints
 
-The apps read WHOOP data with `days.list`, the request for every plugin that records day data (see [Reading the tables in `plugins.md`](./plugins.md#reading-the-tables)).
-
-| Endpoint | Input | Output |
-|----------|-------|--------|
-| `whoop.days.list` | `{ accountId, startDate, endDate, timeZone }` | `WhoopDaySummary[]` |
-
-`whoop.days.list` stays for app versions installed before `days.list`. It builds the same day summaries as before from the stored rows. `timeZone` is still accepted and no longer used: a record's day comes from its own UTC offset.
-
-`WhoopDaySummary` contains: `day`, `recoveryScore`, `strainScore`, `kilojoule`, `sleepPerformance`, `sleep` (primary overnight sleep), `naps` (array), `workouts` (array).
+WHOOP has none of its own. The apps read its data with `days.list`, the request for every plugin that records day data (see [Reading the tables in `plugins.md`](./plugins.md#reading-the-tables)).
 
 ## Calendar UI
 

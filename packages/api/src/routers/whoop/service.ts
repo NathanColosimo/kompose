@@ -1,9 +1,5 @@
 import { Database } from "@kompose/db";
-import {
-  type Activity,
-  activitySelectSchema,
-  activityTable,
-} from "@kompose/db/schema/activity";
+import { activityTable } from "@kompose/db/schema/activity";
 import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
 import {
@@ -35,17 +31,12 @@ import {
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import z from "zod";
 import {
   getLinkedAccessToken,
   type LinkedAccount,
-  LinkedAccountError,
 } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
-import type { WhoopDaySummary } from "./contract";
-import { WhoopInvalidRangeError } from "./errors";
 
-const MAX_RANGE_DAYS = 62;
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
 /** How many days of history a connection's first sync stores. */
@@ -112,27 +103,6 @@ function inclusiveDays(startDate: string, endDate: string): string[] {
   }
   return days;
 }
-
-const validateRange = Effect.fn("WhoopService.validateRange")(function* (
-  startDate: string,
-  endDate: string
-) {
-  const start = Temporal.PlainDate.from(startDate);
-  const end = Temporal.PlainDate.from(endDate);
-
-  if (Temporal.PlainDate.compare(start, end) > 0) {
-    return yield* new WhoopInvalidRangeError({
-      message: "startDate must be on or before endDate",
-    });
-  }
-
-  const totalDays = start.until(end).days + 1;
-  if (totalDays > MAX_RANGE_DAYS) {
-    return yield* new WhoopInvalidRangeError({
-      message: `WHOOP day range cannot exceed ${MAX_RANGE_DAYS} days`,
-    });
-  }
-});
 
 function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
   if (payload.sleeps.length === 0) {
@@ -218,66 +188,6 @@ function toRows(connectionId: string, day: WhoopDay) {
       return value == null ? [] : [{ ...shared, metric, value }];
     }),
   };
-}
-
-/** Stored rows as the day summaries `whoop.days.list` has always returned. */
-function toSummaries(
-  metrics: (typeof dayMetricTable.$inferSelect)[],
-  activities: Activity[]
-): WhoopDaySummary[] {
-  const values = new Map(
-    metrics.map(({ date, metric, value }) => [`${date} ${metric}`, value])
-  );
-  const sleepSummary = (sleep: Activity & { kind: "sleep" }) => ({
-    end: sleep.endAt.toISOString(),
-    id: sleep.externalId,
-    start: sleep.startAt.toISOString(),
-    totalSleepMilliseconds:
-      sleep.details.asleepMinutes === null
-        ? sleep.endAt.getTime() - sleep.startAt.getTime()
-        : sleep.details.asleepMinutes * 60_000,
-  });
-  const days = new Set([
-    ...metrics.map(({ date }) => date),
-    ...activities.map(({ date }) => date),
-  ]);
-  const allSleeps = activities.filter((activity) => activity.kind === "sleep");
-  const allWorkouts = activities.filter(
-    (activity) => activity.kind === "workout"
-  );
-
-  return [...days].sort().map((day) => {
-    const value = (metric: DayMetric) => values.get(`${day} ${metric}`) ?? null;
-    const sleeps = allSleeps.filter((sleep) => sleep.date === day);
-    const [longestNight] = sleeps
-      .filter((sleep) => !sleep.details.nap)
-      .sort(
-        (left, right) =>
-          right.endAt.getTime() -
-          right.startAt.getTime() -
-          (left.endAt.getTime() - left.startAt.getTime())
-      );
-    const energy = value("energy_burned_kcal");
-
-    return {
-      day,
-      kilojoule: energy === null ? null : energy / KILOCALORIES_PER_KILOJOULE,
-      naps: sleeps.filter((sleep) => sleep.details.nap).map(sleepSummary),
-      recoveryScore: value("recovery_score"),
-      sleep: longestNight ? sleepSummary(longestNight) : null,
-      sleepPerformance: value("sleep_performance"),
-      strainScore: value("strain"),
-      workouts: allWorkouts
-        .filter((workout) => workout.date === day)
-        .map((workout) => ({
-          end: workout.endAt.toISOString(),
-          id: workout.externalId,
-          sportName: workout.title,
-          start: workout.startAt.toISOString(),
-          strainScore: workout.details.strain,
-        })),
-    };
-  });
 }
 
 function initializeDay(day: string): WhoopDay {
@@ -651,76 +561,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
         );
       });
 
-      const listDaySummaries = Effect.fn("WhoopService.listDaySummaries")(
-        function* (params: {
-          accountId: string;
-          endDate: string;
-          startDate: string;
-          userId: string;
-        }) {
-          yield* Effect.annotateCurrentSpan("accountId", params.accountId);
-          yield* Effect.annotateCurrentSpan("userId", params.userId);
-          yield* Effect.annotateCurrentSpan("startDate", params.startDate);
-          yield* Effect.annotateCurrentSpan("endDate", params.endDate);
-
-          yield* validateRange(params.startDate, params.endDate);
-
-          const [connection] = yield* findConnections(
-            and(
-              eq(account.accountId, params.accountId),
-              eq(account.userId, params.userId)
-            )
-          );
-          if (!connection) {
-            return yield* new LinkedAccountError({
-              accountId: params.accountId,
-              cause: new Error("No WHOOP connection for the account"),
-              providerId: WHOOP_PROVIDER,
-            });
-          }
-          yield* syncMissingDays(connection, params.startDate, params.endDate);
-
-          const db = yield* Database;
-          const [metrics, activities] = yield* Effect.all(
-            [
-              db
-                .select()
-                .from(dayMetricTable)
-                .where(
-                  and(
-                    eq(dayMetricTable.connectionId, connection.id),
-                    between(
-                      dayMetricTable.date,
-                      params.startDate,
-                      params.endDate
-                    )
-                  )
-                ),
-              db
-                .select()
-                .from(activityTable)
-                .where(
-                  and(
-                    eq(activityTable.connectionId, connection.id),
-                    between(
-                      activityTable.date,
-                      params.startDate,
-                      params.endDate
-                    )
-                  )
-                )
-                .orderBy(activityTable.startAt),
-            ],
-            { concurrency: "unbounded" }
-          ).pipe(Effect.orDie);
-
-          return toSummaries(
-            metrics,
-            z.array(activitySelectSchema).parse(activities)
-          );
-        }
-      );
-
       /**
        * Fetches a user's last few WHOOP days again, when one of their clients
        * connects, and tells the clients to refetch. WHOOP sends no webhook
@@ -861,7 +701,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
         );
       });
 
-      return { dataChanged, listDaySummaries, syncMissing, syncRecent };
+      return { dataChanged, syncMissing, syncRecent };
     }),
   }
 ) {

@@ -11,8 +11,7 @@ appRouter
 ├── maps        → Google Places autocomplete
 ├── sync        → SSE realtime event stream
 ├── tags        → Tag CRUD
-├── tasks       → Task CRUD (with recurrence)
-└── whoop       → WHOOP day summaries, for app versions from before `days`
+└── tasks       → Task CRUD (with recurrence)
 ```
 
 Supporting systems sit alongside routers:
@@ -377,16 +376,11 @@ No client-side OTel SDK. Network latency is measured via `x-request-start` heade
 
 | File | Purpose |
 |------|---------|
-| `routers/whoop/contract.ts` | oRPC contract (day summaries) |
-| `routers/whoop/router.ts` | oRPC handler implementations |
-| `routers/whoop/service.ts` | `WhoopService` (Effect.Service): grouping, sync into Postgres, day summaries |
-| `routers/whoop/errors.ts` | `Schema.TaggedError` error types |
+| `routers/whoop/service.ts` | `WhoopService` (Effect.Service): grouping, sync into Postgres |
 
 The actual WHOOP API client lives in `packages/whoop/src/client.ts` — the service resolves an OAuth access token per-request via Better Auth's generic OAuth plugin.
 
-### Router operations
-
-**Days:** `list` — aggregated day summaries (recovery, strain, sleep, workouts) for a date range
+WHOOP has no route of its own: the apps read its data with `days.list`.
 
 ### WhoopService
 
@@ -394,7 +388,6 @@ Uses `Effect.Service`. Its methods need `Database`.
 
 | Method | Purpose |
 |--------|---------|
-| `listDaySummaries` | Day summaries for a date range, read from `day_metric` and `activity`. Fetches from WHOOP first only for days the connection never stored |
 | `dataChanged` | For a WHOOP webhook: fetch and store the days the changed record can be on, for the connection of that WHOOP user, and publish a `whoop` sync event |
 | `syncMissing` | For `days.list`: fetch and store the days of a read that the user's WHOOP connections never stored |
 | `syncRecent` | When a user's client connects: fetch and store their last three days, at most once in 10 minutes, and publish a `whoop` sync event |
@@ -411,7 +404,6 @@ Uses `Effect.Service`. Its methods need `Database`.
 | `LinkedAccountError` | Account not linked, or Better Auth couldn't refresh its token (`lib/linked-account.ts`) |
 | `WhoopApiError` | WHOOP API returned an error |
 | `WhoopParseError` | Response failed Zod parse |
-| `WhoopInvalidRangeError` | Date range invalid or exceeds 62-day limit |
 
 ---
 
@@ -516,7 +508,7 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
 
 | Error | Code |
 |-------|------|
-| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError`, `WhoopInvalidRangeError` | `BAD_REQUEST` |
+| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError` | `BAD_REQUEST` |
 | `TagNotFoundError`, `TaskNotFoundError` | `NOT_FOUND` |
 | `TagConflictError` | `CONFLICT` |
 | `LinkedAccountError` | `PRECONDITION_FAILED` |

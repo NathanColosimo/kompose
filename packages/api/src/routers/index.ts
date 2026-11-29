@@ -9,7 +9,6 @@ import { pluginsContract } from "./plugins/contract";
 import { syncContract } from "./sync/contract";
 import { tagContract } from "./tag/contract";
 import { taskContract } from "./task/contract";
-import { whoopContract } from "./whoop/contract";
 
 const appContract = {
   agents: agentsContract,
@@ -20,7 +19,6 @@ const appContract = {
   sync: syncContract,
   tags: tagContract,
   tasks: taskContract,
-  whoop: whoopContract,
 };
 
 const app = implement(appContract).$context<Context>().use(sendPublicErrors);
@@ -49,9 +47,6 @@ export const appRouter = app.router({
   })),
   tasks: app.tasks.lazy(async () => ({
     default: (await import("./task/router")).taskRouter,
-  })),
-  whoop: app.whoop.lazy(async () => ({
-    default: (await import("./whoop/router")).whoopRouter,
   })),
 });
 

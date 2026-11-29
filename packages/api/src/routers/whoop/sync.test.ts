@@ -4,7 +4,7 @@ import { Temporal } from "temporal-polyfill";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
 describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
-  test("stores WHOOP days, answers reads from them, and follows WHOOP's changes", async () => {
+  test("stores WHOOP days, lets days.list read them, and follows WHOOP's changes", async () => {
     // Yesterday in UTC, with every record in UTC, so the day is the same
     // wherever and whenever the test runs.
     const today = Temporal.Now.plainDateISO("UTC");
@@ -101,6 +101,8 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         throw new Error("Unexpected subscription");
       },
       redis: {
+        // The rate limiter's script: allowed.
+        eval: () => Promise.resolve([1, 60_000]),
         publish: (channel: string, message: string) => {
           published.push({ channel, message });
           return Promise.resolve(1);
@@ -109,29 +111,31 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
     }));
     const { db } = await import("@kompose/db/legacy");
     const { DatabaseLive } = await import("@kompose/db");
-    const { activityTable } = await import("@kompose/db/schema/activity");
     const { account, user } = await import("@kompose/db/schema/auth");
     const { connectionTable } = await import("@kompose/db/schema/connection");
     const { eq } = await import("drizzle-orm");
+    const { call } = await import("@orpc/server");
+    const { daysRouter } = await import("../days/router");
     const { WhoopService } = await import("./service");
     const runtime = ManagedRuntime.make(
       Layer.mergeAll(DatabaseLive, WhoopService.layer)
     );
 
     const userId = `whoop-sync-${crypto.randomUUID()}`;
+    const testUser = {
+      createdAt: new Date(),
+      email: `${userId}@example.com`,
+      emailVerified: true,
+      id: userId,
+      name: "WHOOP sync test",
+      updatedAt: new Date(),
+    };
     const accountId = `whoop-account-${crypto.randomUUID()}`;
     const connectionId = crypto.randomUUID();
     // WHOOP user IDs are integers; a random one keeps runs apart.
     const whoopUserId = String(Math.floor(Math.random() * 1e9));
     const now = new Date();
-    await db.insert(user).values({
-      createdAt: now,
-      email: `${userId}@example.com`,
-      emailVerified: true,
-      id: userId,
-      name: "WHOOP sync test",
-      updatedAt: now,
-    });
+    await db.insert(user).values(testUser);
     await db.insert(account).values({
       accessToken: "test-token",
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
@@ -153,17 +157,18 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         service: (typeof WhoopService)["Service"]
       ) => Effect.Effect<A, E, Layer.Success<typeof DatabaseLive>>
     ) => runtime.runPromise(WhoopService.use(use));
-    const readDay = async () => {
-      const [summary] = await run((service) =>
-        service.listDaySummaries({
-          accountId: whoopUserId,
-          endDate: day,
-          startDate: day,
-          userId,
-        })
+    // This procedure consumes only the services supplied by this runtime.
+    const context = {
+      "effect/context": await runtime.context(),
+      user: testUser,
+    } as import("../../context").Context;
+    const readRange = (startDate: string, endDate: string) =>
+      call(daysRouter.list, { endDate, startDate }, { context });
+    const readDay = () => readRange(day, day);
+    const workoutStrains = async () =>
+      (await readDay()).activities.flatMap((activity) =>
+        activity.kind === "workout" ? [activity.details.strain] : []
       );
-      return summary;
-    };
     const syncedFrom = async () => {
       const [connection] = await db
         .select()
@@ -176,37 +181,49 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
     try {
       // The first read stores 90 days of history.
       const first = await readDay();
-      expect(first).toMatchObject({
-        day,
-        naps: [
-          {
-            end: `${day}T14:30:00.000Z`,
-            id: napId,
-            start: `${day}T14:00:00.000Z`,
-            // WHOOP hasn't scored the nap, so it counts the time in bed.
-            totalSleepMilliseconds: 30 * 60_000,
-          },
-        ],
-        recoveryScore: 81,
-        sleep: {
-          end: `${day}T06:00:00.000Z`,
-          id: sleepId,
-          start: `${dayBefore}T22:00:00.000Z`,
-          totalSleepMilliseconds: 7 * 3_600_000,
+      const activity = {
+        date: day,
+        id: expect.any(String),
+        pluginId: "whoop" as const,
+        title: null,
+      };
+      expect(first.activities).toEqual([
+        {
+          ...activity,
+          details: { asleepMinutes: 7 * 60, nap: false },
+          endAt: `${day}T06:00:00.000Z`,
+          kind: "sleep",
+          startAt: `${dayBefore}T22:00:00.000Z`,
         },
-        sleepPerformance: 88,
-        strainScore: 12.4,
-        workouts: [
-          {
-            end: `${day}T18:00:00.000Z`,
-            id: workoutId,
-            sportName: "running",
-            start: `${day}T17:00:00.000Z`,
-            strainScore: 8.2,
-          },
-        ],
+        {
+          ...activity,
+          // WHOOP hasn't scored the nap.
+          details: { asleepMinutes: null, nap: true },
+          endAt: `${day}T14:30:00.000Z`,
+          kind: "sleep",
+          startAt: `${day}T14:00:00.000Z`,
+        },
+        {
+          ...activity,
+          details: { strain: 8.2 },
+          endAt: `${day}T18:00:00.000Z`,
+          kind: "workout",
+          startAt: `${day}T17:00:00.000Z`,
+          title: "running",
+        },
+      ]);
+      expect(
+        Object.fromEntries(
+          first.metrics.map(({ metric, value }) => [metric, value])
+        )
+      ).toEqual({
+        // 8368 kJ.
+        energy_burned_kcal: expect.closeTo(2000, 0),
+        recovery_score: 81,
+        sleep_duration_min: 7 * 60,
+        sleep_performance: 88,
+        strain: 12.4,
       });
-      expect(first?.kilojoule).toBeCloseTo(8368);
       expect(fetches.sort()).toEqual(lists);
       expect(await syncedFrom()).toBe(today.subtract({ days: 90 }).toString());
 
@@ -217,15 +234,6 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       // A jump to days long before the stored history fetches those days
       // alone, on every read, and leaves the history where it was.
       const daysAgo = (days: number) => today.subtract({ days }).toString();
-      const readRange = (startDate: string, endDate: string) =>
-        run((service) =>
-          service.listDaySummaries({
-            accountId: whoopUserId,
-            endDate,
-            startDate,
-            userId,
-          })
-        );
       await readRange(daysAgo(200), daysAgo(180));
       await readRange(daysAgo(200), daysAgo(180));
       expect(fetches).toHaveLength(12);
@@ -257,7 +265,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           message: JSON.stringify({ payload: {}, type: "whoop" }),
         },
       ]);
-      expect((await readDay())?.workouts[0]?.strainScore).toBe(9.9);
+      expect(await workoutStrains()).toEqual([9.9]);
 
       // WHOOP sends a sleep's and its recovery's webhooks together, so two
       // syncs of the same days run at once.
@@ -273,7 +281,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       whoop.workouts = [];
       await changed("workout.deleted", workoutId);
       expect(fetches.sort()).toEqual(lists);
-      expect((await readDay())?.workouts).toEqual([]);
+      expect(await workoutStrains()).toEqual([]);
       expect(published).toHaveLength(4);
 
       // A record that was never stored, or a WHOOP user nobody has linked,
@@ -295,19 +303,14 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       await run((service) => service.syncRecent(userId));
       expect(fetches.sort()).toEqual(lists);
       expect(published).toHaveLength(5);
-      expect((await readDay())?.strainScore).toBe(14);
+      expect(
+        (await readDay()).metrics.find(({ metric }) => metric === "strain")
+          ?.value
+      ).toBe(14);
 
       // Unlinking deletes the stored data with the connection.
       await db.delete(account).where(eq(account.id, accountId));
-      expect(
-        await db
-          .select()
-          .from(activityTable)
-          .where(eq(activityTable.connectionId, connectionId))
-      ).toEqual([]);
-      await expect(readDay()).rejects.toMatchObject({
-        _tag: "LinkedAccountError",
-      });
+      expect(await readDay()).toEqual({ activities: [], metrics: [] });
     } finally {
       await db.delete(user).where(eq(user.id, userId));
       await runtime.dispose();
