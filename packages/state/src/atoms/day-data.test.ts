@@ -10,12 +10,7 @@ import { Temporal } from "temporal-polyfill";
 import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
 import { stateConfigAtom } from "../config";
 import { currentDateAtom } from "./current-date";
-import {
-  dayMetricsByDayAtom,
-  hasDayDataAtom,
-  shouldShowDayStatsRow,
-  workoutsAtom,
-} from "./day-data";
+import { dayMetricsByDayAtom, hasDayDataAtom, workoutsAtom } from "./day-data";
 
 function account(accountId: string, providerId = "whoop"): Account {
   return {
@@ -177,14 +172,5 @@ describe("day data atoms", () => {
     expect(store.get(dayMetricsByDayAtom).get("2026-12-06")).toEqual({
       recovery_score: 55,
     });
-  });
-});
-
-describe("shouldShowDayStatsRow", () => {
-  test("keeps the row while a plugin is linked or a visible day has stats", () => {
-    const stats = new Map([["2026-11-06", { recovery_score: 80 }]]);
-    expect(shouldShowDayStatsRow(true, ["2026-11-07"], new Map())).toBe(true);
-    expect(shouldShowDayStatsRow(false, ["2026-11-06"], stats)).toBe(true);
-    expect(shouldShowDayStatsRow(false, ["2026-11-07"], stats)).toBe(false);
   });
 });

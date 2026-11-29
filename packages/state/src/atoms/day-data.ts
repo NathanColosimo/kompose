@@ -106,18 +106,3 @@ export function hasDayStats(metrics: DayMetrics | undefined): boolean {
     metrics?.sleep_duration_min !== undefined
   );
 }
-
-/**
- * Whether day headers keep a stats row: while a plugin that records day data
- * is linked, or when any visible day has stats. Keeping it while linked stops
- * the grid moving when paging to days without data.
- */
-export function shouldShowDayStatsRow(
-  hasDayData: boolean,
-  dayKeys: string[],
-  metricsByDay: Map<string, DayMetrics>
-): boolean {
-  return (
-    hasDayData || dayKeys.some((key) => hasDayStats(metricsByDay.get(key)))
-  );
-}

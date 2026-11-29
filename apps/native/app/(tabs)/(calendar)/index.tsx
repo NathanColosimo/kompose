@@ -21,7 +21,6 @@ import {
   dayMetricsByDayAtom,
   hasDayDataAtom,
   hasDayStats,
-  shouldShowDayStatsRow,
   type WorkoutActivity,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
@@ -439,17 +438,6 @@ function workoutSegmentsForDay(
         ]
       : [];
   });
-}
-
-/** Whether day headers keep a stats row; see shouldShowDayStatsRow. */
-function useShowStatsRow(days: Temporal.PlainDate[]): boolean {
-  const hasDayData = useAtomValue(hasDayDataAtom);
-  const metricsByDay = useAtomValue(dayMetricsByDayAtom);
-  return shouldShowDayStatsRow(
-    hasDayData,
-    days.map((day) => day.toString()),
-    metricsByDay
-  );
 }
 
 /** Recovery green (67–100), yellow (34–66) or red (0–33), as on web. */
@@ -934,7 +922,9 @@ export default function CalendarTab() {
   });
   const gutterMonths =
     firstMonth === lastMonth ? firstMonth : `${firstMonth}–${lastMonth}`;
-  const showStatsRow = useShowStatsRow(visibleDays);
+  // Kept while a plugin that records day data is linked, so the grid doesn't
+  // move when paging to days without data.
+  const showStatsRow = useAtomValue(hasDayDataAtom);
   // Each day's column beside the time gutter, and its block area, less the
   // border and create strip.
   const { width: windowWidth } = useWindowDimensions();

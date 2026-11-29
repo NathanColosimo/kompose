@@ -24,7 +24,6 @@ interface WorkoutEventProps {
   /** Calendar date this column represents — used for clamping cross-day workouts */
   columnDate: Temporal.PlainDate;
   end: string;
-  id: string;
   layout?: ItemLayout;
   /** The name of the plugin that recorded it, such as "WHOOP". */
   source: string;

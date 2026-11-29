@@ -96,14 +96,6 @@ function addDays(date: string, days: number): string {
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
 
-function inclusiveDays(startDate: string, endDate: string): string[] {
-  const days: string[] = [];
-  for (let day = startDate; day <= endDate; day = addDays(day, 1)) {
-    days.push(day);
-  }
-  return days;
-}
-
 function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
   if (payload.sleeps.length === 0) {
     return null;
@@ -319,7 +311,7 @@ function groupRawDataByDay(params: {
       // Active cycle (no end, no sleep yet). Use current date in the
       // cycle's timezone so it lands on TODAY, not yesterday. Without
       // this, cycles starting ~11pm get assigned to the previous day
-      // via cycleDay, polluting yesterday's cache entry.
+      // via cycleDay, and land in yesterday's rows.
       displayDay = Temporal.Now.instant()
         .toZonedDateTimeISO(cycle.timezone_offset)
         .toPlainDate()
@@ -357,7 +349,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
   {
     make: Effect.sync(() => {
       const findConnections = Effect.fn("WhoopService.findConnections")(
-        function* (where: SQL | undefined) {
+        function* (where: SQL) {
           const db = yield* Database;
           const rows = yield* db
             .select({
@@ -431,9 +423,9 @@ export class WhoopService extends Context.Service<WhoopService>()(
           sleeps,
           workouts,
         });
-        const rows = inclusiveDays(startDate, endDate).map((day) =>
-          toRows(connection.id, grouped.get(day) ?? initializeDay(day))
-        );
+        const rows = [...grouped.values()]
+          .filter(({ day }) => day >= startDate && day <= endDate)
+          .map((day) => toRows(connection.id, day));
         const metrics = rows.flatMap((day) => day.metrics);
         const activities = rows.flatMap((day) => day.activities);
 
@@ -624,37 +616,30 @@ export class WhoopService extends Context.Service<WhoopService>()(
        * the day before, and a new sleep also closes the cycle before it, so
        * its days run from the day before it starts to the day it ends.
        *
-       * A deleted record can't be read, and a read can fail. Then the days
-       * come from the stored row, if the record was stored.
+       * The stored row adds the day the record was on: an edit can move it
+       * to another day, and the day it left has to be fetched again. A
+       * deleted record can't be read, and a read can fail; then the stored
+       * row is all there is.
        */
       const changedDays = Effect.fn("WhoopService.changedDays")(function* (
         connection: WhoopConnection,
         change: WhoopChange
       ) {
         const lookup = recordLookup(change.type);
-        if (lookup) {
-          const record = yield* Effect.gen(function* () {
-            const client = createWhoopClient(
-              yield* getLinkedAccessToken(connection.link)
-            );
-            return yield* client[lookup](change.id);
-          }).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("WHOOP_CHANGED_RECORD_LOOKUP_FAILED", {
-                error,
-              }).pipe(Effect.as(undefined))
+        const record = lookup
+          ? yield* Effect.gen(function* () {
+              const client = createWhoopClient(
+                yield* getLinkedAccessToken(connection.link)
+              );
+              return yield* client[lookup](change.id);
+            }).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning("WHOOP_CHANGED_RECORD_LOOKUP_FAILED", {
+                  error,
+                }).pipe(Effect.as(undefined))
+              )
             )
-          );
-          if (record) {
-            return {
-              end: dateFromOffset(record.end, record.timezone_offset),
-              start: addDays(
-                dateFromOffset(record.start, record.timezone_offset),
-                -1
-              ),
-            };
-          }
-        }
+          : undefined;
 
         const db = yield* Database;
         const [stored] = yield* db
@@ -667,7 +652,22 @@ export class WhoopService extends Context.Service<WhoopService>()(
             )
           )
           .pipe(Effect.orDie);
-        return stored && { end: stored.date, start: addDays(stored.date, -1) };
+
+        const days = [
+          ...(record
+            ? [
+                addDays(
+                  dateFromOffset(record.start, record.timezone_offset),
+                  -1
+                ),
+                dateFromOffset(record.end, record.timezone_offset),
+              ]
+            : []),
+          ...(stored ? [addDays(stored.date, -1), stored.date] : []),
+        ].sort();
+        const [start] = days;
+        const end = days.at(-1);
+        return start && end ? { end, start } : undefined;
       });
 
       /**

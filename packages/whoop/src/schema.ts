@@ -1,6 +1,10 @@
 import z from "zod";
 
 const whoopDateTimeSchema = z.iso.datetime({ offset: true });
+/** "+hh:mm", "-hh:mm", or "Z" for UTC, which Temporal takes only as an offset. */
+const whoopTimezoneOffsetSchema = z
+  .string()
+  .transform((offset) => (offset === "Z" ? "+00:00" : offset));
 /**
  * SCORED means the cycle was scored and the measurement values will be present.
  * PENDING_SCORE means WHOOP is currently evaluating the cycle.
@@ -25,7 +29,7 @@ export const whoopCycleSchema = z
     score: whoopCycleScoreSchema.nullable().optional(),
     score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
   })
@@ -97,7 +101,7 @@ export const whoopSleepSchema = z
     score: whoopSleepScoreSchema.nullable().optional(),
     score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),
@@ -139,7 +143,7 @@ export const whoopWorkoutSchema = z
     sport_id: z.number().int().nullable().optional(),
     sport_name: z.string(),
     start: whoopDateTimeSchema,
-    timezone_offset: z.string(),
+    timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),

@@ -308,9 +308,23 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           ?.value
       ).toBe(14);
 
+      // An edit moves the sleep, and its cycle's records with it, to the
+      // day before. The day they left is fetched again too.
+      const [sleep] = whoop.sleeps;
+      if (!sleep) {
+        throw new Error("No sleep");
+      }
+      sleep.end = `${dayBefore}T23:50:00Z`;
+      await changed("sleep.updated", sleepId);
+      expect(await readDay()).toEqual({ activities: [], metrics: [] });
+      expect((await readRange(dayBefore, dayBefore)).metrics).toHaveLength(5);
+
       // Unlinking deletes the stored data with the connection.
       await db.delete(account).where(eq(account.id, accountId));
-      expect(await readDay()).toEqual({ activities: [], metrics: [] });
+      expect(await readRange(dayBefore, day)).toEqual({
+        activities: [],
+        metrics: [],
+      });
     } finally {
       await db.delete(user).where(eq(user.id, userId));
       await runtime.dispose();

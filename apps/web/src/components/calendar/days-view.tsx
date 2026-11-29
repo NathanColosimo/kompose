@@ -9,7 +9,6 @@ import {
 import {
   dayMetricsByDayAtom,
   hasDayDataAtom,
-  shouldShowDayStatsRow,
   sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
@@ -490,12 +489,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
     [timeZone, firstDay]
   );
-  const hasDayData = useAtomValue(hasDayDataAtom);
-  const showStatsRow = shouldShowDayStatsRow(
-    hasDayData,
-    visibleDays.map((day) => day.toString()),
-    metricsByDay
-  );
+  // Kept while a plugin that records day data is linked, so the grid doesn't
+  // move when paging to days without data.
+  const showStatsRow = useAtomValue(hasDayDataAtom);
 
   // Every loaded sleep and workout, not only the visible days': one that
   // crosses midnight shows on both days, and SleepBand and WorkoutEvent clamp
@@ -765,7 +761,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                             <WorkoutEvent
                               columnDate={day}
                               end={workout.endAt}
-                              id={workout.id}
                               key={workout.id}
                               layout={layout}
                               source={pluginName(workout.pluginId)}
