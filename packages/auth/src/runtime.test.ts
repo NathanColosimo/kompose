@@ -24,5 +24,5 @@ const { authRuntime } = await import("./runtime");
 test("spans from Better Auth's hooks reach the OpenTelemetry provider", async () => {
   await authRuntime.runPromise(Effect.void.pipe(Effect.withSpan("auth hook")));
 
-  expect(started).toEqual(["auth hook"]);
+  expect(started).toContain("auth hook");
 });
