@@ -1,5 +1,5 @@
-import { activityDetailsSchemas } from "@kompose/db/schema/activity";
-import { dayMetrics } from "@kompose/db/schema/day-metric";
+import { activitySelectSchemas } from "@kompose/db/schema/activity";
+import { dayMetricSelectSchema } from "@kompose/db/schema/day-metric";
 import { pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
 import z from "zod";
@@ -9,37 +9,25 @@ const MS_PER_DAY = 86_400_000;
 
 const plainDateSchema = z.iso.date();
 
-const activityShape = {
-  /** The day it counts toward: a sleep's is the day the user woke up. */
-  date: plainDateSchema,
+/** The apps get the plugin that recorded a row in place of its connection. */
+const fromPlugin = { pluginId: pluginIdSchema };
+const activityFields = {
+  ...fromPlugin,
   endAt: z.iso.datetime(),
-  id: z.uuid(),
-  /** The plugin that recorded it. */
-  pluginId: pluginIdSchema,
   startAt: z.iso.datetime(),
-  /** The provider's name for it, such as a workout's sport. */
-  title: z.string().nullable(),
 };
+const activityOnlyOnServer = { connectionId: true, externalId: true } as const;
 
 const activitySchema = z.discriminatedUnion("kind", [
-  z.object({
-    ...activityShape,
-    details: activityDetailsSchemas.sleep,
-    kind: z.literal("sleep"),
-  }),
-  z.object({
-    ...activityShape,
-    details: activityDetailsSchemas.workout,
-    kind: z.literal("workout"),
-  }),
+  activitySelectSchemas.sleep.omit(activityOnlyOnServer).extend(activityFields),
+  activitySelectSchemas.workout
+    .omit(activityOnlyOnServer)
+    .extend(activityFields),
 ]);
 
-const dayMetricSchema = z.object({
-  date: plainDateSchema,
-  metric: z.enum(dayMetrics),
-  pluginId: pluginIdSchema,
-  value: z.number(),
-});
+const dayMetricSchema = dayMetricSelectSchema
+  .omit({ connectionId: true })
+  .extend(fromPlugin);
 
 const dayDataSchema = z.object({
   activities: z.array(activitySchema),
