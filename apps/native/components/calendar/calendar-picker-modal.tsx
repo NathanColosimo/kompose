@@ -6,10 +6,10 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
+import type { VisibleCalendars } from "@kompose/state/atoms/visible-calendars";
 import {
   isCalendarVisible,
   toggleCalendarSelection,
-  type VisibleCalendars,
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
 import type { Account } from "better-auth";

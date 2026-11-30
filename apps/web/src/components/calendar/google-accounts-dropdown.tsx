@@ -4,13 +4,11 @@ import {
   normalizedGoogleColorsAtomFamily,
   pastelizeColor,
 } from "@kompose/state/atoms/google-colors";
-import {
-  type CalendarWithSource,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
+import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
+import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
+import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import {
-  type CalendarIdentifier,
   isCalendarVisible as isCalendarInSelection,
   toggleCalendarSelection,
   visibleCalendarsAtom,

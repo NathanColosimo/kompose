@@ -1,5 +1,6 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
-import { type OAuthPlugin, type Plugin, plugins } from "@kompose/plugins";
+import type { OAuthPlugin, Plugin } from "@kompose/plugins";
+import { plugins } from "@kompose/plugins";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Temporal } from "temporal-polyfill";
