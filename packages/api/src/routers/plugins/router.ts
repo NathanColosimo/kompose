@@ -73,6 +73,7 @@ export const pluginsRouter = os.router({
         userId: context.user.id,
       })
       .onConflictDoNothing();
+    yield* publishToUser(context.user.id, { payload: {}, type: "days" });
     return null;
   }),
 

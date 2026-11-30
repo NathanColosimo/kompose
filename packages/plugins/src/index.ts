@@ -13,9 +13,7 @@ export type PluginId = z.infer<typeof pluginIdSchema>;
  * The plugins the user's phone feeds, which have no account to link. See
  * "Plugins the phone feeds" in documents/plugins.md.
  */
-export const devicePluginIds = [
-  "apple-health",
-] as const satisfies readonly PluginId[];
+const devicePluginIds = ["apple-health"] as const satisfies readonly PluginId[];
 export const devicePluginIdSchema = z.enum(devicePluginIds);
 type DevicePluginId = z.infer<typeof devicePluginIdSchema>;
 

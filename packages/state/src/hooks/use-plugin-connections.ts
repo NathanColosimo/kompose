@@ -17,11 +17,6 @@ export interface PluginSection {
   plugin: Plugin;
 }
 
-/** Every plugin the user connected, with its account's name and email. */
-export function usePluginConnectionsQuery() {
-  return useAtomValue(pluginConnectionsQueryAtom);
-}
-
 /**
  * Whether the user can link an account to the plugin now: never one the
  * phone feeds, and not a second account where the plugin allows one.
@@ -82,7 +77,7 @@ export function usePluginConnections(
 ) {
   const queryClient = useQueryClient();
   const { authClient, orpc } = useStateConfig();
-  const connectionsQuery = usePluginConnectionsQuery();
+  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const sections: PluginSection[] = plugins.map((plugin) => ({
     connections: (connectionsQuery.data ?? []).filter(

@@ -127,6 +127,32 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         { date: "2026-11-29", metric: "protein_g", pluginId, value: 120 },
       ]);
 
+      // A long history goes in one write and is stored in full, next to the
+      // one number already stored after it. It is more rows than Postgres
+      // takes in one statement.
+      const firstDay = Date.parse("1975-01-01");
+      const history = Array.from({ length: 17_000 }, (_, day) => ({
+        date: new Date(firstDay + day * 86_400_000).toISOString().slice(0, 10),
+        metric: "protein_g" as const,
+        value: day,
+      }));
+      await write(
+        other.context,
+        { endDate: history.at(-1)?.date ?? "", startDate: "1975-01-01" },
+        history
+      );
+      const [otherConnection] = await call(
+        pluginsRouter.connections,
+        undefined,
+        other
+      );
+      expect(
+        await db.$count(
+          dayMetricTable,
+          eq(dayMetricTable.connectionId, otherConnection?.id ?? "")
+        )
+      ).toBe(17_001);
+
       // Another user can't disconnect it; its owner can, and the data goes.
       const connectionId = connection?.id ?? "";
       await call(pluginsRouter.disconnect, { connectionId }, other);

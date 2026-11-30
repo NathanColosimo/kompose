@@ -5,13 +5,13 @@ import {
   googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
-import type { VisibleCalendars } from "@kompose/state/atoms/visible-calendars";
+import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
 import {
   isCalendarVisible,
   toggleCalendarSelection,
+  type VisibleCalendars,
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
-import { usePluginConnectionsQuery } from "@kompose/state/hooks/use-plugin-connections";
 import type { Account } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Check } from "lucide-react-native";
@@ -47,7 +47,7 @@ export function CalendarPickerModal({
   const primaryColor = useColor("primary");
   const primaryForegroundColor = useColor("primaryForeground");
   const borderColor = useColor("border");
-  const connectionsQuery = usePluginConnectionsQuery();
+  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const calendarsByAccount = useMemo(() => {
     const map = new Map<string, CalendarWithSource[]>();

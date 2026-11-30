@@ -109,7 +109,7 @@ Better Auth doesn't store a linked account's name, email, or picture. `accountIn
 - **After a day:** the request still answers from the row. It then fetches the profile again after the reply is sent (`waitUntil`), in its own `Plugins.refreshProfiles` trace, so the next read has it.
 - **`profile_updated_at` is when the profile was last written.** A failed lookup keeps what is stored and leaves the time alone, so the next read tries again.
 - **A `needs-reauth` connection isn't asked,** because its token no longer works. It is fetched again once the user reconnects it.
-- **The calendar account menus read the same request** (`usePluginConnectionsQuery` in `@kompose/state`), so every account's name costs one request shared with Settings. Clients keep the answer for five minutes, and refetch at once after linking or unlinking. The apps no longer call Better Auth's `/account-info`; the route stays on for app versions that still do.
+- **The calendar account menus read the same request** (`pluginConnectionsQueryAtom` in `@kompose/state`), so every account's name costs one request shared with Settings. Clients keep the answer for five minutes, and refetch at once after linking or unlinking. The apps no longer call Better Auth's `/account-info`; the route stays on for app versions that still do.
 
 ## Settings
 
@@ -218,7 +218,8 @@ Some data has no server API. Apple Health lives on the iPhone: the iOS app asks 
 
 - **No account, tokens, webhooks or unlink cleanup.** The phone calls the signed-in API.
 - **One connection per user,** with a null `account_id`. `plugins.connect` creates it and changes nothing when it exists (a unique index on user and plugin where the account is null). The phone calls it once the user grants permission.
-- **`days.write` stores what the phone sends:** a range of at most 366 days and the numbers of those days. They take the place of every number the plugin stored for the range, in one transaction, so a number the phone no longer sends is deleted. It sets `synced_at`, publishes the `days` realtime event, and answers `NOT_FOUND` when the plugin isn't connected, so a phone stops sending after a disconnect elsewhere.
+- **`days.write` stores what the phone sends:** a range of days, of any length, and the numbers of those days. They take the place of every number the plugin stored for the range, in one transaction, so a number the phone no longer sends is deleted, and a history is stored in full or not at all. It sets `synced_at` and answers `NOT_FOUND` when the plugin isn't connected, so a phone stops sending after a disconnect elsewhere.
+- **Connecting, writing and disconnecting each publish the `days` realtime event.** The user's other clients then read their connections and `days.list` again, so a calendar open on the web shows the numbers without a reload.
 - **The data must be stored,** because the server can't fetch it again. There is no `readSyncs` or `connectWork` entry.
 - **`plugins.disconnect` deletes the connection,** and the rows it wrote go with it.
 - **No `needs-reauth`:** HealthKit doesn't tell an app that read access was refused. Settings shows when data last arrived (`synced_at`).

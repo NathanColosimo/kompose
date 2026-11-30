@@ -8,7 +8,7 @@ import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { implement } from "@orpc/server";
 import { and, between, eq, isNull } from "drizzle-orm";
-import { Effect } from "effect";
+import { Array as Arr, Effect } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
@@ -17,6 +17,8 @@ import type { AppServices } from "../../runtime";
 import { WhoopService } from "../whoop/service";
 import { daysContract } from "./contract";
 import { PluginNotConnectedError } from "./errors";
+
+const INSERT_ROWS = 5000;
 
 const os = implement(daysContract)
   .$context<Context>()
@@ -69,9 +71,6 @@ export const daysRouter = os.router({
       { concurrency: "unbounded", discard: true }
     );
 
-    // Only WHOOP writes these tables today. When a second plugin does, this
-    // is where the server picks one of two rows for the same thing; see "Two
-    // plugins that report the same thing" in documents/plugins.md.
     const [metrics, activities] = yield* Effect.all(
       [
         db
@@ -158,14 +157,18 @@ export const daysRouter = os.router({
               between(dayMetricTable.date, startDate, endDate)
             )
           );
-        if (metrics.length > 0) {
-          yield* tx.insert(dayMetricTable).values(
-            metrics.map((metric) => ({
-              ...metric,
-              connectionId: connection.id,
-            }))
-          );
-        }
+        // Postgres takes 65,535 parameters in one statement.
+        yield* Effect.forEach(
+          Arr.chunksOf(metrics, INSERT_ROWS),
+          (rows) =>
+            tx.insert(dayMetricTable).values(
+              rows.map((metric) => ({
+                ...metric,
+                connectionId: connection.id,
+              }))
+            ),
+          { discard: true }
+        );
       })
     );
     yield* publishToUser(userId, { payload: {}, type: "days" });
