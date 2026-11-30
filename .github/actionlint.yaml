@@ -1,0 +1,5 @@
+# GitHub-hosted labels newer than actionlint's built-in list. Remove once an
+# actionlint release knows them.
+self-hosted-runner:
+  labels:
+    - xcode-27
