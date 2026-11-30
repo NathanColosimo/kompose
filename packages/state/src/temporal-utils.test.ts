@@ -376,12 +376,12 @@ describe("moveEventStart", () => {
 });
 
 describe("splitDayRange", () => {
-  const ranges = (start: string, end: string, maxDays: number) =>
+  const ranges = (from: string, to: string, maxDays: number) =>
     splitDayRange(
-      Temporal.PlainDate.from(start),
-      Temporal.PlainDate.from(end),
+      Temporal.PlainDate.from(from),
+      Temporal.PlainDate.from(to),
       maxDays
-    ).map((range) => `${range.start}..${range.end}`);
+    ).map(({ end, start }) => `${start}..${end}`);
 
   test("covers every day once, and ends on the last day", () => {
     expect(ranges("2025-01-01", "2026-11-29", 365)).toEqual([
