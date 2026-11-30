@@ -32,6 +32,30 @@ export function endOfDayZoned(
     .add({ days: 1 });
 }
 
+/**
+ * The days from `start` to `end`, both included, as ranges of at most
+ * `maxDays` days each.
+ */
+export function splitDayRange(
+  start: Temporal.PlainDate,
+  end: Temporal.PlainDate,
+  maxDays: number
+): { end: Temporal.PlainDate; start: Temporal.PlainDate }[] {
+  const ranges: { end: Temporal.PlainDate; start: Temporal.PlainDate }[] = [];
+  for (
+    let from = start;
+    Temporal.PlainDate.compare(from, end) <= 0;
+    from = from.add({ days: maxDays })
+  ) {
+    const last = from.add({ days: maxDays - 1 });
+    ranges.push({
+      end: Temporal.PlainDate.compare(last, end) < 0 ? last : end,
+      start: from,
+    });
+  }
+  return ranges;
+}
+
 /** A duration for display: 30 → "30m", 90 → "1h 30m", 120 → "2h". */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);

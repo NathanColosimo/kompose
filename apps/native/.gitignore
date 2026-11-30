@@ -9,8 +9,9 @@ npm-debug.*
 *.mobileprovision
 *.orig.*
 web-build/
-ios/
-android/
+# Only the generated native projects: a local module keeps its own `ios` folder.
+/ios/
+/android/
 
 # macOS
 .DS_Store

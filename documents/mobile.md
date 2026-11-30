@@ -257,6 +257,15 @@ From repo root:
 bun run --cwd apps/native ios
 ```
 
+## Apple Health
+
+The app reads HealthKit and sends each day's nutrition totals to the server. What is sent and when is in [`plugins.md`](./plugins.md#apple-health-on-the-iphone).
+
+- **`modules/apple-health`** is a local Expo module in Swift, linked from the `modules` folder with no package of its own. It has two functions: `requestAuthorization` and `dailySums`, which runs one `HKStatisticsCollectionQuery` with daily buckets. Kompose's metric names stay in `lib/apple-health.ts`.
+- **`app.json`** has the HealthKit entitlement and `NSHealthShareUsageDescription`. Both change the app's fingerprint, so they ship in a new binary.
+- **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
+- **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
+
 ## Production releases
 
 See [ci-cd.md](./ci-cd.md) for fingerprint-based OTA updates, native builds,
