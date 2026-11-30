@@ -90,6 +90,7 @@ import {
   ChevronRight,
   Eye,
   Flame,
+  Moon,
   Utensils,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -450,6 +451,9 @@ function recoveryColor(score: number): string {
   return score >= 34 ? "bg-amber-400" : "bg-red-500";
 }
 
+/** From this width a day header has room for two calorie counts in full. */
+const WIDE_DAY_HEADER_PT = 150;
+
 /** The date and the day's numbers, as VoiceOver reads a day header. */
 function dayHeaderLabel(
   day: Temporal.PlainDate,
@@ -469,7 +473,7 @@ function dayHeaderLabel(
     .join(", ");
 }
 
-/** Recovery, strain and calories eaten under a day's date. */
+/** Recovery, strain and the sleep score under a day's date. */
 function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
   const scale = useCalendarTextScale();
   // The day header reads these out; see dayHeaderLabel. The row keeps its
@@ -504,16 +508,55 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
           </Text>
         </View>
       )}
-      {metrics?.energy_eaten_kcal === undefined ? null : (
+      {metrics?.sleep_performance === undefined ? null : (
         <View className="flex-row items-center gap-0.5">
-          <Icon as={Utensils} className="text-muted-foreground" size={10} />
+          <Icon as={Moon} className="text-muted-foreground" size={10} />
           <Text
             className="text-muted-foreground text-[10px]"
             maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           >
-            {Math.round(metrics.energy_eaten_kcal)}
+            {Math.round(metrics.sleep_performance)}%
           </Text>
         </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Calories burned, then eaten, beside a day's date. `short` shows thousands
+ * ("2.3k") where the column is narrow, and one that still doesn't fit wraps
+ * out of sight.
+ */
+function DayCalories({
+  metrics,
+  short,
+}: {
+  metrics: DayMetrics | undefined;
+  short: boolean;
+}) {
+  const scale = useCalendarTextScale();
+  const items = [
+    { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
+    { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
+  ];
+  return (
+    <View
+      className="shrink flex-row flex-wrap items-center gap-x-1 overflow-hidden"
+      style={{ height: 14 * scale }}
+    >
+      {items.map(({ icon, key, value }) =>
+        value === undefined ? null : (
+          <View className="flex-row items-center gap-px" key={key}>
+            <Icon as={icon} className="text-muted-foreground" size={10} />
+            <Text
+              className="text-muted-foreground text-[10px]"
+              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            >
+              {short ? `${(value / 1000).toFixed(1)}k` : Math.round(value)}
+            </Text>
+          </View>
+        )
       )}
     </View>
   );
@@ -1873,7 +1916,7 @@ export default function CalendarTab() {
                     )}
                     accessibilityRole="button"
                     accessible
-                    className={`border-border flex-1 items-center justify-center gap-0.5 border-r py-2 ${isTodayHighlight ? "bg-foreground/[0.03]" : ""}`}
+                    className={`border-border flex-1 items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isTodayHighlight ? "bg-foreground/[0.03]" : ""}`}
                     key={day.toString()}
                     // Fabric sends a VoiceOver double-tap to
                     // onAccessibilityTap; the named action covers the
@@ -1885,7 +1928,7 @@ export default function CalendarTab() {
                     }}
                     onAccessibilityTap={() => openCreateChooserForDay(day)}
                   >
-                    <View className="flex-row items-center gap-1.5">
+                    <View className="max-w-full flex-row items-center gap-1.5">
                       <Text
                         className={`text-sm ${isTodayHighlight ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
                         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
@@ -1907,6 +1950,10 @@ export default function CalendarTab() {
                           {dayNumber}
                         </Text>
                       </View>
+                      <DayCalories
+                        metrics={metrics}
+                        short={dayWidth < WIDE_DAY_HEADER_PT}
+                      />
                     </View>
                     {showStatsRow ? <DayStats metrics={metrics} /> : null}
                   </View>
