@@ -198,7 +198,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          bunx eas-cli@25.3.0 update --channel production --environment production --platform ios \
+          bunx eas-cli@27.11.0 update --channel production --environment production --platform ios \
             --message "$(git log -1 --format=%s)" --non-interactive
       # Newest Xcode on the macos-26 image. Expo's SDK 58 build image uses
       # Xcode 27; move to it once the runner image ships it.
@@ -242,10 +242,10 @@ jobs:
           EAS_BUILD_DISABLE_EXPO_DOCTOR_STEP: "1"
         run: |
           ccache --zero-stats
-          bunx eas-cli@25.3.0 build -p ios --profile production --local --non-interactive \
+          bunx eas-cli@27.11.0 build -p ios --profile production --local --non-interactive \
             --output "$RUNNER_TEMP/kompose.ipa"
           ccache --show-stats
-          bunx eas-cli@25.3.0 submit -p ios --profile production --path "$RUNNER_TEMP/kompose.ipa" \
+          bunx eas-cli@27.11.0 submit -p ios --profile production --path "$RUNNER_TEMP/kompose.ipa" \
             --non-interactive --no-wait
           git tag -fa shipped/ios-binary -m "$FINGERPRINT" "$GITHUB_SHA"
           git push -f origin refs/tags/shipped/ios-binary
