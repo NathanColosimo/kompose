@@ -40,9 +40,8 @@ import {
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
+import type { ReactElement, RefObject } from "react";
 import {
-  type ReactElement,
-  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -51,13 +50,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Controller,
-  type UseFormReturn,
-  type UseFormSetValue,
-  useForm,
-  useWatch,
-} from "react-hook-form";
+import type { UseFormReturn, UseFormSetValue } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";

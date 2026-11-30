@@ -5,10 +5,10 @@ import {
   googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
+import type { VisibleCalendars } from "@kompose/state/atoms/visible-calendars";
 import {
   isCalendarVisible,
   toggleCalendarSelection,
-  type VisibleCalendars,
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
 import { usePluginConnectionsQuery } from "@kompose/state/hooks/use-plugin-connections";

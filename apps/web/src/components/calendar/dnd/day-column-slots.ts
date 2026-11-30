@@ -1,11 +1,10 @@
-import {
-  type ClientRect,
-  type Collision,
-  type CollisionDetection,
-  closestCenter,
-  rectIntersection,
-  type UniqueIdentifier,
+import type {
+  ClientRect,
+  Collision,
+  CollisionDetection,
+  UniqueIdentifier,
 } from "@dnd-kit/core";
+import { closestCenter, rectIntersection } from "@dnd-kit/core";
 import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";

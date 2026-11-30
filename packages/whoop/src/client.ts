@@ -1,11 +1,13 @@
 import { Effect } from "effect";
 import type z from "zod";
 import { WhoopApiError, WhoopParseError } from "./errors";
+import type {
+  WhoopCycle,
+  WhoopRecovery,
+  WhoopSleep,
+  WhoopWorkout,
+} from "./schema";
 import {
-  type WhoopCycle,
-  type WhoopRecovery,
-  type WhoopSleep,
-  type WhoopWorkout,
   whoopCycleCollectionSchema,
   whoopRecoveryCollectionSchema,
   whoopSleepCollectionSchema,

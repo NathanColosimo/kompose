@@ -35,7 +35,8 @@ import {
   calculateEventPosition,
   GRIP_PROPS,
 } from "../event-position";
-import { BlockContent, type BlockDetail, eventColor } from "./block-content";
+import type { BlockDetail } from "./block-content";
+import { BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
 
 /** The meeting provider, or else the place, shown under an event's time. */

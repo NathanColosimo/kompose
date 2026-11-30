@@ -1,12 +1,14 @@
 "use client";
 
+import type {
+  ClientRect,
+  DragEndEvent,
+  DragMoveEvent,
+  DragStartEvent,
+} from "@dnd-kit/core";
 import {
-  type ClientRect,
   DndContext,
-  type DragEndEvent,
-  type DragMoveEvent,
   DragOverlay,
-  type DragStartEvent,
   PointerSensor,
   useSensor,
   useSensors,
@@ -20,15 +22,13 @@ import type {
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import {
-  type UpdateGoogleEventInput,
-  useGoogleEventMutations,
-} from "@kompose/state/hooks/use-google-event-mutations";
+import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
+import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
-  type EventSaveChanges,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -39,10 +39,8 @@ import { formatEventWhen } from "@kompose/state/temporal-utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  RecurrenceScopeDialog,
-  type ScopeDialogSubject,
-} from "@/components/recurrence-scope-dialog";
+import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
+import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { PIXELS_PER_HOUR } from "./constants";
@@ -52,12 +50,12 @@ import {
   getDropSlot,
   slotDateTime,
 } from "./dnd/day-column-slots";
+import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
   buildGoogleMoveUpdate,
   buildGoogleResizeUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
-  type TaskDropUpdate,
 } from "./dnd/drop-handlers";
 import {
   clipToDay,

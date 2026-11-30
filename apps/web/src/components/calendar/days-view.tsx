@@ -16,15 +16,13 @@ import {
   normalizedGoogleColorsAtomFamily,
   resolveGoogleEventColors,
 } from "@kompose/state/atoms/google-colors";
-import {
-  type GoogleEventWithSource,
-  googleCalendarsDataAtom,
-} from "@kompose/state/atoms/google-data";
-import {
-  calculateCollisionLayout,
-  type ItemLayout,
-  type PositionedItem,
+import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
+import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
+import type {
+  ItemLayout,
+  PositionedItem,
 } from "@kompose/state/collision-utils";
+import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";

@@ -6,7 +6,8 @@
  */
 import { readFile } from "node:fs/promises";
 import { Temporal } from "temporal-polyfill";
-import { createTaskParser, type TaskParser } from "../../src/parser";
+import type { TaskParser } from "../../src/parser";
+import { createTaskParser } from "../../src/parser";
 import { plainFields, ROOT, readJsonl, sortKeys } from "./common";
 
 type Actual = ReturnType<typeof plainFields>;

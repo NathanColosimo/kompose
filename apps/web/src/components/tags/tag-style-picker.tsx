@@ -1,11 +1,10 @@
 "use client";
 
-import {
-  type TagColorName,
-  type TagSelect,
-  tagColorNames,
-  tagIconNames,
+import type {
+  TagColorName,
+  TagSelect,
 } from "@kompose/api/routers/tag/contract";
+import { tagColorNames, tagIconNames } from "@kompose/api/routers/tag/contract";
 import { tagColors } from "@kompose/state/tag-colors";
 import { Check } from "lucide-react";
 import { useState } from "react";

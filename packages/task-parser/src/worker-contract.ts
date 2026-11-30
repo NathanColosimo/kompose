@@ -3,7 +3,8 @@
  * worker-client.ts calls them), and the serializer both sides use so Temporal
  * values cross as themselves.
  */
-import { type RPCJsonSerializerHandler, RPCSerializer } from "@orpc/client";
+import type { RPCJsonSerializerHandler } from "@orpc/client";
+import { RPCSerializer } from "@orpc/client";
 import { oc, type } from "@orpc/contract";
 import { Temporal } from "temporal-polyfill";
 import type { ParsedTask, TagOption } from "./parser";

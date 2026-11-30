@@ -11,8 +11,8 @@ import { atomWithQuery } from "jotai-tanstack-query";
 import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
 import { getStateConfig } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
+import type { CalendarIdentifier } from "./visible-calendars";
 import {
-  type CalendarIdentifier,
   visibleCalendarsAtom,
   visibleCalendarsHydratedAtom,
 } from "./visible-calendars";

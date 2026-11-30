@@ -1,7 +1,5 @@
-import {
-  type Event,
-  getGoogleEventEditBlockReason,
-} from "@kompose/google-cal/schema";
+import type { Event } from "@kompose/google-cal/schema";
+import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 
 const READ_ONLY_ROLES = new Set(["freeBusyReader", "reader"]);
 

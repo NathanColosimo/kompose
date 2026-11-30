@@ -5,7 +5,8 @@
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/message-port";
 import type { ContractRouterClient } from "@orpc/contract";
-import { serializer, type workerContract } from "./worker-contract";
+import type { workerContract } from "./worker-contract";
+import { serializer } from "./worker-contract";
 
 /** The shipped weights; the bundler gives the file a content-hashed URL. */
 const WEIGHTS_URL = new URL("../task-parser.bin", import.meta.url).href;

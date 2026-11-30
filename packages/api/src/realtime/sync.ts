@@ -1,7 +1,8 @@
 import { createSubscriber, redis } from "@kompose/redis";
 import { trace } from "@opentelemetry/api";
 import { Effect } from "effect";
-import { type SyncEvent, syncEventSchema } from "./events";
+import type { SyncEvent } from "./events";
+import { syncEventSchema } from "./events";
 
 const USER_CHANNEL_PREFIX = "user";
 const RECONNECT_EVENT_AFTER_MS = 11 * 60 * 1000;

@@ -15,13 +15,15 @@ import {
   mobileVisibleDaysCountAtom,
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
+import type {
+  DayMetrics,
+  WorkoutActivity,
+} from "@kompose/state/atoms/day-data";
 import {
   DAY_DATA_QUERY_KEY,
-  type DayMetrics,
   dayMetricsByDayAtom,
   hasDayDataAtom,
   hasDayStats,
-  type WorkoutActivity,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
@@ -35,11 +37,11 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import {
-  calculateCollisionLayout,
-  type ItemLayout,
-  type PositionedItem,
+import type {
+  ItemLayout,
+  PositionedItem,
 } from "@kompose/state/collision-utils";
+import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
@@ -62,9 +64,9 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
-  type EventSaveChanges,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -91,22 +93,24 @@ import {
   Eye,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollViewInstance,
+} from "react-native";
 import {
   Keyboard,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
-  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Temporal } from "temporal-polyfill";
+import type { BlockDetail } from "@/components/calendar/calendar-blocks";
 import {
   AllDayBlock,
-  type BlockDetail,
   EventBlock,
   eventDetails,
   MAX_CALENDAR_TEXT_SCALE,
@@ -124,12 +128,11 @@ import { isEditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventEditorSheet } from "@/components/calendar/calendar-event-editor-sheet";
 import { CalendarPickerModal } from "@/components/calendar/calendar-picker-modal";
 import { draftTimes } from "@/components/calendar/event-times";
-import { moveTime, type TaskMove } from "@/components/calendar/task-drag";
+import type { TaskMove } from "@/components/calendar/task-drag";
+import { moveTime } from "@/components/calendar/task-drag";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
-import {
-  type TaskDraft,
-  TaskEditorSheet,
-} from "@/components/tasks/task-editor-sheet";
+import type { TaskDraft } from "@/components/tasks/task-editor-sheet";
+import { TaskEditorSheet } from "@/components/tasks/task-editor-sheet";
 import {
   TaskSaveScopeDialog,
   TaskScopeDialogs,

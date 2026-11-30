@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  calculateCollisionLayout,
-  type PositionedItem,
-} from "./collision-utils";
+import type { PositionedItem } from "./collision-utils";
+import { calculateCollisionLayout } from "./collision-utils";
 
 const item = (id: string, start: number, end: number): PositionedItem => ({
   endMinutes: end,

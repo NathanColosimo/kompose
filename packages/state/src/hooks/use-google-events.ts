@@ -1,14 +1,13 @@
 "use client";
 
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { type UseQueryResult, useQueries } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { useStateConfig } from "../config";
-import {
-  type GoogleEventsWindow,
-  getGoogleEventsQueryKey,
-} from "../google-calendar-query-keys";
+import type { GoogleEventsWindow } from "../google-calendar-query-keys";
+import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
 
 export interface GoogleEventWithSource {
   accountId: string;

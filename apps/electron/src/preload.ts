@@ -1,10 +1,8 @@
 import { setupRenderer } from "@better-auth/electron/preload";
-import {
-  type DesktopBridge,
-  type DesktopInvokeMethod,
-  desktopChannel,
-} from "@kompose/desktop";
-import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
+import type { DesktopBridge, DesktopInvokeMethod } from "@kompose/desktop";
+import { desktopChannel } from "@kompose/desktop";
+import type { IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer } from "electron";
 
 // Bundled into CommonJS so this preload works with Electron's sandbox enabled.
 setupRenderer();

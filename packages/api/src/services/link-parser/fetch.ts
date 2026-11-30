@@ -2,13 +2,8 @@ import dns from "node:dns";
 import type { LookupFunction } from "node:net";
 import { isPublicRoutableHost } from "@better-auth/core/utils/host";
 import { Effect } from "effect";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientError,
-  type HttpClientRequest,
-  type HttpClientResponse,
-} from "effect/http";
+import type { HttpClientRequest, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
 import { Agent } from "undici";
 import type { z } from "zod";
 import { LinkParseError } from "./types";

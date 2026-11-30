@@ -7,7 +7,8 @@
  */
 import { writeFile } from "node:fs/promises";
 import { HOLIDAYS } from "../../src/datetime/holidays";
-import { resolveFields, type TaskFields } from "../../src/fields";
+import type { TaskFields } from "../../src/fields";
+import { resolveFields } from "../../src/fields";
 import type { Label } from "../../src/spans";
 import { pick, REFERENCE_NOW, ROOT, rng } from "./common";
 

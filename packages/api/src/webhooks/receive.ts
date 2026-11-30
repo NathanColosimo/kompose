@@ -1,4 +1,5 @@
-import { type PluginId, pluginIdSchema } from "@kompose/plugins";
+import type { PluginId } from "@kompose/plugins";
+import { pluginIdSchema } from "@kompose/plugins";
 import { Effect } from "effect";
 import type { AppServices } from "../runtime";
 import { handleGoogleCalendarWebhook } from "./google-cal/notification";

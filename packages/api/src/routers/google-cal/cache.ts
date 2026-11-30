@@ -1,7 +1,7 @@
+import type { Event } from "@kompose/google-cal/schema";
 import {
   CalendarSchema,
   ColorsSchema,
-  type Event,
   EventSchema,
 } from "@kompose/google-cal/schema";
 import { Context, Effect, Layer } from "effect";

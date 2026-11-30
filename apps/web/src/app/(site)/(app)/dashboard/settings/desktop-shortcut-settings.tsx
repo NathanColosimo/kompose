@@ -1,9 +1,7 @@
 "use client";
 
-import {
-  type DesktopCommandBarShortcutPresetId,
-  desktopCommandBarShortcutPresets,
-} from "@kompose/desktop";
+import type { DesktopCommandBarShortcutPresetId } from "@kompose/desktop";
+import { desktopCommandBarShortcutPresets } from "@kompose/desktop";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";

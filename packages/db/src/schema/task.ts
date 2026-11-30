@@ -18,7 +18,8 @@ import {
 } from "drizzle-orm/zod";
 import z from "zod";
 import { user } from "./auth";
-import { type LinkMeta, linkMetaSchema } from "./link";
+import type { LinkMeta } from "./link";
+import { linkMetaSchema } from "./link";
 
 const dailyRecurrence = z.object({
   freq: z.literal("DAILY"),

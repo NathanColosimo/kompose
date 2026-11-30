@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { EventSaveChanges } from "./recurrence-scope-options";
 import {
   chosenScope,
-  type EventSaveChanges,
   eventSaveDisabledScopes,
 } from "./recurrence-scope-options";
 

@@ -8,7 +8,8 @@ import {
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import type { Temporal } from "temporal-polyfill";
@@ -18,7 +19,8 @@ import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { THEME } from "@/lib/theme";
 import { fitBlockRest } from "./block-fit";
-import { moveTime, snapTaskMove, type TaskMove } from "./task-drag";
+import type { TaskMove } from "./task-drag";
+import { moveTime, snapTaskMove } from "./task-drag";
 
 /**
  * The calendar's grid text (blocks, day headers, the time gutter) grows

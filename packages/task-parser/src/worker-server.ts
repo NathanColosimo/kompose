@@ -5,7 +5,8 @@
  */
 import { implement, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/message-port";
-import { createTaskParser, type TaskParser } from "./parser";
+import type { TaskParser } from "./parser";
+import { createTaskParser } from "./parser";
 import { serializer, workerContract } from "./worker-contract";
 
 const CACHE_NAME = "task-parser";

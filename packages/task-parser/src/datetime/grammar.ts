@@ -4,9 +4,9 @@
  * turns them into dates).
  */
 import { HOLIDAYS } from "./holidays";
+import type { DayPart } from "./lexicon";
 import {
   CITY_ZONES,
-  type DayPart,
   lookup,
   MONTHS,
   NUMBER_WORDS,

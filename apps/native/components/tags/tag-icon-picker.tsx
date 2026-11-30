@@ -3,7 +3,8 @@ import { View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { type TagIconName, tagIconMap } from "./tag-icon-map";
+import type { TagIconName } from "./tag-icon-map";
+import { tagIconMap } from "./tag-icon-map";
 
 interface TagIconPickerProps {
   onChange: (value: TagIconName) => void;

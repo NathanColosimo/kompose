@@ -1,5 +1,6 @@
 import type { LinkMeta } from "@kompose/db/schema/link";
-import { type Effect, Schema } from "effect";
+import type { Effect } from "effect";
+import { Schema } from "effect";
 import type { PublicError } from "../../errors";
 
 /**

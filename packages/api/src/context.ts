@@ -2,7 +2,8 @@ import { auth } from "@kompose/auth";
 import type { WithEffectContext } from "@orpc/effect";
 import type { User } from "better-auth";
 import type { NextRequest } from "next/server";
-import { type AppServices, appRuntime } from "./runtime";
+import type { AppServices } from "./runtime";
+import { appRuntime } from "./runtime";
 
 export async function createContext(req: NextRequest): Promise<Context> {
   const [result, effectContext] = await Promise.all([

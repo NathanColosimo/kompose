@@ -4,10 +4,10 @@ import { implement } from "@orpc/server";
 import { Effect, Option } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
+import type { LinkedAccount } from "../../lib/linked-account";
 import {
   getLinkedAccessToken,
   getLinkedAccount,
-  type LinkedAccount,
 } from "../../lib/linked-account";
 import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";

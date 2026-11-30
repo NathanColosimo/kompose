@@ -8,13 +8,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { parseMarkup } from "../../src/spans";
 import { codexJson, pool } from "./codex";
-import {
-  isMarkupOf,
-  jsonFiles,
-  LABELS_SCHEMA,
-  type RawBatch,
-  ROOT,
-} from "./common";
+import type { RawBatch } from "./common";
+import { isMarkupOf, jsonFiles, LABELS_SCHEMA, ROOT } from "./common";
 import { EXAMPLES } from "./examples";
 
 const [name = "train", concurrencyArg = "16"] = process.argv.slice(2);

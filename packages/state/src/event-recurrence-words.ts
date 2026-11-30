@@ -1,8 +1,8 @@
 import { RRuleTemporal } from "rrule-temporal";
 import { toText } from "rrule-temporal/totext";
 import { Temporal } from "temporal-polyfill";
+import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
-  type EventRecurrencePattern,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
   setPositionOf,

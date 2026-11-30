@@ -1,7 +1,8 @@
 import { auth } from "@kompose/auth";
 import { Database } from "@kompose/db";
 import { account } from "@kompose/db/schema/auth";
-import { type PluginProvider, pluginProviderSchema } from "@kompose/plugins";
+import type { PluginProvider } from "@kompose/plugins";
+import { pluginProviderSchema } from "@kompose/plugins";
 import { APIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { Effect, Schema } from "effect";

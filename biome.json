@@ -9,6 +9,7 @@
       "!**/dev-dist",
       "!**/.zed",
       "!**/.agents",
+      "!**/.claude",
       "!**/.cursor",
       "!**/.vscode",
       "!**/routeTree.gen.ts",
@@ -34,6 +35,11 @@
     "ultracite/biome/react",
     "ultracite/biome/tanstack"
   ],
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
   "overrides": [
     {
       "includes": ["**/global.css"],

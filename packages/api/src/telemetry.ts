@@ -8,11 +8,10 @@ import {
   defaultResource,
   resourceFromAttributes,
 } from "@opentelemetry/resources";
+import type { ReadableSpan, Span } from "@opentelemetry/sdk-trace";
 import {
   AlwaysOnSampler,
   BatchSpanProcessor,
-  type ReadableSpan,
-  type Span,
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
 import { ORPCInstrumentation } from "@orpc/opentelemetry";

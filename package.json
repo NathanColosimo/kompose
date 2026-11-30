@@ -96,13 +96,13 @@
     "react-native-screens": "4.30.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@effect/language-service": "^0.87.5",
     "@types/bun": "^1.4.5",
     "knip": "^6.49.0",
     "turbo": "^2.11.13",
     "typescript": "catalog:",
-    "ultracite": "8.3.0"
+    "ultracite": "8.3.2"
   },
   "packageManager": "bun@1.4.5",
   "trustedDependencies": [

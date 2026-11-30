@@ -2,11 +2,8 @@ import { Database } from "@kompose/db";
 import { activityTable } from "@kompose/db/schema/activity";
 import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
-import {
-  type DayMetric,
-  dayMetrics,
-  dayMetricTable,
-} from "@kompose/db/schema/day-metric";
+import type { DayMetric } from "@kompose/db/schema/day-metric";
+import { dayMetrics, dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId, PluginProvider } from "@kompose/plugins";
 import { createWhoopClient } from "@kompose/whoop/client";
 import type {
@@ -15,6 +12,7 @@ import type {
   WhoopSleep,
   WhoopWorkout,
 } from "@kompose/whoop/schema";
+import type { SQL } from "drizzle-orm";
 import {
   and,
   between,
@@ -25,16 +23,13 @@ import {
   lt,
   notInArray,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import {
-  getLinkedAccessToken,
-  type LinkedAccount,
-} from "../../lib/linked-account";
+import type { LinkedAccount } from "../../lib/linked-account";
+import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
 
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;

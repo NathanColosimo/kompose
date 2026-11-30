@@ -18,14 +18,10 @@ import {
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
-import {
-  TaskCreateForm,
-  type TaskFormValues,
-} from "../../task-form/task-edit-popover";
-import {
-  type CloseSaveRequest,
-  EventEditForm,
-} from "../events/event-edit-popover";
+import type { TaskFormValues } from "../../task-form/task-edit-popover";
+import { TaskCreateForm } from "../../task-form/task-edit-popover";
+import type { CloseSaveRequest } from "../events/event-edit-popover";
+import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
 import { useEventCreation } from "./use-event-creation";
 
