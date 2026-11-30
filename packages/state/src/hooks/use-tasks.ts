@@ -3,12 +3,12 @@
 import type {
   ClientTaskInsertDecoded,
   DeleteScope,
+  TaskSelectDecoded,
+  TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import {
   clientTaskInsertCodec,
-  type TaskSelectDecoded,
-  type TaskUpdateDecoded,
   taskSelectCodec,
   taskUpdateCodec,
 } from "@kompose/api/routers/task/contract";

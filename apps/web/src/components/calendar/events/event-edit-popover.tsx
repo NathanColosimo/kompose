@@ -16,10 +16,12 @@ import {
   monthlyDayOptions,
 } from "@kompose/state/event-recurrence-words";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
+import type {
+  EventRecurrencePattern,
+  EventRecurrenceFrequency as Frequency,
+} from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
-  type EventRecurrencePattern,
-  type EventRecurrenceFrequency as Frequency,
   GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   parseGoogleEventRecurrenceRule,
@@ -37,22 +39,20 @@ import {
   EVENT_CREATE_FAILURE_MESSAGE,
   SAVE_FAILURE_MESSAGE,
 } from "@kompose/state/held-save";
-import {
-  type UpdateGoogleEventInput,
-  useGoogleEventMutations,
-} from "@kompose/state/hooks/use-google-event-mutations";
+import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
+import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { getMapsSearchUrl } from "@kompose/state/locations";
+import type { MeetingLink } from "@kompose/state/meeting";
 import {
   buildGoogleMeetConferenceData,
   extractMeetingLink,
-  type MeetingLink,
 } from "@kompose/state/meeting";
+import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
-  type EventSaveChanges,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -74,9 +74,8 @@ import {
   Trash2,
   Video,
 } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 import {
-  type ReactElement,
-  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -87,18 +86,12 @@ import {
   useState,
   useTransition,
 } from "react";
-import {
-  Controller,
-  type UseFormSetValue,
-  useForm,
-  useWatch,
-} from "react-hook-form";
+import type { UseFormSetValue } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
-import {
-  RecurrenceScopeDialog,
-  type ScopeDialogSubject,
-} from "@/components/recurrence-scope-dialog";
+import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
+import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -148,12 +141,12 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
+import type { TemporalFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
   eventForScope,
   moveEventFormStart,
   saveFacts,
-  type TemporalFormValues,
 } from "./event-edit-utils";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 

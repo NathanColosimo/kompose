@@ -7,7 +7,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { parseDuration } from "../../src/duration";
 import { resolveFields } from "../../src/fields";
-import { parseMarkup, type Span } from "../../src/spans";
+import type { Span } from "../../src/spans";
+import { parseMarkup } from "../../src/spans";
 import { resolveWhen } from "../../src/when";
 import { jsonFiles, REFERENCE_NOW as now, ROOT, writeJsonl } from "./common";
 

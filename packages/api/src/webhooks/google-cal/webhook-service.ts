@@ -7,10 +7,8 @@ import type {
 } from "@kompose/db/schema/webhook-subscription";
 import { webhookSubscriptionTable } from "@kompose/db/schema/webhook-subscription";
 import { env } from "@kompose/env";
-import {
-  GoogleCalendar,
-  type GoogleCalendarService,
-} from "@kompose/google-cal/client";
+import type { GoogleCalendarService } from "@kompose/google-cal/client";
+import { GoogleCalendar } from "@kompose/google-cal/client";
 import type { Account } from "better-auth";
 import { and, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";

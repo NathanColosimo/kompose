@@ -1,5 +1,6 @@
 import { Temporal } from "temporal-polyfill";
-import { resolveFields, type TaskFields } from "./fields";
+import type { TaskFields } from "./fields";
+import { resolveFields } from "./fields";
 import { decodeSpans, encode, viterbi } from "./model/features";
 import { createNetwork } from "./model/network";
 import { WordPiece } from "./model/tokenizer";

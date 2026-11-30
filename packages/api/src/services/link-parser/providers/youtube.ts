@@ -4,11 +4,8 @@ import { Effect, Redacted } from "effect";
 import { HttpClientRequest } from "effect/http";
 import { z } from "zod";
 import { fetchJson } from "../fetch";
-import {
-  LinkParseError,
-  type LinkResolver,
-  roundToNearest15Min,
-} from "../types";
+import type { LinkResolver } from "../types";
+import { LinkParseError, roundToNearest15Min } from "../types";
 
 // ============================================================================
 // Zod schemas for YouTube Data API v3 responses

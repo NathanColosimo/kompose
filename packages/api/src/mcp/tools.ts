@@ -1,5 +1,6 @@
 import { mcp } from "@orpc/mcp";
-import { type AnyProcedure, DecoratedProcedure } from "@orpc/server";
+import type { AnyProcedure } from "@orpc/server";
+import { DecoratedProcedure } from "@orpc/server";
 import { sendPublicErrors } from "../errors";
 import { tagRouter } from "../routers/tag/router";
 import { taskRouter } from "../routers/task/router";

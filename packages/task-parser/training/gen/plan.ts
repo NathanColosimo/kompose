@@ -3,7 +3,8 @@
  * list, persona, style, labels and twist, so coverage is controlled by code
  * rather than by whatever the generator likes to write.
  */
-import { type Persona, pick, shuffled } from "./common";
+import type { Persona } from "./common";
+import { pick, shuffled } from "./common";
 
 export interface Slot {
   labels: string[];

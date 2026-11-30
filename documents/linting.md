@@ -29,6 +29,14 @@ Versions live in the root `package.json`; upgrade Biome and Ultracite together.
   operations, awaits in loops, and higher cognitive complexity. Elsewhere,
   cognitive complexity remains a warning and the other checks retain their defaults.
 
+- **Markdown:** Ultracite turns on Biome's Markdown formatter, which pads
+  every table column to its widest cell. `biome.json` turns it off, so docs
+  keep compact tables and small diffs. The Markdown linter stays on.
+- **Agent skills:** `.claude/skills/*` are symlinks into `.agents/`, which is
+  excluded. Biome follows the symlinks, so `.claude` is excluded too.
+- **Type imports:** type-only names go in their own `import type` statement
+  (Ultracite's `separatedType` style); `bun run fix` rewrites them.
+
 ## Routine fixes
 
 Tailwind class sorting follows v4 ordering and is handled by the safe fixer.

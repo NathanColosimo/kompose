@@ -2,10 +2,8 @@
 
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import {
-  calculateCollisionLayout,
-  type PositionedItem,
-} from "@kompose/state/collision-utils";
+import type { PositionedItem } from "@kompose/state/collision-utils";
+import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { blockHorizontalStyle } from "./event-position";
 
 // Resolve the CSS arithmetic at a real column width, independently of the layout algorithm.

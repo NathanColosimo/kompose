@@ -3,11 +3,8 @@ import { auth } from "@kompose/auth";
 import { MCP_RESOURCE, MCP_SCOPE } from "@kompose/auth/mcp";
 import { Database } from "@kompose/db";
 import { oauthConsent, user as userTable } from "@kompose/db/schema/auth";
-import {
-  createMcpHandler,
-  type McpRequestContext,
-  McpServer,
-} from "@modelcontextprotocol/server";
+import type { McpRequestContext } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { McpRegistrar } from "@orpc/mcp";
 import type { User } from "better-auth";
 import { and, eq } from "drizzle-orm";

@@ -2,12 +2,14 @@ import { dirname, join } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { electronClient } from "@better-auth/electron/client";
+import type {
+  DesktopBridge,
+  DesktopCommandBarShortcutPresetId,
+  DesktopInvokeMethod,
+  DesktopTaskSelection,
+} from "@kompose/desktop";
 import {
   DESKTOP_COMMAND_BAR_MAX_HEIGHT,
-  type DesktopBridge,
-  type DesktopCommandBarShortcutPresetId,
-  type DesktopInvokeMethod,
-  type DesktopTaskSelection,
   desktopChannel,
   desktopCommandBarShortcutPresets,
   ELECTRON_AUTH_CLIENT_ID,
@@ -15,15 +17,17 @@ import {
 } from "@kompose/desktop";
 import { createAuthClient } from "better-auth/client";
 import Conf from "conf";
+import type {
+  BrowserWindowConstructorOptions,
+  Point,
+  Rectangle,
+} from "electron";
 import {
   app,
   BrowserWindow,
-  type BrowserWindowConstructorOptions,
   globalShortcut,
   ipcMain,
   Menu,
-  type Point,
-  type Rectangle,
   screen,
   session,
   shell,

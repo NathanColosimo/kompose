@@ -1,9 +1,6 @@
 import { Database } from "@kompose/db";
-import {
-  type TagInsertRow,
-  type TagUpdate,
-  tagTable,
-} from "@kompose/db/schema/tag";
+import type { TagInsertRow, TagUpdate } from "@kompose/db/schema/tag";
+import { tagTable } from "@kompose/db/schema/tag";
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 

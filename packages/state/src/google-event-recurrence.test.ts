@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
-  type EventRecurrencePattern,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
   occurrenceRepeatShown,

@@ -5,7 +5,8 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { codexJson, pool } from "./codex";
-import { listSchema, type Persona, ROOT } from "./common";
+import type { Persona } from "./common";
+import { listSchema, ROOT } from "./common";
 
 const OUT = `${ROOT}data/seeds/`;
 const MODEL = "gpt-6-luna";

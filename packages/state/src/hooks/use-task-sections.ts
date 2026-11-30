@@ -7,10 +7,8 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import {
-  deriveTaskPresentation,
-  type TaskPresentationContext,
-} from "../task-presentation";
+import type { TaskPresentationContext } from "../task-presentation";
+import { deriveTaskPresentation } from "../task-presentation";
 import { useTasks } from "./use-tasks";
 
 interface TaskSections {

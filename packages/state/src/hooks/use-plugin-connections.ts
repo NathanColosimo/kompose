@@ -1,5 +1,6 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
-import { type Plugin, plugins } from "@kompose/plugins";
+import type { Plugin } from "@kompose/plugins";
+import { plugins } from "@kompose/plugins";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
 import { useStateConfig } from "../config";

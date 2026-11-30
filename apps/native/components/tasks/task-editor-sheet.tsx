@@ -12,15 +12,17 @@ import {
   getProviderLabel,
   URL_REGEX,
 } from "@kompose/state/link-meta-utils";
+import type {
+  TaskRecurrenceDayCode,
+  TaskRecurrenceEditorState,
+  TaskRecurrenceFrequency,
+} from "@kompose/state/task-recurrence";
 import {
   buildTaskRecurrence,
   getTaskRecurrenceDisplayText,
   getTaskRecurrenceEditorState,
   getTaskRecurrenceIntervalLabel,
   TASK_RECURRENCE_DAYS,
-  type TaskRecurrenceDayCode,
-  type TaskRecurrenceEditorState,
-  type TaskRecurrenceFrequency,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
 import { formatDuration } from "@kompose/state/temporal-utils";

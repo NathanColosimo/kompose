@@ -1,7 +1,8 @@
 import { Database } from "@kompose/db";
 import { webhookSubscriptionTable } from "@kompose/db/schema/webhook-subscription";
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
-import { getPluginForProvider, type PluginId } from "@kompose/plugins";
+import type { PluginId } from "@kompose/plugins";
+import { getPluginForProvider } from "@kompose/plugins";
 import { createWhoopClient } from "@kompose/whoop/client";
 import type { Account } from "better-auth";
 import { eq } from "drizzle-orm";

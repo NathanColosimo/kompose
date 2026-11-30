@@ -20,10 +20,8 @@ import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { TagManagerPopover } from "@/components/tags/tag-manager-popover";
-import {
-  type TaskDraft,
-  TaskEditorSheet,
-} from "@/components/tasks/task-editor-sheet";
+import type { TaskDraft } from "@/components/tasks/task-editor-sheet";
+import { TaskEditorSheet } from "@/components/tasks/task-editor-sheet";
 import { TaskScopeDialogs } from "@/components/tasks/task-scope-dialogs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";

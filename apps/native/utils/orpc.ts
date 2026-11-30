@@ -12,10 +12,8 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
-import {
-  type FetchRequestInit as ExpoFetchInit,
-  fetch as expoFetch,
-} from "expo/fetch";
+import type { FetchRequestInit as ExpoFetchInit } from "expo/fetch";
+import { fetch as expoFetch } from "expo/fetch";
 import { uuidv7 } from "uuidv7";
 import { authClient } from "@/lib/auth-client";
 import { env } from "@/lib/env";

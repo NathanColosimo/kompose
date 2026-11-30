@@ -3,11 +3,8 @@ import { Effect } from "effect";
 import { HttpClientRequest } from "effect/http";
 import { z } from "zod";
 import { fetchJson } from "../fetch";
-import {
-  LinkParseError,
-  type LinkResolver,
-  roundToNearest15Min,
-} from "../types";
+import type { LinkResolver } from "../types";
+import { LinkParseError, roundToNearest15Min } from "../types";
 
 // ============================================================================
 // Zod schemas for Spotify API responses

@@ -12,7 +12,8 @@ import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useAtom, useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Inbox } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { type ComponentProps, type ReactNode, useEffect, useMemo } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
@@ -31,10 +32,10 @@ import {
 } from "@/components/ui/sidebar";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
   isNarrowViewportAtom,
-  type SidebarLeftBaseViewId,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
 import { TaskItem } from "./task-item";

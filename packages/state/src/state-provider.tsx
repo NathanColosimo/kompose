@@ -4,9 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useHydrateAtoms } from "jotai/utils";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactNode } from "react";
-import { type StateConfig, stateConfigAtom } from "./config";
-import { type SubscribeToResume, useTodayTick } from "./hooks/use-today-tick";
-import { type StorageAdapter, setStorageAdapter } from "./storage";
+import type { StateConfig } from "./config";
+import { stateConfigAtom } from "./config";
+import type { SubscribeToResume } from "./hooks/use-today-tick";
+import { useTodayTick } from "./hooks/use-today-tick";
+import type { StorageAdapter } from "./storage";
+import { setStorageAdapter } from "./storage";
 
 interface StateProviderProps {
   children: ReactNode;

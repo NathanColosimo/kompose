@@ -12,10 +12,10 @@ import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsByCalendarQueryKey,
 } from "../google-calendar-query-keys";
+import type { UpdateGoogleEventVariables } from "./use-google-event-mutations";
 import {
   createGoogleEventMutationOptions,
   deleteGoogleEventMutationOptions,
-  type UpdateGoogleEventVariables,
   updateGoogleEventMutationOptions,
 } from "./use-google-event-mutations";
 

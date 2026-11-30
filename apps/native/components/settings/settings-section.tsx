@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, use } from "react";
+import type { ReactNode } from "react";
+import { createContext, use } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/ui/text";
 

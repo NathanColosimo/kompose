@@ -1,16 +1,18 @@
 "use client";
 
 import type { TaskRecurrence } from "@kompose/api/routers/task/contract";
+import type {
+  TaskRecurrenceDayCode,
+  TaskRecurrenceEditorState,
+  TaskRecurrenceEndType,
+  TaskRecurrenceFrequency,
+} from "@kompose/state/task-recurrence";
 import {
   buildTaskRecurrence,
   getTaskRecurrenceDisplayText,
   getTaskRecurrenceEditorState,
   getTaskRecurrenceIntervalLabel,
   TASK_RECURRENCE_DAYS,
-  type TaskRecurrenceDayCode,
-  type TaskRecurrenceEditorState,
-  type TaskRecurrenceEndType,
-  type TaskRecurrenceFrequency,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
 import { CalendarIcon, Repeat, X } from "lucide-react";

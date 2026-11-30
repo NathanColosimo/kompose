@@ -5,7 +5,8 @@ import { z } from "zod";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit, mapsRateLimit } from "../../ratelimit";
-import { type LocationSuggestion, mapsContract } from "./contract";
+import type { LocationSuggestion } from "./contract";
+import { mapsContract } from "./contract";
 import { GoogleMapsError } from "./errors";
 
 const tracer = trace.getTracer("kompose-api");

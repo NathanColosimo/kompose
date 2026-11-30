@@ -5,7 +5,8 @@
  */
 import { mkdir, readFile } from "node:fs/promises";
 import { parseMarkup } from "../../src/spans";
-import { jsonFiles, type RawBatch, ROOT, writeJsonl } from "./common";
+import type { RawBatch } from "./common";
+import { jsonFiles, ROOT, writeJsonl } from "./common";
 
 const name = process.argv[2] ?? "";
 const dir = `${ROOT}data/raw/${name}/`;

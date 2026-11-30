@@ -5,17 +5,15 @@ import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
 } from "./recurrence-utils";
-import {
-  type Calendar,
-  CalendarSchema,
-  type Colors,
-  ColorsSchema,
-  type CreateCalendar,
-  type CreateEvent,
-  type Event,
-  EventSchema,
-  type RecurrenceScope,
+import type {
+  Calendar,
+  Colors,
+  CreateCalendar,
+  CreateEvent,
+  Event,
+  RecurrenceScope,
 } from "./schema";
+import { CalendarSchema, ColorsSchema, EventSchema } from "./schema";
 
 interface GoogleWatchChannelInput {
   address: string;

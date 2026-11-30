@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { LinkMeta } from "@kompose/api/routers/task/contract";
-import { type StateConfig, stateConfigAtom } from "@kompose/state/config";
+import type { StateConfig } from "@kompose/state/config";
+import { stateConfigAtom } from "@kompose/state/config";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";

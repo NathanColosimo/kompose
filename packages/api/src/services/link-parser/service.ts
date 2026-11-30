@@ -3,7 +3,8 @@ import { spotifyResolver } from "./providers/spotify";
 import { substackResolver } from "./providers/substack";
 import { parseUnknownLink } from "./providers/unknown";
 import { youtubeResolver } from "./providers/youtube";
-import { type LinkResolver, normalizeLinkMetaText } from "./types";
+import type { LinkResolver } from "./types";
+import { normalizeLinkMetaText } from "./types";
 
 /** Tried in this order; the first whose `matches` accepts the URL resolves it. */
 const linkResolvers: readonly LinkResolver[] = [

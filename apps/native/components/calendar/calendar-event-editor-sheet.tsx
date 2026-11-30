@@ -12,10 +12,12 @@ import {
   calendarEventEditBlockReason,
   canWriteCalendar,
 } from "@kompose/state/google-event-editability";
+import type {
+  EventRecurrenceFrequency,
+  EventRecurrencePattern,
+} from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
-  type EventRecurrenceFrequency,
-  type EventRecurrencePattern,
   eventTimeZone,
   GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
@@ -31,10 +33,10 @@ import {
 } from "@kompose/state/google-event-recurrence";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
+import type { MeetingLink } from "@kompose/state/meeting";
 import {
   buildGoogleMeetConferenceData,
   extractMeetingLink,
-  type MeetingLink,
 } from "@kompose/state/meeting";
 import {
   formatAllDayWhen,
@@ -56,18 +58,15 @@ import {
   X,
 } from "lucide-react-native";
 import React from "react";
-import {
-  type UseFormGetValues,
-  type UseFormSetValue,
-  useForm,
-} from "react-hook-form";
+import type { UseFormGetValues, UseFormSetValue } from "react-hook-form";
+import { useForm } from "react-hook-form";
+import type { ViewProps } from "react-native";
 import {
   Linking,
   Pressable,
   Switch as RNSwitch,
   useWindowDimensions,
   View,
-  type ViewProps,
 } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -75,10 +74,10 @@ import type {
   EditEventDraft,
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
+import type { DraftTimes } from "@/components/calendar/event-times";
 import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
-  type DraftTimes,
   draftTimes,
 } from "@/components/calendar/event-times";
 import { BottomSheet } from "@/components/ui/bottom-sheet";

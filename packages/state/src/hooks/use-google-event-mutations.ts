@@ -6,15 +6,16 @@ import type {
 } from "@kompose/api/routers/google-cal/contract";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
+import type { QueryClient } from "@tanstack/react-query";
 import {
-  type QueryClient,
   replaceEqualDeep,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { type StateConfig, useStateConfig } from "../config";
+import type { StateConfig } from "../config";
+import { useStateConfig } from "../config";
 import {
   getGoogleEventsByCalendarQueryKey,
   invalidateGoogleEventQueries,
@@ -24,11 +25,8 @@ import {
   recurrenceEndDay,
   recurrenceUntilValue,
 } from "../google-event-recurrence";
-import {
-  HELD_WRITE_NETWORK_MODE,
-  type HeldSave,
-  reportHeldSaveFailure,
-} from "../held-save";
+import type { HeldSave } from "../held-save";
+import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 
 /**
  * Extended update input that includes the full Event for client-side sanitization.

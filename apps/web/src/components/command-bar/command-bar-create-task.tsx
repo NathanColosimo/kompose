@@ -26,13 +26,8 @@ import {
   PlayCircleIcon,
   RepeatIcon,
 } from "lucide-react";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useState,
-  useTransition,
-} from "react";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +37,8 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { formatPlainDate } from "@/lib/temporal-utils";
-import { type MagicParse, useMagicTask } from "@/lib/use-magic-task";
+import type { MagicParse } from "@/lib/use-magic-task";
+import { useMagicTask } from "@/lib/use-magic-task";
 import { cn } from "@/lib/utils";
 
 const TAG_QUERY_PATTERN = /#(?<tagQuery>[^#]*)$/u;

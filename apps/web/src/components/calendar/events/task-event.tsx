@@ -26,7 +26,8 @@ import {
   calculateEventPosition,
   GRIP_PROPS,
 } from "../event-position";
-import { BlockContent, type BlockDetail, eventColor } from "./block-content";
+import type { BlockDetail } from "./block-content";
+import { BlockContent, eventColor } from "./block-content";
 
 /**
  * A task block's surface: tinted like an event when a tag gives it a color,

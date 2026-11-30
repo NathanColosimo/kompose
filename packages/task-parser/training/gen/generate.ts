@@ -8,7 +8,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { codexJson, pool } from "./codex";
 import { listSchema, ROOT, readSeeds, rng } from "./common";
 import { EXAMPLES } from "./examples";
-import { type Focus, planSlot, type Slot } from "./plan";
+import type { Focus, Slot } from "./plan";
+import { planSlot } from "./plan";
 
 /** The final answer: examples written for the batch's slots. */
 const outputSchema = listSchema("examples", {

@@ -8,10 +8,8 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import {
-  deriveTaskPresentation,
-  type TaskSearchDestination,
-} from "@kompose/state/task-presentation";
+import type { TaskSearchDestination } from "@kompose/state/task-presentation";
+import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,

@@ -216,14 +216,16 @@
     @apply border-border outline-ring/50;
   }
 
-  html:has([data-dashboard-layout]),
-  body:has([data-dashboard-layout]) {
-    overscroll-behavior-y: none;
-  }
-
   body {
     letter-spacing: var(--tracking-normal);
     @apply bg-background text-foreground;
+  }
+
+  @supports (overscroll-behavior-y: none) {
+    html:has([data-dashboard-layout]),
+    body:has([data-dashboard-layout]) {
+      overscroll-behavior-y: none;
+    }
   }
 }
 
@@ -295,12 +297,12 @@
    popover or menu or move focus off a control. While either is happening, the
    region takes clicks; dragging resumes once that click lands. */
 [data-desktop-runtime="electron"]
+  [data-desktop-drag-region]:has(:focus-visible),
+[data-desktop-runtime="electron"]
   body:has(
     [data-radix-popper-content-wrapper] > :not([data-slot="tooltip-content"])
   )
-  [data-desktop-drag-region],
-[data-desktop-runtime="electron"]
-  [data-desktop-drag-region]:has(:focus-visible) {
+  [data-desktop-drag-region] {
   -webkit-app-region: no-drag;
 }
 /* Open overlays are portaled above the header; keep them clickable there. */
