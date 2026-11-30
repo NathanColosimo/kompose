@@ -53,9 +53,10 @@ export const daysContract = {
     .output(dayDataSchema),
   /**
    * A plugin the phone feeds sends a range of days, of any length: its whole
-   * history goes in one request, so it is stored in full or not at all.
-   * `metrics` takes the place of every number the plugin stored for those
-   * days, so a number that is no longer sent is deleted.
+   * history goes in one request, so it is stored in full or not at all. For
+   * each metric in `metrics`, its numbers take the place of what the plugin
+   * stored for those days, so a day's number that is no longer sent is
+   * deleted. A metric that isn't in `metrics` at all is left alone.
    */
   write: oc
     .input(
@@ -68,8 +69,12 @@ export const daysContract = {
         })
         .refine(
           ({ endDate, metrics, startDate }) =>
+            startDate <= endDate &&
             metrics.every(({ date }) => date >= startDate && date <= endDate),
-          { error: "Every metric's date must be inside the range" }
+          {
+            error:
+              "The range can't end before it starts, and every metric's date must be inside it",
+          }
         )
     )
     .output(z.null()),

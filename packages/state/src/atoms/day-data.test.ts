@@ -11,7 +11,12 @@ import { Temporal } from "temporal-polyfill";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { stateConfigAtom } from "../config";
 import { currentDateAtom } from "./current-date";
-import { dayMetricsByDayAtom, hasDayDataAtom, workoutsAtom } from "./day-data";
+import {
+  dayMetricsByDayAtom,
+  hasDayDataAtom,
+  refreshDayData,
+  workoutsAtom,
+} from "./day-data";
 
 function connection(
   id: string,
@@ -76,6 +81,7 @@ function createHarness() {
     },
   });
   const requests: { input: unknown; resolve: (data: DayData) => void }[] = [];
+  const onRequest: (() => void)[] = [];
 
   queryClient.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, [
     connection("whoop-a"),
@@ -88,9 +94,17 @@ function createHarness() {
       unlinkAccount: () => Promise.resolve(),
     },
     orpc: createORPCClient<AppRouterClient>({
-      call: (_path, input) => {
+      call: (path, input) => {
+        if (path.join("/") === "plugins/connections") {
+          return Promise.resolve(
+            queryClient.getQueryData(PLUGIN_CONNECTIONS_QUERY_KEY)
+          );
+        }
         const { promise, resolve } = Promise.withResolvers<DayData>();
         requests.push({ input, resolve });
+        for (const started of onRequest.splice(0)) {
+          started();
+        }
         return promise;
       },
     }),
@@ -102,6 +116,11 @@ function createHarness() {
       unsubscribe();
       queryClient.clear();
     },
+    /** Resolves when the next day data request starts. */
+    nextRequest: () =>
+      new Promise<void>((resolve) => {
+        onRequest.push(resolve);
+      }),
     queryClient,
     request: (index: number) => {
       const request = requests[index];
@@ -178,6 +197,22 @@ describe("day data atoms", () => {
     await waitForAtom(store, dayMetricsByDayAtom, (map) => map.size === 1);
     expect(store.get(dayMetricsByDayAtom).get("2026-12-06")).toEqual({
       recovery_score: 55,
+    });
+  });
+
+  test("a refresh while the first request is still out shows the later answer, not the earlier one", async () => {
+    const { queryClient, store } = harness;
+    // The first request is out. A plugin then writes, and tells this client.
+    const second = harness.nextRequest();
+    const refreshed = refreshDayData(queryClient);
+    await second;
+    // The first request was answered before the write.
+    harness.request(0).resolve(dayData("2026-11-06", 10));
+    harness.request(1).resolve(dayData("2026-11-06", 80));
+    await refreshed;
+    await waitForAtom(store, dayMetricsByDayAtom, (map) => map.size === 1);
+    expect(store.get(dayMetricsByDayAtom).get("2026-11-06")).toEqual({
+      recovery_score: 80,
     });
   });
 });

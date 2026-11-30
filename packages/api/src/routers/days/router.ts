@@ -7,7 +7,7 @@ import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { implement } from "@orpc/server";
-import { and, between, eq, isNull } from "drizzle-orm";
+import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
@@ -149,12 +149,17 @@ export const daysRouter = os.router({
         if (!connection) {
           return yield* new PluginNotConnectedError({ pluginId });
         }
+        // A metric with no number in the request keeps what is stored: the
+        // phone reads one as empty when the user has refused access to it.
         yield* tx
           .delete(dayMetricTable)
           .where(
             and(
               eq(dayMetricTable.connectionId, connection.id),
-              between(dayMetricTable.date, startDate, endDate)
+              between(dayMetricTable.date, startDate, endDate),
+              inArray(dayMetricTable.metric, [
+                ...new Set(metrics.map(({ metric }) => metric)),
+              ])
             )
           );
         // Postgres takes 65,535 parameters in one statement.

@@ -4,8 +4,7 @@ import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/eve
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
-import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
+import { refreshDayData } from "../atoms/day-data";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import {
@@ -112,19 +111,6 @@ export function useRealtimeSync({
     [queryClient]
   );
 
-  // The connections decide whether day data is fetched at all, and a plugin
-  // the phone feeds is connected from another device.
-  const invalidateDayData = React.useCallback(
-    () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
-        }),
-        queryClient.invalidateQueries({ queryKey: DAY_DATA_QUERY_KEY }),
-      ]),
-    [queryClient]
-  );
-
   const invalidateCriticalQueries = React.useCallback(() => {
     return Promise.all([
       invalidateTaskQueries(),
@@ -134,9 +120,9 @@ export function useRealtimeSync({
       queryClient.invalidateQueries({
         queryKey: GOOGLE_EVENT_MASTER_QUERY_KEY,
       }),
-      invalidateDayData(),
+      refreshDayData(queryClient),
     ]);
-  }, [invalidateDayData, invalidateTaskQueries, queryClient]);
+  }, [invalidateTaskQueries, queryClient]);
 
   const handleSyncEvent = React.useCallback(
     (event: SyncEvent) => {
@@ -150,7 +136,7 @@ export function useRealtimeSync({
           return;
         }
         case "days": {
-          invalidateDayData();
+          refreshDayData(queryClient);
           return;
         }
         default: {
@@ -158,7 +144,7 @@ export function useRealtimeSync({
         }
       }
     },
-    [invalidateDayData, invalidateGoogleCalendarQueries, invalidateTaskQueries]
+    [invalidateGoogleCalendarQueries, invalidateTaskQueries, queryClient]
   );
 
   React.useEffect(() => {

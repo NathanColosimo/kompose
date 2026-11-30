@@ -67,7 +67,11 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
     const write = (
       context: typeof owner.context,
       range: { endDate: string; startDate: string },
-      metrics: { date: string; metric: "protein_g"; value: number }[]
+      metrics: {
+        date: string;
+        metric: "fat_g" | "protein_g";
+        value: number;
+      }[]
     ) => call(daysRouter.write, { ...range, metrics, pluginId }, { context });
 
     try {
@@ -127,6 +131,21 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         { date: "2026-11-29", metric: "protein_g", pluginId, value: 120 },
       ]);
 
+      // A write with no number for a metric leaves that metric's days alone,
+      // as when the phone can no longer read it.
+      await write(owner.context, november, [
+        { date: "2026-11-29", metric: "fat_g", value: 70 },
+      ]);
+      const afterFat = await numbers(owner.context);
+      expect(afterFat).toHaveLength(3);
+      expect(afterFat).toEqual(
+        expect.arrayContaining([
+          { date: "2026-11-27", metric: "protein_g", pluginId, value: 140 },
+          { date: "2026-11-29", metric: "protein_g", pluginId, value: 120 },
+          { date: "2026-11-29", metric: "fat_g", pluginId, value: 70 },
+        ])
+      );
+
       // A long history goes in one write and is stored in full, next to the
       // one number already stored after it. It is more rows than Postgres
       // takes in one statement.
@@ -156,7 +175,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
       // Another user can't disconnect it; its owner can, and the data goes.
       const connectionId = connection?.id ?? "";
       await call(pluginsRouter.disconnect, { connectionId }, other);
-      expect(await numbers(owner.context)).toHaveLength(2);
+      expect(await numbers(owner.context)).toHaveLength(3);
       await call(pluginsRouter.disconnect, { connectionId }, owner);
       expect(await call(pluginsRouter.connections, undefined, owner)).toEqual(
         []

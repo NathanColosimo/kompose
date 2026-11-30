@@ -1,12 +1,31 @@
 import type { Activity, DayData } from "@kompose/api/routers/days/contract";
 import { plugins } from "@kompose/plugins";
+import type { QueryClient } from "@tanstack/query-core";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { getStateConfig } from "../config";
 import { currentDateAtom } from "./current-date";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
 
 export const DAY_DATA_QUERY_KEY = ["days"] as const;
+
+/**
+ * Reads the user's connections and day data again, after a plugin wrote or
+ * one was connected on another device. The connections decide whether day
+ * data is fetched at all. A request already out is dropped first: it may
+ * have been answered before the write, and a first request's answer would
+ * otherwise be kept as the fresh one.
+ */
+export async function refreshDayData(queryClient: QueryClient): Promise<void> {
+  const queryKeys = [PLUGIN_CONNECTIONS_QUERY_KEY, DAY_DATA_QUERY_KEY];
+  await Promise.all(
+    queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
+  );
+  await Promise.all(
+    queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+  );
+}
 
 /** One day's numbers, by metric. */
 export type DayMetrics = Partial<
