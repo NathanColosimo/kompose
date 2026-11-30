@@ -77,7 +77,9 @@ export async function syncAppleHealth(history: "all" | "recent") {
   ).flat();
 
   // HealthKit also reads as empty when the user refused access, and it
-  // doesn't say which. So an empty read never deletes what is stored.
+  // doesn't say which. So an empty read never deletes what is stored: nothing
+  // is sent when every quantity is empty, and `days.write` leaves a metric
+  // alone when it gets no number for it.
   const firstDate = metrics.map(({ date }) => date).sort()[0];
   if (firstDate === undefined) {
     return;
