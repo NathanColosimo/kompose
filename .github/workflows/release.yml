@@ -114,7 +114,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          url=$(bunx vercel@65.0.0 deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          url=$(bunx vercel@68.0.0 deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Staged $url" >> "$GITHUB_STEP_SUMMARY"
       # Calls a real API procedure without a session: it must load the API code
@@ -129,7 +129,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           # vercel curl forwards its flags to curl; the CLI reads VERCEL_TOKEN.
-          bunx vercel@65.0.0 curl "$URL/api/rpc/tags/list" -- \
+          bunx vercel@68.0.0 curl "$URL/api/rpc/tags/list" -- \
             --silent --show-error --output "$RUNNER_TEMP/smoke.json" \
             --request POST --header "content-type: application/json" --data "{}"
           if ! jq -e '.json.code == "UNAUTHORIZED"' "$RUNNER_TEMP/smoke.json" > /dev/null; then
@@ -147,7 +147,7 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: bunx vercel@65.0.0 promote "$URL" --yes --token "$VERCEL_TOKEN"
+        run: bunx vercel@68.0.0 promote "$URL" --yes --token "$VERCEL_TOKEN"
       - name: Mark web shipped
         run: |
           git tag -f shipped/web "$GITHUB_SHA"
