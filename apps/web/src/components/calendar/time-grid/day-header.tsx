@@ -1,13 +1,13 @@
 "use client";
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import {
-  type DayMetrics,
-  describeDayMetrics,
-} from "@kompose/state/atoms/day-data";
+import type { DayMetrics } from "@kompose/state/atoms/day-data";
+import { describeDayMetrics } from "@kompose/state/atoms/day-data";
 import { useAtomValue } from "jotai";
-import { Activity, Flame, type LucideIcon, Moon, Utensils } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Activity, Flame, Moon, Utensils } from "lucide-react";
+import type { ReactNode } from "react";
+import { memo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 
