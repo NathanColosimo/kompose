@@ -277,8 +277,14 @@ git push -f origin refs/tags/shipped/web refs/tags/shipped/mobile \
 
 ## Xcode version
 
-iOS builds run on GitHub's `macos-26` runner with the Xcode pinned by the
-`setup-xcode` step in `release.yml` (26.6, the newest on that image). Expo's own
-SDK 58 build image uses Xcode 27; if a build needs it, bump that version once
-GitHub's runner image includes it
-([runner images](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)).
+iOS builds run on GitHub's `xcode-27` runner with Xcode 27.1, pinned by the
+`setup-xcode` step in `release.yml`. That is the Xcode in Expo's SDK 58 build
+image (`sdk-58`). App Store Connect rejects uploads built with an SDK older than
+iOS 27 from April 2027 (warning ITMS-90725 until then). The iOS 27 SDK needs
+the UIKit scene life cycle, which the SDK 58 template already uses
+(`SceneDelegate`). Move the pin with Expo's image for the SDK
+([runner image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md),
+[Expo images](https://docs.expo.dev/build-reference/infrastructure/)).
+
+actionlint doesn't know the `xcode-27` label yet, so `.github/actionlint.yaml`
+lists it. Remove that file once an actionlint release does.

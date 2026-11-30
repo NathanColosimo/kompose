@@ -163,7 +163,7 @@ jobs:
     needs: [ changes, web ]
     if: ${{ !cancelled() && (needs.web.result == 'success' || needs.web.result == 'skipped') && needs.changes.outputs.mobile == 'true' }}
     # OTA updates don't need macOS, and Linux runners start sooner.
-    runs-on: ${{ needs.changes.outputs.ios-build == 'true' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.changes.outputs.ios-build == 'true' && 'xcode-27' || 'ubuntu-latest' }}
     environment: production
     concurrency:
       group: release-mobile
@@ -200,12 +200,12 @@ jobs:
         run: |
           bunx eas-cli@27.11.0 update --channel production --environment production --platform ios \
             --message "$(git log -1 --format=%s)" --non-interactive
-      # Newest Xcode on the macos-26 image. Expo's SDK 58 build image uses
-      # Xcode 27; move to it once the runner image ships it.
+      # The Xcode that Expo's SDK 58 build image uses. App Store Connect
+      # requires the iOS 27 SDK (Xcode 27) from April 2027.
       - if: steps.fingerprint.outputs.build == 'true'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: "26.6"
+          xcode-version: "27.1"
       # ccache reuses C/C++/Objective-C objects from the last native build, so
       # only files that changed recompile. Swift is not cached.
       # React Native's compiler wrapper runs $CCACHE_BINARY, but Xcode doesn't
