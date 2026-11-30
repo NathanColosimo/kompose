@@ -19,6 +19,7 @@ export const dayMetrics = [
   "recovery_score",
   "sleep_duration_min",
   "sleep_performance",
+  "steps",
   "strain",
 ] as const;
 

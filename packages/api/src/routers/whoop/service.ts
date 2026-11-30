@@ -143,6 +143,7 @@ function toRows(connectionId: string, day: WhoopDay) {
     recovery_score: day.recovery?.score?.recovery_score,
     sleep_duration_min: primarySleep && asleepMinutes(primarySleep),
     sleep_performance: primarySleep?.score?.sleep_performance_percentage,
+    steps: day.cycle?.step_count,
     strain: day.cycle?.score?.strain,
   };
   const shared = { connectionId, date: day.day };

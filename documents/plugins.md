@@ -202,7 +202,7 @@ Work today:
 | Plugin | What it does |
 | --- | --- |
 | `google-calendar` | Renews the user's watch channels, so Google keeps calling for their calendars |
-| `whoop` | Fetches the user's last few WHOOP days again, because WHOOP sends no webhook for a day's strain and energy |
+| `whoop` | Fetches the user's last few WHOOP days again, because WHOOP sends no webhook for cycle strain, energy, or steps |
 
 ## Adding a plugin
 
@@ -250,9 +250,10 @@ Metrics:
 | `recovery_score` | 0 to 100 | The recovery's `recovery_score` | None |
 | `sleep_duration_min` | Minutes asleep in the day's main sleep | Light, slow-wave and REM time of the main sleep | The asleep stages of the night's `sleepAnalysis` samples |
 | `sleep_performance` | 0 to 100: sleep against the sleep needed | The main sleep's `sleep_performance_percentage` | None |
+| `steps` | Step count | The cycle's `step_count` | `stepCount` for the calendar day |
 | `strain` | WHOOP's 0 to 21 scale | The cycle's `strain` | None |
 
-Apple Health will add metrics WHOOP's API doesn't have, such as `steps`. Heart rate variability needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
+Heart rate variability needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
 
 Activity kinds:
 

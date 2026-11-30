@@ -96,12 +96,15 @@ What one WHOOP day becomes (`toRows` in `service.ts`):
 | --- | --- |
 | The cycle's `kilojoule` | `day_metric` `energy_burned_kcal` |
 | The cycle's `strain` | `day_metric` `strain` |
+| The cycle's `step_count` | `day_metric` `steps` |
 | The recovery's `recovery_score` | `day_metric` `recovery_score` |
 | The primary sleep's asleep time and `sleep_performance_percentage` | `day_metric` `sleep_duration_min` and `sleep_performance` |
 | Each sleep and nap | `activity` of kind `sleep`, with `asleepMinutes` and `nap` |
 | Each workout | `activity` of kind `workout`, titled with its `sport_name`, with `strain` |
 
 Every row's `date` is the display day from the grouping above. A number WHOOP hasn't scored yet has no row.
+
+[WHOOP step counts](https://developer.whoop.com/docs/developing/user-data/cycle/#step-count) cover the physiological cycle. The existing `read:cycles` scope covers them. A missing, null, or invalid count produces no steps row. A count of zero is stored.
 
 `WhoopService.sync` fetches a range of days from WHOOP and stores them in place of what was stored for those days, in one transaction. A record WHOOP no longer has goes with it. It runs at three moments:
 
@@ -114,7 +117,7 @@ Every row's `date` is the display day from the grouping above. A number WHOOP ha
 
 - **A read of stored days asks WHOOP nothing.** Only a read before `synced_from` waits for WHOOP.
 - **`synced_from` moves back only when a read's days reach it.** Paging back month by month does that, because the calendar's windows overlap. A jump to a date years back fetches that window alone, and fetches it again on each read, until the history reaches it. Filling the whole gap in one request could mean years of records.
-- **The fetch on connect is the catch-up.** WHOOP sends no webhook for a cycle, so a day's strain and energy only change here, and a skipped webhook is made up here. The app reconnects when the user comes back to it, and every 11 minutes while it stays open.
+- **The fetch on connect is the catch-up.** WHOOP sends no webhook for changes to cycle strain, energy, or steps. A webhook for a sleep, recovery, or workout updates these metrics too if it refreshes the same day. The app reconnects when the user comes back to it, and every 11 minutes while it stays open.
 - **The 10-minute limit** is `connection.synced_at`. WHOOP limits the requests an app makes in a day, and a user switching windows would spend them.
 - **The fetch window is a day wider than the days asked for,** on both sides: a cycle starts the evening before its day, and the user can be east or west of UTC. Days at the edges of the window come back incomplete, so only the days asked for are stored.
 - **Unlinking deletes the rows** with the connection.
@@ -144,7 +147,7 @@ Nothing on the calendar is specific to WHOOP. The components below draw day metr
 
 ### Day Header Stats
 
-Recovery (color-coded dot), strain, and time asleep shown as compact badges below the date number; the tooltip adds sleep performance and calories. Recovery dot: green (67-100), yellow (34-66), red (0-33). Each is a day metric, and one that has no row isn't drawn.
+Recovery (color-coded dot), strain, and time asleep shown as compact badges below the date number on web. Its tooltip adds sleep performance, calories, and steps. On mobile, the day header's accessibility label includes steps alongside recovery and strain. Recovery dot: green (67-100), yellow (34-66), red (0-33). Each is a day metric, and one that has no row isn't drawn.
 
 ### Sleep & Nap Bands
 

@@ -470,6 +470,9 @@ function dayHeaderLabel(
     metrics?.strain === undefined
       ? null
       : `strain ${metrics.strain.toFixed(1)}`,
+    metrics?.steps === undefined
+      ? null
+      : `${metrics.steps.toLocaleString()} steps`,
   ]
     .filter(Boolean)
     .join(", ");

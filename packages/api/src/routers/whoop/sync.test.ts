@@ -1,5 +1,5 @@
-import { describe, expect, mock, test } from "bun:test";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { describe, expect, mock, spyOn, test } from "bun:test";
+import { type Effect, Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
@@ -11,12 +11,16 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
     const day = today.subtract({ days: 1 }).toString();
     const dayBefore = today.subtract({ days: 2 }).toString();
     const record = {
+      created_at: `${day}T12:00:00Z`,
+      score_state: "SCORED",
       timezone_offset: "+00:00",
       updated_at: `${day}T12:00:00Z`,
+      user_id: 123,
     };
     const sleepId = crypto.randomUUID();
     const napId = crypto.randomUUID();
     const workoutId = crypto.randomUUID();
+    let stepCount: number | string | null | undefined = 8234;
     // What WHOOP has. The tests change it, as WHOOP's data changes.
     const whoop = {
       cycles: [
@@ -26,6 +30,9 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           id: 1,
           score: { kilojoule: 8368, strain: 12.4 },
           start: `${dayBefore}T22:00:00Z`,
+          get step_count() {
+            return stepCount;
+          },
         },
       ],
       recoveries: [
@@ -59,6 +66,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           end: `${day}T14:30:00Z`,
           id: napId,
           nap: true,
+          score_state: "PENDING_SCORE",
           start: `${day}T14:00:00Z`,
         },
       ],
@@ -74,27 +82,12 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       ],
     };
     const fetches: string[] = [];
-    const list = (name: keyof typeof whoop) => () =>
-      Effect.sync(() => {
-        fetches.push(name);
-        return whoop[name];
-      });
-    const get = (name: "sleeps" | "workouts") => (id: string) =>
-      Effect.suspend(() => {
-        fetches.push(`get ${name}`);
-        const found = whoop[name].find((item) => item.id === id);
-        return found ? Effect.succeed(found) : Effect.fail(new Error("404"));
-      });
-    mock.module("@kompose/whoop/client", () => ({
-      createWhoopClient: () => ({
-        getSleep: get("sleeps"),
-        getWorkout: get("workouts"),
-        listCycles: list("cycles"),
-        listRecoveries: list("recoveries"),
-        listSleeps: list("sleeps"),
-        listWorkouts: list("workouts"),
-      }),
-    }));
+    const routes = new Map<string, keyof typeof whoop>([
+      ["/developer/v2/activity/sleep", "sleeps"],
+      ["/developer/v2/activity/workout", "workouts"],
+      ["/developer/v2/cycle", "cycles"],
+      ["/developer/v2/recovery", "recoveries"],
+    ]);
     const published: { channel: string; message: string }[] = [];
     mock.module("@kompose/redis", () => ({
       createSubscriber: () => {
@@ -177,6 +170,29 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       return connection?.syncedFrom;
     };
     const lists = ["cycles", "recoveries", "sleeps", "workouts"];
+    const fetchWhoop = (input: Parameters<typeof fetch>[0]) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const name = routes.get(url.pathname);
+      if (name) {
+        fetches.push(name);
+        return Promise.resolve(Response.json({ records: whoop[name] }));
+      }
+
+      const separator = url.pathname.lastIndexOf("/");
+      const parent = routes.get(url.pathname.slice(0, separator));
+      if (parent === "sleeps" || parent === "workouts") {
+        fetches.push(`get ${parent}`);
+        const id = url.pathname.slice(separator + 1);
+        const found = whoop[parent].find((item) => item.id === id);
+        return Promise.resolve(
+          found ? Response.json(found) : new Response(null, { status: 404 })
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url.pathname}`);
+    };
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(fetchWhoop, { preconnect: fetch.preconnect })
+    );
 
     try {
       // The first read stores 90 days of history.
@@ -222,6 +238,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         recovery_score: 81,
         sleep_duration_min: 7 * 60,
         sleep_performance: 88,
+        steps: 8234,
         strain: 12.4,
       });
       expect(fetches.sort()).toEqual(lists);
@@ -299,14 +316,32 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         throw new Error("No cycle");
       }
       cycle.score.strain = 14;
+      stepCount = 0;
       await run((service) => service.syncRecent(userId));
       await run((service) => service.syncRecent(userId));
       expect(fetches.sort()).toEqual(lists);
       expect(published).toHaveLength(5);
-      expect(
-        (await readDay()).metrics.find(({ metric }) => metric === "strain")
-          ?.value
-      ).toBe(14);
+      const refreshed = (await readDay()).metrics;
+      expect(refreshed.find(({ metric }) => metric === "strain")?.value).toBe(
+        14
+      );
+      expect(refreshed.find(({ metric }) => metric === "steps")?.value).toBe(0);
+
+      // Older responses can omit steps. Missing or unusable counts must not
+      // stop other metrics from refreshing or leave a stale count behind.
+      const refreshWithoutSteps = async (count: string | null | undefined) => {
+        stepCount = count;
+        cycle.score.strain += 1;
+        await changed("sleep.updated", sleepId);
+        const { metrics } = await readDay();
+        expect(metrics.find(({ metric }) => metric === "strain")?.value).toBe(
+          cycle.score.strain
+        );
+        expect(metrics.some(({ metric }) => metric === "steps")).toBe(false);
+      };
+      await refreshWithoutSteps("unavailable");
+      await refreshWithoutSteps(undefined);
+      await refreshWithoutSteps(null);
 
       // An edit moves the sleep, and its cycle's records with it, to the
       // day before. The day they left is fetched again too.
@@ -326,6 +361,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         metrics: [],
       });
     } finally {
+      fetchSpy.mockRestore();
       await db.delete(user).where(eq(user.id, userId));
       await runtime.dispose();
     }
