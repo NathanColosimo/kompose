@@ -477,7 +477,7 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
   // doesn't fit the column wraps out of sight.
   return (
     <View
-      className="flex-row flex-wrap items-center gap-x-2 overflow-hidden"
+      className="flex-row flex-wrap items-center justify-center gap-x-2 overflow-hidden"
       style={{ height: 14 * scale }}
     >
       {metrics?.recovery_score === undefined ? null : (
