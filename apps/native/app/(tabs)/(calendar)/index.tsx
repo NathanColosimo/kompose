@@ -91,6 +91,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Flame,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -406,13 +407,13 @@ const WORKOUT_COLOR = {
 };
 
 interface PositionedWorkout extends DaySegment {
+  details: WorkoutActivity["details"];
   /** The whole workout's end, for its time text. */
   end: Temporal.ZonedDateTime;
   id: string;
   /** The name of the plugin that recorded it, such as "WHOOP". */
   source: string;
   start: Temporal.ZonedDateTime;
-  strain: number | null;
   /** The provider's name for it, such as its sport. */
   title: string | null;
 }
@@ -431,11 +432,11 @@ function workoutSegmentsForDay(
       ? [
           {
             ...segment,
+            details: workout.details,
             end,
             id: workout.id,
             source: pluginName(workout.pluginId),
             start,
-            strain: workout.details.strain,
             title: workout.title,
           },
         ]
@@ -676,6 +677,31 @@ function AllDayListSheet({
   );
 }
 
+/** A workout's strain and calories burned, as block details. */
+function workoutDetails({
+  energyBurnedKcal,
+  strain,
+}: WorkoutActivity["details"]): BlockDetail[] {
+  const calories =
+    energyBurnedKcal === undefined ? null : Math.round(energyBurnedKcal);
+  return [
+    strain === null
+      ? null
+      : {
+          icon: Activity,
+          label: `Strain ${strain.toFixed(1)}`,
+          short: strain.toFixed(1),
+        },
+    calories === null
+      ? null
+      : {
+          icon: Flame,
+          label: `${calories.toLocaleString()} calories`,
+          short: String(calories),
+        },
+  ].filter((detail) => detail !== null);
+}
+
 /** A workout's details; workouts are read-only in Kompose. */
 function WorkoutSheet({
   onClose,
@@ -696,11 +722,11 @@ function WorkoutSheet({
           <Text className="text-foreground">
             {formatTimeRange(workout.start, workout.end)}
           </Text>
-          {workout.strain === null ? null : (
-            <Text className="text-foreground">
-              Strain {workout.strain.toFixed(1)}
+          {workoutDetails(workout.details).map(({ label }) => (
+            <Text className="text-foreground" key={label}>
+              {label}
             </Text>
-          )}
+          ))}
           <Text className="text-muted-foreground text-sm">
             From {workout.source}. Edit workouts in the {workout.source} app.
           </Text>
@@ -2094,17 +2120,7 @@ export default function CalendarTab() {
                               }
                               columnIndex={layout?.columnIndex}
                               columnSpan={layout?.columnSpan}
-                              details={
-                                workout.strain === null
-                                  ? []
-                                  : [
-                                      {
-                                        icon: Activity,
-                                        label: `Strain ${workout.strain.toFixed(1)}`,
-                                        short: workout.strain.toFixed(1),
-                                      },
-                                    ]
-                              }
+                              details={workoutDetails(workout.details)}
                               end={workout.end}
                               height={blockHeight(minutes)}
                               key={workout.id}

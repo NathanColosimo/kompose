@@ -24,6 +24,7 @@ const activityDetailsSchemas = {
     nap: z.boolean(),
   }),
   workout: z.object({
+    energyBurnedKcal: z.number().optional(),
     /** WHOOP's 0 to 21 scale. */
     strain: z.number().nullable(),
   }),

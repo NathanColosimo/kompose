@@ -100,7 +100,7 @@ What one WHOOP day becomes (`toRows` in `service.ts`):
 | The recovery's `recovery_score` | `day_metric` `recovery_score` |
 | The primary sleep's asleep time and `sleep_performance_percentage` | `day_metric` `sleep_duration_min` and `sleep_performance` |
 | Each sleep and nap | `activity` of kind `sleep`, with `asleepMinutes` and `nap` |
-| Each workout | `activity` of kind `workout`, titled with its `sport_name`, with `strain` |
+| Each workout | `activity` of kind `workout`, titled with its `sport_name`, with `strain` and `energyBurnedKcal` (its `kilojoule` in kilocalories, left out when WHOOP has none) |
 
 Every row's `date` is the display day from the grouping above. A number WHOOP hasn't scored yet has no row.
 
@@ -158,7 +158,7 @@ Recovery (color-coded dot), strain, and time asleep shown as compact badges belo
 
 ### Workout Blocks
 
-`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: strain, the workout's title (its sport), and time range. The tooltip names the plugin that recorded it. Cross-midnight workouts render in both day columns (clamped).
+`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: strain, calories burned, the workout's title (its sport), and time range. The tooltip names the plugin that recorded it. Cross-midnight workouts render in both day columns (clamped).
 
 ### Cross-Day Rendering
 

@@ -1,8 +1,9 @@
 "use client";
 
+import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
-import { Activity } from "lucide-react";
+import { Activity, Flame } from "lucide-react";
 import { memo } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -16,6 +17,7 @@ import {
   blockHorizontalStyle,
   blockStackStyle,
 } from "../event-position";
+import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
 const WORKOUT_COLOR = eventColor("var(--workout)");
@@ -23,15 +25,40 @@ const WORKOUT_COLOR = eventColor("var(--workout)");
 interface WorkoutEventProps {
   /** Calendar date this column represents — used for clamping cross-day workouts */
   columnDate: Temporal.PlainDate;
+  details: WorkoutActivity["details"];
   end: string;
   layout?: ItemLayout;
   /** The name of the plugin that recorded it, such as "WHOOP". */
   source: string;
   start: string;
-  strain: number | null;
   timeZone: string;
   /** The provider's name for it, such as its sport. */
   title: string | null;
+}
+
+/** A workout's strain and calories burned, as block details. */
+function workoutDetails({
+  energyBurnedKcal,
+  strain,
+}: WorkoutActivity["details"]): BlockDetail[] {
+  const calories =
+    energyBurnedKcal === undefined ? null : Math.round(energyBurnedKcal);
+  return [
+    strain === null
+      ? null
+      : {
+          icon: Activity,
+          label: `Strain ${strain.toFixed(1)}`,
+          short: strain.toFixed(1),
+        },
+    calories === null
+      ? null
+      : {
+          icon: Flame,
+          label: `${calories.toLocaleString()} calories`,
+          short: String(calories),
+        },
+  ].filter((detail) => detail !== null);
 }
 
 /**
@@ -40,8 +67,8 @@ interface WorkoutEventProps {
  * correctly in both day columns.
  */
 export const WorkoutEvent = memo(function WorkoutEventInner({
+  details,
   source,
-  strain,
   title,
   start,
   end,
@@ -77,6 +104,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
   const height = Math.max(20, (durationMinutes / 60) * PIXELS_PER_HOUR);
 
   const label = title || "Workout";
+  const blockDetails = workoutDetails(details);
 
   return (
     <div
@@ -90,7 +118,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
       title={[
         `${source} workout: ${label}`,
         formatTimeRange(workoutStart, workoutEnd),
-        strain === null ? null : `strain ${strain.toFixed(1)}`,
+        ...blockDetails.map((detail) => detail.label),
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -108,17 +136,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
         style={WORKOUT_COLOR}
       >
         <BlockContent
-          details={
-            strain === null
-              ? []
-              : [
-                  {
-                    icon: Activity,
-                    label: `Strain ${strain.toFixed(1)}`,
-                    short: strain.toFixed(1),
-                  },
-                ]
-          }
+          details={blockDetails}
           end={clampedEnd}
           shownEnd={workoutEnd}
           shownStart={workoutStart}

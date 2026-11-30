@@ -260,7 +260,7 @@ Activity kinds:
 | `kind` | `details` | From WHOOP | From Apple Health (planned) |
 | --- | --- | --- | --- |
 | `sleep` | `asleepMinutes` (null until the provider scores it), `nap` | A sleep record. `nap` is WHOOP's own flag | The `sleepAnalysis` samples of one sleep, merged. Apple has no nap flag |
-| `workout` | `strain` (WHOOP's scale; null from anyone else) | A workout record, with its `sport_name` as the title | An `HKWorkout`, with its activity type as the title |
+| `workout` | `strain` (WHOOP's scale; null from anyone else) and `energyBurnedKcal` (left out when unknown) | A workout record, with its `sport_name` as the title | An `HKWorkout`, with its activity type as the title |
 
 ### Reading the tables
 

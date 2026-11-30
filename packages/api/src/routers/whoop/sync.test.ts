@@ -1,5 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { type Effect, Layer, ManagedRuntime } from "effect";
+import type { Effect } from "effect";
+import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
@@ -75,7 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           ...record,
           end: `${day}T18:00:00Z`,
           id: workoutId,
-          score: { strain: 8.2 },
+          score: { kilojoule: 2092, strain: 8.2 },
           sport_name: "running",
           start: `${day}T17:00:00Z`,
         },
@@ -158,9 +159,9 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
     const readRange = (startDate: string, endDate: string) =>
       call(daysRouter.list, { endDate, startDate }, { context });
     const readDay = () => readRange(day, day);
-    const workoutStrains = async () =>
+    const workoutDetails = async () =>
       (await readDay()).activities.flatMap((activity) =>
-        activity.kind === "workout" ? [activity.details.strain] : []
+        activity.kind === "workout" ? [activity.details] : []
       );
     const syncedFrom = async () => {
       const [connection] = await db
@@ -221,7 +222,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         },
         {
           ...activity,
-          details: { strain: 8.2 },
+          details: { energyBurnedKcal: expect.closeTo(500, 0), strain: 8.2 },
           endAt: `${day}T18:00:00.000Z`,
           kind: "workout",
           startAt: `${day}T17:00:00.000Z`,
@@ -269,6 +270,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       if (!workout) {
         throw new Error("No workout");
       }
+      workout.score.kilojoule = 0;
       workout.score.strain = 9.9;
       const changed = (type: string, id: string, forUser = whoopUserId) =>
         run((service) =>
@@ -282,7 +284,9 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           message: JSON.stringify({ payload: {}, type: "whoop" }),
         },
       ]);
-      expect(await workoutStrains()).toEqual([9.9]);
+      expect(await workoutDetails()).toEqual([
+        { energyBurnedKcal: 0, strain: 9.9 },
+      ]);
 
       // WHOOP sends a sleep's and its recovery's webhooks together, so two
       // syncs of the same days run at once.
@@ -298,7 +302,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       whoop.workouts = [];
       await changed("workout.deleted", workoutId);
       expect(fetches.sort()).toEqual(lists);
-      expect(await workoutStrains()).toEqual([]);
+      expect(await workoutDetails()).toEqual([]);
       expect(published).toHaveLength(4);
 
       // A record that was never stored, or a WHOOP user nobody has linked,
