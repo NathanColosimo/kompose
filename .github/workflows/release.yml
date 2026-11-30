@@ -294,7 +294,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           latest=$(gh release view --json tagName --jq .tagName)
-          echo "version=$(bunx semver@7.8.5 --increment patch "$latest")" >> "$GITHUB_OUTPUT"
+          echo "version=$(bunx semver@7.8.6 --increment patch "$latest")" >> "$GITHUB_OUTPUT"
       - name: Build
         if: steps.fresh.outputs.ship == 'true'
         env:

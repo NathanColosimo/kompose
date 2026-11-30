@@ -20,10 +20,10 @@
   "devDependencies": {
     "@kompose/config": "workspace:*",
     "@types/node": "catalog:",
-    "electron": "45.3.4",
+    "electron": "45.5.0",
     "electron-builder": "26.18.1",
     "electron-vite": "6.0.0",
     "typescript": "catalog:",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   }
 }
