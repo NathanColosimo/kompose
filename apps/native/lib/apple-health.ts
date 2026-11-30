@@ -1,5 +1,4 @@
 import type { DayData } from "@kompose/api/routers/days/contract";
-import { splitDayRange } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 import AppleHealth from "@/modules/apple-health";
 import { orpc } from "@/utils/orpc";
@@ -34,8 +33,6 @@ const quantities: {
 
 /** The days sent again on every sync, so a late or edited entry is caught. */
 const RECENT_DAYS = 30;
-/** `days.write` takes at most 366 days. */
-const DAYS_PER_WRITE = 365;
 
 /** Whether this device has Apple Health: false on Android. */
 export const hasAppleHealth = AppleHealth !== null;
@@ -85,22 +82,11 @@ export async function syncAppleHealth(history: "all" | "recent") {
   if (firstDate === undefined) {
     return;
   }
-  await Promise.all(
-    splitDayRange(
-      Temporal.PlainDate.from(readFrom ?? firstDate),
-      today,
-      DAYS_PER_WRITE
-    ).map((range) => {
-      const startDate = range.start.toString();
-      const endDate = range.end.toString();
-      return orpc.days.write({
-        endDate,
-        metrics: metrics.filter(
-          ({ date }) => date >= startDate && date <= endDate
-        ),
-        pluginId: "apple-health",
-        startDate,
-      });
-    })
-  );
+  // One write, so a history is stored in full or not at all.
+  await orpc.days.write({
+    endDate: today.toString(),
+    metrics,
+    pluginId: "apple-health",
+    startDate: readFrom ?? firstDate,
+  });
 }

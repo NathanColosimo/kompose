@@ -10,7 +10,6 @@ import {
   formatTimeRange,
   moveEventStart,
   nearestSlotMinutes,
-  splitDayRange,
 } from "./temporal-utils";
 
 const zone = "America/New_York";
@@ -372,29 +371,5 @@ describe("moveEventStart", () => {
     expect(text(moveEventStart(edited, { time: t("00:00") }, zone))).toBe(
       "2026-11-01 00:00:00 → 2026-11-01 03:00:00"
     );
-  });
-});
-
-describe("splitDayRange", () => {
-  const ranges = (from: string, to: string, maxDays: number) =>
-    splitDayRange(
-      Temporal.PlainDate.from(from),
-      Temporal.PlainDate.from(to),
-      maxDays
-    ).map(({ end, start }) => `${start}..${end}`);
-
-  test("covers every day once, and ends on the last day", () => {
-    expect(ranges("2025-01-01", "2026-11-29", 365)).toEqual([
-      "2025-01-01..2025-12-31",
-      "2026-01-01..2026-11-29",
-    ]);
-    // An exact multiple adds no empty range.
-    expect(ranges("2026-11-01", "2026-11-06", 3)).toEqual([
-      "2026-11-01..2026-11-03",
-      "2026-11-04..2026-11-06",
-    ]);
-    expect(ranges("2026-11-29", "2026-11-29", 365)).toEqual([
-      "2026-11-29..2026-11-29",
-    ]);
   });
 });
