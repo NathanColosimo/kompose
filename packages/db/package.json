@@ -30,7 +30,7 @@
     "@opentelemetry/api": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "postgres": "^4.1.1",
+    "postgres": "^4.2.0",
     "zod": "catalog:"
   },
   "devDependencies": {
