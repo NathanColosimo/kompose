@@ -15,16 +15,13 @@ import {
   mobileVisibleDaysCountAtom,
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
-import type {
-  DayMetrics,
-  WorkoutActivity,
-} from "@kompose/state/atoms/day-data";
 import {
   DAY_DATA_QUERY_KEY,
+  type DayMetrics,
   dayMetricsByDayAtom,
   describeDayMetrics,
   hasDayDataAtom,
-  hasDayStats,
+  type WorkoutActivity,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
@@ -38,11 +35,11 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import type {
-  ItemLayout,
-  PositionedItem,
+import {
+  calculateCollisionLayout,
+  type ItemLayout,
+  type PositionedItem,
 } from "@kompose/state/collision-utils";
-import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
@@ -65,9 +62,9 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
+  type EventSaveChanges,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -96,24 +93,22 @@ import {
   Utensils,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollViewInstance,
-} from "react-native";
 import {
   Keyboard,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Temporal } from "temporal-polyfill";
-import type { BlockDetail } from "@/components/calendar/calendar-blocks";
 import {
   AllDayBlock,
+  type BlockDetail,
   EventBlock,
   eventDetails,
   MAX_CALENDAR_TEXT_SCALE,
@@ -131,11 +126,12 @@ import { isEditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventEditorSheet } from "@/components/calendar/calendar-event-editor-sheet";
 import { CalendarPickerModal } from "@/components/calendar/calendar-picker-modal";
 import { draftTimes } from "@/components/calendar/event-times";
-import type { TaskMove } from "@/components/calendar/task-drag";
-import { moveTime } from "@/components/calendar/task-drag";
+import { moveTime, type TaskMove } from "@/components/calendar/task-drag";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
-import type { TaskDraft } from "@/components/tasks/task-editor-sheet";
-import { TaskEditorSheet } from "@/components/tasks/task-editor-sheet";
+import {
+  type TaskDraft,
+  TaskEditorSheet,
+} from "@/components/tasks/task-editor-sheet";
 import {
   TaskSaveScopeDialog,
   TaskScopeDialogs,
@@ -476,17 +472,15 @@ function dayHeaderLabel(
 /** Recovery, strain and calories eaten under a day's date. */
 function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
   const scale = useCalendarTextScale();
-  if (!(metrics && hasDayStats(metrics))) {
-    // Keep every header the same height.
-    return <View style={{ height: 14 * scale }} />;
-  }
-  // The day header reads these out; see dayHeaderLabel.
+  // The day header reads these out; see dayHeaderLabel. The row keeps its
+  // height when empty, so every header is the same height, and an item that
+  // doesn't fit the column wraps out of sight.
   return (
     <View
-      className="flex-row items-center gap-2"
+      className="flex-row flex-wrap items-center gap-x-2 overflow-hidden"
       style={{ height: 14 * scale }}
     >
-      {metrics.recovery_score === undefined ? null : (
+      {metrics?.recovery_score === undefined ? null : (
         <View className="flex-row items-center gap-1">
           <View
             className={`size-1.5 rounded-full ${recoveryColor(metrics.recovery_score)}`}
@@ -499,7 +493,7 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
           </Text>
         </View>
       )}
-      {metrics.strain === undefined ? null : (
+      {metrics?.strain === undefined ? null : (
         <View className="flex-row items-center gap-0.5">
           <Icon as={Activity} className="text-muted-foreground" size={10} />
           <Text
@@ -510,7 +504,7 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
           </Text>
         </View>
       )}
-      {metrics.energy_eaten_kcal === undefined ? null : (
+      {metrics?.energy_eaten_kcal === undefined ? null : (
         <View className="flex-row items-center gap-0.5">
           <Icon as={Utensils} className="text-muted-foreground" size={10} />
           <Text

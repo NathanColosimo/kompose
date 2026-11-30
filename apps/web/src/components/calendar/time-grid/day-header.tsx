@@ -75,19 +75,21 @@ export const DayHeader = memo(function DayHeaderInner({
 
       {showStatsRow ? (
         <div
-          className="text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden text-[11px] tabular-nums"
+          className="text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden text-[11px] tabular-nums"
           title={description || undefined}
         >
           {description ? <span className="sr-only">{description}</span> : null}
           {/* Recovery, strain and calories eaten take the width of their
-              widest values, "100%", "21.0" and "9999", so every column lays
-              out the same and an item shows or hides in all of them at once.
-              An item that doesn't fit wraps out of sight. Sleep is last, so
-              it goes first: its band on the calendar already shows it. */}
+              usual widest values, "99%", "21.0" and "9999", so every column
+              lays out the same and an item shows or hides in all of them at
+              once. An item that doesn't fit wraps out of sight. Sleep is
+              last, so it is the first to go: its band on the calendar
+              already shows it. The icons and gaps are small so the other
+              three fit the narrowest day column. */}
           {metrics?.recovery_score === undefined ? null : (
             <span
               aria-hidden
-              className="flex min-w-[calc(4ch+0.625rem)] items-center gap-1"
+              className="flex min-w-[calc(3ch+0.5rem)] items-center gap-0.5"
             >
               <span
                 className={cn(
@@ -101,18 +103,18 @@ export const DayHeader = memo(function DayHeaderInner({
           {metrics?.strain === undefined ? null : (
             <span
               aria-hidden
-              className="flex min-w-[calc(3ch+1rem)] items-center gap-1"
+              className="flex min-w-[calc(3ch+0.75rem)] items-center gap-0.5"
             >
-              <Activity className="size-3" />
+              <Activity className="size-2.5" />
               {metrics.strain.toFixed(1)}
             </span>
           )}
           {metrics?.energy_eaten_kcal === undefined ? null : (
             <span
               aria-hidden
-              className="flex min-w-[calc(4ch+1rem)] items-center gap-1"
+              className="flex min-w-[calc(4ch+0.75rem)] items-center gap-0.5"
             >
-              <Utensils className="size-3" />
+              <Utensils className="size-2.5" />
               {/* No thousands separator: a week's column has no room. */}
               {Math.round(metrics.energy_eaten_kcal)}
             </span>
@@ -122,7 +124,7 @@ export const DayHeader = memo(function DayHeaderInner({
               aria-hidden
               className="@container flex min-w-[1.625rem] flex-1 items-center gap-1"
             >
-              <Moon className="size-3 shrink-0" />
+              <Moon className="size-2.5 shrink-0" />
               <span className="truncate @max-[2rem]:hidden">
                 {formatDuration(metrics.sleep_duration_min).replace(" ", "")}
               </span>

@@ -122,16 +122,6 @@ export const workoutsAtom = atom((get) =>
   get(activitiesAtom).filter((activity) => activity.kind === "workout")
 );
 
-/** Whether a day has a number its header shows. */
-export function hasDayStats(metrics: DayMetrics | undefined): boolean {
-  return (
-    metrics?.recovery_score !== undefined ||
-    metrics?.strain !== undefined ||
-    metrics?.sleep_duration_min !== undefined ||
-    metrics?.energy_eaten_kcal !== undefined
-  );
-}
-
 const formatWholeNumber = (value: number) => Math.round(value).toLocaleString();
 
 /**
