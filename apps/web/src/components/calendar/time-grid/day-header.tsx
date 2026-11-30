@@ -1,10 +1,13 @@
 "use client";
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import type { DayMetrics } from "@kompose/state/atoms/day-data";
+import {
+  type DayMetrics,
+  describeDayMetrics,
+} from "@kompose/state/atoms/day-data";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { Activity, Moon } from "lucide-react";
+import { Activity, Moon, Utensils } from "lucide-react";
 import { memo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
@@ -29,32 +32,6 @@ function recoveryColor(score: number): string {
   return "bg-red-500";
 }
 
-/** The day's numbers as one sentence, for the tooltip and screen readers. */
-function statsDescription(metrics: DayMetrics) {
-  const calories = metrics.energy_burned_kcal;
-  return [
-    metrics.recovery_score === undefined
-      ? null
-      : `Recovery ${metrics.recovery_score}%`,
-    metrics.strain === undefined ? null : `Strain ${metrics.strain.toFixed(1)}`,
-    metrics.sleep_duration_min === undefined
-      ? null
-      : `Slept ${formatDuration(metrics.sleep_duration_min)}${
-          metrics.sleep_performance === undefined
-            ? ""
-            : ` (${metrics.sleep_performance}% of need)`
-        }`,
-    calories === undefined
-      ? null
-      : `${Math.round(calories).toLocaleString()} calories`,
-    metrics.steps === undefined
-      ? null
-      : `${metrics.steps.toLocaleString()} steps`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 export const DayHeader = memo(function DayHeaderInner({
   date,
   metrics,
@@ -62,7 +39,7 @@ export const DayHeader = memo(function DayHeaderInner({
   width,
 }: DayHeaderProps) {
   const isTodayHighlight = useAtomValue(todayPlainDateAtom).equals(date);
-  const description = metrics ? statsDescription(metrics) : "";
+  const description = metrics ? describeDayMetrics(metrics).join(" · ") : "";
 
   return (
     <div
@@ -102,9 +79,11 @@ export const DayHeader = memo(function DayHeaderInner({
           title={description || undefined}
         >
           {description ? <span className="sr-only">{description}</span> : null}
-          {/* Recovery and strain take the width of their widest values,
-              "100%" and "21.0", so every column lays out the same and the
-              sleep item shows or hides in all of them at once. */}
+          {/* Recovery, strain and calories eaten take the width of their
+              widest values, "100%", "21.0" and "9999", so every column lays
+              out the same and an item shows or hides in all of them at once.
+              An item that doesn't fit wraps out of sight. Sleep is last, so
+              it goes first: its band on the calendar already shows it. */}
           {metrics?.recovery_score === undefined ? null : (
             <span
               aria-hidden
@@ -126,6 +105,16 @@ export const DayHeader = memo(function DayHeaderInner({
             >
               <Activity className="size-3" />
               {metrics.strain.toFixed(1)}
+            </span>
+          )}
+          {metrics?.energy_eaten_kcal === undefined ? null : (
+            <span
+              aria-hidden
+              className="flex min-w-[calc(4ch+1rem)] items-center gap-1"
+            >
+              <Utensils className="size-3" />
+              {/* No thousands separator: a week's column has no room. */}
+              {Math.round(metrics.energy_eaten_kcal)}
             </span>
           )}
           {metrics?.sleep_duration_min === undefined ? null : (

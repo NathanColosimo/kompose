@@ -5,6 +5,7 @@ import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { getStateConfig } from "../config";
+import { formatDuration } from "../temporal-utils";
 import { currentDateAtom } from "./current-date";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
 
@@ -126,6 +127,45 @@ export function hasDayStats(metrics: DayMetrics | undefined): boolean {
   return (
     metrics?.recovery_score !== undefined ||
     metrics?.strain !== undefined ||
-    metrics?.sleep_duration_min !== undefined
+    metrics?.sleep_duration_min !== undefined ||
+    metrics?.energy_eaten_kcal !== undefined
   );
+}
+
+const formatWholeNumber = (value: number) => Math.round(value).toLocaleString();
+
+/**
+ * Every number of a day in words, for a tooltip or a screen reader: the
+ * header itself has room for a few.
+ */
+export function describeDayMetrics(metrics: DayMetrics): string[] {
+  const {
+    carbohydrates_g: carbohydrates,
+    energy_burned_kcal: burned,
+    energy_eaten_kcal: eaten,
+    fat_g: fat,
+    protein_g: protein,
+    recovery_score: recovery,
+    sleep_duration_min: slept,
+    sleep_performance: sleepPerformance,
+    steps,
+    strain,
+  } = metrics;
+  const sleepNeed =
+    sleepPerformance === undefined ? "" : ` (${sleepPerformance}% of need)`;
+  return [
+    recovery === undefined ? null : `Recovery ${recovery}%`,
+    strain === undefined ? null : `Strain ${strain.toFixed(1)}`,
+    slept === undefined ? null : `Slept ${formatDuration(slept)}${sleepNeed}`,
+    burned === undefined
+      ? null
+      : `Burned ${formatWholeNumber(burned)} calories`,
+    eaten === undefined ? null : `Ate ${formatWholeNumber(eaten)} calories`,
+    steps === undefined ? null : `${formatWholeNumber(steps)} steps`,
+    protein === undefined ? null : `${formatWholeNumber(protein)}g protein`,
+    carbohydrates === undefined
+      ? null
+      : `${formatWholeNumber(carbohydrates)}g carbs`,
+    fat === undefined ? null : `${formatWholeNumber(fat)}g fat`,
+  ].filter((part) => part !== null);
 }

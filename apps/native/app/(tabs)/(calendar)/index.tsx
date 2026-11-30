@@ -22,6 +22,7 @@ import type {
 import {
   DAY_DATA_QUERY_KEY,
   dayMetricsByDayAtom,
+  describeDayMetrics,
   hasDayDataAtom,
   hasDayStats,
   workoutsAtom,
@@ -92,6 +93,7 @@ import {
   ChevronRight,
   Eye,
   Flame,
+  Utensils,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -465,21 +467,13 @@ function dayHeaderLabel(
       month: "long",
       weekday: "long",
     }),
-    metrics?.recovery_score === undefined
-      ? null
-      : `recovery ${metrics.recovery_score}%`,
-    metrics?.strain === undefined
-      ? null
-      : `strain ${metrics.strain.toFixed(1)}`,
-    metrics?.steps === undefined
-      ? null
-      : `${metrics.steps.toLocaleString()} steps`,
+    ...(metrics ? describeDayMetrics(metrics) : []),
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-/** Recovery and strain under a day's date. */
+/** Recovery, strain and calories eaten under a day's date. */
 function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
   const scale = useCalendarTextScale();
   if (!(metrics && hasDayStats(metrics))) {
@@ -513,6 +507,17 @@ function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
             maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           >
             {metrics.strain.toFixed(1)}
+          </Text>
+        </View>
+      )}
+      {metrics.energy_eaten_kcal === undefined ? null : (
+        <View className="flex-row items-center gap-0.5">
+          <Icon as={Utensils} className="text-muted-foreground" size={10} />
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {Math.round(metrics.energy_eaten_kcal)}
           </Text>
         </View>
       )}
