@@ -359,14 +359,7 @@ Redis-backed rate limiters using `@orpc/ratelimit`, with a small `RedisRateLimit
 
 **File:** `telemetry.ts`
 
-Full details in [`otel.md`](./otel.md). Summary:
-
-1. **`TracerProvider`** — single global provider (wired by hand, not `NodeSDK`, to keep cold starts small) with `ORPCInstrumentation` for automatic oRPC handler/middleware spans. Exports to Axiom (or local Jaeger) via OTLP HTTP.
-2. **`Tracer.layerGlobal`** — bridges `Effect.fn` spans into the same provider. Exported as `TelemetryLive` layer, merged into `AppLayer` in `runtime.ts`.
-3. **`ExportSpanProcessor`** — the batch processor; strips noisy Next.js internal attributes and, on Vercel, flushes when a request ends.
-4. **`instrumentation.ts`** — Next.js hook ensuring the provider is registered early to prevent orphaned root spans.
-
-No client-side OTel SDK. Network latency is measured via `x-request-start` headers from both web and native clients.
+Registers the OpenTelemetry provider. The `TelemetryLive` layer that sends Effect spans to it is in `@kompose/db`. Full details in [`otel.md`](./otel.md).
 
 ---
 
@@ -453,7 +446,7 @@ Effect.catch((error) =>
 
 ### Layer composition
 
-Every service layer is merged once into `AppLayer` in `runtime.ts`, and `appRuntime` (a `ManagedRuntime`) builds it once per process. Layers referenced more than once, like `DatabaseLive`, are built once, so all requests share one Postgres pool. The Better Auth hooks in `@kompose/auth` (token refresh, unlink cleanup) can't import `appRuntime` (`@kompose/api` depends on `@kompose/auth`), so they have their own, `authRuntime`; both pass `runtimeMemoMap` from `@kompose/db`, which makes them share the one `DatabaseLive` and its pool. Code outside oRPC handlers runs through the same runtime:
+Every service layer is merged once into `AppLayer` in `runtime.ts`, and `appRuntime` (a `ManagedRuntime`) builds it once per process. Layers referenced more than once, like `DatabaseLive`, are built once, so all requests share one Postgres pool. The Better Auth hooks in `@kompose/auth` (token refresh, unlink cleanup) can't import `appRuntime` (`@kompose/api` depends on `@kompose/auth`), so they have their own, `authRuntime`; both pass `runtimeMemoMap` from `@kompose/db`, which makes them share the one `DatabaseLive` and its pool, and both include `TelemetryLive` from `@kompose/db`, so their spans are exported. Code outside oRPC handlers runs through the same runtime:
 
 ```ts
 // Webhook route: reply now, do the work after the response is sent
