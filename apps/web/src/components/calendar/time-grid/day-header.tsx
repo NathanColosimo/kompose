@@ -2,7 +2,10 @@
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
-import { describeDayMetrics } from "@kompose/state/atoms/day-data";
+import {
+  describeDayMetrics,
+  shortCalories,
+} from "@kompose/state/atoms/day-data";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import { Activity, Flame, Moon, Utensils } from "lucide-react";
@@ -69,7 +72,7 @@ function Calories({
       </span>
       {canShorten ? (
         <span className="hidden @max-[150px]/day:inline">
-          {(value / 1000).toFixed(1)}k
+          {shortCalories(value)}
         </span>
       ) : null}
     </HeaderItem>
@@ -105,7 +108,6 @@ export const DayHeader = memo(function DayHeaderInner({
       style={{ scrollSnapAlign: "start", width }}
       title={description || undefined}
     >
-      {description ? <span className="sr-only">{description}</span> : null}
       <div className="flex h-6 items-center gap-1.5">
         <span
           className={cn(
@@ -149,6 +151,8 @@ export const DayHeader = memo(function DayHeaderInner({
         </div>
       </div>
 
+      {/* After the date, so a screen reader names the day first. */}
+      {description ? <span className="sr-only">{description}</span> : null}
       {showStatsRow ? (
         // Recovery, strain and the sleep score, at the width of their usual
         // widest values: "99%", "21.0" and "100%".

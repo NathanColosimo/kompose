@@ -122,6 +122,16 @@ export const workoutsAtom = atom((get) =>
   get(activitiesAtom).filter((activity) => activity.kind === "workout")
 );
 
+/**
+ * A calorie count for a day header too narrow for it in full: thousands with
+ * one decimal ("2.3k"). A count under 1,000 is already short.
+ */
+export function shortCalories(value: number): string {
+  return value < 1000
+    ? String(Math.round(value))
+    : `${(value / 1000).toFixed(1)}k`;
+}
+
 const formatWholeNumber = (value: number) => Math.round(value).toLocaleString();
 
 /**

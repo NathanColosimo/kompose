@@ -24,6 +24,7 @@ import {
   dayMetricsByDayAtom,
   describeDayMetrics,
   hasDayDataAtom,
+  shortCalories,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
@@ -542,7 +543,11 @@ function DayCalories({
   const items = [
     { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
     { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
-  ];
+  ].filter((item) => item.value !== undefined);
+  // An empty view would still take the row's gap and push the date off center.
+  if (items.length === 0) {
+    return null;
+  }
   return (
     <View
       className="shrink flex-row flex-wrap items-center gap-x-1 overflow-hidden"
@@ -556,7 +561,7 @@ function DayCalories({
               className="text-muted-foreground text-[10px]"
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
             >
-              {short ? `${(value / 1000).toFixed(1)}k` : Math.round(value)}
+              {short ? shortCalories(value) : Math.round(value)}
             </Text>
           </View>
         )
