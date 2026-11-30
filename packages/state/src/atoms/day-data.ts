@@ -1,10 +1,10 @@
 import type { Activity, DayData } from "@kompose/api/routers/days/contract";
-import { getPluginForProvider } from "@kompose/plugins";
+import { plugins } from "@kompose/plugins";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
 import { currentDateAtom } from "./current-date";
-import { linkedAccountsDataAtom } from "./google-data";
+import { pluginConnectionsQueryAtom } from "./plugin-connections";
 
 export const DAY_DATA_QUERY_KEY = ["days"] as const;
 
@@ -17,21 +17,25 @@ export type WorkoutActivity = Extract<Activity, { kind: "workout" }>;
 const EMPTY_METRICS_BY_DAY = new Map<string, DayMetrics>();
 const EMPTY_ACTIVITIES: Activity[] = [];
 
+const dayDataPluginIds = new Set(
+  plugins.filter((plugin) => plugin.dayData).map((plugin) => plugin.id)
+);
+
 /**
- * The accounts of plugins that record day data, such as WHOOP, as one string
- * for the query key. Empty when the user linked none, and then nothing is
- * fetched.
+ * The user's connections to plugins that record day data, such as WHOOP, as
+ * one string for the query key. Empty when there are none, and then nothing
+ * is fetched.
  */
-const dayDataAccountsAtom = atom((get) =>
-  get(linkedAccountsDataAtom)
-    .filter((account) => getPluginForProvider(account.providerId)?.dayData)
-    .map((account) => account.id)
+const dayDataConnectionsAtom = atom((get) =>
+  (get(pluginConnectionsQueryAtom).data ?? [])
+    .filter((connection) => dayDataPluginIds.has(connection.pluginId))
+    .map((connection) => connection.id)
     .sort()
     .join(",")
 );
 
-/** Whether the user linked a plugin that records day data. */
-export const hasDayDataAtom = atom((get) => get(dayDataAccountsAtom) !== "");
+/** Whether the user connected a plugin that records day data. */
+export const hasDayDataAtom = atom((get) => get(dayDataConnectionsAtom) !== "");
 
 /**
  * Month-anchored window with ±7 day padding so a week view straddling a
@@ -52,17 +56,17 @@ const dayDataWindowAtom = atom((get) => {
 
 const dayDataQueryAtom = atomWithQuery<DayData>((get) => {
   const { orpc } = getStateConfig(get);
-  const accounts = get(dayDataAccountsAtom);
+  const connections = get(dayDataConnectionsAtom);
   const { startDate, endDate } = get(dayDataWindowAtom);
 
   return {
-    enabled: accounts !== "",
+    enabled: connections !== "",
     // The last month stays on screen while the next loads, but never
-    // another account's.
+    // another set of connections'.
     placeholderData: (previousData, previousQuery) =>
-      previousQuery?.queryKey[1] === accounts ? previousData : undefined,
+      previousQuery?.queryKey[1] === connections ? previousData : undefined,
     queryFn: () => orpc.days.list({ endDate, startDate }),
-    queryKey: [...DAY_DATA_QUERY_KEY, accounts, startDate, endDate] as const,
+    queryKey: [...DAY_DATA_QUERY_KEY, connections, startDate, endDate] as const,
     staleTime: 10 * 60 * 1000,
   };
 });

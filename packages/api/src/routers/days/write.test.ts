@@ -1,0 +1,150 @@
+import { describe, expect, mock, test } from "bun:test";
+import { ManagedRuntime } from "effect";
+
+// Run with a migrated scratch DATABASE_URL. Redis and Better Auth are faked.
+describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
+  test("connects without an account, stores the days the phone sends, and deletes them on disconnect", async () => {
+    const published: string[] = [];
+    mock.module("@kompose/redis", () => ({
+      createSubscriber: () => {
+        throw new Error("Unexpected subscription");
+      },
+      redis: {
+        eval: () => Promise.resolve([1, 60_000]),
+        publish: (_channel: string, message: string) => {
+          published.push(message);
+          return Promise.resolve(1);
+        },
+      },
+    }));
+    mock.module("@kompose/auth", () => ({
+      auth: {
+        api: {
+          accountInfo: () => {
+            throw new Error("A connection without an account has no profile");
+          },
+        },
+      },
+    }));
+    const { db } = await import("@kompose/db/legacy");
+    const { DatabaseLive } = await import("@kompose/db");
+    const { user } = await import("@kompose/db/schema/auth");
+    const { dayMetricTable } = await import("@kompose/db/schema/day-metric");
+    const { eq, inArray } = await import("drizzle-orm");
+    const { call } = await import("@orpc/server");
+    const { pluginsRouter } = await import("../plugins/router");
+    const { daysRouter } = await import("./router");
+    const runtime = ManagedRuntime.make(DatabaseLive);
+
+    const now = new Date();
+    const addUser = async () => {
+      const id = `days-write-${crypto.randomUUID()}`;
+      const testUser = {
+        createdAt: now,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        id,
+        name: "Days write test",
+        updatedAt: now,
+      };
+      await db.insert(user).values(testUser);
+      // The handlers use only the database from this runtime.
+      const context = {
+        "effect/context": await runtime.context(),
+        user: testUser,
+      } as import("../../context").Context;
+      return { context, id };
+    };
+    const owner = await addUser();
+    const other = await addUser();
+    const pluginId = "apple-health" as const;
+    const numbers = (context: typeof owner.context) =>
+      call(
+        daysRouter.list,
+        { endDate: "2026-11-30", startDate: "2026-11-01" },
+        { context }
+      ).then(({ metrics }) => metrics);
+    const write = (
+      context: typeof owner.context,
+      range: { endDate: string; startDate: string },
+      metrics: { date: string; metric: "protein_g"; value: number }[]
+    ) => call(daysRouter.write, { ...range, metrics, pluginId }, { context });
+
+    try {
+      // Nothing is stored for a plugin the user hasn't connected.
+      const november = { endDate: "2026-11-30", startDate: "2026-11-01" };
+      const notConnected = await write(owner.context, november, []).catch(
+        (error: unknown) => error
+      );
+      expect(notConnected).toMatchObject({
+        publicError: { code: "NOT_FOUND" },
+      });
+
+      // Connecting twice leaves one connection.
+      await call(pluginsRouter.connect, { pluginId }, owner);
+      await call(pluginsRouter.connect, { pluginId }, owner);
+      await call(pluginsRouter.connect, { pluginId }, other);
+      const [connection, ...rest] = await call(
+        pluginsRouter.connections,
+        undefined,
+        owner
+      );
+      expect(rest).toEqual([]);
+      expect(connection).toMatchObject({
+        accountId: null,
+        pluginId,
+        syncedAt: null,
+      });
+
+      await write(owner.context, november, [
+        { date: "2026-11-27", metric: "protein_g", value: 140 },
+        { date: "2026-11-28", metric: "protein_g", value: 152.5 },
+      ]);
+      await write(other.context, november, [
+        { date: "2026-11-28", metric: "protein_g", value: 90 },
+      ]);
+      expect(await numbers(owner.context)).toEqual([
+        { date: "2026-11-27", metric: "protein_g", pluginId, value: 140 },
+        { date: "2026-11-28", metric: "protein_g", pluginId, value: 152.5 },
+      ]);
+      expect(published).toContain(
+        JSON.stringify({ payload: {}, type: "days" })
+      );
+      const [written] = await call(pluginsRouter.connections, undefined, owner);
+      expect(Date.parse(written?.syncedAt ?? "")).toBeGreaterThan(
+        now.getTime() - 60_000
+      );
+
+      // A later write takes the place of its own days only: the 28th changes,
+      // and the 27th, outside its range, stays.
+      await write(
+        owner.context,
+        { endDate: "2026-11-30", startDate: "2026-11-28" },
+        [{ date: "2026-11-29", metric: "protein_g", value: 120 }]
+      );
+      expect(await numbers(owner.context)).toEqual([
+        { date: "2026-11-27", metric: "protein_g", pluginId, value: 140 },
+        { date: "2026-11-29", metric: "protein_g", pluginId, value: 120 },
+      ]);
+
+      // Another user can't disconnect it; its owner can, and the data goes.
+      const connectionId = connection?.id ?? "";
+      await call(pluginsRouter.disconnect, { connectionId }, other);
+      expect(await numbers(owner.context)).toHaveLength(2);
+      await call(pluginsRouter.disconnect, { connectionId }, owner);
+      expect(await call(pluginsRouter.connections, undefined, owner)).toEqual(
+        []
+      );
+      expect(
+        await db
+          .select()
+          .from(dayMetricTable)
+          .where(eq(dayMetricTable.connectionId, connectionId))
+      ).toEqual([]);
+      expect(await numbers(other.context)).toHaveLength(1);
+    } finally {
+      await db.delete(user).where(inArray(user.id, [owner.id, other.id]));
+      await runtime.dispose();
+    }
+  });
+});

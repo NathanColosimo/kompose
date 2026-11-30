@@ -1,8 +1,12 @@
 "use client";
 
 import { clientEnv } from "@kompose/env/client";
-import type { Plugin } from "@kompose/plugins";
-import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
+import type { OAuthPlugin } from "@kompose/plugins";
+import {
+  canLinkAccount,
+  describeConnection,
+  usePluginConnections,
+} from "@kompose/state/hooks/use-plugin-connections";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -46,10 +50,11 @@ export function PluginConnectionsSettings({
     return () => window.removeEventListener("focus", refresh);
   });
 
-  const linkPlugin = (plugin: Plugin) =>
+  const linkPlugin = (plugin: OAuthPlugin) =>
     link.mutate(plugin, { onError: (error) => toast.error(error.message) });
 
-  return sections.map(({ canLink, connections, plugin }) => {
+  return sections.map((section) => {
+    const { connections, plugin } = section;
     let linkLabel = isDesktop ? "Link in browser" : "Link account";
     if (link.isPending && link.variables.id === plugin.id) {
       linkLabel = "Linking…";
@@ -57,10 +62,10 @@ export function PluginConnectionsSettings({
     return (
       <SettingsSection
         action={
-          canLink ? (
+          canLinkAccount(section) ? (
             <Button
               disabled={link.isPending}
-              onClick={() => linkPlugin(plugin)}
+              onClick={() => linkPlugin(section.plugin)}
               variant="outline"
             >
               <Plus />
@@ -78,16 +83,20 @@ export function PluginConnectionsSettings({
           <SettingsEmpty>Couldn't load linked accounts.</SettingsEmpty>
         ) : null}
         {connectionsQuery.isSuccess && connections.length === 0 ? (
-          <SettingsEmpty>No account linked.</SettingsEmpty>
+          <SettingsEmpty>
+            {plugin.link === "device"
+              ? "Connect it in Kompose on your iPhone."
+              : "No account linked."}
+          </SettingsEmpty>
         ) : null}
         {connections.map((connection) => {
-          const name = connection.name || `${plugin.name} account`;
+          const { detail, name } = describeConnection(plugin, connection);
           const needsReauth = connection.status === "needs-reauth";
           return (
             <SettingsRow
               action={
                 <>
-                  {needsReauth ? (
+                  {plugin.link === "oauth" && needsReauth ? (
                     <Button
                       disabled={link.isPending}
                       onClick={() => linkPlugin(plugin)}
@@ -106,29 +115,24 @@ export function PluginConnectionsSettings({
                     className="hover:bg-destructive/10 hover:text-destructive"
                     disabled={unlink.isPending || link.isPending}
                     onClick={() =>
-                      unlink.mutate(connection.accountId, {
+                      unlink.mutate(connection, {
                         onError: (error) => toast.error(error.message),
                         onSuccess: () =>
-                          toast.success(`${plugin.name} account unlinked.`),
+                          toast.success(`${plugin.name} unlinked.`),
                       })
                     }
                     size="sm"
                     type="button"
                     variant="ghost"
                   >
-                    {unlink.isPending &&
-                    unlink.variables === connection.accountId
+                    {unlink.isPending && unlink.variables.id === connection.id
                       ? "Unlinking…"
                       : "Unlink"}
                     <span className="sr-only"> {connection.email || name}</span>
                   </Button>
                 </>
               }
-              detail={
-                needsReauth
-                  ? "Kompose lost access. Reconnect to keep syncing."
-                  : connection.email || "Email unavailable"
-              }
+              detail={detail || "Email unavailable"}
               image={connection.image}
               key={connection.id}
               name={name}

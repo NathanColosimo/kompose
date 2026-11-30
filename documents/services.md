@@ -6,9 +6,10 @@ All backend services live in `packages/api/src/`. Routers are aggregated in `pac
 
 ```
 appRouter
-├── days        → Day metrics and activities from every plugin
+├── days        → Day metrics and activities from every plugin, and what a phone sends
 ├── googleCal   → Google Calendar CRUD
 ├── maps        → Google Places autocomplete
+├── plugins     → The user's plugin connections
 ├── sync        → SSE realtime event stream
 ├── tags        → Tag CRUD
 └── tasks       → Task CRUD (with recurrence)
@@ -224,7 +225,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 |------|---------|---------|
 | `google-calendar` | `{ accountId, calendarId }` | Calendar data changed |
 | `tasks` | `{}` | Task data changed |
-| `whoop` | `{}` | WHOOP data changed |
+| `days` | `{}` | A plugin wrote day metrics or activities |
 | `reconnect` | `{}` | Server requests client to reconnect |
 
 ### How it works
@@ -381,9 +382,9 @@ Uses `Effect.Service`. Its methods need `Database`.
 
 | Method | Purpose |
 |--------|---------|
-| `dataChanged` | For a WHOOP webhook: fetch and store the days the changed record can be on, for the connection of that WHOOP user, and publish a `whoop` sync event |
+| `dataChanged` | For a WHOOP webhook: fetch and store the days the changed record can be on, for the connection of that WHOOP user, and publish a `days` sync event |
 | `syncMissing` | For `days.list`: fetch and store the days of a read that the user's WHOOP connections never stored |
-| `syncRecent` | When a user's client connects: fetch and store their last three days, at most once in 10 minutes, and publish a `whoop` sync event |
+| `syncRecent` | When a user's client connects: fetch and store their last three days, at most once in 10 minutes, and publish a `days` sync event |
 
 ### Storage
 

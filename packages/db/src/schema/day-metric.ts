@@ -15,7 +15,11 @@ import { connectionTable } from "./connection";
  * in documents/plugins.md.
  */
 export const dayMetrics = [
+  "carbohydrates_g",
   "energy_burned_kcal",
+  "energy_eaten_kcal",
+  "fat_g",
+  "protein_g",
   "recovery_score",
   "sleep_duration_min",
   "sleep_performance",

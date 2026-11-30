@@ -1,5 +1,8 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { LINKED_ACCOUNTS_QUERY_KEY } from "@kompose/state/account-query-keys";
+import {
+  LINKED_ACCOUNTS_QUERY_KEY,
+  PLUGIN_CONNECTIONS_QUERY_KEY,
+} from "@kompose/state/account-query-keys";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { isUnauthorized } from "@kompose/state/errors";
 import {
@@ -7,7 +10,6 @@ import {
   GOOGLE_COLORS_QUERY_KEY,
   GOOGLE_EVENTS_QUERY_KEY,
 } from "@kompose/state/google-calendar-query-keys";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/hooks/use-plugin-connections";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";

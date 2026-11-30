@@ -607,7 +607,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
             sync(connection, addDays(today, -2), addDays(today, 1)),
           { discard: true }
         );
-        yield* publishToUser(userId, { payload: {}, type: "whoop" });
+        yield* publishToUser(userId, { payload: {}, type: "days" });
       });
 
       /**
@@ -697,7 +697,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
             yield* sync(connection, days.start, days.end);
             yield* publishToUser(connection.link.userId, {
               payload: {},
-              type: "whoop",
+              type: "days",
             });
           }),
           { discard: true }

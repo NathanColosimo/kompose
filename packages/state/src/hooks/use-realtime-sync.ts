@@ -135,7 +135,7 @@ export function useRealtimeSync({
           invalidateTaskQueries();
           return;
         }
-        case "whoop": {
+        case "days": {
           queryClient.invalidateQueries({ queryKey: DAY_DATA_QUERY_KEY });
           return;
         }

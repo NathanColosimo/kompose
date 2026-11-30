@@ -7,14 +7,16 @@ import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { implement } from "@orpc/server";
-import { and, between, eq } from "drizzle-orm";
+import { and, between, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
+import { publishToUser } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
 import { WhoopService } from "../whoop/service";
 import { daysContract } from "./contract";
+import { PluginNotConnectedError } from "./errors";
 
 const os = implement(daysContract)
   .$context<Context>()
@@ -125,5 +127,48 @@ export const daysRouter = os.router({
       }),
       metrics,
     };
+  }),
+
+  write: os.write.effect(function* ({ context, input }) {
+    const db = yield* Database;
+    const userId = context.user.id;
+    const { endDate, metrics, pluginId, startDate } = input;
+
+    yield* db.transaction((tx) =>
+      Effect.gen(function* () {
+        const [connection] = yield* tx
+          .update(connectionTable)
+          .set({ syncedAt: new Date().toISOString() })
+          .where(
+            and(
+              eq(connectionTable.userId, userId),
+              eq(connectionTable.pluginId, pluginId),
+              isNull(connectionTable.accountId)
+            )
+          )
+          .returning({ id: connectionTable.id });
+        if (!connection) {
+          return yield* new PluginNotConnectedError({ pluginId });
+        }
+        yield* tx
+          .delete(dayMetricTable)
+          .where(
+            and(
+              eq(dayMetricTable.connectionId, connection.id),
+              between(dayMetricTable.date, startDate, endDate)
+            )
+          );
+        if (metrics.length > 0) {
+          yield* tx.insert(dayMetricTable).values(
+            metrics.map((metric) => ({
+              ...metric,
+              connectionId: connection.id,
+            }))
+          );
+        }
+      })
+    );
+    yield* publishToUser(userId, { payload: {}, type: "days" });
+    return null;
   }),
 });
