@@ -36,7 +36,7 @@ push to main
      └─ web (if changed): Vercel builds a staged production deployment
          → drizzle-kit migrate → vercel promote (traffic switches here)
          ├─ mobile (if changed): same fingerprint → Linux runner: eas update (OTA)
-         │                       new fingerprint → macOS runner: eas build --local → eas submit
+         │                       new fingerprint → macOS runner: eas build --local → altool upload
          └─ desktop (if the shell changed): macOS runner: build, sign, notarize,
                                             verify, GitHub release (Latest)
 ```
@@ -94,10 +94,15 @@ last *successful* release, not the previous commit.
   fingerprint, since OTA updates only reach binaries with the same runtime. Server-only changes can also mark `native` as affected
   (it imports `@kompose/api` for types); that just publishes an identical OTA
   update.
-- **Submitting**: `eas submit --no-wait` ends the job once EAS accepts the
-  upload instead of waiting ~20 minutes for App Store Connect processing.
-  Expo and Apple email if processing fails; `shipped/ios-binary` has already
-  moved by then, so rebuild by retagging it (or with the next native change).
+- **Uploading**: the runner sends the binary to App Store Connect itself
+  (`xcrun altool --upload-package --wait`) and waits for Apple to process it,
+  usually 5 to 15 minutes. `shipped/ios-binary` moves only after that. A
+  build Apple turns down should fail the job there instead of only sending
+  an email; that hasn't happened yet, so it is unconfirmed. EAS Submit isn't
+  used: on the free plan it held a build in its queue, for over an hour at
+  busy times, before sending it to Apple. If the wait passes the step's 60
+  minutes, check TestFlight before rerunning, since the upload itself may
+  have gone through.
 - **Native build cache**: a cold iOS build takes about 20 minutes, mostly
   Xcode compiling the third-party native modules (React Native core is
   prebuilt). The build runs with ccache (`USE_CCACHE=1`), and `actions/cache`
@@ -206,7 +211,7 @@ required reviewers there if you ever want to approve releases by hand.
 | `EXPO_TOKEN` | expo.dev → Account Settings → Access Tokens (a robot user token is best) |
 | `CSC_LINK` | Export "Developer ID Application: Nathan Colosimo (B8R99NL6HM)" with its private key from Keychain Access as a `.p12`, then `base64 -i cert.p12 \| pbcopy` |
 | `CSC_KEY_PASSWORD` | The password you set when exporting the `.p12` |
-| `APPLE_API_KEY_P8` | Contents of the App Store Connect API key (`AuthKey_XXXX.p8`, the same key `.env.release` pointed to): `pbcopy < AuthKey_XXXX.p8` |
+| `APPLE_API_KEY_P8` | Contents of the App Store Connect API key (`AuthKey_XXXX.p8`, the same key `.env.release` pointed to): `pbcopy < AuthKey_XXXX.p8`. It notarizes the desktop app and uploads the iOS binary, so it needs the Developer role or higher |
 | `APPLE_API_KEY_ID` | That key's ID |
 | `APPLE_API_ISSUER` | The issuer ID shown above the key list in App Store Connect → Users and Access → Integrations |
 
@@ -243,8 +248,8 @@ gh variable set TURBO_TEAM --body nathan-colosimo
 
 - `EXPO_PUBLIC_SERVER_URL` must exist in the EAS `production` environment
   (plaintext); `eas update` and `eas build` both read it.
-- iOS signing credentials and the App Store Connect key for `eas submit` stay
-  managed by EAS, as before.
+- iOS signing credentials and the build number stay managed by EAS. The
+  upload to App Store Connect doesn't go through EAS (see "Uploading" above).
 - **A new iOS capability needs one run by hand.** The release build uses the
   provisioning profile stored on EAS and doesn't sign in to Apple, so it can't
   add a capability (HealthKit was the first). Before merging a change that adds
