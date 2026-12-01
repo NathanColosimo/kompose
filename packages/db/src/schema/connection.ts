@@ -1,4 +1,5 @@
 import { pluginIds } from "@kompose/plugins";
+import { isNull } from "drizzle-orm";
 import {
   date,
   index,
@@ -6,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { createSelectSchema } from "drizzle-orm/zod";
@@ -18,14 +20,14 @@ export const connectionStatusEnum = pgEnum("connection_status", [
 ]);
 
 /**
- * A user's connection to a plugin (see documents/plugins.md). OAuth plugins
- * have one per linked Better Auth account; the account holds the tokens.
+ * A user's connection to a plugin (see documents/plugins.md). An OAuth plugin
+ * has one per linked Better Auth account; the account holds the tokens. A
+ * plugin the phone feeds has one per user and no account.
  */
 export const connectionTable = pgTable(
   "connection",
   {
     accountId: text("account_id")
-      .notNull()
       .unique()
       .references(() => account.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { mode: "string" })
@@ -59,7 +61,12 @@ export const connectionTable = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
-  (table) => [index("connection_user_idx").on(table.userId)]
+  (table) => [
+    index("connection_user_idx").on(table.userId),
+    uniqueIndex("connection_device_unique")
+      .on(table.userId, table.pluginId)
+      .where(isNull(table.accountId)),
+  ]
 );
 
 export const connectionSelectSchema = createSelectSchema(connectionTable);

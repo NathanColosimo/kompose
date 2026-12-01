@@ -1,0 +1,2 @@
+ALTER TABLE "connection" ALTER COLUMN "account_id" DROP NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "connection_device_unique" ON "connection" ("user_id","plugin_id") WHERE ("account_id" is null);

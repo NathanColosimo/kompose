@@ -3,11 +3,13 @@ import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { implement } from "@orpc/server";
 import { waitUntil } from "@vercel/functions";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
+import { uuidv7 } from "uuidv7";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
+import { publishToUser } from "../../realtime/sync";
 import { pluginsContract } from "./contract";
 
 const os = implement(pluginsContract)
@@ -24,7 +26,7 @@ const PROFILE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * what is stored.
  */
 const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
-  connection: typeof connectionTable.$inferSelect
+  connection: typeof connectionTable.$inferSelect & { accountId: string }
 ) {
   yield* Effect.annotateCurrentSpan("connectionId", connection.id);
   const db = yield* Database;
@@ -54,7 +56,27 @@ const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
   return row ?? connection;
 });
 
+/** A plugin the phone feeds has no account, and so no profile to fetch. */
+const hasAccount = (
+  connection: typeof connectionTable.$inferSelect
+): connection is typeof connectionTable.$inferSelect & { accountId: string } =>
+  connection.accountId !== null;
+
 export const pluginsRouter = os.router({
+  connect: os.connect.effect(function* ({ context, input }) {
+    const db = yield* Database;
+    yield* db
+      .insert(connectionTable)
+      .values({
+        id: uuidv7(),
+        pluginId: input.pluginId,
+        userId: context.user.id,
+      })
+      .onConflictDoNothing();
+    yield* publishToUser(context.user.id, { payload: {}, type: "days" });
+    return null;
+  }),
+
   connections: os.connections.effect(function* ({ context }) {
     const db = yield* Database;
     const stored = yield* db
@@ -70,19 +92,23 @@ export const pluginsRouter = os.router({
     const connections = yield* Effect.forEach(
       stored,
       (connection) =>
-        connection.status === "active" && connection.profileUpdatedAt === null
+        hasAccount(connection) &&
+        connection.status === "active" &&
+        connection.profileUpdatedAt === null
           ? refreshProfile(connection)
           : Effect.succeed(connection),
       { concurrency: "unbounded" }
     );
 
     const staleBefore = Date.now() - PROFILE_MAX_AGE_MS;
-    const stale = connections.filter(
-      ({ profileUpdatedAt, status }) =>
-        status === "active" &&
-        profileUpdatedAt !== null &&
-        Date.parse(profileUpdatedAt) < staleBefore
-    );
+    const stale = connections
+      .filter(hasAccount)
+      .filter(
+        ({ profileUpdatedAt, status }) =>
+          status === "active" &&
+          profileUpdatedAt !== null &&
+          Date.parse(profileUpdatedAt) < staleBefore
+      );
     if (stale.length > 0) {
       // Answer with the stored profiles and refresh after the reply. Two
       // requests may refresh the same profile; both write the same values.
@@ -106,7 +132,7 @@ export const pluginsRouter = os.router({
     }
 
     return connections.map(
-      ({ accountId, email, id, image, name, pluginId, status }) => ({
+      ({ accountId, email, id, image, name, pluginId, status, syncedAt }) => ({
         accountId,
         email: email ?? "",
         id,
@@ -114,7 +140,29 @@ export const pluginsRouter = os.router({
         name: name ?? "",
         pluginId,
         status,
+        // Stored as UTC without a zone, which a client would read as local.
+        syncedAt:
+          syncedAt === null
+            ? null
+            : new Date(`${syncedAt.replace(" ", "T")}Z`).toISOString(),
       })
     );
+  }),
+
+  disconnect: os.disconnect.effect(function* ({ context, input }) {
+    const db = yield* Database;
+    const userId = context.user.id;
+    // The rows the plugin wrote go with the connection (cascade).
+    yield* db
+      .delete(connectionTable)
+      .where(
+        and(
+          eq(connectionTable.id, input.connectionId),
+          eq(connectionTable.userId, userId),
+          isNull(connectionTable.accountId)
+        )
+      );
+    yield* publishToUser(userId, { payload: {}, type: "days" });
+    return null;
   }),
 });

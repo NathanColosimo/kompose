@@ -7,14 +7,18 @@ import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { implement } from "@orpc/server";
-import { and, between, eq } from "drizzle-orm";
-import { Effect } from "effect";
+import { and, between, eq, inArray, isNull } from "drizzle-orm";
+import { Array as Arr, Effect } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
+import { publishToUser } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
 import { WhoopService } from "../whoop/service";
 import { daysContract } from "./contract";
+import { PluginNotConnectedError } from "./errors";
+
+const INSERT_ROWS = 5000;
 
 const os = implement(daysContract)
   .$context<Context>()
@@ -67,9 +71,6 @@ export const daysRouter = os.router({
       { concurrency: "unbounded", discard: true }
     );
 
-    // Only WHOOP writes these tables today. When a second plugin does, this
-    // is where the server picks one of two rows for the same thing; see "Two
-    // plugins that report the same thing" in documents/plugins.md.
     const [metrics, activities] = yield* Effect.all(
       [
         db
@@ -125,5 +126,57 @@ export const daysRouter = os.router({
       }),
       metrics,
     };
+  }),
+
+  write: os.write.effect(function* ({ context, input }) {
+    const db = yield* Database;
+    const userId = context.user.id;
+    const { endDate, metrics, pluginId, startDate } = input;
+
+    yield* db.transaction((tx) =>
+      Effect.gen(function* () {
+        const [connection] = yield* tx
+          .update(connectionTable)
+          .set({ syncedAt: new Date().toISOString() })
+          .where(
+            and(
+              eq(connectionTable.userId, userId),
+              eq(connectionTable.pluginId, pluginId),
+              isNull(connectionTable.accountId)
+            )
+          )
+          .returning({ id: connectionTable.id });
+        if (!connection) {
+          return yield* new PluginNotConnectedError({ pluginId });
+        }
+        // A metric with no number in the request keeps what is stored: the
+        // phone reads one as empty when the user has refused access to it.
+        yield* tx
+          .delete(dayMetricTable)
+          .where(
+            and(
+              eq(dayMetricTable.connectionId, connection.id),
+              between(dayMetricTable.date, startDate, endDate),
+              inArray(dayMetricTable.metric, [
+                ...new Set(metrics.map(({ metric }) => metric)),
+              ])
+            )
+          );
+        // Postgres takes 65,535 parameters in one statement.
+        yield* Effect.forEach(
+          Arr.chunksOf(metrics, INSERT_ROWS),
+          (rows) =>
+            tx.insert(dayMetricTable).values(
+              rows.map((metric) => ({
+                ...metric,
+                connectionId: connection.id,
+              }))
+            ),
+          { discard: true }
+        );
+      })
+    );
+    yield* publishToUser(userId, { payload: {}, type: "days" });
+    return null;
   }),
 });

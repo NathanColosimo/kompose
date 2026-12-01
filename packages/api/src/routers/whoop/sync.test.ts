@@ -281,7 +281,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       expect(published).toEqual([
         {
           channel: `user:${userId}`,
-          message: JSON.stringify({ payload: {}, type: "whoop" }),
+          message: JSON.stringify({ payload: {}, type: "days" }),
         },
       ]);
       expect(await workoutDetails()).toEqual([

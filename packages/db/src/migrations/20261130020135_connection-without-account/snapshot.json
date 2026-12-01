@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "61c2a13e-a03d-4d38-aa40-d2e9808610d6",
+  "prevIds": [
+    "c85390d1-b5a0-4caf-8edd-3a24abd9dbd0",
+    "4fd2e60a-3074-4b7d-9795-af73d3382ace"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "connection",
+        "account_id"
+      ],
+      "writes": [
+        "s|colprop|public.connection.account_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.connection.account_id"
+      ],
+      "sqlHash": "9bc4ee68a4a5c533"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "connection",
+        "connection_device_unique"
+      ],
+      "writes": [
+        "s|idx|public.connection_device_unique",
+        "n|idx|public.connection_device_unique",
+        "e|idx|public.connection_device_unique",
+        "n|rel|public.connection_device_unique"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.connection.user_id",
+        "n|col|public.connection.plugin_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection",
+        "name": "connection_device_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "plugin_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"account_id\" is null)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"connection\",\"account_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

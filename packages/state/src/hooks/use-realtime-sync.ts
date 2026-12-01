@@ -4,7 +4,7 @@ import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/eve
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
-import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
+import { refreshDayData } from "../atoms/day-data";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import {
@@ -120,7 +120,7 @@ export function useRealtimeSync({
       queryClient.invalidateQueries({
         queryKey: GOOGLE_EVENT_MASTER_QUERY_KEY,
       }),
-      queryClient.invalidateQueries({ queryKey: DAY_DATA_QUERY_KEY }),
+      refreshDayData(queryClient),
     ]);
   }, [invalidateTaskQueries, queryClient]);
 
@@ -135,8 +135,8 @@ export function useRealtimeSync({
           invalidateTaskQueries();
           return;
         }
-        case "whoop": {
-          queryClient.invalidateQueries({ queryKey: DAY_DATA_QUERY_KEY });
+        case "days": {
+          refreshDayData(queryClient);
           return;
         }
         default: {

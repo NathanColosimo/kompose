@@ -1,6 +1,6 @@
 import { activitySelectSchemas } from "@kompose/db/schema/activity";
 import { dayMetricSelectSchema } from "@kompose/db/schema/day-metric";
-import { pluginIdSchema } from "@kompose/plugins";
+import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
 import z from "zod";
 
@@ -51,6 +51,33 @@ export const daysContract = {
       )
     )
     .output(dayDataSchema),
+  /**
+   * A plugin the phone feeds sends a range of days, of any length: its whole
+   * history goes in one request, so it is stored in full or not at all. For
+   * each metric in `metrics`, its numbers take the place of what the plugin
+   * stored for those days, so a day's number that is no longer sent is
+   * deleted. A metric that isn't in `metrics` at all is left alone.
+   */
+  write: oc
+    .input(
+      z
+        .object({
+          endDate: plainDateSchema,
+          metrics: z.array(dayMetricSelectSchema.omit({ connectionId: true })),
+          pluginId: devicePluginIdSchema,
+          startDate: plainDateSchema,
+        })
+        .refine(
+          ({ endDate, metrics, startDate }) =>
+            startDate <= endDate &&
+            metrics.every(({ date }) => date >= startDate && date <= endDate),
+          {
+            error:
+              "The range can't end before it starts, and every metric's date must be inside it",
+          }
+        )
+    )
+    .output(z.null()),
 };
 
 export type Activity = z.infer<typeof activitySchema>;

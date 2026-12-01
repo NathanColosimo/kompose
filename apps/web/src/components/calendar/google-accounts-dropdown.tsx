@@ -6,6 +6,7 @@ import {
 } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
+import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import {
   isCalendarVisible as isCalendarInSelection,
@@ -13,7 +14,6 @@ import {
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
 import { useGoogleAccounts } from "@kompose/state/hooks/use-google-accounts";
-import { usePluginConnectionsQuery } from "@kompose/state/hooks/use-plugin-connections";
 import { useAtomValue, useSetAtom } from "jotai";
 import { CalendarRange, ChevronDown, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -55,7 +55,7 @@ export function GoogleAccountsDropdown({
   );
 
   const accountsQuery = useGoogleAccounts();
-  const connectionsQuery = usePluginConnectionsQuery();
+  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const calendarsByAccount = useMemo(() => {
     const grouped = new Map<string, CalendarWithSource[]>();

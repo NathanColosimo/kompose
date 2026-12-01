@@ -17,9 +17,14 @@ export const tasksSyncEventSchema = z.object({
   type: z.literal("tasks"),
 });
 
-export const whoopSyncEventSchema = z.object({
+/**
+ * A plugin wrote day metrics or activities, or one that the phone feeds was
+ * connected or disconnected. Clients read their connections and `days.list`
+ * again.
+ */
+export const daysSyncEventSchema = z.object({
   payload: z.object({}).strict(),
-  type: z.literal("whoop"),
+  type: z.literal("days"),
 });
 
 export const reconnectSyncEventSchema = z.object({
@@ -35,7 +40,7 @@ export const keepaliveSyncEventSchema = z.object({
 export const syncEventSchema = z.discriminatedUnion("type", [
   googleCalendarSyncEventSchema,
   tasksSyncEventSchema,
-  whoopSyncEventSchema,
+  daysSyncEventSchema,
   reconnectSyncEventSchema,
   keepaliveSyncEventSchema,
 ]);

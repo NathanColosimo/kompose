@@ -1,26 +1,37 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { DayData } from "@kompose/api/routers/days/contract";
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
+import type { PluginId } from "@kompose/plugins";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient } from "@tanstack/query-core";
-import type { Account } from "better-auth";
 import type { Atom } from "jotai";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { Temporal } from "temporal-polyfill";
-import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { stateConfigAtom } from "../config";
 import { currentDateAtom } from "./current-date";
-import { dayMetricsByDayAtom, hasDayDataAtom, workoutsAtom } from "./day-data";
+import {
+  dayMetricsByDayAtom,
+  hasDayDataAtom,
+  refreshDayData,
+  workoutsAtom,
+} from "./day-data";
 
-function account(accountId: string, providerId = "whoop"): Account {
+function connection(
+  id: string,
+  pluginId: PluginId = "whoop"
+): PluginConnection {
   return {
-    accountId,
-    createdAt: new Date("2026-01-01"),
-    id: `row-${accountId}`,
-    providerId,
-    updatedAt: new Date("2026-01-01"),
-    userId: "user",
+    accountId: `account-${id}`,
+    email: "",
+    id,
+    image: null,
+    name: "",
+    pluginId,
+    status: "active",
+    syncedAt: null,
   };
 }
 
@@ -71,22 +82,30 @@ function createHarness() {
     },
   });
   const requests: { input: unknown; resolve: (data: DayData) => void }[] = [];
+  const onRequest: (() => void)[] = [];
 
-  queryClient.setQueryData(LINKED_ACCOUNTS_QUERY_KEY, [account("whoop-a")]);
+  queryClient.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, [
+    connection("whoop-a"),
+  ]);
   store.set(queryClientAtom, queryClient);
   store.set(currentDateAtom, Temporal.PlainDate.from("2026-11-06"));
   store.set(stateConfigAtom, {
     authClient: {
-      listAccounts: () =>
-        Promise.resolve(
-          queryClient.getQueryData<Account[]>(LINKED_ACCOUNTS_QUERY_KEY) ?? []
-        ),
+      listAccounts: () => Promise.resolve([]),
       unlinkAccount: () => Promise.resolve(),
     },
     orpc: createORPCClient<AppRouterClient>({
-      call: (_path, input) => {
+      call: (path, input) => {
+        if (path.join("/") === "plugins/connections") {
+          return Promise.resolve(
+            queryClient.getQueryData(PLUGIN_CONNECTIONS_QUERY_KEY)
+          );
+        }
         const { promise, resolve } = Promise.withResolvers<DayData>();
         requests.push({ input, resolve });
+        for (const started of onRequest.splice(0)) {
+          started();
+        }
         return promise;
       },
     }),
@@ -98,6 +117,11 @@ function createHarness() {
       unsubscribe();
       queryClient.clear();
     },
+    /** Resolves when the next day data request starts. */
+    nextRequest: () =>
+      new Promise<void>((resolve) => {
+        onRequest.push(resolve);
+      }),
     queryClient,
     request: (index: number) => {
       const request = requests[index];
@@ -137,9 +161,9 @@ describe("day data atoms", () => {
     });
     expect(store.get(workoutsAtom)).toHaveLength(1);
 
-    // A Google account records no day data.
-    queryClient.setQueryData(LINKED_ACCOUNTS_QUERY_KEY, [
-      account("google-a", "google"),
+    // Google Calendar records no day data.
+    queryClient.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, [
+      connection("google-a", "google-calendar"),
     ]);
     await waitForAtom(store, hasDayDataAtom, (linked) => !linked);
     expect(store.get(dayMetricsByDayAtom).size).toBe(0);
@@ -166,12 +190,30 @@ describe("day data atoms", () => {
       map.has("2026-12-06")
     );
 
-    queryClient.setQueryData(LINKED_ACCOUNTS_QUERY_KEY, [account("whoop-b")]);
+    queryClient.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, [
+      connection("whoop-b"),
+    ]);
     await waitForAtom(store, dayMetricsByDayAtom, (map) => map.size === 0);
     harness.request(2).resolve(dayData("2026-12-06", 55));
     await waitForAtom(store, dayMetricsByDayAtom, (map) => map.size === 1);
     expect(store.get(dayMetricsByDayAtom).get("2026-12-06")).toEqual({
       recovery_score: 55,
+    });
+  });
+
+  test("a refresh while the first request is still out shows the later answer, not the earlier one", async () => {
+    const { queryClient, store } = harness;
+    // The first request is out. A plugin then writes, and tells this client.
+    const second = harness.nextRequest();
+    const refreshed = refreshDayData(queryClient);
+    await second;
+    // The first request was answered before the write.
+    harness.request(0).resolve(dayData("2026-11-06", 10));
+    harness.request(1).resolve(dayData("2026-11-06", 80));
+    await refreshed;
+    await waitForAtom(store, dayMetricsByDayAtom, (map) => map.size === 1);
+    expect(store.get(dayMetricsByDayAtom).get("2026-11-06")).toEqual({
+      recovery_score: 80,
     });
   });
 });
