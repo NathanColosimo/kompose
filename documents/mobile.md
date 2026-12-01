@@ -262,7 +262,7 @@ bun run --cwd apps/native ios
 The app reads HealthKit and sends each day's nutrition totals to the server. What is sent and when is in [`plugins.md`](./plugins.md#apple-health-on-the-iphone).
 
 - **`modules/apple-health`** is a local Expo module in Swift, linked from the `modules` folder with no package of its own. It has two functions: `requestAuthorization` and `dailySums`, which runs one `HKStatisticsCollectionQuery` with daily buckets. Kompose's metric names stay in `lib/apple-health.ts`.
-- **`app.json`** has the HealthKit entitlement and `NSHealthShareUsageDescription`. Both change the app's fingerprint, so they ship in a new binary.
+- **`app.json`** has the HealthKit entitlement and two purpose strings. `NSHealthShareUsageDescription` is the one the permission sheet shows. `NSHealthUpdateUsageDescription` is never shown, because the app asks to read only, but App Store Connect rejects a binary that has the entitlement without it (ITMS-90683). All three change the app's fingerprint, so they ship in a new binary.
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
