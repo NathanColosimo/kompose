@@ -29,6 +29,7 @@ export const whoopCycleSchema = z
     score: whoopCycleScoreSchema.nullable().optional(),
     score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
+    step_count: z.int32().nonnegative().nullish().catch(undefined),
     timezone_offset: whoopTimezoneOffsetSchema,
     updated_at: whoopDateTimeSchema,
     user_id: z.number().int(),

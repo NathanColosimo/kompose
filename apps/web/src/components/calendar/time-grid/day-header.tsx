@@ -47,6 +47,9 @@ function statsDescription(metrics: DayMetrics) {
     calories === undefined
       ? null
       : `${Math.round(calories).toLocaleString()} calories`,
+    metrics.steps === undefined
+      ? null
+      : `${metrics.steps.toLocaleString()} steps`,
   ]
     .filter(Boolean)
     .join(" · ");

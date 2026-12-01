@@ -133,16 +133,21 @@ function asleepMinutes(sleep: WhoopSleep): number | null {
   return asleep > 0 ? Math.round(asleep / 60_000) : null;
 }
 
+function kilojoulesToKcal(kilojoules: number | null | undefined) {
+  return kilojoules == null
+    ? undefined
+    : kilojoules * KILOCALORIES_PER_KILOJOULE;
+}
+
 /** A WHOOP day as the rows Kompose stores. See documents/whoop.md. */
 function toRows(connectionId: string, day: WhoopDay) {
   const primarySleep = selectPrimarySleep(day);
-  const kilojoule = day.cycle?.score?.kilojoule;
-  const values: Record<DayMetric, number | null | undefined> = {
-    energy_burned_kcal:
-      kilojoule == null ? null : kilojoule * KILOCALORIES_PER_KILOJOULE,
+  const values: Partial<Record<DayMetric, number | null>> = {
+    energy_burned_kcal: kilojoulesToKcal(day.cycle?.score?.kilojoule),
     recovery_score: day.recovery?.score?.recovery_score,
     sleep_duration_min: primarySleep && asleepMinutes(primarySleep),
     sleep_performance: primarySleep?.score?.sleep_performance_percentage,
+    steps: day.cycle?.step_count,
     strain: day.cycle?.score?.strain,
   };
   const shared = { connectionId, date: day.day };
@@ -161,7 +166,10 @@ function toRows(connectionId: string, day: WhoopDay) {
       })),
       ...day.workouts.map((workout) => ({
         ...shared,
-        details: { strain: workout.score?.strain ?? null },
+        details: {
+          energyBurnedKcal: kilojoulesToKcal(workout.score?.kilojoule),
+          strain: workout.score?.strain ?? null,
+        },
         endAt: new Date(workout.end),
         externalId: workout.id,
         id: uuidv7(),

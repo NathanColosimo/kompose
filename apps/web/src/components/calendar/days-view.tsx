@@ -758,12 +758,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                           node: (
                             <WorkoutEvent
                               columnDate={day}
+                              details={workout.details}
                               end={workout.endAt}
                               key={workout.id}
                               layout={layout}
                               source={pluginName(workout.pluginId)}
                               start={workout.startAt}
-                              strain={workout.details.strain}
                               timeZone={timeZone}
                               title={workout.title}
                             />
