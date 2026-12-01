@@ -11,8 +11,12 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.nathancolosimo.kompose",
       "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.developer.healthkit": true
+      },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSHealthShareUsageDescription": "Kompose reads the nutrition you log in Apple Health to show it on your calendar."
       },
       "icon": {
         "dark": "./assets/images/kompose-icon.png",

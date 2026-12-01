@@ -224,7 +224,15 @@ Some data has no server API. Apple Health lives on the iPhone: the iOS app asks 
 - **`plugins.disconnect` deletes the connection,** and the rows it wrote go with it.
 - **No `needs-reauth`:** HealthKit doesn't tell an app that read access was refused. Settings shows when data last arrived (`synced_at`).
 
-The iOS app's reader is not built yet, so nothing can connect Apple Health today.
+### Apple Health on the iPhone
+
+The reader is `apps/native/lib/apple-health.ts`, over a small Swift module (`apps/native/modules/apple-health`). See [`mobile.md`](./mobile.md#apple-health).
+
+- **Connecting:** Settings on the iPhone shows Connect Apple Health. It opens HealthKit's permission sheet for the four nutrition types, then calls `plugins.connect`. HealthKit never says what the user allowed, so the connection is made either way.
+- **What is sent:** each day's total of calories, protein, carbohydrates and fat eaten, which HealthKit sums across the apps that logged them. Days are the phone's own, in its time zone at the time of the sync.
+- **When:** when the app opens and each time it returns to the foreground (`useAppleHealthSync`). Nothing runs in the background, so the web shows what the phone sent the last time Kompose was open on it.
+- **How much:** a connection that has never received data gets everything HealthKit holds, in one write, so a failed first sync stores nothing and the next one sends it all again. After that every sync sends the last 30 days again, which picks up a late or edited entry. To send older days again, unlink and connect again.
+- **An empty read deletes nothing.** HealthKit also reads as empty when the user refused access, and doesn't say which. When all four quantities read as empty, nothing is sent. When one does, `days.write` leaves that metric's stored days alone.
 
 ## Adding a plugin
 

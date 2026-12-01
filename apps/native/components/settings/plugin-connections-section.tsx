@@ -1,8 +1,10 @@
+import type { Plugin } from "@kompose/plugins";
 import {
   canLinkAccount,
   describeConnection,
   usePluginConnections,
 } from "@kompose/state/hooks/use-plugin-connections";
+import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
 import { Plus } from "lucide-react-native";
 import { Pressable, Alert as RNAlert, View } from "react-native";
@@ -14,18 +16,79 @@ import {
 } from "@/components/settings/settings-section";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { hasAppleHealth, requestAppleHealthAccess } from "@/lib/apple-health";
 import { authClient } from "@/lib/auth-client";
+import { orpc } from "@/utils/orpc";
+
+/** The row under a plugin's connections that adds one. */
+function AddConnectionRow({
+  disabled,
+  label,
+  onPress,
+}: {
+  disabled: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="border-border active:bg-muted flex-row items-center gap-3 border-t px-4 py-3"
+      disabled={disabled}
+      onPress={onPress}
+    >
+      <View className="border-border size-8 items-center justify-center rounded-full border border-dashed">
+        <Icon as={Plus} className="text-muted-foreground" size={15} />
+      </View>
+      <Text className="text-foreground text-sm">{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Asks for HealthKit access, then connects the plugin. Nothing on Android. */
+function ConnectAppleHealthRow({ onConnected }: { onConnected: () => void }) {
+  // `useAppleHealthSync` then sends HealthKit's history to the new connection.
+  const connect = useMutation({
+    mutationFn: async () => {
+      await requestAppleHealthAccess();
+      await orpc.plugins.connect({ pluginId: "apple-health" });
+    },
+    onError: (error) =>
+      RNAlert.alert("Couldn't connect Apple Health", error.message),
+    onSuccess: onConnected,
+  });
+  if (!hasAppleHealth) {
+    return null;
+  }
+  return (
+    <AddConnectionRow
+      disabled={connect.isPending}
+      label={connect.isPending ? "Connecting…" : "Connect Apple Health"}
+      onPress={() => connect.mutate()}
+    />
+  );
+}
+
+/** What a plugin's section says while it has no connection. */
+function emptyNote(plugin: Plugin): string {
+  if (plugin.link === "oauth") {
+    return "No account linked yet.";
+  }
+  return hasAppleHealth
+    ? "Not connected yet."
+    : "Connect it in Kompose on your iPhone.";
+}
 
 /** A section per plugin with its linked accounts. See documents/plugins.md. */
 export function PluginConnectionsSections() {
-  const { connectionsQuery, link, sections, unlink } = usePluginConnections(
-    (plugin) =>
+  const { connectionsQuery, link, refresh, sections, unlink } =
+    usePluginConnections((plugin) =>
       // Resolves after the in-app browser closes.
       authClient.linkSocial({
         callbackURL: createURL("settings"),
         provider: plugin.provider,
       })
-  );
+    );
 
   return sections.map((section) => {
     const { connections, plugin } = section;
@@ -49,11 +112,7 @@ export function PluginConnectionsSections() {
           <SettingsNote first>Couldn't load linked accounts.</SettingsNote>
         ) : null}
         {connectionsQuery.isSuccess && connections.length === 0 ? (
-          <SettingsNote first>
-            {plugin.link === "device"
-              ? "Connect it in Kompose on your iPhone."
-              : "No account linked yet."}
-          </SettingsNote>
+          <SettingsNote first>{emptyNote(plugin)}</SettingsNote>
         ) : null}
         {connections.map((connection, index) => {
           const { detail, name } = describeConnection(plugin, connection);
@@ -99,17 +158,16 @@ export function PluginConnectionsSections() {
           );
         })}
         {canLinkAccount(section) ? (
-          <Pressable
-            accessibilityRole="button"
-            className="border-border active:bg-muted flex-row items-center gap-3 border-t px-4 py-3"
+          <AddConnectionRow
             disabled={link.isPending}
+            label={linkLabel}
             onPress={() => link.mutate(section.plugin)}
-          >
-            <View className="border-border size-8 items-center justify-center rounded-full border border-dashed">
-              <Icon as={Plus} className="text-muted-foreground" size={15} />
-            </View>
-            <Text className="text-foreground text-sm">{linkLabel}</Text>
-          </Pressable>
+          />
+        ) : null}
+        {plugin.id === "apple-health" &&
+        connectionsQuery.isSuccess &&
+        connections.length === 0 ? (
+          <ConnectAppleHealthRow onConnected={refresh} />
         ) : null}
       </SettingsSection>
     );

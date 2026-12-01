@@ -1,9 +1,12 @@
 import { NativeTabs } from "expo-router/native-tabs";
+import { useAppleHealthSync } from "@/hooks/use-apple-health-sync";
 
 export const unstable_settings = { initialRouteName: "(tasks)" };
 
 // Each tab uses a Stack for headers, which NativeTabs does not render.
 export default function TabLayout() {
+  useAppleHealthSync();
+
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="(tasks)">

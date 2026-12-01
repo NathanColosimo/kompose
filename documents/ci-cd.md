@@ -245,6 +245,22 @@ gh variable set TURBO_TEAM --body nathan-colosimo
   (plaintext); `eas update` and `eas build` both read it.
 - iOS signing credentials and the App Store Connect key for `eas submit` stay
   managed by EAS, as before.
+- **A new iOS capability needs one run by hand.** The release build uses the
+  provisioning profile stored on EAS and doesn't sign in to Apple, so it can't
+  add a capability (HealthKit was the first). Before merging a change that adds
+  an entitlement to `apps/native/app.json`:
+  1. Tick the capability on the app's identifier in the
+     [Apple developer console](https://developer.apple.com/account/resources/identifiers/list)
+     and save. Leave Sign In with Apple ticked.
+  2. On that branch, in `apps/native`, run
+     `EXPO_NO_CAPABILITY_SYNC=1 bunx eas-cli@<version> credentials -p ios`.
+     Choose `production`, sign in to Apple, then "Build Credentials" and "All:
+     Set up all the required credentials". Reuse the certificate and the
+     profile. It reports the old profile as no longer valid and updates it.
+- **Keep `EXPO_NO_CAPABILITY_SYNC=1` on any EAS command you run signed in to
+  Apple.** Without it EAS tries to switch off Sign In with Apple, because the
+  app's entitlements don't list it (the app signs in with Apple through the
+  browser). Apple refuses, and the whole capability update fails with it.
 
 ### First run
 
