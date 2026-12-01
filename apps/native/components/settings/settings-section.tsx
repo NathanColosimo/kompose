@@ -1,6 +1,8 @@
+import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 
 function initials(name: string) {
@@ -58,6 +60,7 @@ export function SettingsRow({
   action,
   detail,
   first = false,
+  icon,
   image,
   name,
 }: {
@@ -65,6 +68,8 @@ export function SettingsRow({
   detail?: string | null;
   /** The first row has no divider above it. */
   first?: boolean;
+  /** Drawn in the circle when there is no image, in place of initials. */
+  icon?: LucideIcon;
   image?: string | null;
   name: string;
 }) {
@@ -80,18 +85,22 @@ export function SettingsRow({
         />
       ) : (
         // Decorative (the name is beside it), and a fixed 32pt circle: the
-        // initials stay at their size, and VoiceOver skips them.
+        // icon or initials stay at their size, and VoiceOver skips them.
         <View
           accessibilityElementsHidden
           className="bg-muted size-8 items-center justify-center rounded-full"
           importantForAccessibility="no-hide-descendants"
         >
-          <Text
-            className="font-sans-medium text-muted-foreground text-xs"
-            maxFontSizeMultiplier={1}
-          >
-            {initials(name) || "?"}
-          </Text>
+          {icon ? (
+            <Icon as={icon} className="text-muted-foreground" size={16} />
+          ) : (
+            <Text
+              className="font-sans-medium text-muted-foreground text-xs"
+              maxFontSizeMultiplier={1}
+            >
+              {initials(name) || "?"}
+            </Text>
+          )}
         </View>
       )}
       {/* Names and emails wrap rather than truncate: two similar accounts

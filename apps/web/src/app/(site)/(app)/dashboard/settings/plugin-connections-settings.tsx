@@ -7,7 +7,7 @@ import {
   describeConnection,
   usePluginConnections,
 } from "@kompose/state/hooks/use-plugin-connections";
-import { Plus } from "lucide-react";
+import { Plus, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -133,6 +133,7 @@ export function PluginConnectionsSettings({
                 </>
               }
               detail={detail || "Email unavailable"}
+              icon={plugin.link === "device" ? Smartphone : undefined}
               image={connection.image}
               key={connection.id}
               name={name}

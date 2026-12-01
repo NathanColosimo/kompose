@@ -6,7 +6,7 @@ import {
 } from "@kompose/state/hooks/use-plugin-connections";
 import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
-import { Plus } from "lucide-react-native";
+import { Plus, Smartphone } from "lucide-react-native";
 import { Pressable, Alert as RNAlert, View } from "react-native";
 import {
   RowAction,
@@ -151,6 +151,7 @@ export function PluginConnectionsSections() {
               }
               detail={detail}
               first={index === 0 && !connectionsQuery.isError}
+              icon={plugin.link === "device" ? Smartphone : undefined}
               image={connection.image}
               key={connection.id}
               name={name}
