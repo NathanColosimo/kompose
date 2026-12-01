@@ -16,7 +16,8 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSHealthShareUsageDescription": "Kompose reads the nutrition you log in Apple Health to show it on your calendar."
+        "NSHealthShareUsageDescription": "Kompose reads the nutrition you log in Apple Health to show it on your calendar.",
+        "NSHealthUpdateUsageDescription": "Kompose doesn't save anything to Apple Health."
       },
       "icon": {
         "dark": "./assets/images/kompose-icon.png",
