@@ -222,19 +222,16 @@ jobs:
           restore-keys: ccache-ios-
       # --local builds on this runner instead of EAS's paid build queue;
       # signing credentials and the build number still come from EAS.
-      # Submitting doesn't wait for App Store Connect to process the build;
-      # Expo and Apple email if that fails.
       # USE_CCACHE turns on React Native's ccache wrapper in pod install, and a
       # fixed working directory keeps compiler paths stable for cache hits.
       # CI's check job already runs expo-doctor. EAS's own copy has a 30 s
       # timeout, and when it trips, EAS kills a process that has already exited
       # and the build crashes (kill ESRCH, @expo/build-tools setup.js).
-      - name: Build and submit
+      - name: Build
         if: steps.fingerprint.outputs.build == 'true'
         working-directory: apps/native
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}
           USE_CCACHE: "1"
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 2G
@@ -245,8 +242,26 @@ jobs:
           bunx eas-cli@27.11.0 build -p ios --profile production --local --non-interactive \
             --output "$RUNNER_TEMP/kompose.ipa"
           ccache --show-stats
-          bunx eas-cli@27.11.0 submit -p ios --profile production --path "$RUNNER_TEMP/kompose.ipa" \
-            --non-interactive --no-wait
+      # Uploads from this runner: EAS Submit holds a build in its queue, for
+      # over an hour at busy times, before sending it to Apple. --wait returns
+      # once App Store Connect has processed the build, so the binary counts
+      # as shipped only after Apple has taken it.
+      - name: Upload to App Store Connect
+        if: steps.fingerprint.outputs.build == 'true'
+        timeout-minutes: 60
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          # Kompose's Apple ID in App Store Connect (App Information).
+          APP_APPLE_ID: "6758686785"
+          FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}
+        run: |
+          # altool takes the key as a file path.
+          printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          xcrun altool --upload-package "$RUNNER_TEMP/kompose.ipa" --apple-id "$APP_APPLE_ID" \
+            --api-key "$APPLE_API_KEY_ID" --api-issuer "$APPLE_API_ISSUER" \
+            --p8-file-path "$RUNNER_TEMP/AuthKey.p8" --wait
           git tag -fa shipped/ios-binary -m "$FINGERPRINT" "$GITHUB_SHA"
           git push -f origin refs/tags/shipped/ios-binary
       - name: Mark mobile shipped
