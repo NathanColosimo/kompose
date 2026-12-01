@@ -1,4 +1,5 @@
 import type { DayData } from "@kompose/api/routers/days/contract";
+import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import AppleHealth from "@/modules/apple-health";
 import { orpc } from "@/utils/orpc";
@@ -38,6 +39,16 @@ const RECENT_DAYS = 30;
 export const hasAppleHealth = AppleHealth !== null;
 
 /**
+ * Why this phone's last sync sent nothing, for Settings to show; null once a
+ * sync sends numbers. Without it a sync that fails looks the same as one
+ * that hasn't run.
+ */
+export const appleHealthSyncProblemAtom = atom<string | null>(null);
+
+const NOTHING_TO_READ =
+  "No nutrition came from Apple Health. Check there that Kompose can read it and that your food app writes it.";
+
+/**
  * Shows HealthKit's permission sheet, the first time. HealthKit never says
  * what the user allowed, so this resolves either way.
  */
@@ -49,13 +60,16 @@ export async function requestAppleHealthAccess(): Promise<void> {
 
 /**
  * Reads each day's totals from HealthKit and sends them to Kompose: the last
- * 30 days, or with `all`, everything HealthKit holds. See "Plugins the phone
- * feeds" in documents/plugins.md.
+ * 30 days, or with `all`, everything HealthKit holds. Resolves to why nothing
+ * was sent, or null when numbers were. See "Plugins the phone feeds" in
+ * documents/plugins.md.
  */
-export async function syncAppleHealth(history: "all" | "recent") {
+export async function syncAppleHealth(
+  history: "all" | "recent"
+): Promise<string | null> {
   const health = AppleHealth;
   if (!health) {
-    return;
+    return null;
   }
   const today = Temporal.Now.plainDateISO();
   const readFrom =
@@ -82,7 +96,7 @@ export async function syncAppleHealth(history: "all" | "recent") {
   // alone when it gets no number for it.
   const firstDate = metrics.map(({ date }) => date).sort()[0];
   if (firstDate === undefined) {
-    return;
+    return NOTHING_TO_READ;
   }
   // One write, so a history is stored in full or not at all.
   await orpc.days.write({
@@ -91,4 +105,5 @@ export async function syncAppleHealth(history: "all" | "recent") {
     pluginId: "apple-health",
     startDate: readFrom ?? firstDate,
   });
+  return null;
 }

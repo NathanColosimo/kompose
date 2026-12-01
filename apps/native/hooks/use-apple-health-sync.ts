@@ -2,10 +2,14 @@ import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/account-query-keys";
 import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { hasAppleHealth, syncAppleHealth } from "@/lib/apple-health";
+import {
+  appleHealthSyncProblemAtom,
+  hasAppleHealth,
+  syncAppleHealth,
+} from "@/lib/apple-health";
 
 const isAppleHealth = ({ pluginId }: PluginConnection) =>
   pluginId === "apple-health";
@@ -17,6 +21,7 @@ const isAppleHealth = ({ pluginId }: PluginConnection) =>
  */
 export function useAppleHealthSync() {
   const queryClient = useQueryClient();
+  const setProblem = useSetAtom(appleHealthSyncProblemAtom);
   const connections = useAtomValue(pluginConnectionsQueryAtom).data;
   const connected = hasAppleHealth && connections?.some(isAppleHealth) === true;
 
@@ -34,7 +39,12 @@ export function useAppleHealthSync() {
       }
       syncAppleHealth(connection.syncedAt === null ? "all" : "recent")
         // The next return to the foreground tries again.
-        .catch((error: unknown) => console.log(error))
+        .catch((error: unknown) =>
+          error instanceof Error
+            ? `Apple Health sync failed: ${error.message}`
+            : "Apple Health sync failed."
+        )
+        .then(setProblem)
         // Settings shows when data last arrived, and a connection removed
         // on another device stops this.
         .finally(() =>
@@ -50,5 +60,5 @@ export function useAppleHealthSync() {
       }
     });
     return () => subscription.remove();
-  }, [connected, queryClient]);
+  }, [connected, queryClient, setProblem]);
 }
