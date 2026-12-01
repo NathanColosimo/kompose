@@ -147,7 +147,18 @@ Nothing on the calendar is specific to WHOOP. The components below draw day metr
 
 ### Day Header Stats
 
-Recovery (color-coded dot), strain, and time asleep shown as compact badges below the date number on web. Its tooltip adds sleep performance, calories, and steps. On mobile, the day header's accessibility label includes steps alongside recovery and strain. Recovery dot: green (67-100), yellow (34-66), red (0-33). Each is a day metric, and one that has no row isn't drawn.
+The header has two rows of numbers. Each is a day metric, and one that has no row isn't drawn.
+
+- **Beside the date:** calories burned, then calories eaten.
+- **Below it:** recovery (a color-coded dot: green 67-100, yellow 34-66, red 0-33), strain, and sleep performance.
+- **Time asleep is not in the header:** its band on the calendar shows it.
+
+A number that doesn't fit the column wraps out of sight, the last one first.
+
+- **Web:** the three numbers below the date fit the narrowest day column, except on a day with 100% recovery. The two calorie counts show in full ("2301") in a wide column (150 px and up) and in thousands ("2.3k") in a narrower one. Every day of a view shows the same form. In the narrowest columns, calories eaten is left out on days with a long weekday name.
+- **Mobile:** with one or two days on screen both calorie counts show in full. With three, the count is in thousands and only calories burned fits.
+
+The web tooltip and the mobile VoiceOver label list every number of the day, including time asleep, steps, and protein, carbs and fat (`describeDayMetrics` in `day-data.ts`).
 
 ### Sleep & Nap Bands
 

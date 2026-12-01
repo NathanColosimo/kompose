@@ -2,9 +2,14 @@
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import {
+  describeDayMetrics,
+  shortCalories,
+} from "@kompose/state/atoms/day-data";
 import { useAtomValue } from "jotai";
-import { Activity, Moon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Activity, Flame, Moon, Utensils } from "lucide-react";
+import type { ReactNode } from "react";
 import { memo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
@@ -29,31 +34,58 @@ function recoveryColor(score: number): string {
   return "bg-red-500";
 }
 
-/** The day's numbers as one sentence, for the tooltip and screen readers. */
-function statsDescription(metrics: DayMetrics) {
-  const calories = metrics.energy_burned_kcal;
-  return [
-    metrics.recovery_score === undefined
-      ? null
-      : `Recovery ${metrics.recovery_score}%`,
-    metrics.strain === undefined ? null : `Strain ${metrics.strain.toFixed(1)}`,
-    metrics.sleep_duration_min === undefined
-      ? null
-      : `Slept ${formatDuration(metrics.sleep_duration_min)}${
-          metrics.sleep_performance === undefined
-            ? ""
-            : ` (${metrics.sleep_performance}% of need)`
-        }`,
-    calories === undefined
-      ? null
-      : `${Math.round(calories).toLocaleString()} calories`,
-    metrics.steps === undefined
-      ? null
-      : `${metrics.steps.toLocaleString()} steps`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+/** One number in the header, after its icon. */
+function HeaderItem({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className: string;
+}) {
+  return (
+    <span aria-hidden className={cn("flex items-center", className)}>
+      {children}
+    </span>
+  );
 }
+
+/**
+ * A day's calories. Two of them fit beside the date in full ("2301") only in
+ * a wide day column, so with `canShorten` a narrower column shows thousands
+ * ("2.3k"). The header is the container that decides, so every day of a view
+ * shows the same form.
+ */
+function Calories({
+  canShorten,
+  icon: Icon,
+  value,
+}: {
+  canShorten: boolean;
+  icon: LucideIcon;
+  value: number;
+}) {
+  return (
+    <HeaderItem className="gap-px">
+      <Icon className="size-2.5" />
+      <span className={canShorten ? "@max-[150px]/day:hidden" : ""}>
+        {Math.round(value)}
+      </span>
+      {canShorten ? (
+        <span className="hidden @max-[150px]/day:inline">
+          {shortCalories(value)}
+        </span>
+      ) : null}
+    </HeaderItem>
+  );
+}
+
+/**
+ * A row of header numbers. An item that doesn't fit the column wraps out of
+ * sight, the last one first. The icons and gaps are small so a row's usual
+ * items fit the narrowest day column.
+ */
+const ITEM_ROW =
+  "text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden text-[11px] tabular-nums";
 
 export const DayHeader = memo(function DayHeaderInner({
   date,
@@ -62,16 +94,19 @@ export const DayHeader = memo(function DayHeaderInner({
   width,
 }: DayHeaderProps) {
   const isTodayHighlight = useAtomValue(todayPlainDateAtom).equals(date);
-  const description = metrics ? statsDescription(metrics) : "";
+  const description = metrics ? describeDayMetrics(metrics).join(" · ") : "";
+  const burned = metrics?.energy_burned_kcal;
+  const eaten = metrics?.energy_eaten_kcal;
 
   return (
     <div
       className={cn(
-        "border-border flex shrink-0 flex-col justify-center gap-0.5 border-r px-2.5 last:border-r-0",
+        "border-border @container/day flex shrink-0 flex-col justify-center gap-0.5 border-r px-2.5 last:border-r-0",
         showStatsRow ? "h-[3.75rem]" : "h-12",
         isTodayHighlight ? "bg-foreground/[0.03]" : ""
       )}
       style={{ scrollSnapAlign: "start", width }}
+      title={description || undefined}
     >
       <div className="flex h-6 items-center gap-1.5">
         <span
@@ -87,29 +122,43 @@ export const DayHeader = memo(function DayHeaderInner({
         <span
           className={cn(
             "text-sm font-medium tabular-nums",
+            // Today's circle is drawn behind the number and takes no width,
+            // so today's column has the same room for calories as the rest.
             isTodayHighlight
-              ? "bg-primary text-primary-foreground dark:bg-foreground/15 dark:text-foreground flex h-6 min-w-6 items-center justify-center rounded-full px-1.5"
+              ? "text-primary-foreground dark:text-foreground before:bg-primary dark:before:bg-foreground/15 relative z-0 min-w-[2ch] text-center before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-[1.375rem] before:-translate-1/2 before:rounded-full"
               : ""
           )}
         >
           {date.day}
         </span>
+        {/* Calories burned, then eaten. They sit close, so that both fit
+            beside today's date, which is wider in bold. */}
+        <div className={cn(ITEM_ROW, "-ml-0.5 flex-1 gap-x-0.5")}>
+          {burned === undefined ? null : (
+            <Calories
+              canShorten={eaten !== undefined}
+              icon={Flame}
+              value={burned}
+            />
+          )}
+          {eaten === undefined ? null : (
+            <Calories
+              canShorten={burned !== undefined}
+              icon={Utensils}
+              value={eaten}
+            />
+          )}
+        </div>
       </div>
 
+      {/* After the date, so a screen reader names the day first. */}
+      {description ? <span className="sr-only">{description}</span> : null}
       {showStatsRow ? (
-        <div
-          className="text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden text-[11px] tabular-nums"
-          title={description || undefined}
-        >
-          {description ? <span className="sr-only">{description}</span> : null}
-          {/* Recovery and strain take the width of their widest values,
-              "100%" and "21.0", so every column lays out the same and the
-              sleep item shows or hides in all of them at once. */}
+        // Recovery, strain and the sleep score, at the width of their usual
+        // widest values: "99%", "21.0" and "100%".
+        <div className={ITEM_ROW}>
           {metrics?.recovery_score === undefined ? null : (
-            <span
-              aria-hidden
-              className="flex min-w-[calc(4ch+0.625rem)] items-center gap-1"
-            >
+            <HeaderItem className="min-w-[calc(3ch+0.5rem)] gap-0.5">
               <span
                 className={cn(
                   "size-1.5 rounded-full",
@@ -117,29 +166,19 @@ export const DayHeader = memo(function DayHeaderInner({
                 )}
               />
               {metrics.recovery_score}%
-            </span>
+            </HeaderItem>
           )}
           {metrics?.strain === undefined ? null : (
-            <span
-              aria-hidden
-              className="flex min-w-[calc(3ch+1rem)] items-center gap-1"
-            >
-              <Activity className="size-3" />
+            <HeaderItem className="min-w-[calc(3ch+0.75rem)] gap-0.5">
+              <Activity className="size-2.5" />
               {metrics.strain.toFixed(1)}
-            </span>
+            </HeaderItem>
           )}
-          {metrics?.sleep_duration_min === undefined ? null : (
-            <span
-              aria-hidden
-              className="@container flex min-w-[1.625rem] flex-1 items-center gap-1"
-            >
-              <Moon className="size-3 shrink-0" />
-              <span className="truncate @max-[2rem]:hidden">
-                {formatDuration(metrics.sleep_duration_min).replace(" ", "")}
-              </span>
-              {/* Too narrow for even "8…": a clean "…", not a cut glyph. */}
-              <span className="hidden @max-[2rem]:inline">…</span>
-            </span>
+          {metrics?.sleep_performance === undefined ? null : (
+            <HeaderItem className="min-w-[calc(4ch+0.75rem)] gap-0.5">
+              <Moon className="size-2.5" />
+              {Math.round(metrics.sleep_performance)}%
+            </HeaderItem>
           )}
         </div>
       ) : null}
