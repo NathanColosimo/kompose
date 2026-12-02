@@ -7,6 +7,7 @@ import {
   formatScheduledAt,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
+import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import {
   CalendarClock,
@@ -20,13 +21,9 @@ import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { TagManagerPopover } from "@/components/tags/tag-manager-popover";
-import type { TaskDraft } from "@/components/tasks/task-editor-sheet";
-import { TaskEditorSheet } from "@/components/tasks/task-editor-sheet";
-import { TaskScopeDialogs } from "@/components/tasks/task-scope-dialogs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useTaskEditorFlow } from "@/hooks/use-task-editor-flow";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 
@@ -301,25 +298,6 @@ function TaskList({
   );
 }
 
-function buildEmptyDraft(timeZone: string): TaskDraft {
-  const today = Temporal.Now.plainDateISO(timeZone);
-  const tomorrow = today.add({ days: 1 });
-
-  return {
-    description: "",
-    dueDate: tomorrow,
-    durationMinutes: 30,
-    linkInput: "",
-    links: [],
-    recurrence: null,
-    startDate: today,
-    startTime: null,
-    status: "todo",
-    tagIds: [],
-    title: "",
-  };
-}
-
 export default function TasksScreen() {
   const { isDarkColorScheme } = useColorScheme();
   const timeZone = getSystemTimeZone();
@@ -364,7 +342,7 @@ export default function TasksScreen() {
 
   const [isTagManagerOpen, setIsTagManagerOpen] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const taskFlow = useTaskEditorFlow();
+  const router = useRouter();
 
   function handleRefresh() {
     setIsRefreshing(true);
@@ -469,7 +447,16 @@ export default function TasksScreen() {
                 className="items-center justify-center rounded-lg p-1.5 active:opacity-70"
                 // 30pt square; the slop makes the target 44pt.
                 hitSlop={7}
-                onPress={() => taskFlow.openCreate(buildEmptyDraft(timeZone))}
+                onPress={() => {
+                  const today = Temporal.Now.plainDateISO(timeZone);
+                  router.push({
+                    params: {
+                      dueDate: today.add({ days: 1 }).toString(),
+                      startDate: today.toString(),
+                    },
+                    pathname: "/task/new",
+                  });
+                }}
               >
                 <Icon as={Plus} size={18} />
               </Pressable>
@@ -485,25 +472,11 @@ export default function TasksScreen() {
         isLoading={tasksQuery.isLoading}
         isRefreshing={isRefreshing}
         items={listItems}
-        onPressTask={taskFlow.openEdit}
+        onPressTask={(task) => router.push(`/task/${task.id}`)}
         onRefresh={handleRefresh}
         onToggleStatus={handleToggleStatus}
         timeZone={timeZone}
         tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
-      />
-
-      <TaskEditorSheet
-        canSave={taskFlow.canSave}
-        draft={taskFlow.draft}
-        isVisible={taskFlow.isEditorOpen}
-        mode={taskFlow.editingTask ? "edit" : "create"}
-        onClose={taskFlow.close}
-        onDelete={taskFlow.editingTask ? taskFlow.requestDelete : undefined}
-        onSave={taskFlow.save}
-        onToggleDone={taskFlow.editingTask ? taskFlow.toggleDone : undefined}
-        overlay={<TaskScopeDialogs flow={taskFlow} />}
-        setDraft={taskFlow.updateDraft}
-        timeZone={timeZone}
       />
 
       <TagManagerPopover
