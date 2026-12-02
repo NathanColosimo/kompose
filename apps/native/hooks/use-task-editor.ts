@@ -7,7 +7,6 @@ import type {
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   SCOPE_DIALOG_COPY,
-  TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import {
@@ -17,9 +16,8 @@ import {
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import { useState } from "react";
-import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import { askScope } from "@/lib/scope-alert";
+import { askDeleteTask, askScope } from "@/lib/scope-alert";
 
 export interface TaskDraft {
   description: string;
@@ -35,16 +33,15 @@ export interface TaskDraft {
 }
 
 export function newTaskDraft(
-  dates: Pick<TaskDraft, "dueDate" | "startDate" | "startTime">
+  given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
   return {
-    ...dates,
+    ...given,
     description: "",
     durationMinutes: 30,
     links: [],
     recurrence: null,
     status: "todo",
-    tagIds: [],
     title: "",
   };
 }
@@ -238,32 +235,10 @@ export function useTaskEditor({
       return;
     }
     const { id } = task;
-    if (task.seriesMasterId) {
-      askScope({
-        destructive: true,
-        message: SCOPE_DIALOG_COPY.deleteTask.description,
-        onPick: (scope) => {
-          deleteTask.mutate({ id, scope });
-          onClose();
-        },
-        options: TASK_DELETE_SCOPE_OPTIONS,
-        title: SCOPE_DIALOG_COPY.deleteTask.title,
-      });
-      return;
-    }
-    // No undo: confirm first, as web does.
-    const { description, title } = SCOPE_DIALOG_COPY.deleteTaskAlone;
-    Alert.alert(title, description, [
-      { style: "cancel", text: "Cancel" },
-      {
-        onPress: () => {
-          deleteTask.mutate({ id, scope: "this" });
-          onClose();
-        },
-        style: "destructive",
-        text: "Delete",
-      },
-    ]);
+    askDeleteTask(task, (scope) => {
+      deleteTask.mutate({ id, scope });
+      onClose();
+    });
   }
 
   return {
