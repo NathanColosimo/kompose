@@ -55,6 +55,9 @@
       all-day events can't either.
     - Dragging a block's edge to change its length isn't built; the editor
       changes the length.
+  - Pinch the time grid to change how tall an hour is, from 40 to 120
+    points (60 to start with), around the hour under the fingers. The height
+    is kept until the app is closed (`mobileHourHeightAtom`, not saved).
 
 - **Settings tab**
   - A short grouped list. Each row opens its own page and shows its current
@@ -474,6 +477,24 @@ an editor and in Settings.
     is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn
     redraws none of them. Keep their props stable (`useCallback`, the same
     array from the by-day maps).
+  - `time-grid.tsx` is the grid's scroller and its pinch. Which text fits a
+    block depends on the block's height, so the blocks are laid out in
+    JavaScript, too slow to redo on each frame of a pinch. The pinch
+    instead sets one transform on the laid-out grid, in a worklet on the UI
+    thread: stretched to the new hour height (text included) and moved to
+    where it would be scrolled. On release the screen draws a new `TimeGrid`
+    (a new `key`) laid out at the new height and scrolled to the same
+    place, which replaces the stretched one in one commit, so the hours
+    don't move; only the text goes back to its own shape. That takes about
+    200 ms after the fingers lift (production-mode JS in a dev client).
+    Two fingers also scroll the native scroll view; the transform takes the
+    scroll offset out again, so a pinch doesn't scroll. The pager and the
+    block drag take one finger only.
+  - Everything on the grid takes the hour height as a prop (`hourHeight`).
+    The block text's cut-offs in `calendar-blocks.tsx` are in points, named
+    as minutes at the default height; `shownMinutes` converts. A block is
+    drawn at least 15pt tall, which is more than 15 minutes below 60pt an
+    hour (`minDrawnMinutes`), and the collision layout uses the same length.
   - A drag up or down scrolls the grid instead (the pan fails after 10pt of
     vertical travel), and the pager is off while a task or event is held, so
     the drag gets every move. Days drawn ahead are hidden from VoiceOver; a day

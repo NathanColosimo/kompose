@@ -36,6 +36,12 @@ export const mobileVisibleDaysCountAtom = atom(
 );
 
 /**
+ * The height of an hour on the mobile time grid, in points, which a pinch
+ * changes. Kept until the app is closed.
+ */
+export const mobileHourHeightAtom = atom(60);
+
+/**
  * Days loaded past each end of the visible days. At least one page (up to 7
  * days), so paging forward or back finds the next page's events cached.
  */
