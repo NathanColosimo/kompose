@@ -511,6 +511,18 @@ an editor and in Settings.
   before it is cut with an ellipsis; the time and details take the room
   left under it, so a 45-minute block with a two-line title shows no time.
   A block under 45 minutes, and an all-day chip, keep one line.
+  A block 80pt or taller keeps its text in view while its top is scrolled
+  away, as Apple Calendar does: the text (a task's checkbox with it) is
+  drawn at the top of the block's part on screen, or of its next stretch
+  that no block is drawn over, while a title line fits there
+  (`title-pin.ts`). `PinnedText` moves it with one transform from a worklet
+  that reads the grid's scroll offset (`GridScrollTopContext`), so a scroll
+  draws no block again. Shorter blocks are not pinned. Pinned text is cut
+  to the whole lines that fit above the bottom of the block (or of that
+  stretch), so the block's edge never runs through a line: the same worklet
+  sets the text's height from where each line ends (`lineBottoms` and
+  `wholeLinesHeight` in `block-fit.ts`). The title's first line always
+  stays.
   A block narrower than 72pt (side by side in the 3-day view) drops the time,
   takes a 10pt title and 2pt side padding so short words stay whole, and
   breaks longer ones at a soft hyphen. Text beside a one-line title shares
