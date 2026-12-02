@@ -9,6 +9,9 @@ Kompose has iOS Home Screen widgets. They are native SwiftUI in a WidgetKit exte
 | Today | small, medium, large | Today's tasks: a progress ring, a list you can tick, or the list under the current block. |
 | To Plan | small | How many of today's tasks have no time yet, and how many are overdue. |
 | Quick Add | small, medium | Opens the new-task sheet. Medium can start the task in a tag. |
+| Calendar | small, medium, large | The rest of today on a time grid, three days as lists, or today on a tall grid with free time marked. |
+| Agenda | small | The date and the next three blocks. |
+| Week | large | Seven days as strips: where each is booked, and its open tasks. |
 
 ## How a widget gets its data
 
@@ -26,7 +29,7 @@ app ──(Keychain: server, cookie, calendars)──▶ widget extension ──
 
 One `TimelineProvider` (`Data/Timeline.swift`) serves every widget. A timeline is one snapshot read at several moments: each entry is an `Agenda` (`Data/Agenda.swift`), a pure function of the snapshot and a date that answers "what is on now", "what is next" and so on.
 
-- **Entries:** now, and every moment one of today's blocks starts or ends. A timeline holds at most 60 entries; a day with more gets the rest at the next refresh.
+- **Entries:** now, and every moment one of today's blocks starts or ends. Widgets with a now line (Calendar, Week) add one every ten minutes for two hours, then every half hour. A timeline holds at most 60 entries; a day with more gets the rest at the next refresh.
 - **Keep timelines small.** WidgetKit refuses a timeline whose archive passes about 10 MB (`too large timeline archive` in the device log, and the widget stays a grey placeholder). It draws every entry once for each size on the Home Screen, so a per-minute timeline fails. Text that counts down ("in 12 minutes", "45 minutes left") and the progress bar are system views that update themselves (`Agenda.relative(to:)`, `ProgressView(timerInterval:)`).
 - **Refresh:** the timeline asks to be replaced after 30 minutes, and ends at midnight because today's task list is only right for that day.
 - **One fetch per reload.** WidgetKit reloads every Kompose widget at once; `SnapshotStore` shares one request between them and reuses its answer for five seconds. A widget button that changes the server calls `serverChanged()`, which drops that answer and reloads every widget. An answer that arrives after that, or after signing out, is neither drawn nor saved: the widget fetches again.
@@ -57,7 +60,7 @@ A link doesn't replace a task that is already being edited. A small widget is on
 | `expo-target.config.js`, `Info.plist` | The extension target: bundle ID suffix `.widgets`, iOS 18 |
 | `KomposeWidgets.swift` | The widget bundle |
 | `Data/` | The session and API client, snapshot models, `SnapshotStore`, `Agenda`, the timeline provider, intents, links, sample data |
-| `Design/` | Theme, formatting, shared views |
+| `Design/` | Theme, formatting, shared views, the time grid |
 | `Widgets/` | One file per group of widgets |
 
 New files are picked up as they are, with no `expo prebuild`.

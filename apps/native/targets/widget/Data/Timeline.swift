@@ -12,13 +12,17 @@ struct KomposeEntry: TimelineEntry {
 }
 
 /// One provider for every widget. Each entry is the same snapshot read at a
-/// later moment, so "up next" moves without a fetch.
+/// later moment, so "up next" and the now line move without a fetch.
 ///
 /// WidgetKit refuses a timeline whose archive passes about 10 MB, and every
 /// entry is drawn once for each size on the Home Screen, so a timeline stays
 /// at a few dozen entries. Countdowns are system text that updates itself
 /// (`Agenda.relative(to:)`) and need no entries.
 struct KomposeProvider: TimelineProvider {
+  /// The widget draws a line at now, so its picture also changes between
+  /// blocks.
+  var showsNowLine = false
+
   func placeholder(in context: Context) -> KomposeEntry {
     .sample
   }
@@ -46,7 +50,7 @@ struct KomposeProvider: TimelineProvider {
       // Today's task list is only right until midnight, so the timeline ends
       // there and the next fetch starts the new day.
       let midnight = agenda.startOfDay(1)
-      let entries = Self.dates(for: agenda, until: midnight).compactMap { date in
+      let entries = Self.dates(for: agenda, until: midnight, showsNowLine: showsNowLine).compactMap { date in
         Agenda(snapshot: snapshot, now: date).map { KomposeEntry(date: date, content: .agenda($0)) }
       }
       completion(Timeline(entries: entries, policy: .after(min(now + Self.refresh, midnight))))
@@ -70,13 +74,22 @@ struct KomposeProvider: TimelineProvider {
     }
   }
 
-  /// Now and every moment a block starts or ends.
-  static func dates(for agenda: Agenda, until end: Date) -> [Date] {
+  /// Now and every moment a block starts or ends. For a now line, also every
+  /// ten minutes for two hours (four fetches' worth, in case iOS delays them)
+  /// and every half hour after that.
+  static func dates(for agenda: Agenda, until end: Date, showsNowLine: Bool) -> [Date] {
     let now = agenda.now
     var dates: Set<Date> = [now]
     for block in agenda.today.blocks {
       dates.insert(block.start)
       dates.insert(block.end)
+    }
+    if showsNowLine {
+      var date = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 600).rounded(.up) * 600)
+      while date < end {
+        dates.insert(date)
+        date += date.timeIntervalSince(now) < 2 * 3600 ? 600 : 1800
+      }
     }
     // The cap keeps a day of many short blocks under the archive limit; the
     // next reload, half an hour on, brings the entries after it.

@@ -8,6 +8,9 @@ struct KomposeWidgets: WidgetBundle {
     NowWidget()
     TodayWidget()
     PlanWidget()
+    DayWidget()
+    AgendaWidget()
+    WeekWidget()
     QuickAddWidget()
   }
 }
