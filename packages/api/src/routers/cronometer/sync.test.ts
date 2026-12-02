@@ -246,13 +246,17 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       expect(await numbers(emptiedDay)).toEqual({});
       expect(requests).toEqual([]);
 
-      // The user changes the password at Cronometer. The next sync can't
+      // The user changes the password at Cronometer. The next syncs can't
       // sign in, so the connection needs reconnecting. A read still answers
-      // from what is stored, and nothing signs in again until the user does:
-      // Cronometer locks an account out after a few refused sign-ins.
+      // from what is stored, and nothing signs in again until the user does,
+      // not even a sync that was waiting: Cronometer locks an account out
+      // after a few refused sign-ins.
       cronometer.sessions.clear();
       cronometer.password = "new password";
-      await readRange(daysAgo(200), daysAgo(190));
+      await Promise.all([
+        readRange(daysAgo(200), daysAgo(190)),
+        readRange(daysAgo(250), daysAgo(240)),
+      ]);
       expect((await stored())?.status).toBe("needs-reauth");
       expect(signIns()).toBe(1);
       await readRange(daysAgo(200), daysAgo(190));

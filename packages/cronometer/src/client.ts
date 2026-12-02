@@ -13,6 +13,7 @@ import {
  */
 const API_BASE_URL = "https://mobile.cronometer.com";
 const APP = { api: 3, build: "2807", flavour: "free", os: "Android" };
+const REQUEST_TIMEOUT_MS = 15_000;
 const HEADERS = {
   "content-type": "text/plain; charset=utf-8",
   "user-agent": "Dart/3.9 (dart:io)",
@@ -77,7 +78,7 @@ export interface CronometerSession {
  * What the user ate in a day: kilocalories, and grams of the rest. A
  * nutrient the diary has no total for is absent.
  */
-export interface CronometerDay {
+interface CronometerDay {
   carbohydrates?: number;
   energy?: number;
   fat?: number;
@@ -107,6 +108,8 @@ function post<T, E>(
           body: JSON.stringify({ ...body, lastSeen: 0 }),
           headers: HEADERS,
           method: "POST",
+          // A sign-in holds the connection's row until Cronometer answers.
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         }),
     });
     const text = yield* Effect.tryPromise({
@@ -260,10 +263,21 @@ export function readDay(
       },
       nutritionScoresSchema
     );
+    const allTargets = scores.find(({ title }) => title === "All Targets");
+    // Read as no totals, the day's stored numbers would be deleted.
+    if (!allTargets?.components.length) {
+      return yield* new CronometerApiError({
+        cause: scores.map(({ title }) => title),
+        message: "No All Targets totals during readNutritionScores",
+        operation: "readNutritionScores",
+        status: null,
+      });
+    }
     const amounts = new Map(
-      scores
-        .find(({ title }) => title === "All Targets")
-        ?.components.map(({ amount, nutrientId }) => [nutrientId, amount])
+      allTargets.components.map(({ amount, nutrientId }) => [
+        nutrientId,
+        amount,
+      ])
     );
     // Cronometer's IDs for the nutrients.
     const total = (nutrientId: number) => amounts.get(nutrientId) ?? undefined;
