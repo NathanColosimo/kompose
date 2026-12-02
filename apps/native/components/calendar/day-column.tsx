@@ -34,6 +34,7 @@ import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatShortDate } from "@/lib/time-format";
 import type { BlockChange } from "./block-drag";
+import { minBlockHeight } from "./block-fit";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
@@ -206,6 +207,7 @@ function TimedGoogleEventBlock({
   hitSlop?: { bottom: number; top: number };
   hourHeight: number;
   item: PositionedGoogleEvent;
+  minHeight?: number;
   onPress: () => void;
   stackDepth?: number;
   uncoveredMinutes?: number;
@@ -745,31 +747,40 @@ export const DayColumn = memo(function DayColumnInner({
     blocks.map(({ id, segment, type }) => collisionItem(segment, id, type)),
     { minDrawnMinutes: minDrawnMinutes(hourHeight) }
   );
-  // Each block's drawn top and bottom, in points from midnight.
-  const frames = blocks.map(({ id, segment }) => {
-    const top = blockTop(segment, hourHeight);
-    return {
-      bottom: top + blockHeight(segmentMinutes(segment), hourHeight),
-      id,
-      top,
-    };
-  });
+  const tops = blocks.map(({ segment }) => blockTop(segment, hourHeight));
+  // Each block's drawn top and bottom, in points from midnight. A short
+  // block is drawn taller than its time where it has the room.
+  const frames = new Map(
+    blocks.map(({ id, segment }) => {
+      const top = blockTop(segment, hourHeight);
+      const minHeight = minBlockHeight({
+        gap: EVENT_BLOCK_INSET_PX,
+        top,
+        tops,
+      });
+      const height = blockHeight(segmentMinutes(segment), hourHeight);
+      return [
+        id,
+        { bottom: top + Math.max(height, minHeight), id, minHeight, top },
+      ];
+    })
+  );
   // A 15-minute block is 14pt tall: short blocks take touches a little
   // past their edges.
-  const slops = touchSlops(frames);
+  const slops = touchSlops([...frames.values()]);
   /**
    * A long block's stretches that no deeper block is drawn over, for its
    * pinned title; undefined for a block too short to pin one in.
    */
   const clearSpansOf = (id: string) => {
-    const frame = frames.find((candidate) => candidate.id === id);
+    const frame = frames.get(id);
     const depth = layouts.get(id)?.stackDepth ?? 0;
     if (!frame || frame.bottom - frame.top < PINNED_TITLE_BLOCK_PT) {
       return;
     }
     return clearSpans(
       frame.bottom - frame.top,
-      frames
+      [...frames.values()]
         .filter(
           (over) =>
             (layouts.get(over.id)?.stackDepth ?? 0) > depth &&
@@ -882,6 +893,7 @@ export const DayColumn = memo(function DayColumnInner({
             // With its times, so a dragged event is a new block; see
             // `BlockDrag.onEnd`.
             key={`${eventKey(event.source)}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
+            minHeight={frames.get(eventKey(event.source))?.minHeight}
             onPress={() => onOpenEvent(event.source)}
             {...layouts.get(eventKey(event.source))}
           />
@@ -902,6 +914,7 @@ export const DayColumn = memo(function DayColumnInner({
               hitSlop={slops.get(`workout-${workout.id}`)}
               hourHeight={hourHeight}
               key={workout.id}
+              minHeight={frames.get(`workout-${workout.id}`)?.minHeight}
               minutes={minutes}
               onPress={() => onOpenWorkout(workout)}
               start={workout.start}
@@ -931,6 +944,7 @@ export const DayColumn = memo(function DayColumnInner({
               hitSlop={slops.get(task.id)}
               hourHeight={hourHeight}
               key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
+              minHeight={frames.get(task.id)?.minHeight}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
               onToggleDone={() => onToggleTask(task)}
