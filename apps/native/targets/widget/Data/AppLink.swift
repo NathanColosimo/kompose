@@ -16,6 +16,9 @@ enum AppLink {
     return url("/(tasks)", items)
   }
 
+  /// The new-task sheet for a task with no date.
+  static let newInboxTask = url("/(tasks)", [URLQueryItem(name: "compose", value: "inbox")])
+
   /// The Tasks tab on Today.
   static let today = url("/(tasks)", [URLQueryItem(name: "view", value: "today")])
 
