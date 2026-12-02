@@ -239,10 +239,18 @@ gh variable set TURBO_TEAM --body nathan-colosimo
   Deployment), which used to run `db:migrate`. `vercel.json`'s `buildCommand`
   overrides it anyway; clearing it avoids confusion.
 - Keep Git deployments disabled until preview environments exist.
-- Set `BETTER_AUTH_SECRET_V2` in Production before deploying the key rotation.
-  Users will need to sign in again. After the first V2 write, recovery builds
-  need V2 configured and must retain the legacy key until legacy ciphertext
-  has been re-encrypted.
+- `BETTER_AUTH_SECRET_V2` is Better Auth's only key, and Production must have
+  it. To replace it, put the new key first in `secrets` with a higher version
+  and keep the old entry. Users sign in again. Each account's tokens move to
+  the new key at their next refresh. The JWT signing key never moves by
+  itself: set `expires_at` on its `jwks` row. Once that time has passed, the
+  next token request creates a new key. The old public key is served for 30
+  more days. Tokens signed with it last at most 10 hours (ID tokens; access
+  tokens last 15 minutes), so the old row can be deleted after that. Remove
+  the old entry when no account token and no unexpired `jwks.private_key` (a
+  JSON string) still carries its `$ba$<version>$` tag.
+- A deployment keeps the variables it was built with. Removing one takes
+  effect at the next deploy.
 
 ### EAS
 

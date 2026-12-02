@@ -19,7 +19,6 @@ export const env = createEnv({
     // Axiom requires both values; OTEL_EXPORTER_OTLP_ENDPOINT takes priority.
     AXIOM_API_TOKEN: z.string().min(1).optional(),
     AXIOM_DATASET: z.string().min(1).optional(),
-    BETTER_AUTH_SECRET: z.string().min(1),
     BETTER_AUTH_SECRET_V2: z.string().min(32),
     DATABASE_URL: z.string().min(1),
     GOOGLE_CLIENT_ID: z.string().min(1),
