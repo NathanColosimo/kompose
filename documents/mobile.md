@@ -19,14 +19,15 @@
   - Native header: the months in view as the title, Today (in the title's
     typeface) and a ⋯ menu. The menu has the day count (1, 2 or 3),
     "Go to date…", which opens the iOS calendar in a small sheet, and
-    "Calendars…", which opens the calendar picker. The title is at the
-    bar's left, as on Tasks and Settings.
+    "Calendars…", which opens the sheet that shows and hides calendars.
+    The title is at the bar's left, as on Tasks and Settings.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
   - Calendar visibility picker (per-account calendars, persisted).
-  - Empty-slot tap offers `New event` or `New task`.
-  - Create / edit / delete **Google Calendar** timed events.
+  - A tap on an empty slot outlines the new block there, with "Event" and
+    "Task" buttons floating above it.
+  - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
   - Hold a scheduled task, then drag it to a new time or another visible
@@ -68,9 +69,8 @@
     the server signs the app out without waiting for the next foreground.
   - A network error while checking the session keeps the signed-in state;
     only a missing or expired session signs the app out.
-- **Date/time inputs**: the task editor uses the native iOS pickers from
-  `@expo/ui`, opened inside the form row (see "Forms"). The event editor still
-  uses the BNA UI `DatePicker` (bottom-sheet based).
+- **Date/time inputs**: the editors use the native iOS pickers from
+  `@expo/ui`, opened inside the form row (see "Forms").
 - **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
@@ -96,10 +96,11 @@ The project uses BNA UI as its component library for utility-class-styled primit
 Components live in `apps/native/components/ui/`:
 - `button.tsx` - Primary button + icon/loading variants
 - `checkbox.tsx` - Styled checkbox control
-- `input.tsx` / `textarea.tsx` - Text and multiline inputs
+- `input.tsx` - Text input
 - `text.tsx` / `icon.tsx` / `view.tsx` - Shared primitives
-- `date-picker.tsx` - Date/time picker for all scheduling flows
-- `bottom-sheet.tsx`, `tabs.tsx`, `switch.tsx`, `alert-dialog.tsx` - Core app interaction patterns
+- `bottom-sheet.tsx`, `alert-dialog.tsx`, `radio.tsx` - Only the tag manager
+  on the Tasks tab still uses these. New overlays are native: a route
+  presented as a sheet, a native menu, or `Alert`.
 
 ## Implementation
 
@@ -134,6 +135,10 @@ app/
   tag/
     new.tsx                <- New tag sheet (/tag/new)
     [id].tsx               <- Edit tag sheet (/tag/<id>)
+  event.tsx                <- Event sheet (/event)
+  calendars.tsx            <- Which calendars show (/calendars)
+  workout/
+    [id].tsx               <- A workout's details (/workout/<id>)
   +not-found.tsx
 ```
 
@@ -159,6 +164,15 @@ from another tab, or from a `kompose://` link, and it keeps its own state
 instead of the screen underneath holding it. The presentation is `modal`, not
 `formSheet`: in react-native-screens 4.30 a form sheet slides its content up
 under the title bar when the keyboard opens.
+
+A short sheet with nothing to type (the calendar list, a workout) uses
+`useShortSheetScreenOptions` instead: a form sheet as tall as its content
+(react-native-screens' `fitToContents` detent), with a grabber. iOS sizes it
+to the scroll view's content, which starts under the title bar, so the
+screen spreads `useShortSheetScrollProps()` onto its scroll view: padding
+for the title bar, and a height limit of 85% of the screen, past which the
+sheet stops growing and the list scrolls. `fitToContents` can't be combined
+with the half and full detents.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -199,9 +213,17 @@ of its own under the buttons.
 The tab bar shrinks only when the screen's scroll view is its first child, so
 a screen returns its list first and its toolbar after it.
 
-### Modal dismissal
+### Overlays
 
-A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
+Nothing on the Calendar tab draws its own modal. An editor or a list is a
+route presented as a sheet, a short choice is a native menu (`MenuView` from
+`@expo/ui`), and a question is a native `Alert` (`askScope` for which events
+of a series). iOS owns the animation and the swipe that closes each one.
+
+The one choice the tab draws itself is on an empty slot (`slot-chooser.tsx`),
+and it is not a modal: it sits on the grid with no backdrop. iOS runs an
+action sheet's choice only after the sheet has closed, which left the
+calendar bare for about 400 ms before the editor rose.
 
 ### Tasks implementation
 
@@ -268,13 +290,14 @@ from, so every editor has the same sizes and behaviour:
   Its children render under the row: the place for a picker the row opens.
   The row is clipped, so a picker is uncovered as its row grows.
 - `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
-  a chip that opens a native menu. `FormStepper` is a whole number with minus
-  and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
-  light and its `accent` in dark, where `secondary` is two points of
-  lightness off the card and a pill could hardly be seen.
+  a chip that opens a native menu; an option with a `color` shows it as a dot.
+  `FormStepper` is a whole number with minus and plus. `FormWeekdays` is the
+  days of the week as seven circles. All are filled with `VALUE_FILL`: the
+  theme's `secondary` in light and its `accent` in dark, where `secondary`
+  is two points of lightness off the card and a pill could hardly be seen.
 - `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
-  colour and icon), seven to a row. A circle is as wide as it takes for the
-  seven to reach both edges of the card.
+  colour and icon, an event's colour), seven to a row. A circle is as wide
+  as it takes for the seven to reach both edges of the card.
 - `FormDatePicker` (the iOS calendar or time wheels) and `FormWheel` (a wheel
   of choices) render inside a row. Call `animateFormLayout()` before the state
   change that opens or closes one: the rows below slide to their new place
@@ -300,11 +323,12 @@ from, so every editor has the same sizes and behaviour:
   Its placeholder is in the regular weight whatever the font, so a
   placeholder in the title's medium weight doesn't read as typed text.
   `focusOnOpen` gives it the keyboard when its sheet starts to rise (the
-  stack's `transitionStart`), which is how a new task opens on its title.
-  With `autoFocus`, iOS brings the keyboard up before it starts the slide,
-  which held the New task sheet back 70 to 100 ms, and about 250 ms on the
-  first keyboard of a launch, when most of the slide was missing too. The
-  keyboard now starts up 65 to 160 ms after the sheet does.
+  stack's `transitionStart`), which is how a new task or event opens on its
+  title. It takes no `autoFocus`: iOS then brings the keyboard up before it
+  starts the slide, which held the New task sheet back 70 to 100 ms, and
+  about 250 ms on the first keyboard of a launch, when most of the slide
+  was missing too. The keyboard now starts up 65 to 160 ms after the sheet
+  does.
 
 Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
 pages are made of the same `FormSection` cards, so a row looks the same in
@@ -314,18 +338,21 @@ an editor and in Settings.
 
 - Shared persisted state:
   - `packages/state/src/atoms/visible-calendars.ts`
-- Picker UI modal:
-  - `apps/native/components/calendar/calendar-picker-modal.tsx`
-- Google accounts / calendars / events hooks:
-  - `packages/state/src/hooks/use-google-accounts.ts` (imported via `@kompose/state/hooks`)
-  - `packages/state/src/atoms/google-data.ts` (calendars per account)
+- Picker UI, the `/calendars` sheet:
+  - `apps/native/app/calendars.tsx`
+  - A calendar's dot is the colour of the bar on its events in the grid
+    (`useEventSurface`), in light and in dark, not Google's raw colour.
+- Google accounts / calendars / events:
+  - `packages/state/src/atoms/google-data.ts` (accounts, and calendars per account)
   - `packages/state/src/hooks/use-google-events.ts` (imported via `@kompose/state/hooks`)
 
 ### Calendar implementation
 
 - Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
-  - Includes the time gutter, the strip of days and the create/edit modals.
+  - Includes the time gutter and the strip of days. It opens the event,
+    task, calendar-list and workout sheets with `router.push`; see
+    [mobile-event-editor.md](./mobile-event-editor.md).
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
 - Header: the title is the months of the days in view (`visible-months.ts`:
@@ -463,7 +490,7 @@ Example:
 ## Editor behavior
 
 See [mobile-task-editor.md](./mobile-task-editor.md) and
-[mobile-event-popover.md](./mobile-event-popover.md) for editor layouts,
+[mobile-event-editor.md](./mobile-event-editor.md) for editor layouts,
 creation flows, and recurrence scope prompts.
 
 ## Dependency baseline
