@@ -6,6 +6,10 @@ import {
   useTabStackOptions,
 } from "@/lib/stack-options";
 
+// The tab opens on the calendar. Without this it opens on the screen with
+// the shortest name.
+export const unstable_settings = { initialRouteName: "calendar" };
+
 export default function CalendarLayout() {
   const backgroundColor = useColor("background");
 
@@ -29,6 +33,19 @@ export default function CalendarLayout() {
       <Stack.Screen
         name="day-numbers"
         options={{ ...useShortSheetScreenOptions(), headerTransparent: false }}
+      />
+      {/* Fades in over the calendar with its field already in the bar, so
+          the search opens in place. The field is the screen's own bar item
+          (see the screen), not a native search bar: that one can't take the
+          keyboard until about a quarter of a second after it is put in. */}
+      <Stack.Screen
+        name="search"
+        options={{
+          animation: "fade",
+          headerBackVisible: false,
+          headerTitle: "",
+          title: "Search",
+        }}
       />
     </Stack>
   );

@@ -19,8 +19,9 @@
   - 1–3 day time grid. Swipe sideways to page through the days.
   - Native header: the months in view as the title, Today (in the title's
     typeface), a ⋯ menu and +. The menu has the view (1, 2 or 3 days,
-    Agenda or Month), "Go to date…", which opens the iOS calendar in a small sheet,
-    and "Calendars…", which opens the sheet that shows and hides calendars.
+    Agenda or Month), "Go to date…", which opens the iOS calendar in a small
+    sheet, "Search events", and "Calendars…", which opens the sheet that
+    shows and hides calendars.
     The title is at the bar's left, as on Tasks and Settings, and shrinks
     before it would push a button off a narrow phone's bar.
   - + opens a new event at the next half hour, in every view: on today when
@@ -92,6 +93,23 @@
     - Not built: pull to refresh, a sliding Today, and the region's first
       day of the week (Hermes has no `Intl.Locale`, so weeks start on
       Sunday).
+  - Search events: the calendar fades to the search, with the field and
+    its ✕ in the header in place of the title and buttons, and the
+    keyboard rising as it does. It finds the events on the shown calendars
+    whose title, place or notes contain the text, from 12 months before
+    this month to 12 months after.
+    - The results are the Agenda's rows under the day each event starts
+      on: what is to come or under way first, soonest first, then
+      "Earlier" and what is over, the latest first. A repeating event has
+      a row for each time it happens. A row opens its event.
+    - Results come as the text is typed. The last results stay until the
+      next arrive. A search that finds nothing shows the Tasks tab's "No
+      results".
+    - A search that fails says why under the field, with "Try again", and
+      leaves the last results below it.
+    - The field's ✕ goes back to the calendar.
+    - Not built: tasks in the results (the Tasks tab searches those),
+      events outside those two years, and matched words in bold.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
@@ -251,6 +269,7 @@ app/
       _layout.tsx          <- Stack (for headers)
       calendar.tsx         <- Calendar screen (/calendar)
       go-to-date.tsx       <- Date picker sheet (/go-to-date)
+      search.tsx           <- Event search (/search)
       day-numbers.tsx      <- A day's health numbers (/day-numbers?date=…)
     (settings)/
       _layout.tsx          <- Stack (for headers)
@@ -448,7 +467,8 @@ calendar bare for about 400 ms before the editor rose.
   `apps/native/components/tasks/task-search.ts`. Closing the search shows the
   list that was on screen before. A search that finds nothing shows a
   magnifying glass over "No results", centred between the header and the
-  keyboard, or the tab bar once the keyboard is down (`NoResults`).
+  keyboard, or the tab bar once the keyboard is down (`NoResults`, in
+  `components/ui/no-results.tsx`, which event search shows too).
 - Tags: the header's tag button is a native menu, "New tag" and one item per
   tag, which open the `/tag/new` and `/tag/<id>` sheets
   (`apps/native/components/tags/tag-editor.tsx`): name, color, icon, Delete.
@@ -682,6 +702,43 @@ an editor and in Settings.
     one more per calendar for each month turned. On the iPhone 17e
     simulator with release JavaScript, the month is drawn 23 ms after the
     menu's choice arrives and the four months beside it by 100 ms.
+  - Search (`search.tsx`, `use-event-search.ts`, `event-search.ts`): the
+    server does the matching. `googleCal.events.list` takes a `query` and
+    filters the calendar's events for the window by title, place and
+    notes, so the app sends one request per shown calendar for each
+    search and no server code is added. The window is whole months, the
+    same all month, so the server's cached copy of each calendar's events
+    answers every search after the first. A request waits 250 ms after a
+    keystroke and the next keystroke drops it (the query's abort signal),
+    so only a pause in typing reaches the network; the field itself is
+    never held back. Each search is its own set of queries, so the hook
+    keeps the events of the last one every calendar answered and shows
+    those until the next is answered. The queries' keys are under each
+    calendar's events key, so an edit, a sync and signing out reach them.
+    `searchRows` makes the rows from `googleEventsByDay`, and the screen
+    draws them with the Agenda's `DayHeading` and `EventRow`.
+  - The search field is a text field in a bar item of the search screen
+    (`Stack.Toolbar.View`, which iOS gives the bar's glass), sized and set
+    like the Tasks tab's native field, and the screen fades in
+    (`animation: "fade"`) rather than sliding, so the search opens in
+    place. The field takes the keyboard when the fade starts, as a new
+    event's title does. It is not a `Stack.SearchBar`:
+    - The Tasks tab's field is always in its bar and stays folded away
+      because the list under it scrolls. The calendar has no list for the
+      bar to follow, so a field kept in its bar is a row that never goes
+      away.
+    - A field put in the bar only when it is asked for can't take the
+      keyboard for 200 to 280 ms, from the menu or from a plain button, so
+      it showed closed under the title first and then opened: the two
+      stages the pushed screen had.
+    - Measured as the day tap above (a tab switch reads 371 to 432 ms):
+      the keyboard starts up at 599 to 751 ms, where it was 1110 to 1598,
+      and the field and its ✕ are drawn by 989 to 1151 ms, where the open
+      field was drawn by 1244 to 1665. The bar's glass goes on settling
+      round the new items for about 300 ms more.
+  - The calendar stack names `calendar` as its first screen
+    (`unstable_settings`). Without that the tab opens on the screen whose
+    file name is shortest.
   - `day-items.ts` sorts every loaded event, task and workout under its days
     once. `day-column.tsx` is one day's header, all-day cell and column; each
     is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn

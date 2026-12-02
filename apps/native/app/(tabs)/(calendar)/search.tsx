@@ -1,0 +1,166 @@
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { errorMessage } from "@kompose/state/errors";
+import { todayPlainDate } from "@kompose/state/temporal-utils";
+import { useNavigation, useRouter } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import type { ParamListBase } from "expo-router/react-navigation";
+import { Stack } from "expo-router/stack";
+import { useAtomValue, useSetAtom } from "jotai";
+import { Search } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
+import type { TextInputInstance } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { DayHeading, EventRow } from "@/components/calendar/agenda";
+import type { SearchRow } from "@/components/calendar/event-search";
+import { useEventSearch } from "@/components/calendar/use-event-search";
+import { Icon } from "@/components/ui/icon";
+import { NoResults } from "@/components/ui/no-results";
+import { Text } from "@/components/ui/text";
+import { useColor } from "@/hooks/use-color";
+import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
+
+// The bar outside the field: its margins, the close button and the gap
+// between the two, as in the Tasks tab's search. iOS folds both into a menu
+// when the field leaves the button less.
+const AROUND_FIELD_PT = 96;
+
+/**
+ * Find an event by words in its title, place or notes. The results are the
+ * Agenda's rows under the days the events start on: what is to come first,
+ * then what is over, under "Earlier". A row opens its event.
+ */
+export default function EventSearchScreen() {
+  const router = useRouter();
+  const timeZone = useAtomValue(timezoneAtom);
+  const today = todayPlainDate(timeZone);
+  const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
+  const [text, setText] = useState("");
+  const query = text.trim();
+  const { error, isSearching, refetch, rows } = useEventSearch(query, today);
+
+  // The screen is for typing, so its field has the keyboard as the screen
+  // starts to come in.
+  const field = useRef<TextInputInstance>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  useEffect(() => {
+    // Once: the event comes again as the screen leaves.
+    const unsubscribe = navigation.addListener("transitionStart", () => {
+      unsubscribe();
+      field.current?.focus();
+    });
+    return unsubscribe;
+  }, [navigation]);
+  const { width } = useWindowDimensions();
+  const textColor = useColor("text");
+  const placeholderColor = useColor("textMuted");
+
+  const renderRow = ({ item: row }: { item: SearchRow }) => {
+    if (row.type === "day") {
+      return <DayHeading day={row.day} isEmpty={false} today={today} />;
+    }
+    if (row.type === "earlier") {
+      return (
+        <Text
+          accessibilityRole="header"
+          className="font-sans-medium px-4 pt-8 text-[20px]"
+        >
+          Earlier
+        </Text>
+      );
+    }
+    return (
+      <EventRow
+        onOpen={(source) => {
+          setEventEditorDraft(draftFromEvent(source, timeZone));
+          router.push("/event");
+        }}
+        row={row}
+      />
+    );
+  };
+
+  const hint = (message: string) => (
+    <Text className="text-muted-foreground px-8 pt-10 text-center text-[15px]">
+      {message}
+    </Text>
+  );
+  let empty = hint(
+    "Search the titles, places and notes of events from the last year to the next."
+  );
+  if (isSearching) {
+    empty = hint("Searching…");
+  } else if (query) {
+    empty = <NoResults message={`No events match “${query}”`} />;
+  }
+
+  return (
+    <>
+      <Stack.Toolbar placement="left">
+        <Stack.Toolbar.View>
+          <View
+            className="h-11 flex-row items-center gap-2 pr-2 pl-3"
+            style={{ width: width - AROUND_FIELD_PT }}
+          >
+            <Icon as={Search} size={18} strokeWidth={2.5} />
+            {/* Set as the Tasks tab's search field is: the system's font,
+                no corrections, and no Search key until there is text. */}
+            <TextInput
+              accessibilityLabel="Search events"
+              autoCorrect={false}
+              className="flex-1 text-[17px]"
+              clearButtonMode="while-editing"
+              enablesReturnKeyAutomatically
+              onChangeText={setText}
+              placeholder="Search events"
+              placeholderTextColor={placeholderColor}
+              ref={field}
+              returnKeyType="search"
+              selectionColor={textColor}
+              style={{ color: textColor }}
+            />
+          </View>
+        </Stack.Toolbar.View>
+      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel="Close search"
+          icon="xmark"
+          onPress={() => router.back()}
+        />
+      </Stack.Toolbar>
+      <FlatList
+        contentContainerStyle={{ paddingBottom: 24 }}
+        contentInsetAdjustmentBehavior="automatic"
+        data={rows}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(row) => row.key}
+        // A search that failed says so in the line above the list.
+        ListEmptyComponent={error ? undefined : empty}
+        ListHeaderComponent={
+          error ? (
+            <Pressable
+              accessibilityRole="button"
+              className="px-4 pt-3 active:opacity-60"
+              onPress={refetch}
+            >
+              <Text className="text-destructive text-[15px]">
+                Couldn't search: {errorMessage(error)}
+              </Text>
+              <Text className="font-sans-medium pt-1 text-[15px]">
+                Try again
+              </Text>
+            </Pressable>
+          ) : undefined
+        }
+        renderItem={renderRow}
+      />
+    </>
+  );
+}

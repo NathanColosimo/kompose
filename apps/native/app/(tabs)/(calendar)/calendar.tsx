@@ -744,6 +744,12 @@ export default function CalendarTab() {
             Go to date…
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
+            icon="magnifyingglass"
+            onPress={() => router.push("/search")}
+          >
+            Search events
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
             icon="calendar.badge.checkmark"
             onPress={() => router.push("/calendars")}
           >
