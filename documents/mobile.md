@@ -425,10 +425,50 @@ calendar bare for about 400 ms before the editor rose.
   `upcomingSections` in `apps/native/components/tasks/upcoming-tasks.ts`.
   A task marked done leaves the list; there is no "Done" section. Each
   occurrence of a repeating task is a task of its own, on its own day.
-- The chips answer a tap at once (`ListChips` in the screen's file): the
-  tapped chip is dark in the next frame (`useOptimistic`), and the list's
-  rows, which take longer to build, replace the old ones in a transition.
-  The rows aren't faded in: a fade was tried and read as a blink.
+- A chip and its rows change in the same frame. Building a screen of rows
+  takes 100 to 200 ms, so every list's first rows are built ahead and a tap
+  only changes which list shows (`TaskList` in the screen's file):
+  - The screen is one scroll view: the chips, then every list. The lists
+    that aren't showing are not displayed (`display: none`), so they take no
+    room and no touches and VoiceOver skips them. One scroll view, and the
+    screen's first child, because the tab bar follows that one; a scroll
+    view per list was tried and the bar stopped shrinking.
+  - A hidden list keeps its first 12 rows built (`FIRST_ROWS`), a
+    screenful. A chip shows those in the frame it is tapped, and the list
+    then draws up to 30 (`KEPT_ROWS`) in the next. The list showing builds
+    30 more whenever its end comes within a screen of the bottom, and goes
+    back to 12 when another list is picked. The chips scroll away with the
+    rows, so a list is always picked from the top of the page: there is no
+    place further down a list to come back to.
+  - Hidden lists were first kept laid out and see-through, which swapped
+    the rows a frame sooner (about 420 ms after the touch, against about
+    460). But a sheet opened over the screen then started its slide about
+    45 ms later (a task opened at 515 to 560 ms, against 450 to 530), so
+    they are not displayed instead.
+  - A hidden list's tasks and rows are deferred values: a change reaches
+    the list showing first, and the hidden ones when React is idle. After
+    launch the hidden lists are first built one at a time, each on an idle
+    callback, so the first rows and the first touches don't wait for them.
+  - Each list's box sets `collapsable={false}`. Without it React Native
+    leaves the box out while it has no style, and showing a list moves every
+    row to another parent, which takes a few frames.
+  - Showing or hiding a list changes one prop of its rows' component
+    (`TaskRows`), `isShown`, and `TaskRow` is memoized, so no row renders
+    again then. The screen passes mutation functions, not mutation objects,
+    which are new on every render. From the tap to the end of React's
+    commit a chip takes about 7 ms.
+  - A chip acts when the finger lifts, so a drag that starts on a chip
+    scrolls the row of chips and picks nothing. Its pressed state shows
+    when the finger lands, which is why a recording shows the rows change
+    100 to 130 ms after the chip dims: the recorder's tap keeps the finger
+    down for 67 ms. After the lift, the touch takes 12 to 22 ms to reach
+    JavaScript, React commits 8 to 15 ms later, and the rows are in the
+    next frame (release build, iPhone 17e simulator).
+  - React's `<Activity mode="hidden">` was tried first and not kept: it
+    showed the chip and the rows together but 50 to 150 ms later than the
+    chip changes without it, because showing an Activity lays its views out
+    again and restarts its effects.
+  - The rows aren't faded in: a fade was tried and read as a blink.
 - Row: `apps/native/components/tasks/task-row.tsx`. The row is a router
   `Link`, which gives it the native long-press menu (`Link.Menu`), inside a
   gesture-handler `ReanimatedSwipeable`. Swiping right marks it done at
@@ -442,7 +482,21 @@ calendar bare for about 400 ms before the editor rose.
   closes. Reaching that point gives a medium haptic tap, as a full swipe in
   Mail does; letting go adds none. Only one row shows its buttons at a time: swiping another row or
   scrolling the list closes it.
-- Rows slide to their new place when the list changes (180 ms).
+- When the tasks of the list on screen change, its rows move (180 ms): a
+  row that leaves fades while the rows under it slide up over it, a row that
+  comes back is uncovered as they slide down, and a row that changes section
+  slides there. So a completed, deleted or rescheduled task closes up, and
+  Undo opens the gap again. A change of list moves nothing.
+  - These are Reanimated layout animations (`layout` and `exiting` on each
+    row's box in `TaskRows`), and only the list on screen has them: the
+    props are set from `isShown` and so are given again each time a list is
+    shown. iOS takes down the native views of a list that isn't displayed,
+    and Reanimated drops a view's animations when its native view goes, so
+    rows that were set up once stopped sliding after the first chip tap. A
+    hidden row that kept its exit would also fade out over the list that
+    replaces it.
+  - Rows have no `entering`: one would also run on the rows a list builds
+    after it is shown, in the frame after a chip tap.
 - Marking a task done fills its circle and strikes its title through at
   once, with a light haptic tap from the circle or the menu. The circle
   (`components/ui/checkbox.tsx`) is a `Pressable`, dimmed only while held: a

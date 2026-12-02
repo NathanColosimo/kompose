@@ -159,8 +159,11 @@ function Detail({
  * A task in a list. Tap opens it, the circle marks it done, a swipe right
  * does the same, a swipe left offers a day and Delete, and a long press
  * opens the full menu.
+ *
+ * Memoized: a list tells its rows whether it is on screen each time a chip
+ * is tapped, and no row's own props change then.
  */
-export function TaskRow({
+export const TaskRow = React.memo(function TaskRowInner({
   actions,
   completing,
   hiddenTagId,
@@ -391,4 +394,4 @@ export function TaskRow({
       </View>
     </ReanimatedSwipeable>
   );
-}
+});
