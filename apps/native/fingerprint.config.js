@@ -7,6 +7,9 @@
  * `npx expo-updates fingerprint:generate --platform ios`.
  * The task parser kernel's C is shared with the web, outside the local module
  * that compiles it (modules/task-parser-kernel/ios/kernel.c includes it).
+ * The widget extension's Swift (targets/) is compiled into the binary by
+ * @bacons/apple-targets, which only tells the fingerprint about each
+ * target's config file.
  * @type {import('@expo/fingerprint').Config}
  */
 module.exports = {
@@ -16,6 +19,7 @@ module.exports = {
       reasons: ["taskParserKernel"],
       type: "file",
     },
+    { filePath: "targets", reasons: ["appleTargets"], type: "dir" },
   ],
   sourceSkips: [
     "AutolinkingConfigPaths",

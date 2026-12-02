@@ -15,9 +15,5 @@ export function useWatchEditors() {
 
 /** Null to ignore the link: following one to a tab closes an open editor. */
 export function linkToFollow(link: string) {
-  if (isEditorOpen) {
-    return null;
-  }
-  // The widgets' day link names the Calendar tab's group.
-  return link.replace("/(calendar)?", "/calendar?");
+  return isEditorOpen ? null : link;
 }
