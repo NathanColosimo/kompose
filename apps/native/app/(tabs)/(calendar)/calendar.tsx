@@ -65,6 +65,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
+import {
+  allDayLayout,
+  allDayRowHeight,
+} from "@/components/calendar/all-day-bars";
+import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
 import { changedTimes } from "@/components/calendar/block-drag";
 import {
@@ -76,13 +81,7 @@ import type {
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
-import {
-  AllDayCell,
-  allDayRowHeight,
-  DayColumn,
-  DayHeader,
-  HOURS,
-} from "@/components/calendar/day-column";
+import { DayColumn, DayHeader, HOURS } from "@/components/calendar/day-column";
 import type {
   GoogleEventSource,
   PositionedWorkout,
@@ -614,16 +613,19 @@ export default function CalendarTab() {
   // swipe on the UI thread: with the strip between two slots, it is
   // between the heights of the days in view from each, so the grid under
   // it glides to its place with the page and nothing moves after it lands.
-  const allDayCounts: Record<number, number> = {};
-  for (const day of pager.days) {
-    allDayCounts[day.slot] = allDayEventsByDay.get(day.key)?.length ?? 0;
-  }
+  const allDay = allDayLayout({
+    byDay: allDayEventsByDay,
+    count: pager.count,
+    days: pager.days,
+    firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
+  });
+  const allDayRows = allDay.rows;
   const { count: daysInView, position: stripPosition } = pager;
   const allDayStyle = useAnimatedStyle(() => {
     const heightFrom = (slot: number) => {
       let most = 0;
       for (let day = slot; day < slot + daysInView; day += 1) {
-        most = Math.max(most, allDayCounts[day] ?? 0);
+        most = Math.max(most, allDayRows[day] ?? 0);
       }
       return allDayRowHeight(most, textScale);
     };
@@ -811,9 +813,10 @@ export default function CalendarTab() {
               </DayStripRow>
             </View>
 
-            {/* All-day events row; it always shows. */}
+            {/* All-day events row; it always shows. Over the grid, for the
+                fade under it. */}
             <Animated.View
-              className="border-border flex-row border-b"
+              className="border-border z-10 flex-row border-b"
               style={allDayStyle}
             >
               <View
@@ -829,16 +832,18 @@ export default function CalendarTab() {
                   All day
                 </Text>
               </View>
-              <DayStripRow pager={pager}>
-                {({ key }) => (
-                  <AllDayCell
-                    dayKey={key}
-                    items={allDayEventsByDay.get(key) ?? NO_ITEMS}
-                    onOpen={openEvent}
-                    visibleDays={pager.count}
-                  />
-                )}
-              </DayStripRow>
+              <AllDayRow
+                items={allDayEventsByDay}
+                layout={allDay}
+                onOpen={openEvent}
+                pager={pager}
+              />
+              {/* A block scrolled up under the row fades out below it, so
+                  the last of its edge doesn't read as an all-day bar. */}
+              <View
+                className="from-background to-background/0 absolute right-0 -bottom-[7px] left-0 h-1.5 bg-linear-to-b"
+                pointerEvents="none"
+              />
             </Animated.View>
 
             {/* Scrollable time grid */}

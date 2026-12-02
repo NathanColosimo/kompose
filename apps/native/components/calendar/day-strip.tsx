@@ -204,7 +204,7 @@ export function useDayPager({
   };
 }
 
-type DayPager = ReturnType<typeof useDayPager>;
+export type DayPager = ReturnType<typeof useDayPager>;
 
 /**
  * One row of the strip: the day header row, the all-day row and the time
@@ -212,10 +212,16 @@ type DayPager = ReturnType<typeof useDayPager>;
  */
 export function DayStripRow({
   children,
+  over,
   pager,
   raisedDay,
 }: {
   children: (day: StripDay) => ReactNode;
+  /**
+   * Drawn over the days, for what spans several. It places itself, with a
+   * slot's day `slot * dayWidth` from the left.
+   */
+  over?: ReactNode;
   pager: Pick<DayPager, "days" | "dayWidth" | "stripStyle">;
   /** A day drawn over its neighbours, while a task is dragged out of it. */
   raisedDay?: string;
@@ -225,9 +231,12 @@ export function DayStripRow({
   const last = days.at(-1)?.slot ?? 0;
   return (
     <View className="flex-1 overflow-hidden">
-      <Animated.View style={[{ width: dayWidth }, stripStyle]}>
+      <Animated.View
+        className="h-full"
+        style={[{ width: dayWidth }, stripStyle]}
+      >
         <View
-          className="flex-row"
+          className="h-full flex-row"
           style={{
             left: first * dayWidth,
             width: (last - first + 1) * dayWidth,
@@ -254,6 +263,7 @@ export function DayStripRow({
             </View>
           ))}
         </View>
+        {over}
       </Animated.View>
     </View>
   );
