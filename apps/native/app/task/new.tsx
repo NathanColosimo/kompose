@@ -4,15 +4,16 @@ import { TaskEditor } from "@/components/tasks/task-editor";
 import { newTaskDraft } from "@/hooks/use-task-editor";
 
 /**
- * A new task. Opens as `/task/new`; `startDate`, `dueDate` (YYYY-MM-DD) and
- * `startTime` (HH:MM) fill those fields in, and none of them makes an
- * inbox task.
+ * A new task. Opens as `/task/new`; `startDate`, `dueDate` (YYYY-MM-DD),
+ * `startTime` (HH:MM) and `tagId` fill those fields in, and no dates make
+ * an inbox task.
  */
 export default function NewTaskScreen() {
   const params = useLocalSearchParams<{
     dueDate?: string;
     startDate?: string;
     startTime?: string;
+    tagId?: string;
   }>();
   const startDate = params.startDate
     ? Temporal.PlainDate.from(params.startDate)
@@ -28,6 +29,7 @@ export default function NewTaskScreen() {
           startDate && params.startTime
             ? Temporal.PlainTime.from(params.startTime)
             : null,
+        tagIds: params.tagId ? [params.tagId] : [],
       })}
       task={null}
     />

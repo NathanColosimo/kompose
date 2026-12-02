@@ -5,9 +5,13 @@
 `apps/native` has three tabs:
 
 - **Tasks tab**
-  - Inbox, Today, and tag-filtered task lists.
+  - Inbox, Today, and one list per tag, picked from a row of chips under the
+    title.
   - Create / edit / delete tasks.
-  - Mark done / mark todo.
+  - Mark done / mark todo with the row's circle or a swipe right; a
+    completion can be undone from a notice above the tab bar.
+  - Swipe a row left for "Today" (or "Tomorrow") and Delete; hold it for the
+    full menu.
   - Uses the existing `tasks.*` oRPC endpoints.
 
 - **Calendar tab**
@@ -160,19 +164,23 @@ scrolls down (`minimizeBehavior="onScrollDown"`).
 Each tab is wrapped in a Stack for native headers, and all three take their
 `screenOptions` from `useTabStackOptions` (`apps/native/lib/stack-options.ts`):
 titles in the app's serif, no bar background (content scrolls under the bar and
-iOS fades the edge), buttons in the text colour. Header controls use
-`Stack.Screen` with `headerLeft`/`headerRight` options.
+iOS fades the edge), buttons in the text colour. Bar buttons are native items,
+declared with `Stack.Toolbar`.
 
-Settings has its title at the left of the bar. The title is `TabTitle`
+Tasks and Settings have their title at the left of the bar, with the buttons
+at the right in the same row. The title is `TabTitle`
 (`apps/native/components/tab-title.tsx`), a bar item, not the native title:
 iOS centres a native title on a bar with no buttons and left-aligns it on a
-bar with them, and a large title takes a row of its own.
+bar with them, and a large title takes a row of its own under the buttons.
 
 - The title has no glass of its own, so a tab's first screen has an opaque
   bar in the page's colour (`useTabRootScreenOptions`) and nothing scrolls
   behind it. The calendar has the same bar, because its day row is pinned
   under it.
 - Pages and sheets opened from a tab keep the native centred title.
+
+The tab bar shrinks only when the screen's scroll view is its first child, so
+a screen returns its list first and its toolbar after it.
 
 ### Modal dismissal
 
@@ -181,7 +189,41 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 ### Tasks implementation
 
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`
+- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. A new task takes the
+  open list's tag, and starts today and is due tomorrow, as on web.
+- The chips answer a tap at once (`ListChips` in the screen's file): the
+  tapped chip is dark in the next frame (`useOptimistic`), and the list's
+  rows, which take longer to build, replace the old ones in a transition.
+  The rows aren't faded in: a fade was tried and read as a blink.
+- Row: `apps/native/components/tasks/task-row.tsx`. The row is a router
+  `Link`, which gives it the native long-press menu (`Link.Menu`), inside a
+  gesture-handler `ReanimatedSwipeable`. Swiping right marks it done at
+  once; swiping left shows buttons. A repeating task has no "move to a day"
+  action, because that change needs a scope, which the editor asks for.
+  The swipe buttons are hidden from VoiceOver; the menu has the same actions.
+- Swipe buttons are round, 36pt, with a label under each, on the page's own
+  background. Each grows in as the row uncovers it. "Done" is whole exactly
+  where letting go marks the task (the row follows the finger 1:1, and the
+  point is the button's full 72pt slot), so it can be read before the row
+  closes. Reaching that point gives a medium haptic tap, as a full swipe in
+  Mail does; letting go adds none. Only one row shows its buttons at a time: swiping another row or
+  scrolling the list closes it.
+- Rows slide to their new place when the list changes (180 ms).
+- Marking a task done fills its circle and strikes its title through at
+  once, with a light haptic tap from the circle or the menu. The circle
+  (`components/ui/checkbox.tsx`) is a `Pressable`, dimmed only while held: a
+  `TouchableOpacity` fades back over 250 ms, which left a new check faint
+  for about 170 ms. The row stays for a beat (300 ms) and then
+  leaves, or moves to "Done" in Today and in a tag's list. The write waits
+  for the beat, so a second tap inside it cancels with nothing sent; the
+  beat's timer belongs to the screen, so the write still happens after a
+  switch to another list or tab. Marking a done task not done is immediate.
+- When the row leaves, "Completed “title”" with **Undo** shows just above the
+  tab bar (`components/tasks/completed-notice.tsx`) for 4 seconds, 20 with
+  VoiceOver on, which also announces it. The next completion replaces it.
+  Undo marks the task not done. Delete asks first and has no undo. While
+  the notice shows, the list has its height more room at the bottom, so the
+  last row can be scrolled out from under it.
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
 - Editor: the `/task/new` and `/task/<id>` sheets, opened from both the Tasks
   and Calendar tabs with `router.push`. See
@@ -324,7 +366,7 @@ moving from large to inline are iOS's own.
 
 1. **For screens inside a Stack**: Use `ScrollView` or `FlatList` with `contentInsetAdjustmentBehavior="automatic"` - this automatically adjusts for headers, tab bars, and device notches.
 
-2. **For header controls**: Use `Stack.Screen` with `headerLeft`/`headerRight` options instead of custom header Views.
+2. **For header controls**: Use `Stack.Toolbar` items instead of custom header Views.
 
 Example:
 ```tsx
