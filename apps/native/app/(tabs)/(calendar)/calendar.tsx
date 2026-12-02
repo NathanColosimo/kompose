@@ -40,7 +40,11 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type {
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+} from "react-native";
 import { ActionSheetIOS, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -49,6 +53,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
 import type { BlockChange } from "@/components/calendar/block-drag";
 import { changedTimes } from "@/components/calendar/block-drag";
 import {
@@ -146,9 +151,14 @@ export default function CalendarTab() {
   const queryClient = useQueryClient();
 
   const timeZone = useAtomValue(timezoneAtom);
-  const setCurrentDate = useSetAtom(currentDateAtom);
+  const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
-  const windows = useAtomValue(eventWindowsAtom);
+  const gridWindows = useAtomValue(eventWindowsAtom);
+  // The agenda takes the grid's place, and lists the days from the current
+  // date on. Kept until the app is closed.
+  const [isAgenda, setIsAgenda] = useState(false);
+  const agendaDays = useAgendaDays(currentDate, timeZone);
+  const agendaRef = useAnimatedRef<FlatList>();
   const store = useStore();
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
@@ -167,7 +177,7 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const { events: googleEvents } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
-    windows,
+    windows: isAgenda ? agendaDays.windows : gridWindows,
   });
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
@@ -188,6 +198,15 @@ export default function CalendarTab() {
   const workoutSegments = useMemo(
     () => workoutSegmentsByDay(workouts, timeZone),
     [workouts, timeZone]
+  );
+  const itemsByDay = useMemo(
+    () => ({
+      allDay: allDayEventsByDay,
+      tasks: taskSegments,
+      timed: timedEventsByDay,
+      workouts: workoutSegments,
+    }),
+    [allDayEventsByDay, taskSegments, timedEventsByDay, workoutSegments]
   );
 
   const router = useRouter();
@@ -564,14 +583,34 @@ export default function CalendarTab() {
   const goToToday = () => {
     setChosenSlot(null);
     const days = pager.date.until(today).days;
-    // The page beside this one is already drawn: slide to it.
-    if (Math.abs(days) === pager.count) {
+    if (isAgenda && days === 0 && agendaDays.earlier > 0) {
+      // Today is somewhere down the list: it goes back to starting there.
+      agendaDays.startOver();
+    } else if (isAgenda && days === 0) {
+      agendaRef.current?.scrollToOffset({ animated: true, offset: 0 });
+    } else if (!isAgenda && Math.abs(days) === pager.count) {
+      // The page beside this one is already drawn: slide to it.
       pager.page(days > 0 ? 1 : -1);
     } else {
       Haptics.selectionAsync().catch(() => undefined);
       setCurrentDate(today);
     }
   };
+
+  // A pull past the top reads everything again. In the agenda it also
+  // lists earlier days.
+  const refreshControl = (alsoOnPull?: () => void) => (
+    <RefreshControl
+      onRefresh={() => {
+        alsoOnPull?.();
+        if (!refresh.isPending) {
+          refresh.mutate();
+        }
+      }}
+      refreshing={refresh.isPending}
+      tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
+    />
+  );
 
   return (
     <View
@@ -582,7 +621,10 @@ export default function CalendarTab() {
         setLifted(null);
       }}
     >
-      <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
+      {/* The agenda's title is the month at its top. */}
+      {isAgenda ? null : (
+        <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
+      )}
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel="Go to today"
@@ -595,16 +637,26 @@ export default function CalendarTab() {
           <Stack.Toolbar.Menu inline>
             {[1, 2, 3].map((days) => (
               <Stack.Toolbar.MenuAction
-                isOn={pager.count === days}
+                isOn={!isAgenda && pager.count === days}
                 key={days}
                 onPress={() => {
                   setChosenSlot(null);
+                  setIsAgenda(false);
                   setVisibleDaysCount(days);
                 }}
               >
                 {days === 1 ? "1 day" : `${days} days`}
               </Stack.Toolbar.MenuAction>
             ))}
+            <Stack.Toolbar.MenuAction
+              isOn={isAgenda}
+              onPress={() => {
+                setIsAgenda(true);
+                setCurrentDate(today);
+              }}
+            >
+              Agenda
+            </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
           <Stack.Toolbar.MenuAction
             icon="calendar"
@@ -616,176 +668,185 @@ export default function CalendarTab() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
-      <GestureDetector gesture={pager.gesture}>
-        <View className="flex-1">
-          {/* Day headers */}
-          <View className="border-border flex-row border-t border-b">
-            <View
-              className="border-border border-r"
-              style={{ width: TIME_GUTTER_WIDTH_PT }}
-            />
-            <DayStripRow pager={pager}>
-              {({ key }) => (
-                <DayHeader
-                  dayKey={key}
-                  dayWidth={pager.dayWidth}
-                  isToday={key === todayKey}
-                  metrics={metricsByDay.get(key)}
-                  onCreate={openCreateChooserForDay}
-                  onPage={pager.page}
-                  showStats={showStatsRow}
-                />
-              )}
-            </DayStripRow>
-          </View>
+      {isAgenda ? (
+        <Agenda
+          earlier={agendaDays.earlier}
+          items={itemsByDay}
+          later={agendaDays.later}
+          listRef={agendaRef}
+          onLoadLater={agendaDays.loadLater}
+          onOpenEvent={openEvent}
+          onOpenTask={openTask}
+          onOpenWorkout={openWorkout}
+          onToggleTask={toggleTaskDone}
+          refreshControl={refreshControl(agendaDays.loadEarlier)}
+          start={currentDate}
+          today={today}
+        />
+      ) : (
+        <GestureDetector gesture={pager.gesture}>
+          <View className="flex-1">
+            {/* Day headers */}
+            <View className="border-border flex-row border-t border-b">
+              <View
+                className="border-border border-r"
+                style={{ width: TIME_GUTTER_WIDTH_PT }}
+              />
+              <DayStripRow pager={pager}>
+                {({ key }) => (
+                  <DayHeader
+                    dayKey={key}
+                    dayWidth={pager.dayWidth}
+                    isToday={key === todayKey}
+                    metrics={metricsByDay.get(key)}
+                    onCreate={openCreateChooserForDay}
+                    onPage={pager.page}
+                    showStats={showStatsRow}
+                  />
+                )}
+              </DayStripRow>
+            </View>
 
-          {/* All-day events row; it always shows. */}
-          <Animated.View
-            className="border-border flex-row border-b"
-            style={allDayStyle}
-          >
-            <View
-              className="border-border items-end border-r pt-1.5 pr-2"
-              style={{ width: TIME_GUTTER_WIDTH_PT }}
+            {/* All-day events row; it always shows. */}
+            <Animated.View
+              className="border-border flex-row border-b"
+              style={allDayStyle}
             >
-              <Text
-                adjustsFontSizeToFit
-                className="text-muted-foreground text-[10px]"
-                maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                numberOfLines={1}
+              <View
+                className="border-border items-end border-r pt-1.5 pr-2"
+                style={{ width: TIME_GUTTER_WIDTH_PT }}
               >
-                All day
-              </Text>
-            </View>
-            <DayStripRow pager={pager}>
-              {({ key }) => (
-                <AllDayCell
-                  dayKey={key}
-                  items={allDayEventsByDay.get(key) ?? NO_ITEMS}
-                  onOpen={openEvent}
-                  visibleDays={pager.count}
-                />
-              )}
-            </DayStripRow>
-          </Animated.View>
-
-          {/* Scrollable time grid */}
-          <TimeGrid
-            hourHeight={hourHeight}
-            initialScrollTop={() => scrollOffsetRef.current}
-            key={zooms}
-            onScroll={handleScroll}
-            onZoom={zoomTo}
-            refreshControl={
-              <RefreshControl
-                onRefresh={() => {
-                  if (!refresh.isPending) {
-                    refresh.mutate();
-                  }
-                }}
-                refreshing={refresh.isPending}
-                tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
-              />
-            }
-            scrollEnabled={!lifted?.dragging}
-            scrollRef={scrollRef}
-            viewportHeight={gridViewportHeight}
-          >
-            {/* Time gutter */}
-            <View
-              className="border-border border-r"
-              style={{ width: TIME_GUTTER_WIDTH_PT }}
-            >
-              {HOURS.map((hour) => (
-                <View
-                  className="justify-center pr-1"
-                  key={`gutter-${hour}`}
-                  style={{ height: hourHeight }}
+                <Text
+                  adjustsFontSizeToFit
+                  className="text-muted-foreground text-[10px]"
+                  maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                  numberOfLines={1}
                 >
-                  {hour === 0 ? null : (
-                    <Text
-                      adjustsFontSizeToFit
-                      className="text-muted-foreground text-right text-[10px]"
-                      maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                      numberOfLines={1}
-                      style={{
-                        transform: [{ translateY: -hourHeight / 2 }],
-                      }}
-                    >
-                      {formatHourLabel(hour)}
-                    </Text>
-                  )}
-                </View>
-              ))}
-            </View>
+                  All day
+                </Text>
+              </View>
+              <DayStripRow pager={pager}>
+                {({ key }) => (
+                  <AllDayCell
+                    dayKey={key}
+                    items={allDayEventsByDay.get(key) ?? NO_ITEMS}
+                    onOpen={openEvent}
+                    visibleDays={pager.count}
+                  />
+                )}
+              </DayStripRow>
+            </Animated.View>
 
-            {/* A block dragged out of its day stays over the others. */}
-            <DayStripRow pager={pager} raisedDay={lifted?.day}>
-              {({ key }) => (
-                <DayColumn
-                  dayKey={key}
+            {/* Scrollable time grid */}
+            <TimeGrid
+              hourHeight={hourHeight}
+              initialScrollTop={() => scrollOffsetRef.current}
+              key={zooms}
+              onScroll={handleScroll}
+              onZoom={zoomTo}
+              refreshControl={refreshControl()}
+              scrollEnabled={!lifted?.dragging}
+              scrollRef={scrollRef}
+              viewportHeight={gridViewportHeight}
+            >
+              {/* Time gutter */}
+              <View
+                className="border-border border-r"
+                style={{ width: TIME_GUTTER_WIDTH_PT }}
+              >
+                {HOURS.map((hour) => (
+                  <View
+                    className="justify-center pr-1"
+                    key={`gutter-${hour}`}
+                    style={{ height: hourHeight }}
+                  >
+                    {hour === 0 ? null : (
+                      <Text
+                        adjustsFontSizeToFit
+                        className="text-muted-foreground text-right text-[10px]"
+                        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                        numberOfLines={1}
+                        style={{
+                          transform: [{ translateY: -hourHeight / 2 }],
+                        }}
+                      >
+                        {formatHourLabel(hour)}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+
+              {/* A block dragged out of its day stays over the others. */}
+              <DayStripRow pager={pager} raisedDay={lifted?.day}>
+                {({ key }) => (
+                  <DayColumn
+                    dayKey={key}
+                    dayWidth={pager.dayWidth}
+                    dragScrollTop={
+                      lifted?.day === key ? lifted.scrollTop : null
+                    }
+                    dragSpan={dragSpan}
+                    events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                    hourHeight={hourHeight}
+                    isToday={key === todayKey}
+                    liftedId={lifted?.day === key ? lifted.id : null}
+                    onBlockHeld={holdBlock}
+                    onBlockLetGo={letGoOfBlock}
+                    onCreateAt={chooseSlot}
+                    onDragEvent={dragEvent}
+                    onDragTask={dragTask}
+                    onOpenEvent={openEvent}
+                    onOpenTask={openTask}
+                    onOpenWorkout={openWorkout}
+                    onToggleTask={toggleTaskDone}
+                    tasks={taskSegments.get(key) ?? NO_ITEMS}
+                    timeZone={timeZone}
+                    visibleDays={pager.count}
+                    workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                  />
+                )}
+              </DayStripRow>
+              {chosenSlot &&
+              chosenSlotColumn >= 0 &&
+              chosenSlotColumn < pager.count ? (
+                <SlotChooser
+                  column={chosenSlotColumn}
                   dayWidth={pager.dayWidth}
-                  dragScrollTop={lifted?.day === key ? lifted.scrollTop : null}
-                  dragSpan={dragSpan}
-                  events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                  eventBlockedReason={eventBlockedReason}
                   hourHeight={hourHeight}
-                  isToday={key === todayKey}
-                  liftedId={lifted?.day === key ? lifted.id : null}
-                  onBlockHeld={holdBlock}
-                  onBlockLetGo={letGoOfBlock}
-                  onCreateAt={chooseSlot}
-                  onDragEvent={dragEvent}
-                  onDragTask={dragTask}
-                  onOpenEvent={openEvent}
-                  onOpenTask={openTask}
-                  onOpenWorkout={openWorkout}
-                  onToggleTask={toggleTaskDone}
-                  tasks={taskSegments.get(key) ?? NO_ITEMS}
-                  timeZone={timeZone}
-                  visibleDays={pager.count}
-                  workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                  minutes={chosenSlot.minutes}
+                  onEvent={() =>
+                    openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  onTask={() =>
+                    openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  scrollTop={chosenSlot.scrollTop}
+                  segments={Array.from({ length: pager.count }, (_, index) => {
+                    const key = pager.date.add({ days: index }).toString();
+                    return [
+                      ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                      ...(taskSegments.get(key) ?? NO_ITEMS),
+                      ...(workoutSegments.get(key) ?? NO_ITEMS),
+                    ];
+                  })}
+                  slotLabel={formatSlot(
+                    chosenSlot.day,
+                    chosenSlot.minutes,
+                    timeZone
+                  )}
+                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                    undefined,
+                    { hour: "numeric", minute: "2-digit" }
+                  )}
+                  viewportHeight={chosenSlot.viewportHeight}
                 />
-              )}
-            </DayStripRow>
-            {chosenSlot &&
-            chosenSlotColumn >= 0 &&
-            chosenSlotColumn < pager.count ? (
-              <SlotChooser
-                column={chosenSlotColumn}
-                dayWidth={pager.dayWidth}
-                eventBlockedReason={eventBlockedReason}
-                hourHeight={hourHeight}
-                minutes={chosenSlot.minutes}
-                onEvent={() =>
-                  openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
-                }
-                onTask={() =>
-                  openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
-                }
-                scrollTop={chosenSlot.scrollTop}
-                segments={Array.from({ length: pager.count }, (_, index) => {
-                  const key = pager.date.add({ days: index }).toString();
-                  return [
-                    ...(timedEventsByDay.get(key) ?? NO_ITEMS),
-                    ...(taskSegments.get(key) ?? NO_ITEMS),
-                    ...(workoutSegments.get(key) ?? NO_ITEMS),
-                  ];
-                })}
-                slotLabel={formatSlot(
-                  chosenSlot.day,
-                  chosenSlot.minutes,
-                  timeZone
-                )}
-                timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                  undefined,
-                  { hour: "numeric", minute: "2-digit" }
-                )}
-                viewportHeight={chosenSlot.viewportHeight}
-              />
-            ) : null}
-          </TimeGrid>
-        </View>
-      </GestureDetector>
+              ) : null}
+            </TimeGrid>
+          </View>
+        </GestureDetector>
+      )}
     </View>
   );
 }
