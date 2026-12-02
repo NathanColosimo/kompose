@@ -11,6 +11,7 @@ import {
   DAY_DATA_QUERY_KEY,
   dayMetricsByDayAtom,
   hasDayDataAtom,
+  sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
@@ -79,6 +80,7 @@ import type {
 } from "@/components/calendar/day-items";
 import {
   googleEventsByDay,
+  sleepSegmentsByDay,
   taskSegmentsByDay,
   workoutSegmentsByDay,
 } from "@/components/calendar/day-items";
@@ -182,6 +184,7 @@ export default function CalendarTab() {
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
+  const sleeps = useAtomValue(sleepsAtom);
   // Kept while a plugin that records day data is linked, so the grid doesn't
   // move when paging to days without data.
   const showStatsRow = useAtomValue(hasDayDataAtom);
@@ -198,6 +201,10 @@ export default function CalendarTab() {
   const workoutSegments = useMemo(
     () => workoutSegmentsByDay(workouts, timeZone),
     [workouts, timeZone]
+  );
+  const sleepSegments = useMemo(
+    () => sleepSegmentsByDay(sleeps, timeZone),
+    [sleeps, timeZone]
   );
   const itemsByDay = useMemo(
     () => ({
@@ -551,6 +558,11 @@ export default function CalendarTab() {
     (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
     [router]
   );
+  const openDayNumbers = useCallback(
+    (date: string) =>
+      router.push({ params: { date }, pathname: "/day-numbers" }),
+    [router]
+  );
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
@@ -700,6 +712,7 @@ export default function CalendarTab() {
                     isToday={key === todayKey}
                     metrics={metricsByDay.get(key)}
                     onCreate={openCreateChooserForDay}
+                    onOpenNumbers={openDayNumbers}
                     onPage={pager.page}
                     showStats={showStatsRow}
                   />
@@ -800,6 +813,7 @@ export default function CalendarTab() {
                     onOpenTask={openTask}
                     onOpenWorkout={openWorkout}
                     onToggleTask={toggleTaskDone}
+                    sleeps={sleepSegments.get(key) ?? NO_ITEMS}
                     tasks={taskSegments.get(key) ?? NO_ITEMS}
                     timeZone={timeZone}
                     visibleDays={pager.count}

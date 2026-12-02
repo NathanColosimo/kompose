@@ -16,6 +16,7 @@ import type { PositionedItem } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
+import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
@@ -58,6 +59,7 @@ import type {
   GoogleEventSource,
   PositionedGoogleEvent,
   PositionedWorkout,
+  SleepSegment,
   TaskSegment,
 } from "./day-items";
 import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
@@ -74,6 +76,14 @@ export const WORKOUT_COLOR = {
   dark: "hsl(176, 45%, 50%)",
   light: "hsl(178, 45%, 38%)",
 };
+
+/** Sleep uses one violet, matching the web's --sleep and --sleep-foreground. */
+const SLEEP_COLOR = {
+  dark: { band: "hsla(245, 40%, 65%, 0.15)", text: "hsl(245, 40%, 72%)" },
+  light: { band: "hsla(245, 40%, 62%, 0.08)", text: "hsl(245, 45%, 50%)" },
+};
+/** From this width a sleep's label has room for its times too. */
+const WIDE_SLEEP_LABEL_PT = 208;
 
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 function createGutterPt(visibleDays: number): number {
@@ -222,6 +232,68 @@ function TimedGoogleEventBlock({
   );
 }
 
+/**
+ * A sleep's part of the day, as a band behind the day's blocks; it takes no
+ * touches. The label is on the longer part of a night's sleep only, and on
+ * every nap.
+ */
+function SleepBand({
+  hourHeight,
+  sleep,
+  width,
+}: {
+  hourHeight: number;
+  sleep: SleepSegment;
+  /** The day column's width. */
+  width: number;
+}) {
+  const { isDarkColorScheme } = useColorScheme();
+  const color = isDarkColorScheme ? SLEEP_COLOR.dark : SLEEP_COLOR.light;
+  const inBedMinutes = Math.round(
+    sleep.end.since(sleep.start).total({ unit: "minutes" })
+  );
+  const minutes = segmentMinutes(sleep);
+  const duration = formatDuration(sleep.asleepMinutes ?? inBedMinutes);
+  const kind = sleep.isNap ? "nap" : "asleep";
+  const times = formatTimeRange(sleep.start, sleep.end);
+  return (
+    <View
+      className="absolute right-0 left-0 items-center justify-center overflow-hidden rounded-sm p-1"
+      pointerEvents="none"
+      style={{
+        backgroundColor: color.band,
+        height: (minutes / 60) * hourHeight,
+        top: (minutesFromMidnight(sleep.segmentStart) / 60) * hourHeight,
+      }}
+    >
+      {sleep.isNap || minutes >= inBedMinutes / 2 ? (
+        <View
+          accessibilityLabel={`${duration} ${kind}, ${times}`}
+          accessible
+          className="bg-background/75 max-w-full flex-row items-center gap-1 rounded-md px-1.5 py-1"
+        >
+          <Icon as={Moon} color={color.text} size={12} />
+          <Text
+            className="shrink text-[11px] leading-[14px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            numberOfLines={1}
+            style={{ color: color.text }}
+          >
+            <Text
+              className="font-sans-medium text-[11px] leading-[14px]"
+              style={{ color: color.text }}
+            >
+              {duration}
+            </Text>
+            {` ${kind}`}
+            {width >= WIDE_SLEEP_LABEL_PT ? ` · ${times}` : ""}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** The task's first tag, plus a count of the rest, then its due date. */
 export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   const details: BlockDetail[] = [];
@@ -264,7 +336,7 @@ export function workoutDetails(
 }
 
 /** Recovery green (67–100), yellow (34–66) or red (0–33), as on web. */
-function recoveryColor(score: number): string {
+export function recoveryColor(score: number): string {
   if (score >= 67) {
     return "bg-emerald-500";
   }
@@ -384,9 +456,10 @@ function DayCalories({
 }
 
 /**
- * A day's weekday, date and numbers, above its column. VoiceOver can't tap
- * an empty slot or swipe the grid, so the header offers both: creating on
- * this day, and paging.
+ * A day's weekday, date and numbers, above its column. A tap on a day with
+ * numbers opens all of them. VoiceOver can't tap an empty slot or swipe the
+ * grid, so the header offers both: creating on this day, and paging; its
+ * label reads every number.
  */
 export const DayHeader = memo(function DayHeaderInner({
   dayKey,
@@ -394,6 +467,7 @@ export const DayHeader = memo(function DayHeaderInner({
   isToday,
   metrics,
   onCreate,
+  onOpenNumbers,
   onPage,
   showStats,
 }: {
@@ -403,6 +477,8 @@ export const DayHeader = memo(function DayHeaderInner({
   isToday: boolean;
   metrics: DayMetrics | undefined;
   onCreate: (day: Temporal.PlainDate) => void;
+  /** Opens every number of the day; see `day-numbers.tsx`. */
+  onOpenNumbers: (dayKey: string) => void;
   onPage: (pages: 1 | -1) => void;
   /** Kept while a plugin that records day data is linked, so every header is the same height. */
   showStats: boolean;
@@ -410,7 +486,7 @@ export const DayHeader = memo(function DayHeaderInner({
   const textScale = useCalendarTextScale();
   const day = Temporal.PlainDate.from(dayKey);
   return (
-    <View
+    <Pressable
       accessibilityActions={[
         { label: "New event or task", name: "activate" },
         { label: "Next days", name: "increment" },
@@ -420,7 +496,7 @@ export const DayHeader = memo(function DayHeaderInner({
       accessibilityLabel={dayHeaderLabel(day, metrics, isToday)}
       accessibilityRole="button"
       accessible
-      className={`border-border items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isToday ? "bg-foreground/[0.03]" : ""}`}
+      className={`border-border items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isToday ? "bg-foreground/[0.03]" : ""} ${metrics ? "active:bg-foreground/10" : ""}`}
       // Fabric sends a VoiceOver double-tap to onAccessibilityTap; the
       // named actions cover the actions rotor.
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
@@ -433,6 +509,7 @@ export const DayHeader = memo(function DayHeaderInner({
         }
       }}
       onAccessibilityTap={() => onCreate(day)}
+      onPress={metrics ? () => onOpenNumbers(dayKey) : undefined}
     >
       <View className="max-w-full flex-row items-center gap-1.5">
         <Text
@@ -456,7 +533,7 @@ export const DayHeader = memo(function DayHeaderInner({
         <DayCalories metrics={metrics} short={dayWidth < WIDE_DAY_HEADER_PT} />
       </View>
       {showStats ? <DayStats metrics={metrics} /> : null}
-    </View>
+    </Pressable>
   );
 });
 
@@ -573,6 +650,7 @@ export const DayColumn = memo(function DayColumnInner({
   onOpenTask,
   onOpenWorkout,
   onToggleTask,
+  sleeps,
   tasks,
   timeZone,
   visibleDays,
@@ -620,6 +698,7 @@ export const DayColumn = memo(function DayColumnInner({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
+  sleeps: SleepSegment[];
   onToggleTask: (task: TaskSelectDecoded) => void;
   tasks: TaskSegment[];
   timeZone: string;
@@ -722,6 +801,15 @@ export const DayColumn = memo(function DayColumnInner({
           className="border-border absolute right-0 left-0 border-t"
           key={hour}
           style={{ top: hour * hourHeight }}
+        />
+      ))}
+
+      {sleeps.map((sleep) => (
+        <SleepBand
+          hourHeight={hourHeight}
+          key={sleep.id}
+          sleep={sleep}
+          width={dayWidth}
         />
       ))}
 
