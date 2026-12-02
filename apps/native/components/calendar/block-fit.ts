@@ -84,3 +84,81 @@ export function wholeLinesHeight(room: number, bottoms: number[]): number {
   }
   return height;
 }
+
+/** A line that ends in a space, a hyphen, a dash or a slash ends between words. */
+const ENDS_BETWEEN_WORDS = /[\s\-‐–—/]$/u;
+
+const SPACES = /\s+/u;
+const LAST_WORD = /\S+$/u;
+
+/** A title's words; one, empty, when it has none. */
+export function titleWords(title: string): string[] {
+  return title.trim().split(SPACES);
+}
+
+function countWords(text: string): number {
+  return titleWords(text).filter(Boolean).length;
+}
+
+/**
+ * How many of a title's words to draw, from the lines iOS laid it out on
+ * when given one line more than the `maxLines` it may take. Null when it
+ * fits as it is: on `maxLines` lines or fewer, with every word whole.
+ * Otherwise the words on its first `maxLines` lines, up to the first word
+ * too long for a line of its own, which iOS breaks across two.
+ */
+export function wholeWordsThatFit(
+  lines: string[],
+  maxLines: number
+): number | null {
+  let whole = "";
+  for (const [index, line] of lines.slice(0, maxLines).entries()) {
+    const runsOn = index < lines.length - 1 && !ENDS_BETWEEN_WORDS.test(line);
+    if (runsOn) {
+      return countWords(whole + line.replace(LAST_WORD, ""));
+    }
+    whole += line;
+  }
+  return lines.length > maxLines ? countWords(whole) : null;
+}
+
+const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/**
+ * A title cut to its first `count` words, with an ellipsis; one word at
+ * least. A dash left at the end goes too: "Review — plans" is cut to
+ * "Review…".
+ */
+export function cutTitle(words: string[], count: number): string {
+  const kept = words.slice(0, Math.max(count, 1));
+  while (kept.length > 1 && !HAS_LETTER_OR_DIGIT.test(kept.at(-1) ?? "")) {
+    kept.pop();
+  }
+  return `${kept.join(" ")}…`;
+}
+
+/**
+ * A short block is drawn this tall where it has the room: one 14pt line of
+ * title with space around it, as Apple Calendar gives a short event.
+ */
+const SHORT_BLOCK_PT = 22;
+
+/**
+ * The least height a block at `top` is drawn at, however short its time:
+ * `SHORT_BLOCK_PT`, or as much of it as there is above the next block to
+ * start under it. `tops` are the tops of the day's blocks and `gap` the
+ * space kept between two. Only the drawing grows: the block's times, and
+ * so what a drag or a resize does, stay as they are.
+ */
+export function minBlockHeight({
+  gap,
+  top,
+  tops,
+}: {
+  gap: number;
+  top: number;
+  tops: number[];
+}): number {
+  const next = Math.min(...tops.filter((other) => other > top));
+  return Math.min(SHORT_BLOCK_PT, next - top - gap);
+}

@@ -1,7 +1,14 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { fitBlockRest, lineBottoms, wholeLinesHeight } from "./block-fit";
+import {
+  cutTitle,
+  fitBlockRest,
+  lineBottoms,
+  minBlockHeight,
+  wholeLinesHeight,
+  wholeWordsThatFit,
+} from "./block-fit";
 
 test("a row that doesn't fit whole is left out", () => {
   expect(fitBlockRest({ detailCount: 2, roomPt: 20, scale: 1 })).toEqual({
@@ -43,6 +50,19 @@ test("no room shows nothing", () => {
   });
 });
 
+test("a short block is drawn a line tall when nothing starts under it", () => {
+  // A 15-minute block at 9:30, 14pt tall, and the next block at 10:00.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570, 600] })).toBe(22);
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570] })).toBe(22);
+});
+
+test("a short block stops at the block that starts right under it", () => {
+  // The next block starts at 9:45: no more room than the 15 minutes.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570, 585] })).toBe(14);
+  // One that started earlier, or at the same time, is beside it or under it.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [435, 570, 570] })).toBe(22);
+});
+
 test("text with less room than its lines shows the whole lines that fit", () => {
   // Two title lines, the time, one detail row.
   const bottoms = lineBottoms({
@@ -59,4 +79,38 @@ test("text with less room than its lines shows the whole lines that fit", () => 
   expect(wholeLinesHeight(50, bottoms)).toBe(41);
   // One line of title always shows.
   expect(wholeLinesHeight(6, bottoms)).toBe(14);
+});
+
+test("a title that fits its lines with every word whole is drawn as it is", () => {
+  expect(wholeWordsThatFit(["Lunch ", "with ", "Sam"], 4)).toBeNull();
+  expect(wholeWordsThatFit(["Follow-", "up call"], 2)).toBeNull();
+});
+
+test("a title with more lines than it may take keeps the words on those lines", () => {
+  expect(
+    wholeWordsThatFit(["Design ", "review — ", "mobile ", "nav and more"], 3)
+  ).toBe(4);
+});
+
+test("a title is cut before a word too long for a line", () => {
+  expect(
+    wholeWordsThatFit(["Design ", "review — ", "mobile ", "navigat", "ion"], 5)
+  ).toBe(4);
+  // The last line it may take ends inside the word.
+  expect(wholeWordsThatFit(["Team ", "offsi", "te plan"], 2)).toBe(1);
+});
+
+test("no word fits when the first is too long for a line", () => {
+  expect(wholeWordsThatFit(["Dent", "ist"], 3)).toBe(0);
+});
+
+test("an ellipsis alone on a line doesn't fit", () => {
+  expect(wholeWordsThatFit(["Lunch ", "with", "…"], 3)).toBe(1);
+});
+
+test("a cut title ends after a word, not a dash", () => {
+  const words = ["Design", "review", "—", "mobile", "navigation"];
+  expect(cutTitle(words, 4)).toBe("Design review — mobile…");
+  expect(cutTitle(words, 3)).toBe("Design review…");
+  expect(cutTitle(words, 0)).toBe("Design…");
 });

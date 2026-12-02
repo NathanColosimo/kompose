@@ -528,10 +528,27 @@ an editor and in Settings.
   lines fit): a block sets its own text sizes from one scale, which holds the
   system text size (capped at 1.5), so the system's scaling is off on its
   texts. A block with the 1-day view's column to itself is 1.15 times larger.
-  A title wraps onto as many whole lines as its block holds, up to three,
-  before it is cut with an ellipsis; the time and details take the room
-  left under it, so a 45-minute block with a two-line title shows no time.
+  A title wraps onto as many whole lines as its block holds before it is
+  cut with an ellipsis; the time and details take the room left under it,
+  so they go before the title is cut, and a 45-minute block with a
+  two-line title shows no time.
+  A title keeps its words whole. It is cut after a whole word ("Design
+  review…"), and before a word too long for a line of its own, with no
+  hyphen put into a word. When even the first word is too long for a line,
+  that word is cut on one line ("Quart…"). iOS does neither by itself: it
+  cuts the last line mid-word and breaks a long word across two lines. So
+  the title is laid out with one line more than it may take, out of sight,
+  and words go from its end until what is left fits (`BlockTitle`;
+  `wholeWordsThatFit` in `block-fit.ts` reads the lines iOS reports). The
+  first draw of a title that needs cutting is a frame behind.
   A block under 45 minutes, and an all-day chip, keep one line.
+  A short block is drawn at least 22pt tall, one line of title with room
+  around it, as Apple Calendar draws a short event: a 15-minute block is
+  otherwise a 14pt strip. It grows only into room that is free: no further
+  than the next block to start under it in its day (`minBlockHeight` in
+  `block-fit.ts`). Only the drawing grows. The block's times, and what a
+  drag or a handle does, are as before; the bottom handle sits on the drawn
+  edge.
   A block 80pt or taller keeps its text in view while its top is scrolled
   away, as Apple Calendar does: the text (a task's checkbox with it) is
   drawn at the top of the block's part on screen, or of its next stretch
@@ -544,10 +561,18 @@ an editor and in Settings.
   sets the text's height from where each line ends (`lineBottoms` and
   `wholeLinesHeight` in `block-fit.ts`). The title's first line always
   stays.
-  A block narrower than 72pt (side by side in the 3-day view) drops the time,
-  takes a 10pt title and 2pt side padding so short words stay whole, and
-  breaks longer ones at a soft hyphen. Text beside a one-line title shares
-  its line height, so a 15-minute block cuts none of it off.
+  A block narrower than 72pt (side by side in the 3-day view) drops the time
+  and takes a 10pt title and 2pt side padding, so short words ("Lunch",
+  "Dentist") fit a line. Two side by side in a 3-day column are about 52pt
+  each on an iPhone 17, which holds six or seven letters a line. Three
+  side by side are about 35pt, which holds two letters and the ellipsis
+  ("Lu…"): a start time is no shorter, and says what the block's place
+  already does. A block under 32pt (four side by side) is its colour alone,
+  with no text; VoiceOver still reads it, and a tap opens it. Not built: one
+  target that lists the events of such a group. It would have to hide
+  events behind a count to make room for itself.
+  Text beside a one-line title shares its line height, so a 15-minute block
+  cuts none of it off.
   A done task is the whole block at 75% opacity with its title struck
   through in the text colour (about 5:1 against the block in light, 6.5:1 in
   dark; an open task is 9:1 or more). Muted text under the fade was 2:1.
