@@ -324,6 +324,18 @@ instead of the screen underneath holding it. The presentation is `modal`, not
 `formSheet`: in react-native-screens 4.30 a form sheet slides its content up
 under the title bar when the keyboard opens.
 
+The first editor sheet of a launch has more to do than the ones after it:
+the editors' code runs for the first time, and iOS builds its first text
+view, text field and SwiftUI menu several times more slowly than the next.
+`EditorWarmUp` (`apps/native/components/form/warm-up.tsx`, mounted beside the
+stack in the root layout) does that work once the app is idle after launch:
+it loads the editors' code and mounts one of each control, out of sight.
+The first task sheet then starts its slide 145 to 190 ms after the touch
+instead of 255 ms; a later one takes 85 to 110 ms, nearly all of it iOS
+presenting the sheet (release build, iPhone 18 Pro simulator). Nothing is
+prepared in the stack, so the first sheet still slides in. The file says
+what was tried and left out (the pickers and the keyboard) and why.
+
 A short sheet with nothing to type (a workout) uses
 `useShortSheetScreenOptions` instead: a form sheet as tall as its content
 (react-native-screens' `fitToContents` detent), with a grabber. iOS sizes it
