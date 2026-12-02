@@ -1,5 +1,72 @@
 # Widgets
 
+Kompose has iOS Home Screen widgets. They are native SwiftUI in a WidgetKit extension, built by [`@bacons/apple-targets`](https://github.com/EvanBacon/expo-apple-targets) from `apps/native/targets/widget/`. There are no Lock Screen or StandBy widgets, and nothing on Android.
+
+| Widget | Sizes | Shows |
+|--------|-------|-------|
+| Up Next | small, medium | The next event or task, how soon it starts, and a Join button. Medium adds today's tasks. |
+| Now | small | The block that is on, with the time left; Done and +15m for a task, Join for a meeting. Between blocks, how long you are free. |
+
+## How a widget gets its data
+
+```
+app ──(Keychain: server, cookie, calendars)──▶ widget extension ──POST widgets.snapshot──▶ server
+```
+
+- **The widget fetches for itself.** Each timeline reload calls [`widgets.snapshot`](#snapshot-route) and draws what comes back. The app never writes widget data, so a widget is as fresh after a week without opening the app as after a minute.
+- **The app shares only the session.** `apps/native/lib/widgets.ts` writes one Keychain item (`{ serverUrl, cookie, calendars }`) into the App Group `group.com.nathancolosimo.kompose`, which the extension can read. `KomposeSession.swift` reads the same item, so the service name, key and group in the two files must match. The item is readable after the phone's first unlock and never moves to another device through a backup. The app's own session storage is untouched.
+- **When it is written:** `useWidgetSync` (root layout) writes it when the user signs in or out, when the visible calendars change, and each time the app goes to the background. Each write also reloads every widget, which is how a change made in the app reaches the Home Screen.
+- **Signed out**, the item is deleted and widgets say "Sign in", without a request. A fetch the server answers with 401 shows the same.
+- **Offline**, a widget shows the last snapshot it saved (`Caches/snapshot.json` in the extension's container), as long as that snapshot is from today. Otherwise it says "Couldn't load".
+
+## Timelines
+
+One `TimelineProvider` (`Data/Timeline.swift`) serves every widget. A timeline is one snapshot read at several moments: each entry is an `Agenda` (`Data/Agenda.swift`), a pure function of the snapshot and a date that answers "what is on now", "what is next" and so on.
+
+- **Entries:** now, and every moment one of today's blocks starts or ends. A timeline holds at most 60 entries; a day with more gets the rest at the next refresh.
+- **Keep timelines small.** WidgetKit refuses a timeline whose archive passes about 10 MB (`too large timeline archive` in the device log, and the widget stays a grey placeholder). It draws every entry once for each size on the Home Screen, so a per-minute timeline fails. Text that counts down ("in 12 minutes", "45 minutes left") and the progress bar are system views that update themselves (`Agenda.relative(to:)`, `ProgressView(timerInterval:)`).
+- **Refresh:** the timeline asks to be replaced after 30 minutes, and ends at midnight because today's task list is only right for that day.
+- **One fetch per reload.** WidgetKit reloads every Kompose widget at once; `SnapshotStore` shares one request between them and reuses its answer for five seconds. A widget button that changes the server calls `serverChanged()`, which drops that answer and reloads every widget. An answer that arrives after that, or after signing out, is neither drawn nor saved: the widget fetches again.
+
+## Buttons and links
+
+- **Ticking a task, Done, +15m** are App Intents that run in the extension (`Data/TaskIntents.swift`). They call `tasks.update` with the same cookie, then reload every widget. +15m adds to the length `tasks.get` returns, because the widget's copy can be older than an edit made in the app. A recurring task changes that occurrence only.
+- **Join** opens the meeting link directly (`OpenURLIntent`).
+- **Everything else is a `kompose://` link** (`Data/AppLink.swift`) that the app's screens read and then clear:
+
+| Link | Read by | Does |
+|------|---------|------|
+| `kompose:///(tasks)?view=today` | Tasks screen | Shows Today |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Tasks screen | Opens the new-task sheet for today; `tag` and `start` are optional. A `start` that has passed becomes the next quarter hour |
+| `kompose:///(tasks)?compose=inbox` | Tasks screen | Opens the new-task sheet with no date |
+| `kompose:///(calendar)?date=YYYY-MM-DD` | Calendar screen | Opens that day |
+
+A link doesn't replace a task that is already being edited. A small widget is one tap target, so only its buttons and the widget as a whole do something.
+
+## Design
+
+`Design/Theme.swift` repeats the app's paper-and-ink tokens for light and dark, and tints an event color the way the app's calendar blocks do. In the Home Screen's Tinted and Clear looks iOS keeps only opacity, so the theme switches to white at different strengths. Titles are Sentient (the two font files are symlinks into `assets/fonts`), labels and numbers the system font.
+
+## Files
+
+| Path (under `apps/native/targets/widget/`) | Purpose |
+|------|---------|
+| `expo-target.config.js`, `Info.plist` | The extension target: bundle ID suffix `.widgets`, iOS 18 |
+| `KomposeWidgets.swift` | The widget bundle |
+| `Data/` | The session and API client, snapshot models, `SnapshotStore`, `Agenda`, the timeline provider, intents, links, sample data |
+| `Design/` | Theme, formatting, shared views |
+| `Widgets/` | One file per group of widgets |
+
+New files are picked up as they are, with no `expo prebuild`.
+
+## Building and testing
+
+- The extension is part of the normal iOS build. Run `bunx expo prebuild -p ios` after changing `expo-target.config.js` or `app.json`.
+- Widgets only show on a real build. Add them from the Home Screen's widget gallery on a simulator; the gallery draws `Data/Sample.swift`.
+- The extension's log is in the device log under the process `KomposeWidgets`; WidgetKit's own messages are under `chronod`.
+- On a simulator, a widget tapped by a script (`axe`, XCTest) keeps its old picture, with the tapped button dimmed, until the next touch. Apple's Reminders widget does the same, so check the result after swiping the page away and back.
+- **Releasing:** the extension is a second bundle ID (`com.nathancolosimo.kompose.widgets`) and the App Group is a new capability on both. Both need the one-time credentials run in [`ci-cd.md`](./ci-cd.md#eas).
+
 ## Snapshot route
 
 The iOS Home Screen widgets are native SwiftUI and can't run the apps' TypeScript rules. They fetch one JSON, `POST /api/rpc/widgets/snapshot`, with the app's Better Auth session cookie. The server applies the same rules the apps use and returns values that are ready to draw.

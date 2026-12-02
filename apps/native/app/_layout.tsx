@@ -13,6 +13,7 @@ import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
+import { useWidgetSync } from "@/hooks/use-widget-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
@@ -59,6 +60,7 @@ function RootLayoutContent() {
   } = authClient.useSession();
   const sessionUser = session?.user;
   useNativeRealtimeSync(sessionUser?.id);
+  useWidgetSync(sessionUser?.id);
   // Better Auth clears the error and reports pending while it checks again,
   // so this is what keeps the failed screen up during a retry.
   const [isRetryingSession, startSessionRetry] = React.useTransition();
