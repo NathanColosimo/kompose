@@ -7,7 +7,6 @@ import type {
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { pluginName } from "@kompose/plugins";
-import { LINKED_ACCOUNTS_QUERY_KEY } from "@kompose/state/account-query-keys";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -37,6 +36,7 @@ import {
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
 import type {
   ItemLayout,
@@ -1787,7 +1787,9 @@ export default function CalendarTab() {
     mutationFn: () =>
       Promise.allSettled([
         tasksQuery.refetch(),
-        queryClient.invalidateQueries({ queryKey: LINKED_ACCOUNTS_QUERY_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
+        }),
         queryClient.invalidateQueries({ queryKey: GOOGLE_CALENDARS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: DAY_DATA_QUERY_KEY }),
         ...visibleCalendarIds.map((calendar) =>

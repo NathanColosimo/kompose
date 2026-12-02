@@ -6,8 +6,10 @@ import { z } from "zod";
 /**
  * A plugin the user connected, with the provider account's profile.
  * `accountId` is the Better Auth account row; unlinking it disconnects the
- * plugin. A plugin the phone feeds has no account: `accountId` is null, and
- * `syncedAt` is when the phone last sent data.
+ * plugin. `providerAccountId` is the provider's own ID for the account, which
+ * Google Calendar requests name (the account ID invariant in
+ * documents/caching.md). A plugin the phone feeds has no account: both are
+ * null, and `syncedAt` is when the phone last sent data.
  */
 const pluginConnectionSchema = connectionSelectSchema
   .pick({
@@ -20,6 +22,7 @@ const pluginConnectionSchema = connectionSelectSchema
     email: z.string(),
     image: z.string().nullable(),
     name: z.string(),
+    providerAccountId: z.string().nullable(),
     syncedAt: z.iso.datetime().nullable(),
   });
 

@@ -3,11 +3,13 @@ import { plugins } from "@kompose/plugins";
 import type { QueryClient } from "@tanstack/query-core";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { getStateConfig } from "../config";
 import { formatDuration } from "../temporal-utils";
 import { currentDateAtom } from "./current-date";
-import { pluginConnectionsQueryAtom } from "./plugin-connections";
+import {
+  PLUGIN_CONNECTIONS_QUERY_KEY,
+  pluginConnectionsQueryAtom,
+} from "./plugin-connections";
 
 export const DAY_DATA_QUERY_KEY = ["days"] as const;
 

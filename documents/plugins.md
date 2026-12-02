@@ -109,7 +109,7 @@ Better Auth doesn't store a linked account's name, email, or picture. `accountIn
 - **After a day:** the request still answers from the row. It then fetches the profile again after the reply is sent (`waitUntil`), in its own `Plugins.refreshProfiles` trace, so the next read has it.
 - **`profile_updated_at` is when the profile was last written.** A failed lookup keeps what is stored and leaves the time alone, so the next read tries again.
 - **A `needs-reauth` connection isn't asked,** because its token no longer works. It is fetched again once the user reconnects it.
-- **The calendar account menus read the same request** (`pluginConnectionsQueryAtom` in `@kompose/state`), so every account's name costs one request shared with Settings. Clients keep the answer for five minutes, and refetch at once after linking or unlinking.
+- **The calendar reads the same request** (`pluginConnectionsQueryAtom` in `@kompose/state`) for the user's Google accounts and their names, so they cost one request shared with Settings. Each connection carries `providerAccountId`, the provider's own ID for the account, which calendar requests name (the account ID invariant in [`caching.md`](./caching.md#account-id-invariant)). A `needs-reauth` account stays in the calendar: its requests answer from cache while they can, then fail with "reconnect it in Settings". Clients keep the answer for five minutes, and refetch at once after linking or unlinking.
 
 ## Settings
 

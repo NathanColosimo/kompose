@@ -1,22 +1,63 @@
 import { expect, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient } from "@tanstack/react-query";
-import type { Account } from "better-auth";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
 import { stateConfigAtom } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { setStorageAdapter } from "../storage";
-import { resolvedVisibleCalendarIdsAtom } from "./google-data";
+import {
+  googleAccountsDataAtom,
+  googleCalendarsDataAtom,
+  resolvedVisibleCalendarIdsAtom,
+} from "./google-data";
+import {
+  PLUGIN_CONNECTIONS_QUERY_KEY,
+  pluginConnectionsQueryAtom,
+} from "./plugin-connections";
 import { visibleCalendarsAtom } from "./visible-calendars";
 
-test("a failed calendar list keeps saved IDs while successful lists filter missing IDs", async () => {
-  const saved = [
-    { accountId: "personal", calendarId: "primary" },
-    { accountId: "work", calendarId: "removed" },
+/**
+ * Two Google accounts and a WHOOP one, as `plugins.connections` returns them.
+ * Calendar data is keyed by Google's ID, never the Better Auth row.
+ */
+function connections(whoopSyncedAt: string | null): PluginConnection[] {
+  const google = ["personal", "work"].map(
+    (providerAccountId): PluginConnection => ({
+      accountId: `row-${providerAccountId}`,
+      email: `${providerAccountId}@example.com`,
+      id: crypto.randomUUID(),
+      image: null,
+      name: "",
+      pluginId: "google-calendar",
+      providerAccountId,
+      status: "active",
+      syncedAt: null,
+    })
+  );
+  return [
+    ...google,
+    {
+      accountId: "row-whoop",
+      email: "",
+      id: crypto.randomUUID(),
+      image: null,
+      name: "",
+      pluginId: "whoop",
+      providerAccountId: "whoop-user",
+      status: "active",
+      syncedAt: whoopSyncedAt,
+    },
   ];
+}
+
+/**
+ * A store with `saved` as the saved calendar choice. Its requests never
+ * answer; `requests` lists them.
+ */
+function createHarness(saved: { accountId: string; calendarId: string }[]) {
   setStorageAdapter({
     getItem: () => JSON.stringify(saved),
     removeItem: () => undefined,
@@ -26,28 +67,36 @@ test("a failed calendar list keeps saved IDs while successful lists filter missi
     defaultOptions: { queries: { retry: false, retryOnMount: false } },
   });
   const store = createStore();
-  const pendingRequest = new Promise<never>(() => {
-    // Keep external discovery pending; the query cache supplies the results.
-  });
+  const requests: { input: unknown; path: string }[] = [];
   store.set(queryClientAtom, client);
   store.set(stateConfigAtom, {
     authClient: {
-      listAccounts: () => pendingRequest,
       unlinkAccount: () => Promise.reject(new Error("Unexpected unlink")),
     },
-    orpc: createORPCClient<AppRouterClient>({ call: () => pendingRequest }),
+    orpc: createORPCClient<AppRouterClient>({
+      call: (path, input) => {
+        requests.push({ input, path: path.join(".") });
+        // Keep every request pending; the query cache supplies the results.
+        return new Promise<never>(() => undefined);
+      },
+    }),
   });
-  client.setQueryData<Account[]>(
-    LINKED_ACCOUNTS_QUERY_KEY,
-    ["personal", "work"].map((accountId) => ({
-      accountId,
-      createdAt: new Date(0),
-      id: accountId,
-      providerId: "google",
-      updatedAt: new Date(0),
-      userId: "user",
-    }))
-  );
+  return { client, requests, store };
+}
+
+/** TanStack Query tells its subscribers of new data on the next timer tick. */
+const subscribersNotified = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+test("a failed calendar list keeps saved IDs while successful lists filter missing IDs", async () => {
+  const saved = [
+    { accountId: "personal", calendarId: "primary" },
+    { accountId: "work", calendarId: "removed" },
+  ];
+  const { client, store } = createHarness(saved);
+  client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
   client.setQueryData(getGoogleCalendarsQueryKey("work"), []);
   await expect(
     client.fetchQuery({
@@ -65,6 +114,94 @@ test("a failed calendar list keeps saved IDs while successful lists filter missi
       { accountId: "personal", calendarId: "primary" },
     ]);
     expect(store.get(visibleCalendarsAtom)).toEqual(saved);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("the saved choice's calendars are requested before the connections answer", async () => {
+  const { client, requests, store } = createHarness([
+    { accountId: "personal", calendarId: "primary" },
+  ]);
+  const unsubscribe = store.sub(googleCalendarsDataAtom, () => undefined);
+  try {
+    // Both are out at once: the calendars don't wait for the connections.
+    expect(requests).toEqual([
+      { input: undefined, path: "plugins.connections" },
+      { input: { accountId: "personal" }, path: "googleCal.calendars.list" },
+    ]);
+
+    // The connections then add the account the saved choice left out.
+    client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+    await subscribersNotified();
+    expect(requests.slice(2)).toEqual([
+      { input: { accountId: "work" }, path: "googleCal.calendars.list" },
+    ]);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("a plugin sync that refetches connections leaves the calendar's accounts and choice as they were", async () => {
+  const { client, store } = createHarness([
+    { accountId: "personal", calendarId: "primary" },
+  ]);
+  client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+  const unsubscribe = [
+    store.sub(googleAccountsDataAtom, () => undefined),
+    store.sub(resolvedVisibleCalendarIdsAtom, () => undefined),
+  ];
+  try {
+    const accounts = store.get(googleAccountsDataAtom);
+    const visible = store.get(resolvedVisibleCalendarIdsAtom);
+    expect(accounts).toEqual([
+      { accountId: "personal", email: "personal@example.com", name: "" },
+      { accountId: "work", email: "work@example.com", name: "" },
+    ]);
+
+    const syncedAt = "2026-12-01T00:00:00.000Z";
+    client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(syncedAt));
+    await subscribersNotified();
+    expect(store.get(pluginConnectionsQueryAtom).data?.[2]?.syncedAt).toBe(
+      syncedAt
+    );
+
+    // The same arrays, so nothing that reads them recomputes.
+    expect(store.get(googleAccountsDataAtom)).toBe(accounts);
+    expect(store.get(resolvedVisibleCalendarIdsAtom)).toBe(visible);
+  } finally {
+    for (const stop of unsubscribe) {
+      stop();
+    }
+    client.clear();
+  }
+});
+
+test("a failed connections refetch keeps the accounts read before", async () => {
+  const { client, store } = createHarness([
+    { accountId: "personal", calendarId: "primary" },
+  ]);
+  client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+  // An account the saved choice leaves out: only the connections name it.
+  client.setQueryData(getGoogleCalendarsQueryKey("work"), [
+    { accountId: "work", calendar: { id: "team" } },
+  ]);
+  const unsubscribe = store.sub(googleCalendarsDataAtom, () => undefined);
+  try {
+    await expect(
+      client.fetchQuery({
+        queryFn: () => Promise.reject(new Error("Connections failed")),
+        queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
+      })
+    ).rejects.toThrow("Connections failed");
+    await subscribersNotified();
+    expect(store.get(pluginConnectionsQueryAtom).isError).toBe(true);
+
+    expect(
+      store.get(googleCalendarsDataAtom).map(({ calendar }) => calendar.id)
+    ).toEqual(["team"]);
   } finally {
     unsubscribe();
     client.clear();

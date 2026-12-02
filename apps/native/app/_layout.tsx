@@ -132,8 +132,6 @@ const storage = createSecureStoreAdapter();
 
 const stateConfig: StateConfig = {
   authClient: {
-    listAccounts: () =>
-      authClient.listAccounts({ fetchOptions: { throw: true } }),
     unlinkAccount: async ({ accountId }: { accountId: string }) => {
       const { error } = await authClient.unlinkAccount({ accountId });
       if (error) {

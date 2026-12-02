@@ -83,7 +83,10 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.connections", () => {
       const list = () =>
         call(pluginsRouter.connections, undefined, { context });
       // First read: no stored profile, so it asks the provider and stores it.
-      expect(await list()).toMatchObject([ada]);
+      // The account's ID at the provider comes with it, for calendar requests.
+      expect(await list()).toMatchObject([
+        { ...ada, accountId, providerAccountId: "provider" },
+      ]);
       expect(lookups).toBe(1);
 
       // Later reads answer from the row.

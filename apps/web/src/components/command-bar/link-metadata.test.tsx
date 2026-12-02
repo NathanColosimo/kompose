@@ -40,7 +40,6 @@ test("two link previews settle independently when the second finishes first", as
   } as StateConfig["orpc"];
   store.set(stateConfigAtom, {
     authClient: {
-      listAccounts: async () => [],
       unlinkAccount: async () => undefined,
     },
     orpc,

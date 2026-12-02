@@ -165,6 +165,10 @@ the Google provider account ID (`account.account_id`). Cache methods instead
 receive the owned local row ID (`account.id`). In the key and
 method tables above, `{accountId}` denotes that local row ID.
 
+The apps learn an account's provider ID from `plugins.connections`, as each
+connection's `providerAccountId`. The same connection's `accountId` is the
+local row ID, which only unlinking uses.
+
 `getLinkedAccount` resolves the provider ID to the user's local row, then
 `getLinkedAccessToken` fetches a token for that exact linkage on a cache miss.
 Better Auth token, profile, and unlink selectors also use the local row ID.
