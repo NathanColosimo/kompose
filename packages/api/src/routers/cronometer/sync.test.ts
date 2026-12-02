@@ -266,6 +266,17 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         status: "active",
       });
 
+      // Cronometer ends the session while two reads of days never stored
+      // run at once. One signs in; the other uses the session it stored.
+      cronometer.sessions.clear();
+      requests.length = 0;
+      await Promise.all([
+        readRange(daysAgo(300), daysAgo(299)),
+        readRange(daysAgo(400), daysAgo(399)),
+      ]);
+      expect(signIns()).toBe(1);
+      expect((await stored())?.status).toBe("active");
+
       // Disconnecting deletes the stored data with the connection.
       await call(
         pluginsRouter.disconnect,

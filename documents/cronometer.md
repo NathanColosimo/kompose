@@ -53,7 +53,7 @@ The password is kept because sessions end: Kompose signs in again with it, witho
 
 - **A sync replaces the days it read,** so a day the user emptied in Cronometer loses its numbers.
 - **Days are read four at a time.** Each is two requests, which is also why the first read stores 30 days and not WHOOP's 90: the calendar's first read waits for it.
-- **When the session has ended,** a sync signs in again once, stores the new session, and reads the days again.
+- **When the session has ended,** a sync signs in again once, stores the new session, and reads the days again. It holds the connection's row while it signs in, so syncs whose session ended together sign in once: the others wait, then use the session it stored.
 - **When Cronometer refuses the stored password,** the connection becomes `needs-reauth`. Syncs then skip it: Cronometer locks an account out for a while after a few refused sign-ins, which would also lock the user out of the app. Settings shows Reconnect.
 - **Days are the user's own,** as Cronometer's diary counts them.
 

@@ -165,27 +165,46 @@ export class CronometerService extends Context.Service<CronometerService>()(
           const { password, ...session } = yield* decryptCredential(
             connection.credential
           ).pipe(Effect.tapError(() => lostAccess));
+          // Holds the connection's row while it signs in, so syncs whose
+          // session ended together sign in once: the others wait, then use
+          // the session the first one stored.
+          const renew = db.transaction((tx) =>
+            Effect.gen(function* () {
+              const [stored] = yield* tx
+                .select({ credential: connectionTable.credential })
+                .from(connectionTable)
+                .where(thisConnection)
+                .for("update");
+              if (stored && stored.credential !== connection.credential) {
+                const { password: _, ...renewed } = yield* decryptCredential(
+                  stored.credential
+                );
+                return renewed;
+              }
+              const renewed = yield* signIn({
+                email: connection.email ?? "",
+                password,
+              });
+              yield* tx
+                .update(connectionTable)
+                .set({
+                  credential: yield* encryptCredential({
+                    password,
+                    ...renewed,
+                  }),
+                })
+                .where(thisConnection);
+              return renewed;
+            })
+          );
           return yield* use(session).pipe(
             Effect.catchTag("CronometerSessionExpiredError", () =>
-              Effect.gen(function* () {
-                const renewed = yield* signIn({
-                  email: connection.email ?? "",
-                  password,
-                }).pipe(
-                  Effect.tapErrorTag("CronometerSignInError", () => lostAccess)
-                );
-                yield* db
-                  .update(connectionTable)
-                  .set({
-                    credential: yield* encryptCredential({
-                      password,
-                      ...renewed,
-                    }),
-                  })
-                  .where(thisConnection)
-                  .pipe(Effect.orDie);
-                return yield* use(renewed);
-              })
+              renew.pipe(
+                Effect.catchTag("SqlError", Effect.die),
+                // Outside the transaction, which holds the row.
+                Effect.tapErrorTag("CronometerSignInError", () => lostAccess),
+                Effect.flatMap(use)
+              )
             )
           );
         });
