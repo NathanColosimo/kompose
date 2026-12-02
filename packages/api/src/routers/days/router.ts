@@ -27,8 +27,9 @@ const os = implement(daysContract)
 
 /**
  * A plugin that fetches its data stores the days of a read that it never
- * stored, before the read answers. A new plugin's goes here. See "Keeping the
- * rows current" in documents/plugins.md.
+ * stored, before the read answers. Each runs on every read and finds the
+ * user's own connections, so it does nothing for a user who has none. A new
+ * plugin's goes here. See "Keeping the rows current" in documents/plugins.md.
  */
 const readSyncs = new Map<
   PluginId,
@@ -53,17 +54,11 @@ export const daysRouter = os.router({
     const userId = context.user.id;
     const { endDate, startDate } = input;
 
-    const linked = yield* db
-      .selectDistinct({ pluginId: connectionTable.pluginId })
-      .from(connectionTable)
-      .where(eq(connectionTable.userId, userId));
     // A plugin whose provider can't be reached still has its stored days.
     yield* Effect.forEach(
-      linked,
-      ({ pluginId }) =>
-        (
-          readSyncs.get(pluginId)?.(userId, startDate, endDate) ?? Effect.void
-        ).pipe(
+      readSyncs,
+      ([pluginId, sync]) =>
+        sync(userId, startDate, endDate).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("PLUGIN_READ_SYNC_FAILED", { cause, pluginId })
           )
