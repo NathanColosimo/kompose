@@ -112,6 +112,14 @@ function post<T, E>(
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         }),
     });
+    if (!response.ok) {
+      return yield* fail(
+        `Cronometer API error during ${operation}: ${response.status}`,
+        response.status,
+        // Not the body: a sign-in's answer carries the session key.
+        null
+      );
+    }
     const text = yield* Effect.tryPromise({
       catch: (cause) =>
         fail(
@@ -121,13 +129,6 @@ function post<T, E>(
         ),
       try: () => response.text(),
     });
-    if (!response.ok) {
-      return yield* fail(
-        `Cronometer API error during ${operation}: ${response.status}`,
-        response.status,
-        text
-      );
-    }
     const json = yield* Effect.try({
       catch: (cause) =>
         fail(
@@ -263,29 +264,29 @@ export function readDay(
       },
       nutritionScoresSchema
     );
-    const allTargets = scores.find(({ title }) => title === "All Targets");
-    // Read as no totals, the day's stored numbers would be deleted.
-    if (!allTargets?.components.length) {
-      return yield* new CronometerApiError({
-        cause: scores.map(({ title }) => title),
-        message: "No All Targets totals during readNutritionScores",
-        operation: "readNutritionScores",
-        status: null,
-      });
-    }
     const amounts = new Map(
-      allTargets.components.map(({ amount, nutrientId }) => [
-        nutrientId,
-        amount,
-      ])
+      scores
+        .find(({ title }) => title === "All Targets")
+        ?.components.map(({ amount, nutrientId }) => [nutrientId, amount])
     );
     // Cronometer's IDs for the nutrients.
     const total = (nutrientId: number) => amounts.get(nutrientId) ?? undefined;
-    return {
+    const totals: CronometerDay = {
       carbohydrates: total(205),
       energy: total(208),
       fat: total(204),
       protein: total(203),
     };
+    // A day with food has totals. Read as none, its stored numbers would be
+    // deleted.
+    if (Object.values(totals).every((value) => value === undefined)) {
+      return yield* new CronometerApiError({
+        cause: scores.map(({ title }) => title),
+        message: "No totals during readNutritionScores",
+        operation: "readNutritionScores",
+        status: null,
+      });
+    }
+    return totals;
   });
 }

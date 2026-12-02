@@ -27,7 +27,7 @@ packages/api/src/routers/cronometer/     The connect route and the sync service
 | `signIn({ email, password })` | `POST /api/v2/login` | A session: the user's Cronometer ID and a session key |
 | `readDay(session, day)` | `POST /api/v2/get_diary`, then `POST /api/v2/get_nutrition_scores` with the day's serving IDs | The day's totals. A day with no food logged takes one request and has none |
 
-- **Totals come from the "All Targets" group** of the nutrition scores, by Cronometer's nutrient IDs: 208 energy, 203 protein, 205 carbohydrates, 204 fat. A nutrient the user doesn't track in Cronometer has no total, and no row is stored for it. An answer without that group fails the read, so the day keeps its stored numbers.
+- **Totals come from the "All Targets" group** of the nutrition scores, by Cronometer's nutrient IDs: 208 energy, 203 protein, 205 carbohydrates, 204 fat. A nutrient the user doesn't track in Cronometer has no total, and no row is stored for it. A day with food but none of the four totals fails the read, so the day keeps its stored numbers.
 - **A refused request is HTTP 200** with `{"result":"FAIL","error":"…"}`. There are no error codes, so the client tells failures apart by that sentence: `Invalid email or password`, `TOTP_CODE_REQUIRED`, `Authentication Failed` (the session ended). Any other refusal is a `CronometerApiError`.
 - **`timezone` is null in the sign-in request on purpose.** A value there replaces the time zone on the user's Cronometer account.
 - **Each request gives up after 15 seconds,** so a sign-in that holds the connection's row (see below) can't hold it longer.
