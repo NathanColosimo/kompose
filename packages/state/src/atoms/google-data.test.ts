@@ -10,6 +10,7 @@ import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { setStorageAdapter } from "../storage";
 import {
   googleAccountsDataAtom,
+  googleAccountsLoadedAtom,
   googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "./google-data";
@@ -202,6 +203,32 @@ test("a failed connections refetch keeps the accounts read before", async () => 
     expect(
       store.get(googleCalendarsDataAtom).map(({ calendar }) => calendar.id)
     ).toEqual(["team"]);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("signing out and back in shows no account from the session before", async () => {
+  const { client, requests, store } = createHarness([]);
+  client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+  const signedInScreens = () =>
+    store.sub(googleAccountsDataAtom, () => undefined);
+  const closeScreens = signedInScreens();
+  expect(store.get(googleAccountsDataAtom)).toHaveLength(2);
+
+  // Sign-out closes the signed-in screens, then resets the cache.
+  closeScreens();
+  client.resetQueries();
+
+  const unsubscribe = signedInScreens();
+  try {
+    await subscribersNotified();
+    expect(store.get(googleAccountsLoadedAtom)).toBe(false);
+    expect(store.get(googleAccountsDataAtom)).toEqual([]);
+    expect(requests).toEqual([
+      { input: undefined, path: "plugins.connections" },
+    ]);
   } finally {
     unsubscribe();
     client.clear();

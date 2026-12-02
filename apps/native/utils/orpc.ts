@@ -1,12 +1,5 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
-import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { isUnauthorized } from "@kompose/state/errors";
-import {
-  GOOGLE_CALENDARS_QUERY_KEY,
-  GOOGLE_COLORS_QUERY_KEY,
-  GOOGLE_EVENTS_QUERY_KEY,
-} from "@kompose/state/google-calendar-query-keys";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
@@ -81,19 +74,3 @@ const link = new RPCLink({
 });
 
 export const orpc: AppRouterClient = createORPCClient(link);
-
-export function invalidateAuthenticatedQueries() {
-  queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-  queryClient.invalidateQueries({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY });
-  queryClient.invalidateQueries({ queryKey: GOOGLE_CALENDARS_QUERY_KEY });
-  queryClient.invalidateQueries({ queryKey: GOOGLE_COLORS_QUERY_KEY });
-  queryClient.invalidateQueries({ queryKey: GOOGLE_EVENTS_QUERY_KEY });
-}
-
-export function clearAuthenticatedQueries() {
-  queryClient.removeQueries({ queryKey: TASKS_QUERY_KEY });
-  queryClient.removeQueries({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY });
-  queryClient.removeQueries({ queryKey: GOOGLE_CALENDARS_QUERY_KEY });
-  queryClient.removeQueries({ queryKey: GOOGLE_COLORS_QUERY_KEY });
-  queryClient.removeQueries({ queryKey: GOOGLE_EVENTS_QUERY_KEY });
-}

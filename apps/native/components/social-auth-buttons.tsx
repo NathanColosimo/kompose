@@ -9,7 +9,7 @@ import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { NAV_THEME } from "@/lib/theme";
-import { invalidateAuthenticatedQueries } from "@/utils/orpc";
+import { queryClient } from "@/utils/orpc";
 
 type SocialProvider = "google" | "apple";
 
@@ -56,7 +56,7 @@ export function SocialAuthButtons() {
             setActiveProvider(null);
           },
           onSuccess() {
-            invalidateAuthenticatedQueries();
+            queryClient.invalidateQueries();
           },
         }
       );
