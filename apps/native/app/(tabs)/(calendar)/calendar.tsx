@@ -43,7 +43,14 @@ import * as Haptics from "expo-haptics";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   FlatList,
   NativeScrollEvent,
@@ -93,6 +100,7 @@ import {
   useDayPager,
 } from "@/components/calendar/day-strip";
 import { useEventDrag } from "@/components/calendar/event-drag";
+import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
@@ -173,8 +181,10 @@ export default function CalendarTab() {
   const gridWindows = useAtomValue(eventWindowsAtom);
   // The agenda takes the grid's place, and lists the days from the current
   // date on. Kept until the app is closed.
-  const [isAgenda, setIsAgenda] = useState(false);
+  const [view, setView] = useState<"days" | "agenda" | "month">("days");
+  const isAgenda = view === "agenda";
   const agendaDays = useAgendaDays(currentDate, timeZone);
+  const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
   // The first and last days with a row on screen; the agenda keeps it.
   const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
@@ -194,9 +204,18 @@ export default function CalendarTab() {
   const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
+  // The months read follow the view a moment behind it. A view opens on
+  // the events the last one had loaded (a day picked in Month is in its
+  // months), and the lists for its own months are made after it is drawn.
   const { events: googleEvents } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
-    windows: isAgenda ? agendaDays.windows : gridWindows,
+    windows: useDeferredValue(
+      {
+        agenda: agendaDays.windows,
+        days: gridWindows,
+        month: monthViewWindows,
+      }[view]
+    ),
   });
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
@@ -396,7 +415,10 @@ export default function CalendarTab() {
     id: string;
     scrollTop: number;
   } | null>(null);
-  const pager = useDayPager({ enabled: !lifted?.dragging });
+  const pager = useDayPager({
+    drawn: view === "days",
+    enabled: !lifted?.dragging,
+  });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   // A move changes only the start, and a dragged end only the length, so a
   // "This and following" change keeps the rest of each later occurrence. A
@@ -577,6 +599,14 @@ export default function CalendarTab() {
       router.push({ params: { date }, pathname: "/day-numbers" }),
     [router]
   );
+  // A day picked in the Month view opens in the day view last used.
+  const openDay = useCallback(
+    (day: Temporal.PlainDate) => {
+      setCurrentDate(day);
+      setView("days");
+    },
+    [setCurrentDate]
+  );
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
@@ -614,7 +644,7 @@ export default function CalendarTab() {
       agendaDays.startOver();
     } else if (isAgenda && days === 0) {
       agendaRef.current?.scrollToOffset({ animated: true, offset: 0 });
-    } else if (!isAgenda && Math.abs(days) === pager.count) {
+    } else if (view === "days" && Math.abs(days) === pager.count) {
       // The page beside this one is already drawn: slide to it.
       pager.page(days > 0 ? 1 : -1);
     } else {
@@ -664,7 +694,9 @@ export default function CalendarTab() {
     >
       {/* The agenda's title is the month at its top. */}
       {isAgenda ? null : (
-        <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
+        <TabTitle>
+          {visibleMonthsTitle(pager.date, view === "month" ? 1 : pager.count)}
+        </TabTitle>
       )}
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
@@ -678,11 +710,11 @@ export default function CalendarTab() {
           <Stack.Toolbar.Menu inline>
             {[1, 2, 3].map((days) => (
               <Stack.Toolbar.MenuAction
-                isOn={!isAgenda && pager.count === days}
+                isOn={view === "days" && pager.count === days}
                 key={days}
                 onPress={() => {
                   setChosenSlot(null);
-                  setIsAgenda(false);
+                  setView("days");
                   setVisibleDaysCount(days);
                 }}
               >
@@ -692,11 +724,20 @@ export default function CalendarTab() {
             <Stack.Toolbar.MenuAction
               isOn={isAgenda}
               onPress={() => {
-                setIsAgenda(true);
+                setView("agenda");
                 setCurrentDate(today);
               }}
             >
               Agenda
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction
+              isOn={view === "month"}
+              onPress={() => {
+                setChosenSlot(null);
+                setView("month");
+              }}
+            >
+              Month
             </Stack.Toolbar.MenuAction>
           </Stack.Toolbar.Menu>
           <Stack.Toolbar.MenuAction
@@ -730,9 +771,18 @@ export default function CalendarTab() {
           start={currentDate}
           today={today}
         />
-      ) : (
+      ) : null}
+      {/* Kept built under the Month view, so a day picked there opens in
+          the time it takes to draw its columns. */}
+      {isAgenda ? null : (
         <GestureDetector gesture={pager.gesture}>
-          <View className="flex-1">
+          <View
+            accessibilityElementsHidden={view !== "days"}
+            className="absolute inset-0"
+            importantForAccessibility={
+              view === "days" ? "auto" : "no-hide-descendants"
+            }
+          >
             {/* Day headers */}
             <View className="border-border flex-row border-t border-b">
               <View
@@ -896,6 +946,9 @@ export default function CalendarTab() {
           </View>
         </GestureDetector>
       )}
+      {view === "month" ? (
+        <MonthView items={itemsByDay} onOpenDay={openDay} today={today} />
+      ) : null}
     </View>
   );
 }
