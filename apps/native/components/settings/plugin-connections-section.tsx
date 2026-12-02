@@ -6,6 +6,7 @@ import {
 } from "@kompose/state/hooks/use-plugin-connections";
 import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
+import { useAtomValue } from "jotai";
 import { Plus, Smartphone } from "lucide-react-native";
 import { Pressable, Alert as RNAlert, View } from "react-native";
 import {
@@ -16,7 +17,11 @@ import {
 } from "@/components/settings/settings-section";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { hasAppleHealth, requestAppleHealthAccess } from "@/lib/apple-health";
+import {
+  appleHealthSyncProblemAtom,
+  hasAppleHealth,
+  requestAppleHealthAccess,
+} from "@/lib/apple-health";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/utils/orpc";
 
@@ -81,6 +86,7 @@ function emptyNote(plugin: Plugin): string {
 
 /** A section per plugin with its linked accounts. See documents/plugins.md. */
 export function PluginConnectionsSections() {
+  const appleHealthProblem = useAtomValue(appleHealthSyncProblemAtom);
   const { connectionsQuery, link, refresh, sections, unlink } =
     usePluginConnections((plugin) =>
       // Resolves after the in-app browser closes.
@@ -149,7 +155,9 @@ export function PluginConnectionsSections() {
                   />
                 </View>
               }
-              detail={detail}
+              detail={
+                (plugin.id === "apple-health" && appleHealthProblem) || detail
+              }
               first={index === 0 && !connectionsQuery.isError}
               icon={plugin.link === "device" ? Smartphone : undefined}
               image={connection.image}
