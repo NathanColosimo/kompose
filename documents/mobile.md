@@ -18,8 +18,8 @@
 - **Calendar tab**
   - 1–3 day time grid. Swipe sideways to page through the days.
   - Native header: the months in view as the title, Today (in the title's
-    typeface), a ⋯ menu and +. The menu has the view (1, 2 or 3 days, or
-    Agenda), "Go to date…", which opens the iOS calendar in a small sheet,
+    typeface), a ⋯ menu and +. The menu has the view (1, 2 or 3 days,
+    Agenda or Month), "Go to date…", which opens the iOS calendar in a small sheet,
     and "Calendars…", which opens the sheet that shows and hides calendars.
     The title is at the bar's left, as on Tasks and Settings, and shrinks
     before it would push a button off a narrow phone's bar.
@@ -63,6 +63,35 @@
       today, and the grid then shows the agenda's first day.
     - Not built: swipe actions on a row, and a now line. The header's +
       is how the agenda creates.
+  - Month: one month as a grid, six weeks from Sunday, filling the screen
+    down to the tab bar. Today's number is in a filled circle, and the days
+    of the months before and after are dimmed.
+    - A day shows up to three lines of bars, one for each event and
+      scheduled task, in its calendar's or tag's colour, with its title
+      cut with an ellipsis where it doesn't fit. "+2" under them counts
+      the rest. A done task's bar is faded and struck through. Workouts
+      and sleep are not shown.
+    - An event or task on several days is one bar across them, on the same
+      line each day, so the bars under it line up. One that runs past the
+      week's end goes on at the start of the next row, with its title
+      again. A bar has its colour as an edge and round corners where the
+      item begins, and a square end where it runs on. Lines fill from the
+      top: what starts first and runs longest first, then all-day events,
+      then by start time.
+    - A tap on a day opens it in the day view last used (1, 2 or 3 days).
+      The day lights up as the finger lifts (or after a tenth of a second
+      of holding, so a swipe that starts on it doesn't light it), and the
+      month then fades out while it grows about that day, with the day
+      view under it.
+    - A swipe sideways moves to the next or previous month and follows the
+      finger. Today shows this month, and "Go to date…" the picked day's.
+      Choosing a day view in the menu then shows the day the calendar is
+      on: today in this month, the 1st of a month swiped to, or the picked
+      day.
+    - The view is kept until the app is closed, as the day count is.
+    - Not built: pull to refresh, a sliding Today, and the region's first
+      day of the week (Hermes has no `Intl.Locale`, so weeks start on
+      Sunday).
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
@@ -511,6 +540,12 @@ an editor and in Settings.
     [mobile-event-editor.md](./mobile-event-editor.md).
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
+  - The months of events it reads follow the view a moment behind
+    (`useDeferredValue` on the windows given to `useGoogleEvents`). A
+    change of view or of month is drawn first from the events already
+    listed, and the by-day lists for the new months are made after that.
+    Switched with the view, they brought a second render straight after
+    the first, about 30 ms in which a day picked in Month could not show.
 - Header: the title is the months of the days in view (`visible-months.ts`:
   "December 2026", "Nov – Dec 2026"). There are no previous and next buttons;
   a swipe pages, and VoiceOver pages from a day header. Today slides when
@@ -610,6 +645,43 @@ an editor and in Settings.
     takes the months of the listed days (`useAgendaDays`) where the grid
     passes `eventWindowsAtom`'s; both read the same per-calendar, per-month
     queries. Its title is the month of the first row on screen.
+  - Month (`month-view.tsx`, `month-grid.ts`): drawn from the same by-day
+    maps. `weekBars` lays out a week's row: it gives each item a line that
+    is free on all of its days in the row, and returns the bars (an item
+    is cut where the page's month ends, so its days outside dim with
+    their numbers) and each day's "+N". The bars are drawn in one layer
+    over the row's days, placed by column and line, so a bar can cross
+    days. A phone's cell has room for three bars and the "+N" line; at a
+    larger text size it has fewer lines, the last one is the count on a
+    day with more, and a bar on that line still shows on its other days.
+    The months are pages of a strip like the
+    day strip, with the same spring, activation distances and release rule
+    (`releasePage`): the month in view is drawn first, two months each
+    side follow (so a second swipe finds its month drawn), and a page turn
+    draws nothing new until the strip has landed. The month in view is
+    `currentDateAtom`'s month, so the header's title, Today and "Go to
+    date…" need nothing of their own; a turn sets the date to today or the
+    month's 1st (`monthDate`).
+    Opening a day: the grid has one tap gesture, which finds the day from
+    where the touch is, and the lit day is an animated view moved to it,
+    so the day lights up on the UI thread while React is still drawing
+    the day view. The day view's grid stays built under the Month view
+    (`calendar.tsx`), with no day columns (`useDayPager`'s `drawn`), so a
+    tap draws three columns and not the whole grid, and the grid keeps its
+    scroll. The month leaves with a custom `exiting` animation
+    (`zoomIntoDay`), which Reanimated runs when React removes it, in the
+    commit that draws the columns. Measured on the iPhone 17e simulator
+    with release JavaScript, a native tab switch reading 371 to 432 ms:
+    the day lights up at 381 to 433 ms, and the day view starts to show at
+    516 to 600 ms, where it was a cut at 570 to 608 ms with nothing before
+    it. React commits the columns about 50 ms after the tap; the rest is
+    iOS building their views.
+    In this view `useGoogleEvents` takes five
+    months of windows (`useMonthWindows`): one request per shown calendar
+    and month, of which the day view has usually loaded one or two, and
+    one more per calendar for each month turned. On the iPhone 17e
+    simulator with release JavaScript, the month is drawn 23 ms after the
+    menu's choice arrives and the four months beside it by 100 ms.
   - `day-items.ts` sorts every loaded event, task and workout under its days
     once. `day-column.tsx` is one day's header, all-day cell and column; each
     is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn
