@@ -178,3 +178,32 @@ test("a plugin sync that refetches connections leaves the calendar's accounts an
     client.clear();
   }
 });
+
+test("a failed connections refetch keeps the accounts read before", async () => {
+  const { client, store } = createHarness([
+    { accountId: "personal", calendarId: "primary" },
+  ]);
+  client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+  // An account the saved choice leaves out: only the connections name it.
+  client.setQueryData(getGoogleCalendarsQueryKey("work"), [
+    { accountId: "work", calendar: { id: "team" } },
+  ]);
+  const unsubscribe = store.sub(googleCalendarsDataAtom, () => undefined);
+  try {
+    await expect(
+      client.fetchQuery({
+        queryFn: () => Promise.reject(new Error("Connections failed")),
+        queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
+      })
+    ).rejects.toThrow("Connections failed");
+    await subscribersNotified();
+    expect(store.get(pluginConnectionsQueryAtom).isError).toBe(true);
+
+    expect(
+      store.get(googleCalendarsDataAtom).map(({ calendar }) => calendar.id)
+    ).toEqual(["team"]);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});

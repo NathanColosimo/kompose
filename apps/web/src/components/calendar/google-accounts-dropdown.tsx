@@ -8,8 +8,10 @@ import type {
   CalendarWithSource,
   GoogleAccount,
 } from "@kompose/state/atoms/google-data";
-import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
-import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
+import {
+  googleAccountsLoadedAtom,
+  resolvedVisibleCalendarIdsAtom,
+} from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import {
   isCalendarVisible as isCalendarInSelection,
@@ -50,7 +52,7 @@ export function GoogleAccountsDropdown({
     [googleCalendars]
   );
 
-  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
+  const accountsLoaded = useAtomValue(googleAccountsLoadedAtom);
 
   const calendarsByAccount = useMemo(() => {
     const grouped = new Map<string, CalendarWithSource[]>();
@@ -90,7 +92,7 @@ export function GoogleAccountsDropdown({
 
   if (googleAccounts.length === 0) {
     // Only offer to connect once the account list has actually loaded empty.
-    if (!connectionsQuery.isSuccess) {
+    if (!accountsLoaded) {
       return null;
     }
     return (

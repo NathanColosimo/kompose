@@ -50,11 +50,12 @@ export const googleAccountsDataAtom = selectAtom(
 );
 
 /**
- * Whether the connections have loaded. Unlike the query itself, it doesn't
- * change while they are read again.
+ * Whether the Google accounts are known. Unlike the query itself, it doesn't
+ * change while the connections are read again, or when that read fails: the
+ * accounts read before still stand.
  */
-const connectionsLoadedAtom = atom(
-  (get) => get(pluginConnectionsQueryAtom).isSuccess
+export const googleAccountsLoadedAtom = atom(
+  (get) => get(pluginConnectionsQueryAtom).data !== undefined
 );
 
 /**
@@ -64,7 +65,7 @@ const connectionsLoadedAtom = atom(
  * events already load that way (`resolvedVisibleCalendarIdsAtom`).
  */
 const calendarAccountIdsAtom = atom((get) =>
-  get(connectionsLoadedAtom)
+  get(googleAccountsLoadedAtom)
     ? get(googleAccountsDataAtom).map((account) => account.accountId)
     : [
         ...new Set(
@@ -146,13 +147,11 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
       return [];
     }
 
-    if (!get(connectionsLoadedAtom)) {
+    if (!get(googleAccountsLoadedAtom)) {
       return stored;
     }
 
-    const linkedAccountIds = new Set(
-      get(googleAccountsDataAtom).map((account) => account.accountId)
-    );
+    const linkedAccountIds = new Set(get(calendarAccountIdsAtom));
     const accountFiltered = stored.filter((calendar) =>
       linkedAccountIds.has(calendar.accountId)
     );
