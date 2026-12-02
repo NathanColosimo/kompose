@@ -7,6 +7,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-section";
+import { TabTitle } from "@/components/tab-title";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/orpc";
 
@@ -24,6 +25,7 @@ export default function SettingsScreen() {
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
     >
+      <TabTitle>Settings</TabTitle>
       <View className="px-4 pt-4 pb-10">
         <SettingsSection title="Appearance">
           <ModeToggle />
