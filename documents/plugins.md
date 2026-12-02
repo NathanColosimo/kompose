@@ -12,7 +12,7 @@ The plugin system is only the part every such service needs:
 | Connections | One row per linked account, with its status, or one per user for a plugin the phone feeds |
 | Tokens | Encrypts each account's tokens and refreshes them safely |
 | Webhooks | One route that receives calls from outside services |
-| Unlinking | One hook that runs a plugin's cleanup at its provider |
+| Disconnecting | One procedure for every connection, and one hook that runs a plugin's cleanup at its provider |
 | Data tables | One table per kind of data, which every plugin of that kind writes and screens read |
 | Client connects | One list of what each plugin does when a user's client connects |
 
@@ -64,7 +64,8 @@ The IDs of `device` plugins are also listed in `devicePluginIds`, which types th
 One `connection` table for every plugin: `id`, `userId`, `pluginId`, `accountId` (the Better Auth `account` row; unique, cascades on unlink; null for a [plugin the phone feeds](#plugins-the-phone-feeds)), `status` (`active` or `needs-reauth`), the account's profile (`email`, `name`, `image`, `profile_updated_at`), and how far its stored data goes (`synced_from`, `synced_at`; see [Keeping the rows current](#keeping-the-rows-current)).
 
 - **Linking:** `connectLinkedAccount` in `packages/auth/src/connections.ts` is a Better Auth `account.create.after` hook. It adds a row whenever an account from a plugin's provider is linked.
-- **Unlinking:** deletes the account row, and the connection with it. The plugin's [unlink cleanup](#unlinking) runs first.
+- **Disconnecting:** the apps call `plugins.disconnect` with the connection's ID, whatever the plugin. For a connection with an account, the server unlinks the account through Better Auth (`auth.api.unlinkAccount`, as the request's session), which deletes the account row, and the connection with it; the plugin's [unlink cleanup](#unlinking) runs first. For a [plugin the phone feeds](#plugins-the-phone-feeds) it deletes the connection row. Either way the rows the plugin stored go with the connection, and the `days` realtime event tells the user's other clients. A connection that isn't the user's, or is already gone, changes nothing.
+- **No app unlinks over HTTP.** Better Auth's `/unlink-account` is in `disabledPaths`, which turns the route off over HTTP only; `auth.api.unlinkAccount` still runs its checks and hooks. The call passes `disableRefresh`, for the reason `createContext` does: the mobile app saves a refreshed session cookie only from `/get-session`.
 - **Existing accounts:** the migration that creates the table adds rows for the Google and WHOOP accounts linked before it.
 
 Columns are added by the first plugin that needs them.
@@ -82,7 +83,7 @@ type UnlinkCleanup = (
 
 - **It runs before the account row is deleted,** from Better Auth's `account.delete.before` hook, so the account's token still exists. `accessToken` fetches it only when the cleanup uses it.
 - **A cleanup that fails, or takes over 10 seconds, doesn't stop the unlink.** It is logged as `PLUGIN_UNLINK_CLEANUP_FAILED` with the plugin's ID.
-- **It runs on `authRuntime`** (`packages/auth/src/runtime.ts`), which has the `Database` service and shares the API's Postgres pool. Better Auth serves the unlink route itself, so the API's `appRuntime` and its services aren't there, and `@kompose/api` imports `@kompose/auth`, not the other way round.
+- **It runs on `authRuntime`** (`packages/auth/src/runtime.ts`), which has the `Database` service and shares the API's Postgres pool. The hook belongs to Better Auth, and `@kompose/api` imports `@kompose/auth`, not the other way round, so the API's `appRuntime` and its services aren't there.
 - **A plugin with nothing to tell its provider has no entry.**
 
 Cleanups today:
@@ -98,7 +99,7 @@ A user signs in to Kompose with Google or Apple. Each plugin says whether its pr
 
 Better Auth asks `validateSignInProvider` (`packages/auth/src/sign-in-providers.ts`, its `user.validateUserInfo` option) on the OAuth callback, before an account signs in, signs up, or is linked. An account that can't sign in passes only when a signed-in user started the link. So a WHOOP account never opens a session, and one with a Kompose user's email isn't linked to that user.
 
-Such an account doesn't count as a way back in. Better Auth refuses to unlink a user's last account; `keepSignInAccount` also refuses to unlink the last account they can sign in with (`FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT`).
+Such an account doesn't count as a way back in. Better Auth refuses to unlink a user's last account; `keepSignInAccount` also refuses to unlink the last account they can sign in with (`FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT`). `plugins.disconnect` answers either refusal with `BAD_REQUEST` and Better Auth's message, which Settings shows.
 
 ## Profiles
 
@@ -117,8 +118,8 @@ Web (`plugin-connections-settings.tsx`) and native (`plugin-connections-section.
 
 - `plugins.connections` returns each connection with the account's name, email, and picture, read from the `connection` row in one query. See [Profiles](#profiles).
 - **Link account** calls `linkSocial` with the plugin's provider. A plugin that allows one account hides it once it has one.
-- **Unlink** unlinks the Better Auth account.
-- **A plugin the phone feeds** has no Link account button: its section says to connect it on the iPhone. Its connection shows as "Your iPhone" with when data last arrived, and Unlink calls `plugins.disconnect`.
+- **Unlink** calls `plugins.disconnect` for any connection. See [Connections](#connections).
+- **A plugin the phone feeds** has no Link account button: its section says to connect it on the iPhone. Its connection shows as "Your iPhone" with when data last arrived.
 - **Reconnect** shows on a connection that is `needs-reauth`, and links the same account again.
 
 ### What Google asks the user

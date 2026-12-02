@@ -27,7 +27,6 @@ import { visibleCalendarsAtom } from "./visible-calendars";
 function connections(whoopSyncedAt: string | null): PluginConnection[] {
   const google = ["personal", "work"].map(
     (providerAccountId): PluginConnection => ({
-      accountId: `row-${providerAccountId}`,
       email: `${providerAccountId}@example.com`,
       id: crypto.randomUUID(),
       image: null,
@@ -41,7 +40,6 @@ function connections(whoopSyncedAt: string | null): PluginConnection[] {
   return [
     ...google,
     {
-      accountId: "row-whoop",
       email: "",
       id: crypto.randomUUID(),
       image: null,
@@ -71,9 +69,6 @@ function createHarness(saved: { accountId: string; calendarId: string }[]) {
   const requests: { input: unknown; path: string }[] = [];
   store.set(queryClientAtom, client);
   store.set(stateConfigAtom, {
-    authClient: {
-      unlinkAccount: () => Promise.reject(new Error("Unexpected unlink")),
-    },
     orpc: createORPCClient<AppRouterClient>({
       call: (path, input) => {
         requests.push({ input, path: path.join(".") });

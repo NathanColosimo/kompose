@@ -5,15 +5,13 @@ import { z } from "zod";
 
 /**
  * A plugin the user connected, with the provider account's profile.
- * `accountId` is the Better Auth account row; unlinking it disconnects the
- * plugin. `providerAccountId` is the provider's own ID for the account, which
- * Google Calendar requests name (the account ID invariant in
- * documents/caching.md). A plugin the phone feeds has no account: both are
- * null, and `syncedAt` is when the phone last sent data.
+ * `providerAccountId` is the provider's own ID for the account, which Google
+ * Calendar requests name (the account ID invariant in documents/caching.md).
+ * A plugin the phone feeds has no account: it is null, and `syncedAt` is when
+ * the phone last sent data.
  */
 const pluginConnectionSchema = connectionSelectSchema
   .pick({
-    accountId: true,
     id: true,
     pluginId: true,
     status: true,
@@ -35,8 +33,9 @@ export const pluginsContract = {
     .input(z.object({}).optional())
     .output(z.array(pluginConnectionSchema)),
   /**
-   * Disconnects a plugin the phone feeds, and deletes the data it sent. A
-   * connection with an account is unlinked through Better Auth instead.
+   * Disconnects a connection and deletes the data stored for it. One with an
+   * account unlinks that account, after the plugin's unlink cleanup. Refused
+   * with `BAD_REQUEST` for the last account the user can sign in with.
    */
   disconnect: oc.input(z.object({ connectionId: z.uuid() })).output(z.null()),
 };

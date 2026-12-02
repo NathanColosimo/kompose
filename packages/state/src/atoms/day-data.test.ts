@@ -24,7 +24,6 @@ function connection(
   pluginId: PluginId = "whoop"
 ): PluginConnection {
   return {
-    accountId: `account-${id}`,
     email: "",
     id,
     image: null,
@@ -97,9 +96,6 @@ function createHarness(
   store.set(queryClientAtom, queryClient);
   store.set(currentDateAtom, Temporal.PlainDate.from("2026-11-06"));
   store.set(stateConfigAtom, {
-    authClient: {
-      unlinkAccount: () => Promise.resolve(),
-    },
     orpc: createORPCClient<AppRouterClient>({
       call: (path, input) => {
         if (path.join("/") === "plugins/connections") {

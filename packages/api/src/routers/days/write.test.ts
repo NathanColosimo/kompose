@@ -95,8 +95,8 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
       );
       expect(rest).toEqual([]);
       expect(connection).toMatchObject({
-        accountId: null,
         pluginId,
+        providerAccountId: null,
         syncedAt: null,
       });
 

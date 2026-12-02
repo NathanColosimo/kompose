@@ -20,10 +20,16 @@ export async function createContext(req: NextRequest): Promise<Context> {
 
   return {
     "effect/context": effectContext,
+    headers: req.headers,
     user: result?.user,
   };
 }
 
 export interface Context extends WithEffectContext<AppServices> {
+  /**
+   * The request's headers, for a Better Auth call that acts as the session.
+   * An MCP call is signed in with a token, not a session, and has none.
+   */
+  headers?: Headers;
   user?: User;
 }
