@@ -27,7 +27,17 @@
     - **Google Calendar timed events** (all-day events display in a small row).
   - Calendar visibility picker (per-account calendars, persisted).
   - A tap on an empty slot outlines the new block there, with "Event" and
-    "Task" buttons floating above it.
+    "Task" buttons in a bar beside it. The bar never covers a block
+    (`slot-placement.ts`). It goes above the slot, or below it, wherever it
+    is in view and covers nothing. When the bar with its words (196pt) would
+    cover a block of the day beside the slot's, it is as narrow as the
+    slot's own day and shows the two icons alone. When the slot's own day
+    has a block on both sides, the bar sits inside the slot, as tall as the
+    slot (32pt at least). The bar and the outline keep 16pt from the
+    screen's edge. It grows out of the slot over 130 ms and fades over
+    100 ms when a touch elsewhere dismisses it. The half that is touched
+    lights up at once and stays lit while the editor's sheet rises over it.
+    When no event can be made, "Event" is dimmed and a tap on it says why.
   - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
