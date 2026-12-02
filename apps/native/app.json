@@ -12,7 +12,10 @@
       "bundleIdentifier": "com.nathancolosimo.kompose",
       "usesAppleSignIn": true,
       "entitlements": {
-        "com.apple.developer.healthkit": true
+        "com.apple.developer.healthkit": true,
+        "com.apple.security.application-groups": [
+          "group.com.nathancolosimo.kompose"
+        ]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -22,7 +25,8 @@
       "icon": {
         "dark": "./assets/images/kompose-icon.png",
         "light": "./assets/images/kompose-icon-light.png"
-      }
+      },
+      "appleTeamId": "B8R99NL6HM"
     },
     "android": {
       "icon": "./assets/images/kompose-icon.png",
@@ -66,7 +70,8 @@
           ]
         }
       ],
-      "expo-image"
+      "expo-image",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

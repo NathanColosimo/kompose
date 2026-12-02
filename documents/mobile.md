@@ -93,7 +93,7 @@ from its route params and clears them:
 | `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the composer for a task today. `tag` and `start` are optional |
 | `kompose:///(tasks)?compose=inbox` | Opens the composer for a task with no date |
 | `kompose:///(tasks)?compose=<text>` | Opens the composer with that text typed, and no date. Any value but `task` and `inbox` is text |
-| `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
+| `kompose:///calendar?date=YYYY-MM-DD` | Shows that day on the calendar |
 
 ### iPad workspace
 
