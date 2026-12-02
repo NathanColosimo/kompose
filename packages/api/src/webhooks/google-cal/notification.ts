@@ -33,7 +33,7 @@ export function handleGoogleCalendarWebhook(request: Request) {
     });
     // The calendar list changed: watch new calendars, drop removed ones.
     if (result.followUpRefresh) {
-      yield* webhooks.refreshAll(result.followUpRefresh);
+      yield* webhooks.refreshAccount(result.followUpRefresh);
     }
   });
 

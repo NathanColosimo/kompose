@@ -25,7 +25,8 @@ const connectWork = new Map<
 >([
   [
     "google-calendar",
-    (userId) => WebhookService.use((service) => service.refreshAll({ userId })),
+    (userId) =>
+      WebhookService.use((service) => service.renewDueWatches({ userId })),
   ],
   ["whoop", (userId) => WhoopService.use((whoop) => whoop.syncRecent(userId))],
 ]);
