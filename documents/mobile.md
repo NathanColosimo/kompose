@@ -60,7 +60,7 @@
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
 - **Navigation**: NativeTabs from `expo-router/native-tabs` for native iOS/Android tab bar.
-- **Widgets**: iOS Home Screen widgets, in native SwiftUI. See [widgets.md](./widgets.md).
+- **Widgets**: iOS Home Screen widgets and a Live Activity, in native SwiftUI. See [widgets.md](./widgets.md).
 
 ## UI components
 

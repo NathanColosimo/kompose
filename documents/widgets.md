@@ -1,6 +1,6 @@
 # Widgets
 
-Kompose has iOS Home Screen widgets. They are native SwiftUI in a WidgetKit extension, built by [`@bacons/apple-targets`](https://github.com/EvanBacon/expo-apple-targets) from `apps/native/targets/widget/`. There are no Lock Screen or StandBy widgets, and nothing on Android.
+Kompose has iOS Home Screen widgets and one Live Activity. They are native SwiftUI in a WidgetKit extension, built by [`@bacons/apple-targets`](https://github.com/EvanBacon/expo-apple-targets) from `apps/native/targets/widget/`. There are no Lock Screen or StandBy widgets, and nothing on Android.
 
 | Widget | Sizes | Shows |
 |--------|-------|-------|
@@ -49,6 +49,17 @@ One `TimelineProvider` (`Data/Timeline.swift`) serves every widget. A timeline i
 
 A link doesn't replace a task that is already being edited. A small widget is one tap target, so only its buttons and the widget as a whole do something.
 
+## Live Activity: Kompose · Now
+
+The pin button on the Now widget puts the current block on the Lock Screen: its title, a progress bar and time left that run by themselves, and for a task Done and +15 min. Tapping the pin again takes it off.
+
+- iOS only lets the app start a Live Activity. `PinNowIntent` and the two button intents are `LiveActivityIntent`s, which iOS runs in the app's process, so `_shared/` (compiled into both the app and the extension) holds them, the session reader and the API client.
+- Nothing ends the activity when its block does: that needs a push from the server, which doesn't exist yet. After the end it reads "Time's up" until the user swipes it away or iOS removes it.
+- Only the card's own buttons change it. Done and +15m on the Now widget run in the extension and can't reach a pinned activity, and it doesn't follow a task that is moved in the app. Signing out doesn't end one either: its title stays on the Lock Screen until it is swiped away, and its buttons fail.
+- The Dynamic Island isn't designed for. ActivityKit requires content for it, so it shows the block's dot and a countdown.
+- The first pin makes iOS ask "Allow Live Activities from Kompose?".
+- Text the system updates by itself (the time left) takes all the width it is offered. `fixedSize()` on it gives the card an endless width: the Lock Screen then draws nothing, or the renderer crashes. Align it inside its frame instead.
+
 ## Design
 
 `Design/Theme.swift` repeats the app's paper-and-ink tokens for light and dark, and tints an event color the way the app's calendar blocks do. In the Home Screen's Tinted and Clear looks iOS keeps only opacity, so the theme switches to white at different strengths. Titles are Sentient (the two font files are symlinks into `assets/fonts`), labels and numbers the system font.
@@ -59,18 +70,20 @@ A link doesn't replace a task that is already being edited. A small widget is on
 |------|---------|
 | `expo-target.config.js`, `Info.plist` | The extension target: bundle ID suffix `.widgets`, iOS 18 |
 | `KomposeWidgets.swift` | The widget bundle |
-| `Data/` | The session and API client, snapshot models, `SnapshotStore`, `Agenda`, the timeline provider, intents, links, sample data |
+| `_shared/` | Session, API client and Live Activity intents, compiled into the app too |
+| `Data/` | Snapshot models, `SnapshotStore`, `Agenda`, the timeline provider, intents, links, sample data |
 | `Design/` | Theme, formatting, shared views, the time grid |
 | `Widgets/` | One file per group of widgets |
 
-New files are picked up as they are, with no `expo prebuild`.
+Adding or removing a file under `_shared/` needs `expo prebuild`; other files are picked up as they are.
 
 ## Building and testing
 
-- The extension is part of the normal iOS build. Run `bunx expo prebuild -p ios` after changing `expo-target.config.js` or `app.json`.
+- The extension is part of the normal iOS build. Run `bunx expo prebuild -p ios` after changing `expo-target.config.js`, `app.json` or `_shared/`.
 - Widgets only show on a real build. Add them from the Home Screen's widget gallery on a simulator; the gallery draws `Data/Sample.swift`.
 - The extension's log is in the device log under the process `KomposeWidgets`; WidgetKit's own messages are under `chronod`.
 - On a simulator, a widget tapped by a script (`axe`, XCTest) keeps its old picture, with the tapped button dimmed, until the next touch. Apple's Reminders widget does the same, so check the result after swiping the page away and back.
+- The Lock Screen card is drawn by `WidgetRenderer_Activities`. When it is missing, look for that process's crash report in `~/Library/Logs/DiagnosticReports`.
 - **Releasing:** the extension is a second bundle ID (`com.nathancolosimo.kompose.widgets`) and the App Group is a new capability on both. Both need the one-time credentials run in [`ci-cd.md`](./ci-cd.md#eas).
 
 ## Snapshot route
