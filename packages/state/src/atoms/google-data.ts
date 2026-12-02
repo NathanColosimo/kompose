@@ -143,20 +143,13 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
       return allCalendarIds;
     }
 
-    if (stored.length === 0) {
-      return [];
-    }
-
-    if (!get(googleAccountsLoadedAtom)) {
-      return stored;
-    }
-
-    const linkedAccountIds = new Set(get(calendarAccountIdsAtom));
-    const accountFiltered = stored.filter((calendar) =>
-      linkedAccountIds.has(calendar.accountId)
-    );
-
-    return accountFiltered.filter(({ accountId, calendarId }) => {
+    // Drop a saved calendar whose account is gone, or whose account's list
+    // loaded without it. A list that hasn't loaded or failed drops nothing.
+    const accountIds = new Set(get(calendarAccountIdsAtom));
+    return stored.filter(({ accountId, calendarId }) => {
+      if (!accountIds.has(accountId)) {
+        return false;
+      }
       const query = get(googleCalendarsAtomFamily(accountId));
       return (
         !query.isSuccess ||
