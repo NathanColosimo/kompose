@@ -10,6 +10,8 @@ struct Theme {
   let muted: Color
   let line: Color
   let danger: Color
+  /// The line at the current time on a calendar.
+  let now: Color
   /// Share of an event's color in its fill and in its border; the rest is
   /// the background.
   private let fillAmount: Double
@@ -28,6 +30,7 @@ struct Theme {
       muted = .white.opacity(0.62)
       line = .white.opacity(0.14)
       danger = .white
+      now = .white
       fillAmount = 0
       borderAmount = 0
     } else if isDark {
@@ -36,6 +39,7 @@ struct Theme {
       muted = Color(hue: 38, saturation: 0.05, lightness: 0.58)
       line = Color(hue: 0, saturation: 0, lightness: 0.21)
       danger = Color(hue: 0, saturation: 0.84, lightness: 0.66)
+      now = Color(hue: 5, saturation: 0.72, lightness: 0.59)
       fillAmount = 0.24
       borderAmount = 0.32
     } else {
@@ -44,6 +48,7 @@ struct Theme {
       muted = Color(hue: 40, saturation: 0.07, lightness: 0.4)
       line = Color(hue: 42, saturation: 0.22, lightness: 0.84)
       danger = Color(hue: 0, saturation: 0.72, lightness: 0.42)
+      now = Color(hue: 5, saturation: 0.72, lightness: 0.59)
       fillAmount = 0.4
       borderAmount = 0.55
     }
