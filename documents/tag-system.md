@@ -55,4 +55,4 @@ See [command-bar.md](./command-bar.md#create-task) for model-based tag parsing a
 - Tag picker and icon map: `apps/native/components/tags/`.
 - Task editor: `apps/native/components/tasks/task-editor-sheet.tsx`, shared by
   `apps/native/app/(tabs)/(tasks)/index.tsx` and
-  `apps/native/app/(tabs)/(calendar)/index.tsx`.
+  `apps/native/app/(tabs)/(calendar)/calendar.tsx`.
