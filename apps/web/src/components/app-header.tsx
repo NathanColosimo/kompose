@@ -7,7 +7,6 @@ import type {
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -136,22 +135,17 @@ function SearchButton() {
 }
 
 function UserMenu({ user }: { user: User }) {
-  const { push, replace } = useRouter();
-  const queryClient = useQueryClient();
-  const { refetch: refetchSession } = authClient.useSession();
+  const { push } = useRouter();
   const { theme, setTheme } = useTheme();
 
+  // Signing out empties the session, and the dashboard layout then loads
+  // /login.
   const handleLogout = async () => {
     try {
       const { error } = await authClient.signOut();
       if (error) {
         toast.error(error.message || "Failed to sign out.");
-        return;
       }
-
-      await refetchSession();
-      queryClient.clear();
-      replace("/login");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to sign out."
