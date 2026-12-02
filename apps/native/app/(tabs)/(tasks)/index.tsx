@@ -5,7 +5,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { Search } from "lucide-react-native";
 import React from "react";
@@ -31,6 +31,7 @@ import {
   CompletedNotice,
   useKeyboardHeight,
 } from "@/components/tasks/completed-notice";
+import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
@@ -253,6 +254,54 @@ export default function TasksScreen() {
   const [searchText, setSearchText] = React.useState("");
   const search = searchText.trim();
   const searchBar = React.useRef<SearchBarCommands>(null);
+
+  // Links from the Home Screen widgets (documents/mobile.md). The params are
+  // cleared once read, so the same link works a second time.
+  const link = useLocalSearchParams<{
+    compose?: string;
+    start?: string;
+    tag?: string;
+    view?: string;
+  }>();
+  // A linked tag is checked against the user's tags, so it waits for them.
+  const isLinkReady =
+    Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
+  // Not a layout effect: the header re-renders with the link, and the search
+  // bar's ref is empty until its own layout effect has run.
+  React.useEffect(() => {
+    if (!isLinkReady) {
+      return;
+    }
+    // Before a sheet opens: this clears the params of the route on top.
+    router.setParams({
+      compose: undefined,
+      start: undefined,
+      tag: undefined,
+      view: undefined,
+    });
+    if (link.view === "today") {
+      // Today is what the link asked to see, not what a search had found.
+      searchBar.current?.cancelSearch();
+      setList("today");
+    }
+    const params = newTaskParamsFromLink(
+      { compose: link.compose, start: link.start, tag: link.tag },
+      Temporal.Now.zonedDateTimeISO(timeZone),
+      tagsQuery.data?.map((tag) => tag.id) ?? []
+    );
+    if (params) {
+      router.push({ params: { ...params }, pathname: "/task/new" });
+    }
+  }, [
+    isLinkReady,
+    link.compose,
+    link.start,
+    link.tag,
+    link.view,
+    router,
+    tagsQuery.data,
+    timeZone,
+  ]);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
