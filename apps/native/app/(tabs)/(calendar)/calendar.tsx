@@ -63,10 +63,17 @@ import {
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -403,6 +410,15 @@ function EventSaveScopeDialog({
   );
 }
 
+/** The day a link's `date` names (YYYY-MM-DD), or null when it isn't one. */
+function plainDateFromLink(date: string): Temporal.PlainDate | null {
+  try {
+    return Temporal.PlainDate.from(date);
+  } catch {
+    return null;
+  }
+}
+
 export default function CalendarTab() {
   const { isDarkColorScheme } = useColorScheme();
   const queryClient = useQueryClient();
@@ -488,6 +504,21 @@ export default function CalendarTab() {
   }, [showEventEditor]);
 
   const router = useRouter();
+
+  // A link to a day (`/calendar?date=2026-12-02`) shows that day. The date
+  // comes from the router, outside React's state; it is taken before the
+  // first paint and then cleared, so the same link works twice.
+  const { date: linkedDate } = useLocalSearchParams<{ date?: string }>();
+  useLayoutEffect(() => {
+    if (!linkedDate) {
+      return;
+    }
+    const day = plainDateFromLink(linkedDate);
+    if (day) {
+      setCurrentDate(day);
+    }
+    router.setParams({ date: undefined });
+  }, [linkedDate, router, setCurrentDate]);
   // The event picked from that list, opened once the list has closed.
   const [pendingAllDayEdit, setPendingAllDayEdit] =
     useState<AllDayGoogleEvent | null>(null);
