@@ -52,7 +52,7 @@ function ConnectionLink({
 
   return (
     <SettingsLink
-      href={`/connections/${plugin.id}`}
+      href={`/settings/connections/${plugin.id}`}
       leading={<Icon as={icon} size={22} />}
       title={plugin.name}
       value={value}
@@ -74,7 +74,7 @@ export default function SettingsScreen() {
         <FormSection>
           <SettingsLink
             detail={user.email}
-            href="/account"
+            href="/settings/account"
             leading={<Avatar image={user.image} name={user.name} size={48} />}
             title={user.name}
           />
@@ -83,7 +83,7 @@ export default function SettingsScreen() {
 
       <FormSection>
         <SettingsLink
-          href="/appearance"
+          href="/settings/appearance"
           leading={<Icon as={SunMoon} size={22} />}
           title="Appearance"
           value={
@@ -112,7 +112,7 @@ export default function SettingsScreen() {
 
       <FormSection>
         <SettingsLink
-          href="/agents"
+          href="/settings/agents"
           leading={<Icon as={Bot} size={22} />}
           title="AI agents"
           value={agents?.length === 0 ? "None" : agents?.length.toString()}

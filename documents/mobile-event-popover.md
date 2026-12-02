@@ -5,7 +5,7 @@ Empty-slot creation starts with a chooser for an event or task; event create/edi
 ## Where to find it
 
 - Editor UI: `apps/native/components/calendar/calendar-event-editor-sheet.tsx`
-- Calendar screen orchestration + scope dialogs: `apps/native/app/(tabs)/(calendar)/index.tsx`
+- Calendar screen orchestration + scope dialogs: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
 - Draft/event types: `apps/native/components/calendar/calendar-editor-types.ts`
 - Shared recurrence logic: `packages/state/src/google-event-recurrence.ts`
 - Shared recurrence scope options: `packages/state/src/recurrence-scope-options.ts`
