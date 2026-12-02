@@ -12,15 +12,19 @@ import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  cubicBezier,
+  useReducedMotion,
+} from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { THEME } from "@/lib/theme";
+import type { BlockMove } from "./block-drag";
+import { moveTime, snapBlockMove } from "./block-drag";
 import { fitBlockRest } from "./block-fit";
-import type { TaskMove } from "./task-drag";
-import { moveTime, snapTaskMove } from "./task-drag";
 
 /**
  * The calendar's grid text (blocks, day headers, the time gutter) grows
@@ -647,10 +651,169 @@ function Surface({
   );
 }
 
+/** A lifted card's rim on the dark page: the text colour, at 60%. */
+const LIFTED_RIM_DARK = mixColor(
+  THEME.dark.foreground,
+  THEME.dark.background,
+  0.6
+);
+
+/** The app's ease-out for something that changes on its own. */
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+
+/**
+ * A block's card, which looks picked up while the block is lifted: a touch
+ * larger, with a soft shadow, eased in and back out with no bounce. It is
+ * inside the block, so the steps of a drag, which move the whole block,
+ * stay immediate. With Reduce Motion on it keeps the shadow and not the
+ * growing. A black shadow can't be seen on the dark page, so there the
+ * card also has a light rim.
+ */
+function LiftedCard({
+  children,
+  lifted,
+  pointerEvents,
+}: {
+  children: ReactNode;
+  lifted: boolean;
+  pointerEvents?: "none";
+}) {
+  const reducedMotion = useReducedMotion();
+  const { isDarkColorScheme } = useColorScheme();
+  return (
+    <Animated.View
+      // The card's own shape in the page colour, which the block has under
+      // it anyway: iOS draws a shadow from a solid layer cheaply.
+      className="bg-background h-full rounded-[5px]"
+      pointerEvents={pointerEvents}
+      style={{
+        // An outline takes no room, so the card doesn't move when it shows.
+        outlineColor:
+          lifted && isDarkColorScheme ? LIFTED_RIM_DARK : "transparent",
+        outlineWidth: 1,
+        shadowColor: "#000",
+        shadowOffset: { height: 4, width: 0 },
+        shadowOpacity: lifted ? 0.22 : 0,
+        shadowRadius: 8,
+        transform: [{ scale: lifted && !reducedMotion ? 1.02 : 1 }],
+        transitionDuration: 120,
+        transitionProperty: ["transform", "shadowOpacity", "outlineColor"],
+        transitionTimingFunction: EASE_OUT,
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** How long a press on a block waits before it picks the block up to drag. */
+const DRAG_HOLD_MS = 400;
+/** A dragged block is drawn over every other block in its day. */
+const DRAGGED_Z_INDEX = 1000;
+/** The dragged block's time tag sits this far above it. */
+const DRAG_TIME_TAG_PT = 20;
+/** Room for the tag's longest range, "12:45 AM – 12:45 PM", past a narrow block. */
+const DRAG_TIME_TAG_WIDTH_PT = 160;
+
+type SnapBlockMove = Parameters<typeof snapBlockMove>[0];
+
+/** What a block needs to be dragged to a new time; see snapBlockMove. */
+export interface BlockDrag
+  extends Pick<SnapBlockMove, "dayWidth" | "startMinutes"> {
+  /**
+   * The drag ended: where it moved the block, or null if nowhere. A moved
+   * block stays drawn where it was dropped until its save draws it there
+   * (as a new block: its key has its start). `putBack` is for a move that
+   * isn't saved after all.
+   */
+  onEnd: (move: BlockMove | null, putBack: () => void) => void;
+  onStart: () => void;
+  /** How far the grid is scrolled, in points from midnight. */
+  scrollTop: number;
+  /**
+   * The days in view each side of the block's, read when the finger moves:
+   * they change as the calendar pages, and the block isn't drawn again.
+   */
+  span: () => Pick<SnapBlockMove, "daysAfter" | "daysBefore">;
+}
+
+/**
+ * A hold picks a block up and a drag then moves it, by visible days and
+ * 15-minute steps: the gesture for the block's `GestureDetector`, whether
+ * the block is held, where the drag has moved it (null when it hasn't; kept
+ * after a drop until the save redraws the block), and the style that draws
+ * it there. A block with no `drag` can't be picked up.
+ */
+function useBlockDrag(drag: BlockDrag | undefined, left: number) {
+  const [move, setMove] = useState<BlockMove | null>(null);
+  const [held, setHeld] = useState(false);
+  // Where the finger picked the block up, from the block's left edge.
+  const grabXRef = useRef(0);
+  const snap = (event: { translationX: number; translationY: number }) =>
+    drag
+      ? snapBlockMove({
+          ...drag.span(),
+          dayWidth: drag.dayWidth,
+          fingerX: left + grabXRef.current + event.translationX,
+          startMinutes: drag.startMinutes,
+          translationY: event.translationY,
+        })
+      : { days: 0, minutes: 0 };
+  const pan = usePanGesture({
+    activateAfterLongPress: DRAG_HOLD_MS,
+    enabled: drag !== undefined,
+    onActivate: (event) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+        () => undefined
+      );
+      grabXRef.current = event.x;
+      setMove({ days: 0, minutes: 0 });
+      setHeld(true);
+      drag?.onStart();
+    },
+    onDeactivate: (event) => {
+      const next = snap(event);
+      const dropped =
+        !event.canceled && (next.days !== 0 || next.minutes !== 0)
+          ? next
+          : null;
+      setHeld(false);
+      setMove(dropped);
+      drag?.onEnd(dropped, () => setMove(null));
+    },
+    onUpdate: (event) => {
+      const next = snap(event);
+      if (next.days !== move?.days || next.minutes !== move.minutes) {
+        Haptics.selectionAsync().catch(() => undefined);
+        setMove(next);
+      }
+    },
+    runOnJS: true,
+  });
+  return {
+    held,
+    move,
+    pan,
+    style:
+      move && drag
+        ? {
+            opacity: held ? 0.9 : 1,
+            transform: [
+              { translateX: move.days * drag.dayWidth },
+              { translateY: move.minutes },
+            ],
+            zIndex: DRAGGED_Z_INDEX,
+          }
+        : null,
+  };
+}
+
 interface EventBlockProps
   extends BlockPosition,
     Omit<BlockTextProps, "struck"> {
   color: string | undefined;
+  /** Lets a hold pick the event up to move it; without it the block stays put. */
+  drag?: BlockDrag;
   /** Opens the editor. Without it, taps still don't fall through to the grid. */
   onPress?: () => void;
 }
@@ -659,6 +822,7 @@ interface EventBlockProps
 export function EventBlock({
   color,
   details,
+  drag,
   end,
   minutes,
   onPress,
@@ -673,74 +837,68 @@ export function EventBlock({
   const surface = useEventSurface(color);
   const placement = positionStyle(position);
   const widths = blockWidths(placement.width);
+  const {
+    held,
+    move,
+    pan,
+    style: draggedStyle,
+  } = useBlockDrag(drag, placement.left);
+  // While dragged, the block sits and reads where it would drop.
+  const shownStart = move ? moveTime(start, move) : start;
+  const shownEnd = move ? moveTime(end, move) : end;
   return (
-    <Pressable
-      accessibilityLabel={describeBlock(title, start, end, details)}
-      accessibilityRole={onPress ? "button" : undefined}
-      // The background ring keeps whatever is underneath from showing
-      // through the gap between side-by-side blocks.
-      className={`bg-background absolute rounded-md p-px ${onPress ? "active:opacity-80" : ""}`}
-      hitSlop={position.hitSlop}
-      onPress={(event) => {
-        event.stopPropagation();
-        onPress?.();
-      }}
-      style={placement}
-    >
-      <View className="h-full" pointerEvents="none">
-        <Surface
-          compact={textMinutes < COMPACT_MINUTES}
-          covered={textMinutes < drawn}
-          narrow={widths.narrow}
-          surface={surface}
-          tight={isTight(textMinutes)}
-        >
-          <BlockText
-            {...widths}
-            details={details}
-            end={end}
-            minutes={textMinutes}
-            room={textRoom(textMinutes, drawn, placement.height)}
-            start={start}
+    <GestureDetector gesture={pan}>
+      <Pressable
+        accessibilityLabel={describeBlock(title, start, end, details)}
+        accessibilityRole={onPress ? "button" : undefined}
+        // The background ring keeps whatever is underneath from showing
+        // through the gap between side-by-side blocks.
+        className={`bg-background absolute rounded-md p-px ${onPress ? "active:opacity-80" : ""}`}
+        hitSlop={position.hitSlop}
+        onPress={(event) => {
+          event.stopPropagation();
+          onPress?.();
+        }}
+        style={[placement, draggedStyle]}
+      >
+        <LiftedCard lifted={held} pointerEvents="none">
+          <Surface
+            compact={textMinutes < COMPACT_MINUTES}
+            covered={textMinutes < drawn}
+            narrow={widths.narrow}
+            surface={surface}
             tight={isTight(textMinutes)}
-            title={title}
+          >
+            <BlockText
+              {...widths}
+              details={details}
+              end={shownEnd}
+              minutes={textMinutes}
+              room={textRoom(textMinutes, drawn, placement.height)}
+              start={shownStart}
+              tight={isTight(textMinutes)}
+              title={title}
+            />
+          </Surface>
+        </LiftedCard>
+        {held && move && drag ? (
+          <DragTimeTag
+            blockHeight={placement.height}
+            end={shownEnd}
+            start={shownStart}
+            visibleTop={position.top + move.minutes - drag.scrollTop}
           />
-        </Surface>
-      </View>
-    </Pressable>
+        ) : null}
+      </Pressable>
+    </GestureDetector>
   );
-}
-
-/** How long a press on a task waits before it picks the task up to drag. */
-const DRAG_HOLD_MS = 400;
-/** A dragged task is drawn over every other block in its day. */
-const DRAGGED_Z_INDEX = 1000;
-/** The dragged task's time tag sits this far above it. */
-const DRAG_TIME_TAG_PT = 20;
-/** Room for the tag's longest range, "12:45 AM – 12:45 PM", past a narrow block. */
-const DRAG_TIME_TAG_WIDTH_PT = 160;
-
-type SnapTaskMove = Parameters<typeof snapTaskMove>[0];
-
-/** What a task block needs to be dragged to a new time; see snapTaskMove. */
-interface TaskDrag extends Pick<SnapTaskMove, "dayWidth" | "startMinutes"> {
-  /** The drag ended: where it moved the task, or null if nowhere. */
-  onEnd: (move: TaskMove | null) => void;
-  onStart: () => void;
-  /** How far the grid is scrolled, in points from midnight. */
-  scrollTop: number;
-  /**
-   * The days in view each side of the block's, read when the finger moves:
-   * they change as the calendar pages, and the block isn't drawn again.
-   */
-  span: () => Pick<SnapTaskMove, "daysAfter" | "daysBefore">;
 }
 
 interface TaskBlockProps extends BlockPosition, BlockTextProps {
   /** Its tag's color; without one the task is a plain card. */
   color: string | undefined;
   done: boolean;
-  drag: TaskDrag;
+  drag: BlockDrag;
   onPress: () => void;
   onToggleDone: () => void;
 }
@@ -811,43 +969,12 @@ export function TaskBlock({
   const surface = useEventSurface(color);
   const widths = blockWidths(placement.width);
   const { narrow } = widths;
-  // Where the drag has moved the task so far; null when it isn't dragged.
-  const [move, setMove] = useState<TaskMove | null>(null);
-  // Where the finger picked the block up, from the block's left edge.
-  const grabXRef = useRef(0);
-  const snap = (event: { translationX: number; translationY: number }) =>
-    snapTaskMove({
-      ...drag.span(),
-      dayWidth: drag.dayWidth,
-      fingerX: placement.left + grabXRef.current + event.translationX,
-      startMinutes: drag.startMinutes,
-      translationY: event.translationY,
-    });
-  const pan = usePanGesture({
-    activateAfterLongPress: DRAG_HOLD_MS,
-    onActivate: (event) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-        () => undefined
-      );
-      grabXRef.current = event.x;
-      setMove({ days: 0, minutes: 0 });
-      drag.onStart();
-    },
-    onDeactivate: (event) => {
-      const next = snap(event);
-      setMove(null);
-      const moved = next.days !== 0 || next.minutes !== 0;
-      drag.onEnd(moved && !event.canceled ? next : null);
-    },
-    onUpdate: (event) => {
-      const next = snap(event);
-      if (next.days !== move?.days || next.minutes !== move.minutes) {
-        Haptics.selectionAsync().catch(() => undefined);
-        setMove(next);
-      }
-    },
-    runOnJS: true,
-  });
+  const {
+    held,
+    move,
+    pan,
+    style: draggedStyle,
+  } = useBlockDrag(drag, placement.left);
   // While dragged, the block sits and reads where it would drop.
   const shownStart = move ? moveTime(start, move) : start;
   const shownEnd = move ? moveTime(end, move) : end;
@@ -865,71 +992,61 @@ export function TaskBlock({
           event.stopPropagation();
           onPress();
         }}
-        style={[
-          placement,
-          move
-            ? {
-                opacity: 0.9,
-                transform: [
-                  { translateX: move.days * drag.dayWidth },
-                  { translateY: move.minutes },
-                ],
-                zIndex: DRAGGED_Z_INDEX,
-              }
-            : null,
-        ]}
+        style={[placement, draggedStyle]}
       >
-        <View
-          className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
-          style={
-            color
-              ? {
-                  backgroundColor: surface.fill,
-                  borderColor: surface.border,
-                  borderLeftColor: surface.bar,
-                  borderLeftWidth: 3,
-                }
-              : undefined
-          }
-        >
-          {/* Narrow blocks give the checkbox's room to the title; done is
-              in the editor. */}
-          {narrow ? null : (
-            <TaskCheckbox
-              compact={compact}
-              done={done}
-              onToggle={onToggleDone}
-              tight={tight}
-              title={title}
-            />
-          )}
-          <Pressable
-            accessibilityHint="Opens the task"
-            accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
-            accessibilityRole="button"
-            className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
-            onPress={(event) => {
-              event.stopPropagation();
-              onPress();
-            }}
+        <LiftedCard lifted={held}>
+          <View
+            className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+            style={
+              color
+                ? {
+                    backgroundColor: surface.fill,
+                    borderColor: surface.border,
+                    borderLeftColor: surface.bar,
+                    borderLeftWidth: 3,
+                  }
+                : undefined
+            }
           >
-            <View className="min-w-0 flex-1" pointerEvents="none">
-              <BlockText
-                {...widths}
-                description={description}
-                details={details}
-                end={shownEnd}
-                minutes={textMinutes}
-                room={textRoom(textMinutes, drawn, placement.height)}
-                start={shownStart}
-                struck={done}
+            {/* Narrow blocks give the checkbox's room to the title; done is
+                in the editor. */}
+            {narrow ? null : (
+              <TaskCheckbox
+                compact={compact}
+                done={done}
+                onToggle={onToggleDone}
                 tight={tight}
                 title={title}
               />
-            </View>
-          </Pressable>
-        </View>
-        {move ? (
+            )}
+            <Pressable
+              accessibilityHint="Opens the task"
+              accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
+              accessibilityRole="button"
+              className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
+              onPress={(event) => {
+                event.stopPropagation();
+                onPress();
+              }}
+            >
+              <View className="min-w-0 flex-1" pointerEvents="none">
+                <BlockText
+                  {...widths}
+                  description={description}
+                  details={details}
+                  end={shownEnd}
+                  minutes={textMinutes}
+                  room={textRoom(textMinutes, drawn, placement.height)}
+                  start={shownStart}
+                  struck={done}
+                  tight={tight}
+                  title={title}
+                />
+              </View>
+            </Pressable>
+          </View>
+        </LiftedCard>
+        {held && move ? (
           <DragTimeTag
             blockHeight={placement.height}
             end={shownEnd}
@@ -943,8 +1060,8 @@ export function TaskBlock({
 }
 
 /**
- * The time a dragged task would drop at, which short and narrow blocks
- * leave out: a tag above the task, or below it at the top of the visible
+ * The time a dragged block would drop at, which short and narrow blocks
+ * leave out: a tag above the block, or below it at the top of the visible
  * grid, where one above would be cut off.
  */
 function DragTimeTag({
@@ -956,7 +1073,7 @@ function DragTimeTag({
   blockHeight: number;
   end: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
-  /** The task's top, in points below the top of the visible grid. */
+  /** The block's top, in points below the top of the visible grid. */
   visibleTop: number;
 }) {
   return (
