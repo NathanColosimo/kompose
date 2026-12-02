@@ -9,7 +9,9 @@ import type {
   GoogleAccount,
 } from "@kompose/state/atoms/google-data";
 import {
+  googleAccountsDataAtom,
   googleAccountsLoadedAtom,
+  googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
@@ -31,15 +33,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-interface GoogleAccountsDropdownProps {
-  googleAccounts: GoogleAccount[];
-  googleCalendars: CalendarWithSource[];
-}
-
-export function GoogleAccountsDropdown({
-  googleAccounts,
-  googleCalendars,
-}: GoogleAccountsDropdownProps) {
+export function GoogleAccountsDropdown() {
+  const googleAccounts = useAtomValue(googleAccountsDataAtom);
+  const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const setVisibleCalendars = useSetAtom(visibleCalendarsAtom);
   const resolvedVisibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
 

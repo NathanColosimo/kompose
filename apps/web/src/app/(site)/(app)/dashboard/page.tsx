@@ -4,11 +4,7 @@ import {
   currentDateAtom,
   eventWindowsAtom,
 } from "@kompose/state/atoms/current-date";
-import {
-  googleAccountsDataAtom,
-  googleCalendarsDataAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
+import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
@@ -54,8 +50,6 @@ function DashboardCalendarToolbar() {
   const setCurrentDate = useSetAtom(currentDateAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const navigationStep = useAtomValue(effectiveVisibleDaysCountAtom);
-  const googleAccounts = useAtomValue(googleAccountsDataAtom);
-  const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
   const goToPreviousPeriod = useCallback(() => {
     setCurrentDate((prev) => prev.subtract({ days: navigationStep }));
@@ -94,10 +88,7 @@ function DashboardCalendarToolbar() {
       </div>
 
       <div className="ml-auto flex items-center">
-        <GoogleAccountsDropdown
-          googleAccounts={googleAccounts}
-          googleCalendars={googleCalendars}
-        />
+        <GoogleAccountsDropdown />
       </div>
     </header>
   );
