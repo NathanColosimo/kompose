@@ -1,0 +1,59 @@
+/// <reference types="bun" />
+
+import { expect, test } from "bun:test";
+import { Temporal } from "temporal-polyfill";
+import { upcomingSections } from "./upcoming-tasks";
+
+const today = Temporal.PlainDate.from("2026-12-02");
+
+const task = (
+  title: string,
+  start: string | null,
+  rest: { status?: "done" | "todo"; time?: string } = {}
+) => ({
+  startDate: start ? Temporal.PlainDate.from(start) : null,
+  startTime: rest.time ? Temporal.PlainTime.from(rest.time) : null,
+  status: rest.status ?? ("todo" as const),
+  title,
+});
+
+const titles = (tasks: ReturnType<typeof task>[]) =>
+  upcomingSections(tasks, today).map((section) =>
+    section.data.map((each) => each.title)
+  );
+
+test("groups the tasks that start after today by day, soonest first", () => {
+  const sections = upcomingSections(
+    [
+      task("Dentist", "2026-12-09"),
+      task("Meal prep", "2026-12-03"),
+      task("Pack", "2026-12-09"),
+    ],
+    today
+  );
+  expect(sections.map((section) => section.data.length)).toEqual([1, 2]);
+  expect(sections[0]?.title).toBe("Tomorrow");
+  expect(sections[1]?.title).toContain("9");
+});
+
+test("leaves out today, the past, tasks with no start, and done tasks", () => {
+  expect(
+    titles([
+      task("Inbox", null),
+      task("Today", "2026-12-02"),
+      task("Late", "2026-11-30"),
+      task("Done early", "2026-12-04", { status: "done" }),
+      task("Kept", "2026-12-04"),
+    ])
+  ).toEqual([["Kept"]]);
+});
+
+test("lists a day's tasks with no time first, then the rest by time", () => {
+  expect(
+    titles([
+      task("Dinner", "2026-12-03", { time: "18:30" }),
+      task("Run", "2026-12-03", { time: "07:00" }),
+      task("Some time that day", "2026-12-03"),
+    ])
+  ).toEqual([["Some time that day", "Run", "Dinner"]]);
+});
