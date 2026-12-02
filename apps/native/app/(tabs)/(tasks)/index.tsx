@@ -8,10 +8,11 @@ import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import {
   AccessibilityInfo,
+  Alert,
   RefreshControl,
   ScrollView,
   View,
@@ -29,9 +30,11 @@ import {
   CompletedNotice,
 } from "@/components/tasks/completed-notice";
 import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
+import { SelectionBar } from "@/components/tasks/selection-bar";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
+import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -52,8 +55,13 @@ const NEW_TASK_STARTS_IN_DAYS: Record<string, number | undefined> = {
   upcoming: 1,
 };
 
-/** How long a row stays, checked, after it is marked done. */
-const COMPLETE_BEAT_MS = 300;
+/**
+ * How long a row stays, checked, after it is marked done: long enough for
+ * the check to be seen in its place before the row starts to leave. The
+ * check is on screen for about 200 ms by then, with the time the write and
+ * the next frame take.
+ */
+const COMPLETE_BEAT_MS = 100;
 
 /**
  * How many rows the list on screen draws, and how many more each time its
@@ -73,6 +81,9 @@ const ROW_MOVES = LinearTransition.duration(ROW_MOVE_MS);
 // The rows under a leaving row slide up over it while it fades, so it reads
 // as collapsing. A row that joins is uncovered by the rows sliding off it.
 const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
+
+/** The header's worded buttons are in the title's face, as "Today" is. */
+const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
@@ -217,6 +228,7 @@ function TaskRows({
   items,
   limit,
   onShowButtons,
+  selected,
   today,
 }: {
   actions: TaskRowActions;
@@ -228,6 +240,7 @@ function TaskRows({
   /** How many of `items` to draw. */
   limit: number;
   onShowButtons: (row: SwipeableMethods) => void;
+  selected: ReadonlySet<string> | null;
   today: Temporal.PlainDate;
 }) {
   const timeZone = getSystemTimeZone();
@@ -271,6 +284,7 @@ function TaskRows({
               completing={completing.has(item.task.id)}
               hiddenTagId={hiddenTagId}
               onShowButtons={onShowButtons}
+              selected={selected ? selected.has(item.task.id) : null}
               task={item.task}
               timeZone={timeZone}
               today={today}
@@ -283,35 +297,10 @@ function TaskRows({
 }
 
 /**
- * The rows of one list. Every list keeps its first screenful built, so that
- * a chip swaps the rows in the frame it is tapped: building a screen of rows
- * takes 100 to 200 ms, laying one out a frame. A list that isn't on screen
- * is not displayed, and is brought up to date when React has nothing more
- * urgent to do.
- *
- * Not displayed, and not see-through: a sheet opened over the screen starts
- * its slide about 45 ms later when the hidden rows are laid out under it.
+ * What a list holds: its headings and tasks in order, and what it says when
+ * it has none. With `search`, they are what the search finds, not `list`.
  */
-function TaskList({
-  actions,
-  completing,
-  isShown,
-  list,
-  onShowButtons,
-  rows,
-  search = "",
-}: {
-  actions: TaskRowActions;
-  completing: ReadonlySet<string>;
-  isShown: boolean;
-  /** "inbox", "today", "upcoming", or a tag's ID. */
-  list: string;
-  onShowButtons: (row: SwipeableMethods) => void;
-  /** How many rows to draw. The list on screen draws `FIRST_ROWS` at least. */
-  rows: number;
-  /** The search field's text: the rows are then what it finds, not `list`. */
-  search?: string;
-}) {
+function useListItems(list: string, search: string) {
   const today = useAtomValue(todayPlainDateAtom);
   const {
     tasksQuery,
@@ -355,11 +344,49 @@ function TaskList({
   if (tasksQuery.isLoading) {
     empty = <EmptyMessage>Loading tasks…</EmptyMessage>;
   }
+  return { empty, isTag, items, today };
+}
+
+/**
+ * The rows of one list. Every list keeps its first screenful built, so that
+ * a chip swaps the rows in the frame it is tapped: building a screen of rows
+ * takes 100 to 200 ms, laying one out a frame. A list that isn't on screen
+ * is not displayed, and is brought up to date when React has nothing more
+ * urgent to do.
+ *
+ * Not displayed, and not see-through: a sheet opened over the screen starts
+ * its slide about 45 ms later when the hidden rows are laid out under it.
+ */
+function TaskList({
+  actions,
+  completing,
+  isShown,
+  list,
+  onShowButtons,
+  rows,
+  search = "",
+  selected,
+}: {
+  actions: TaskRowActions;
+  completing: ReadonlySet<string>;
+  isShown: boolean;
+  /** "inbox", "today", "upcoming", or a tag's ID. */
+  list: string;
+  onShowButtons: (row: SwipeableMethods) => void;
+  /** How many rows to draw. The list on screen draws `FIRST_ROWS` at least. */
+  rows: number;
+  /** The search field's text: the rows are then what it finds, not `list`. */
+  search?: string;
+  /** The tasks picked while selecting, by ID. Null when not selecting. */
+  selected: ReadonlySet<string> | null;
+}) {
+  const { empty, isTag, items, today } = useListItems(list, search);
 
   // Deferred: what a hidden list draws changes when React has nothing more
   // urgent to do. The list on screen never waits for a change to its tasks.
   const laterItems = React.useDeferredValue(items);
   const laterRows = React.useDeferredValue(rows);
+  const laterSelected = React.useDeferredValue(selected);
   const source = isShown ? items : laterItems;
 
   return (
@@ -383,6 +410,7 @@ function TaskList({
           items={source}
           limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
           onShowButtons={onShowButtons}
+          selected={isShown ? selected : laterSelected}
           today={today}
         />
       )}
@@ -498,11 +526,27 @@ export default function TasksScreen() {
   // The beats still running, by task ID. One that has started ends in its
   // write, whichever list or tab is on screen by then.
   const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /** The task the Undo notice is about, as it was before it was completed. */
-  const [completed, setCompleted] = React.useState<Pick<
-    TaskSelectDecoded,
-    "id" | "title" | "updatedAt"
-  > | null>(null);
+  /**
+   * What the Undo notice says, and the tasks it is about, each with the
+   * `updatedAt` it had before it was completed.
+   */
+  const [completed, setCompleted] = React.useState<{
+    message: string;
+    tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
+  } | null>(null);
+
+  // A task stays picked while another list or a search is on screen.
+  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  const selectedTasks = selected
+    ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
+    : [];
+  const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
+  // Select All is about the list on screen, drawn yet or not.
+  const shownIds = useListItems(list, search).items.flatMap((item) =>
+    item.type === "task" ? [item.task.id] : []
+  );
+  const isAllSelected =
+    shownIds.length > 0 && shownIds.every((id) => selected?.has(id));
 
   // The row swiped left to show its buttons. Swiping another row, scrolling
   // or picking another list closes it, as in Mail.
@@ -526,28 +570,52 @@ export default function TasksScreen() {
     });
   }
 
-  function complete(task: TaskSelectDecoded) {
-    beats.current.delete(task.id);
+  /**
+   * Shows the notice that offers to undo completing `tasks`. Returns what
+   * hides it again, unless a later completion has replaced it by then.
+   */
+  function offerUndo(tasks: TaskSelectDecoded[]) {
     const notice = {
-      id: task.id,
-      title: task.title,
-      updatedAt: task.updatedAt,
+      message:
+        tasks.length === 1
+          ? `Completed “${tasks[0]?.title}”`
+          : `Completed ${tasks.length} tasks`,
+      tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
     };
     const hideNotice = () =>
       setCompleted((current) => (current === notice ? null : current));
-    updateAndWait({ id: task.id, scope: "this", task: { status: "done" } })
-      // `notifyError` has shown the failure, and the task is to-do again.
-      .catch(hideNotice)
-      .finally(() => setIsCompleting(task.id, false));
-
     setCompleted(notice);
     AccessibilityInfo.announceForAccessibility(
-      `Completed ${task.title}. Undo is above the tab bar.`
+      `${notice.message}. Undo is above the tab bar.`
     );
     // VoiceOver needs longer than 4 seconds to read this and reach Undo.
     AccessibilityInfo.isScreenReaderEnabled().then((isScreenReaderOn) =>
       setTimeout(hideNotice, isScreenReaderOn ? 20_000 : 4000)
     );
+    return hideNotice;
+  }
+
+  /** Writes `tasks` as done, each its own write. */
+  function writeDone(tasks: TaskSelectDecoded[], hideNotice: () => void) {
+    for (const task of tasks) {
+      beats.current.delete(task.id);
+      updateAndWait({ id: task.id, scope: "this", task: { status: "done" } })
+        // `notifyError` has shown the failure, and the task is to-do again.
+        .catch(hideNotice)
+        .finally(() => setIsCompleting(task.id, false));
+    }
+  }
+
+  /** Stops a completion still in its beat. False when `id` has none. */
+  function cancelBeat(id: string) {
+    const beat = beats.current.get(id);
+    if (!beat) {
+      return false;
+    }
+    clearTimeout(beat);
+    beats.current.delete(id);
+    setIsCompleting(id, false);
+    return true;
   }
 
   /**
@@ -559,37 +627,113 @@ export default function TasksScreen() {
     update({ id, scope: "this", task: { status: "todo", updatedAt } });
   }
 
+  // Outside `actions` because the Schedule menu calls it too. When that
+  // menu's callback reached into `actions`, the compiler built `actions`
+  // again on every render, and every row was drawn again with it.
+  function moveTo(
+    task: TaskSelectDecoded,
+    startDate: Temporal.PlainDate | null
+  ) {
+    update({
+      id: task.id,
+      scope: "this",
+      task: startDate ? { startDate } : { startDate: null, startTime: null },
+    });
+  }
+
   const actions: TaskRowActions = {
     onDelete: (task) =>
       askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
-    onMoveTo: (task, startDate) =>
-      update({
-        id: task.id,
-        scope: "this",
-        task: startDate ? { startDate } : { startDate: null, startTime: null },
-      }),
+    onMoveTo: moveTo,
+    onSelect: (task) => {
+      rowShowingButtons.current?.close();
+      setSelected((current) => {
+        const next = new Set(current);
+        if (!next.delete(task.id)) {
+          next.add(task.id);
+        }
+        return next;
+      });
+    },
     onToggleDone: (task) => {
-      const beat = beats.current.get(task.id);
-      if (beat) {
+      if (cancelBeat(task.id)) {
         // Tapped again within the beat: it was never written.
-        clearTimeout(beat);
-        beats.current.delete(task.id);
-        setIsCompleting(task.id, false);
+        setCompleted(null);
       } else if (task.status === "done") {
         markTodo(task.id);
       } else {
+        // Undo shows with the check; the row leaves after the beat.
+        const hideNotice = offerUndo([task]);
         setIsCompleting(task.id, true);
         beats.current.set(
           task.id,
-          setTimeout(() => complete(task), COMPLETE_BEAT_MS)
+          setTimeout(() => writeDone([task], hideNotice), COMPLETE_BEAT_MS)
         );
       }
     },
   };
 
+  /**
+   * Puts the tag on every selected task, or takes it off them all when
+   * each already has it (`isOnAll`). The bar works that out: a function
+   * here that its props called during render had the compiler build
+   * `actions` again on every render, as `moveTo` once did.
+   */
+  function tagSelected(tagId: string, isOnAll: boolean) {
+    setSelected(null);
+    for (const task of selectedTasks) {
+      const others = task.tags.flatMap((tag) =>
+        tag.id === tagId ? [] : [tag.id]
+      );
+      // A task that has the tag already, when adding, is left alone.
+      if (isOnAll || others.length === task.tags.length) {
+        update({
+          id: task.id,
+          scope: "this",
+          task: { tagIds: isOnAll ? others : [...others, tagId] },
+        });
+      }
+    }
+  }
+
+  /** Asks once, with the count, then deletes every selected task. */
+  function deleteSelected() {
+    const count = selectedTasks.length;
+    Alert.alert(
+      count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
+      selectedTasks.some((task) => task.seriesMasterId)
+        ? "This can't be undone. A repeating task loses this occurrence only."
+        : "This can't be undone.",
+      [
+        { style: "cancel", text: "Cancel" },
+        {
+          onPress: () => {
+            setSelected(null);
+            for (const task of selectedTasks) {
+              remove({ id: task.id, scope: "this" });
+            }
+          },
+          style: "destructive",
+          text: "Delete",
+        },
+      ]
+    );
+  }
+
   return (
     <>
-      <TabTitle>Tasks</TabTitle>
+      {selected ? (
+        <Stack.Screen
+          options={{
+            headerTitle:
+              selectedTasks.length === 0
+                ? "Select Tasks"
+                : `${selectedTasks.length} Selected`,
+          }}
+        />
+      ) : (
+        <TabTitle>Tasks</TabTitle>
+      )}
 
       {/* First, so the tab bar shrinks as this scrolls. One scroll view for
           every list: the chips stay where they are when the rows under them
@@ -648,6 +792,7 @@ export default function TasksScreen() {
             onShowButtons={showRowButtons}
             rows={KEPT_ROWS + moreRows}
             search={search}
+            selected={selected}
           />
         ) : null}
         {lists.map((each, index) => {
@@ -667,6 +812,7 @@ export default function TasksScreen() {
               list={each}
               onShowButtons={showRowButtons}
               rows={rows}
+              selected={selected}
             />
           );
         })}
@@ -682,56 +828,127 @@ export default function TasksScreen() {
 
       {completed ? (
         <CompletedNotice
+          message={completed.message}
           onUndo={() => {
             setCompleted(null);
-            markTodo(completed.id, completed.updatedAt);
+            for (const task of completed.tasks) {
+              if (!cancelBeat(task.id)) {
+                markTodo(task.id, task.updatedAt);
+              }
+            }
           }}
-          title={completed.title}
         />
       ) : null}
 
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Search"
-          icon="magnifyingglass"
-          onPress={() => searchBar.current?.focus()}
-        />
-        <Stack.Toolbar.Menu accessibilityLabel="Tags" icon="tag">
-          <Stack.Toolbar.MenuAction
-            icon="plus"
-            onPress={() => router.push("/tag/new")}
-          >
-            New tag
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.Menu inline title="Edit">
-            {tags.map((tag) => (
+      {selected ? (
+        <>
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.Button
+              onPress={() => setSelected(null)}
+              style={BAR_BUTTON_FONT}
+              variant="done"
+            >
+              Done
+            </Stack.Toolbar.Button>
+          </Stack.Toolbar>
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button
+              disabled={shownIds.length === 0}
+              onPress={() =>
+                setSelected((current) => {
+                  const next = new Set(current);
+                  for (const id of shownIds) {
+                    if (isAllSelected) {
+                      next.delete(id);
+                    } else {
+                      next.add(id);
+                    }
+                  }
+                  return next;
+                })
+              }
+              style={BAR_BUTTON_FONT}
+            >
+              {isAllSelected ? "Deselect All" : "Select All"}
+            </Stack.Toolbar.Button>
+          </Stack.Toolbar>
+          <SelectionBar
+            canComplete={selectedTodo.length > 0}
+            onComplete={() => {
+              setSelected(null);
+              writeDone(selectedTodo, offerUndo(selectedTodo));
+            }}
+            onDelete={deleteSelected}
+            onPickDate={() => router.push("/pick-date")}
+            onSchedule={(date) => {
+              setSelected(null);
+              for (const task of selectedTasks) {
+                moveTo(task, date);
+              }
+            }}
+            onTag={tagSelected}
+            tags={tags}
+            tasks={selectedTasks}
+            today={today}
+          />
+        </>
+      ) : (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            accessibilityLabel="Search"
+            icon="magnifyingglass"
+            onPress={() => searchBar.current?.focus()}
+          />
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+            <Stack.Toolbar.MenuAction
+              icon="checklist"
+              onPress={() => {
+                rowShowingButtons.current?.close();
+                setSelected(new Set());
+              }}
+            >
+              Select
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.Menu icon="tag" title="Tags">
               <Stack.Toolbar.MenuAction
-                key={tag.id}
-                onPress={() => router.push(`/tag/${tag.id}`)}
+                icon="plus"
+                onPress={() => router.push("/tag/new")}
               >
-                {tag.name}
+                New tag
               </Stack.Toolbar.MenuAction>
-            ))}
+              <Stack.Toolbar.Menu inline title="Edit">
+                {tags.map((tag) => (
+                  <Stack.Toolbar.MenuAction
+                    key={tag.id}
+                    onPress={() => router.push(`/tag/${tag.id}`)}
+                  >
+                    {tag.name}
+                  </Stack.Toolbar.MenuAction>
+                ))}
+              </Stack.Toolbar.Menu>
+            </Stack.Toolbar.Menu>
           </Stack.Toolbar.Menu>
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button
-          accessibilityLabel="New task"
-          icon="plus"
-          onPress={() => {
-            // A new task belongs to the list it was added from.
-            const startsIn = NEW_TASK_STARTS_IN_DAYS[list];
-            router.push({
-              params: {
-                ...(startsIn === undefined
-                  ? {}
-                  : { startDate: today.add({ days: startsIn }).toString() }),
-                ...(tags.some((tag) => tag.id === list) ? { tagId: list } : {}),
-              },
-              pathname: "/task/new",
-            });
-          }}
-        />
-      </Stack.Toolbar>
+          <Stack.Toolbar.Button
+            accessibilityLabel="New task"
+            icon="plus"
+            onPress={() => {
+              // A new task belongs to the list it was added from.
+              const startsIn = NEW_TASK_STARTS_IN_DAYS[list];
+              router.push({
+                params: {
+                  ...(startsIn === undefined
+                    ? {}
+                    : { startDate: today.add({ days: startsIn }).toString() }),
+                  ...(tags.some((tag) => tag.id === list)
+                    ? { tagId: list }
+                    : {}),
+                },
+                pathname: "/task/new",
+              });
+            }}
+          />
+        </Stack.Toolbar>
+      )}
     </>
   );
 }
