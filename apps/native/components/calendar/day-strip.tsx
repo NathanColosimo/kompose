@@ -26,18 +26,18 @@ import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 export const TIME_GUTTER_WIDTH_PT = 56;
 
 /** A swipe starts paging after this much sideways travel. */
-const PAGE_ACTIVATION_PT = 12;
+export const PAGE_ACTIVATION_PT = 12;
 /** A touch that first travels this far up or down scrolls the grid instead. */
-const PAGE_VERTICAL_TOLERANCE_PT = 10;
+export const PAGE_VERTICAL_TOLERANCE_PT = 10;
 
 /** A sliding strip has landed once it is this close to its resting place. */
-const LANDED_PT = 4;
+export const LANDED_PT = 4;
 
 /**
  * How the strip settles, carrying the finger's speed after a drag. No
  * bounce: a page that overshot would show the edge of a page not drawn.
  */
-const SETTLE_SPRING = {
+export const SETTLE_SPRING = {
   dampingRatio: 1,
   duration: 300,
   overshootClamping: true,
@@ -59,7 +59,14 @@ interface StripDay {
  * rest. Setting `currentDateAtom` or the day count anywhere else is a jump:
  * the strip stays put and shows the new days in place.
  */
-export function useDayPager({ enabled }: { enabled: boolean }) {
+export function useDayPager({
+  drawn,
+  enabled,
+}: {
+  /** Whether the strip is on screen, not another view in its place. */
+  drawn: boolean;
+  enabled: boolean;
+}) {
   const [date, setDate] = useAtom(currentDateAtom);
   const count = useAtomValue(mobileVisibleDaysCountAtom);
   const { width } = useWindowDimensions();
@@ -79,10 +86,14 @@ export function useDayPager({ enabled }: { enabled: boolean }) {
     strip = jumpedStrip(strip, date, count);
     setStrip(strip);
   }
-  const settled = useDeferredValue<DayStrip | null>(strip, null);
+  // A strip that comes back on screen draws its page in view first, as a
+  // first draw does: its neighbours are no longer there to be kept.
+  const settled = useDeferredValue<DayStrip | null>(drawn ? strip : null, null);
   const firstInView = strip.origin.until(strip.date).days;
   const today = todayPlainDate(useAtomValue(timezoneAtom));
-  const days: StripDay[] = stripSlots(strip, settled, today).map((slot) => {
+  // A strip kept built under another view draws no days until it shows.
+  const slots = drawn ? stripSlots(strip, settled, today) : [];
+  const days: StripDay[] = slots.map((slot) => {
     const day = strip.origin.add({ days: slot });
     return {
       date: day,
