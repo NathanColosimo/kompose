@@ -173,7 +173,7 @@ export function useTasks(options: UseTasksOptions = {}) {
             ...task,
             createdAt: t.createdAt,
             tags: nextTags,
-            updatedAt: Temporal.Now.instant(),
+            updatedAt: task.updatedAt ?? Temporal.Now.instant(),
           };
         })
       );
