@@ -38,11 +38,14 @@ function TaskParserPreload() {
   return null;
 }
 
+/**
+ * A full page load, not a client navigation: the Jotai store and the query
+ * client live as long as the page, and would show this session's data to
+ * whoever signs in next.
+ */
 function LoginRedirect() {
-  const { replace } = useRouter();
-
   useMountEffect(() => {
-    replace("/login");
+    window.location.replace("/login");
   });
 
   return null;
