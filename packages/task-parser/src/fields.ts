@@ -120,6 +120,27 @@ function sentence(text: string) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
+/** The title in `spans`: its T pieces, as a sentence. */
+function titleOf(spans: Span[], text?: string) {
+  return sentence(textOf(spans, "T", text).replace(LEADING_TO_PATTERN, ""));
+}
+
+/**
+ * The title for a form that has only some of a task's fields: what was read
+ * as `fields` and the filler go, and everything else read stays in it. An
+ * event has no tags or due date, so "#work" and "friday" in "by friday"
+ * stay in its title.
+ */
+export function titleWithout(spans: Span[], fields: Label[], text?: string) {
+  const dropped = new Set<Label>(["F", ...fields]);
+  return titleOf(
+    spans.map((span) =>
+      dropped.has(span.label) ? span : { ...span, label: "T" }
+    ),
+    text
+  );
+}
+
 function toLink(text: string) {
   const trimmed = text.replace(TRAILING_PUNCTUATION_PATTERN, "");
   return SCHEME_PATTERN.test(trimmed) ? trimmed : `https://${trimmed}`;
@@ -175,7 +196,7 @@ export function resolveFields({
     recurrence: repeat?.recurrence ?? null,
     startDate,
     startTime: repeat?.time ?? start?.time ?? null,
-    title: sentence(textOf(spans, "T", text).replace(LEADING_TO_PATTERN, "")),
+    title: titleOf(spans, text),
   };
 }
 
