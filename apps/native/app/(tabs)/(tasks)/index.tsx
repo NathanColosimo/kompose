@@ -7,15 +7,20 @@ import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
+import { Search } from "lucide-react-native";
 import React from "react";
+import type { HostInstance } from "react-native";
 import {
   AccessibilityInfo,
   RefreshControl,
   ScrollView,
+  useWindowDimensions,
   View,
 } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { LinearTransition } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { SearchBarCommands } from "react-native-screens";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
@@ -24,9 +29,11 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import {
   COMPLETED_NOTICE_HEIGHT,
   CompletedNotice,
+  useKeyboardHeight,
 } from "@/components/tasks/completed-notice";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
+import { searchTasks } from "@/components/tasks/task-search";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -175,6 +182,41 @@ function ListChips({
   );
 }
 
+/**
+ * What a search that finds nothing shows, in the middle of the room between
+ * the header and the keyboard (or the tab bar), as iOS's own "No Results"
+ * is. The list puts it right under the header, so its top on screen is
+ * where that room starts.
+ */
+function NoResults({ message }: { message: string }) {
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
+  const [top, setTop] = React.useState<number | null>(null);
+  const view = React.useRef<HostInstance>(null);
+  return (
+    <Animated.View
+      className="items-center justify-center px-8"
+      onLayout={() => view.current?.measureInWindow((_x, y) => setTop(y))}
+      ref={view}
+      style={{
+        height:
+          top === null
+            ? undefined
+            : windowHeight - top - Math.max(insets.bottom, keyboardHeight),
+        transitionDuration: 250,
+        transitionProperty: "height",
+      }}
+    >
+      <Icon as={Search} className="text-muted-foreground" size={44} />
+      <Text className="font-sans-medium pt-3 text-[20px]">No results</Text>
+      <Text className="text-muted-foreground pt-1 text-center text-[15px]">
+        {message}
+      </Text>
+    </Animated.View>
+  );
+}
+
 export default function TasksScreen() {
   const { isDarkColorScheme } = useColorScheme();
   const timeZone = getSystemTimeZone();
@@ -206,6 +248,11 @@ export default function TasksScreen() {
     todoTasks: tagTodoTasks,
     doneTasks: tagDoneTasks,
   } = useTagTaskSections(selectedTag?.id ?? null);
+
+  /** What is typed in the header's search field; blank shows `list`. */
+  const [searchText, setSearchText] = React.useState("");
+  const search = searchText.trim();
+  const searchBar = React.useRef<SearchBarCommands>(null);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
@@ -308,7 +355,14 @@ export default function TasksScreen() {
 
   let items: TaskListItem[];
   let emptyMessage: string;
-  if (selectedTag) {
+  if (search) {
+    const found = searchTasks(tasksQuery.data ?? [], search);
+    items = buildSectionItems([
+      { data: found.todo, title: "To do" },
+      { data: found.done, title: "Done" },
+    ]);
+    emptyMessage = `No tasks match “${search}”`;
+  } else if (selectedTag) {
     items = buildSectionItems(
       buildTagSections(tagOverdueTasks, tagTodoTasks, tagDoneTasks)
     );
@@ -336,16 +390,26 @@ export default function TasksScreen() {
         contentInsetAdjustmentBehavior="automatic"
         data={items}
         itemLayoutAnimation={LinearTransition.duration(180)}
+        // While searching, a drag over the results puts the keyboard away
+        // and a tap on a row acts at once.
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(item) =>
           item.type === "header" ? `header-${item.title}` : item.task.id
         }
         ListEmptyComponent={
-          <Text className="text-muted-foreground px-8 pt-16 text-center">
-            {tasksQuery.isLoading ? "Loading tasks…" : emptyMessage}
-          </Text>
+          search && !tasksQuery.isLoading ? (
+            <NoResults message={emptyMessage} />
+          ) : (
+            <Text className="text-muted-foreground px-8 pt-16 text-center">
+              {tasksQuery.isLoading ? "Loading tasks…" : emptyMessage}
+            </Text>
+          )
         }
         ListHeaderComponent={
-          <ListChips list={list} onPick={setList} tags={tags} />
+          search ? undefined : (
+            <ListChips list={list} onPick={setList} tags={tags} />
+          )
         }
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
         refreshControl={
@@ -381,7 +445,7 @@ export default function TasksScreen() {
             <TaskRow
               actions={actions}
               completing={completing.has(item.task.id)}
-              hiddenTagId={selectedTag?.id ?? null}
+              hiddenTagId={search ? null : (selectedTag?.id ?? null)}
               onShowButtons={showRowButtons}
               task={item.task}
               timeZone={timeZone}
@@ -389,6 +453,14 @@ export default function TasksScreen() {
             />
           )
         }
+      />
+
+      <Stack.SearchBar
+        onCancelButtonPress={() => setSearchText("")}
+        onChangeText={(event) => setSearchText(event.nativeEvent.text)}
+        placeholder="Search"
+        placement="stacked"
+        ref={searchBar}
       />
 
       {completed ? (
@@ -402,6 +474,11 @@ export default function TasksScreen() {
       ) : null}
 
       <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel="Search"
+          icon="magnifyingglass"
+          onPress={() => searchBar.current?.focus()}
+        />
         <Stack.Toolbar.Menu accessibilityLabel="Tags" icon="tag">
           <Stack.Toolbar.MenuAction
             icon="plus"
