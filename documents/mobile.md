@@ -55,7 +55,9 @@
     the server signs the app out without waiting for the next foreground.
   - A network error while checking the session keeps the signed-in state;
     only a missing or expired session signs the app out.
-- **Date/time inputs**: BNA UI `DatePicker` (bottom-sheet based).
+- **Date/time inputs**: the task editor uses the native iOS pickers from
+  `@expo/ui`, opened inside the form row (see "Forms"). The event editor still
+  uses the BNA UI `DatePicker` (bottom-sheet based).
 - **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
@@ -106,8 +108,20 @@ app/
     (settings)/
       _layout.tsx          <- Stack (for headers)
       index.tsx            <- Settings screen
+  task/
+    new.tsx                <- New task sheet (/task/new)
+    [id].tsx               <- Edit task sheet (/task/<id>)
   +not-found.tsx
 ```
+
+Editors are routes in the root stack, presented as sheets over the tabs with
+`useSheetScreenOptions` (`apps/native/lib/stack-options.ts`): the iOS page
+sheet, with a native title bar holding ✕ on the left and ✓ on the right
+(`Stack.Toolbar`). A route has an address, so the same sheet opens from a tap,
+from another tab, or from a `kompose://` link, and it keeps its own state
+instead of the screen underneath holding it. The presentation is `modal`, not
+`formSheet`: in react-native-screens 4.30 a form sheet slides its content up
+under the title bar when the keyboard opens.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -151,9 +165,46 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
-- Editor flow (shared by the Tasks and Calendar tabs): `apps/native/hooks/use-task-editor-flow.ts`
-  owns the draft, create/save/delete/toggle-done, and the recurring-task scope prompts,
-  which render through `apps/native/components/tasks/task-scope-dialogs.tsx`.
+- Editor: the `/task/new` and `/task/<id>` sheets, opened from both the Tasks
+  and Calendar tabs with `router.push`. See
+  [mobile-task-editor.md](./mobile-task-editor.md).
+
+### Forms
+
+`apps/native/components/form/form.tsx` holds what an editor sheet is built
+from, so every editor has the same sizes and behaviour:
+
+- `FormSection`: a card of items with a hairline between them. Anything that
+  isn't a `FormRow` goes in a `FormItem`, which draws the hairline.
+- `FormRow`: a label on the left, controls on the right, 52pt tall or more.
+  Its children render under the row: the place for a picker the row opens.
+  The row is clipped, so a picker is uncovered as its row grows.
+- `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
+  a chip that opens a native menu. `FormStepper` is a whole number with minus
+  and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
+  light and its `accent` in dark, where `secondary` is two points of
+  lightness off the card and a pill could hardly be seen.
+- `FormDatePicker` (the iOS calendar or time wheels) and `FormWheel` (a wheel
+  of choices) render inside a row. Call `animateFormLayout()` before the state
+  change that opens or closes one: the rows below slide to their new place
+  in 200 ms, and the picker shows or goes at once. Nothing fades. A fading
+  picker stayed in sight under the rows sliding over it and under a picker
+  opening in its place, and the chips in a fading row were empty for a
+  frame.
+  - A picker's height is set in code, 348pt for the calendar and 216pt for
+    wheels, and the control is mounted one frame after its row opens. iOS
+    builds a calendar or a wheel in 45 to 65 ms, draws nothing meanwhile,
+    and reports the control's height only once it is built. Mounted with
+    its row and sized by iOS, a picker held the row's answer to the tap
+    back by that long.
+  - A row starts to open 35 to 70 ms after a tab switch would answer the
+    same tap, where it took 75 to 125 ms (release build, iPhone 18 Pro
+    simulator). Most is left when one picker closes as another opens.
+  - 348pt is what iOS asks for a month of five weeks. Every month gets it,
+    as iOS itself keeps a calendar's height while its months are paged: six
+    weeks are drawn closer together.
+
+Text is 16pt for labels and 15pt in chips; touch targets are 44pt.
 
 ### Google calendar visibility picker
 
@@ -226,7 +277,7 @@ Example:
 
 ## Editor behavior
 
-See [mobile-task-popover.md](./mobile-task-popover.md) and
+See [mobile-task-editor.md](./mobile-task-editor.md) and
 [mobile-event-popover.md](./mobile-event-popover.md) for editor layouts,
 creation flows, and recurrence scope prompts.
 
