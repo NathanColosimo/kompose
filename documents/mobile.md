@@ -174,6 +174,9 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 `apps/native/components/form/form.tsx` holds what an editor sheet is built
 from, so every editor has the same sizes and behaviour:
 
+- `FormScroll`: the sheet's scroll view. It moves with the keyboard, and
+  scrolls a picker into view when a row opens one that reaches below the
+  screen.
 - `FormSection`: a card of items with a hairline between them. Anything that
   isn't a `FormRow` goes in a `FormItem`, which draws the hairline.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
@@ -203,6 +206,17 @@ from, so every editor has the same sizes and behaviour:
   - 348pt is what iOS asks for a month of five weeks. Every month gets it,
     as iOS itself keeps a calendar's height while its months are paged: six
     weeks are drawn closer together.
+- `FormTextArea`: a text field that grows with its text. A hidden copy of
+  the text sets its height, because the iOS text view sized by its own
+  measure drops its last line. Give it a font and a size, and no line height.
+  Its placeholder is in the regular weight whatever the font, so a
+  placeholder in the title's medium weight doesn't read as typed text.
+  `focusOnOpen` gives it the keyboard when its sheet starts to rise (the
+  stack's `transitionStart`), which is how a new task opens on its title.
+  With `autoFocus`, iOS brings the keyboard up before it starts the slide,
+  which held the New task sheet back 70 to 100 ms, and about 250 ms on the
+  first keyboard of a launch, when most of the slide was missing too. The
+  keyboard now starts up 65 to 160 ms after the sheet does.
 
 Text is 16pt for labels and 15pt in chips; touch targets are 44pt.
 

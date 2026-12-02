@@ -9,14 +9,7 @@ import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { Check } from "lucide-react-native";
 import React from "react";
-import {
-  Alert,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Keyboard, Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import {
   animateFormLayout,
@@ -24,7 +17,9 @@ import {
   FormDatePicker,
   FormItem,
   FormRow,
+  FormScroll,
   FormSection,
+  FormTextArea,
   FormWheel,
   VALUE_FILL,
 } from "@/components/form/form";
@@ -34,7 +29,6 @@ import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useColor } from "@/hooks/use-color";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import {
@@ -94,6 +88,45 @@ function ClearButton({
   );
 }
 
+/**
+ * A date row's open picker. For a date that isn't set yet, opening it sets
+ * nothing: Today, Tomorrow or a day in the calendar does. The calendar
+ * can't be shown without a day selected, so until then it is drawn in grey,
+ * and tapping the selected day reports nothing, so today has its own
+ * button. `children` go under a date that is set.
+ */
+function TaskDatePicker({
+  children,
+  onPick,
+  today,
+  value,
+}: {
+  children: React.ReactNode;
+  onPick: (date: Temporal.PlainDate) => void;
+  today: Temporal.PlainDate;
+  value: Temporal.PlainDate | null;
+}) {
+  return (
+    <>
+      {value ? null : (
+        <View className="flex-row gap-2 px-4 pb-1">
+          <FormChip onPress={() => onPick(today)}>Today</FormChip>
+          <FormChip onPress={() => onPick(today.add({ days: 1 }))}>
+            Tomorrow
+          </FormChip>
+        </View>
+      )}
+      <FormDatePicker
+        mode="date"
+        onChange={(date) => onPick(dateToPlainDate(date))}
+        unset={!value}
+        value={plainDateToDate(value ?? today)}
+      />
+      {value ? children : null}
+    </>
+  );
+}
+
 function TagToggle({
   onPress,
   selected,
@@ -150,15 +183,7 @@ function TaskScheduleRows({
               accessibilityLabel={`Start date, ${draft.startDate ? formatDayLabel(draft.startDate, today) : "none"}`}
               active={openPicker === "startDate"}
               muted={!draft.startDate}
-              onPress={() => {
-                if (!draft.startDate) {
-                  updateDraft((current) => ({
-                    ...current,
-                    startDate: today,
-                  }));
-                }
-                togglePicker("startDate");
-              }}
+              onPress={() => togglePicker("startDate")}
             >
               {draft.startDate
                 ? formatDayLabel(draft.startDate, today)
@@ -187,18 +212,14 @@ function TaskScheduleRows({
           </>
         }
       >
-        {openPicker === "startDate" && draft.startDate ? (
-          <>
-            <FormDatePicker
-              mode="date"
-              onChange={(date) =>
-                updateDraft((current) => ({
-                  ...current,
-                  startDate: dateToPlainDate(date),
-                }))
-              }
-              value={plainDateToDate(draft.startDate)}
-            />
+        {openPicker === "startDate" ? (
+          <TaskDatePicker
+            onPick={(startDate) =>
+              updateDraft((current) => ({ ...current, startDate }))
+            }
+            today={today}
+            value={draft.startDate}
+          >
             {/* A repeat counts from the start, so it stays while one is set. */}
             {draft.recurrence ? null : (
               <ClearButton
@@ -213,7 +234,7 @@ function TaskScheduleRows({
                 }}
               />
             )}
-          </>
+          </TaskDatePicker>
         ) : null}
         {openPicker === "startTime" && draft.startTime ? (
           <>
@@ -244,32 +265,20 @@ function TaskScheduleRows({
             accessibilityLabel={`Due date, ${draft.dueDate ? formatDayLabel(draft.dueDate, today) : "none"}`}
             active={openPicker === "dueDate"}
             muted={!draft.dueDate}
-            onPress={() => {
-              if (!draft.dueDate) {
-                updateDraft((current) => ({
-                  ...current,
-                  dueDate: current.startDate ?? today,
-                }));
-              }
-              togglePicker("dueDate");
-            }}
+            onPress={() => togglePicker("dueDate")}
           >
             {draft.dueDate ? formatDayLabel(draft.dueDate, today) : "None"}
           </FormChip>
         }
       >
-        {openPicker === "dueDate" && draft.dueDate ? (
-          <>
-            <FormDatePicker
-              mode="date"
-              onChange={(date) =>
-                updateDraft((current) => ({
-                  ...current,
-                  dueDate: dateToPlainDate(date),
-                }))
-              }
-              value={plainDateToDate(draft.dueDate)}
-            />
+        {openPicker === "dueDate" ? (
+          <TaskDatePicker
+            onPick={(dueDate) =>
+              updateDraft((current) => ({ ...current, dueDate }))
+            }
+            today={today}
+            value={draft.dueDate}
+          >
             <ClearButton
               label="Remove due date"
               onPress={() => {
@@ -277,7 +286,7 @@ function TaskScheduleRows({
                 updateDraft((current) => ({ ...current, dueDate: null }));
               }}
             />
-          </>
+          </TaskDatePicker>
         ) : null}
       </FormRow>
       <FormRow
@@ -323,8 +332,6 @@ export function TaskEditor({
   const router = useRouter();
   const timeZone = getSystemTimeZone();
   const today = Temporal.Now.plainDateISO(timeZone);
-  const placeholderColor = useColor("textMuted");
-  const textColor = useColor("text");
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
@@ -362,12 +369,7 @@ export function TaskEditor({
 
   return (
     <>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentContainerClassName="gap-5 px-4 pt-2 pb-10"
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-      >
+      <FormScroll>
         <FormSection>
           <FormItem className="flex-row items-start gap-3 py-1.5 pr-4 pl-4">
             {task ? (
@@ -380,42 +382,26 @@ export function TaskEditor({
                 }}
                 checked={draft.status === "done"}
                 disabled={!canSave}
-                // 26pt circle; the padding and slop make the target 44pt.
+                // 26pt circle, level with the title's first line; the
+                // padding and slop make the target 44pt.
                 hitSlop={{ bottom: 4, left: 12, right: 6, top: 4 }}
                 onCheckedChange={toggleDone}
-                style={{ paddingVertical: 9 }}
+                style={{ paddingBottom: 5, paddingTop: 13 }}
               />
             ) : null}
-            <TextInput
-              accessibilityLabel="Title"
-              autoFocus={!task}
-              className="font-sans-medium flex-1 py-2.5 text-[19px]"
-              multiline
-              onChangeText={(title) =>
-                updateDraft((current) => ({ ...current, title }))
-              }
-              placeholder="Title"
-              placeholderTextColor={placeholderColor}
-              scrollEnabled={false}
-              style={{ color: textColor }}
-              submitBehavior="blurAndSubmit"
-              value={draft.title}
-            />
-          </FormItem>
-          <FormItem className="px-4">
-            <TextInput
-              accessibilityLabel="Notes"
-              className="min-h-[72px] py-3 font-sans text-base"
-              multiline
-              onChangeText={(description) =>
-                updateDraft((current) => ({ ...current, description }))
-              }
-              placeholder="Notes"
-              placeholderTextColor={placeholderColor}
-              scrollEnabled={false}
-              style={{ color: textColor, textAlignVertical: "top" }}
-              value={draft.description}
-            />
+            <View className="flex-1 py-2.5">
+              <FormTextArea
+                accessibilityLabel="Title"
+                className="font-sans-medium text-[19px]"
+                focusOnOpen={!task}
+                onChangeText={(title) =>
+                  updateDraft((current) => ({ ...current, title }))
+                }
+                placeholder="Title"
+                submitBehavior="blurAndSubmit"
+                value={draft.title}
+              />
+            </View>
           </FormItem>
         </FormSection>
 
@@ -464,6 +450,21 @@ export function TaskEditor({
 
         <TaskLinkRows links={draft.links} updateDraft={updateDraft} />
 
+        {/* Last, so long notes don't push the rows above off the screen. */}
+        <FormSection>
+          <FormItem className="min-h-[72px] px-4 py-3">
+            <FormTextArea
+              accessibilityLabel="Notes"
+              className="font-sans text-[16px]"
+              onChangeText={(description) =>
+                updateDraft((current) => ({ ...current, description }))
+              }
+              placeholder="Notes"
+              value={draft.description}
+            />
+          </FormItem>
+        </FormSection>
+
         {task ? (
           <FormSection>
             <FormItem>
@@ -477,7 +478,7 @@ export function TaskEditor({
             </FormItem>
           </FormSection>
         ) : null}
-      </ScrollView>
+      </FormScroll>
       <Stack.Screen
         options={{
           // With unsaved changes a swipe down doesn't close the sheet;

@@ -32,13 +32,18 @@ that was tapped.
 
 Top to bottom, each group a card (`FormSection`):
 
-1. **Title and notes.** An existing task has its done circle beside the
+1. **Title.** An existing task has its done circle beside the
    title. A new task opens with the title focused.
 2. **Schedule.** Start (a date chip, then a time chip once there is a date),
    Due, Duration, Repeat. A chip opens its picker inside the row: the iOS
    calendar for a date, wheels for a time or a duration. One picker is open at
    a time. Under an open date or time is a chip that removes the value. A
-   start date can't be removed while the task repeats.
+   start date can't be removed while the task repeats. Opening the calendar
+   of a date that isn't set sets nothing: Today and Tomorrow sit above it,
+   and one of them or a day in the calendar sets the date. Until then the
+   calendar is drawn in grey (`unset` on `FormDatePicker`), because iOS
+   always draws one day as chosen and in the app's dark accent today looked
+   picked while the chip said None.
 3. **Repeat rows**, shown once Repeat isn't "Never": Every (a stepper),
    the weekdays for a weekly repeat, the day for a monthly one, and Ends
    (never, on a date, or after a number of times). Choosing a repeat for a
@@ -49,7 +54,8 @@ Top to bottom, each group a card (`FormSection`):
    that adds a link when a web address is entered. The link appears at once;
    `tasks.parseLink` fills in its title when it answers. The first link fills
    an empty title and sets the duration when the link has one.
-6. **Delete task**, for an existing task.
+6. **Notes.** Last, so long notes don't push the rows above off the screen.
+7. **Delete task**, for an existing task.
 
 Numbers are steppers and choices are native menus, so a value that can't be
 saved can't be entered.
