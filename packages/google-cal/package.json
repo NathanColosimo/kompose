@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "exports": {
     "./client": "./src/client.ts",
+    "./colors": "./src/colors.ts",
+    "./meeting": "./src/meeting.ts",
     "./recurrence-utils": "./src/recurrence-utils.ts",
     "./schema": "./src/schema.ts"
   },

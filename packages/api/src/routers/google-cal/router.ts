@@ -1,27 +1,21 @@
-import { makeGoogleCalendarService } from "@kompose/google-cal/client";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import { implement } from "@orpc/server";
 import { Effect, Option } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
-import type { LinkedAccount } from "../../lib/linked-account";
-import {
-  getLinkedAccessToken,
-  getLinkedAccount,
-} from "../../lib/linked-account";
+import { getLinkedAccount } from "../../lib/linked-account";
 import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";
 import { GoogleCalendarCacheService } from "./cache";
+import {
+  getGoogleCalendar,
+  readCalendars,
+  readColors,
+  readEvents,
+} from "./client";
 import { googleCalContract } from "./contract";
 import { NonEditableGoogleEventError } from "./errors";
 import { invalidateGoogleCalendarEvents } from "./refresh";
-
-const getGoogleCalendar = Effect.fn("getGoogleCalendar")(function* (
-  link: LinkedAccount
-) {
-  const accessToken = yield* getLinkedAccessToken(link);
-  return makeGoogleCalendarService(accessToken);
-});
 
 export const os = implement(googleCalContract)
   .$context<Context>()
@@ -148,19 +142,7 @@ export const googleCalRouter = os.router({
         providerId: "google",
         userId: context.user.id,
       });
-      const cache = yield* GoogleCalendarCacheService;
-
-      const cached = yield* cache.getCachedCalendars(context.user.id, link.id);
-      if (Option.isSome(cached)) {
-        return cached.value;
-      }
-
-      const google = yield* getGoogleCalendar(link);
-      const calendars = yield* google.listCalendars();
-
-      yield* cache.setCachedCalendars(context.user.id, link.id, calendars);
-
-      return calendars;
+      return yield* readCalendars(link);
     }),
 
     update: os.calendars.update.effect(function* ({ input, context }) {
@@ -195,19 +177,7 @@ export const googleCalRouter = os.router({
         providerId: "google",
         userId: context.user.id,
       });
-      const cache = yield* GoogleCalendarCacheService;
-
-      const cached = yield* cache.getCachedColors(context.user.id, link.id);
-      if (Option.isSome(cached)) {
-        return cached.value;
-      }
-
-      const google = yield* getGoogleCalendar(link);
-      const colors = yield* google.listColors();
-
-      yield* cache.setCachedColors(context.user.id, link.id, colors);
-
-      return colors;
+      return yield* readColors(link);
     }),
   },
 
@@ -299,40 +269,13 @@ export const googleCalRouter = os.router({
         providerId: "google",
         userId: context.user.id,
       });
+      const events = yield* readEvents(link, {
+        calendarId: input.calendarId,
+        timeMax: input.params.timeMax,
+        timeMin: input.params.timeMin,
+      });
+
       const searchQuery = input.params.query?.toLowerCase();
-
-      const cache = yield* GoogleCalendarCacheService;
-
-      const cached = yield* cache.getCachedEvents(
-        context.user.id,
-        link.id,
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax
-      );
-      if (Option.isSome(cached)) {
-        if (!searchQuery) {
-          return cached.value;
-        }
-        return filterEventsBySearch(cached.value, searchQuery);
-      }
-
-      const google = yield* getGoogleCalendar(link);
-      const events = yield* google.listEvents(
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax
-      );
-
-      yield* cache.setCachedEvents(
-        context.user.id,
-        link.id,
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax,
-        events
-      );
-
       if (!searchQuery) {
         return events;
       }

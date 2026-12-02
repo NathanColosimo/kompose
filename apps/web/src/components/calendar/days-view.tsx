@@ -1,6 +1,7 @@
 "use client";
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { pluginName } from "@kompose/plugins";
 import {
   currentDateAtom,
@@ -12,10 +13,7 @@ import {
   sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type {

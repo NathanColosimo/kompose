@@ -1,4 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { TaskSection as TodaySection } from "@kompose/api/routers/task/presentation";
+import { TODAY_SECTION_ORDER } from "@kompose/api/routers/task/presentation";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -50,27 +52,23 @@ type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
   | { type: "task"; task: TaskSelectDecoded };
 
-// Build the Today view sections to match the web Today view ordering.
+const TODAY_SECTION_TITLES: Record<TodaySection, string> = {
+  done: "Done",
+  overdue: "Overdue",
+  planned: "Planned",
+  unplanned: "Unplanned",
+};
+
 function buildTodaySections(
-  overdueTasks: TaskSelectDecoded[],
-  plannedTasks: TaskSelectDecoded[],
-  unplannedTasks: TaskSelectDecoded[],
-  doneTasks: TaskSelectDecoded[]
+  tasks: Record<TodaySection, TaskSelectDecoded[]>
 ): TaskSection[] {
-  const sections: TaskSection[] = [];
-  if (overdueTasks.length > 0) {
-    sections.push({ data: overdueTasks, title: "Overdue", tone: "overdue" });
-  }
-  if (unplannedTasks.length > 0) {
-    sections.push({ data: unplannedTasks, title: "Unplanned" });
-  }
-  if (plannedTasks.length > 0) {
-    sections.push({ data: plannedTasks, title: "Planned" });
-  }
-  if (doneTasks.length > 0) {
-    sections.push({ data: doneTasks, title: "Done" });
-  }
-  return sections;
+  return TODAY_SECTION_ORDER.filter((section) => tasks[section].length > 0).map(
+    (section) => ({
+      data: tasks[section],
+      title: TODAY_SECTION_TITLES[section],
+      tone: section === "overdue" ? "overdue" : undefined,
+    })
+  );
 }
 
 function buildTagSections(
@@ -354,7 +352,12 @@ export default function TasksScreen() {
 
   const todaySections = React.useMemo(
     () =>
-      buildTodaySections(overdueTasks, plannedTasks, unplannedTasks, doneTasks),
+      buildTodaySections({
+        done: doneTasks,
+        overdue: overdueTasks,
+        planned: plannedTasks,
+        unplanned: unplannedTasks,
+      }),
     [doneTasks, overdueTasks, plannedTasks, unplannedTasks]
   );
   const tagSections = React.useMemo(

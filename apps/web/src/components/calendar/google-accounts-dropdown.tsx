@@ -1,9 +1,7 @@
 "use client";
 
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";

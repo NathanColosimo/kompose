@@ -33,13 +33,15 @@ A `Context.Service` with a `Layer.effect` layer. Each method is wrapped in `Effe
 
 | Resource | Key pattern | TTL | Used by |
 |----------|-------------|-----|---------|
-| Calendar list | `gcal:cals:{userId}:{accountId}` | 24h | `calendars.list` |
+| Calendar list | `gcal:cals:{userId}:{accountId}` | 24h | `calendars.list`, `widgets.snapshot` |
 | Single calendar | `gcal:cal:{userId}:{accountId}:{calendarId}` | 24h | `calendars.get` |
-| Colors | `gcal:colors:{userId}:{accountId}` | 24h | `colors.list` |
-| Event list | `gcal:events:{userId}:{accountId}:{calendarId}:{timeMin}:{timeMax}` | 24h | `events.list` |
+| Colors | `gcal:colors:{userId}:{accountId}` | 24h | `colors.list`, `widgets.snapshot` |
+| Event list | `gcal:events:{userId}:{accountId}:{calendarId}:{timeMin}:{timeMax}` | 24h | `events.list`, `widgets.snapshot` |
 | Single event | `gcal:event:{userId}:{accountId}:{calendarId}:{eventId}` | 24h | `events.get` |
 
 TTLs are conservative safety nets. With active webhook subscriptions, data is invalidated in real-time and TTLs rarely trigger.
+
+The three list reads are `readCalendars`, `readColors` and `readEvents` in `routers/google-cal/client.ts`. `widgets.snapshot` calls the same functions, so it reads and fills the same keys. Its event window is seven days from the start of the phone's day, so it has its own event-list keys, which the prefix invalidations below clear with the apps' month windows.
 
 ---
 
