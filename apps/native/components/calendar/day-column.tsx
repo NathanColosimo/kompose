@@ -53,7 +53,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "./day-items";
-import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
+import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
 
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** All-day chips shown per day before "+N more". */
@@ -63,7 +63,7 @@ const EVENT_BLOCK_INSET_PX = 1;
 const WIDE_DAY_HEADER_PT = 150;
 
 /** Workouts use one teal, matching the web's --workout. */
-const WORKOUT_COLOR = {
+export const WORKOUT_COLOR = {
   dark: "hsl(176, 45%, 50%)",
   light: "hsl(178, 45%, 38%)",
 };
@@ -71,10 +71,6 @@ const WORKOUT_COLOR = {
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 function createGutterPt(visibleDays: number): number {
   return visibleDays >= 3 ? 10 : 16;
-}
-
-function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
-  return `${accountId}-${calendarId}-${event.id}`;
 }
 
 function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
@@ -142,7 +138,7 @@ function CurrentTimeIndicator({
   );
 }
 
-function useGoogleEventColors(
+export function useGoogleEventColors(
   source: GoogleEventSource
 ): ReturnType<typeof resolveGoogleEventColors> {
   const palette = useAtomValue(
@@ -220,7 +216,7 @@ function TimedGoogleEventBlock({
 }
 
 /** The task's first tag, plus a count of the rest, then its due date. */
-function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   const details: BlockDetail[] = [];
   const [first, ...rest] = task.tags;
   if (first) {
@@ -240,7 +236,7 @@ function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
 }
 
 /** A workout's strain and calories burned, as block details. */
-function workoutDetails({
+export function workoutDetails({
   energyBurnedKcal,
   strain,
 }: WorkoutActivity["details"]): BlockDetail[] {
