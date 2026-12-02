@@ -50,9 +50,3 @@ export class WebhookValidationError extends Schema.TaggedError<WebhookValidation
     message: Schema.String,
   }
 ) {}
-
-export type WebhookError =
-  | WebhookAuthError
-  | WebhookProviderError
-  | WebhookRepositoryError
-  | WebhookValidationError;

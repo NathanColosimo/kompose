@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
@@ -290,7 +290,7 @@ export class GoogleCalendar extends Context.Service<
 
 // -- Errors --
 
-export class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
+class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
   "GoogleApiError",
   {
     cause: Schema.Unknown,
@@ -306,7 +306,7 @@ export class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
   }
 }
 
-export class GoogleCalendarZodError extends Schema.TaggedError<GoogleCalendarZodError>()(
+class GoogleCalendarZodError extends Schema.TaggedError<GoogleCalendarZodError>()(
   "GoogleCalendarZodError",
   {
     cause: Schema.Unknown,
@@ -1260,8 +1260,3 @@ export function makeGoogleCalendarService(
     getMasterRecurrence,
   };
 }
-
-// -- Layer --
-
-export const GoogleCalendarLive = (accessToken: string) =>
-  Layer.succeed(GoogleCalendar, makeGoogleCalendarService(accessToken));

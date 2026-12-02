@@ -8,7 +8,7 @@ import {
 import { Context, Duration, Effect, Layer, Redacted } from "effect";
 import { relations as dbRelations } from "./schema/relations";
 
-export const PgClientLive = pgClientLayer({
+const PgClientLive = pgClientLayer({
   // The default is 60 s. An instance that wakes from a longer idle gap closes
   // the pooled connection before the waking request runs, so that request
   // opens a new one. See "Postgres connections" in documents/services.md.

@@ -144,9 +144,7 @@ type GoogleEventEditabilityInput = Pick<
   "description" | "eventType" | "locked"
 >;
 
-export function isGoogleEventFromGmail(
-  event: GoogleEventEditabilityInput
-): boolean {
+function isGoogleEventFromGmail(event: GoogleEventEditabilityInput): boolean {
   return (
     event.eventType === "fromGmail" ||
     event.description?.includes(gmailGeneratedEventDescriptionMarker) === true
@@ -169,12 +167,6 @@ export function getGoogleEventEditBlockReason(
   }
 
   return null;
-}
-
-export function isGoogleEventEditable(
-  event: GoogleEventEditabilityInput
-): boolean {
-  return getGoogleEventEditBlockReason(event) === null;
 }
 
 export const RecurrenceScopeSchema = z.enum(["this", "all", "following"]);

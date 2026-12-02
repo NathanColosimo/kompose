@@ -41,7 +41,7 @@ const RECENT_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 const KILOCALORIES_PER_KILOJOULE = 0.239_006;
 
 /** One WHOOP webhook: a record of a WHOOP user was updated or deleted. */
-export interface WhoopChange {
+interface WhoopChange {
   /** The workout's or sleep's ID. A recovery event carries its sleep's ID. */
   id: string;
   /** `workout.updated`, `sleep.deleted`, `recovery.updated`, and so on. */

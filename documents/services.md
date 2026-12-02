@@ -155,7 +155,7 @@ Same pattern as TaskService — `Effect.Service` with `accessors: true`, methods
 | `routers/google-cal/cache.ts` | `GoogleCalendarCacheService` — Redis caching layer |
 | `routers/google-cal/errors.ts` | `Schema.TaggedError` error types (`NonEditableGoogleEventError`) |
 
-The actual `GoogleCalendar` Effect client lives in `packages/google-cal/src/client.ts` — the router resolves an OAuth access token per-request and provides `GoogleCalendarLive(accessToken)`.
+The actual `GoogleCalendar` Effect client lives in `packages/google-cal/src/client.ts` — the router resolves an OAuth access token per-request and builds the client with `makeGoogleCalendarService(accessToken)`.
 
 ### Router operations
 

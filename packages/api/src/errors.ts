@@ -1,6 +1,6 @@
 import { COMMON_ERROR_STATUS_MAP, ORPCError, os } from "@orpc/server";
 
-export type PublicErrorCode = keyof typeof COMMON_ERROR_STATUS_MAP;
+type PublicErrorCode = keyof typeof COMMON_ERROR_STATUS_MAP;
 
 /**
  * The part of an error the client sees. An error class opts in by defining a

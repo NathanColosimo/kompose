@@ -27,7 +27,7 @@ import { GoogleCalendarWebhookService } from "./google-cal/webhook-service";
 
 // ── Public interfaces ────────────────────────────────────────────────
 
-export interface RefreshAllWebhooksInput {
+interface RefreshAllWebhooksInput {
   accountId?: string;
   userId: string;
 }

@@ -57,7 +57,7 @@ function createAsyncQueue<T>(): AsyncQueue<T> {
   };
 }
 
-export function getUserSyncChannel(userId: string): string {
+function getUserSyncChannel(userId: string): string {
   return `${USER_CHANNEL_PREFIX}:${userId}`;
 }
 
