@@ -59,6 +59,19 @@
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
+    - **Workouts and sleep** from a connected plugin (WHOOP, Apple Health),
+      as on the web. A workout is a block. A sleep is a violet band behind
+      the day's blocks (`SleepBand` in `day-column.tsx`), which takes no
+      touches: a night's sleep is on both of its days and labelled
+      ("6h 58m asleep", with its times in a column 208pt or wider) on the
+      longer part, and a nap is always labelled.
+    - **The day's numbers.** A day header shows recovery, strain, the sleep
+      score and calories. A tap on a header that has numbers opens all of
+      them in a sheet as tall as its rows (`day-numbers.tsx`,
+      `/day-numbers?date=2026-12-02`), in the web's three groups: the body,
+      energy and steps, then what was eaten. VoiceOver reads them all from
+      the header's label, and its double-tap still creates on that day.
+      The agenda shows neither the band nor the numbers.
   - Calendar visibility picker (per-account calendars, persisted).
   - A tap on an empty slot outlines the new block there, with "Event" and
     "Task" buttons in a bar beside it. The bar never covers a block
@@ -202,6 +215,7 @@ app/
       _layout.tsx          <- Stack (for headers)
       calendar.tsx         <- Calendar screen (/calendar)
       go-to-date.tsx       <- Date picker sheet (/go-to-date)
+      day-numbers.tsx      <- A day's health numbers (/day-numbers?date=…)
     (settings)/
       _layout.tsx          <- Stack (for headers)
       settings/
@@ -485,7 +499,10 @@ an editor and in Settings.
   a swipe pages, and VoiceOver pages from a day header. Today slides when
   today is the next page and jumps otherwise. `go-to-date.tsx` is a form
   sheet in the calendar's own stack that fits the iOS calendar; picking a day
-  sets `currentDateAtom` and closes it.
+  sets `currentDateAtom` and closes it. `day-numbers.tsx` is a short
+  sheet in the same stack. There the sheet's content starts under its
+  title bar, so it takes only the height limit from
+  `useShortSheetScrollProps`, not its padding for the bar.
 - Blocks (`calendar-blocks.tsx`; `block-fit.ts` decides which whole rows and
   lines fit): a block sets its own text sizes from one scale, which holds the
   system text size (capped at 1.5), so the system's scaling is off on its
