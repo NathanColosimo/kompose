@@ -34,3 +34,26 @@ export function useTabRootScreenOptions(): ComponentProps<
   const backgroundColor = useColor("background");
   return { headerStyle: { backgroundColor }, headerTransparent: false };
 }
+
+/**
+ * A sheet over the tabs, for an editor: the iOS page sheet, with a native
+ * title bar and the page's own background. Swiping it down closes it.
+ * `presentation: "formSheet"` would add a grabber and detents, but in
+ * react-native-screens 4.30 it slides its content up under the title bar
+ * when the keyboard opens.
+ */
+export function useSheetScreenOptions(): ComponentProps<
+  typeof Stack.Screen
+>["options"] {
+  const textColor = useColor("text");
+  const backgroundColor = useColor("background");
+
+  return {
+    contentStyle: { backgroundColor },
+    headerShadowVisible: false,
+    headerTintColor: textColor,
+    headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
+    headerStyle: { backgroundColor },
+    presentation: "modal",
+  };
+}

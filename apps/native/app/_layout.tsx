@@ -16,6 +16,7 @@ import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { useSheetScreenOptions } from "@/lib/stack-options";
 import { createSecureStoreAdapter } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { orpc, queryClient } from "@/utils/orpc";
@@ -68,6 +69,7 @@ function RootLayoutContent() {
   }, [colorScheme]);
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
+  const sheetOptions = useSheetScreenOptions();
 
   // A session saved on the phone shows the app at once, while the check with
   // the server is still running and after one fails.
@@ -86,6 +88,8 @@ function RootLayoutContent() {
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="task/new" options={sheetOptions} />
+            <Stack.Screen name="task/[id]" options={sheetOptions} />
           </Stack>
         </View>
       </ThemeProvider>

@@ -1,7 +1,4 @@
-import type {
-  TaskSelectDecoded,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -72,6 +69,7 @@ import {
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
+  TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import {
   savedSeriesRecurrence,
@@ -84,6 +82,7 @@ import {
   todayPlainDate,
 } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -135,20 +134,14 @@ import { draftTimes } from "@/components/calendar/event-times";
 import type { TaskMove } from "@/components/calendar/task-drag";
 import { moveTime } from "@/components/calendar/task-drag";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
-import type { TaskDraft } from "@/components/tasks/task-editor-sheet";
-import { TaskEditorSheet } from "@/components/tasks/task-editor-sheet";
-import {
-  TaskSaveScopeDialog,
-  TaskScopeDialogs,
-} from "@/components/tasks/task-scope-dialogs";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RadioGroup } from "@/components/ui/radio";
 import { Text } from "@/components/ui/text";
-import { useTaskEditorFlow } from "@/hooks/use-task-editor-flow";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { askScope } from "@/lib/scope-alert";
 import { formatShortDate } from "@/lib/time-format";
 
 const PIXELS_PER_HOUR = 60;
@@ -336,31 +329,6 @@ function useGoogleEventColors(
     colorId: source.event.colorId,
     palette: palette?.event,
   });
-}
-
-function buildCreateTaskDraftFromSlot(
-  day: Temporal.PlainDate,
-  minutes: number
-): TaskDraft {
-  const snapped = nearestSlotMinutes(minutes);
-
-  return {
-    description: "",
-    dueDate: null,
-    durationMinutes: 30,
-    linkInput: "",
-    links: [],
-    recurrence: null,
-    startDate: day,
-    startTime: Temporal.PlainTime.from({
-      hour: Math.floor(snapped / 60),
-      minute: snapped % 60,
-      second: 0,
-    }),
-    status: "todo",
-    tagIds: [],
-    title: "",
-  };
 }
 
 /** The create chooser's line, naming its slot ("… for Sat, Nov 7 at 11:30 AM."). */
@@ -1200,8 +1168,7 @@ export default function CalendarTab() {
     showEventEditor(null);
   }, [showEventEditor]);
 
-  const taskFlow = useTaskEditorFlow();
-  const openCreateTask = taskFlow.openCreate;
+  const router = useRouter();
   // The event picked from that list, opened once the list has closed.
   const [pendingAllDayEdit, setPendingAllDayEdit] =
     useState<AllDayGoogleEvent | null>(null);
@@ -1334,9 +1301,19 @@ export default function CalendarTab() {
 
   const openCreateTaskAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
-      openCreateTask(buildCreateTaskDraftFromSlot(day, minutes));
+      const snapped = nearestSlotMinutes(minutes);
+      router.push({
+        params: {
+          startDate: day.toString(),
+          startTime: Temporal.PlainTime.from({
+            hour: Math.floor(snapped / 60),
+            minute: snapped % 60,
+          }).toString(),
+        },
+        pathname: "/task/new",
+      });
     },
-    [openCreateTask]
+    [router]
   );
 
   const openCreateChooserAt = useCallback(
@@ -1382,12 +1359,6 @@ export default function CalendarTab() {
     day: string;
     scrollTop: number;
   } | null>(null);
-  // A recurring task's drop waits for its scope, as the editor's save does.
-  const [pendingTaskMove, setPendingTaskMove] = useState<
-    Parameters<typeof updateTask.mutate>[0] | null
-  >(null);
-  const [taskMoveScope, setTaskMoveScope] = useState<UpdateScope>("this");
-
   // Only the start changes, so a "This and following" move keeps each
   // later occurrence's own length.
   const moveTask = useCallback(
@@ -1405,9 +1376,14 @@ export default function CalendarTab() {
           startTime: target.toPlainTime(),
         },
       };
+      // A recurring task's drop waits for its scope, as the editor's save does.
       if (task.seriesMasterId) {
-        setTaskMoveScope("this");
-        setPendingTaskMove(update);
+        askScope({
+          message: SCOPE_DIALOG_COPY.saveTask.description,
+          onPick: (scope) => updateTask.mutate({ ...update, scope }),
+          options: TASK_UPDATE_SCOPE_OPTIONS,
+          title: SCOPE_DIALOG_COPY.saveTask.title,
+        });
         return;
       }
       updateTask.mutate(update);
@@ -2246,7 +2222,7 @@ export default function CalendarTab() {
                               height={adjustedHeight}
                               key={`${task.id}-${segment.segmentStart.toString()}`}
                               minutes={durationMinutes}
-                              onPress={() => taskFlow.openEdit(task)}
+                              onPress={() => router.push(`/task/${task.id}`)}
                               onToggleDone={() => toggleTaskDone(task)}
                               stackDepth={layout?.stackDepth}
                               start={start}
@@ -2406,34 +2382,6 @@ export default function CalendarTab() {
           )}
         </View>
       </BottomSheet>
-
-      <TaskEditorSheet
-        canSave={taskFlow.canSave}
-        // Drop the content as soon as it closes rather than animating it out.
-        draft={taskFlow.isEditorOpen ? taskFlow.draft : null}
-        isVisible={taskFlow.isEditorOpen}
-        mode={taskFlow.editingTask ? "edit" : "create"}
-        onClose={taskFlow.close}
-        onDelete={taskFlow.editingTask ? taskFlow.requestDelete : undefined}
-        onSave={taskFlow.save}
-        onToggleDone={taskFlow.editingTask ? taskFlow.toggleDone : undefined}
-        overlay={<TaskScopeDialogs flow={taskFlow} />}
-        setDraft={taskFlow.updateDraft}
-        timeZone={timeZone}
-      />
-
-      <TaskSaveScopeDialog
-        isVisible={pendingTaskMove !== null}
-        onCancel={() => setPendingTaskMove(null)}
-        onConfirm={() => {
-          if (pendingTaskMove) {
-            updateTask.mutate({ ...pendingTaskMove, scope: taskMoveScope });
-          }
-          setPendingTaskMove(null);
-        }}
-        onScopeChange={setTaskMoveScope}
-        scope={taskMoveScope}
-      />
     </View>
   );
 }
