@@ -3,12 +3,7 @@ import { account as accountTable } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { getPluginForProvider } from "@kompose/plugins";
 import type { AuthContext, BetterAuthPlugin } from "better-auth";
-import {
-  APIError,
-  createAuthMiddleware,
-  getSessionFromCtx,
-  isStateful,
-} from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { decryptOAuthToken, setTokenUtil } from "better-auth/oauth2";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
@@ -164,13 +159,15 @@ const refreshExpiring = Effect.fn("OAuthTokens.refreshExpiring")(function* (
 
 const accountSelectionSchema = z.object({
   accountId: z.string(),
-  userId: z.string().optional(),
+  userId: z.string(),
 });
 
 /**
  * Runs `refreshExpiring` before Better Auth's `/get-access-token` and
- * `/account-info`, the two routes that refresh. `/refresh-token` always
- * refreshes, so it is in `disabledPaths`.
+ * `/account-info`, the two routes that refresh. Both are in `disabledPaths`,
+ * so only the server reaches them, through `auth.api`, and it names the user.
+ * `/refresh-token` always refreshes, so it is disabled too and nothing calls
+ * it.
  */
 export function pluginOAuthTokens(): BetterAuthPlugin {
   return {
@@ -181,28 +178,16 @@ export function pluginOAuthTokens(): BetterAuthPlugin {
             const selection = accountSelectionSchema.safeParse(
               ctx.path === "/account-info" ? ctx.query : ctx.body
             );
+            // A call that names no account or user goes on to the route,
+            // which rejects it.
             if (!selection.success) {
-              return;
-            }
-            // The route's own rule for who may ask: an HTTP caller needs a
-            // session, and only a server call may name a user. Any other
-            // request goes on to the route, which rejects it.
-            const session = await getSessionFromCtx(ctx, {
-              disableCookieCache: isStateful(ctx),
-            });
-            if (!session && (ctx.request || ctx.headers)) {
-              return;
-            }
-            const userId = session?.user.id ?? selection.data.userId;
-            if (!userId) {
               return;
             }
             // Rejects with an `APIError` when the refresh fails.
             await authRuntime.runPromise(
               refreshExpiring({
-                accountId: selection.data.accountId,
+                ...selection.data,
                 authContext: ctx.context,
-                userId,
               })
             );
           }),

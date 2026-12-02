@@ -67,7 +67,10 @@ export const auth = betterAuth({
     "/token",
     // Forces a provider token refresh without the lock in oauth-tokens.ts. Nothing calls it.
     "/refresh-token",
+    // Only the server asks for these, through `auth.api`, which a disabled
+    // path still answers.
     "/get-access-token",
+    "/account-info",
     // No app lists a user's sessions.
     "/list-sessions",
   ],

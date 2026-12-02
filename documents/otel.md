@@ -122,9 +122,9 @@ BaseServer.handleRequest (Next.js internal)
 Better Auth traces its own routes, hooks and database calls (scope `better-auth`). The Effect code its hooks run on `authRuntime` (`OAuthTokens.refreshExpiring`, the unlink cleanup) appears under the hook's span, whether the request came through `/api/auth` or through an oRPC handler that asks Better Auth for a token:
 
 ```
-GET /api/auth/[...all] (Next.js internal)
-└── GET /account-info (better-auth)
-    └── hook before /account-info plugin:plugin-oauth-tokens (better-auth)
+getLinkedAccessToken (Effect.fn, in an oRPC handler)
+└── POST /get-access-token (better-auth)
+    └── hook before /get-access-token plugin:plugin-oauth-tokens (better-auth)
         └── OAuthTokens.refreshExpiring (Effect.fn)
             └── <database name> (one per query, from @effect/sql-pg)
 ```

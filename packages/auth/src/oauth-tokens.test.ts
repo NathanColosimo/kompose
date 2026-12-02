@@ -48,6 +48,8 @@ async function loadModules() {
     account: { encryptOAuthTokens: true },
     baseURL: "http://localhost:3000",
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    // As in production: the server asks through `auth.api`, never over HTTP.
+    disabledPaths: ["/get-access-token", "/account-info"],
     plugins: [
       genericOAuth({
         config: [
@@ -55,6 +57,13 @@ async function loadModules() {
             authorizationUrl: "https://api.prod.whoop.com/oauth/oauth2/auth",
             clientId: "test-client",
             clientSecret: "test-secret",
+            getUserInfo: () =>
+              Promise.resolve({
+                email: "ada@example.com",
+                emailVerified: true,
+                id: "whoop-ada",
+                name: "Ada",
+              }),
             providerId: "whoop",
             refreshTokenParams: { scope: "offline" },
             tokenUrl: WHOOP_TOKEN_URL,
@@ -241,6 +250,26 @@ describe.skipIf(!databaseUrl)("pluginOAuthTokens", () => {
       "refreshed-refresh-1"
     );
     expect(stored?.scope).toBe("offline,read:cycles");
+  });
+
+  test("refreshes before a profile read, on a route HTTP can't reach", async () => {
+    const { auth, encrypt } = modules;
+    await setStoredTokens(10_000, {
+      accessToken: await encrypt("stored-access"),
+      refreshToken: await encrypt("profile-refresh"),
+    });
+    refreshCalls = 0;
+
+    const info = await auth.api.accountInfo({ query: { accountId, userId } });
+
+    expect(info?.user).toMatchObject({ name: "Ada" });
+    expect(refreshCalls).toBe(1);
+    const overHttp = await auth.handler(
+      new Request(
+        `http://localhost:3000/api/auth/account-info?accountId=${accountId}`
+      )
+    );
+    expect(overHttp.status).toBe(404);
   });
 
   test("encrypts plaintext tokens when it refreshes them", async () => {

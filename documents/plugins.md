@@ -109,7 +109,7 @@ Better Auth doesn't store a linked account's name, email, or picture. `accountIn
 - **After a day:** the request still answers from the row. It then fetches the profile again after the reply is sent (`waitUntil`), in its own `Plugins.refreshProfiles` trace, so the next read has it.
 - **`profile_updated_at` is when the profile was last written.** A failed lookup keeps what is stored and leaves the time alone, so the next read tries again.
 - **A `needs-reauth` connection isn't asked,** because its token no longer works. It is fetched again once the user reconnects it.
-- **The calendar account menus read the same request** (`pluginConnectionsQueryAtom` in `@kompose/state`), so every account's name costs one request shared with Settings. Clients keep the answer for five minutes, and refetch at once after linking or unlinking. The apps no longer call Better Auth's `/account-info`; the route stays on for app versions that still do.
+- **The calendar account menus read the same request** (`pluginConnectionsQueryAtom` in `@kompose/state`), so every account's name costs one request shared with Settings. Clients keep the answer for five minutes, and refetch at once after linking or unlinking.
 
 ## Settings
 
@@ -152,6 +152,7 @@ Better Auth stores each account's tokens and refreshes them when a caller asks f
 Better Auth then answers the request. It refreshes only within 5 seconds of expiry, so it finds a valid token and returns it.
 
 - **`/refresh-token` is in `disabledPaths`.** It always refreshes, without the lock. Don't call `auth.api.refreshToken` on the server either.
+- **`/get-access-token` and `/account-info` are in `disabledPaths` too.** No app calls them. `disabledPaths` turns a route off over HTTP only (a 404), so the server still calls `auth.api.getAccessToken` and `auth.api.accountInfo`, and the hook above still runs for both.
 - **A failed refresh is a `BAD_REQUEST` `APIError`.** `getLinkedAccessToken` turns any of them into the same "reconnect it in Settings" error.
 - **Reconnecting** updates the account, and the `account.update.after` hook sets the connection back to `active`.
 - **When both Better Auth issues are fixed,** delete `oauth-tokens.ts` and mark `needs-reauth` from the error Better Auth then reports.
