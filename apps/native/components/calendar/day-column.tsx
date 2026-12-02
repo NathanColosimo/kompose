@@ -1,0 +1,716 @@
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  DayMetrics,
+  WorkoutActivity,
+} from "@kompose/state/atoms/day-data";
+import {
+  describeDayMetrics,
+  shortCalories,
+} from "@kompose/state/atoms/day-data";
+import {
+  normalizedGoogleColorsAtomFamily,
+  resolveGoogleEventColors,
+} from "@kompose/state/atoms/google-colors";
+import type { PositionedItem } from "@kompose/state/collision-utils";
+import { calculateCollisionLayout } from "@kompose/state/collision-utils";
+import { taskTagSwatch } from "@kompose/state/tag-colors";
+import { useAtomValue } from "jotai";
+import {
+  Activity,
+  CalendarDays,
+  Flame,
+  Moon,
+  Utensils,
+} from "lucide-react-native";
+import { memo, useEffect, useState } from "react";
+import { Pressable, View } from "react-native";
+import { Temporal } from "temporal-polyfill";
+import { tagIconMap } from "@/components/tags/tag-icon-map";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { useColorScheme } from "@/lib/color-scheme-context";
+import { formatShortDate } from "@/lib/time-format";
+import type { BlockDetail } from "./calendar-blocks";
+import {
+  ALL_DAY_CHIP_PT,
+  AllDayBlock,
+  EventBlock,
+  eventDetails,
+  MAX_CALENDAR_TEXT_SCALE,
+  MIN_DRAWN_MINUTES,
+  TaskBlock,
+  useCalendarTextScale,
+} from "./calendar-blocks";
+import type {
+  AllDayGoogleEvent,
+  DaySegment,
+  GoogleEventSource,
+  PositionedGoogleEvent,
+  PositionedWorkout,
+  TaskSegment,
+} from "./day-items";
+import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
+import type { TaskMove } from "./task-drag";
+
+export const PIXELS_PER_HOUR = 60;
+export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** All-day chips shown per day before "+N more". */
+const MAX_ALL_DAY_CHIPS = 2;
+const EVENT_BLOCK_INSET_PX = 1;
+/** From this width a day header has room for two calorie counts in full. */
+const WIDE_DAY_HEADER_PT = 150;
+
+/** Workouts use one teal, matching the web's --workout. */
+const WORKOUT_COLOR = {
+  dark: "hsl(176, 45%, 50%)",
+  light: "hsl(178, 45%, 38%)",
+};
+
+/** Free strip on the right of each day for tapping to create; wider when there's room. */
+function createGutterPt(visibleDays: number): number {
+  return visibleDays >= 3 ? 10 : 16;
+}
+
+function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+  return `${accountId}-${calendarId}-${event.id}`;
+}
+
+function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
+  return Math.round(segmentEnd.since(segmentStart).total({ unit: "minutes" }));
+}
+
+/** A block's top: its start, below the gap that separates it from the block above. */
+function blockTop(segment: DaySegment): number {
+  return (
+    (minutesFromMidnight(segment.segmentStart) / 60) * PIXELS_PER_HOUR +
+    EVENT_BLOCK_INSET_PX / 2
+  );
+}
+
+/** A block's height: at least its drawn minutes, less the gap between blocks. */
+function blockHeight(minutes: number): number {
+  const drawn = Math.max(minutes, MIN_DRAWN_MINUTES);
+  return (drawn / 60) * PIXELS_PER_HOUR - EVENT_BLOCK_INSET_PX;
+}
+
+function calculateTimePosition(timeZone: string): number {
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  return (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
+}
+
+/**
+ * The now line runs under the blocks so it never strikes through a title;
+ * its dot is drawn on top at the column's edge.
+ */
+function CurrentTimeIndicator({
+  part,
+  timeZone,
+}: {
+  part: "dot" | "line";
+  timeZone: string;
+}) {
+  const [topPosition, setTopPosition] = useState(() =>
+    calculateTimePosition(timeZone)
+  );
+
+  useEffect(() => {
+    setTopPosition(calculateTimePosition(timeZone));
+    const interval = setInterval(() => {
+      setTopPosition(calculateTimePosition(timeZone));
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [timeZone]);
+
+  return (
+    <View
+      className="pointer-events-none absolute right-0 left-0 flex-row items-center"
+      // Centered on the time: the dot is 8pt tall, the line 2pt.
+      style={{
+        top: topPosition,
+        transform: [{ translateY: part === "dot" ? -4 : -1 }],
+      }}
+    >
+      {part === "dot" ? (
+        <View className="size-2 rounded-full bg-red-500" />
+      ) : (
+        <View className="h-0.5 flex-1 bg-red-500" />
+      )}
+    </View>
+  );
+}
+
+function useGoogleEventColors(
+  source: GoogleEventSource
+): ReturnType<typeof resolveGoogleEventColors> {
+  const palette = useAtomValue(
+    normalizedGoogleColorsAtomFamily(source.accountId)
+  );
+  const calendarPaletteColor =
+    source.calendarColorId && palette?.calendar
+      ? palette.calendar[source.calendarColorId]
+      : undefined;
+  return resolveGoogleEventColors({
+    calendarBackgroundColor:
+      source.calendarBackgroundColor ?? calendarPaletteColor?.background,
+    calendarForegroundColor:
+      source.calendarForegroundColor ?? calendarPaletteColor?.foreground,
+    colorId: source.event.colorId,
+    palette: palette?.event,
+  });
+}
+
+/** An all-day event chip, colored like its timed events. */
+export function AllDayEventChip({
+  item,
+  onPress,
+}: {
+  item: AllDayGoogleEvent;
+  onPress: () => void;
+}) {
+  const { background } = useGoogleEventColors(item.source);
+  return (
+    <AllDayBlock
+      color={background}
+      onPress={onPress}
+      title={item.source.event.summary || "(No title)"}
+    />
+  );
+}
+
+/** A timed Google event on the grid, tinted with its calendar color. */
+function TimedGoogleEventBlock({
+  item,
+  onPress,
+  ...position
+}: {
+  areaWidth: number;
+  columnIndex?: number;
+  columnSpan?: number;
+  item: PositionedGoogleEvent;
+  onPress: () => void;
+  stackDepth?: number;
+  uncoveredMinutes?: number;
+  totalColumns?: number;
+  zIndex?: number;
+}) {
+  const { background } = useGoogleEventColors(item.source);
+  const minutes = segmentMinutes(item);
+  return (
+    <EventBlock
+      {...position}
+      color={background}
+      details={eventDetails(item.source.event)}
+      end={item.end}
+      height={blockHeight(minutes)}
+      minutes={minutes}
+      onPress={onPress}
+      start={item.start}
+      title={item.source.event.summary || "(No title)"}
+      top={blockTop(item)}
+    />
+  );
+}
+
+/** The task's first tag, plus a count of the rest, then its due date. */
+function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+  const details: BlockDetail[] = [];
+  const [first, ...rest] = task.tags;
+  if (first) {
+    details.push({
+      icon: tagIconMap[first.icon],
+      label: rest.length > 0 ? `${first.name} +${rest.length}` : first.name,
+    });
+  }
+  if (task.dueDate) {
+    details.push({
+      icon: CalendarDays,
+      label: `Due ${formatShortDate(task.dueDate)}`,
+      needsLabel: true,
+    });
+  }
+  return details;
+}
+
+/** A workout's strain and calories burned, as block details. */
+export function workoutDetails({
+  energyBurnedKcal,
+  strain,
+}: WorkoutActivity["details"]): BlockDetail[] {
+  const calories =
+    energyBurnedKcal === undefined ? null : Math.round(energyBurnedKcal);
+  return [
+    strain === null
+      ? null
+      : {
+          icon: Activity,
+          label: `Strain ${strain.toFixed(1)}`,
+          short: strain.toFixed(1),
+        },
+    calories === null
+      ? null
+      : {
+          icon: Flame,
+          label: `${calories.toLocaleString()} calories`,
+          short: String(calories),
+        },
+  ].filter((detail) => detail !== null);
+}
+
+/** Recovery green (67–100), yellow (34–66) or red (0–33), as on web. */
+function recoveryColor(score: number): string {
+  if (score >= 67) {
+    return "bg-emerald-500";
+  }
+  return score >= 34 ? "bg-amber-400" : "bg-red-500";
+}
+
+/** The date and the day's numbers, as VoiceOver reads a day header. */
+function dayHeaderLabel(
+  day: Temporal.PlainDate,
+  metrics: DayMetrics | undefined,
+  isToday: boolean
+): string {
+  return [
+    isToday ? "Today" : null,
+    day.toLocaleString(undefined, {
+      day: "numeric",
+      month: "long",
+      weekday: "long",
+    }),
+    ...(metrics ? describeDayMetrics(metrics) : []),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Recovery, strain and the sleep score under a day's date. */
+function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
+  const scale = useCalendarTextScale();
+  // The day header reads these out; see dayHeaderLabel. The row keeps its
+  // height when empty, so every header is the same height, and an item that
+  // doesn't fit the column wraps out of sight.
+  return (
+    <View
+      className="flex-row flex-wrap items-center justify-center gap-x-2 overflow-hidden"
+      style={{ height: 14 * scale }}
+    >
+      {metrics?.recovery_score === undefined ? null : (
+        <View className="flex-row items-center gap-1">
+          <View
+            className={`size-1.5 rounded-full ${recoveryColor(metrics.recovery_score)}`}
+          />
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {metrics.recovery_score}%
+          </Text>
+        </View>
+      )}
+      {metrics?.strain === undefined ? null : (
+        <View className="flex-row items-center gap-0.5">
+          <Icon as={Activity} className="text-muted-foreground" size={10} />
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {metrics.strain.toFixed(1)}
+          </Text>
+        </View>
+      )}
+      {metrics?.sleep_performance === undefined ? null : (
+        <View className="flex-row items-center gap-0.5">
+          <Icon as={Moon} className="text-muted-foreground" size={10} />
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {Math.round(metrics.sleep_performance)}%
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Calories burned, then eaten, beside a day's date. `short` shows thousands
+ * ("2.3k") where the column is narrow, and one that still doesn't fit wraps
+ * out of sight.
+ */
+function DayCalories({
+  metrics,
+  short,
+}: {
+  metrics: DayMetrics | undefined;
+  short: boolean;
+}) {
+  const scale = useCalendarTextScale();
+  const items = [
+    { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
+    { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
+  ].filter((item) => item.value !== undefined);
+  // An empty view would still take the row's gap and push the date off center.
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <View
+      className="shrink flex-row flex-wrap items-center gap-x-1 overflow-hidden"
+      style={{ height: 14 * scale }}
+    >
+      {items.map(({ icon, key, value }) =>
+        value === undefined ? null : (
+          <View className="flex-row items-center gap-px" key={key}>
+            <Icon as={icon} className="text-muted-foreground" size={10} />
+            <Text
+              className="text-muted-foreground text-[10px]"
+              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            >
+              {short ? shortCalories(value) : Math.round(value)}
+            </Text>
+          </View>
+        )
+      )}
+    </View>
+  );
+}
+
+/**
+ * A day's weekday, date and numbers, above its column. VoiceOver can't tap
+ * an empty slot or swipe the grid, so the header offers both: creating on
+ * this day, and paging.
+ */
+export const DayHeader = memo(function DayHeaderInner({
+  dayKey,
+  dayWidth,
+  isToday,
+  metrics,
+  onCreate,
+  onPage,
+  showStats,
+}: {
+  /** YYYY-MM-DD. */
+  dayKey: string;
+  dayWidth: number;
+  isToday: boolean;
+  metrics: DayMetrics | undefined;
+  onCreate: (day: Temporal.PlainDate) => void;
+  onPage: (pages: 1 | -1) => void;
+  /** Kept while a plugin that records day data is linked, so every header is the same height. */
+  showStats: boolean;
+}) {
+  const textScale = useCalendarTextScale();
+  const day = Temporal.PlainDate.from(dayKey);
+  return (
+    <View
+      accessibilityActions={[
+        { label: "New event or task", name: "activate" },
+        { label: "Next days", name: "increment" },
+        { label: "Previous days", name: "decrement" },
+      ]}
+      accessibilityHint="Creates an event or task on this day"
+      accessibilityLabel={dayHeaderLabel(day, metrics, isToday)}
+      accessibilityRole="button"
+      accessible
+      className={`border-border items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isToday ? "bg-foreground/[0.03]" : ""}`}
+      // Fabric sends a VoiceOver double-tap to onAccessibilityTap; the
+      // named actions cover the actions rotor.
+      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+        if (actionName === "activate") {
+          onCreate(day);
+        } else if (actionName === "increment") {
+          onPage(1);
+        } else if (actionName === "decrement") {
+          onPage(-1);
+        }
+      }}
+      onAccessibilityTap={() => onCreate(day)}
+    >
+      <View className="max-w-full flex-row items-center gap-1.5">
+        <Text
+          className={`text-sm ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
+          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+        >
+          {day.toLocaleString(undefined, { weekday: "short" })}
+        </Text>
+        <View
+          className={`items-center justify-center rounded-full px-1 ${isToday ? "bg-primary" : ""}`}
+          // The circle grows with its number.
+          style={{ height: 24 * textScale, minWidth: 24 * textScale }}
+        >
+          <Text
+            className={`font-sans-medium text-sm ${isToday ? "text-primary-foreground" : "text-foreground"}`}
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {day.day}
+          </Text>
+        </View>
+        <DayCalories metrics={metrics} short={dayWidth < WIDE_DAY_HEADER_PT} />
+      </View>
+      {showStats ? <DayStats metrics={metrics} /> : null}
+    </View>
+  );
+});
+
+const ALL_DAY_GAP_PT = 4;
+const ALL_DAY_MORE_PT = 14;
+
+/**
+ * The all-day row's height for the most events any day in view holds: its
+ * padding, each chip, and the "+N more" line (`scale` is the text scale).
+ */
+export function allDayRowHeight(items: number, scale: number): number {
+  "worklet";
+  const chips = Math.min(items, MAX_ALL_DAY_CHIPS);
+  const lines =
+    chips * ALL_DAY_CHIP_PT * scale +
+    (items > MAX_ALL_DAY_CHIPS ? ALL_DAY_MORE_PT * scale : 0);
+  const gaps =
+    Math.max(0, chips - 1 + (items > MAX_ALL_DAY_CHIPS ? 1 : 0)) *
+    ALL_DAY_GAP_PT;
+  return Math.max(28, 2 * ALL_DAY_GAP_PT + lines + gaps);
+}
+
+/** A day's first all-day chips, then "+N more" for the rest. */
+export const AllDayCell = memo(function AllDayCellInner({
+  dayKey,
+  items,
+  onMore,
+  onOpen,
+  visibleDays,
+}: {
+  /** YYYY-MM-DD. */
+  dayKey: string;
+  items: AllDayGoogleEvent[];
+  onMore: (day: Temporal.PlainDate) => void;
+  onOpen: (item: AllDayGoogleEvent) => void;
+  visibleDays: number;
+}) {
+  const scale = useCalendarTextScale();
+  return (
+    <View
+      className="border-border flex-1 gap-1 border-r py-1 pl-px"
+      // Same edges as the timed cards below, inside their 1pt ring.
+      style={{ paddingRight: createGutterPt(visibleDays) + 1 }}
+    >
+      {items.slice(0, MAX_ALL_DAY_CHIPS).map((item) => (
+        <AllDayEventChip
+          item={item}
+          key={eventKey(item.source)}
+          onPress={() => onOpen(item)}
+        />
+      ))}
+      {items.length > MAX_ALL_DAY_CHIPS ? (
+        <Pressable
+          accessibilityRole="button"
+          className="active:bg-muted justify-center rounded px-1"
+          hitSlop={6}
+          onPress={() => onMore(Temporal.PlainDate.from(dayKey))}
+          style={{ height: ALL_DAY_MORE_PT * scale }}
+        >
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            +{items.length - MAX_ALL_DAY_CHIPS} more
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
+/**
+ * One day of the time grid: its hour lines and its event, workout and task
+ * blocks. Its props stay the same while the calendar pages, so a day that
+ * is already drawn isn't drawn again.
+ */
+export const DayColumn = memo(function DayColumnInner({
+  dayKey,
+  dayWidth,
+  dragScrollTop,
+  events,
+  isToday,
+  onCreateAt,
+  onMoveTask,
+  onOpenEvent,
+  onOpenTask,
+  onOpenWorkout,
+  onTaskDrag,
+  onToggleTask,
+  taskDragSpan,
+  tasks,
+  timeZone,
+  visibleDays,
+  workouts,
+}: {
+  /** YYYY-MM-DD. */
+  dayKey: string;
+  dayWidth: number;
+  /** How far the grid was scrolled when a task of this day was picked up. */
+  dragScrollTop: number | null;
+  events: PositionedGoogleEvent[];
+  isToday: boolean;
+  onCreateAt: (day: Temporal.PlainDate, minutes: number) => void;
+  onMoveTask: (
+    task: TaskSelectDecoded,
+    start: Temporal.ZonedDateTime,
+    move: TaskMove
+  ) => void;
+  onOpenEvent: (item: PositionedGoogleEvent) => void;
+  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenWorkout: (workout: PositionedWorkout) => void;
+  /** A task of this day was picked up, or (null) put down. */
+  onTaskDrag: (day: Temporal.PlainDate | null) => void;
+  onToggleTask: (task: TaskSelectDecoded) => void;
+  /** The days in view before and after `day`, as far as a task can be dragged. */
+  taskDragSpan: (day: Temporal.PlainDate) => {
+    daysAfter: number;
+    daysBefore: number;
+  };
+  tasks: TaskSegment[];
+  timeZone: string;
+  visibleDays: number;
+  workouts: PositionedWorkout[];
+}) {
+  const { isDarkColorScheme } = useColorScheme();
+  const day = Temporal.PlainDate.from(dayKey);
+  const createGutter = createGutterPt(visibleDays);
+  // Its border and the create strip aren't for blocks.
+  const areaWidth = dayWidth - 1 - createGutter;
+  const collisionItem = (
+    segment: DaySegment,
+    id: string,
+    type: PositionedItem["type"]
+  ): PositionedItem => ({
+    endMinutes: segmentEndMinutes(segment),
+    id,
+    startMinutes: minutesFromMidnight(segment.segmentStart),
+    type,
+  });
+  // Cover is measured against each block's drawn length (blockHeight).
+  const layouts = calculateCollisionLayout(
+    [
+      ...tasks.map((segment) =>
+        collisionItem(segment, segment.task.id, "task")
+      ),
+      ...events.map((event) =>
+        collisionItem(event, eventKey(event.source), "google-event")
+      ),
+      ...workouts.map((workout) =>
+        collisionItem(workout, `workout-${workout.id}`, "workout")
+      ),
+    ],
+    { minDrawnMinutes: MIN_DRAWN_MINUTES }
+  );
+
+  return (
+    <Pressable
+      // Not one accessibility element, so VoiceOver reaches each block's
+      // own controls inside the column.
+      accessible={false}
+      className="border-border relative border-r"
+      onPress={(event) =>
+        onCreateAt(day, (event.nativeEvent.locationY / PIXELS_PER_HOUR) * 60)
+      }
+      style={{ height: 24 * PIXELS_PER_HOUR }}
+    >
+      {HOURS.map((hour) => (
+        <View
+          className="border-border absolute right-0 left-0 border-t"
+          key={hour}
+          style={{ top: hour * PIXELS_PER_HOUR }}
+        />
+      ))}
+
+      {isToday ? (
+        <CurrentTimeIndicator part="line" timeZone={timeZone} />
+      ) : null}
+
+      {/* Blocks stop short of the right edge, so a slot is always free to
+          tap for a new event. */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          bottom: 0,
+          left: 0,
+          position: "absolute",
+          right: createGutter,
+          top: 0,
+        }}
+      >
+        {events.map((event) => (
+          <TimedGoogleEventBlock
+            areaWidth={areaWidth}
+            item={event}
+            key={`${eventKey(event.source)}-${event.segmentStart.toString()}`}
+            onPress={() => onOpenEvent(event)}
+            {...layouts.get(eventKey(event.source))}
+          />
+        ))}
+
+        {workouts.map((workout) => {
+          const minutes = segmentMinutes(workout);
+          return (
+            <EventBlock
+              areaWidth={areaWidth}
+              color={
+                isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light
+              }
+              details={workoutDetails(workout.details)}
+              end={workout.end}
+              height={blockHeight(minutes)}
+              key={workout.id}
+              minutes={minutes}
+              onPress={() => onOpenWorkout(workout)}
+              start={workout.start}
+              title={workout.title || "Workout"}
+              top={blockTop(workout)}
+              {...layouts.get(`workout-${workout.id}`)}
+            />
+          );
+        })}
+
+        {tasks.map((segment) => {
+          const { end, start, task } = segment;
+          const minutes = segmentMinutes(segment);
+          return (
+            <TaskBlock
+              areaWidth={areaWidth}
+              color={taskTagSwatch(task.tags)}
+              description={task.description}
+              details={taskDetails(task)}
+              done={task.status === "done"}
+              drag={{
+                dayWidth,
+                onEnd: (move) => {
+                  onTaskDrag(null);
+                  if (move) {
+                    onMoveTask(task, start, move);
+                  }
+                },
+                onStart: () => onTaskDrag(day),
+                scrollTop: dragScrollTop ?? 0,
+                span: () => taskDragSpan(day),
+                startMinutes: minutesFromMidnight(segment.segmentStart),
+              }}
+              end={end}
+              height={blockHeight(minutes)}
+              key={`${task.id}-${segment.segmentStart.toString()}`}
+              minutes={minutes}
+              onPress={() => onOpenTask(task)}
+              onToggleDone={() => onToggleTask(task)}
+              start={start}
+              title={task.title}
+              top={blockTop(segment)}
+              {...layouts.get(task.id)}
+            />
+          );
+        })}
+      </View>
+
+      {isToday ? <CurrentTimeIndicator part="dot" timeZone={timeZone} /> : null}
+    </Pressable>
+  );
+});

@@ -35,12 +35,6 @@ export const mobileVisibleDaysCountAtom = atom(
   (_get, set, newValue: number) => set(visibleDaysCountAtom, newValue)
 );
 
-export const mobileVisibleDaysAtom = atom<Temporal.PlainDate[]>((get) => {
-  const start = get(currentDateAtom);
-  const count = get(mobileVisibleDaysCountAtom);
-  return Array.from({ length: count }, (_, i) => start.add({ days: i }));
-});
-
 /**
  * Days loaded past each end of the visible days. At least one page (up to 7
  * days), so paging forward or back finds the next page's events cached.
