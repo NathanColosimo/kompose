@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { Temporal } from "temporal-polyfill";
-import { TaskEditor } from "@/components/tasks/task-editor";
+import { NewTaskEditor } from "@/components/tasks/task-editor";
 import { newTaskDraft } from "@/hooks/use-task-editor";
 
 /**
@@ -19,7 +19,7 @@ export default function NewTaskScreen() {
     ? Temporal.PlainDate.from(params.startDate)
     : null;
   return (
-    <TaskEditor
+    <NewTaskEditor
       initialDraft={newTaskDraft({
         dueDate: params.dueDate
           ? Temporal.PlainDate.from(params.dueDate)
@@ -31,7 +31,6 @@ export default function NewTaskScreen() {
             : null,
         tagIds: params.tagId ? [params.tagId] : [],
       })}
-      task={null}
     />
   );
 }

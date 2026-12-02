@@ -192,8 +192,9 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 ### Tasks implementation
 
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. A new task takes the
-  open list's tag, and starts today and is due tomorrow, as on web.
+- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. A new task belongs
+  to the list on screen: no dates from Inbox, today's date from Today, the
+  tag from a tag's list.
 - The chips answer a tap at once (`ListChips` in the screen's file): the
   tapped chip is dark in the next frame (`useOptimistic`), and the list's
   rows, which take longer to build, replace the old ones in a transition.
@@ -461,7 +462,8 @@ on the phone, with no network.
 - **`hooks/use-magic-task.ts`** is the way in: `useMagicTask(text, tags)`
   returns the live `parse` (`off`, `reading` or `done`, with the last
   `ParsedTask`) and `resolve()` for submit, as on the web. It loads the model
-  on first use and keeps it for the session.
+  on first use and keeps it for the session. The new-task sheet is its one
+  caller ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task)).
 - **`modules/task-parser-kernel`** is a local Expo module that does the
   model's math in C (`ios/kernel.c`), because Hermes has no WebAssembly. The
   same math in TypeScript took 240 to 650 ms a parse in Hermes, which

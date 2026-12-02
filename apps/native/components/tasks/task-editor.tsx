@@ -1,5 +1,6 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   formatDuration,
@@ -9,7 +10,18 @@ import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { Check } from "lucide-react-native";
 import React from "react";
-import { Alert, Keyboard, Pressable, View } from "react-native";
+import {
+  Alert,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import Animated, {
+  useAnimatedKeyboard,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import {
   animateFormLayout,
@@ -30,7 +42,12 @@ import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import type { TaskDraft } from "@/hooks/use-task-editor";
+import { useMagicTask } from "@/hooks/use-magic-task";
+import type {
+  TaskDraft,
+  TaskEdits,
+  TitleReading,
+} from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import {
   dateToPlainDate,
@@ -155,6 +172,55 @@ function TagToggle({
       </Text>
       {selected ? <Icon as={Check} size={14} /> : null}
     </Pressable>
+  );
+}
+
+/**
+ * One row of controls that rides on top of the keyboard, moving with it
+ * frame by frame, a drag that pulls the keyboard down included. It stays
+ * mounted and fades, so it goes down with a keyboard that is dismissed.
+ * React Native's `InputAccessoryView` is the native way to do this, but in
+ * a sheet that opens with its field focused the row never showed, and the
+ * field couldn't take focus a second time.
+ */
+function KeyboardRow({
+  children,
+  shown,
+}: {
+  children: React.ReactNode;
+  shown: boolean;
+}) {
+  const keyboard = useAnimatedKeyboard();
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: -keyboard.height.get() }],
+  }));
+  return (
+    <Animated.View
+      accessibilityElementsHidden={!shown}
+      className="border-border bg-background absolute inset-x-0 bottom-0"
+      pointerEvents={shown ? "auto" : "none"}
+      style={[
+        {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          opacity: shown ? 1 : 0,
+          transitionDuration: 120,
+          transitionProperty: "opacity",
+        },
+        style,
+      ]}
+    >
+      <ScrollView
+        contentContainerClassName="gap-2 px-4 py-2"
+        horizontal
+        keyboardShouldPersistTaps="always"
+        showsHorizontalScrollIndicator={false}
+      >
+        {children}
+      </ScrollView>
+      {/* The keyboard is translucent and its top corners are round, so the
+          form would show through it and beside it under the row. */}
+      <View className="bg-background absolute inset-x-0 top-full h-screen" />
+    </Animated.View>
   );
 }
 
@@ -319,15 +385,72 @@ function TaskScheduleRows({
   );
 }
 
-/**
- * The task editor: the whole content of the task sheet, for a new task
- * (`task` null) or an existing one. See documents/mobile-task-editor.md.
- */
+/** `value`, once it has stayed the same for `delay` ms. */
+function useSettled(value: string, delay: number) {
+  const [settled, setSettled] = React.useState(value);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
+}
+
+/** The sheet for an existing task. See documents/mobile-task-editor.md. */
 export function TaskEditor({
   initialDraft,
   task,
 }: {
   initialDraft: TaskDraft;
+  task: TaskSelectDecoded;
+}) {
+  return (
+    <TaskForm
+      editsState={React.useState<TaskEdits>({})}
+      initialDraft={initialDraft}
+      reading={null}
+      task={task}
+    />
+  );
+}
+
+/**
+ * The sheet for a new task. Its title is read as it's typed ("call mom
+ * tomorrow at 4 for 30m #family") and fills in the fields below. Only this
+ * sheet loads the model.
+ */
+export function NewTaskEditor({ initialDraft }: { initialDraft: TaskDraft }) {
+  const editsState = React.useState<TaskEdits>({});
+  const { tagsQuery } = useTags();
+  const magic = useMagicTask(
+    (editsState[0].title ?? "").trim(),
+    (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name }))
+  );
+  // Settled, so an address typed by hand isn't looked up letter by letter.
+  const addresses = useSettled(magic.parse.task?.links.join("\n") ?? "", 500);
+  const linkQueries = useLinkMetadata(addresses ? addresses.split("\n") : []);
+  const linkMeta = Object.fromEntries(
+    linkQueries.flatMap(({ data, url }) => (data ? [[url, data]] : []))
+  );
+  return (
+    <TaskForm
+      editsState={editsState}
+      initialDraft={initialDraft}
+      reading={{ ...magic, linkMeta }}
+      task={null}
+    />
+  );
+}
+
+/** The whole content of the task sheet. */
+function TaskForm({
+  editsState,
+  initialDraft,
+  reading,
+  task,
+}: {
+  editsState: [TaskEdits, React.Dispatch<React.SetStateAction<TaskEdits>>];
+  initialDraft: TaskDraft;
+  reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
   const router = useRouter();
@@ -342,9 +465,16 @@ export function TaskEditor({
     hasChanges,
     requestDelete,
     save,
+    savedTitle,
     toggleDone,
     updateDraft,
-  } = useTaskEditor({ initialDraft, onClose: () => router.back(), task });
+  } = useTaskEditor({
+    editsState,
+    initialDraft,
+    onClose: () => router.back(),
+    reading,
+    task,
+  });
 
   function cancel() {
     if (!hasChanges) {
@@ -355,6 +485,43 @@ export function TaskEditor({
       { style: "cancel", text: "Keep editing" },
       { onPress: () => router.back(), style: "destructive", text: "Discard" },
     ]);
+  }
+
+  // A capital letter alone isn't worth a line.
+  const savesAs =
+    savedTitle !== "" &&
+    savedTitle.toLowerCase() !== draft.title.trim().toLowerCase();
+  const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
+  const readTags = tags.filter(
+    (tag) => readTagIds.includes(tag.id) && draft.tagIds.includes(tag.id)
+  );
+
+  function toggleTag(id: string) {
+    updateDraft((current) => ({
+      ...current,
+      tagIds: current.tagIds.includes(id)
+        ? current.tagIds.filter((each) => each !== id)
+        : [...current.tagIds, id],
+    }));
+  }
+  const tagToggles = tags.map((tag) => (
+    <TagToggle
+      key={tag.id}
+      onPress={() => toggleTag(tag.id)}
+      selected={draft.tagIds.includes(tag.id)}
+      tag={tag}
+    />
+  ));
+
+  // A new task opens with its title focused (`focusOnOpen` below). While the
+  // title has the keyboard the tags are on the keyboard's row, and the form
+  // has no Tags card to show behind it.
+  const [isTitleFocused, setIsTitleFocused] = React.useState(!task);
+  function setTitleFocus(focused: boolean) {
+    if (focused !== isTitleFocused) {
+      animateFormLayout();
+      setIsTitleFocused(focused);
+    }
   }
 
   const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
@@ -395,13 +562,39 @@ export function TaskEditor({
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[19px]"
                 focusOnOpen={!task}
+                onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
                   updateDraft((current) => ({ ...current, title }))
                 }
-                placeholder="Title"
+                onFocus={() => setTitleFocus(true)}
+                placeholder={task ? "Title" : "Call mom tomorrow at 4 for 30m"}
                 submitBehavior="blurAndSubmit"
                 value={draft.title}
               />
+              {savesAs || readTags.length > 0 ? (
+                // What was read from the title: a tag that was read can be
+                // off the end of the row of tags on the keyboard, and the
+                // title itself isn't marked up.
+                <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
+                  {savesAs ? (
+                    <Text className="text-muted-foreground text-[13px]">
+                      {`Saves as “${savedTitle}”`}
+                    </Text>
+                  ) : null}
+                  {readTags.map((tag) => (
+                    <View className="flex-row items-center gap-1" key={tag.id}>
+                      <TagGlyph
+                        className="text-muted-foreground"
+                        size={13}
+                        tag={tag}
+                      />
+                      <Text className="text-muted-foreground text-[13px]">
+                        {tag.name}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           </FormItem>
         </FormSection>
@@ -424,27 +617,10 @@ export function TaskEditor({
           />
         </FormSection>
 
-        {tags.length > 0 ? (
+        {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">
             <FormItem className="flex-row flex-wrap gap-2 p-3">
-              {tags.map((tag) => {
-                const selected = draft.tagIds.includes(tag.id);
-                return (
-                  <TagToggle
-                    key={tag.id}
-                    onPress={() =>
-                      updateDraft((current) => ({
-                        ...current,
-                        tagIds: selected
-                          ? current.tagIds.filter((id) => id !== tag.id)
-                          : [...current.tagIds, tag.id],
-                      }))
-                    }
-                    selected={selected}
-                    tag={tag}
-                  />
-                );
-              })}
+              {tagToggles}
             </FormItem>
           </FormSection>
         ) : null}
@@ -470,6 +646,9 @@ export function TaskEditor({
           <FormDestructiveButton label="Delete task" onPress={requestDelete} />
         ) : null}
       </FormScroll>
+      {tags.length > 0 ? (
+        <KeyboardRow shown={isTitleFocused}>{tagToggles}</KeyboardRow>
+      ) : null}
       <Stack.Screen
         options={{
           // With unsaved changes a swipe down doesn't close the sheet;
