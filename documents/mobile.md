@@ -125,7 +125,22 @@ Icons are SF Symbols, filled when selected, tinted with the theme's foreground
 colour rather than the system blue. On iOS 26 the bar shrinks while a list
 scrolls down (`minimizeBehavior="onScrollDown"`).
 
-Each tab is wrapped in a Stack for native headers. Header controls use `Stack.Screen` with `headerLeft`/`headerRight` options.
+Each tab is wrapped in a Stack for native headers, and all three take their
+`screenOptions` from `useTabStackOptions` (`apps/native/lib/stack-options.ts`):
+titles in the app's serif, no bar background (content scrolls under the bar and
+iOS fades the edge), buttons in the text colour. Header controls use
+`Stack.Screen` with `headerLeft`/`headerRight` options.
+
+Settings has its title at the left of the bar. The title is `TabTitle`
+(`apps/native/components/tab-title.tsx`), a bar item, not the native title:
+iOS centres a native title on a bar with no buttons and left-aligns it on a
+bar with them, and a large title takes a row of its own.
+
+- The title has no glass of its own, so a tab's first screen has an opaque
+  bar in the page's colour (`useTabRootScreenOptions`) and nothing scrolls
+  behind it. The calendar has the same bar, because its day row is pinned
+  under it.
+- Pages and sheets opened from a tab keep the native centred title.
 
 ### Modal dismissal
 
