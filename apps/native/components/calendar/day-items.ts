@@ -1,3 +1,4 @@
+import type { Activity } from "@kompose/api/routers/days/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { pluginName } from "@kompose/plugins";
@@ -56,6 +57,17 @@ export interface PositionedWorkout extends DaySegment {
   start: Temporal.ZonedDateTime;
   /** The provider's name for it, such as its sport. */
   title: string | null;
+}
+
+/** The part of a sleep on one day, for its band behind the day's blocks. */
+export interface SleepSegment extends DaySegment {
+  /** Time asleep; null until the provider scores the sleep. */
+  asleepMinutes: number | null;
+  /** The whole sleep's end, for its label. */
+  end: Temporal.ZonedDateTime;
+  id: string;
+  isNap: boolean;
+  start: Temporal.ZonedDateTime;
 }
 
 /** Items by day; keys are dates in YYYY-MM-DD format. */
@@ -265,6 +277,27 @@ export function workoutSegmentsByDay(
       source: pluginName(workout.pluginId),
       start: zoned(workout.startAt, timeZone),
       title: workout.title,
+    };
+    for (const [day, part] of daySegments(item, timeZone)) {
+      addToDay(byDay, day, part);
+    }
+  }
+  return byDay;
+}
+
+/** Each sleep under every day it is on: a night's sleep is on two. */
+export function sleepSegmentsByDay(
+  sleeps: Extract<Activity, { kind: "sleep" }>[],
+  timeZone: string
+): ByDay<SleepSegment> {
+  const byDay: ByDay<SleepSegment> = new Map();
+  for (const sleep of sleeps) {
+    const item = {
+      asleepMinutes: sleep.details.asleepMinutes,
+      end: zoned(sleep.endAt, timeZone),
+      id: sleep.id,
+      isNap: sleep.details.nap,
+      start: zoned(sleep.startAt, timeZone),
     };
     for (const [day, part] of daySegments(item, timeZone)) {
       addToDay(byDay, day, part);
