@@ -1,8 +1,8 @@
 # Widgets
 
-The iOS Home Screen widgets are native SwiftUI in a WidgetKit extension
-(`apps/native/targets/widget`), built by
-[`@bacons/apple-targets`](https://github.com/EvanBacon/expo-apple-targets).
+The iOS Home Screen widgets and the Lock Screen's "Kompose · Now" card are
+native SwiftUI in a WidgetKit extension (`apps/native/targets/widget`), built
+by [`@bacons/apple-targets`](https://github.com/EvanBacon/expo-apple-targets).
 This note holds what that code and `packages/api/src/routers/widgets` don't
 say. There are no Lock Screen or StandBy widgets, and nothing on Android.
 
@@ -62,10 +62,30 @@ say. There are no Lock Screen or StandBy widgets, and nothing on Android.
 - The links the widgets open are listed in
   [mobile.md](./mobile.md#links).
 
+## Live Activity
+
+- **Only the app may start a Live Activity.** The pin and the card's two
+  buttons are `LiveActivityIntent`s, which iOS runs in the app's process, so
+  they, the session reader and the API client are in `_shared/`, compiled
+  into both the app and the extension.
+- **Nothing ends the card when its block does,** and it starts only from
+  the pin: both need a push from the server, which doesn't exist. After the
+  end it reads "Time's up" until it is swiped away or iOS removes it.
+- **Only the card's own buttons change it.** Done and +15m on the Now
+  widget run in the extension and can't reach it, and it doesn't follow a
+  task moved in the app. Signing out doesn't end it: its title stays until
+  it is swiped away, and its buttons fail.
+- **The Dynamic Island isn't designed for.** ActivityKit requires content
+  there, so it gets the block's dot and a countdown.
+- **Don't put `fixedSize()` on text the system updates** (the time left).
+  It takes all the width it is offered, so the card gets an endless width:
+  the Lock Screen then draws nothing, or its renderer crashes.
+
 ## Building, testing and releasing
 
 - **Run `bunx expo prebuild -p ios`** after changing
-  `expo-target.config.js` or `app.json`.
+  `expo-target.config.js` or `app.json`, or adding or removing a file under
+  `_shared/`.
 - **The widget gallery draws `Data/Sample.swift`,** not the user's data.
 - **Logs:** the extension's are in the device log under `KomposeWidgets`,
   WidgetKit's own under `chronod`.
@@ -73,6 +93,8 @@ say. There are no Lock Screen or StandBy widgets, and nothing on Android.
   with the tapped button dimmed, until the next touch. Apple's Reminders
   widget does the same. Check the result after swiping the page away and
   back.
+- **A missing Lock Screen card** is drawn by `WidgetRenderer_Activities`:
+  look for that process's crash report in `~/Library/Logs/DiagnosticReports`.
 - **A change to the widgets ships in a new binary.**
   `fingerprint.config.js` lists `targets/`, because the plugin tells the
   fingerprint only about each target's config file.
