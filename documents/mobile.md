@@ -12,6 +12,7 @@
     completion can be undone from a notice above the tab bar.
   - Swipe a row left for "Today" (or "Tomorrow") and Delete; hold it for the
     full menu.
+  - Search every task: the header's magnifying glass opens the search field.
   - Uses the existing `tasks.*` oRPC endpoints.
 
 - **Calendar tab**
@@ -260,11 +261,23 @@ calendar bare for about 400 ms before the editor rose.
   beat's timer belongs to the screen, so the write still happens after a
   switch to another list or tab. Marking a done task not done is immediate.
 - When the row leaves, "Completed “title”" with **Undo** shows just above the
-  tab bar (`components/tasks/completed-notice.tsx`) for 4 seconds, 20 with
+  tab bar, or above the keyboard while searching
+  (`components/tasks/completed-notice.tsx`), for 4 seconds, 20 with
   VoiceOver on, which also announces it. The next completion replaces it.
   Undo marks the task not done. Delete asks first and has no undo. While
   the notice shows, the list has its height more room at the bottom, so the
   last row can be scrolled out from under it.
+- Search: a native search field in the header (`Stack.SearchBar`, placed
+  `stacked`), hidden under the bar until the header's magnifying
+  glass is tapped, which shows it with the keyboard up, or the list is
+  pulled down. While it holds text the chips are hidden and the list shows every loaded
+  task whose title, notes or a tag's name contains the text, under "To do"
+  and "Done", done tasks included. Case and accents don't matter. It filters
+  what `useTasks` already has, with no request; the rule is `searchTasks` in
+  `apps/native/components/tasks/task-search.ts`. Closing the search shows the
+  list that was on screen before. A search that finds nothing shows a
+  magnifying glass over "No results", centred between the header and the
+  keyboard, or the tab bar once the keyboard is down (`NoResults`).
 - Tags: the header's tag button is a native menu, "New tag" and one item per
   tag, which open the `/tag/new` and `/tag/<id>` sheets
   (`apps/native/components/tags/tag-editor.tsx`): name, color, icon, Delete.
