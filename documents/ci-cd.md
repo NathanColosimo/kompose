@@ -245,10 +245,10 @@ gh variable set TURBO_TEAM --body nathan-colosimo
   the new key at their next refresh. The JWT signing key never moves by
   itself: set `expires_at` on its `jwks` row. Once that time has passed, the
   next token request creates a new key. The old public key is served for 30
-  more days; MCP access tokens last 15 minutes, so the old row can be deleted
-  once they have run out. Remove the old entry when no account token and no
-  unexpired `jwks.private_key` (a JSON string) still carries its
-  `$ba$<version>$` tag.
+  more days. Tokens signed with it last at most 10 hours (ID tokens; access
+  tokens last 15 minutes), so the old row can be deleted after that. Remove
+  the old entry when no account token and no unexpired `jwks.private_key` (a
+  JSON string) still carries its `$ba$<version>$` tag.
 - A deployment keeps the variables it was built with. Removing one takes
   effect at the next deploy.
 
