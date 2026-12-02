@@ -1,15 +1,23 @@
 import { getItemAsync, setItemAsync } from "expo-secure-store";
+import { Monitor, Moon, Sun } from "lucide-react-native";
 import { useColorScheme as useSystemColorScheme } from "react-native";
 import { Uniwind, useUniwind } from "uniwind";
 
 const THEME_STORAGE_KEY = "kompose-color-scheme";
 
-type ColorSchemePreference = "light" | "dark" | "system";
+/** The appearance choices, in the order Settings lists them. */
+export const colorSchemeOptions = [
+  { icon: Sun, label: "Light", value: "light" },
+  { icon: Moon, label: "Dark", value: "dark" },
+  { icon: Monitor, label: "System", value: "system" },
+] as const;
+
+type ColorSchemePreference = (typeof colorSchemeOptions)[number]["value"];
 
 function isColorSchemePreference(
   value: string | null
 ): value is ColorSchemePreference {
-  return value === "light" || value === "dark" || value === "system";
+  return colorSchemeOptions.some((option) => option.value === value);
 }
 
 function applyColorScheme(scheme: ColorSchemePreference): void {
