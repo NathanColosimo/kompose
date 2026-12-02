@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,11 +44,14 @@ export function SettingsSection({
 export function SettingsRow({
   action,
   detail,
+  icon: RowIcon,
   image,
   name,
 }: {
   action: ReactNode;
   detail: string;
+  /** Drawn in the circle when there is no image, in place of initials. */
+  icon?: LucideIcon;
   image?: string | null;
   name: string;
 }) {
@@ -55,7 +59,13 @@ export function SettingsRow({
     <div className="flex items-center gap-3 px-4 py-3">
       <Avatar className="size-8">
         {image ? <AvatarImage alt="" src={image} /> : null}
-        <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
+        <AvatarFallback className="text-xs">
+          {RowIcon ? (
+            <RowIcon aria-hidden className="size-4" />
+          ) : (
+            initials(name)
+          )}
+        </AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm">{name}</p>
