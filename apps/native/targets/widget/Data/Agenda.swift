@@ -60,4 +60,9 @@ struct Agenda {
 
   var tasks: [Snapshot.TaskItem] { snapshot.tasks }
   var openTasks: [Snapshot.TaskItem] { tasks.filter { !$0.isDone } }
+  var doneCount: Int { tasks.count - openTasks.count }
+
+  func count(_ section: Snapshot.TaskItem.Section) -> Int {
+    tasks.count { $0.section == section }
+  }
 }

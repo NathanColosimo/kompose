@@ -6,6 +6,9 @@ Kompose has iOS Home Screen widgets. They are native SwiftUI in a WidgetKit exte
 |--------|-------|-------|
 | Up Next | small, medium | The next event or task, how soon it starts, and a Join button. Medium adds today's tasks. |
 | Now | small | The block that is on, with the time left; Done and +15m for a task, Join for a meeting. Between blocks, how long you are free. |
+| Today | small, medium, large | Today's tasks: a progress ring, a list you can tick, or the list under the current block. |
+| To Plan | small | How many of today's tasks have no time yet, and how many are overdue. |
+| Quick Add | small, medium | Opens the new-task sheet. Medium can start the task in a tag. |
 
 ## How a widget gets its data
 

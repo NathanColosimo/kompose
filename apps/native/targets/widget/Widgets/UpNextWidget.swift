@@ -113,16 +113,26 @@ struct TaskList: View {
   @Environment(\.theme) private var theme
   let agenda: Agenda
   let rows: Int
+  var showsMeta = false
+  var spacing: CGFloat = 8
 
   var body: some View {
     let tasks = agenda.tasks.prefix(rows)
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: spacing) {
       if tasks.isEmpty {
         Text("Nothing planned for today.").font(.serif(13)).foregroundStyle(theme.muted)
       }
       ForEach(tasks) { task in
-        TaskRow(task: task)
+        TaskRow(task: task, meta: showsMeta ? meta(task) : nil)
       }
+    }
+  }
+
+  private func meta(_ task: Snapshot.TaskItem) -> String? {
+    switch task.section {
+    case .overdue: "overdue"
+    case .done: nil
+    case .planned, .unplanned: agenda.meta(task)
     }
   }
 }
