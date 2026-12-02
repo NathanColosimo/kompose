@@ -304,7 +304,7 @@ Activity kinds:
 One request reads them for every plugin: `days.list` (`packages/api/src/routers/days/`). It takes a range of days, at most 62, and returns `{ activities, metrics }` for all of the user's connections. Each row carries the `pluginId` that recorded it, and nothing else about its source.
 
 - **A screen never asks a plugin.** The calendar draws a recovery score, a sleep band or a workout from the rows, the same way for any plugin.
-- **The apps fetch it only when it can have rows:** when the user has a connection to a plugin whose list entry has `dayData`. The state is `packages/state/src/atoms/day-data.ts`: `dayMetricsByDayAtom`, `sleepsAtom` and `workoutsAtom`, over one query for the visible month with a week on each side.
+- **The apps always fetch it,** so that on app start it doesn't wait for the connections to answer; a user with no such plugin gets an empty answer. They show it only while the user has a connection to a plugin whose list entry has `dayData`, and refetch it after linking or unlinking. The state is `packages/state/src/atoms/day-data.ts`: `dayMetricsByDayAtom`, `sleepsAtom` and `workoutsAtom`, over one query for the visible month with a week on each side.
 - **A plugin that fetches its data** has an entry in `readSyncs` in the router, keyed by `PluginId`. `days.list` runs it before reading, so the plugin can store days it never stored. If it fails, that is logged as `PLUGIN_READ_SYNC_FAILED` and the read answers from what is stored.
 - **Realtime:** a plugin publishes the `days` event after it writes, and the apps then refetch `days.list`.
 

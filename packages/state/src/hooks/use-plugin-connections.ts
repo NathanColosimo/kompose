@@ -4,10 +4,8 @@ import { plugins } from "@kompose/plugins";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Temporal } from "temporal-polyfill";
-import {
-  PLUGIN_CONNECTIONS_QUERY_KEY,
-  pluginConnectionsQueryAtom,
-} from "../atoms/plugin-connections";
+import { refreshDayData } from "../atoms/day-data";
+import { pluginConnectionsQueryAtom } from "../atoms/plugin-connections";
 import { useStateConfig } from "../config";
 import { formatScheduledAt } from "../temporal-utils";
 
@@ -86,9 +84,12 @@ export function usePluginConnections(
     plugin,
   }));
 
-  /** Refetch after linking or unlinking. */
+  /**
+   * Refetch after linking or unlinking. Day data too: a connection's days
+   * come and go with it.
+   */
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY });
+    refreshDayData(queryClient);
   };
 
   const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });

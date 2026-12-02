@@ -1,6 +1,7 @@
 import type { Activity, DayData } from "@kompose/api/routers/days/contract";
 import { plugins } from "@kompose/plugins";
 import type { QueryClient } from "@tanstack/query-core";
+import { keepPreviousData } from "@tanstack/query-core";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
@@ -15,10 +16,9 @@ export const DAY_DATA_QUERY_KEY = ["days"] as const;
 
 /**
  * Reads the user's connections and day data again, after a plugin wrote or
- * one was connected on another device. The connections decide whether day
- * data is fetched at all. A request already out is dropped first: it may
- * have been answered before the write, and a first request's answer would
- * otherwise be kept as the fresh one.
+ * a connection was added or removed. A request already out is dropped first:
+ * it may have been answered before the change, and a first request's answer
+ * would otherwise be kept as the fresh one.
  */
 export async function refreshDayData(queryClient: QueryClient): Promise<void> {
   const queryKeys = [PLUGIN_CONNECTIONS_QUERY_KEY, DAY_DATA_QUERY_KEY];
@@ -43,21 +43,12 @@ const dayDataPluginIds = new Set(
   plugins.filter((plugin) => plugin.dayData).map((plugin) => plugin.id)
 );
 
-/**
- * The user's connections to plugins that record day data, such as WHOOP, as
- * one string for the query key. Empty when there are none, and then nothing
- * is fetched.
- */
-const dayDataConnectionsAtom = atom((get) =>
-  (get(pluginConnectionsQueryAtom).data ?? [])
-    .filter((connection) => dayDataPluginIds.has(connection.pluginId))
-    .map((connection) => connection.id)
-    .sort()
-    .join(",")
+/** Whether the user connected a plugin that records day data, such as WHOOP. */
+export const hasDayDataAtom = atom((get) =>
+  (get(pluginConnectionsQueryAtom).data ?? []).some((connection) =>
+    dayDataPluginIds.has(connection.pluginId)
+  )
 );
-
-/** Whether the user connected a plugin that records day data. */
-export const hasDayDataAtom = atom((get) => get(dayDataConnectionsAtom) !== "");
 
 /**
  * Month-anchored window with ±7 day padding so a week view straddling a
@@ -78,24 +69,28 @@ const dayDataWindowAtom = atom((get) => {
 
 const dayDataQueryAtom = atomWithQuery<DayData>((get) => {
   const { orpc } = getStateConfig(get);
-  const connections = get(dayDataConnectionsAtom);
   const { startDate, endDate } = get(dayDataWindowAtom);
 
+  // Not held back until the connections answer: the server answers with
+  // nothing for a user with no plugin that records day data.
   return {
-    enabled: connections !== "",
-    // The last month stays on screen while the next loads, but never
-    // another set of connections'.
-    placeholderData: (previousData, previousQuery) =>
-      previousQuery?.queryKey[1] === connections ? previousData : undefined,
+    // The last month stays on screen while the next loads.
+    placeholderData: keepPreviousData,
     queryFn: () => orpc.days.list({ endDate, startDate }),
-    queryKey: [...DAY_DATA_QUERY_KEY, connections, startDate, endDate] as const,
+    queryKey: [...DAY_DATA_QUERY_KEY, startDate, endDate] as const,
     staleTime: 10 * 60 * 1000,
   };
 });
 
-const dayDataAtom = atom((get) =>
-  get(hasDayDataAtom) ? get(dayDataQueryAtom).data : undefined
-);
+/**
+ * Nothing once the last such plugin is unlinked, though its days may still
+ * be cached. The query is read either way, so on app start it is requested
+ * alongside the connections.
+ */
+const dayDataAtom = atom((get) => {
+  const { data } = get(dayDataQueryAtom);
+  return get(hasDayDataAtom) ? data : undefined;
+});
 
 /** Each day's numbers. Keys are dates in YYYY-MM-DD format. */
 export const dayMetricsByDayAtom = atom((get) => {
