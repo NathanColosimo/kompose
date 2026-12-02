@@ -48,6 +48,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
   useAnimatedStyle,
+  useSharedValue,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import type { BlockMove } from "@/components/calendar/block-drag";
@@ -389,6 +390,7 @@ export default function CalendarTab() {
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const gridViewportHeight = useSharedValue(0);
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
 
   // Track scroll position so we can restore it after a pull-to-refresh, and
@@ -436,25 +438,30 @@ export default function CalendarTab() {
   });
 
   // The empty slot the user tapped, which shows the Event / Task chooser
-  // there, and where the grid was scrolled. Any touch outside the chooser's
+  // there, and the part of the grid on screen. Any touch outside the chooser's
   // bar removes it (the screen's `onTouchStart`): another slot, a scroll, a
   // page swipe.
   const [chosenSlot, setChosenSlot] = useState<{
     day: Temporal.PlainDate;
     minutes: number;
     scrollTop: number;
+    viewportHeight: number;
   } | null>(null);
-  const chooseSlot = useCallback((day: Temporal.PlainDate, minutes: number) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-      () => undefined
-    );
-    setChosenSlot({
-      day,
-      // The slot under the finger, so the ghost block is drawn around it.
-      minutes: Math.floor(minutes / 15) * 15,
-      scrollTop: scrollOffsetRef.current,
-    });
-  }, []);
+  const chooseSlot = useCallback(
+    (day: Temporal.PlainDate, minutes: number) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+        () => undefined
+      );
+      setChosenSlot({
+        day,
+        // The slot under the finger, so the ghost block is drawn around it.
+        minutes: Math.floor(minutes / 15) * 15,
+        scrollTop: scrollOffsetRef.current,
+        viewportHeight: gridViewportHeight.get(),
+      });
+    },
+    [gridViewportHeight]
+  );
   // Leaving the tab, or opening a sheet over it, removes the chooser too.
   useFocusEffect(useCallback(() => () => setChosenSlot(null), []));
 
@@ -643,6 +650,7 @@ export default function CalendarTab() {
             }
             scrollEnabled={blockDrag === null}
             scrollRef={scrollRef}
+            viewportHeight={gridViewportHeight}
           >
             {/* Time gutter */}
             <View
@@ -716,6 +724,14 @@ export default function CalendarTab() {
                   openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
                 }
                 scrollTop={chosenSlot.scrollTop}
+                segments={Array.from({ length: pager.count }, (_, index) => {
+                  const key = pager.date.add({ days: index }).toString();
+                  return [
+                    ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                    ...(taskSegments.get(key) ?? NO_ITEMS),
+                    ...(workoutSegments.get(key) ?? NO_ITEMS),
+                  ];
+                })}
                 slotLabel={formatSlot(
                   chosenSlot.day,
                   chosenSlot.minutes,
@@ -725,6 +741,7 @@ export default function CalendarTab() {
                   undefined,
                   { hour: "numeric", minute: "2-digit" }
                 )}
+                viewportHeight={chosenSlot.viewportHeight}
               />
             ) : null}
           </TimeGrid>
