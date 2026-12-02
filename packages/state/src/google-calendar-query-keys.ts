@@ -6,7 +6,7 @@ export interface GoogleEventsWindow {
 }
 
 export const GOOGLE_CALENDARS_QUERY_KEY = ["google-calendars"] as const;
-export const GOOGLE_COLORS_QUERY_KEY = ["google-colors"] as const;
+const GOOGLE_COLORS_QUERY_KEY = ["google-colors"] as const;
 export const GOOGLE_EVENTS_QUERY_KEY = ["google-events"] as const;
 /** A recurring event's series (its master), as loaded for its editor. */
 export const GOOGLE_EVENT_MASTER_QUERY_KEY = ["google-event-master"] as const;

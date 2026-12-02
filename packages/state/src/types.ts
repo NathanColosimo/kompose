@@ -1,4 +1,4 @@
-export interface UnlinkAccountInput {
+interface UnlinkAccountInput {
   /** Local Better Auth account row ID, not the provider account ID. */
   accountId: string;
 }

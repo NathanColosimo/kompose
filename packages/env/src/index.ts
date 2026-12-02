@@ -40,9 +40,6 @@ export const env = createEnv({
   skipValidation: Boolean(process.env.SKIP_ENV_VALIDATION),
 });
 
-export const isProductionDeployment =
-  env.NEXT_PUBLIC_DEPLOYMENT_ENV === "production";
-
 /**
  * Where spans are exported. A local OTLP endpoint wins over Axiom; with
  * neither, tracing is off. See documents/otel.md.

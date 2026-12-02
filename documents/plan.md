@@ -116,7 +116,7 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
 - **Runtime**: Bun + Next.js (App Router) route handlers.
 - **RPC**:
   - **oRPC** as a TS-first RPC layer (contract-first with `oc` builder).
-  - `AppRouter` (aggregated in `packages/api/src/routers/index.ts`):
+  - `appRouter` (aggregated in `packages/api/src/routers/index.ts`):
     - `googleCal.calendars.{list,get,create,update,delete}`
     - `googleCal.events.{list,get,create,update,move,delete}`
     - `googleCal.colors.list`
@@ -253,8 +253,8 @@ separate `Kompose Dev` profile.
   - **Middleware**: Implemented `checkGoogleAccountIsLinked` helper (inside handlers) to securely fetch the user's Google Access Token from the database using the session's `userId`.
   - **Handler Logic**:
     1.  Verifies Google account linking via DB.
-    2.  Constructs an Effect program using the `GoogleCalendar` service.
-    3.  Provides the live service layer (`GoogleCalendarLive`) injected with the user's access token.
+    2.  Builds the Google Calendar client for the user's access token (`makeGoogleCalendarService`).
+    3.  Constructs an Effect program that calls it.
     4.  Runs the effect and returns the result.
   - **Error Handling**: Errors that define `publicError` (such as `LinkedAccountError` and `GoogleApiError`) reach the client with a standard code and a message for users; the rest become a generic 500.
 

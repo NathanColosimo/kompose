@@ -66,7 +66,7 @@ function decodeEntity(entity: string): string {
   return HTML_ENTITY_MAP[entity] ?? `&${entity};`;
 }
 
-export function decodeHtmlEntities(value: string): string {
+function decodeHtmlEntities(value: string): string {
   return value.replace(
     /&(?<entity>#x?[0-9a-fA-F]+|[a-zA-Z]+);/gu,
     (_, entity: string) => decodeEntity(entity)

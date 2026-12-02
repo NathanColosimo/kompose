@@ -13,7 +13,7 @@ export type EventRecurrenceFrequency =
   | "MONTHLY"
   | "YEARLY";
 
-export type EventRecurrenceEnd =
+type EventRecurrenceEnd =
   | { type: "none" }
   | { type: "until"; date: string }
   | { type: "count"; count: number };
@@ -97,7 +97,7 @@ export function parseGoogleEventRecurrenceRule(
 const PLAIN_WEEKDAY = /^[A-Z]{2}$/u;
 
 /** A plain BYDAY weekday ("TU"), not a weekday of the month ("2TU"). */
-export function isPlainWeekday(code: string): boolean {
+function isPlainWeekday(code: string): boolean {
   return PLAIN_WEEKDAY.test(code);
 }
 

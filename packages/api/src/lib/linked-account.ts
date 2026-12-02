@@ -17,7 +17,7 @@ const PROVIDER_NAMES: Record<PluginProvider, string> = {
  * The user's provider account isn't linked, or Better Auth couldn't refresh
  * its access token (often a revoked grant).
  */
-export class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()(
+class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()(
   "LinkedAccountError",
   {
     accountId: Schema.String,

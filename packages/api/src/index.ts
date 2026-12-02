@@ -2,7 +2,7 @@ import "@orpc/effect/extensions/effect";
 import { ORPCError, os } from "@orpc/server";
 import type { Context } from "./context";
 
-export const base = os.$context<Context>();
+const base = os.$context<Context>();
 
 export const requireAuth = base.middleware(({ context, next }) => {
   if (!context.user?.id) {
