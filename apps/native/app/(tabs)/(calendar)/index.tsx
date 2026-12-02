@@ -84,6 +84,7 @@ import {
   todayPlainDate,
 } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -158,6 +159,8 @@ const DEFAULT_SCROLL_HOUR = 7;
 const MAX_ALL_DAY_CHIPS = 2;
 const HOUR_LABEL_CLEARANCE_PX = 10;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** "YYYY-MM-DD", the day a widget link opens. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 // Swipe thresholds for horizontal navigation without interfering with vertical scroll.
 const SWIPE_ACTIVATION_DISTANCE = 16;
 const SWIPE_TRIGGER_DISTANCE = 60;
@@ -1221,6 +1224,27 @@ export default function CalendarTab() {
   const goToToday = useCallback(() => {
     setCurrentDate(todayPlainDate(timeZone));
   }, [setCurrentDate, timeZone]);
+
+  // A widget link, `?date=YYYY-MM-DD`, opens the calendar on that day
+  // (documents/widgets.md). The param is cleared once read, so the same link
+  // works a second time.
+  const { date: linkedDate } = useLocalSearchParams<{ date?: string }>();
+  const router = useRouter();
+  useEffect(() => {
+    if (!linkedDate) {
+      return;
+    }
+    // Any app can open a kompose:// link, so anything but a plain date is
+    // ignored. Temporal alone also takes years the calendar can't draw.
+    if (ISO_DATE.test(linkedDate)) {
+      try {
+        setCurrentDate(Temporal.PlainDate.from(linkedDate));
+      } catch {
+        // Not a real day, such as February 30.
+      }
+    }
+    router.setParams({ date: undefined });
+  }, [linkedDate, router, setCurrentDate]);
 
   // Horizontal swipe gesture for navigating between day sets.
   // .runOnJS(true) runs handlers on JS thread for state updates.

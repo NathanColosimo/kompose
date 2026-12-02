@@ -8,10 +8,11 @@ const config: KnipConfig = {
     "apps/electron": {
       entry: ["src/main.ts", "src/preload.ts"],
     },
-    // @expo/fingerprint reads this file by name. It comes with expo, and the
-    // file only imports it for a JSDoc type.
+    // @expo/fingerprint reads fingerprint.config.js by name. It comes with
+    // expo, and the file only imports it for a JSDoc type.
+    // @bacons/apple-targets reads each target's config by name.
     "apps/native": {
-      entry: ["fingerprint.config.js"],
+      entry: ["fingerprint.config.js", "targets/*/expo-target.config.js"],
       ignoreDependencies: ["@expo/fingerprint"],
       ignore: ["components/ui/**"],
     },

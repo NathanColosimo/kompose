@@ -9,6 +9,7 @@ import {
   formatScheduledAt,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import {
   CalendarClock,
@@ -318,6 +319,45 @@ function buildEmptyDraft(timeZone: string): TaskDraft {
   };
 }
 
+/**
+ * The new-task draft a widget link asks for. `inbox` is a task with no start
+ * date. Otherwise `start` is the moment the task should begin and `tagId` its
+ * tag; either can be missing.
+ */
+function buildLinkedDraft(
+  timeZone: string,
+  link: { inbox: boolean; start?: string; tagId?: string }
+): TaskDraft {
+  const draft = buildEmptyDraft(timeZone);
+  if (link.inbox) {
+    return { ...draft, startDate: null };
+  }
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  let startsAt: Temporal.ZonedDateTime | null = null;
+  try {
+    startsAt = link.start
+      ? Temporal.Instant.from(link.start).toZonedDateTimeISO(timeZone)
+      : null;
+  } catch {
+    // Any app can open a kompose:// link, so a bad moment is ignored.
+  }
+  // A widget draws its link ahead of time, so the start can have passed by
+  // the time it is tapped. The task then starts on the next quarter hour.
+  if (startsAt && Temporal.ZonedDateTime.compare(startsAt, now) < 0) {
+    startsAt = now.round({
+      roundingIncrement: 15,
+      roundingMode: "ceil",
+      smallestUnit: "minute",
+    });
+  }
+  return {
+    ...draft,
+    startDate: startsAt?.toPlainDate() ?? draft.startDate,
+    startTime: startsAt?.toPlainTime() ?? null,
+    tagIds: link.tagId ? [link.tagId] : [],
+  };
+}
+
 export default function TasksScreen() {
   const { isDarkColorScheme } = useColorScheme();
   const timeZone = getSystemTimeZone();
@@ -389,6 +429,62 @@ export default function TasksScreen() {
     setSelectedTagId(null);
     setActiveTab(tab);
   }, []);
+
+  // Widget links (documents/widgets.md): `?view=today` shows Today, and
+  // `?compose=task` opens the new-task sheet, with `tag` and `start` if given
+  // (`?compose=inbox` for a task with no date). The params are cleared once
+  // read, so the same link works a second time.
+  const link = useLocalSearchParams<{
+    compose?: string;
+    start?: string;
+    tag?: string;
+    view?: string;
+  }>();
+  const router = useRouter();
+  const { isEditorOpen, openCreate } = taskFlow;
+  // A linked tag is checked against the user's tags, so wait for them.
+  const linkedTagReady = !(link.tag && tagsQuery.isPending);
+  const linkedTagId = tags.some((tag) => tag.id === link.tag)
+    ? link.tag
+    : undefined;
+  React.useEffect(() => {
+    if (!((link.compose || link.view) && linkedTagReady)) {
+      return;
+    }
+    if (link.view === "today") {
+      selectBaseTab("Today");
+    }
+    // A task already being written or edited is kept: the link is dropped.
+    if (
+      (link.compose === "task" || link.compose === "inbox") &&
+      !isEditorOpen
+    ) {
+      openCreate(
+        buildLinkedDraft(timeZone, {
+          inbox: link.compose === "inbox",
+          start: link.start,
+          tagId: linkedTagId,
+        })
+      );
+    }
+    router.setParams({
+      compose: undefined,
+      start: undefined,
+      tag: undefined,
+      view: undefined,
+    });
+  }, [
+    isEditorOpen,
+    link.compose,
+    link.start,
+    link.view,
+    linkedTagId,
+    linkedTagReady,
+    openCreate,
+    router,
+    selectBaseTab,
+    timeZone,
+  ]);
 
   const isTagView = selectedTagId !== null;
 
