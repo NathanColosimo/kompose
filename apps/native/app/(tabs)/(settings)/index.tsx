@@ -4,13 +4,13 @@ import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connection
 import Constants from "expo-constants";
 import { useAtomValue } from "jotai";
 import { Bot, SunMoon } from "lucide-react-native";
+import { FormSection } from "@/components/form/form";
 import {
   linkAccount,
   pluginSettings,
 } from "@/components/settings/plugin-settings";
 import {
   Avatar,
-  SettingsGroup,
   SettingsLink,
   SettingsPage,
 } from "@/components/settings/settings-list";
@@ -71,17 +71,17 @@ export default function SettingsScreen() {
     <SettingsPage>
       <TabTitle>Settings</TabTitle>
       {user ? (
-        <SettingsGroup>
+        <FormSection>
           <SettingsLink
             detail={user.email}
             href="/account"
             leading={<Avatar image={user.image} name={user.name} size={48} />}
             title={user.name}
           />
-        </SettingsGroup>
+        </FormSection>
       ) : null}
 
-      <SettingsGroup>
+      <FormSection>
         <SettingsLink
           href="/appearance"
           leading={<Icon as={SunMoon} size={22} />}
@@ -91,9 +91,9 @@ export default function SettingsScreen() {
               ?.label
           }
         />
-      </SettingsGroup>
+      </FormSection>
 
-      <SettingsGroup
+      <FormSection
         footer={
           connectionsQuery.isError
             ? "Couldn't load your connections."
@@ -108,16 +108,16 @@ export default function SettingsScreen() {
             section={section}
           />
         ))}
-      </SettingsGroup>
+      </FormSection>
 
-      <SettingsGroup>
+      <FormSection>
         <SettingsLink
           href="/agents"
           leading={<Icon as={Bot} size={22} />}
           title="AI agents"
           value={agents?.length === 0 ? "None" : agents?.length.toString()}
         />
-      </SettingsGroup>
+      </FormSection>
 
       <Text className="text-muted-foreground text-center text-[13px]">
         Kompose {Constants.expoConfig?.version}

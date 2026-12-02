@@ -15,6 +15,7 @@ import {
   animateFormLayout,
   FormChip,
   FormDatePicker,
+  FormDestructiveButton,
   FormItem,
   FormRow,
   FormScroll,
@@ -466,17 +467,7 @@ export function TaskEditor({
         </FormSection>
 
         {task ? (
-          <FormSection>
-            <FormItem>
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-[52px] items-center justify-center active:opacity-60"
-                onPress={requestDelete}
-              >
-                <Text className="text-destructive text-base">Delete task</Text>
-              </Pressable>
-            </FormItem>
-          </FormSection>
+          <FormDestructiveButton label="Delete task" onPress={requestDelete} />
         ) : null}
       </FormScroll>
       <Stack.Screen

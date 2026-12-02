@@ -1,8 +1,5 @@
-import {
-  SettingsGroup,
-  SettingsPage,
-  SettingsRow,
-} from "@/components/settings/settings-list";
+import { FormSection } from "@/components/form/form";
+import { SettingsPage, SettingsRow } from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
 import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 
@@ -11,7 +8,7 @@ export default function AppearanceScreen() {
 
   return (
     <SettingsPage>
-      <SettingsGroup footer="System follows your device's light or dark setting.">
+      <FormSection footer="System follows your device's light or dark setting.">
         {colorSchemeOptions.map(({ icon, label, value }) => (
           <SettingsRow
             key={value}
@@ -21,7 +18,7 @@ export default function AppearanceScreen() {
             title={label}
           />
         ))}
-      </SettingsGroup>
+      </FormSection>
     </SettingsPage>
   );
 }

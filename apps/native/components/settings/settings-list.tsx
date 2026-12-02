@@ -27,48 +27,6 @@ export function SettingsPage({ children }: { children: ReactNode }) {
   );
 }
 
-/** A card of rows, with an optional heading above and a note below. */
-export function SettingsGroup({
-  children,
-  footer,
-  title,
-}: {
-  children: ReactNode;
-  footer?: string;
-  title?: string;
-}) {
-  return (
-    <View className="gap-2">
-      {title ? (
-        <Text
-          accessibilityRole="header"
-          className="font-sans-medium text-muted-foreground px-4 text-[13px]"
-        >
-          {title}
-        </Text>
-      ) : null}
-      <View
-        className="border-border bg-card overflow-hidden rounded-[20px]"
-        style={{
-          borderCurve: "continuous",
-          borderWidth: StyleSheet.hairlineWidth,
-        }}
-      >
-        {/* Every row draws a hairline under its text; this pulls the last
-            row's out of the card, where it is clipped. */}
-        <View style={{ marginBottom: -StyleSheet.hairlineWidth }}>
-          {children}
-        </View>
-      </View>
-      {footer ? (
-        <Text className="text-muted-foreground px-4 text-[13px] leading-snug">
-          {footer}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 /**
  * Large text from this scale up moves a row's value and action under its
  * title. Beside it, "Apple Health" and "Not connected" no longer fit a
@@ -78,11 +36,10 @@ const STACKED_ROW_FONT_SCALE = 1.2;
 
 const TITLE_TONES = {
   default: "text-foreground",
-  destructive: "text-destructive",
   muted: "text-muted-foreground",
 };
 
-/** One line of a group. It is a button when it has `onPress`. */
+/** One line of a `FormSection`. It is a button when it has `onPress`. */
 export function SettingsRow({
   accessory,
   action,
@@ -118,7 +75,8 @@ export function SettingsRow({
       {leading}
       <View
         className="border-border min-h-[52px] flex-1 flex-row items-center gap-2 self-stretch py-2.5 pr-4"
-        style={{ borderBottomWidth: StyleSheet.hairlineWidth }}
+        // Above the text, as a FormItem draws its own.
+        style={{ borderTopWidth: StyleSheet.hairlineWidth }}
       >
         {/* Names and emails wrap rather than truncate: two similar accounts
             must stay tellable apart beside Unlink, at any text size. */}
