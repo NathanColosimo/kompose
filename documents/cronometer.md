@@ -27,9 +27,10 @@ packages/api/src/routers/cronometer/     The connect route and the sync service
 | `signIn({ email, password })` | `POST /api/v2/login` | A session: the user's Cronometer ID and a session key |
 | `readDay(session, day)` | `POST /api/v2/get_diary`, then `POST /api/v2/get_nutrition_scores` with the day's serving IDs | The day's totals. A day with no food logged takes one request and has none |
 
-- **Totals come from the "All Targets" group** of the nutrition scores, by Cronometer's nutrient IDs: 208 energy, 203 protein, 205 carbohydrates, 204 fat. A nutrient the user doesn't track in Cronometer has no total, and no row is stored for it.
+- **Totals come from the "All Targets" group** of the nutrition scores, by Cronometer's nutrient IDs: 208 energy, 203 protein, 205 carbohydrates, 204 fat. A nutrient the user doesn't track in Cronometer has no total, and no row is stored for it. An answer without that group fails the read, so the day keeps its stored numbers.
 - **A refused request is HTTP 200** with `{"result":"FAIL","error":"…"}`. There are no error codes, so the client tells failures apart by that sentence: `Invalid email or password`, `TOTP_CODE_REQUIRED`, `Authentication Failed` (the session ended). Any other refusal is a `CronometerApiError`.
 - **`timezone` is null in the sign-in request on purpose.** A value there replaces the time zone on the user's Cronometer account.
+- **Each request gives up after 15 seconds,** so a sign-in that holds the connection's row (see below) can't hold it longer.
 - **Two-factor authentication isn't supported.** Signing in answers with a message that says so.
 
 ## Connecting
@@ -53,7 +54,7 @@ The password is kept because sessions end: Kompose signs in again with it, witho
 
 - **A sync replaces the days it read,** so a day the user emptied in Cronometer loses its numbers.
 - **Days are read four at a time.** Each is two requests, which is also why the first read stores 30 days and not WHOOP's 90: the calendar's first read waits for it.
-- **When the session has ended,** a sync signs in again once, stores the new session, and reads the days again. It holds the connection's row while it signs in, so syncs whose session ended together sign in once: the others wait, then use the session it stored.
+- **When the session has ended,** a sync signs in again once, stores the new session, and reads the days again. It holds the connection's row while it signs in, so syncs whose session ended together sign in once: the others wait, then use the session it stored, or stop if Cronometer refused the password.
 - **When Cronometer refuses the stored password,** the connection becomes `needs-reauth`. Syncs then skip it: Cronometer locks an account out for a while after a few refused sign-ins, which would also lock the user out of the app. Settings shows Reconnect.
 - **Days are the user's own,** as Cronometer's diary counts them.
 

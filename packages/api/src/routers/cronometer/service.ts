@@ -5,6 +5,7 @@ import type {
   CronometerApiError,
   CronometerSessionExpiredError,
 } from "@kompose/cronometer/errors";
+import { CronometerSignInError } from "@kompose/cronometer/errors";
 import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
@@ -156,26 +157,36 @@ export class CronometerService extends Context.Service<CronometerService>()(
         Effect.gen(function* () {
           const db = yield* Database;
           const thisConnection = eq(connectionTable.id, connection.id);
-          const lostAccess = db
-            .update(connectionTable)
-            .set({ status: "needs-reauth" })
-            .where(thisConnection)
-            .pipe(Effect.orDie);
-
           const { password, ...session } = yield* decryptCredential(
             connection.credential
-          ).pipe(Effect.tapError(() => lostAccess));
+          ).pipe(
+            Effect.tapError(() =>
+              db
+                .update(connectionTable)
+                .set({ status: "needs-reauth" })
+                .where(thisConnection)
+                .pipe(Effect.orDie)
+            )
+          );
           // Holds the connection's row while it signs in, so syncs whose
           // session ended together sign in once: the others wait, then use
-          // the session the first one stored.
+          // what the first one stored, a session or a refused password.
           const renew = db.transaction((tx) =>
             Effect.gen(function* () {
               const [stored] = yield* tx
-                .select({ credential: connectionTable.credential })
+                .select({
+                  credential: connectionTable.credential,
+                  status: connectionTable.status,
+                })
                 .from(connectionTable)
                 .where(thisConnection)
                 .for("update");
-              if (stored && stored.credential !== connection.credential) {
+              if (stored?.status !== "active") {
+                return new CronometerSignInError({
+                  reason: "invalid-credentials",
+                });
+              }
+              if (stored.credential !== connection.credential) {
                 const { password: _, ...renewed } = yield* decryptCredential(
                   stored.credential
                 );
@@ -184,7 +195,19 @@ export class CronometerService extends Context.Service<CronometerService>()(
               const renewed = yield* signIn({
                 email: connection.email ?? "",
                 password,
-              });
+              }).pipe(
+                // Returned, not failed, so the transaction commits it.
+                Effect.catchTag("CronometerSignInError", (refused) =>
+                  tx
+                    .update(connectionTable)
+                    .set({ status: "needs-reauth" })
+                    .where(thisConnection)
+                    .pipe(Effect.as(refused))
+                )
+              );
+              if (renewed instanceof CronometerSignInError) {
+                return renewed;
+              }
               yield* tx
                 .update(connectionTable)
                 .set({
@@ -199,12 +222,15 @@ export class CronometerService extends Context.Service<CronometerService>()(
           );
           return yield* use(session).pipe(
             Effect.catchTag("CronometerSessionExpiredError", () =>
-              renew.pipe(
-                Effect.catchTag("SqlError", Effect.die),
-                // Outside the transaction, which holds the row.
-                Effect.tapErrorTag("CronometerSignInError", () => lostAccess),
-                Effect.flatMap(use)
-              )
+              Effect.gen(function* () {
+                const renewed = yield* renew.pipe(
+                  Effect.catchTag("SqlError", Effect.die)
+                );
+                if (renewed instanceof CronometerSignInError) {
+                  return yield* renewed;
+                }
+                return yield* use(renewed);
+              })
             )
           );
         });
