@@ -11,7 +11,6 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { authClient } from "@/lib/auth-client";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
 import { Toaster } from "./ui/sonner";
@@ -68,22 +67,8 @@ export default function AppProviders({
   const isCommandBarRoute = pathname === "/desktop/command-bar";
   const queryClient = getQueryClient({ suppressToasts: isCommandBarRoute });
   const storage = useMemo(() => createWebStorageAdapter(), []);
-  const stateAuthClient = useMemo(
-    () => ({
-      unlinkAccount: async ({ accountId }: { accountId: string }) => {
-        const { error } = await authClient.unlinkAccount({ accountId });
-        if (error) {
-          throw new Error(
-            error.message || error.statusText || "Failed to unlink account."
-          );
-        }
-      },
-    }),
-    []
-  );
   const config = useMemo(
     () => ({
-      authClient: stateAuthClient,
       notifyError: (error: Error) => {
         if (isCommandBarRoute) {
           return;
@@ -93,7 +78,7 @@ export default function AppProviders({
       },
       orpc,
     }),
-    [isCommandBarRoute, stateAuthClient]
+    [isCommandBarRoute]
   );
   const showReactQueryDevtools =
     clientEnv.NEXT_PUBLIC_DEPLOYMENT_ENV !== "production" && !isCommandBarRoute;

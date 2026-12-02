@@ -225,7 +225,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 |------|---------|---------|
 | `google-calendar` | `{ accountId, calendarId }` | Calendar data changed |
 | `tasks` | `{}` | Task data changed |
-| `days` | `{}` | A plugin wrote day metrics or activities, or one the phone feeds was connected or disconnected |
+| `days` | `{}` | A plugin wrote day metrics or activities, one the phone feeds was connected, or any connection was disconnected |
 | `reconnect` | `{}` | Server requests client to reconnect |
 
 ### How it works

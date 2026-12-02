@@ -85,7 +85,7 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.connections", () => {
       // First read: no stored profile, so it asks the provider and stores it.
       // The account's ID at the provider comes with it, for calendar requests.
       expect(await list()).toMatchObject([
-        { ...ada, accountId, providerAccountId: "provider" },
+        { ...ada, providerAccountId: "provider" },
       ]);
       expect(lookups).toBe(1);
 

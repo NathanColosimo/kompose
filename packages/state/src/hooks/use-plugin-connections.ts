@@ -74,7 +74,7 @@ export function usePluginConnections(
   linkAccount: (plugin: OAuthPlugin) => Promise<unknown>
 ) {
   const queryClient = useQueryClient();
-  const { authClient, orpc } = useStateConfig();
+  const { orpc } = useStateConfig();
   const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const sections: PluginSection[] = plugins.map((plugin) => ({
@@ -95,10 +95,8 @@ export function usePluginConnections(
   const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });
 
   const unlink = useMutation({
-    mutationFn: ({ accountId, id }: PluginConnection) =>
-      accountId === null
-        ? orpc.plugins.disconnect({ connectionId: id })
-        : authClient.unlinkAccount({ accountId }),
+    mutationFn: ({ id }: PluginConnection) =>
+      orpc.plugins.disconnect({ connectionId: id }),
     onSuccess: refresh,
   });
 

@@ -58,6 +58,7 @@ const auth = betterAuth({
   },
   baseURL: BASE_URL,
   database: memoryAdapter(database),
+  disabledPaths: ["/unlink-account"],
   plugins: [
     genericOAuth({
       config: [
@@ -173,26 +174,31 @@ test("a signed-in user links WHOOP", async () => {
   ]);
 });
 
-test("with WHOOP linked, the last sign-in account can't be unlinked", async () => {
+// `plugins.disconnect` unlinks through `auth.api`, which a disabled path
+// still answers, with this rule.
+test("with WHOOP linked, the last sign-in account can't be unlinked, and no client can ask over HTTP", async () => {
   const whoop = linkedAccount("whoop", "whoop-ada");
   database.account.push(whoop);
   const headers = await signedInAsAda();
 
-  const unlinkGoogle = await post(
-    "/unlink-account",
-    { accountId: "google-google-ada" },
-    headers
-  );
-  expect(unlinkGoogle.status).toBe(400);
-  expect(await unlinkGoogle.json()).toMatchObject({
-    code: "FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT",
-  });
-
-  const unlinkWhoop = await post(
+  const overHttp = await post(
     "/unlink-account",
     { accountId: whoop.id },
     headers
   );
-  expect(unlinkWhoop.status).toBe(200);
+  expect(overHttp.status).toBe(404);
+  expect(database.account).toHaveLength(2);
+
+  await expect(
+    auth.api.unlinkAccount({
+      body: { accountId: "google-google-ada" },
+      headers,
+    })
+  ).rejects.toMatchObject({
+    body: { code: "FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT" },
+    status: "BAD_REQUEST",
+  });
+
+  await auth.api.unlinkAccount({ body: { accountId: whoop.id }, headers });
   expect(database.account).toMatchObject([{ providerId: "google" }]);
 });

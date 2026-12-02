@@ -4,7 +4,8 @@ import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { implement } from "@orpc/server";
 import { waitUntil } from "@vercel/functions";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { APIError } from "better-auth/api";
+import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { uuidv7 } from "uuidv7";
 import { requireAuth } from "../..";
@@ -12,6 +13,7 @@ import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";
 import { pluginsContract } from "./contract";
+import { AccountNotUnlinkedError } from "./errors";
 
 const os = implement(pluginsContract)
   .$context<Context>()
@@ -139,7 +141,6 @@ export const pluginsRouter = os.router({
 
     return connections.map(
       ({
-        accountId,
         email,
         id,
         image,
@@ -149,7 +150,6 @@ export const pluginsRouter = os.router({
         status,
         syncedAt,
       }) => ({
-        accountId,
         email: email ?? "",
         id,
         image,
@@ -169,16 +169,38 @@ export const pluginsRouter = os.router({
   disconnect: os.disconnect.effect(function* ({ context, input }) {
     const db = yield* Database;
     const userId = context.user.id;
-    // The rows the plugin wrote go with the connection (cascade).
-    yield* db
-      .delete(connectionTable)
-      .where(
-        and(
-          eq(connectionTable.id, input.connectionId),
-          eq(connectionTable.userId, userId),
-          isNull(connectionTable.accountId)
+    const thisConnection = and(
+      eq(connectionTable.id, input.connectionId),
+      eq(connectionTable.userId, userId)
+    );
+    const [connection] = yield* db
+      .select({ accountId: connectionTable.accountId })
+      .from(connectionTable)
+      .where(thisConnection);
+    const accountId = connection?.accountId;
+    // The connection, and the rows the plugin wrote, go with it (cascade).
+    if (accountId) {
+      // Better Auth's own unlink: it keeps the user's last sign-in account,
+      // and its delete hook runs the plugin's unlink cleanup first.
+      yield* Effect.tryPromise(() =>
+        auth.api.unlinkAccount({
+          body: { accountId },
+          headers: context.headers,
+          // Leave extending the session to /get-session, as createContext does.
+          query: { disableRefresh: true },
+        })
+      ).pipe(
+        Effect.catch(({ cause }) =>
+          cause instanceof APIError && cause.status === "BAD_REQUEST"
+            ? Effect.fail(
+                new AccountNotUnlinkedError({ message: cause.message })
+              )
+            : Effect.die(cause)
         )
       );
+    } else {
+      yield* db.delete(connectionTable).where(thisConnection);
+    }
     yield* publishToUser(userId, { payload: {}, type: "days" });
     return null;
   }),

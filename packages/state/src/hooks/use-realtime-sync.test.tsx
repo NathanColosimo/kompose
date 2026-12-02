@@ -77,9 +77,6 @@ async function setup() {
   );
   const store = createStore();
   store.set(stateConfigAtom, {
-    authClient: {
-      unlinkAccount: async () => undefined,
-    },
     orpc: createORPCClient<AppRouterClient>({ call }),
   });
   const render = async (options: RealtimeSyncOptions = {}) => {

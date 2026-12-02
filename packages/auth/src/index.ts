@@ -71,6 +71,7 @@ export const auth = betterAuth({
     // path still answers.
     "/get-access-token",
     "/account-info",
+    "/unlink-account",
     // No app lists a user's sessions.
     "/list-sessions",
   ],
