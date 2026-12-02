@@ -16,7 +16,10 @@ import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
-import { useSheetScreenOptions } from "@/lib/stack-options";
+import {
+  useSheetScreenOptions,
+  useShortSheetScreenOptions,
+} from "@/lib/stack-options";
 import { createSecureStoreAdapter } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { orpc, queryClient } from "@/utils/orpc";
@@ -70,6 +73,7 @@ function RootLayoutContent() {
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
   const sheetOptions = useSheetScreenOptions();
+  const shortSheetOptions = useShortSheetScreenOptions();
 
   // A session saved on the phone shows the app at once, while the check with
   // the server is still running and after one fails.
@@ -92,6 +96,9 @@ function RootLayoutContent() {
             <Stack.Screen name="task/[id]" options={sheetOptions} />
             <Stack.Screen name="tag/new" options={sheetOptions} />
             <Stack.Screen name="tag/[id]" options={sheetOptions} />
+            <Stack.Screen name="event" options={sheetOptions} />
+            <Stack.Screen name="calendars" options={shortSheetOptions} />
+            <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
           </Stack>
         </View>
       </ThemeProvider>
