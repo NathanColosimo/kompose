@@ -45,6 +45,8 @@ export interface TaskRowActions {
     task: TaskSelectDecoded,
     startDate: Temporal.PlainDate | null
   ) => void;
+  /** Starts selecting tasks with this one, or changes whether it is one. */
+  onSelect: (task: TaskSelectDecoded) => void;
   onToggleDone: (task: TaskSelectDecoded) => void;
 }
 
@@ -158,7 +160,8 @@ function Detail({
 /**
  * A task in a list. Tap opens it, the circle marks it done, a swipe right
  * does the same, a swipe left offers a day and Delete, and a long press
- * opens the full menu.
+ * opens the full menu. While tasks are being selected the row does one
+ * thing: a tap anywhere on it selects it or lets it go.
  *
  * Memoized: a list tells its rows whether it is on screen each time a chip
  * is tapped, and no row's own props change then.
@@ -168,6 +171,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hiddenTagId,
   onShowButtons,
+  selected,
   task,
   timeZone,
   today,
@@ -179,6 +183,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   hiddenTagId: string | null;
   /** Called when a swipe left has uncovered this row's buttons. */
   onShowButtons: (row: SwipeableMethods) => void;
+  /** While tasks are being selected, whether this is one. Otherwise null. */
+  selected: boolean | null;
   task: TaskSelectDecoded;
   timeZone: string;
   today: Temporal.PlainDate;
@@ -221,6 +227,7 @@ export const TaskRow = React.memo(function TaskRowInner({
 
   return (
     <ReanimatedSwipeable
+      enabled={selected === null}
       leftThreshold={SWIPE_ACTION_WIDTH}
       onSwipeableWillOpen={(direction) => {
         // Swiping right is the whole action: there is nothing to tap.
@@ -273,10 +280,11 @@ export const TaskRow = React.memo(function TaskRowInner({
       )}
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
-      <View className="bg-background">
+      <View className={selected ? "bg-secondary" : "bg-background"}>
         <Link asChild href={`/task/${task.id}`}>
           <Link.Trigger>
             <Pressable
+              accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className="gap-1 py-3 pr-4 active:opacity-60"
               style={{ paddingLeft: ROW_INSET }}
@@ -367,6 +375,12 @@ export const TaskRow = React.memo(function TaskRowInner({
               </Link.MenuAction>
             </Link.Menu>
             <Link.MenuAction
+              icon="checklist"
+              onPress={() => actions.onSelect(task)}
+            >
+              Select
+            </Link.MenuAction>
+            <Link.MenuAction
               destructive
               icon="trash"
               onPress={() => actions.onDelete(task)}
@@ -378,10 +392,12 @@ export const TaskRow = React.memo(function TaskRowInner({
         {/* Over the row, not inside it, so the row and the circle are each
             one thing to VoiceOver. The row's left padding is its space. */}
         <Checkbox
+          accessibilityElementsHidden={selected !== null}
           accessibilityLabel={`Done: ${task.title}`}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: isDone }}
-          checked={isDone}
+          // While selecting, the circle is the selection mark.
+          checked={selected ?? isDone}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
           onCheckedChange={toggleDone}
@@ -391,6 +407,17 @@ export const TaskRow = React.memo(function TaskRowInner({
           className="bg-border"
           style={{ height: StyleSheet.hairlineWidth, marginLeft: ROW_INSET }}
         />
+        {selected === null ? null : (
+          // Over the whole row, so its link, its menu and its circle are
+          // out of reach until selecting ends.
+          <Pressable
+            accessibilityLabel={task.title}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            className="absolute inset-0"
+            onPress={() => actions.onSelect(task)}
+          />
+        )}
       </View>
     </ReanimatedSwipeable>
   );
