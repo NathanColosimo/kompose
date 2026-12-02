@@ -667,14 +667,20 @@ const DRAG_TIME_TAG_PT = 20;
 /** Room for the tag's longest range, "12:45 AM – 12:45 PM", past a narrow block. */
 const DRAG_TIME_TAG_WIDTH_PT = 160;
 
+type SnapTaskMove = Parameters<typeof snapTaskMove>[0];
+
 /** What a task block needs to be dragged to a new time; see snapTaskMove. */
-interface TaskDrag
-  extends Omit<Parameters<typeof snapTaskMove>[0], "fingerX" | "translationY"> {
+interface TaskDrag extends Pick<SnapTaskMove, "dayWidth" | "startMinutes"> {
   /** The drag ended: where it moved the task, or null if nowhere. */
   onEnd: (move: TaskMove | null) => void;
   onStart: () => void;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: number;
+  /**
+   * The days in view each side of the block's, read when the finger moves:
+   * they change as the calendar pages, and the block isn't drawn again.
+   */
+  span: () => Pick<SnapTaskMove, "daysAfter" | "daysBefore">;
 }
 
 interface TaskBlockProps extends BlockPosition, BlockTextProps {
@@ -757,8 +763,10 @@ export function TaskBlock({
   const grabXRef = useRef(0);
   const snap = (event: { translationX: number; translationY: number }) =>
     snapTaskMove({
-      ...drag,
+      ...drag.span(),
+      dayWidth: drag.dayWidth,
       fingerX: placement.left + grabXRef.current + event.translationX,
+      startMinutes: drag.startMinutes,
       translationY: event.translationY,
     });
   const pan = usePanGesture({
@@ -918,6 +926,9 @@ function DragTimeTag({
   );
 }
 
+/** An all-day chip's height, before the text scale. */
+export const ALL_DAY_CHIP_PT = 20;
+
 /** An all-day event in the row above the grid. */
 export function AllDayBlock({
   color,
@@ -936,7 +947,7 @@ export function AllDayBlock({
       accessibilityRole="button"
       className="active:opacity-80"
       onPress={onPress}
-      style={{ height: 20 * scale }}
+      style={{ height: ALL_DAY_CHIP_PT * scale }}
     >
       <Surface compact surface={surface}>
         <Text

@@ -1,32 +1,17 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import type {
-  Event as GoogleEvent,
-  RecurrenceScope,
-} from "@kompose/google-cal/schema";
-import { pluginName } from "@kompose/plugins";
+import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import {
   currentDateAtom,
   eventWindowsAtom,
-  mobileVisibleDaysAtom,
   mobileVisibleDaysCountAtom,
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
-import type {
-  DayMetrics,
-  WorkoutActivity,
-} from "@kompose/state/atoms/day-data";
 import {
   DAY_DATA_QUERY_KEY,
   dayMetricsByDayAtom,
-  describeDayMetrics,
   hasDayDataAtom,
-  shortCalories,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
 import {
   googleAccountsDataAtom,
   googleCalendarsDataAtom,
@@ -35,11 +20,6 @@ import {
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import type {
-  ItemLayout,
-  PositionedItem,
-} from "@kompose/state/collision-utils";
-import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
@@ -75,7 +55,6 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import {
   formatTimeRange,
   nearestSlotMinutes,
@@ -84,17 +63,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  Activity,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Flame,
-  Moon,
-  Utensils,
-} from "lucide-react-native";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { ChevronLeft, ChevronRight, Eye } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
@@ -106,19 +76,13 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
-import type { BlockDetail } from "@/components/calendar/calendar-blocks";
 import {
-  AllDayBlock,
-  EventBlock,
-  eventDetails,
   MAX_CALENDAR_TEXT_SCALE,
-  MIN_DRAWN_MINUTES,
-  TaskBlock,
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
 import type {
@@ -130,10 +94,34 @@ import type {
 import { isEditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventEditorSheet } from "@/components/calendar/calendar-event-editor-sheet";
 import { CalendarPickerModal } from "@/components/calendar/calendar-picker-modal";
+import {
+  AllDayCell,
+  AllDayEventChip,
+  allDayRowHeight,
+  DayColumn,
+  DayHeader,
+  HOURS,
+  PIXELS_PER_HOUR,
+  workoutDetails,
+} from "@/components/calendar/day-column";
+import type {
+  AllDayGoogleEvent,
+  PositionedGoogleEvent,
+  PositionedWorkout,
+} from "@/components/calendar/day-items";
+import {
+  googleEventsByDay,
+  taskSegmentsByDay,
+  workoutSegmentsByDay,
+} from "@/components/calendar/day-items";
+import {
+  DayStripRow,
+  TIME_GUTTER_WIDTH_PT,
+  useDayPager,
+} from "@/components/calendar/day-strip";
 import { draftTimes } from "@/components/calendar/event-times";
 import type { TaskMove } from "@/components/calendar/task-drag";
 import { moveTime } from "@/components/calendar/task-drag";
-import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -142,194 +130,19 @@ import { RadioGroup } from "@/components/ui/radio";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { askScope } from "@/lib/scope-alert";
-import { formatShortDate } from "@/lib/time-format";
 
-const PIXELS_PER_HOUR = 60;
-const MINUTES_STEP = 15;
+/** A day with nothing on it, the same list each time so its column isn't drawn again. */
+const NO_ITEMS: never[] = [];
 const DEFAULT_SCROLL_HOUR = 7;
-/** All-day chips shown per day before "+N more". */
-const MAX_ALL_DAY_CHIPS = 2;
 const HOUR_LABEL_CLEARANCE_PX = 10;
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-// Swipe thresholds for horizontal navigation without interfering with vertical scroll.
-const SWIPE_ACTIVATION_DISTANCE = 16;
-const SWIPE_TRIGGER_DISTANCE = 60;
-const SWIPE_VERTICAL_TOLERANCE = 12;
-const EVENT_BLOCK_INSET_PX = 1;
-const TIME_GUTTER_WIDTH_PX = 56;
-/** Free strip on the right of each day for tapping to create; wider when there's room. */
-function createGutterPt(visibleDays: number): number {
-  return visibleDays >= 3 ? 10 : 16;
-}
 const TIME_GUTTER_LABEL_OFFSET_PX = PIXELS_PER_HOUR / 2;
-
-// --- Temporal helpers ---
-
-function minutesFromMidnight(zdt: Temporal.ZonedDateTime): number {
-  return zdt.hour * 60 + zdt.minute;
-}
-
-function isToday(date: Temporal.PlainDate, timeZone: string): boolean {
-  const today = Temporal.Now.zonedDateTimeISO(timeZone).toPlainDate();
-  return Temporal.PlainDate.compare(date, today) === 0;
-}
-
-function formatDayHeader(date: Temporal.PlainDate): {
-  weekday: string;
-  dayNumber: number;
-} {
-  const weekday = date.toLocaleString(undefined, { weekday: "short" });
-  return { dayNumber: date.day, weekday };
-}
-
-function calculateTimePosition(timeZone: string): number {
-  const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
-}
-
-/**
- * The now line runs under the blocks so it never strikes through a title;
- * its dot is drawn on top at the column's edge.
- */
-function CurrentTimeIndicator({
-  part,
-  timeZone,
-}: {
-  part: "dot" | "line";
-  timeZone: string;
-}) {
-  const [topPosition, setTopPosition] = useState(() =>
-    calculateTimePosition(timeZone)
-  );
-
-  useEffect(() => {
-    setTopPosition(calculateTimePosition(timeZone));
-    const interval = setInterval(() => {
-      setTopPosition(calculateTimePosition(timeZone));
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [timeZone]);
-
-  return (
-    <View
-      className="pointer-events-none absolute right-0 left-0 flex-row items-center"
-      // Centered on the time: the dot is 8pt tall, the line 2pt.
-      style={{
-        top: topPosition,
-        transform: [{ translateY: part === "dot" ? -4 : -1 }],
-      }}
-    >
-      {part === "dot" ? (
-        <View className="size-2 rounded-full bg-red-500" />
-      ) : (
-        <View className="h-0.5 flex-1 bg-red-500" />
-      )}
-    </View>
-  );
-}
 
 function formatHourLabel(hour: number): string {
   const time = new Temporal.PlainTime(hour, 0);
   return time.toLocaleString(undefined, { hour: "numeric" });
 }
 
-function isoStringToZonedDateTime(str: string, timeZone: string) {
-  const instant = Temporal.Instant.from(str);
-  return instant.toZonedDateTimeISO(timeZone);
-}
-
-function calendarLookupKey(accountId: string, calendarId: string): string {
-  return `${accountId}:${calendarId}`;
-}
-
 type EventDialog = "save" | "delete" | "simple-delete" | null;
-
-interface GoogleEventSource {
-  accountId: string;
-  calendarBackgroundColor: string | null;
-  calendarColorId: string | null;
-  calendarForegroundColor: string | null;
-  calendarId: string;
-  event: GoogleEvent;
-}
-
-/** The part of a timed item on one day, for layout. */
-interface DaySegment {
-  segmentEnd: Temporal.ZonedDateTime;
-  segmentStart: Temporal.ZonedDateTime;
-}
-
-/**
- * The part of [start, end) on `day`, or null when it doesn't touch that day,
- * so an overnight item shows on both days. A zero-length item (Google allows
- * one) is a point on its start's day, midnight included.
- */
-function daySegment(
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime,
-  day: Temporal.PlainDate,
-  timeZone: string
-): DaySegment | null {
-  const { compare } = Temporal.ZonedDateTime;
-  const dayStart = day.toZonedDateTime({ timeZone });
-  const dayEnd = dayStart.add({ days: 1 });
-  const point = compare(start, end) === 0;
-  const endsBefore = point
-    ? compare(start, dayStart) < 0
-    : compare(end, dayStart) <= 0;
-  if (endsBefore || compare(start, dayEnd) >= 0) {
-    return null;
-  }
-  return {
-    segmentEnd: compare(end, dayEnd) > 0 ? dayEnd : end,
-    segmentStart: compare(start, dayStart) < 0 ? dayStart : start,
-  };
-}
-
-/** A segment's end in minutes from its day's midnight; 1440 at midnight. */
-function segmentEndMinutes({ segmentEnd, segmentStart }: DaySegment): number {
-  return segmentEnd.toPlainDate().equals(segmentStart.toPlainDate())
-    ? minutesFromMidnight(segmentEnd)
-    : 24 * 60;
-}
-
-/** Real start and end (for text and editing) plus the part on one day. */
-interface PositionedGoogleEvent extends DaySegment {
-  end: Temporal.ZonedDateTime;
-  source: GoogleEventSource;
-  start: Temporal.ZonedDateTime;
-}
-
-interface TaskSegment extends DaySegment {
-  end: Temporal.ZonedDateTime;
-  start: Temporal.ZonedDateTime;
-  task: TaskSelectDecoded;
-}
-
-interface AllDayGoogleEvent {
-  date: Temporal.PlainDate;
-  source: GoogleEventSource;
-}
-
-function useGoogleEventColors(
-  source: GoogleEventSource
-): ReturnType<typeof resolveGoogleEventColors> {
-  const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(source.accountId)
-  );
-  const calendarPaletteColor =
-    source.calendarColorId && palette?.calendar
-      ? palette.calendar[source.calendarColorId]
-      : undefined;
-  return resolveGoogleEventColors({
-    calendarBackgroundColor:
-      source.calendarBackgroundColor ?? calendarPaletteColor?.background,
-    calendarForegroundColor:
-      source.calendarForegroundColor ?? calendarPaletteColor?.foreground,
-    colorId: source.event.colorId,
-    palette: palette?.event,
-  });
-}
 
 /** The create chooser's line, naming its slot ("… for Sat, Nov 7 at 11:30 AM."). */
 function createChooserCopy(
@@ -363,295 +176,6 @@ function formatSlot(
       month: "short",
       weekday: "short",
     });
-}
-
-/** A block's height: at least its drawn minutes, less the gap between blocks. */
-function blockHeight(minutes: number): number {
-  const drawn = Math.max(minutes, MIN_DRAWN_MINUTES);
-  return (drawn / 60) * PIXELS_PER_HOUR - EVENT_BLOCK_INSET_PX;
-}
-
-/** Workouts use one teal, matching the web's --workout. */
-const WORKOUT_COLOR = {
-  dark: "hsl(176, 45%, 50%)",
-  light: "hsl(178, 45%, 38%)",
-};
-
-interface PositionedWorkout extends DaySegment {
-  details: WorkoutActivity["details"];
-  /** The whole workout's end, for its time text. */
-  end: Temporal.ZonedDateTime;
-  id: string;
-  /** The name of the plugin that recorded it, such as "WHOOP". */
-  source: string;
-  start: Temporal.ZonedDateTime;
-  /** The provider's name for it, such as its sport. */
-  title: string | null;
-}
-
-/** Each workout's part on `day`, keeping its real start and end for text. */
-function workoutSegmentsForDay(
-  day: Temporal.PlainDate,
-  workouts: WorkoutActivity[],
-  timeZone: string
-): PositionedWorkout[] {
-  return workouts.flatMap((workout) => {
-    const start = isoStringToZonedDateTime(workout.startAt, timeZone);
-    const end = isoStringToZonedDateTime(workout.endAt, timeZone);
-    const segment = daySegment(start, end, day, timeZone);
-    return segment
-      ? [
-          {
-            ...segment,
-            details: workout.details,
-            end,
-            id: workout.id,
-            source: pluginName(workout.pluginId),
-            start,
-            title: workout.title,
-          },
-        ]
-      : [];
-  });
-}
-
-/** Recovery green (67–100), yellow (34–66) or red (0–33), as on web. */
-function recoveryColor(score: number): string {
-  if (score >= 67) {
-    return "bg-emerald-500";
-  }
-  return score >= 34 ? "bg-amber-400" : "bg-red-500";
-}
-
-/** From this width a day header has room for two calorie counts in full. */
-const WIDE_DAY_HEADER_PT = 150;
-
-/** The date and the day's numbers, as VoiceOver reads a day header. */
-function dayHeaderLabel(
-  day: Temporal.PlainDate,
-  metrics: DayMetrics | undefined,
-  isTodayDay: boolean
-): string {
-  return [
-    isTodayDay ? "Today" : null,
-    day.toLocaleString(undefined, {
-      day: "numeric",
-      month: "long",
-      weekday: "long",
-    }),
-    ...(metrics ? describeDayMetrics(metrics) : []),
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-/** Recovery, strain and the sleep score under a day's date. */
-function DayStats({ metrics }: { metrics: DayMetrics | undefined }) {
-  const scale = useCalendarTextScale();
-  // The day header reads these out; see dayHeaderLabel. The row keeps its
-  // height when empty, so every header is the same height, and an item that
-  // doesn't fit the column wraps out of sight.
-  return (
-    <View
-      className="flex-row flex-wrap items-center justify-center gap-x-2 overflow-hidden"
-      style={{ height: 14 * scale }}
-    >
-      {metrics?.recovery_score === undefined ? null : (
-        <View className="flex-row items-center gap-1">
-          <View
-            className={`size-1.5 rounded-full ${recoveryColor(metrics.recovery_score)}`}
-          />
-          <Text
-            className="text-muted-foreground text-[10px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          >
-            {metrics.recovery_score}%
-          </Text>
-        </View>
-      )}
-      {metrics?.strain === undefined ? null : (
-        <View className="flex-row items-center gap-0.5">
-          <Icon as={Activity} className="text-muted-foreground" size={10} />
-          <Text
-            className="text-muted-foreground text-[10px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          >
-            {metrics.strain.toFixed(1)}
-          </Text>
-        </View>
-      )}
-      {metrics?.sleep_performance === undefined ? null : (
-        <View className="flex-row items-center gap-0.5">
-          <Icon as={Moon} className="text-muted-foreground" size={10} />
-          <Text
-            className="text-muted-foreground text-[10px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          >
-            {Math.round(metrics.sleep_performance)}%
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-/**
- * Calories burned, then eaten, beside a day's date. `short` shows thousands
- * ("2.3k") where the column is narrow, and one that still doesn't fit wraps
- * out of sight.
- */
-function DayCalories({
-  metrics,
-  short,
-}: {
-  metrics: DayMetrics | undefined;
-  short: boolean;
-}) {
-  const scale = useCalendarTextScale();
-  const items = [
-    { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
-    { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
-  ].filter((item) => item.value !== undefined);
-  // An empty view would still take the row's gap and push the date off center.
-  if (items.length === 0) {
-    return null;
-  }
-  return (
-    <View
-      className="shrink flex-row flex-wrap items-center gap-x-1 overflow-hidden"
-      style={{ height: 14 * scale }}
-    >
-      {items.map(({ icon, key, value }) =>
-        value === undefined ? null : (
-          <View className="flex-row items-center gap-px" key={key}>
-            <Icon as={icon} className="text-muted-foreground" size={10} />
-            <Text
-              className="text-muted-foreground text-[10px]"
-              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-            >
-              {short ? shortCalories(value) : Math.round(value)}
-            </Text>
-          </View>
-        )
-      )}
-    </View>
-  );
-}
-
-/** An all-day event chip, colored like its timed events. */
-function AllDayEventChip({
-  item,
-  onPress,
-}: {
-  item: AllDayGoogleEvent;
-  onPress: () => void;
-}) {
-  const { background } = useGoogleEventColors(item.source);
-  return (
-    <AllDayBlock
-      color={background}
-      onPress={onPress}
-      title={item.source.event.summary || "(No title)"}
-    />
-  );
-}
-
-/** A timed Google event on the grid, tinted with its calendar color. */
-function TimedGoogleEventBlock({
-  item,
-  onPress,
-  ...position
-}: {
-  areaWidth: number;
-  columnIndex?: number;
-  columnSpan?: number;
-  height: number;
-  item: PositionedGoogleEvent;
-  onLongPressAt?: (offsetY: number) => void;
-  onPress: () => void;
-  stackDepth?: number;
-  uncoveredMinutes?: number;
-  top: number;
-  totalColumns?: number;
-  zIndex?: number;
-}) {
-  const { background } = useGoogleEventColors(item.source);
-  const details = useMemo(
-    () => eventDetails(item.source.event),
-    [item.source.event]
-  );
-  return (
-    <EventBlock
-      {...position}
-      color={background}
-      details={details}
-      end={item.end}
-      minutes={Math.round(
-        item.segmentEnd.since(item.segmentStart).total({ unit: "minutes" })
-      )}
-      onPress={onPress}
-      start={item.start}
-      title={item.source.event.summary || "(No title)"}
-    />
-  );
-}
-
-/** The task's first tag, plus a count of the rest, then its due date. */
-function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
-  const details: BlockDetail[] = [];
-  const [first, ...rest] = task.tags;
-  if (first) {
-    details.push({
-      icon: tagIconMap[first.icon],
-      label: rest.length > 0 ? `${first.name} +${rest.length}` : first.name,
-    });
-  }
-  if (task.dueDate) {
-    details.push({
-      icon: CalendarDays,
-      label: `Due ${formatShortDate(task.dueDate)}`,
-      needsLabel: true,
-    });
-  }
-  return details;
-}
-
-/** A day's first all-day chips, then "+N more" for the rest. */
-function AllDayCellItems({
-  items,
-  onMore,
-  onOpen,
-}: {
-  items: AllDayGoogleEvent[];
-  onMore: () => void;
-  onOpen: (item: AllDayGoogleEvent) => void;
-}) {
-  return (
-    <>
-      {items.slice(0, MAX_ALL_DAY_CHIPS).map((item) => (
-        <AllDayEventChip
-          item={item}
-          key={`${item.source.accountId}-${item.source.calendarId}-${item.source.event.id}`}
-          onPress={() => onOpen(item)}
-        />
-      ))}
-      {items.length > MAX_ALL_DAY_CHIPS ? (
-        <Pressable
-          accessibilityRole="button"
-          className="active:bg-muted rounded px-1"
-          hitSlop={6}
-          onPress={onMore}
-        >
-          <Text
-            className="text-muted-foreground text-[10px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          >
-            +{items.length - MAX_ALL_DAY_CHIPS} more
-          </Text>
-        </Pressable>
-      ) : null}
-    </>
-  );
 }
 
 /** Every all-day event on one day, from its "+N more". */
@@ -693,31 +217,6 @@ function AllDayListSheet({
       </View>
     </BottomSheet>
   );
-}
-
-/** A workout's strain and calories burned, as block details. */
-function workoutDetails({
-  energyBurnedKcal,
-  strain,
-}: WorkoutActivity["details"]): BlockDetail[] {
-  const calories =
-    energyBurnedKcal === undefined ? null : Math.round(energyBurnedKcal);
-  return [
-    strain === null
-      ? null
-      : {
-          icon: Activity,
-          label: `Strain ${strain.toFixed(1)}`,
-          short: strain.toFixed(1),
-        },
-    calories === null
-      ? null
-      : {
-          icon: Flame,
-          label: `${calories.toLocaleString()} calories`,
-          short: String(calories),
-        },
-  ].filter((detail) => detail !== null);
 }
 
 /** A workout's details; workouts are read-only in Kompose. */
@@ -906,52 +405,27 @@ function EventSaveScopeDialog({
 
 export default function CalendarTab() {
   const { isDarkColorScheme } = useColorScheme();
-  const textScale = useCalendarTextScale();
   const queryClient = useQueryClient();
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
 
-  // Shared atoms for calendar state (mobile variants clamp to 1-3 days).
   const timeZone = useAtomValue(timezoneAtom);
   const setCurrentDate = useSetAtom(currentDateAtom);
-  const [visibleDaysCount, setVisibleDaysCount] = useAtom(
-    mobileVisibleDaysCountAtom
-  );
-  const visibleDays = useAtomValue(mobileVisibleDaysAtom);
+  const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
   const windows = useAtomValue(eventWindowsAtom);
+  const store = useStore();
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
-  const { tasksQuery, updateTask } = useTasks();
-  const tasks = tasksQuery.data ?? [];
-
-  const scheduledTasks = useMemo(
-    () => tasks.filter((t) => t.startDate !== null && t.startTime !== null),
-    [tasks]
-  );
+  // The mutation object is new on every render and `mutate` is not; the day
+  // columns are redrawn when a handler they take changes.
+  const {
+    tasksQuery,
+    updateTask: { mutate: mutateTask },
+  } = useTasks();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const googleAccounts = useAtomValue(googleAccountsDataAtom);
   const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
-  const calendarMetadataByKey = useMemo(() => {
-    const metadata = new Map<
-      string,
-      {
-        colorId: string | null;
-        backgroundColor: string | null;
-        foregroundColor: string | null;
-      }
-    >();
-
-    for (const entry of googleCalendars) {
-      metadata.set(calendarLookupKey(entry.accountId, entry.calendar.id), {
-        backgroundColor: entry.calendar.backgroundColor ?? null,
-        colorId: entry.calendar.colorId ?? null,
-        foregroundColor: entry.calendar.foregroundColor ?? null,
-      });
-    }
-
-    return metadata;
-  }, [googleCalendars]);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const { events: googleEvents } = useGoogleEvents({
@@ -963,178 +437,23 @@ export default function CalendarTab() {
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
-  // "Nov", or "Oct–Nov" when the visible days cross a month.
-  const firstMonth = visibleDays[0]?.toLocaleString(undefined, {
-    month: "short",
-  });
-  const lastMonth = visibleDays.at(-1)?.toLocaleString(undefined, {
-    month: "short",
-  });
-  const gutterMonths =
-    firstMonth === lastMonth ? firstMonth : `${firstMonth}–${lastMonth}`;
   // Kept while a plugin that records day data is linked, so the grid doesn't
   // move when paging to days without data.
   const showStatsRow = useAtomValue(hasDayDataAtom);
-  // Each day's column beside the time gutter, and its block area, less the
-  // border and create strip.
-  const { width: windowWidth } = useWindowDimensions();
-  const dayWidth =
-    (windowWidth - TIME_GUTTER_WIDTH_PX) / Math.max(visibleDays.length, 1);
-  const blockAreaWidth = dayWidth - 1 - createGutterPt(visibleDays.length);
-  // Each workout's part on every visible day it touches, so an overnight
-  // workout shows on both days with its real times.
-  const workoutsByDay = useMemo(
-    () =>
-      new Map(
-        visibleDays.map((day) => [
-          day.toString(),
-          workoutSegmentsForDay(day, workouts, timeZone),
-        ])
-      ),
-    [visibleDays, workouts, timeZone]
+
+  // Everything loaded, by day, so paging to a day only looks it up.
+  const { allDay: allDayEventsByDay, timed: timedEventsByDay } = useMemo(
+    () => googleEventsByDay(googleEvents, googleCalendars, timeZone),
+    [googleCalendars, googleEvents, timeZone]
   );
-
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: MVP grouping logic kept inline for now.
-  const { timedEventsByDay, allDayEventsByDay } = useMemo(() => {
-    const timed = new Map<string, PositionedGoogleEvent[]>();
-    const allDay = new Map<string, AllDayGoogleEvent[]>();
-
-    for (const day of visibleDays) {
-      const key = day.toString();
-      timed.set(key, []);
-      allDay.set(key, []);
-    }
-
-    for (const item of googleEvents) {
-      const calendarMetadata = calendarMetadataByKey.get(
-        calendarLookupKey(item.accountId, item.calendarId)
-      );
-      const source = {
-        accountId: item.accountId,
-        calendarBackgroundColor: calendarMetadata?.backgroundColor ?? null,
-        calendarColorId: calendarMetadata?.colorId ?? null,
-        calendarForegroundColor: calendarMetadata?.foregroundColor ?? null,
-        calendarId: item.calendarId,
-        event: item.event,
-      };
-      const startDate = item.event.start.date;
-      const startDateTime = item.event.start.dateTime;
-      const endDateTime = item.event.end.dateTime;
-
-      if (startDate && !startDateTime && !endDateTime) {
-        // End dates are exclusive: a trip from the 11th to the 13th shows
-        // on the 11th and 12th.
-        const date = Temporal.PlainDate.from(startDate);
-        const endDate = item.event.end.date
-          ? Temporal.PlainDate.from(item.event.end.date)
-          : date.add({ days: 1 });
-        for (const day of visibleDays) {
-          if (
-            Temporal.PlainDate.compare(day, date) >= 0 &&
-            Temporal.PlainDate.compare(day, endDate) < 0
-          ) {
-            allDay.get(day.toString())?.push({ date, source });
-          }
-        }
-        continue;
-      }
-
-      const startStr = item.event.start.dateTime ?? item.event.start.date;
-      const endStr = item.event.end.dateTime ?? item.event.end.date;
-      if (!(startStr && endStr)) {
-        continue;
-      }
-      if (!(startStr.includes("T") && endStr.includes("T"))) {
-        continue;
-      }
-
-      try {
-        const start = isoStringToZonedDateTime(startStr, timeZone);
-        const end = isoStringToZonedDateTime(endStr, timeZone);
-        for (const day of visibleDays) {
-          const segment = daySegment(start, end, day, timeZone);
-          if (segment) {
-            timed.get(day.toString())?.push({ ...segment, end, source, start });
-          }
-        }
-      } catch {
-        // Skip unparseable events.
-      }
-    }
-
-    return { allDayEventsByDay: allDay, timedEventsByDay: timed };
-  }, [calendarMetadataByKey, googleEvents, timeZone, visibleDays]);
-
-  // Each scheduled task's part on every visible day it touches.
-  const taskSegmentsByDay = useMemo(() => {
-    const map = new Map<string, TaskSegment[]>();
-    for (const day of visibleDays) {
-      map.set(day.toString(), []);
-    }
-    for (const task of scheduledTasks) {
-      if (!(task.startDate && task.startTime)) {
-        continue;
-      }
-      const start = task.startDate.toZonedDateTime({
-        plainTime: task.startTime,
-        timeZone,
-      });
-      const end = start.add({
-        minutes: Math.max(MINUTES_STEP, task.durationMinutes),
-      });
-      for (const day of visibleDays) {
-        const segment = daySegment(start, end, day, timeZone);
-        if (segment) {
-          map.get(day.toString())?.push({ ...segment, end, start, task });
-        }
-      }
-    }
-    return map;
-  }, [scheduledTasks, timeZone, visibleDays]);
-
-  // Calculate collision layouts for all visible days (tasks + google events combined).
-  const collisionLayoutsByDay = useMemo(() => {
-    const layoutsByDay = new Map<string, Map<string, ItemLayout>>();
-
-    for (const day of visibleDays) {
-      const dayKey = day.toString();
-      const taskItems: PositionedItem[] = (
-        taskSegmentsByDay.get(dayKey) ?? []
-      ).map((segment) => ({
-        endMinutes: segmentEndMinutes(segment),
-        id: segment.task.id,
-        startMinutes: minutesFromMidnight(segment.segmentStart),
-        type: "task" as const,
-      }));
-
-      const googleItems: PositionedItem[] = (
-        timedEventsByDay.get(dayKey) ?? []
-      ).map((ge) => ({
-        endMinutes: segmentEndMinutes(ge),
-        id: `${ge.source.accountId}-${ge.source.calendarId}-${ge.source.event.id}`,
-        startMinutes: minutesFromMidnight(ge.segmentStart),
-        type: "google-event" as const,
-      }));
-
-      const workoutItems: PositionedItem[] = (
-        workoutsByDay.get(dayKey) ?? []
-      ).map((workout) => ({
-        endMinutes: segmentEndMinutes(workout),
-        id: `workout-${workout.id}`,
-        startMinutes: minutesFromMidnight(workout.segmentStart),
-        type: "workout" as const,
-      }));
-
-      const allItems = [...taskItems, ...googleItems, ...workoutItems];
-      // Cover is measured against each block's drawn length (blockHeight).
-      const layout = calculateCollisionLayout(allItems, {
-        minDrawnMinutes: MIN_DRAWN_MINUTES,
-      });
-      layoutsByDay.set(dayKey, layout);
-    }
-
-    return layoutsByDay;
-  }, [visibleDays, taskSegmentsByDay, timedEventsByDay, workoutsByDay]);
+  const taskSegments = useMemo(
+    () => taskSegmentsByDay(tasksQuery.data ?? [], timeZone),
+    [tasksQuery.data, timeZone]
+  );
+  const workoutSegments = useMemo(
+    () => workoutSegmentsByDay(workouts, timeZone),
+    [workouts, timeZone]
+  );
 
   const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
   const editingEventDraft =
@@ -1233,36 +552,6 @@ export default function CalendarTab() {
         option.accountId === editingEventDraft.sourceCalendar.accountId
     );
   }, [allCalendarOptions, editingEventDraft]);
-  const goToPrevious = useCallback(() => {
-    setCurrentDate((d) => d.subtract({ days: visibleDaysCount }));
-  }, [setCurrentDate, visibleDaysCount]);
-
-  const goToNext = useCallback(() => {
-    setCurrentDate((d) => d.add({ days: visibleDaysCount }));
-  }, [setCurrentDate, visibleDaysCount]);
-
-  const goToToday = useCallback(() => {
-    setCurrentDate(todayPlainDate(timeZone));
-  }, [setCurrentDate, timeZone]);
-
-  // Horizontal swipe gesture for navigating between day sets.
-  // .runOnJS(true) runs handlers on JS thread for state updates.
-  const swipeGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .runOnJS(true)
-        .activeOffsetX([-SWIPE_ACTIVATION_DISTANCE, SWIPE_ACTIVATION_DISTANCE])
-        .failOffsetY([-SWIPE_VERTICAL_TOLERANCE, SWIPE_VERTICAL_TOLERANCE])
-        .onEnd((event) => {
-          if (event.translationX <= -SWIPE_TRIGGER_DISTANCE) {
-            goToNext();
-          } else if (event.translationX >= SWIPE_TRIGGER_DISTANCE) {
-            goToPrevious();
-          }
-        }),
-    [goToNext, goToPrevious]
-  );
-
   const openCreateEventAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
       if (!defaultCalendar) {
@@ -1345,12 +634,12 @@ export default function CalendarTab() {
 
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
-      updateTask.mutate({
+      mutateTask({
         id: task.id,
         scope: "this",
         task: { status: task.status === "done" ? "todo" : "done" },
       }),
-    [updateTask]
+    [mutateTask]
   );
 
   // The day a task is being dragged from, and where the grid was scrolled;
@@ -1359,6 +648,7 @@ export default function CalendarTab() {
     day: string;
     scrollTop: number;
   } | null>(null);
+  const pager = useDayPager({ enabled: taskDrag === null });
   // Only the start changes, so a "This and following" move keeps each
   // later occurrence's own length.
   const moveTask = useCallback(
@@ -1380,15 +670,15 @@ export default function CalendarTab() {
       if (task.seriesMasterId) {
         askScope({
           message: SCOPE_DIALOG_COPY.saveTask.description,
-          onPick: (scope) => updateTask.mutate({ ...update, scope }),
+          onPick: (scope) => mutateTask({ ...update, scope }),
           options: TASK_UPDATE_SCOPE_OPTIONS,
           title: SCOPE_DIALOG_COPY.saveTask.title,
         });
         return;
       }
-      updateTask.mutate(update);
+      mutateTask(update);
     },
-    [updateTask]
+    [mutateTask]
   );
 
   const closeCreateChooser = useCallback(() => {
@@ -1743,7 +1033,6 @@ export default function CalendarTab() {
     [closeEventModal, deleteEvent, editingEventDraft]
   );
 
-  const totalHeight = 24 * PIXELS_PER_HOUR;
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   // Track scroll position so we can restore it after a pull-to-refresh.
@@ -1792,6 +1081,76 @@ export default function CalendarTab() {
     });
   }, []);
 
+  const startOrEndTaskDrag = useCallback(
+    (day: Temporal.PlainDate | null) =>
+      setTaskDrag(
+        day && { day: day.toString(), scrollTop: scrollOffsetRef.current }
+      ),
+    []
+  );
+  // Read when a drag moves, so a day already drawn isn't drawn again each
+  // time the days in view change.
+  const taskDragSpan = useCallback(
+    (day: Temporal.PlainDate) => {
+      const daysBefore = store.get(currentDateAtom).until(day).days;
+      return {
+        daysAfter: store.get(mobileVisibleDaysCountAtom) - 1 - daysBefore,
+        daysBefore,
+      };
+    },
+    [store]
+  );
+  const openTask = useCallback(
+    (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
+    [router]
+  );
+  const openAllDayList = useCallback((day: Temporal.PlainDate) => {
+    setPendingAllDayEdit(null);
+    setAllDayListDay(day);
+  }, []);
+
+  const textScale = useCalendarTextScale();
+  // "Nov", or "Oct–Nov" when the days in view cross a month.
+  const firstMonth = pager.date.toLocaleString(undefined, { month: "short" });
+  const lastMonth = pager.date
+    .add({ days: pager.count - 1 })
+    .toLocaleString(undefined, { month: "short" });
+  const gutterMonths =
+    firstMonth === lastMonth ? firstMonth : `${firstMonth}–${lastMonth}`;
+  const today = todayPlainDate(timeZone);
+  const todayKey = today.toString();
+  // The all-day row is as tall as the days on screen need. It follows a
+  // swipe on the UI thread: with the strip between two slots, it is
+  // between the heights of the days in view from each, so the grid under
+  // it glides to its place with the page and nothing moves after it lands.
+  const allDayCounts: Record<number, number> = {};
+  for (const day of pager.days) {
+    allDayCounts[day.slot] = allDayEventsByDay.get(day.key)?.length ?? 0;
+  }
+  const { count: daysInView, position: stripPosition } = pager;
+  const allDayStyle = useAnimatedStyle(() => {
+    const heightFrom = (slot: number) => {
+      let most = 0;
+      for (let day = slot; day < slot + daysInView; day += 1) {
+        most = Math.max(most, allDayCounts[day] ?? 0);
+      }
+      return allDayRowHeight(most, textScale);
+    };
+    const at = stripPosition.get();
+    const from = heightFrom(Math.floor(at));
+    const to = heightFrom(Math.floor(at) + 1);
+    return { height: from + (to - from) * (at - Math.floor(at)) };
+  });
+  const goToToday = () => {
+    const days = pager.date.until(today).days;
+    // The page beside this one is already drawn: slide to it.
+    if (Math.abs(days) === pager.count) {
+      pager.page(days > 0 ? 1 : -1);
+    } else {
+      setCurrentDate(today);
+    }
+  };
+
   function dismissEventSaveDialog() {
     setEventDialog(null);
 
@@ -1815,14 +1174,14 @@ export default function CalendarTab() {
                 <Pressable
                   accessibilityLabel={`Show ${n} day${n > 1 ? "s" : ""}`}
                   className={`h-8 min-w-8 items-center justify-center rounded-full px-2.5 active:opacity-70 ${
-                    visibleDaysCount === n ? "bg-foreground/15" : ""
+                    pager.count === n ? "bg-foreground/15" : ""
                   }`}
                   key={n}
                   onPress={() => setVisibleDaysCount(n)}
                 >
                   <Text
                     className={
-                      visibleDaysCount === n
+                      pager.count === n
                         ? "font-sans-medium text-foreground"
                         : "text-foreground"
                     }
@@ -1845,14 +1204,14 @@ export default function CalendarTab() {
               <Pressable
                 accessibilityLabel="Previous days"
                 className="rounded-lg p-1.5 active:opacity-70"
-                onPress={goToPrevious}
+                onPress={() => pager.page(-1)}
               >
                 <Icon as={ChevronLeft} size={18} />
               </Pressable>
               <Pressable
                 accessibilityLabel="Next days"
                 className="rounded-lg p-1.5 active:opacity-70"
-                onPress={goToNext}
+                onPress={() => pager.page(1)}
               >
                 <Icon as={ChevronRight} size={18} />
               </Pressable>
@@ -1865,13 +1224,13 @@ export default function CalendarTab() {
         }}
       />
 
-      <GestureDetector gesture={swipeGesture}>
+      <GestureDetector gesture={pager.gesture}>
         <View className="flex-1">
           {/* Day headers */}
           <View className="border-border flex-row border-t border-b">
             <View
               className="border-border items-end justify-center border-r pr-2"
-              style={{ width: TIME_GUTTER_WIDTH_PX }}
+              style={{ width: TIME_GUTTER_WIDTH_PT }}
             >
               <Text
                 adjustsFontSizeToFit
@@ -1882,77 +1241,29 @@ export default function CalendarTab() {
                 {gutterMonths}
               </Text>
             </View>
-            <View className="flex-1 flex-row">
-              {visibleDays.map((day) => {
-                const isTodayHighlight = isToday(day, timeZone);
-                const { weekday, dayNumber } = formatDayHeader(day);
-
-                const metrics = metricsByDay.get(day.toString());
-
-                return (
-                  <View
-                    accessibilityActions={[
-                      { label: "New event or task", name: "activate" },
-                    ]}
-                    accessibilityHint="Creates an event or task on this day"
-                    accessibilityLabel={dayHeaderLabel(
-                      day,
-                      metrics,
-                      isTodayHighlight
-                    )}
-                    accessibilityRole="button"
-                    accessible
-                    className={`border-border flex-1 items-center justify-center gap-0.5 border-r px-0.5 py-2 ${isTodayHighlight ? "bg-foreground/[0.03]" : ""}`}
-                    key={day.toString()}
-                    // Fabric sends a VoiceOver double-tap to
-                    // onAccessibilityTap; the named action covers the
-                    // actions rotor.
-                    onAccessibilityAction={(event) => {
-                      if (event.nativeEvent.actionName === "activate") {
-                        openCreateChooserForDay(day);
-                      }
-                    }}
-                    onAccessibilityTap={() => openCreateChooserForDay(day)}
-                  >
-                    <View className="max-w-full flex-row items-center gap-1.5">
-                      <Text
-                        className={`text-sm ${isTodayHighlight ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
-                        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                      >
-                        {weekday}
-                      </Text>
-                      <View
-                        className={`items-center justify-center rounded-full px-1 ${isTodayHighlight ? "bg-primary" : ""}`}
-                        // The circle grows with its number.
-                        style={{
-                          height: 24 * textScale,
-                          minWidth: 24 * textScale,
-                        }}
-                      >
-                        <Text
-                          className={`font-sans-medium text-sm ${isTodayHighlight ? "text-primary-foreground" : "text-foreground"}`}
-                          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                        >
-                          {dayNumber}
-                        </Text>
-                      </View>
-                      <DayCalories
-                        metrics={metrics}
-                        short={dayWidth < WIDE_DAY_HEADER_PT}
-                      />
-                    </View>
-                    {showStatsRow ? <DayStats metrics={metrics} /> : null}
-                  </View>
-                );
-              })}
-            </View>
+            <DayStripRow pager={pager}>
+              {({ key }) => (
+                <DayHeader
+                  dayKey={key}
+                  dayWidth={pager.dayWidth}
+                  isToday={key === todayKey}
+                  metrics={metricsByDay.get(key)}
+                  onCreate={openCreateChooserForDay}
+                  onPage={pager.page}
+                  showStats={showStatsRow}
+                />
+              )}
+            </DayStripRow>
           </View>
 
-          {/* All-day events row; it always shows, so paging doesn't move the grid. */}
-          <View className="border-border flex-row border-b">
+          {/* All-day events row; it always shows. */}
+          <Animated.View
+            className="border-border flex-row border-b"
+            style={allDayStyle}
+          >
             <View
               className="border-border items-end border-r pt-1.5 pr-2"
-              style={{ width: TIME_GUTTER_WIDTH_PX }}
+              style={{ width: TIME_GUTTER_WIDTH_PT }}
             >
               <Text
                 adjustsFontSizeToFit
@@ -1963,31 +1274,18 @@ export default function CalendarTab() {
                 All day
               </Text>
             </View>
-            <View className="flex-1 flex-row">
-              {visibleDays.map((day) => {
-                const items = allDayEventsByDay.get(day.toString()) ?? [];
-                return (
-                  <View
-                    className="border-border min-h-7 flex-1 gap-1 border-r py-1 pl-px"
-                    key={`${day.toString()}-allday`}
-                    // Same edges as the timed cards below, inside their 1pt ring.
-                    style={{
-                      paddingRight: createGutterPt(visibleDays.length) + 1,
-                    }}
-                  >
-                    <AllDayCellItems
-                      items={items}
-                      onMore={() => {
-                        setPendingAllDayEdit(null);
-                        setAllDayListDay(day);
-                      }}
-                      onOpen={openEditAllDayEvent}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          </View>
+            <DayStripRow pager={pager}>
+              {({ key }) => (
+                <AllDayCell
+                  dayKey={key}
+                  items={allDayEventsByDay.get(key) ?? NO_ITEMS}
+                  onMore={openAllDayList}
+                  onOpen={openEditAllDayEvent}
+                  visibleDays={pager.count}
+                />
+              )}
+            </DayStripRow>
+          </Animated.View>
 
           {/* Scrollable time grid */}
           <ScrollView
@@ -2016,7 +1314,7 @@ export default function CalendarTab() {
               {/* Time gutter */}
               <View
                 className="border-border border-r"
-                style={{ width: TIME_GUTTER_WIDTH_PX }}
+                style={{ width: TIME_GUTTER_WIDTH_PT }}
               >
                 {HOURS.map((hour) => (
                   <View
@@ -2043,206 +1341,32 @@ export default function CalendarTab() {
                 ))}
               </View>
 
-              {/* Day columns */}
-              <View className="flex-1 flex-row">
-                {visibleDays.map((day, dayIndex) => {
-                  const dayKey = day.toString();
-                  const dayEvents = timedEventsByDay.get(dayKey) ?? [];
-                  const dayTasks = taskSegmentsByDay.get(dayKey) ?? [];
-                  const isTodayColumn = isToday(day, timeZone);
-                  const dayLayouts = collisionLayoutsByDay.get(dayKey);
-
-                  return (
-                    <Pressable
-                      // Not one accessibility element, so VoiceOver reaches
-                      // each block's own controls inside the column.
-                      accessible={false}
-                      className="border-border relative flex-1 border-r"
-                      key={dayKey}
-                      onPress={(e) => {
-                        const y = e.nativeEvent.locationY;
-                        const minutes = (y / PIXELS_PER_HOUR) * 60;
-                        openCreateChooserAt(day, minutes);
-                      }}
-                      // A task dragged out of its day stays over the others.
-                      style={{
-                        height: totalHeight,
-                        zIndex: taskDrag?.day === dayKey ? 1 : 0,
-                      }}
-                    >
-                      {/* Hour lines */}
-                      {HOURS.map((hour) => (
-                        <View
-                          className="border-border absolute right-0 left-0 border-t"
-                          key={`${dayKey}-line-${hour}`}
-                          style={{ top: hour * PIXELS_PER_HOUR }}
-                        />
-                      ))}
-
-                      {isTodayColumn ? (
-                        <CurrentTimeIndicator part="line" timeZone={timeZone} />
-                      ) : null}
-
-                      {/* Blocks stop short of the right edge, so a slot
-                          is always free to tap for a new event. */}
-                      <View
-                        pointerEvents="box-none"
-                        style={{
-                          bottom: 0,
-                          left: 0,
-                          position: "absolute",
-                          right: createGutterPt(visibleDays.length),
-                          top: 0,
-                        }}
-                      >
-                        {/* Google events */}
-                        {dayEvents.map((evt) => {
-                          const eventId = `${evt.source.accountId}-${evt.source.calendarId}-${evt.source.event.id}`;
-                          const layout = dayLayouts?.get(eventId);
-                          const startMinutes = minutesFromMidnight(
-                            evt.segmentStart
-                          );
-                          const durationMinutes = Math.max(
-                            MINUTES_STEP,
-                            Math.round(
-                              evt.segmentEnd
-                                .since(evt.segmentStart)
-                                .total({ unit: "minutes" })
-                            )
-                          );
-                          const top = (startMinutes / 60) * PIXELS_PER_HOUR;
-                          const adjustedTop = top + EVENT_BLOCK_INSET_PX / 2;
-                          const adjustedHeight = blockHeight(durationMinutes);
-
-                          return (
-                            <TimedGoogleEventBlock
-                              areaWidth={blockAreaWidth}
-                              columnIndex={layout?.columnIndex}
-                              columnSpan={layout?.columnSpan}
-                              height={adjustedHeight}
-                              item={evt}
-                              key={`${eventId}-${evt.segmentStart.toString()}`}
-                              onPress={() => openEditTimedEvent(evt)}
-                              stackDepth={layout?.stackDepth}
-                              top={adjustedTop}
-                              totalColumns={layout?.totalColumns}
-                              uncoveredMinutes={layout?.uncoveredMinutes}
-                              zIndex={layout?.zIndex}
-                            />
-                          );
-                        })}
-
-                        {/* Workouts */}
-                        {(workoutsByDay.get(dayKey) ?? []).map((workout) => {
-                          const layout = dayLayouts?.get(
-                            `workout-${workout.id}`
-                          );
-                          const minutes = Math.round(
-                            workout.segmentEnd
-                              .since(workout.segmentStart)
-                              .total({ unit: "minutes" })
-                          );
-                          return (
-                            <EventBlock
-                              areaWidth={blockAreaWidth}
-                              color={
-                                isDarkColorScheme
-                                  ? WORKOUT_COLOR.dark
-                                  : WORKOUT_COLOR.light
-                              }
-                              columnIndex={layout?.columnIndex}
-                              columnSpan={layout?.columnSpan}
-                              details={workoutDetails(workout.details)}
-                              end={workout.end}
-                              height={blockHeight(minutes)}
-                              key={workout.id}
-                              minutes={minutes}
-                              onPress={() => setOpenWorkout(workout)}
-                              stackDepth={layout?.stackDepth}
-                              start={workout.start}
-                              title={workout.title || "Workout"}
-                              top={
-                                (minutesFromMidnight(workout.segmentStart) /
-                                  60) *
-                                  PIXELS_PER_HOUR +
-                                EVENT_BLOCK_INSET_PX / 2
-                              }
-                              totalColumns={layout?.totalColumns}
-                              uncoveredMinutes={layout?.uncoveredMinutes}
-                              zIndex={layout?.zIndex}
-                            />
-                          );
-                        })}
-
-                        {/* Scheduled tasks */}
-                        {dayTasks.map((segment) => {
-                          const { end, start, task } = segment;
-                          const layout = dayLayouts?.get(task.id);
-                          const durationMinutes = Math.round(
-                            segment.segmentEnd
-                              .since(segment.segmentStart)
-                              .total({ unit: "minutes" })
-                          );
-                          const top =
-                            (minutesFromMidnight(segment.segmentStart) / 60) *
-                            PIXELS_PER_HOUR;
-                          const adjustedTop = top + EVENT_BLOCK_INSET_PX / 2;
-                          const adjustedHeight = blockHeight(durationMinutes);
-
-                          return (
-                            <TaskBlock
-                              areaWidth={blockAreaWidth}
-                              color={taskTagSwatch(task.tags)}
-                              columnIndex={layout?.columnIndex}
-                              columnSpan={layout?.columnSpan}
-                              description={task.description}
-                              details={taskDetails(task)}
-                              done={task.status === "done"}
-                              drag={{
-                                dayWidth,
-                                daysAfter: visibleDays.length - 1 - dayIndex,
-                                daysBefore: dayIndex,
-                                onEnd: (move) => {
-                                  setTaskDrag(null);
-                                  if (move) {
-                                    moveTask(task, start, move);
-                                  }
-                                },
-                                onStart: () =>
-                                  setTaskDrag({
-                                    day: dayKey,
-                                    scrollTop: scrollOffsetRef.current,
-                                  }),
-                                scrollTop: taskDrag?.scrollTop ?? 0,
-                                startMinutes: minutesFromMidnight(
-                                  segment.segmentStart
-                                ),
-                              }}
-                              end={end}
-                              height={adjustedHeight}
-                              key={`${task.id}-${segment.segmentStart.toString()}`}
-                              minutes={durationMinutes}
-                              onPress={() => router.push(`/task/${task.id}`)}
-                              onToggleDone={() => toggleTaskDone(task)}
-                              stackDepth={layout?.stackDepth}
-                              start={start}
-                              title={task.title}
-                              top={adjustedTop}
-                              totalColumns={layout?.totalColumns}
-                              uncoveredMinutes={layout?.uncoveredMinutes}
-                              zIndex={layout?.zIndex}
-                            />
-                          );
-                        })}
-                      </View>
-
-                      {isTodayColumn ? (
-                        <CurrentTimeIndicator part="dot" timeZone={timeZone} />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {/* A task dragged out of its day stays over the others. */}
+              <DayStripRow pager={pager} raisedDay={taskDrag?.day}>
+                {({ key }) => (
+                  <DayColumn
+                    dayKey={key}
+                    dayWidth={pager.dayWidth}
+                    dragScrollTop={
+                      taskDrag?.day === key ? taskDrag.scrollTop : null
+                    }
+                    events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                    isToday={key === todayKey}
+                    onCreateAt={openCreateChooserAt}
+                    onMoveTask={moveTask}
+                    onOpenEvent={openEditTimedEvent}
+                    onOpenTask={openTask}
+                    onOpenWorkout={setOpenWorkout}
+                    onTaskDrag={startOrEndTaskDrag}
+                    onToggleTask={toggleTaskDone}
+                    taskDragSpan={taskDragSpan}
+                    tasks={taskSegments.get(key) ?? NO_ITEMS}
+                    timeZone={timeZone}
+                    visibleDays={pager.count}
+                    workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                  />
+                )}
+              </DayStripRow>
             </View>
           </ScrollView>
         </View>
