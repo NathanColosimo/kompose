@@ -179,8 +179,12 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   - Uses `expo/fetch` for streaming and forces `credentials: "omit"` on
     authenticated requests because the session cookie is attached manually.
   - `apps/native/utils/orpc.ts`
-  - Settings calls `clearAuthenticatedQueries` on sign-out to remove tasks,
-    linked accounts, Google profiles, calendars, colors, and events.
+  - Sign-out resets every cached query (`queryClient.resetQueries()`), and
+    sign-in marks every one stale, so no list of query keys has to keep up
+    with the app. It is a reset, not `clear()` or `removeQueries()`: those
+    drop a query from the cache without telling the shared Jotai query atoms,
+    which would keep the last session's data and show it after the next
+    sign-in.
 - Google / Apple social sign-in buttons (shown by the root layout when signed out):
   - `apps/native/components/social-auth-buttons.tsx`
 

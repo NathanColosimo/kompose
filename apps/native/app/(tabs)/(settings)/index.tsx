@@ -8,13 +8,15 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-section";
 import { authClient } from "@/lib/auth-client";
-import { clearAuthenticatedQueries } from "@/utils/orpc";
+import { queryClient } from "@/utils/orpc";
 
 export default function SettingsScreen() {
   const { data: session } = authClient.useSession();
   const handleSignOut = async () => {
     await authClient.signOut();
-    clearAuthenticatedQueries();
+    // Not clear(): that leaves the shared atoms holding the data they last
+    // read, and the next sign-in would show it.
+    queryClient.resetQueries();
   };
 
   return (
