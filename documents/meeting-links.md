@@ -1,10 +1,11 @@
 # Meeting Links
 
 ## Overview
-Meeting links are centralized in the shared state package so web and native popovers use the same parsing and creation logic.
+Web and native popovers, and the widget snapshot route, share one parser and one way to create a link.
 
 Primary entry points:
-- `packages/state/src/meeting.ts`
+- `packages/google-cal/src/meeting.ts`: `extractMeetingLink`
+- `packages/state/src/meeting.ts`: `buildGoogleMeetConferenceData`
 
 ## Extracting a meeting link
 `extractMeetingLink(event)` inspects:
@@ -12,7 +13,7 @@ Primary entry points:
 - URLs found in `event.location`
 - URLs found in `event.description`
 
-Hosts come from the `MEETING_RULES` table in `meeting.ts`. A host starting with `.` matches its subdomains:
+Hosts come from the `MEETING_RULES` table in `packages/google-cal/src/meeting.ts`. A host starting with `.` matches its subdomains:
 - Google Meet: `meet.google.com`
 - Zoom: `zoom.us`, `zoom.com`, `.zoom.us`
 - Microsoft Teams: `teams.microsoft.com`

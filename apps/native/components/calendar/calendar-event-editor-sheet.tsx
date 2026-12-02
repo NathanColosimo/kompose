@@ -1,9 +1,9 @@
 import type { LocationSuggestion } from "@kompose/api/routers/maps/contract";
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import type { MeetingLink } from "@kompose/google-cal/meeting";
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import {
   describeEventRecurrence,
   monthlyDayOptions,
@@ -33,11 +33,7 @@ import {
 } from "@kompose/state/google-event-recurrence";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
-import type { MeetingLink } from "@kompose/state/meeting";
-import {
-  buildGoogleMeetConferenceData,
-  extractMeetingLink,
-} from "@kompose/state/meeting";
+import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import {
   formatAllDayWhen,
   formatEventWhen,

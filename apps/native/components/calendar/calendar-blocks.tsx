@@ -1,5 +1,5 @@
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { extractMeetingLink } from "@kompose/state/meeting";
 import { withSoftHyphens } from "@kompose/state/soft-hyphens";
 import {
   formatClockRange,

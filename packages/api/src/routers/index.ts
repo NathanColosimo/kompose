@@ -10,6 +10,7 @@ import { pluginsContract } from "./plugins/contract";
 import { syncContract } from "./sync/contract";
 import { tagContract } from "./tag/contract";
 import { taskContract } from "./task/contract";
+import { widgetsContract } from "./widgets/contract";
 
 const appContract = {
   agents: agentsContract,
@@ -20,6 +21,7 @@ const appContract = {
   sync: syncContract,
   tags: tagContract,
   tasks: taskContract,
+  widgets: widgetsContract,
 };
 
 const app = implement(appContract).$context<Context>().use(sendPublicErrors);
@@ -48,6 +50,9 @@ export const appRouter = app.router({
   })),
   tasks: app.tasks.lazy(async () => ({
     default: (await import("./task/router")).taskRouter,
+  })),
+  widgets: app.widgets.lazy(async () => ({
+    default: (await import("./widgets/router")).widgetsRouter,
   })),
 });
 

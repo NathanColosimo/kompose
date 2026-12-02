@@ -1,7 +1,11 @@
+import type { DaySegment } from "@kompose/api/lib/calendar-days";
+import { daySegment, googleEventSpan } from "@kompose/api/lib/calendar-days";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -27,10 +31,7 @@ import {
   shortCalories,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import {
   googleAccountsDataAtom,
   googleCalendarsDataAtom,
@@ -77,7 +78,6 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import {
   formatTimeRange,
   nearestSlotMinutes,
@@ -260,39 +260,6 @@ interface GoogleEventSource {
   event: GoogleEvent;
 }
 
-/** The part of a timed item on one day, for layout. */
-interface DaySegment {
-  segmentEnd: Temporal.ZonedDateTime;
-  segmentStart: Temporal.ZonedDateTime;
-}
-
-/**
- * The part of [start, end) on `day`, or null when it doesn't touch that day,
- * so an overnight item shows on both days. A zero-length item (Google allows
- * one) is a point on its start's day, midnight included.
- */
-function daySegment(
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime,
-  day: Temporal.PlainDate,
-  timeZone: string
-): DaySegment | null {
-  const { compare } = Temporal.ZonedDateTime;
-  const dayStart = day.toZonedDateTime({ timeZone });
-  const dayEnd = dayStart.add({ days: 1 });
-  const point = compare(start, end) === 0;
-  const endsBefore = point
-    ? compare(start, dayStart) < 0
-    : compare(end, dayStart) <= 0;
-  if (endsBefore || compare(start, dayEnd) >= 0) {
-    return null;
-  }
-  return {
-    segmentEnd: compare(end, dayEnd) > 0 ? dayEnd : end,
-    segmentStart: compare(start, dayStart) < 0 ? dayStart : start,
-  };
-}
-
 /** A segment's end in minutes from its day's midnight; 1440 at midnight. */
 function segmentEndMinutes({ segmentEnd, segmentStart }: DaySegment): number {
   return segmentEnd.toPlainDate().equals(segmentStart.toPlainDate())
@@ -324,15 +291,11 @@ function useGoogleEventColors(
   const palette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
   );
-  const calendarPaletteColor =
-    source.calendarColorId && palette?.calendar
-      ? palette.calendar[source.calendarColorId]
-      : undefined;
   return resolveGoogleEventColors({
-    calendarBackgroundColor:
-      source.calendarBackgroundColor ?? calendarPaletteColor?.background,
-    calendarForegroundColor:
-      source.calendarForegroundColor ?? calendarPaletteColor?.foreground,
+    calendarBackgroundColor: source.calendarBackgroundColor,
+    calendarColorId: source.calendarColorId,
+    calendarForegroundColor: source.calendarForegroundColor,
+    calendarPalette: palette?.calendar,
     colorId: source.event.colorId,
     palette: palette?.event,
   });
@@ -1049,48 +1012,29 @@ export default function CalendarTab() {
         calendarId: item.calendarId,
         event: item.event,
       };
-      const startDate = item.event.start.date;
-      const startDateTime = item.event.start.dateTime;
-      const endDateTime = item.event.end.dateTime;
-
-      if (startDate && !startDateTime && !endDateTime) {
+      const span = googleEventSpan(item.event, timeZone);
+      if (!span) {
+        continue;
+      }
+      if (span.allDay) {
         // End dates are exclusive: a trip from the 11th to the 13th shows
         // on the 11th and 12th.
-        const date = Temporal.PlainDate.from(startDate);
-        const endDate = item.event.end.date
-          ? Temporal.PlainDate.from(item.event.end.date)
-          : date.add({ days: 1 });
         for (const day of visibleDays) {
           if (
-            Temporal.PlainDate.compare(day, date) >= 0 &&
-            Temporal.PlainDate.compare(day, endDate) < 0
+            Temporal.PlainDate.compare(day, span.start) >= 0 &&
+            Temporal.PlainDate.compare(day, span.end) < 0
           ) {
-            allDay.get(day.toString())?.push({ date, source });
+            allDay.get(day.toString())?.push({ date: span.start, source });
           }
         }
         continue;
       }
-
-      const startStr = item.event.start.dateTime ?? item.event.start.date;
-      const endStr = item.event.end.dateTime ?? item.event.end.date;
-      if (!(startStr && endStr)) {
-        continue;
-      }
-      if (!(startStr.includes("T") && endStr.includes("T"))) {
-        continue;
-      }
-
-      try {
-        const start = isoStringToZonedDateTime(startStr, timeZone);
-        const end = isoStringToZonedDateTime(endStr, timeZone);
-        for (const day of visibleDays) {
-          const segment = daySegment(start, end, day, timeZone);
-          if (segment) {
-            timed.get(day.toString())?.push({ ...segment, end, source, start });
-          }
+      const { end, start } = span;
+      for (const day of visibleDays) {
+        const segment = daySegment(start, end, day, timeZone);
+        if (segment) {
+          timed.get(day.toString())?.push({ ...segment, end, source, start });
         }
-      } catch {
-        // Skip unparseable events.
       }
     }
 

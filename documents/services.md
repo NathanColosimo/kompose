@@ -12,7 +12,8 @@ appRouter
 ├── plugins     → The user's plugin connections
 ├── sync        → SSE realtime event stream
 ├── tags        → Tag CRUD
-└── tasks       → Task CRUD (with recurrence)
+├── tasks       → Task CRUD (with recurrence)
+└── widgets     → What the iOS Home Screen widgets show
 ```
 
 Supporting systems sit alongside routers:
@@ -152,10 +153,11 @@ Same pattern as TaskService — `Effect.Service` with `accessors: true`, methods
 |------|---------|
 | `routers/google-cal/contract.ts` | oRPC contract (calendars, events, colors) |
 | `routers/google-cal/router.ts` | oRPC handler implementations |
+| `routers/google-cal/client.ts` | `getGoogleCalendar`, and the cached reads (`readCalendars`, `readColors`, `readEvents`) that the router and `widgets.snapshot` share |
 | `routers/google-cal/cache.ts` | `GoogleCalendarCacheService` — Redis caching layer |
 | `routers/google-cal/errors.ts` | `Schema.TaggedError` error types (`NonEditableGoogleEventError`) |
 
-The actual `GoogleCalendar` Effect client lives in `packages/google-cal/src/client.ts` — the router resolves an OAuth access token per-request and provides `GoogleCalendarLive(accessToken)`.
+The actual `GoogleCalendar` Effect client lives in `packages/google-cal/src/client.ts` — `getGoogleCalendar` fetches the account's OAuth access token and builds it.
 
 ### Router operations
 
@@ -165,22 +167,24 @@ The actual `GoogleCalendar` Effect client lives in `packages/google-cal/src/clie
 
 ### Pattern
 
-Read handlers check the user-scoped cache first and only on a miss call `getGoogleCalendar(userId, accountId)`, which fetches the access token with `getLinkedAccessToken` (`lib/linked-account.ts`, which also checks the user owns the account) and returns the Google client. Mutating handlers invalidate relevant cache keys and publish a realtime `google-calendar` event.
+Every handler first resolves the account with `getLinkedAccount` (`lib/linked-account.ts`), which checks the user owns it. The cached reads in `client.ts` then check the user-scoped cache and only on a miss call `getGoogleCalendar(link)`, which fetches the access token with `getLinkedAccessToken` and returns the Google client. Mutating handlers invalidate relevant cache keys and publish a realtime `google-calendar` event.
 
 ```ts
-list: os.calendars.list.effect(function* ({ input, context }) {
+export const readCalendars = Effect.fn("GoogleCal.readCalendars")(function* (
+  link: LinkedAccount
+) {
   const cache = yield* GoogleCalendarCacheService;
 
-  // Cache-first read, scoped to the user
-  const cached = yield* cache.getCachedCalendars(context.user.id, input.accountId);
+  // Cache-first read, scoped to the user and the linked account row
+  const cached = yield* cache.getCachedCalendars(link.userId, link.id);
   if (Option.isSome(cached)) return cached.value;
 
-  // API fallback: ownership check + token only on a miss
-  const google = yield* getGoogleCalendar(context.user.id, input.accountId);
-  const data = yield* google.listCalendars();
-  yield* cache.setCachedCalendars(context.user.id, input.accountId, data);
-  return data;
-}),
+  // API fallback: token only on a miss
+  const google = yield* getGoogleCalendar(link);
+  const calendars = yield* google.listCalendars();
+  yield* cache.setCachedCalendars(link.userId, link.id, calendars);
+  return calendars;
+});
 ```
 
 Cache layer details are documented in [`caching.md`](./caching.md).
@@ -192,6 +196,12 @@ Cache layer details are documented in [`caching.md`](./caching.md).
 | `LinkedAccountError` | `lib/linked-account.ts` | Account not linked, or Better Auth couldn't refresh its token |
 | `GoogleApiError` | `@kompose/google-cal` | Google API returned an error |
 | `GoogleCalendarZodError` | `@kompose/google-cal` | Response failed Zod parse |
+
+---
+
+## Widgets Service
+
+`routers/widgets/` has one read, `widgets.snapshot`, for the iOS Home Screen widgets. See [`widgets.md`](./widgets.md).
 
 ---
 
@@ -516,6 +526,6 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
 
 | Entry point | File | Behavior |
 |-------------|------|----------|
-| oRPC handler | `apps/web/src/app/api/rpc/[[...rest]]/route.ts` | All oRPC routes — tasks, tags, google-cal, maps, sync |
+| oRPC handler | `apps/web/src/app/api/rpc/[[...rest]]/route.ts` | All oRPC routes — tasks, tags, google-cal, maps, sync, widgets |
 | SSE connect | `routers/sync/router.ts` | Fire-and-forget each plugin's connect work (`refreshAll`, `syncRecent`), then return Redis iterator |
 | Webhooks | `apps/web/src/app/api/webhooks/[source]/route.ts` | The source's handler checks the call and replies; its work (for Google Calendar: `handleGoogleNotification`, then `refreshAll` if the calendar list changed) runs in `after()` through `appRuntime` |

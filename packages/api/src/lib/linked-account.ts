@@ -4,7 +4,7 @@ import { account } from "@kompose/db/schema/auth";
 import type { PluginProvider } from "@kompose/plugins";
 import { pluginProviderSchema } from "@kompose/plugins";
 import { APIError } from "better-auth/api";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import type { PublicError } from "../errors";
 
@@ -79,6 +79,28 @@ export const getLinkedAccount = Effect.fn("getLinkedAccount")(
 );
 
 export type LinkedAccount = Effect.Success<ReturnType<typeof getLinkedAccount>>;
+
+/** Every account of a provider the user has linked, oldest first. */
+export const listLinkedAccounts = Effect.fn("listLinkedAccounts")(
+  function* (params: { providerId: PluginProvider; userId: string }) {
+    yield* Effect.annotateCurrentSpan("userId", params.userId);
+
+    const db = yield* Database;
+    const rows = yield* db
+      .select({ accountId: account.accountId, id: account.id })
+      .from(account)
+      .where(
+        and(
+          eq(account.providerId, params.providerId),
+          eq(account.userId, params.userId)
+        )
+      )
+      .orderBy(asc(account.createdAt))
+      .pipe(Effect.orDie);
+
+    return rows.map((row): LinkedAccount => ({ ...params, ...row }));
+  }
+);
 
 /** Fetch a token for the exact linkage checked before the cache lookup. */
 export const getLinkedAccessToken = Effect.fn("getLinkedAccessToken")(

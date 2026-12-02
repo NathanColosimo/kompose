@@ -16,7 +16,7 @@
 - `atoms/auth.ts`: Auth convenience atoms, including synchronous
   `lastUsedLoginMethodAtom` sourced from the configured auth client.
 - `atoms/current-date.ts`: Calendar date, timezone, visible days, event window atoms, and reactive `todayPlainDateAtom` / `nowZonedDateTimeAtom` (refreshed every 60s and on window focus/visibility via `todayTickAtom`).
-- `atoms/google-colors.ts`: Google color palette atoms with normalization helpers.
+- `atoms/google-colors.ts`: Google color palette atoms. The pastel normalization and `resolveGoogleEventColors` are in `packages/google-cal/src/colors.ts`, which the API uses too.
 - `account-query-keys.ts`: Shared query keys for linked Better Auth account discovery.
 - `atoms/google-data.ts`: Shared linked Better Auth account query, Google-account derivations, per-account calendars, and derived visible calendar ids. The effective visible set is calculated during reads: if no explicit preference is saved yet, all currently loaded calendars are treated as visible; explicit saved selections are filtered against linked accounts after successful account discovery, and against each account’s calendars only after its calendar-list query succeeds. Failed or pending lists keep saved IDs in the live selection. Derivation never rewrites persisted preferences. `googleCalendarsLoadingAtom` is true until the linked accounts, each Google account's calendars, and the saved calendar choice have loaded once.
 - `atoms/visible-calendars.ts`: Visible calendar selection atoms, a persisted-storage hydration flag, and toggle helpers. Missing persisted state remains `null` as "no explicit preference yet".
@@ -33,7 +33,7 @@
 - `hooks/use-realtime-sync.ts`: Shared SSE sync hook. Initial connects now stay quiet; broad task/calendar invalidation only happens after an explicit `reconnect` event.
 - `hooks/use-tasks.ts`: Shared task query + optimistic mutations. Editors close immediately; failed writes roll back and use the app's error toast.
 - `hooks/use-today-tick.ts`: Keeps `todayPlainDateAtom` and `nowZonedDateTimeAtom` fresh by incrementing `todayTickAtom` every 60 seconds and on window focus/visibility change. Mounted in `StateProvider`.
-- `task-presentation.ts`: Pure `deriveTaskPresentation(task, ctx)` shared by date sections, tag sections, and search. Returns independent Inbox membership, a section for the target date, and a navigation destination. The context supplies today, now, timezone, and an optional target date (defaults to today).
+- `packages/api/src/routers/task/presentation.ts` (in `@kompose/api`, so the widget snapshot route uses it too): Pure `deriveTaskPresentation(task, ctx)` shared by date sections, tag sections, and search. Returns independent Inbox membership, a section for the target date, and a navigation destination. The context supplies today, now, timezone, and an optional target date (defaults to today). `TODAY_SECTION_ORDER` is the order the Today list shows its sections in.
 - `task-search-routing.ts`: Creates and serializes command-bar open requests from the derived destination, including the date for sidebar navigation.
 - `hooks/use-task-sections.ts`: Shared Inbox and date sections, partitioned in one pass using `deriveTaskPresentation`. Uses reactive today/now atoms for correct overdue detection across midnight boundaries.
 - `hooks/use-tag-task-sections.ts`: Partitions non-recurring tagged tasks in one pass into Overdue/Todo/Done. Evaluates presentation for real today and computes each overdue sort timestamp once, before sorting.
