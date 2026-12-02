@@ -135,8 +135,8 @@ export function shortCalories(value: number): string {
 const formatWholeNumber = (value: number) => Math.round(value).toLocaleString();
 
 /**
- * Every number of a day in words, for a tooltip or a screen reader: the
- * header itself has room for a few.
+ * Every number of a day in words, for a screen reader: the header itself
+ * has room for a few.
  */
 export function describeDayMetrics(metrics: DayMetrics): string[] {
   const {

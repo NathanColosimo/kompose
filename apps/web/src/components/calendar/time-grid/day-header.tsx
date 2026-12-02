@@ -10,9 +10,15 @@ import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import { Activity, Flame, Moon, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
-import { memo } from "react";
+import { memo, useId } from "react";
 import type { Temporal } from "temporal-polyfill";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { DayDetails, recoveryColor } from "./day-details";
 
 interface DayHeaderProps {
   date: Temporal.PlainDate;
@@ -21,17 +27,6 @@ interface DayHeaderProps {
   /** Every header keeps the stats row, so they all have the same height. */
   showStatsRow: boolean;
   width: string;
-}
-
-/** Recovery score color: green (67-100), yellow (34-66), red (0-33) */
-function recoveryColor(score: number): string {
-  if (score >= 67) {
-    return "bg-emerald-500";
-  }
-  if (score >= 34) {
-    return "bg-amber-400";
-  }
-  return "bg-red-500";
 }
 
 /** One number in the header, after its icon. */
@@ -94,21 +89,14 @@ export const DayHeader = memo(function DayHeaderInner({
   width,
 }: DayHeaderProps) {
   const isTodayHighlight = useAtomValue(todayPlainDateAtom).equals(date);
-  const description = metrics ? describeDayMetrics(metrics).join(" · ") : "";
+  const titleId = useId();
+  const description = metrics ? describeDayMetrics(metrics).join(", ") : "";
   const burned = metrics?.energy_burned_kcal;
   const eaten = metrics?.energy_eaten_kcal;
 
-  return (
-    <div
-      className={cn(
-        "border-border @container/day flex shrink-0 flex-col justify-center gap-0.5 border-r px-2.5 last:border-r-0",
-        showStatsRow ? "h-[3.75rem]" : "h-12",
-        isTodayHighlight ? "bg-foreground/[0.03]" : ""
-      )}
-      style={{ scrollSnapAlign: "start", width }}
-      title={description || undefined}
-    >
-      <div className="flex h-6 items-center gap-1.5">
+  const content = (
+    <>
+      <span className="flex h-6 items-center gap-1.5">
         <span
           className={cn(
             "text-sm",
@@ -133,7 +121,7 @@ export const DayHeader = memo(function DayHeaderInner({
         </span>
         {/* Calories burned, then eaten. They sit close, so that both fit
             beside today's date, which is wider in bold. */}
-        <div className={cn(ITEM_ROW, "-ml-0.5 flex-1 gap-x-0.5")}>
+        <span className={cn(ITEM_ROW, "-ml-0.5 flex-1 gap-x-0.5")}>
           {burned === undefined ? null : (
             <Calories
               canShorten={eaten !== undefined}
@@ -148,15 +136,15 @@ export const DayHeader = memo(function DayHeaderInner({
               value={eaten}
             />
           )}
-        </div>
-      </div>
+        </span>
+      </span>
 
       {/* After the date, so a screen reader names the day first. */}
       {description ? <span className="sr-only">{description}</span> : null}
       {showStatsRow ? (
         // Recovery, strain and the sleep score, at the width of their usual
         // widest values: "99%", "21.0" and "100%".
-        <div className={ITEM_ROW}>
+        <span className={ITEM_ROW}>
           {metrics?.recovery_score === undefined ? null : (
             <HeaderItem className="min-w-[calc(3ch+0.5rem)] gap-0.5">
               <span
@@ -180,8 +168,47 @@ export const DayHeader = memo(function DayHeaderInner({
               {Math.round(metrics.sleep_performance)}%
             </HeaderItem>
           )}
-        </div>
+        </span>
       ) : null}
-    </div>
+    </>
+  );
+  const className = cn(
+    "border-border @container/day flex shrink-0 flex-col justify-center gap-0.5 border-r px-2.5 text-left last:border-r-0",
+    showStatsRow ? "h-[3.75rem]" : "h-12",
+    isTodayHighlight ? "bg-foreground/[0.03]" : ""
+  );
+  const style = { scrollSnapAlign: "start", width } as const;
+
+  if (!metrics) {
+    return (
+      <div className={className} style={style}>
+        {content}
+      </div>
+    );
+  }
+  // A click opens every number of the day; the header has room for a few.
+  // Focus stays on the header, whose hidden text reads the same numbers, so
+  // Tab moves on to the next day instead of into a panel with nothing to
+  // focus.
+  return (
+    <Popover>
+      <PopoverTrigger
+        className={cn(
+          className,
+          "hover:bg-accent/60 data-[state=open]:bg-accent focus-visible:ring-ring cursor-pointer transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+        )}
+        style={style}
+      >
+        {content}
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-labelledby={titleId}
+        className="max-h-(--radix-popover-content-available-height) w-60 gap-0 overflow-y-auto p-1.5"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <DayDetails date={date} metrics={metrics} titleId={titleId} />
+      </PopoverContent>
+    </Popover>
   );
 });
