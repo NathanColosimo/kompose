@@ -13,8 +13,6 @@
 
 - `collision-utils.ts`: Shared layout for overlapping calendar items (web + native). Items that start within 30 minutes of a group's first one sit side by side in it; a later one stacks on top, indented one level, so a long block keeps its width and its title shows. Nothing is covered before 15 minutes of it shows.
 - `atoms/command-bar.ts`: Command bar open state and focused task id atoms.
-- `atoms/auth.ts`: Auth convenience atoms, including synchronous
-  `lastUsedLoginMethodAtom` sourced from the configured auth client.
 - `atoms/current-date.ts`: Calendar date, timezone, visible days, event window atoms, and reactive `todayPlainDateAtom` / `nowZonedDateTimeAtom` (refreshed every 60s and on window focus/visibility via `todayTickAtom`).
 - `atoms/google-colors.ts`: Google color palette atoms with normalization helpers.
 - `account-query-keys.ts`: Shared query keys for linked Better Auth account discovery.
