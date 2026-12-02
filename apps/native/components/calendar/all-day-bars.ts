@@ -15,7 +15,6 @@ export const ALL_DAY_MORE_PT = 14;
  * (`scale` is the text scale).
  */
 export function allDayRowHeight(rows: number, scale: number): number {
-  "worklet";
   const bars = Math.min(rows, MAX_ALL_DAY_LANES);
   const lines =
     bars * ALL_DAY_BAR_PT * scale +

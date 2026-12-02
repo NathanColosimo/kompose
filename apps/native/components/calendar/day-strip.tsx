@@ -207,6 +207,36 @@ export function useDayPager({
 export type DayPager = ReturnType<typeof useDayPager>;
 
 /**
+ * The height of a row above the grid that is as tall as the days in view
+ * need: `heights` is the row's height for each drawn day, by slot, and
+ * `emptyHeight` its height for a day with nothing. It follows a swipe on
+ * the UI thread: with the strip between two slots, the row is between the
+ * heights of the days in view from each. So what is under the row glides
+ * to its place while the page turns, and nothing moves after the page has
+ * landed. A change the strip doesn't move for (Today, a picked date, data
+ * arriving) sets the height at once.
+ */
+export function useStripRowHeight(
+  { count, position }: Pick<DayPager, "count" | "position">,
+  heights: Record<number, number>,
+  emptyHeight: number
+) {
+  return useAnimatedStyle(() => {
+    const heightFrom = (slot: number) => {
+      let tallest = emptyHeight;
+      for (let day = slot; day < slot + count; day += 1) {
+        tallest = Math.max(tallest, heights[day] ?? 0);
+      }
+      return tallest;
+    };
+    const at = position.get();
+    const from = heightFrom(Math.floor(at));
+    const to = heightFrom(Math.floor(at) + 1);
+    return { height: from + (to - from) * (at - Math.floor(at)) };
+  });
+}
+
+/**
  * One row of the strip: the day header row, the all-day row and the time
  * grid each draw one, and all three move together.
  */

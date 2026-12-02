@@ -10,7 +10,6 @@ import {
 import {
   DAY_DATA_QUERY_KEY,
   dayMetricsByDayAtom,
-  hasDayDataAtom,
   sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
@@ -60,7 +59,6 @@ import { ActionSheetIOS, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
-  useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
@@ -81,7 +79,13 @@ import type {
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
-import { DayColumn, DayHeader, HOURS } from "@/components/calendar/day-column";
+import {
+  DayColumn,
+  DayHeader,
+  dayHeaderRowHeight,
+  HOURS,
+  hasDayStats,
+} from "@/components/calendar/day-column";
 import type {
   GoogleEventSource,
   PositionedWorkout,
@@ -97,6 +101,7 @@ import {
   DayStripRow,
   TIME_GUTTER_WIDTH_PT,
   useDayPager,
+  useStripRowHeight,
 } from "@/components/calendar/day-strip";
 import { useEventDrag } from "@/components/calendar/event-drag";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
@@ -220,9 +225,6 @@ export default function CalendarTab() {
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
   const sleeps = useAtomValue(sleepsAtom);
-  // Kept while a plugin that records day data is linked, so the grid doesn't
-  // move when paging to days without data.
-  const showStatsRow = useAtomValue(hasDayDataAtom);
 
   // Everything loaded, by day, so paging to a day only looks it up.
   const { allDay: allDayEventsByDay, timed: timedEventsByDay } = useMemo(
@@ -609,31 +611,36 @@ export default function CalendarTab() {
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
-  // The all-day row is as tall as the days on screen need. It follows a
-  // swipe on the UI thread: with the strip between two slots, it is
-  // between the heights of the days in view from each, so the grid under
-  // it glides to its place with the page and nothing moves after it lands.
+  // The day header row and the all-day row are as tall as the days on
+  // screen need, and follow a swipe; see `useStripRowHeight`.
   const allDay = allDayLayout({
     byDay: allDayEventsByDay,
     count: pager.count,
     days: pager.days,
     firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
   });
-  const allDayRows = allDay.rows;
-  const { count: daysInView, position: stripPosition } = pager;
-  const allDayStyle = useAnimatedStyle(() => {
-    const heightFrom = (slot: number) => {
-      let most = 0;
-      for (let day = slot; day < slot + daysInView; day += 1) {
-        most = Math.max(most, allDayRows[day] ?? 0);
-      }
-      return allDayRowHeight(most, textScale);
-    };
-    const at = stripPosition.get();
-    const from = heightFrom(Math.floor(at));
-    const to = heightFrom(Math.floor(at) + 1);
-    return { height: from + (to - from) * (at - Math.floor(at)) };
-  });
+  const headerHeights: Record<number, number> = {};
+  const allDayHeights: Record<number, number> = {};
+  for (const day of pager.days) {
+    headerHeights[day.slot] = dayHeaderRowHeight(
+      hasDayStats(metricsByDay.get(day.key)),
+      textScale
+    );
+    allDayHeights[day.slot] = allDayRowHeight(
+      allDay.rows[day.slot] ?? 0,
+      textScale
+    );
+  }
+  const headerStyle = useStripRowHeight(
+    pager,
+    headerHeights,
+    dayHeaderRowHeight(false, textScale)
+  );
+  const allDayStyle = useStripRowHeight(
+    pager,
+    allDayHeights,
+    allDayRowHeight(0, textScale)
+  );
   // The chooser is drawn outside the strip, so only on a day in view.
   const chosenSlotColumn = chosenSlot
     ? pager.date.until(chosenSlot.day).days
@@ -792,7 +799,10 @@ export default function CalendarTab() {
             }
           >
             {/* Day headers */}
-            <View className="border-border flex-row border-t border-b">
+            <Animated.View
+              className="border-border flex-row border-t border-b"
+              style={headerStyle}
+            >
               <View
                 className="border-border border-r"
                 style={{ width: TIME_GUTTER_WIDTH_PT }}
@@ -807,11 +817,10 @@ export default function CalendarTab() {
                     onCreate={openCreateChooserForDay}
                     onOpenNumbers={openDayNumbers}
                     onPage={pager.page}
-                    showStats={showStatsRow}
                   />
                 )}
               </DayStripRow>
-            </View>
+            </Animated.View>
 
             {/* All-day events row; it always shows. Over the grid, for the
                 fade under it. */}
