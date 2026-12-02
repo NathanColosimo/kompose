@@ -5,10 +5,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import {
-  LINKED_ACCOUNTS_QUERY_KEY,
   PLUGIN_CONNECTIONS_QUERY_KEY,
-} from "../account-query-keys";
-import { pluginConnectionsQueryAtom } from "../atoms/plugin-connections";
+  pluginConnectionsQueryAtom,
+} from "../atoms/plugin-connections";
 import { useStateConfig } from "../config";
 import { formatScheduledAt } from "../temporal-utils";
 
@@ -90,8 +89,6 @@ export function usePluginConnections(
   /** Refetch after linking or unlinking. */
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY });
-    // The calendar reads linked accounts directly.
-    queryClient.invalidateQueries({ queryKey: LINKED_ACCOUNTS_QUERY_KEY });
   };
 
   const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });

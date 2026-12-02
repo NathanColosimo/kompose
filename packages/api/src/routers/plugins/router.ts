@@ -1,5 +1,6 @@
 import { auth } from "@kompose/auth";
 import { Database } from "@kompose/db";
+import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { implement } from "@orpc/server";
 import { waitUntil } from "@vercel/functions";
@@ -57,9 +58,9 @@ const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
 });
 
 /** A plugin the phone feeds has no account, and so no profile to fetch. */
-const hasAccount = (
-  connection: typeof connectionTable.$inferSelect
-): connection is typeof connectionTable.$inferSelect & { accountId: string } =>
+const hasAccount = <Connection extends { accountId: string | null }>(
+  connection: Connection
+): connection is Connection & { accountId: string } =>
   connection.accountId !== null;
 
 export const pluginsRouter = os.router({
@@ -80,8 +81,12 @@ export const pluginsRouter = os.router({
   connections: os.connections.effect(function* ({ context }) {
     const db = yield* Database;
     const stored = yield* db
-      .select()
+      .select({
+        connection: connectionTable,
+        providerAccountId: account.accountId,
+      })
       .from(connectionTable)
+      .leftJoin(account, eq(account.id, connectionTable.accountId))
       .where(eq(connectionTable.userId, context.user.id))
       .orderBy(asc(connectionTable.createdAt));
 
@@ -91,12 +96,13 @@ export const pluginsRouter = os.router({
     // the user reconnects it.
     const connections = yield* Effect.forEach(
       stored,
-      (connection) =>
-        hasAccount(connection) &&
+      ({ connection, providerAccountId }) =>
+        (hasAccount(connection) &&
         connection.status === "active" &&
         connection.profileUpdatedAt === null
           ? refreshProfile(connection)
-          : Effect.succeed(connection),
+          : Effect.succeed(connection)
+        ).pipe(Effect.map((listed) => ({ ...listed, providerAccountId }))),
       { concurrency: "unbounded" }
     );
 
@@ -132,13 +138,24 @@ export const pluginsRouter = os.router({
     }
 
     return connections.map(
-      ({ accountId, email, id, image, name, pluginId, status, syncedAt }) => ({
+      ({
+        accountId,
+        email,
+        id,
+        image,
+        name,
+        pluginId,
+        providerAccountId,
+        status,
+        syncedAt,
+      }) => ({
         accountId,
         email: email ?? "",
         id,
         image,
         name: name ?? "",
         pluginId,
+        providerAccountId,
         status,
         // Stored as UTC without a zone, which a client would read as local.
         syncedAt:

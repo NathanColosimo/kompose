@@ -2,41 +2,77 @@ import type {
   Calendar,
   Event as GoogleEvent,
 } from "@kompose/google-cal/schema";
-import { getPluginForProvider } from "@kompose/plugins";
-import { keepPreviousData } from "@tanstack/react-query";
-import type { Account } from "better-auth";
+import { keepPreviousData, replaceEqualDeep } from "@tanstack/react-query";
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
-import { LINKED_ACCOUNTS_QUERY_KEY } from "../account-query-keys";
 import { getStateConfig } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
+import { pluginConnectionsQueryAtom } from "./plugin-connections";
 import type { CalendarIdentifier } from "./visible-calendars";
 import {
   visibleCalendarsAtom,
   visibleCalendarsHydratedAtom,
 } from "./visible-calendars";
 
-const linkedAccountsAtom = atomWithQuery<Account[]>((get) => {
-  const { authClient } = getStateConfig(get);
+/**
+ * A linked Google account. `accountId` is Google's ID for it, which every
+ * calendar request, query key and saved calendar choice uses, not the
+ * connection's Better Auth account row.
+ */
+export interface GoogleAccount {
+  accountId: string;
+  email: string;
+  name: string;
+}
 
-  return {
-    placeholderData: keepPreviousData,
-    queryFn: () => authClient.listAccounts(),
-    queryKey: LINKED_ACCOUNTS_QUERY_KEY,
-    staleTime: 1000 * 60 * 5,
-  };
-});
-
-export const linkedAccountsDataAtom = atom<Account[]>(
-  (get) => get(linkedAccountsAtom).data ?? []
+/**
+ * The user's Google accounts, from the connections Settings also reads. A
+ * connection that needs reconnecting stays listed: its calendars load until
+ * their cache runs out, and then say to reconnect it in Settings.
+ *
+ * Connections are read again whenever a plugin syncs, which changes only
+ * their `syncedAt`. The same accounts keep the same array, so the calendar
+ * doesn't recompute.
+ */
+export const googleAccountsDataAtom = selectAtom(
+  pluginConnectionsQueryAtom,
+  ({ data = [] }, previous?: GoogleAccount[]) =>
+    replaceEqualDeep(
+      previous,
+      data.flatMap(({ email, name, pluginId, providerAccountId }) =>
+        pluginId === "google-calendar" && providerAccountId !== null
+          ? [{ accountId: providerAccountId, email, name }]
+          : []
+      )
+    )
 );
 
-export const googleAccountsDataAtom = atom<Account[]>((get) =>
-  get(linkedAccountsDataAtom).filter(
-    (account) =>
-      getPluginForProvider(account.providerId)?.id === "google-calendar"
-  )
+/**
+ * Whether the connections have loaded. Unlike the query itself, it doesn't
+ * change while they are read again.
+ */
+const connectionsLoadedAtom = atom(
+  (get) => get(pluginConnectionsQueryAtom).isSuccess
+);
+
+/**
+ * The Google accounts whose calendars to load, by Google's ID. Until the
+ * connections answer, these are the accounts of the saved calendar choice, so
+ * their calendars load alongside the connections and not after them. Their
+ * events already load that way (`resolvedVisibleCalendarIdsAtom`).
+ */
+const calendarAccountIdsAtom = atom((get) =>
+  get(connectionsLoadedAtom)
+    ? get(googleAccountsDataAtom).map((account) => account.accountId)
+    : [
+        ...new Set(
+          (get(visibleCalendarsAtom) ?? []).map(
+            (calendar) => calendar.accountId
+          )
+        ),
+      ]
 );
 
 export interface CalendarWithSource {
@@ -66,24 +102,25 @@ const googleCalendarsAtomFamily = atomFamily((accountId: string) =>
   })
 );
 
-export const googleCalendarsDataAtom = atom<CalendarWithSource[]>((get) => {
-  const accounts = get(googleAccountsDataAtom);
-  return accounts.flatMap((account) => {
-    const query = get(googleCalendarsAtomFamily(account.accountId));
-    return query.data ?? [];
-  });
-});
+export const googleCalendarsDataAtom = atom<CalendarWithSource[]>((get) =>
+  get(calendarAccountIdsAtom).flatMap(
+    (accountId) => get(googleCalendarsAtomFamily(accountId)).data ?? []
+  )
+);
 
 /**
- * True until the linked accounts, each Google account's calendars, and the
- * saved calendar choice have loaded once.
+ * True until the user's connections, each Google account's calendars, and
+ * the saved calendar choice have loaded once.
  */
 export const googleCalendarsLoadingAtom = atom((get) => {
-  if (!get(visibleCalendarsHydratedAtom) || get(linkedAccountsAtom).isPending) {
+  if (
+    !get(visibleCalendarsHydratedAtom) ||
+    get(pluginConnectionsQueryAtom).isPending
+  ) {
     return true;
   }
-  return get(googleAccountsDataAtom).some(
-    (account) => get(googleCalendarsAtomFamily(account.accountId)).isPending
+  return get(calendarAccountIdsAtom).some(
+    (accountId) => get(googleCalendarsAtomFamily(accountId)).isPending
   );
 });
 
@@ -109,19 +146,12 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
       return [];
     }
 
-    const accountsQuery = get(linkedAccountsAtom);
-    const hasResolvedAccounts = accountsQuery.isSuccess;
-    if (!hasResolvedAccounts) {
+    if (!get(connectionsLoadedAtom)) {
       return stored;
     }
 
     const linkedAccountIds = new Set(
-      (accountsQuery.data ?? [])
-        .filter(
-          (account) =>
-            getPluginForProvider(account.providerId)?.id === "google-calendar"
-        )
-        .map((account) => account.accountId)
+      get(googleAccountsDataAtom).map((account) => account.accountId)
     );
     const accountFiltered = stored.filter((calendar) =>
       linkedAccountIds.has(calendar.accountId)

@@ -70,8 +70,6 @@ export default function AppProviders({
   const storage = useMemo(() => createWebStorageAdapter(), []);
   const stateAuthClient = useMemo(
     () => ({
-      listAccounts: () =>
-        authClient.listAccounts({ fetchOptions: { throw: true } }),
       unlinkAccount: async ({ accountId }: { accountId: string }) => {
         const { error } = await authClient.unlinkAccount({ accountId });
         if (error) {

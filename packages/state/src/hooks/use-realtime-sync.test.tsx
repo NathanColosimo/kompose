@@ -78,7 +78,6 @@ async function setup() {
   const store = createStore();
   store.set(stateConfigAtom, {
     authClient: {
-      listAccounts: async () => [],
       unlinkAccount: async () => undefined,
     },
     orpc: createORPCClient<AppRouterClient>({ call }),

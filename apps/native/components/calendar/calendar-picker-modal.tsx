@@ -1,18 +1,19 @@
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
+import type {
+  CalendarWithSource,
+  GoogleAccount,
+} from "@kompose/state/atoms/google-data";
 import {
   googleAccountsDataAtom,
   googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
-import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
 import type { VisibleCalendars } from "@kompose/state/atoms/visible-calendars";
 import {
   isCalendarVisible,
   toggleCalendarSelection,
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
-import type { Account } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Check } from "lucide-react-native";
 import { useMemo } from "react";
@@ -47,7 +48,6 @@ export function CalendarPickerModal({
   const primaryColor = useColor("primary");
   const primaryForegroundColor = useColor("primaryForeground");
   const borderColor = useColor("border");
-  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const calendarsByAccount = useMemo(() => {
     const map = new Map<string, CalendarWithSource[]>();
@@ -97,31 +97,19 @@ export function CalendarPickerModal({
             No Google accounts linked.
           </Text>
         ) : (
-          googleAccounts.map((account) => {
-            const accountCalendars =
-              calendarsByAccount.get(account.accountId) ?? [];
-            // A connection's `accountId` is the Better Auth account row.
-            const connection = connectionsQuery.data?.find(
-              ({ accountId }) => accountId === account.id
-            );
-
-            return (
-              <CalendarAccountSection
-                account={account}
-                accountCalendars={accountCalendars}
-                allCalendarIds={allCalendarIds}
-                borderColor={borderColor}
-                email={connection?.email}
-                isProfileLoading={connectionsQuery.isLoading}
-                key={account.accountId}
-                name={connection?.name}
-                primaryColor={primaryColor}
-                primaryForegroundColor={primaryForegroundColor}
-                setVisibleCalendars={setVisibleCalendars}
-                visibleCalendars={visibleCalendars}
-              />
-            );
-          })
+          googleAccounts.map((account) => (
+            <CalendarAccountSection
+              account={account}
+              accountCalendars={calendarsByAccount.get(account.accountId) ?? []}
+              allCalendarIds={allCalendarIds}
+              borderColor={borderColor}
+              key={account.accountId}
+              primaryColor={primaryColor}
+              primaryForegroundColor={primaryForegroundColor}
+              setVisibleCalendars={setVisibleCalendars}
+              visibleCalendars={visibleCalendars}
+            />
+          ))
         )}
       </ScrollView>
     </BottomSheet>
@@ -129,13 +117,10 @@ export function CalendarPickerModal({
 }
 
 interface CalendarAccountSectionProps {
-  account: Account;
+  account: GoogleAccount;
   accountCalendars: CalendarWithSource[];
   allCalendarIds: CalendarId[];
   borderColor: string;
-  email: string | undefined;
-  isProfileLoading: boolean;
-  name: string | undefined;
   primaryColor: string;
   primaryForegroundColor: string;
   setVisibleCalendars: (
@@ -153,26 +138,14 @@ function CalendarAccountSection({
   primaryColor,
   primaryForegroundColor,
   borderColor,
-  email,
-  name,
-  isProfileLoading,
 }: CalendarAccountSectionProps) {
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(account.accountId)
   );
 
-  const accountTitle = isProfileLoading
-    ? "Loading Google account..."
-    : email || name || account.accountId;
-
-  let accountSubtitle: string | null;
-  if (isProfileLoading) {
-    accountSubtitle = null;
-  } else if (name && name !== email) {
-    accountSubtitle = name;
-  } else {
-    accountSubtitle = account.accountId;
-  }
+  const { email, name } = account;
+  const accountTitle = email || name || account.accountId;
+  const accountSubtitle = name && name !== email ? name : account.accountId;
 
   return (
     <View className="mb-4">
@@ -180,11 +153,9 @@ function CalendarAccountSection({
         <Text className="text-foreground font-bold" numberOfLines={1}>
           {accountTitle}
         </Text>
-        {accountSubtitle ? (
-          <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-            {accountSubtitle}
-          </Text>
-        ) : null}
+        <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+          {accountSubtitle}
+        </Text>
       </View>
       {accountCalendars.length === 0 ? (
         <Text className="text-muted-foreground py-2">

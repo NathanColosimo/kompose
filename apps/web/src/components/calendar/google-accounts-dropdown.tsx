@@ -4,7 +4,10 @@ import {
   normalizedGoogleColorsAtomFamily,
   pastelizeColor,
 } from "@kompose/state/atoms/google-colors";
-import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
+import type {
+  CalendarWithSource,
+  GoogleAccount,
+} from "@kompose/state/atoms/google-data";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
@@ -13,9 +16,8 @@ import {
   toggleCalendarSelection,
   visibleCalendarsAtom,
 } from "@kompose/state/atoms/visible-calendars";
-import { useGoogleAccounts } from "@kompose/state/hooks/use-google-accounts";
 import { useAtomValue, useSetAtom } from "jotai";
-import { CalendarRange, ChevronDown, RefreshCw } from "lucide-react";
+import { CalendarRange, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -26,12 +28,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-interface GoogleAccount {
-  accountId: string;
-  id: string;
-  providerId: string;
-}
 
 interface GoogleAccountsDropdownProps {
   googleAccounts: GoogleAccount[];
@@ -54,7 +50,6 @@ export function GoogleAccountsDropdown({
     [googleCalendars]
   );
 
-  const accountsQuery = useGoogleAccounts();
   const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
 
   const calendarsByAccount = useMemo(() => {
@@ -95,7 +90,7 @@ export function GoogleAccountsDropdown({
 
   if (googleAccounts.length === 0) {
     // Only offer to connect once the account list has actually loaded empty.
-    if (!accountsQuery.isSuccess) {
+    if (!connectionsQuery.isSuccess) {
       return null;
     }
     return (
@@ -122,24 +117,16 @@ export function GoogleAccountsDropdown({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        {googleAccounts.map((account, accountIndex) => {
-          // A connection's `accountId` is the Better Auth account row.
-          const connection = connectionsQuery.data?.find(
-            ({ accountId }) => accountId === account.id
-          );
-          return (
-            <AccountCalendarsSection
-              account={account}
-              calendars={calendarsByAccount.get(account.accountId) ?? []}
-              isCalendarVisible={isResolvedCalendarVisible}
-              isLastAccount={accountIndex === googleAccounts.length - 1}
-              isNameLoading={connectionsQuery.isLoading}
-              key={account.accountId}
-              name={connection?.email || connection?.name}
-              toggleCalendar={toggleCalendar}
-            />
-          );
-        })}
+        {googleAccounts.map((account, accountIndex) => (
+          <AccountCalendarsSection
+            account={account}
+            calendars={calendarsByAccount.get(account.accountId) ?? []}
+            isCalendarVisible={isResolvedCalendarVisible}
+            isLastAccount={accountIndex === googleAccounts.length - 1}
+            key={account.accountId}
+            toggleCalendar={toggleCalendar}
+          />
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -150,9 +137,6 @@ interface AccountCalendarsSectionProps {
   calendars: CalendarWithSource[];
   isCalendarVisible: (accountId: string, calendarId: string) => boolean;
   isLastAccount: boolean;
-  isNameLoading: boolean;
-  /** The account's email, or its name when it has no email. */
-  name: string | undefined;
   toggleCalendar: (accountId: string, calendarId: string) => void;
 }
 
@@ -162,8 +146,6 @@ function AccountCalendarsSection({
   isCalendarVisible,
   toggleCalendar,
   isLastAccount,
-  isNameLoading,
-  name,
 }: AccountCalendarsSectionProps) {
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(account.accountId)
@@ -215,11 +197,7 @@ function AccountCalendarsSection({
       <div className="flex items-center px-2 py-1.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-medium">
-            {isNameLoading ? (
-              <RefreshCw className="inline size-3 animate-spin" />
-            ) : (
-              name || "Google Account"
-            )}
+            {account.email || account.name || "Google Account"}
           </span>
         </div>
       </div>

@@ -9,7 +9,6 @@ import type { Atom } from "jotai";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { Temporal } from "temporal-polyfill";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../account-query-keys";
 import { stateConfigAtom } from "../config";
 import { currentDateAtom } from "./current-date";
 import {
@@ -18,6 +17,7 @@ import {
   refreshDayData,
   workoutsAtom,
 } from "./day-data";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "./plugin-connections";
 
 function connection(
   id: string,
@@ -30,6 +30,7 @@ function connection(
     image: null,
     name: "",
     pluginId,
+    providerAccountId: `provider-${id}`,
     status: "active",
     syncedAt: null,
   };
@@ -91,7 +92,6 @@ function createHarness() {
   store.set(currentDateAtom, Temporal.PlainDate.from("2026-11-06"));
   store.set(stateConfigAtom, {
     authClient: {
-      listAccounts: () => Promise.resolve([]),
       unlinkAccount: () => Promise.resolve(),
     },
     orpc: createORPCClient<AppRouterClient>({

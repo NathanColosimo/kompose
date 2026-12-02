@@ -307,7 +307,6 @@
         "@orpc/client": "catalog:",
         "@tanstack/query-core": "catalog:",
         "@tanstack/react-query": "catalog:",
-        "better-auth": "catalog:",
         "jotai": "catalog:",
         "jotai-family": "catalog:",
         "jotai-tanstack-query": "catalog:",

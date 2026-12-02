@@ -1,6 +1,8 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
-import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/account-query-keys";
-import { pluginConnectionsQueryAtom } from "@kompose/state/atoms/plugin-connections";
+import {
+  PLUGIN_CONNECTIONS_QUERY_KEY,
+  pluginConnectionsQueryAtom,
+} from "@kompose/state/atoms/plugin-connections";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect } from "react";
