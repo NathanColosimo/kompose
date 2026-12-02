@@ -30,8 +30,9 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
+import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -40,7 +41,10 @@ import type {
   EditEventDraft,
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
+import { readEventTitle } from "@/components/calendar/event-reading";
 import { draftTimes } from "@/components/calendar/event-times";
+import type { TitleReading } from "@/hooks/use-task-editor";
+import { changedFields } from "@/hooks/use-task-editor";
 import { askEventSaveScope, askScope } from "@/lib/scope-alert";
 
 /**
@@ -155,6 +159,15 @@ function withEndAfterStart(draft: EventDraft): EventDraft {
 }
 
 /**
+ * What the user has set by hand in the sheet. Every other field follows the
+ * event, or for a new event what the model reads in its title.
+ */
+export type EventEdits = Partial<Omit<CreateEventDraft, "mode">>;
+
+/** The model's reading of a new event's title, from `useMagicTask`. */
+export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
+
+/**
  * The repeat to send with a save: only when it changed, so an empty list
  * means "doesn't repeat" and leaving it out keeps the series' pattern.
  */
@@ -182,26 +195,47 @@ const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
 
 /**
- * The event editor's draft and what it can do with it. Every action that
- * finishes the edit writes optimistically and calls `onClose` at once; a
- * write that fails shows the app's error alert. See
- * documents/mobile-event-editor.md.
+ * The event editor's draft and what it can do with it. `reading` reads a
+ * new event's title for its day, start time and length; it is null for an
+ * existing event. Every action that finishes the edit writes optimistically
+ * and calls `onClose` at once; a write that fails shows the app's error
+ * alert. See documents/mobile-event-editor.md.
  */
 export function useEventEditor({
+  editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  reading,
 }: {
+  editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
   initialDraft: EventDraft;
   onClose: () => void;
+  reading: EventTitleReading | null;
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
-  const [draft, setDraft] = useState(initialDraft);
+
+  const typedTitle = (edits.summary ?? initialDraft.summary).trim();
+  // While a newer reading runs, the one shown is of earlier text.
+  const { draft: untouched, title: readTitle } = readEventTitle(
+    initialDraft,
+    reading?.parse.task ?? null,
+    reading?.parse.status === "done" ? typedTitle : undefined
+  );
+  const draft = withEndAfterStart({ ...untouched, ...edits });
+  const savedTitle = readTitle ?? typedTitle;
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
-    setDraft((current) => withEndAfterStart(updater(current)));
+    setEdits((current) => {
+      const shown = withEndAfterStart({ ...untouched, ...current });
+      // Only what this change touched becomes the user's own.
+      return {
+        ...current,
+        ...changedFields(shown, withEndAfterStart(updater(shown))),
+      };
+    });
   }
 
   const sourceEvent = draft.mode === "edit" ? draft.sourceEvent : undefined;
@@ -267,19 +301,25 @@ export function useEventEditor({
       ) >= 0;
 
   const sentRecurrence = recurrenceToSend(draft, seriesRecurrence);
-  const payload = {
-    colorId: draft.colorId ?? undefined,
-    conferenceData: draft.conferenceData ?? undefined,
-    description: draft.description.trim() || undefined,
-    end: sentTimes.end,
-    location: draft.location.trim() || undefined,
-    recurrence: sentRecurrence,
-    start: sentTimes.start,
-    summary: draft.summary.trim(),
-  };
+
+  /** `from` as Google takes it, titled `summary`. */
+  function payloadOf(from: EventDraft, summary: string) {
+    const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
+    return {
+      colorId: from.colorId ?? undefined,
+      conferenceData: from.conferenceData ?? undefined,
+      description: from.description.trim() || undefined,
+      end: times.end,
+      location: from.location.trim() || undefined,
+      recurrence: recurrenceToSend(from, seriesRecurrence),
+      start: times.start,
+      summary,
+    };
+  }
 
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
+    const payload = payloadOf(current, current.summary.trim());
     // For the series, only what the user changed: a rescheduled
     // occurrence's own title doesn't spread to it, and a field the editor
     // never showed (guests, say) can't carry an old copy onto the series.
@@ -365,7 +405,7 @@ export function useEventEditor({
     );
   }
 
-  const canSave = draft.summary.trim().length > 0 && endsInOrder;
+  const canSave = savedTitle.length > 0 && endsInOrder;
   const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
 
   function save() {
@@ -378,13 +418,23 @@ export function useEventEditor({
       return;
     }
     if (draft.mode === "create") {
-      createEvent.mutate({
-        accountId: draft.calendar.accountId,
-        calendarId: draft.calendar.calendarId,
-        event: payload,
-        failureMessage: CREATE_FAILED,
-      });
+      const create = (finalRead: ParsedTask | null) => {
+        const final = readEventTitle(initialDraft, finalRead, typedTitle);
+        const event = withEndAfterStart({ ...final.draft, ...edits });
+        createEvent.mutate({
+          accountId: event.calendar.accountId,
+          calendarId: event.calendar.calendarId,
+          event: payloadOf(event, final.title ?? typedTitle),
+          failureMessage: CREATE_FAILED,
+        });
+      };
       onClose();
+      if (reading && reading.parse.status !== "done") {
+        // ✓ can beat the model's first load; wait for its reading of the title.
+        reading.resolve().then(create);
+      } else {
+        create(reading?.parse.task ?? null);
+      }
       return;
     }
     if (!repeats(draft)) {
@@ -478,6 +528,8 @@ export function useEventEditor({
     },
     requestDelete,
     save,
+    /** The title a save gives the event: a new one's without what was read. */
+    savedTitle,
     updateDraft,
   };
 }
