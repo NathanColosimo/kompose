@@ -1,6 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { monthWindows } from "@kompose/state/atoms/current-date";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
 import {
   createContext,
   isValidElement,
@@ -371,6 +371,11 @@ interface AgendaProps {
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
   refreshControl: ReactElement<RefreshControlProps>;
+  /** Kept at the first and last days with a row on screen. */
+  shownDaysRef: RefObject<{
+    first: Temporal.PlainDate;
+    last: Temporal.PlainDate;
+  }>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
 }
@@ -394,6 +399,7 @@ export function Agenda({
   onOpenWorkout,
   onToggleTask,
   refreshControl,
+  shownDaysRef,
   start,
   today,
 }: AgendaProps) {
@@ -416,11 +422,16 @@ export function Agenda({
   const followTop = useCallback(
     ({ viewableItems }: { viewableItems: { item: AgendaRow }[] }) => {
       const top = viewableItems[0]?.item;
-      if (top) {
+      const bottom = viewableItems.at(-1)?.item;
+      if (top && bottom) {
         setTopMonth(top.day.toPlainYearMonth().toString());
+        shownDaysRef.current = {
+          first: top.day,
+          last: bottom.type === "gap" ? bottom.last : bottom.day,
+        };
       }
     },
-    []
+    [shownDaysRef]
   );
 
   // A new `start`, or the earlier days going (Today, from among them),
