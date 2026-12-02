@@ -582,6 +582,10 @@ app
     registerBridge();
     setUpMenu();
     showMain();
+    // macOS can send activate before ready (seen on a Dock launch that restored
+    // saved window state), when windows can't be created yet. Listening from
+    // here skips that early event; the showMain() above opens the window.
+    app.on("activate", showMain);
     // Kept loaded and hidden so the shortcut opens it instantly.
     commandWindow = createCommandWindow();
     // Better Auth can start its token exchange in an earlier ready handler.
@@ -599,7 +603,6 @@ app
     app.exit(1);
   });
 
-app.on("activate", () => showMain());
 app.on("did-become-active", () => {
   if (restoreMainOnActivate) {
     showMain();
