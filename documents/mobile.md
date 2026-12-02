@@ -44,8 +44,8 @@
   - Hold a scheduled task or a timed event, then drag it to a new time or
     another visible day (`block-drag.ts`, `useBlockDrag` in
     `calendar-blocks.tsx`). It snaps to 15 minutes and shows the new time
-    while it moves, and the grid stops scrolling and paging while it is
-    held. The drop saves at once: the block stays where it was dropped
+    while it moves, and the grid stops scrolling and paging while a finger
+    is on it. The drop saves at once: the block stays where it was dropped
     until the saved one is drawn there, and a failed save puts it back and
     shows the error alert.
     - A lifted block looks picked up: its card is 2% larger with a soft
@@ -58,13 +58,27 @@
       1pt rim in the text colour at 60% (an outline, which takes no room).
     - A recurring task asks "Only this occurrence" or "This and following"
       on drop. A repeating event asks the event editor's question for a new
-      time (`event-move.ts`; see mobile-event-editor.md). The block waits
-      where it was while the question is up.
+      time (`event-drag.ts`; see mobile-event-editor.md). The block waits
+      as it was while the question is up.
     - An event that can't be edited (locked, from Gmail, a birthday, or on a
       calendar the user can only view) can't be picked up. Workouts and
       all-day events can't either.
-    - Dragging a block's edge to change its length isn't built; the editor
-      changes the length.
+  - Hold a block and let go without moving it, and it stays lifted: it
+    shows its time in a tag and a handle on its top and bottom edges.
+    Dragging the bottom handle changes the end and the top handle the
+    start, the other edge staying where it is, in 15-minute steps, never to
+    less than 15 minutes or outside the day, with the same tag, ticks, save
+    and questions as a move (`snapBlockResize` in `block-drag.ts`). A task
+    saves its new length for a dragged end (so "This and following" keeps
+    each later start) and its start with it for a dragged start; an event
+    saves its new times. A touch anywhere else puts the block down, and
+    that tap doesn't also open the slot chooser. The calendar screen holds
+    which block is lifted (`lifted` in `calendar.tsx`), so only one is.
+    - A handle is on the day its edge is: an overnight item's top handle is
+      on its first day and its bottom handle on its second.
+    - Not built: changing an all-day event's days, and scrolling the grid
+      when a drag reaches its top or bottom edge. The editor does the
+      first.
   - Pinch the time grid to change how tall an hour is, from 40 to 120
     points (60 to start with), around the hour under the fingers. The height
     is kept until the app is closed (`mobileHourHeightAtom`, not saved).
