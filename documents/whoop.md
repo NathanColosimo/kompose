@@ -158,7 +158,7 @@ A number that doesn't fit the column wraps out of sight, the last one first.
 - **Web:** the three numbers below the date fit the narrowest day column, except on a day with 100% recovery. The two calorie counts show in full ("2301") in a wide column (150 px and up) and in thousands ("2.3k") in a narrower one. Every day of a view shows the same form. In the narrowest columns, calories eaten is left out on days with a long weekday name.
 - **Mobile:** with one or two days on screen both calorie counts show in full. With three, the count is in thousands and only calories burned fits.
 
-The web tooltip and the mobile VoiceOver label list every number of the day, including time asleep, steps, and protein, carbs and fat (`describeDayMetrics` in `day-data.ts`).
+On web and desktop, clicking a day's header opens a popover with every number of the day in groups: recovery, strain, sleep score and time asleep; calories burned and eaten, and steps; protein, carbs and fat (`DayDetails` in `time-grid/day-details.tsx`). Its screen-reader text and the mobile VoiceOver label read the same numbers (`describeDayMetrics` in `day-data.ts`).
 
 ### Sleep & Nap Bands
 
