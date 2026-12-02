@@ -119,9 +119,12 @@ const DETAIL_GROUPS: DetailRow[][] = [
 export function DayDetails({
   date,
   metrics,
+  titleId,
 }: {
   date: Temporal.PlainDate;
   metrics: DayMetrics;
+  /** Names the popover after the date. */
+  titleId: string;
 }) {
   const groups = DETAIL_GROUPS.map((group) =>
     group.flatMap((row) => {
@@ -132,7 +135,7 @@ export function DayDetails({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="px-1 pt-0.5 text-sm font-medium">
+      <p className="px-1 pt-0.5 text-sm font-medium" id={titleId}>
         {date.toLocaleString(undefined, {
           day: "numeric",
           month: "long",

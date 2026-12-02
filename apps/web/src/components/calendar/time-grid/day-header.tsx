@@ -10,7 +10,7 @@ import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import { Activity, Flame, Moon, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
-import { memo } from "react";
+import { memo, useId } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
   Popover,
@@ -89,6 +89,7 @@ export const DayHeader = memo(function DayHeaderInner({
   width,
 }: DayHeaderProps) {
   const isTodayHighlight = useAtomValue(todayPlainDateAtom).equals(date);
+  const titleId = useId();
   const description = metrics ? describeDayMetrics(metrics).join(", ") : "";
   const burned = metrics?.energy_burned_kcal;
   const eaten = metrics?.energy_eaten_kcal;
@@ -186,22 +187,27 @@ export const DayHeader = memo(function DayHeaderInner({
     );
   }
   // A click opens every number of the day; the header has room for a few.
+  // Focus stays on the header, whose hidden text reads the same numbers, so
+  // Tab moves on to the next day instead of into a panel with nothing to
+  // focus.
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button
-          className={cn(
-            className,
-            "hover:bg-accent/60 data-[state=open]:bg-accent focus-visible:ring-ring cursor-pointer transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset"
-          )}
-          style={style}
-          type="button"
-        >
-          {content}
-        </button>
+      <PopoverTrigger
+        className={cn(
+          className,
+          "hover:bg-accent/60 data-[state=open]:bg-accent focus-visible:ring-ring cursor-pointer transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+        )}
+        style={style}
+      >
+        {content}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-60 gap-0 p-1.5">
-        <DayDetails date={date} metrics={metrics} />
+      <PopoverContent
+        align="start"
+        aria-labelledby={titleId}
+        className="max-h-(--radix-popover-content-available-height) w-60 gap-0 overflow-y-auto p-1.5"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <DayDetails date={date} metrics={metrics} titleId={titleId} />
       </PopoverContent>
     </Popover>
   );
