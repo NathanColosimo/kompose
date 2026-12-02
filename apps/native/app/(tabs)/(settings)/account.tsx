@@ -1,10 +1,6 @@
 import { Alert, View } from "react-native";
-import {
-  Avatar,
-  SettingsGroup,
-  SettingsPage,
-  SettingsRow,
-} from "@/components/settings/settings-list";
+import { FormDestructiveButton } from "@/components/form/form";
+import { Avatar, SettingsPage } from "@/components/settings/settings-list";
 import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/orpc";
@@ -44,13 +40,7 @@ export default function AccountScreen() {
         </Text>
       </View>
 
-      <SettingsGroup>
-        <SettingsRow
-          onPress={confirmSignOut}
-          title="Sign out"
-          tone="destructive"
-        />
-      </SettingsGroup>
+      <FormDestructiveButton label="Sign out" onPress={confirmSignOut} />
     </SettingsPage>
   );
 }

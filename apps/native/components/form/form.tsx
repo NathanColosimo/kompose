@@ -85,18 +85,28 @@ export function FormScroll({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A card of form items, with a hairline between each. */
+/**
+ * A card of items with a hairline between each, an optional heading above
+ * and a note below. Editor sheets and Settings pages are both made of these.
+ */
 export function FormSection({
   children,
+  footer,
   title,
 }: {
   children: React.ReactNode;
+  footer?: string;
   title?: string;
 }) {
   return (
     <View className="gap-2">
       {title ? (
-        <Text className="text-muted-foreground px-4 text-sm">{title}</Text>
+        <Text
+          accessibilityRole="header"
+          className="font-sans-medium text-muted-foreground px-4 text-[13px]"
+        >
+          {title}
+        </Text>
       ) : null}
       <View
         className="bg-card overflow-hidden rounded-[20px]"
@@ -106,6 +116,11 @@ export function FormSection({
             pulled out of the card and clipped. */}
         <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
       </View>
+      {footer ? (
+        <Text className="text-muted-foreground px-4 text-[13px] leading-snug">
+          {footer}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -126,6 +141,32 @@ export function FormItem({
       />
       <View className={className}>{children}</View>
     </View>
+  );
+}
+
+/**
+ * A card that is one centred red button: Delete at the end of an editor,
+ * Sign out on the Account page.
+ */
+export function FormDestructiveButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <FormSection>
+      <FormItem>
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-[52px] items-center justify-center active:opacity-60"
+          onPress={onPress}
+        >
+          <Text className="text-destructive text-[17px]">{label}</Text>
+        </Pressable>
+      </FormItem>
+    </FormSection>
   );
 }
 
@@ -214,7 +255,7 @@ export function FormRow({
       {/* Clipped: a picker is uncovered as its row grows. */}
       <View className="overflow-hidden" ref={row}>
         <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
-          <Text className="shrink-0 text-base">{label}</Text>
+          <Text className="shrink-0 text-[17px]">{label}</Text>
           <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
             {trailing}
           </View>

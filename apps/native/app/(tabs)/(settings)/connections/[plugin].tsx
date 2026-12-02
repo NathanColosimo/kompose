@@ -11,6 +11,7 @@ import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Plus, Smartphone } from "lucide-react-native";
 import { Alert, View } from "react-native";
+import { FormSection } from "@/components/form/form";
 import {
   linkAccount,
   pluginSettings,
@@ -18,7 +19,6 @@ import {
 import {
   Avatar,
   RowAction,
-  SettingsGroup,
   SettingsPage,
   SettingsRow,
 } from "@/components/settings/settings-list";
@@ -182,7 +182,7 @@ export default function ConnectionScreen() {
   return (
     <SettingsPage>
       <Stack.Screen options={{ title: plugin.name }} />
-      <SettingsGroup footer={plugin.description}>
+      <FormSection footer={plugin.description}>
         {connectionsQuery.isPending ? (
           <SettingsRow title="Loading accounts…" tone="muted" />
         ) : null}
@@ -213,7 +213,7 @@ export default function ConnectionScreen() {
             requestAccess={requestAccess}
           />
         ) : null}
-      </SettingsGroup>
+      </FormSection>
     </SettingsPage>
   );
 }

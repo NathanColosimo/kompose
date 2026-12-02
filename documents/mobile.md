@@ -186,8 +186,12 @@ from, so every editor has the same sizes and behaviour:
 - `FormScroll`: the sheet's scroll view. It moves with the keyboard, and
   scrolls a picker into view when a row opens one that reaches below the
   screen.
-- `FormSection`: a card of items with a hairline between them. Anything that
-  isn't a `FormRow` goes in a `FormItem`, which draws the hairline.
+- `FormSection`: a card of items with a hairline between them, with an
+  optional heading above and note below. Anything that isn't a `FormRow`
+  goes in a `FormItem`, which draws the hairline.
+- `FormDestructiveButton`: a card that is one centred red button. Delete
+  task, Delete event, Delete tag and the Account page's Sign out are all
+  this one.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
   Its children render under the row: the place for a picker the row opens.
   The row is clipped, so a picker is uncovered as its row grows.
@@ -227,7 +231,9 @@ from, so every editor has the same sizes and behaviour:
   first keyboard of a launch, when most of the slide was missing too. The
   keyboard now starts up 65 to 160 ms after the sheet does.
 
-Text is 16pt for labels and 15pt in chips; touch targets are 44pt.
+Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
+pages are made of the same `FormSection` cards, so a row looks the same in
+an editor and in Settings.
 
 ### Google calendar visibility picker
 
@@ -263,10 +269,10 @@ moving from large to inline are iOS's own.
 - **Pages:** `account.tsx`, `appearance.tsx`, `agents.tsx`, and
   `connections/[plugin].tsx`, which draws any plugin from `@kompose/plugins`.
   Unlink and Sign out ask before they act.
-- **Every page is built from `components/settings/settings-list.tsx`:**
-  `SettingsPage` (the scroll view, clear of the header and the tab bar),
-  `SettingsGroup` (a card with an optional heading and footer), `SettingsRow`,
-  and `SettingsLink` (a row that opens a page). Row titles are 17pt, values
+- **Every page is built from `components/settings/settings-list.tsx`**
+  (`SettingsPage`, the scroll view clear of the header and the tab bar;
+  `SettingsRow`; and `SettingsLink`, a row that opens a page) inside the
+  `FormSection` cards the editor sheets use. Row titles are 17pt, values
   and second lines 15pt, headings and footers 13pt. Use these for a new page
   so sizes stay the same across Settings.
 - **Large text:** from a font scale of 1.2, a row's value and its actions

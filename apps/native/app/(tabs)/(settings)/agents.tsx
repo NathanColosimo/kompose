@@ -1,9 +1,9 @@
 import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import { Alert, View } from "react-native";
+import { FormSection } from "@/components/form/form";
 import {
   Avatar,
   RowAction,
-  SettingsGroup,
   SettingsPage,
   SettingsRow,
 } from "@/components/settings/settings-list";
@@ -38,7 +38,7 @@ export default function AgentsScreen() {
 
   return (
     <SettingsPage>
-      <SettingsGroup
+      <FormSection
         footer="Let ChatGPT, Claude, and other MCP apps manage your tasks. Add this URL as a custom connector in the app."
         title="Connector URL"
       >
@@ -47,9 +47,9 @@ export default function AgentsScreen() {
             {MCP_URL}
           </Text>
         </View>
-      </SettingsGroup>
+      </FormSection>
 
-      <SettingsGroup title="Connected apps">
+      <FormSection title="Connected apps">
         {agentsQuery.isPending ? (
           <SettingsRow title="Loading apps…" tone="muted" />
         ) : null}
@@ -80,7 +80,7 @@ export default function AgentsScreen() {
             title={agent.name}
           />
         ))}
-      </SettingsGroup>
+      </FormSection>
     </SettingsPage>
   );
 }
