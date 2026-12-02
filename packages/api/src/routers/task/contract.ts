@@ -51,13 +51,21 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   userId: true,
 });
 
-// A task's ID and owner never change through an update.
-const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds.omit({
-  createdAt: true,
-  id: true,
-  updatedAt: true,
-  userId: true,
-});
+// A task's ID, owner and creation time never change through an update.
+const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
+  .omit({
+    createdAt: true,
+    id: true,
+    userId: true,
+  })
+  .extend({
+    updatedAt: z.iso
+      .datetime()
+      .describe(
+        "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
+      )
+      .optional(),
+  });
 
 // ============================================================================
 // SELECT CODEC (for API responses - decodes strings to Temporal)
@@ -95,6 +103,7 @@ export const taskUpdateCodec = clientTaskUpdateSchema.extend({
   dueDate: plainDateCodec.nullable().optional(),
   startDate: plainDateCodec.nullable().optional(),
   startTime: plainTimeCodec.nullable().optional(),
+  updatedAt: instantCodec.optional(),
 });
 
 export type TaskUpdateDecoded = z.output<typeof taskUpdateCodec>;
