@@ -693,6 +693,8 @@ from, so every editor has the same sizes and behaviour:
   about 250 ms on the first keyboard of a launch, when most of the slide
   was missing too. The keyboard now starts up 65 to 160 ms after the sheet
   does.
+- `FormTitleReading`: the "Saves as …" line under a title that is read as
+  it's typed, in the new-task and new-event sheets.
 
 Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
 pages are made of the same `FormSection` cards, so a row looks the same in
@@ -1072,8 +1074,11 @@ on the phone, with no network.
 - **`hooks/use-magic-task.ts`** is the way in: `useMagicTask(text, tags)`
   returns the live `parse` (`off`, `reading` or `done`, with the last
   `ParsedTask`) and `resolve()` for submit, as on the web. It loads the model
-  on first use and keeps it for the session. The new-task sheet is its one
-  caller ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task)).
+  on first use and keeps it for the session. Its callers are the new-task
+  sheet ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task))
+  and the new-event sheet, which takes only the day, the start time and the
+  length from it
+  ([mobile-event-editor.md](./mobile-event-editor.md#typing-a-whole-event)).
 - **`modules/task-parser-kernel`** is a local Expo module that does the
   model's math in C (`ios/kernel.c`), because Hermes has no WebAssembly. The
   same math in TypeScript took 240 to 650 ms a parse in Hermes, which

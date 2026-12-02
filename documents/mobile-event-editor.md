@@ -16,7 +16,8 @@ they and the empty slot's chooser are at the end of this page.
 - Draft and actions: `apps/native/hooks/use-event-editor.ts`.
 - Draft types: `apps/native/components/calendar/calendar-editor-types.ts`.
   What a draft's times are as Google takes them:
-  `apps/native/components/calendar/event-times.ts`.
+  `apps/native/components/calendar/event-times.ts`. What a new event's
+  typed title sets: `apps/native/components/calendar/event-reading.ts`.
 - Form pieces shared with the task editor:
   `apps/native/components/form/form.tsx`.
 - Scope question for a repeating event: `apps/native/lib/scope-alert.ts`.
@@ -40,8 +41,9 @@ sets `eventEditorDraftAtom` to the draft and then pushes `/event`:
 
 Top to bottom, each group a card (`FormSection`):
 
-1. **Title and location.** A new event opens with the title focused. Both
-   wrap, so a long title or a whole address is in sight. While
+1. **Title and location.** A new event opens with the title focused, and
+   reads it as it's typed (see "Typing a whole event"). Both wrap, so a
+   long title or a whole address is in sight. While
    the location has focus, places that match what's typed show as rows under
    it; tapping one fills the field. A pin beside a location opens it in Maps.
 2. **Schedule.** All day (a switch), Starts and Ends (a date chip, and a time
@@ -85,6 +87,49 @@ Locked, Gmail and birthday events, and those on a calendar the user can only
 view, open as details instead of a form: the title, the time, the repeat in
 words, the calendar, a Join chip, the place (opens Maps), the notes, the
 guests, and then why it can't be edited. The title bar has ✕ only.
+
+## Typing a whole event
+
+A new event's title is read as it's typed, by the model that reads a new
+task's ([mobile.md](./mobile.md#task-parser)): "Lunch with Ana Friday 1pm
+45m" sets Starts to Friday at 1:00 PM and Ends to 1:45 PM, and the event
+saves as "Lunch with Ana". "Standup every weekday 9am 15m" also sets Repeat
+to weekly on Monday to Friday.
+
+- **The day, the start time, the length and a repeat are read**, because
+  those are the fields an event has for what the model reads. A day alone
+  keeps the time the sheet opened with, and a time alone keeps the length.
+  Tags, a due date and notes stay in the title as words: "Review Thursday
+  2pm #work" saves as "Review #work" (`titleWithout` in
+  `packages/task-parser/src/fields.ts`).
+- **A repeat becomes the event's rule** (`repeatRule` in `event-reading.ts`):
+  daily, weekly on the days named, monthly on a day, or yearly, every so
+  many, ending after a number of times or on a date ("until Jan 31"). The
+  Repeat rows show it and can change it, and the line under the title says
+  it in words. A day that is the start's own isn't written into the rule,
+  as the rows leave it out, so moving the start moves the series.
+- **A repeat counts from the day the sheet opened on**, not from today,
+  unless the title gives it a start ("starting tomorrow"): "every 2 weeks"
+  typed in Thursday's slot repeats on Thursdays from that one, and "every
+  Monday" starts on the Monday after it.
+- **A repeat the model can't resolve stays in the title**: "Book club first
+  Monday of every month" keeps its words and Repeat stays "Never". Starts
+  still moves to that first Monday, where the Repeat rows offer "The 1st
+  Mon".
+- **The title field keeps what was typed.** A line under it, "Saves as …",
+  gives the title that will be saved when it differs (`FormTitleReading`,
+  which the new-task sheet shows too).
+- **A title that would be empty isn't read.** The model takes "Lunch" alone
+  as a time, noon. It is the title instead, and the event keeps the time of
+  the slot that was tapped. The same goes for "Lunch Friday at 1", which
+  the model reads as all time; "Lunch with Ana Friday at 1" is read.
+- **A field set by hand stays.** `useEventEditor` keeps only the user's own
+  changes (`EventEdits`) and lays them over the reading, as `useTaskEditor`
+  does. An end time set by hand stays when "45m" is typed after it.
+- **✓ before the model has loaded** waits for the reading, then saves. The
+  sheet has already closed.
+- **Editing an existing event reads nothing** and doesn't load the model
+  (`EventEditor` and `NewEventEditor` in `event-editor.tsx`).
 
 ## Closing and saving
 
@@ -186,6 +231,10 @@ scrolls inside a sheet of that height.
 - An empty slot shows the outline with Event and Task above it; each opens
   with the slot's day and time filled in, with no bare calendar in between.
   A scroll, a swipe, another tab or a tap elsewhere removes it.
+- "Lunch with Ana Friday 1pm 45m" in a new event sets Starts and Ends and
+  saves as "Lunch with Ana"; an end time set by hand stays.
+- "Yoga every Tue and Thu 6pm" sets Repeat to Weekly on Tuesday and
+  Thursday, says so under the title, and saves as "Yoga".
 - Each picker opens in its row and closes when another opens.
 - The end can't be set before the start; moving the start keeps the length.
 - ✓ closes at once and the calendar shows the change.

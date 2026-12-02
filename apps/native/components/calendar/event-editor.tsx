@@ -3,6 +3,7 @@ import {
   normalizedGoogleColorsAtomFamily,
   pastelizeColor,
 } from "@kompose/state/atoms/google-colors";
+import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
@@ -17,7 +18,11 @@ import { MapPin } from "lucide-react-native";
 import React from "react";
 import { Alert, Keyboard, Linking, Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import type {
+  CreateEventDraft,
+  EditEventDraft,
+  EventDraft,
+} from "@/components/calendar/calendar-editor-types";
 import { EventDetails } from "@/components/calendar/event-details";
 import { EventGuests } from "@/components/calendar/event-guests";
 import { EventRepeatRows } from "@/components/calendar/event-repeat-rows";
@@ -35,10 +40,13 @@ import {
   FormScroll,
   FormSection,
   FormTextArea,
+  FormTitleReading,
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import type { EventEdits, EventTitleReading } from "@/hooks/use-event-editor";
 import { useEventEditor } from "@/hooks/use-event-editor";
+import { useMagicTask } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
 /** The one picker open inside the form, if any. */
@@ -213,11 +221,56 @@ function EventColorRow({
 }
 
 /**
- * The event sheet's content, for a new event or an existing one. An event
- * that can't be changed shows as details instead. See
- * documents/mobile-event-editor.md.
+ * The sheet for an existing event. One that can't be changed shows as
+ * details instead. See documents/mobile-event-editor.md.
  */
-export function EventEditor({ initialDraft }: { initialDraft: EventDraft }) {
+export function EventEditor({
+  initialDraft,
+}: {
+  initialDraft: EditEventDraft;
+}) {
+  return (
+    <EventForm
+      editsState={React.useState<EventEdits>({})}
+      initialDraft={initialDraft}
+      reading={null}
+    />
+  );
+}
+
+/**
+ * The sheet for a new event. Its title is read as it's typed ("Lunch with
+ * Ana Friday 1pm 45m") and sets the day, the start, the length and the
+ * repeat below, by the model a new task's title is read with.
+ */
+export function NewEventEditor({
+  initialDraft,
+}: {
+  initialDraft: CreateEventDraft;
+}) {
+  const editsState = React.useState<EventEdits>({});
+  // An event has no tags, so the model is offered none: a "#tag" stays in
+  // the title.
+  const reading = useMagicTask((editsState[0].summary ?? "").trim(), []);
+  return (
+    <EventForm
+      editsState={editsState}
+      initialDraft={initialDraft}
+      reading={reading}
+    />
+  );
+}
+
+/** The whole content of the event sheet. */
+function EventForm({
+  editsState,
+  initialDraft,
+  reading,
+}: {
+  editsState: [EventEdits, React.Dispatch<React.SetStateAction<EventEdits>>];
+  initialDraft: EventDraft;
+  reading: EventTitleReading | null;
+}) {
   const router = useRouter();
   const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
 
@@ -230,8 +283,14 @@ export function EventEditor({ initialDraft }: { initialDraft: EventDraft }) {
     repeat,
     requestDelete,
     save,
+    savedTitle,
     updateDraft,
-  } = useEventEditor({ initialDraft, onClose: () => router.back() });
+  } = useEventEditor({
+    editsState,
+    initialDraft,
+    onClose: () => router.back(),
+    reading,
+  });
 
   const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
   function togglePicker(picker: OpenPicker) {
@@ -295,10 +354,21 @@ export function EventEditor({ initialDraft }: { initialDraft: EventDraft }) {
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
               }
-              placeholder="Title"
+              placeholder={reading ? "Lunch with Ana Friday 1pm 45m" : "Title"}
               submitBehavior="blurAndSubmit"
               value={draft.summary}
             />
+            <FormTitleReading saved={savedTitle} typed={draft.summary}>
+              {repeat.read ? (
+                <Text className="text-muted-foreground text-[13px]">
+                  {describeEventRecurrence({
+                    rules: draft.recurrence,
+                    start: repeat.day,
+                    timeZone: repeat.timeZone,
+                  })}
+                </Text>
+              ) : null}
+            </FormTitleReading>
           </FormItem>
           <EventLocationRows
             location={draft.location}
