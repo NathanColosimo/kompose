@@ -128,6 +128,14 @@ series. Cancel goes back to the editor with the edits kept.
 Deleting a repeating event asks the same question with all three scopes.
 Deleting any other event asks for confirmation, since there's no undo.
 
+Dropping a repeating event after a drag on the calendar
+(`apps/native/components/calendar/event-move.ts`) asks the save's question
+too, from the same shared functions: all three scopes for a new time, and
+no Entire series for a move to another day. The series loads while the
+event is held. If it hasn't loaded by the drop, the alert says so and
+nothing moves; picking the event up again loads it again. A series move
+sends only the new start and end.
+
 ## The calendar's other overlays
 
 - **Empty slot** (`apps/native/components/calendar/slot-chooser.tsx`).
@@ -182,6 +190,9 @@ scrolls inside a sheet of that height.
 - ✓ closes at once and the calendar shows the change.
 - Saving a repeating event asks for scope; Cancel keeps the edits. Moving an
   occurrence to another day leaves out Entire series and says why.
+- A held event drags to a new time and to another visible day and stays
+  where it is dropped. A repeating one asks for scope on drop, and Cancel
+  leaves it where it was.
 - Deleting a repeating event asks for scope; deleting another asks to
   confirm.
 - With changes, swipe down does nothing and ✕ asks; without, one swipe
