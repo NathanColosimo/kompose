@@ -3,6 +3,7 @@ import { implement } from "@orpc/server";
 import type { Context } from "../context";
 import { sendPublicErrors } from "../errors";
 import { agentsContract } from "./agents/contract";
+import { cronometerContract } from "./cronometer/contract";
 import { daysContract } from "./days/contract";
 import { googleCalContract } from "./google-cal/contract";
 import { mapsContract } from "./maps/contract";
@@ -13,6 +14,7 @@ import { taskContract } from "./task/contract";
 
 const appContract = {
   agents: agentsContract,
+  cronometer: cronometerContract,
   days: daysContract,
   googleCal: googleCalContract,
   maps: mapsContract,
@@ -27,6 +29,9 @@ const app = implement(appContract).$context<Context>().use(sendPublicErrors);
 export const appRouter = app.router({
   agents: app.agents.lazy(async () => ({
     default: (await import("./agents/router")).agentsRouter,
+  })),
+  cronometer: app.cronometer.lazy(async () => ({
+    default: (await import("./cronometer/router")).cronometerRouter,
   })),
   days: app.days.lazy(async () => ({
     default: (await import("./days/router")).daysRouter,

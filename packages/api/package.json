@@ -17,6 +17,7 @@
     "@better-auth/core": "catalog:",
     "@better-auth/mcp": "catalog:",
     "@kompose/auth": "workspace:*",
+    "@kompose/cronometer": "workspace:*",
     "@kompose/db": "workspace:*",
     "@kompose/env": "workspace:*",
     "@kompose/google-cal": "workspace:*",
