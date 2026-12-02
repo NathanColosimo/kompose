@@ -66,7 +66,7 @@ push to main
   Without `bunVersion`, Vercel's default Bun is 1.3, so `installCommand`
   runs `bunx bun@1.4.5 install` (Vercel's documented way to pin it). Bump it
   together with `packageManager` in the root `package.json`.
-  Server packages (`api`, `auth`, `db`, `env`, `google-cal`, `whoop`, `redis`)
+  Server packages (`api`, `auth`, `cronometer`, `db`, `env`, `google-cal`, `whoop`, `redis`)
   type-check against Node's types only, so a Bun-only API there fails
   `tsc`. Their `*.test.ts` files run under Bun, so `type-check` checks them
   in a second pass with Bun's types (`tsconfig.test.json` in `api` and `auth`).

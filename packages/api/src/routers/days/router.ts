@@ -15,6 +15,7 @@ import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
+import { CronometerService } from "../cronometer/service";
 import { WhoopService } from "../whoop/service";
 import { daysContract } from "./contract";
 import { PluginNotConnectedError } from "./errors";
@@ -40,6 +41,13 @@ const readSyncs = new Map<
     endDate: string
   ) => Effect.Effect<void, unknown, AppServices>
 >([
+  [
+    "cronometer",
+    (userId, startDate, endDate) =>
+      CronometerService.use((cronometer) =>
+        cronometer.syncMissing(userId, startDate, endDate)
+      ),
+  ],
   [
     "whoop",
     (userId, startDate, endDate) =>
