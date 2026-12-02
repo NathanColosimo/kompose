@@ -146,6 +146,8 @@ export function useDayPager({ enabled }: { enabled: boolean }) {
     activeOffsetX: [-PAGE_ACTIVATION_PT, PAGE_ACTIVATION_PT],
     enabled,
     failOffsetY: [-PAGE_VERTICAL_TOLERANCE_PT, PAGE_VERTICAL_TOLERANCE_PT],
+    // Two fingers are a pinch, which zooms the grid.
+    maxPointers: 1,
     onActivate: () => {
       "worklet";
       cancelAnimation(position);
