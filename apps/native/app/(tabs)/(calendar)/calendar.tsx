@@ -51,8 +51,8 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
-import type { BlockMove } from "@/components/calendar/block-drag";
-import { moveTime } from "@/components/calendar/block-drag";
+import type { BlockChange } from "@/components/calendar/block-drag";
+import { changedTimes } from "@/components/calendar/block-drag";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
@@ -71,6 +71,7 @@ import {
 import type {
   GoogleEventSource,
   PositionedWorkout,
+  TaskSegment,
 } from "@/components/calendar/day-items";
 import {
   googleEventsByDay,
@@ -82,7 +83,7 @@ import {
   TIME_GUTTER_WIDTH_PT,
   useDayPager,
 } from "@/components/calendar/day-strip";
-import { useEventMove } from "@/components/calendar/event-move";
+import { useEventDrag } from "@/components/calendar/event-drag";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
@@ -344,36 +345,50 @@ export default function CalendarTab() {
     [mutateTask]
   );
 
-  // The day a task or event is being dragged from (and the event, whose
-  // series loads meanwhile), and where the grid was scrolled; the grid holds
-  // still while it is held.
-  const [blockDrag, setBlockDrag] = useState<{
+  // The task or event that is lifted (and the event, whose series loads
+  // meanwhile): held, or held and let go where it was, which leaves it up
+  // with handles that drag its start and end. `dragging` is while a finger
+  // is on it; the grid then holds still, where it was scrolled to.
+  const [lifted, setLifted] = useState<{
     day: string;
+    dragging: boolean;
     event: GoogleEventSource | null;
+    id: string;
     scrollTop: number;
   } | null>(null);
-  const pager = useDayPager({ enabled: blockDrag === null });
-  const moveEvent = useEventMove(blockDrag?.event ?? null);
-  // Only the start changes, so a "This and following" move keeps each
-  // later occurrence's own length.
-  const moveTask = useCallback(
+  const pager = useDayPager({ enabled: !lifted?.dragging });
+  const dragEvent = useEventDrag(lifted?.event ?? null);
+  // A move changes only the start, and a dragged end only the length, so a
+  // "This and following" change keeps the rest of each later occurrence. A
+  // dragged start changes both.
+  const dragTask = useCallback(
     (
-      task: TaskSelectDecoded,
-      start: Temporal.ZonedDateTime,
-      move: BlockMove,
+      { end, start, task }: TaskSegment,
+      change: BlockChange,
       putBack: () => void
     ) => {
-      const target = moveTime(start, move);
+      const dragged = changedTimes(start, end, change);
       const update = {
         id: task.id,
         scope: "this" as const,
         task: {
-          startDate: target.toPlainDate(),
-          startTime: target.toPlainTime(),
+          ...(change.days !== 0 || change.minutes !== 0
+            ? {
+                startDate: dragged.start.toPlainDate(),
+                startTime: dragged.start.toPlainTime(),
+              }
+            : {}),
+          ...(change.lengthen === 0
+            ? {}
+            : {
+                durationMinutes: dragged.end
+                  .since(dragged.start)
+                  .total({ unit: "minutes" }),
+              }),
         },
       };
       // A recurring task's drop waits for its scope, as the editor's save
-      // does, with the block back where it was: the answer may be Cancel.
+      // does, with the block back as it was: the answer may be Cancel.
       if (task.seriesMasterId) {
         putBack();
         askScope({
@@ -447,8 +462,13 @@ export default function CalendarTab() {
     scrollTop: number;
     viewportHeight: number;
   } | null>(null);
+  // The tap that puts a lifted block down isn't also a tap on a slot.
+  const putBlockDownRef = useRef(false);
   const chooseSlot = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
+      if (putBlockDownRef.current) {
+        return;
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
         () => undefined
       );
@@ -462,17 +482,37 @@ export default function CalendarTab() {
     },
     [gridViewportHeight]
   );
-  // Leaving the tab, or opening a sheet over it, removes the chooser too.
-  useFocusEffect(useCallback(() => () => setChosenSlot(null), []));
+  // Leaving the tab, or opening a sheet over it, removes the chooser too,
+  // and puts a lifted block down.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setChosenSlot(null);
+        setLifted(null);
+      },
+      []
+    )
+  );
 
-  const startOrEndBlockDrag = useCallback(
-    (day: Temporal.PlainDate | null, event: GoogleEventSource | null = null) =>
-      setBlockDrag(
-        day && {
-          day: day.toString(),
-          event,
-          scrollTop: scrollOffsetRef.current,
-        }
+  const holdBlock = useCallback(
+    (
+      day: Temporal.PlainDate,
+      id: string,
+      event: GoogleEventSource | null = null
+    ) =>
+      setLifted({
+        day: day.toString(),
+        dragging: true,
+        event,
+        id,
+        scrollTop: scrollOffsetRef.current,
+      }),
+    []
+  );
+  const letGoOfBlock = useCallback(
+    (stillLifted: boolean) =>
+      setLifted((block) =>
+        block && stillLifted ? { ...block, dragging: false } : null
       ),
     []
   );
@@ -536,7 +576,11 @@ export default function CalendarTab() {
   return (
     <View
       className="bg-background flex-1"
-      onTouchStart={() => setChosenSlot(null)}
+      onTouchStart={() => {
+        putBlockDownRef.current = lifted !== null;
+        setChosenSlot(null);
+        setLifted(null);
+      }}
     >
       <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
       <Stack.Toolbar placement="right">
@@ -648,7 +692,7 @@ export default function CalendarTab() {
                 tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
               />
             }
-            scrollEnabled={blockDrag === null}
+            scrollEnabled={!lifted?.dragging}
             scrollRef={scrollRef}
             viewportHeight={gridViewportHeight}
           >
@@ -681,22 +725,22 @@ export default function CalendarTab() {
             </View>
 
             {/* A block dragged out of its day stays over the others. */}
-            <DayStripRow pager={pager} raisedDay={blockDrag?.day}>
+            <DayStripRow pager={pager} raisedDay={lifted?.day}>
               {({ key }) => (
                 <DayColumn
                   dayKey={key}
                   dayWidth={pager.dayWidth}
-                  dragScrollTop={
-                    blockDrag?.day === key ? blockDrag.scrollTop : null
-                  }
+                  dragScrollTop={lifted?.day === key ? lifted.scrollTop : null}
                   dragSpan={dragSpan}
                   events={timedEventsByDay.get(key) ?? NO_ITEMS}
                   hourHeight={hourHeight}
                   isToday={key === todayKey}
-                  onBlockDrag={startOrEndBlockDrag}
+                  liftedId={lifted?.day === key ? lifted.id : null}
+                  onBlockHeld={holdBlock}
+                  onBlockLetGo={letGoOfBlock}
                   onCreateAt={chooseSlot}
-                  onMoveEvent={moveEvent}
-                  onMoveTask={moveTask}
+                  onDragEvent={dragEvent}
+                  onDragTask={dragTask}
                   onOpenEvent={openEvent}
                   onOpenTask={openTask}
                   onOpenWorkout={openWorkout}
