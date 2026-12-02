@@ -334,6 +334,25 @@ an editor and in Settings.
   today is the next page and jumps otherwise. `go-to-date.tsx` is a form
   sheet in the calendar's own stack that fits the iOS calendar; picking a day
   sets `currentDateAtom` and closes it.
+- Blocks (`calendar-blocks.tsx`; `block-fit.ts` decides which whole rows and
+  lines fit): a block sets its own text sizes from one scale, which holds the
+  system text size (capped at 1.5), so the system's scaling is off on its
+  texts. A block with the 1-day view's column to itself is 1.15 times larger.
+  A title wraps onto as many whole lines as its block holds, up to three,
+  before it is cut with an ellipsis; the time and details take the room
+  left under it, so a 45-minute block with a two-line title shows no time.
+  A block under 45 minutes, and an all-day chip, keep one line.
+  A block narrower than 72pt (side by side in the 3-day view) drops the time,
+  takes a 10pt title and 2pt side padding so short words stay whole, and
+  breaks longer ones at a soft hyphen. Text beside a one-line title shares
+  its line height, so a 15-minute block cuts none of it off.
+  A done task is the whole block at 75% opacity with its title struck
+  through in the text colour (about 5:1 against the block in light, 6.5:1 in
+  dark; an open task is 9:1 or more). Muted text under the fade was 2:1.
+  A block under 32pt tall (a 15-minute block is 14pt) takes touches past
+  its top and bottom edges until its target is 32pt (`block-touch.ts`),
+  but never into a block above or below it: two short blocks share the gap
+  between them, and what one side has no room for goes to the other.
 - Paging (`apps/native/components/calendar/`):
   - `day-strip.tsx` is the pager. The days sit in one strip: the page in view,
     two pages each side and today's page are drawn, and the day headers, the
