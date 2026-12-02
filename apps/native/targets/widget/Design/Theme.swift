@@ -9,6 +9,7 @@ struct Theme {
   let ink: Color
   let muted: Color
   let line: Color
+  let danger: Color
   /// Share of an event's color in its fill; the rest is the background.
   private let fillAmount: Double
   private let isDark: Bool
@@ -24,18 +25,21 @@ struct Theme {
       ink = .white
       muted = .white.opacity(0.62)
       line = .white.opacity(0.14)
+      danger = .white
       fillAmount = 0
     } else if isDark {
       background = Color(hue: 0, saturation: 0, lightness: 0.11)
       ink = Color(hue: 39, saturation: 0.23, lightness: 0.88)
       muted = Color(hue: 38, saturation: 0.05, lightness: 0.58)
       line = Color(hue: 0, saturation: 0, lightness: 0.21)
+      danger = Color(hue: 0, saturation: 0.84, lightness: 0.66)
       fillAmount = 0.24
     } else {
       background = Color(hue: 41, saturation: 0.42, lightness: 0.94)
       ink = Color(hue: 0, saturation: 0, lightness: 0.12)
       muted = Color(hue: 40, saturation: 0.07, lightness: 0.4)
       line = Color(hue: 42, saturation: 0.22, lightness: 0.84)
+      danger = Color(hue: 0, saturation: 0.72, lightness: 0.42)
       fillAmount = 0.4
     }
   }
