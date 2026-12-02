@@ -90,25 +90,37 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     # Each target releases one run at a time, so a slow native build never
-    # holds up a web deploy. A newer run replaces a waiting one; it ships
-    # everything since the target's last shipped tag.
+    # holds up a web deploy. Every job gets a turn (queue: max; by default a
+    # job that arrives while another waits replaces it), in the order it
+    # reached the group, which is not commit order. A job ships everything
+    # since the target's last shipped tag.
     concurrency:
       group: release-web
       cancel-in-progress: false
+      queue: max
     steps:
       # vercel deploy uploads this checkout, so it needs the task parser's
-      # weights from Git LFS rather than their pointer file.
+      # weights from Git LFS rather than their pointer file. The full history
+      # and tags are for the turn check.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: true
+          fetch-depth: 0
+      # A run for a newer commit may have had its turn first; deploying this
+      # one would put production back on older code.
+      - id: turn
+        run: .github/scripts/shipped-newer.sh shipped/web || echo "ship=true" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.turn.outputs.ship == 'true'
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+        if: steps.turn.outputs.ship == 'true'
       # Vercel builds it, but --skip-domain keeps traffic on the current
       # deployment until migrations succeed.
       - name: Stage production deployment
         id: deploy
+        if: steps.turn.outputs.ship == 'true'
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -122,6 +134,7 @@ jobs:
       # requests before it migrates or takes traffic. `vercel curl` gets past
       # Deployment Protection with the project's automation bypass secret.
       - name: Smoke-test staged deployment
+        if: steps.turn.outputs.ship == 'true'
         env:
           URL: ${{ steps.deploy.outputs.url }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -137,11 +150,13 @@ jobs:
             exit 1
           fi
       - name: Migrate database
+        if: steps.turn.outputs.ship == 'true'
         working-directory: packages/db
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: bunx drizzle-kit migrate
       - name: Promote to production
+        if: steps.turn.outputs.ship == 'true'
         env:
           URL: ${{ steps.deploy.outputs.url }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -149,13 +164,14 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: bunx vercel@68.5.0 promote "$URL" --yes --token "$VERCEL_TOKEN"
       - name: Mark web shipped
+        if: steps.turn.outputs.ship == 'true'
         run: |
           git tag -f shipped/web "$GITHUB_SHA"
           git push -f origin refs/tags/shipped/web
 
   # Clients must never be ahead of the API, so mobile and desktop wait for
-  # their own run's web job. They still run when web was skipped, but not when
-  # it failed or a newer run replaced it.
+  # their own run's web job. They still run when web was skipped or left
+  # production on a newer commit, but not when it failed.
   mobile:
     name: Mobile
     permissions:
@@ -168,20 +184,28 @@ jobs:
     concurrency:
       group: release-mobile
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-tags: true
+          fetch-depth: 0
+      # Same check as the web job's: don't publish over a newer commit's update.
+      - id: turn
+        run: .github/scripts/shipped-newer.sh shipped/mobile || echo "ship=true" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.turn.outputs.ship == 'true'
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+        if: steps.turn.outputs.ship == 'true'
       # Same value as the app's runtimeVersion (policy: fingerprint). An OTA
       # update only reaches binaries with the same runtime, so it must match
       # the latest submitted binary (shipped/ios-binary), not any older one.
       # Rechecked here because an earlier run may have shipped a binary while
-      # this job waited its turn.
+      # this job waited its turn. The steps after it need its `build` output,
+      # so they are skipped with it.
       - id: fingerprint
+        if: steps.turn.outputs.ship == 'true'
         working-directory: apps/native
         run: |
           fingerprint=$(bunx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
@@ -265,6 +289,7 @@ jobs:
           git tag -fa shipped/ios-binary -m "$FINGERPRINT" "$GITHUB_SHA"
           git push -f origin refs/tags/shipped/ios-binary
       - name: Mark mobile shipped
+        if: steps.turn.outputs.ship == 'true'
         run: |
           git tag -f shipped/mobile "$GITHUB_SHA"
           git push -f origin refs/tags/shipped/mobile
@@ -280,18 +305,20 @@ jobs:
     concurrency:
       group: release-desktop
       cancel-in-progress: false
+      queue: max
     env:
       FINGERPRINT: ${{ needs.changes.outputs.desktop-fingerprint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-tags: true
-      # An earlier run may have shipped this fingerprint while this job waited
-      # its turn; don't publish an identical release.
+          fetch-depth: 0
+      # Another run may have shipped while this job waited its turn. Don't
+      # publish an identical release, or an older commit's shell as the
+      # latest one.
       - id: fresh
         run: |
           shipped=$(git tag -l --format='%(contents:subject)' shipped/desktop)
-          if [[ "$FINGERPRINT" == "$shipped" ]]; then
+          if [[ "$FINGERPRINT" == "$shipped" ]] || .github/scripts/shipped-newer.sh shipped/desktop; then
             echo "ship=false" >> "$GITHUB_OUTPUT"
           else
             echo "ship=true" >> "$GITHUB_OUTPUT"
