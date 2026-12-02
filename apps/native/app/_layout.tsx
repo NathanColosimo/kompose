@@ -90,6 +90,8 @@ function RootLayoutContent() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="task/new" options={sheetOptions} />
             <Stack.Screen name="task/[id]" options={sheetOptions} />
+            <Stack.Screen name="tag/new" options={sheetOptions} />
+            <Stack.Screen name="tag/[id]" options={sheetOptions} />
           </Stack>
         </View>
       </ThemeProvider>

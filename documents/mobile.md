@@ -125,6 +125,9 @@ app/
   task/
     new.tsx                <- New task sheet (/task/new)
     [id].tsx               <- Edit task sheet (/task/<id>)
+  tag/
+    new.tsx                <- New tag sheet (/tag/new)
+    [id].tsx               <- Edit tag sheet (/tag/<id>)
   +not-found.tsx
 ```
 
@@ -224,6 +227,9 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   Undo marks the task not done. Delete asks first and has no undo. While
   the notice shows, the list has its height more room at the bottom, so the
   last row can be scrolled out from under it.
+- Tags: the header's tag button is a native menu, "New tag" and one item per
+  tag, which open the `/tag/new` and `/tag/<id>` sheets
+  (`apps/native/components/tags/tag-editor.tsx`): name, color, icon, Delete.
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
 - Editor: the `/task/new` and `/task/<id>` sheets, opened from both the Tasks
   and Calendar tabs with `router.push`. See
@@ -251,6 +257,9 @@ from, so every editor has the same sizes and behaviour:
   and plus. All are filled with `VALUE_FILL`: the theme's `secondary` in
   light and its `accent` in dark, where `secondary` is two points of
   lightness off the card and a pill could hardly be seen.
+- `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
+  colour and icon), seven to a row. A circle is as wide as it takes for the
+  seven to reach both edges of the card.
 - `FormDatePicker` (the iOS calendar or time wheels) and `FormWheel` (a wheel
   of choices) render inside a row. Call `animateFormLayout()` before the state
   change that opens or closes one: the rows below slide to their new place
