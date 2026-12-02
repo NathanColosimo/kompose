@@ -1,5 +1,5 @@
 import type { Encoded } from "./features";
-import { Kernel } from "./kernel";
+import type { Kernel } from "./kernel";
 import type { Matrix, Weights } from "./weights";
 
 const EPSILON = 1e-12;
@@ -123,9 +123,11 @@ function embedding(weights: Weights) {
   };
 }
 
+/** The encoder's operations: kernel.ts, or the phone's native module. */
+export type EncoderKernel = Pick<Kernel, "attention" | "linear" | "norm">;
+
 /** Prepare the ELECTRA encoder and the span and tag heads once per model. */
-export function createNetwork(weights: Weights) {
-  const kernel = new Kernel();
+export function createNetwork(weights: Weights, kernel: EncoderKernel) {
   const { dim, heads, layers } = weights.config;
   const embed = embedding(weights);
   const words = tensor(weights, "words.weight");

@@ -1,25 +1,12 @@
 "use client";
 
-import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
-import { connectTaskParser } from "@kompose/task-parser/worker-client";
 import {
-  keepPreviousData,
-  queryOptions,
-  useIsFetching,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { Temporal } from "temporal-polyfill";
-
-/** Live parser state; previous results remain visible while newer text is parsed. */
-export interface MagicParse {
-  /**
-   * "off": no text, the model is unavailable, or parsing failed.
-   * "reading": running; `task` is the result for earlier text, if any.
-   */
-  status: "off" | "reading" | "done";
-  task: ParsedTask | null;
-}
+  taskParserQuery,
+  useMagicParse,
+} from "@kompose/state/hooks/use-magic-task";
+import type { TagOption } from "@kompose/task-parser/parser";
+import { connectTaskParser } from "@kompose/task-parser/worker-client";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
 
 /**
  * Share one model across app windows without blocking typing.
@@ -42,15 +29,12 @@ function loadParser() {
   return Promise.race([connectTaskParser(worker.port), failedToStart]);
 }
 
-const PARSER_QUERY_SCOPE = "task-parser";
+const parserQuery = taskParserQuery(loadParser);
 
-const parserQuery = queryOptions({
-  gcTime: Number.POSITIVE_INFINITY,
-  queryFn: loadParser,
-  queryKey: [PARSER_QUERY_SCOPE, "model"],
-  retry: 1,
-  staleTime: Number.POSITIVE_INFINITY,
-});
+/** The live parse of `text` with the user's tags; see `useMagicParse`. */
+export function useMagicTask(text: string, tags: TagOption[]) {
+  return useMagicParse(parserQuery, text, tags);
+}
 
 /**
  * Loads the model as soon as the app mounts, so it's ready before the
@@ -68,56 +52,7 @@ export function usePreloadTaskParser() {
  */
 export function usePreloadTaskParserAfterData(dataLoaded: boolean) {
   const othersFetching = useIsFetching({
-    predicate: (query) => query.queryKey[0] !== PARSER_QUERY_SCOPE,
+    predicate: (query) => query.queryKey[0] !== parserQuery.queryKey[0],
   });
   useQuery({ ...parserQuery, enabled: dataLoaded && othersFetching === 0 });
-}
-
-function parseQuery(text: string, tags: TagOption[]) {
-  // Relative phrases ("tomorrow", "in 2 hours") depend on the current time.
-  const minute = Math.floor(Date.now() / 60_000);
-  return queryOptions({
-    gcTime: 60_000,
-    queryFn: async ({ client }) => {
-      const parser = await client.fetchQuery(parserQuery);
-      return parser.parse({ now: Temporal.Now.zonedDateTimeISO(), tags, text });
-    },
-    queryKey: [PARSER_QUERY_SCOPE, "parse", minute, tags, text],
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-/**
- * Parses `text` (if any) with the user's tags for the live preview.
- * `resolve` returns the parse for submit, waiting for the model if it is
- * still loading.
- */
-export function useMagicTask(text: string, tags: TagOption[]) {
-  const queryClient = useQueryClient();
-  const { data: parser } = useQuery(parserQuery);
-  const query = useQuery({
-    ...parseQuery(text, tags),
-    enabled: parser !== undefined && text !== "",
-    placeholderData: keepPreviousData,
-  });
-
-  const resolve = async (): Promise<ParsedTask | null> => {
-    if (!text) {
-      return null;
-    }
-    try {
-      return await queryClient.fetchQuery(parseQuery(text, tags));
-    } catch {
-      return null;
-    }
-  };
-
-  let parse: MagicParse = { status: "off", task: null };
-  if (parser && text && !query.isError) {
-    const task = query.data ?? null;
-    const done = task && !(query.isFetching || query.isPlaceholderData);
-    parse = { status: done ? "done" : "reading", task };
-  }
-  return { parse, resolve };
 }
