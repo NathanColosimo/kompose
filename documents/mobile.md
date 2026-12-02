@@ -395,9 +395,13 @@ calendar bare for about 400 ms before the editor rose.
   tab bar, or above the keyboard while searching
   (`components/tasks/completed-notice.tsx`), for 4 seconds, 20 with
   VoiceOver on, which also announces it. The next completion replaces it.
-  Undo marks the task not done. Delete asks first and has no undo. While
-  the notice shows, the list has its height more room at the bottom, so the
-  last row can be scrolled out from under it.
+  Undo marks the task not done and sends the `updatedAt` it had before it
+  was completed, which the server stores in place of the time of the Undo.
+  The Inbox lists the newest update first, so the task returns to where it
+  was, not to the top. Marking a done task not done from a Done section is
+  an edit like any other and is stamped now. Delete asks first and has no
+  undo. While the notice shows, the list has its height more room at the
+  bottom, so the last row can be scrolled out from under it.
 - Search: a native search field in the header (`Stack.SearchBar`, placed
   `stacked`), hidden under the bar until the header's magnifying
   glass is tapped, which shows it with the keyboard up, or the list is
