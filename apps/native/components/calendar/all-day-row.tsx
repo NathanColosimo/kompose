@@ -1,8 +1,8 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement } from "react";
 import { memo } from "react";

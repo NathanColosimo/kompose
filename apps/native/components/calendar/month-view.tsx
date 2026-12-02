@@ -1,3 +1,4 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
@@ -5,7 +6,6 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";

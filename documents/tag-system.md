@@ -8,7 +8,7 @@ full tag objects through SQL joins.
 
 A tag's color is a name from a fixed palette (`tagColorNames` in
 `packages/api/src/routers/tag/contract.ts`), stored in `tag.color`; null
-means no color. The swatches live in `packages/state/src/tag-colors.ts`:
+means no color. The swatches live in `packages/api/src/routers/tag/colors.ts`:
 ten pastels at one OKLCH lightness and chroma, so no tag outshouts another
 and they sit at the same strength as the pastelized Google colors. Storing
 the name, not the hex, lets the swatches be retuned without a migration.

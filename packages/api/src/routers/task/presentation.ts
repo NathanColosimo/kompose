@@ -1,5 +1,5 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import type { TaskSelectDecoded } from "./contract";
 
 export type TaskSearchSidebarView = "inbox" | "today";
 
@@ -15,10 +15,20 @@ export interface TaskPresentationContext {
   today: Temporal.PlainDate;
 }
 
+/** A date view's sections, in the order the Today list shows them. */
+export const TODAY_SECTION_ORDER = [
+  "overdue",
+  "unplanned",
+  "planned",
+  "done",
+] as const;
+
+type TaskSection = (typeof TODAY_SECTION_ORDER)[number];
+
 export interface TaskPresentation {
   destination: TaskSearchDestination;
   inbox: boolean;
-  section: "planned" | "unplanned" | "overdue" | "done" | null;
+  section: TaskSection | null;
 }
 
 function getSearchDestination(

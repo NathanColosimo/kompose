@@ -1,7 +1,7 @@
 # Meeting Links
 
-`packages/state/src/meeting.ts` finds and creates meeting links for the web
-and the iPhone app.
+`packages/google-cal/src/meeting.ts` finds meeting links for the web, the
+iPhone app and the widgets' snapshot.
 
 ## Finding a link
 
