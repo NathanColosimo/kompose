@@ -139,6 +139,7 @@ app/
   event.tsx                <- Event sheet (/event)
   workout/
     [id].tsx               <- A workout's details (/workout/<id>)
+  +native-intent.ts        <- Decides whether a link from outside is followed
   +not-found.tsx
 ```
 
@@ -179,6 +180,36 @@ and full detents.
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
 - `apps/native/app/_layout.tsx` - Root layout with QueryClient, StateProvider, and Better Auth session gating
+
+### Links from the Home Screen widgets
+
+The widgets' buttons open `kompose://` links that the Tasks screen reads from
+its route params and then clears, so the same link works a second time:
+
+| Link | Does |
+|------|------|
+| `kompose:///(tasks)?view=today` | Shows the Today list, closing a search |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the new-task sheet for today. `tag` and `start` are optional |
+| `kompose:///(tasks)?compose=inbox` | Opens the new-task sheet with no date |
+| `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
+
+- `newTaskParamsFromLink` (`components/tasks/new-task-link.ts`) turns a link
+  into what `/task/new` takes. Any app can open a `kompose://` link, so a
+  `start` that isn't a moment and a `tag` that isn't one of the user's are left
+  out. A widget draws its link ahead of time, so a `start` that has passed
+  becomes the next quarter hour. A link with a `tag` waits for the tags to
+  load.
+- A link doesn't replace a task, tag or event that is being edited, and
+  doesn't open a second sheet over it. The router follows a link to a tab by
+  closing every sheet first, before the screen sees it, so the link has to be
+  stopped earlier: `app/+native-intent.ts` drops a link that arrives while
+  an editor is open (`components/tasks/open-editor.ts`), the calendar's
+  `?date=` link too. A sheet with
+  nothing to lose (the calendar list, a workout) closes and the link is
+  followed.
+- The Tasks screen reads the link in an effect, not a layout effect as the
+  calendar does: the header re-renders in the same commit, and the search
+  bar's ref is empty until that has finished.
 
 ### NativeTabs implementation
 
