@@ -329,11 +329,11 @@ WHOOP is the one plugin that does this today; see [`whoop.md`](./whoop.md#storag
 
 ### Two plugins that report the same thing
 
-Not built, because no two plugins do yet: Apple Health sends only numbers WHOOP doesn't. When two do, the server picks one row when it answers a read, so screens never see both:
+`days.list` picks one row when it answers a read, so screens never see both.
 
-- **Plugins have a fixed order:** WHOOP, then Apple Health.
+- **Plugins have a fixed order:** the order of `pluginIds` in `packages/plugins/src/index.ts`.
 - **A day metric:** for one date and metric, the row of the first plugin in that order.
-- **An activity:** of two with the same kind and overlapping times, the one of the first plugin in that order.
+- **An activity** is not picked yet, because no two plugins report activities. When two do: of two with the same kind and overlapping times, the one of the first plugin in that order.
 
 Both rows stay stored. Unlinking the first plugin shows the other's.
 

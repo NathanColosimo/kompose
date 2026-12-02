@@ -6,6 +6,7 @@ import {
 import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
+import { pluginIds } from "@kompose/plugins";
 import { implement } from "@orpc/server";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
@@ -66,7 +67,7 @@ export const daysRouter = os.router({
       { concurrency: "unbounded", discard: true }
     );
 
-    const [metrics, activities] = yield* Effect.all(
+    const [metricRows, activities] = yield* Effect.all(
       [
         db
           .select({
@@ -108,6 +109,20 @@ export const daysRouter = os.router({
       { concurrency: "unbounded" }
     );
 
+    // Two plugins can report the same number for a day. The apps get one:
+    // the row of the plugin that comes first in the list.
+    const metrics = new Map<string, (typeof metricRows)[number]>();
+    for (const row of metricRows) {
+      const key = `${row.date} ${row.metric}`;
+      const kept = metrics.get(key);
+      if (
+        !kept ||
+        pluginIds.indexOf(row.pluginId) < pluginIds.indexOf(kept.pluginId)
+      ) {
+        metrics.set(key, row);
+      }
+    }
+
     return {
       activities: activities.map(({ activity, pluginId }) => {
         const { connectionId, externalId, endAt, startAt, ...rest } =
@@ -119,7 +134,7 @@ export const daysRouter = os.router({
           startAt: startAt.toISOString(),
         };
       }),
-      metrics,
+      metrics: [...metrics.values()],
     };
   }),
 
