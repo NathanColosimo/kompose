@@ -242,11 +242,13 @@ gh variable set TURBO_TEAM --body nathan-colosimo
 - `BETTER_AUTH_SECRET_V2` is Better Auth's only key, and Production must have
   it. To replace it, put the new key first in `secrets` with a higher version
   and keep the old entry. Users sign in again. Each account's tokens move to
-  the new key at their next refresh. The JWT signing key moves once the
-  `expires_at` on its `jwks` row has passed: the next token request creates a
-  new one, and the old public key is served for 30 more days. Remove the old
-  entry when no account token and no `jwks.private_key` (a JSON string) still
-  carries its `$ba$<version>$` tag.
+  the new key at their next refresh. The JWT signing key never moves by
+  itself: set `expires_at` on its `jwks` row. Once that time has passed, the
+  next token request creates a new key. The old public key is served for 30
+  more days; MCP access tokens last 15 minutes, so the old row can be deleted
+  once they have run out. Remove the old entry when no account token and no
+  unexpired `jwks.private_key` (a JSON string) still carries its
+  `$ba$<version>$` tag.
 - A deployment keeps the variables it was built with. Removing one takes
   effect at the next deploy.
 
