@@ -31,10 +31,30 @@
   - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
-  - Hold a scheduled task, then drag it to a new time or another visible
-    day. It snaps to 15 minutes and shows the new time while it moves;
-    a recurring task asks "Only this occurrence" or "This and following"
-    on drop. The grid stops scrolling while a task is held.
+  - Hold a scheduled task or a timed event, then drag it to a new time or
+    another visible day (`block-drag.ts`, `useBlockDrag` in
+    `calendar-blocks.tsx`). It snaps to 15 minutes and shows the new time
+    while it moves, and the grid stops scrolling and paging while it is
+    held. The drop saves at once: the block stays where it was dropped
+    until the saved one is drawn there, and a failed save puts it back and
+    shows the error alert.
+    - A lifted block looks picked up: its card is 2% larger with a soft
+      shadow, over the other blocks, eased in over 120 ms and back when it
+      is put down, with no bounce (`LiftedCard` in `calendar-blocks.tsx`, a
+      Reanimated CSS transition). The card is inside the block, so a
+      drag's 15-minute steps stay immediate. With Reduce Motion on it
+      keeps the shadow and not the growing. The shadow is black and
+      can't be seen on the dark page, so in dark mode the card also has a
+      1pt rim in the text colour at 60% (an outline, which takes no room).
+    - A recurring task asks "Only this occurrence" or "This and following"
+      on drop. A repeating event asks the event editor's question for a new
+      time (`event-move.ts`; see mobile-event-editor.md). The block waits
+      where it was while the question is up.
+    - An event that can't be edited (locked, from Gmail, a birthday, or on a
+      calendar the user can only view) can't be picked up. Workouts and
+      all-day events can't either.
+    - Dragging a block's edge to change its length isn't built; the editor
+      changes the length.
 
 - **Settings tab**
   - A short grouped list. Each row opens its own page and shows its current
@@ -455,8 +475,8 @@ an editor and in Settings.
     redraws none of them. Keep their props stable (`useCallback`, the same
     array from the by-day maps).
   - A drag up or down scrolls the grid instead (the pan fails after 10pt of
-    vertical travel), and the pager is off while a task is held, so the task
-    drag gets every move. Days drawn ahead are hidden from VoiceOver; a day
+    vertical travel), and the pager is off while a task or event is held, so
+    the drag gets every move. Days drawn ahead are hidden from VoiceOver; a day
     header's increment and decrement actions page.
 
 ### Settings + Theming

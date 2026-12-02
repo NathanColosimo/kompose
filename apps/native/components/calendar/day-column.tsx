@@ -14,6 +14,7 @@ import {
 } from "@kompose/state/atoms/google-colors";
 import type { PositionedItem } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
+import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
 import {
@@ -31,8 +32,9 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatShortDate } from "@/lib/time-format";
+import type { BlockMove } from "./block-drag";
 import { touchSlops } from "./block-touch";
-import type { BlockDetail } from "./calendar-blocks";
+import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
   ALL_DAY_CHIP_PT,
   AllDayBlock,
@@ -52,7 +54,6 @@ import type {
   TaskSegment,
 } from "./day-items";
 import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
-import type { TaskMove } from "./task-drag";
 
 export const PIXELS_PER_HOUR = 60;
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -181,6 +182,7 @@ function AllDayEventChip({
 
 /** A timed Google event on the grid, tinted with its calendar color. */
 function TimedGoogleEventBlock({
+  drag,
   item,
   onPress,
   ...position
@@ -188,6 +190,7 @@ function TimedGoogleEventBlock({
   areaWidth: number;
   columnIndex?: number;
   columnSpan?: number;
+  drag?: BlockDrag;
   hitSlop?: { bottom: number; top: number };
   item: PositionedGoogleEvent;
   onPress: () => void;
@@ -203,6 +206,7 @@ function TimedGoogleEventBlock({
       {...position}
       color={background}
       details={eventDetails(item.source.event)}
+      drag={drag}
       end={item.end}
       height={blockHeight(minutes)}
       minutes={minutes}
@@ -555,16 +559,17 @@ export const DayColumn = memo(function DayColumnInner({
   dayKey,
   dayWidth,
   dragScrollTop,
+  dragSpan,
   events,
   isToday,
+  onBlockDrag,
   onCreateAt,
+  onMoveEvent,
   onMoveTask,
   onOpenEvent,
   onOpenTask,
   onOpenWorkout,
-  onTaskDrag,
   onToggleTask,
-  taskDragSpan,
   tasks,
   timeZone,
   visibleDays,
@@ -573,27 +578,40 @@ export const DayColumn = memo(function DayColumnInner({
   /** YYYY-MM-DD. */
   dayKey: string;
   dayWidth: number;
-  /** How far the grid was scrolled when a task of this day was picked up. */
+  /** How far the grid was scrolled when a block of this day was picked up. */
   dragScrollTop: number | null;
+  /** The days in view before and after `day`, as far as a block can be dragged. */
+  dragSpan: (day: Temporal.PlainDate) => {
+    daysAfter: number;
+    daysBefore: number;
+  };
   events: PositionedGoogleEvent[];
   isToday: boolean;
+  /**
+   * A task or event of this day was picked up (with the event, whose series
+   * then loads), or (null) put down.
+   */
+  onBlockDrag: (
+    day: Temporal.PlainDate | null,
+    event?: GoogleEventSource
+  ) => void;
   onCreateAt: (day: Temporal.PlainDate, minutes: number) => void;
+  /** Saves a dropped event; `putBack` undraws a move that isn't saved. */
+  onMoveEvent: (
+    event: PositionedGoogleEvent,
+    move: BlockMove,
+    putBack: () => void
+  ) => void;
   onMoveTask: (
     task: TaskSelectDecoded,
     start: Temporal.ZonedDateTime,
-    move: TaskMove
+    move: BlockMove,
+    putBack: () => void
   ) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  /** A task of this day was picked up, or (null) put down. */
-  onTaskDrag: (day: Temporal.PlainDate | null) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
-  /** The days in view before and after `day`, as far as a task can be dragged. */
-  taskDragSpan: (day: Temporal.PlainDate) => {
-    daysAfter: number;
-    daysBefore: number;
-  };
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;
@@ -644,6 +662,24 @@ export const DayColumn = memo(function DayColumnInner({
       return { bottom: top + blockHeight(segmentMinutes(segment)), id, top };
     })
   );
+  /** What a hold and drag on `segment`'s block does; `onDrop` saves the move. */
+  const dragOf = (
+    segment: DaySegment,
+    onDrop: (move: BlockMove, putBack: () => void) => void,
+    event?: GoogleEventSource
+  ): BlockDrag => ({
+    dayWidth,
+    onEnd: (move, putBack) => {
+      onBlockDrag(null);
+      if (move) {
+        onDrop(move, putBack);
+      }
+    },
+    onStart: () => onBlockDrag(day, event),
+    scrollTop: dragScrollTop ?? 0,
+    span: () => dragSpan(day),
+    startMinutes: minutesFromMidnight(segment.segmentStart),
+  });
 
   return (
     <Pressable
@@ -683,9 +719,25 @@ export const DayColumn = memo(function DayColumnInner({
         {events.map((event) => (
           <TimedGoogleEventBlock
             areaWidth={areaWidth}
+            // An event that can't be edited (a birthday, a calendar the
+            // user can only view) can't be picked up either.
+            drag={
+              calendarEventEditBlockReason(
+                event.source.event,
+                event.source.accessRole
+              ) === null
+                ? dragOf(
+                    event,
+                    (move, putBack) => onMoveEvent(event, move, putBack),
+                    event.source
+                  )
+                : undefined
+            }
             hitSlop={slops.get(eventKey(event.source))}
             item={event}
-            key={`${eventKey(event.source)}-${event.segmentStart.toString()}`}
+            // With its start, so a moved event is a new block; see
+            // `BlockDrag.onEnd`.
+            key={`${eventKey(event.source)}-${event.start.epochMilliseconds}`}
             onPress={() => onOpenEvent(event.source)}
             {...layouts.get(eventKey(event.source))}
           />
@@ -724,23 +776,13 @@ export const DayColumn = memo(function DayColumnInner({
               description={task.description}
               details={taskDetails(task)}
               done={task.status === "done"}
-              drag={{
-                dayWidth,
-                onEnd: (move) => {
-                  onTaskDrag(null);
-                  if (move) {
-                    onMoveTask(task, start, move);
-                  }
-                },
-                onStart: () => onTaskDrag(day),
-                scrollTop: dragScrollTop ?? 0,
-                span: () => taskDragSpan(day),
-                startMinutes: minutesFromMidnight(segment.segmentStart),
-              }}
+              drag={dragOf(segment, (move, putBack) =>
+                onMoveTask(task, start, move, putBack)
+              )}
               end={end}
               height={blockHeight(minutes)}
               hitSlop={slops.get(task.id)}
-              key={`${task.id}-${segment.segmentStart.toString()}`}
+              key={`${task.id}-${start.epochMilliseconds}`}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
               onToggleDone={() => onToggleTask(task)}

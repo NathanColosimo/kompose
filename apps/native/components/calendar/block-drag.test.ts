@@ -2,13 +2,13 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { moveTime, snapTaskMove } from "./task-drag";
+import { moveTime, snapBlockMove } from "./block-drag";
 
 const threeDays = { dayWidth: 100, daysAfter: 1, daysBefore: 1 };
 
 test("a drag lands on the day under the finger and the nearest slot", () => {
   expect(
-    snapTaskMove({
+    snapBlockMove({
       ...threeDays,
       fingerX: 115,
       startMinutes: 9 * 60,
@@ -16,7 +16,7 @@ test("a drag lands on the day under the finger and the nearest slot", () => {
     })
   ).toEqual({ days: 1, minutes: 45 });
   expect(
-    snapTaskMove({
+    snapBlockMove({
       ...threeDays,
       fingerX: 96,
       startMinutes: 9 * 60,
@@ -34,11 +34,11 @@ test("a move a day later and two hours earlier lands there", () => {
 
 test("a drag lands on a slot, and a hold without one keeps the time", () => {
   const offGrid = { ...threeDays, fingerX: 50, startMinutes: 23 * 60 + 50 };
-  expect(snapTaskMove({ ...offGrid, translationY: -15 })).toEqual({
+  expect(snapBlockMove({ ...offGrid, translationY: -15 })).toEqual({
     days: 0,
     minutes: -20,
   });
-  expect(snapTaskMove({ ...offGrid, translationY: 3 })).toEqual({
+  expect(snapBlockMove({ ...offGrid, translationY: 3 })).toEqual({
     days: 0,
     minutes: 0,
   });
@@ -46,7 +46,7 @@ test("a drag lands on a slot, and a hold without one keeps the time", () => {
 
 test("a drag stays on the visible days", () => {
   expect(
-    snapTaskMove({
+    snapBlockMove({
       ...threeDays,
       fingerX: -350,
       startMinutes: 9 * 60,
