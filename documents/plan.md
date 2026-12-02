@@ -149,8 +149,8 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
   - `auth` schema (Better Auth generated; Postgres-only).
   - App tables:
     - `task` (includes `links` jsonb: link metadata, a Zod discriminated union on `provider`: spotify, youtube, substack, unknown), `tag`, `task_tag`
-    - `connection` (one row per account linked to a plugin) and `webhook_subscription`
-    - `day_metric` and `activity` (what a plugin records about a day; WHOOP writes them)
+    - `connection` (one row per account linked to a plugin, or one per user for a plugin the phone feeds) and `webhook_subscription`
+    - `day_metric` and `activity` (what a plugin records about a day; WHOOP and Apple Health write them)
     - Calendar events have no tables yet; see 4.7.
 
 ### 4.5 Auth & Security
@@ -170,22 +170,22 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
 
 ---
 
-### 4.7 Plugins (Google Calendar, WHOOP, and what's next)
+### 4.7 Plugins (Google Calendar, WHOOP, Apple Health, and what's next)
 
-A plugin is an outside service a user links an account to. The design and its rules are in [`plugins.md`](./plugins.md).
+A plugin is an outside service a user connects. The design and its rules are in [`plugins.md`](./plugins.md).
 
-- **Built:** the plugin list, one `connection` row per linked account, encrypted tokens with a locked refresh, one webhook route, and a Settings section per plugin on web and mobile. Google Calendar and WHOOP use all of it.
-- **Partly built: stored data.** WHOOP days are stored in `day_metric` and `activity`. Google Calendar events are still fetched when a screen asks and cached in Redis. A second provider of the same kind of data, search (4.8), and local-first all need that data in Kompose tables.
+- **Built:** the plugin list, one `connection` row per linked account with the account's profile on it, encrypted tokens with a locked refresh, one webhook route, and a Settings section per plugin on web and mobile. Google Calendar and WHOOP use all of it.
+- **Built: stored day data.** The `day_metric` and `activity` tables hold what a plugin records about a day, and the calendar reads them with `days.list`. WHOOP writes them from its webhooks and its own fetches.
+- **Built: Apple Health.** The first plugin that doesn't link by OAuth: the iPhone reads nutrition from HealthKit and sends it. It writes `day_metric`, and the day header shows what was eaten.
+- **Not built: calendar tables.** Google Calendar events are still fetched when a screen asks and cached in Redis. A second calendar provider, search (4.8), and local-first all need that data in Kompose tables.
 - **Sync has no background jobs or cron.** It runs on webhooks, when the app connects, and when a screen reads a range that is missing or stale.
 
 Order of work:
 
-1. **Account profiles on the connection, and one query per token read** ([#160](https://github.com/NathanColosimo/kompose/issues/160)). The cost grows with every plugin, so it comes before adding one.
-2. **WHOOP webhooks.** The second handler on the shared route, and the first that checks a signature.
-3. **Stored day data.** The `day_metric` and `activity` tables hold what a plugin records about a day. WHOOP moves onto them, and the calendar reads them instead of asking WHOOP.
-4. **Apple Health.** The first plugin that doesn't link by OAuth: the iPhone reads HealthKit and sends the data. It writes the same two tables, so screens need no changes for it. It needs a new native build.
-5. **Calendar tables** (`calendar`, `calendar_event`), with Google Calendar moved onto them, then Outlook.
-6. **Search and local-first**, reading those tables.
+1. **Calendar tables** (`calendar`, `calendar_event`), with Google Calendar moved onto them, then Outlook.
+2. **Search and local-first**, reading those tables.
+
+Smaller, and in no order: reading a token in one query (what is left of [#160](https://github.com/NathanColosimo/kompose/issues/160)), and retiring the legacy encryption key ([#207](https://github.com/NathanColosimo/kompose/issues/207)).
 
 Not planned for now: plugins that bring tasks (Linear, Notion). When one is built it writes rows into `task`, which first needs columns for the connection and the outside ID, and it starts as a one-way import.
 
@@ -425,7 +425,7 @@ shortcuts, window sizing, focus restoration, and settings persistence. See
 - **API client**: `packages/whoop/` — typed Zod-validated client wrapping WHOOP Developer API v1/v2 endpoints (profile, cycles, recoveries, sleeps, workouts).
 - **Backend service**: `WhoopService` in `packages/api/src/routers/whoop/` — fetches raw data for a date range, groups it by day, and stores it in the `day_metric` and `activity` tables.
 - **oRPC endpoints**: none of its own; the apps read the stored rows with `days.list`.
-- **Settings page**: WHOOP is one of the plugin sections (`plugin-connections-settings.tsx`); its name and email come from Better Auth's account info.
+- **Settings page**: WHOOP is one of the plugin sections (`plugin-connections-settings.tsx`); its name and email are stored on the connection. See [`plugins.md`](./plugins.md#profiles).
 - **Calendar week view** (web):
   - **Day header badges**: Recovery score (color-coded dot: green 67-100, yellow 34-66, red 0-33), strain score, and sleep performance percentage shown as compact badges below the date.
   - **Sleep background band**: Sleep blocks rendered as translucent indigo bands behind all events, clamped to the column's day boundaries. All visible sleep blocks are checked per column so overnight sleep (e.g. 11pm-7am) renders on both the evening and morning day columns. Does not participate in collision layout.
