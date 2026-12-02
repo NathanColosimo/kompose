@@ -4,6 +4,7 @@ import { implement } from "@orpc/server";
 import { Effect, Option } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
+import { publicErrorFor } from "../../errors";
 import type { LinkedAccount } from "../../lib/linked-account";
 import {
   getLinkedAccessToken,
@@ -28,20 +29,42 @@ export const os = implement(googleCalContract)
   .use(requireAuth)
   .use(globalRateLimit);
 
-function includesSearchText(value: string | undefined, query: string): boolean {
-  return value?.toLowerCase().includes(query) ?? false;
-}
+/** One calendar's events in a time window, from the cache when it has them. */
+const listCalendarEvents = Effect.fn("listCalendarEvents")(function* (params: {
+  calendarId: string;
+  link: ReturnType<typeof getLinkedAccount>;
+  timeMax: string;
+  timeMin: string;
+}) {
+  const { calendarId, timeMax, timeMin } = params;
+  const link = yield* params.link;
+  const cache = yield* GoogleCalendarCacheService;
 
-function filterEventsBySearch<
-  T extends { summary?: string; description?: string; location?: string },
->(events: T[], query: string): T[] {
-  return events.filter(
-    (event) =>
-      includesSearchText(event.summary, query) ||
-      includesSearchText(event.description, query) ||
-      includesSearchText(event.location, query)
+  const cached = yield* cache.getCachedEvents(
+    link.userId,
+    link.id,
+    calendarId,
+    timeMin,
+    timeMax
   );
-}
+  if (Option.isSome(cached)) {
+    return cached.value;
+  }
+
+  const google = yield* getGoogleCalendar(link);
+  const events = yield* google.listEvents(calendarId, timeMin, timeMax);
+
+  yield* cache.setCachedEvents(
+    link.userId,
+    link.id,
+    calendarId,
+    timeMin,
+    timeMax,
+    events
+  );
+
+  return events;
+});
 
 const ensureGoogleEventEditable = (event: {
   id: string;
@@ -294,49 +317,45 @@ export const googleCalRouter = os.router({
       return event;
     }),
     list: os.events.list.effect(function* ({ input, context }) {
-      const link = yield* getLinkedAccount({
-        accountId: input.accountId,
-        providerId: "google",
-        userId: context.user.id,
-      });
-      const searchQuery = input.params.query?.toLowerCase();
-
-      const cache = yield* GoogleCalendarCacheService;
-
-      const cached = yield* cache.getCachedEvents(
-        context.user.id,
-        link.id,
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax
-      );
-      if (Option.isSome(cached)) {
-        if (!searchQuery) {
-          return cached.value;
+      // One account lookup per account, shared by its calendars.
+      const links = new Map<string, ReturnType<typeof getLinkedAccount>>();
+      const sources: Parameters<typeof listCalendarEvents>[0][] = [];
+      for (const { accountId, calendarId } of input.calendars) {
+        let link = links.get(accountId);
+        if (!link) {
+          link = yield* Effect.cached(
+            getLinkedAccount({
+              accountId,
+              providerId: "google",
+              userId: context.user.id,
+            })
+          );
+          links.set(accountId, link);
         }
-        return filterEventsBySearch(cached.value, searchQuery);
+        sources.push({
+          calendarId,
+          link,
+          timeMax: input.timeMax,
+          timeMin: input.timeMin,
+        });
       }
 
-      const google = yield* getGoogleCalendar(link);
-      const events = yield* google.listEvents(
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax
+      // A calendar that fails (its account needs reconnecting, say) is
+      // reported in its own result, so the others still load.
+      return yield* Effect.forEach(
+        sources,
+        (source) =>
+          listCalendarEvents(source).pipe(
+            Effect.match({
+              onFailure: (error) => ({
+                error: publicErrorFor(error),
+                status: "failed" as const,
+              }),
+              onSuccess: (events) => ({ events, status: "loaded" as const }),
+            })
+          ),
+        { concurrency: "unbounded" }
       );
-
-      yield* cache.setCachedEvents(
-        context.user.id,
-        link.id,
-        input.calendarId,
-        input.params.timeMin,
-        input.params.timeMax,
-        events
-      );
-
-      if (!searchQuery) {
-        return events;
-      }
-      return filterEventsBySearch(events, searchQuery);
     }),
 
     move: os.events.move.effect(function* ({ input, context }) {

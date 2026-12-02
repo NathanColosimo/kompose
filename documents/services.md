@@ -183,6 +183,8 @@ list: os.calendars.list.effect(function* ({ input, context }) {
 }),
 ```
 
+`events.list` is the exception to "handlers don't map errors": it loads several calendars in one request and reports a calendar's failure in that calendar's result (`publicErrorFor` in `errors.ts`, the same code and message the client would otherwise get), so the other calendars still load.
+
 Cache layer details are documented in [`caching.md`](./caching.md).
 
 ### Errors

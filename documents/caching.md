@@ -41,6 +41,8 @@ A `Context.Service` with a `Layer.effect` layer. Each method is wrapped in `Effe
 
 TTLs are conservative safety nets. With active webhook subscriptions, data is invalidated in real-time and TTLs rarely trigger.
 
+`events.list` takes several calendars and one time window. It reads and fills each calendar's event-list key separately, resolves each account's linked row once, and returns one result per calendar (`loaded` with its events, or `failed` with the error that calendar's own request would have returned), so one calendar's failure doesn't fail the request.
+
 ---
 
 ## Cache Methods

@@ -290,7 +290,7 @@ export class GoogleCalendar extends Context.Service<
 
 // -- Errors --
 
-class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
+export class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
   "GoogleApiError",
   {
     cause: Schema.Unknown,

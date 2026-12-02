@@ -32,6 +32,19 @@ function publicErrorOf(error: unknown): PublicError | undefined {
 }
 
 /**
+ * What a client is told about `error`, for a handler that reports a failure
+ * in its output instead of failing the request.
+ */
+export function publicErrorFor(error: unknown): PublicError {
+  return (
+    publicErrorOf(error) ?? {
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal server error",
+    }
+  );
+}
+
+/**
  * Expose only an error's explicit public message. Other errors pass through:
  * oRPC preserves ORPCErrors and hides unexpected errors behind a generic 500.
  * See documents/services.md for the client error policy.

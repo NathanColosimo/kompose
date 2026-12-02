@@ -55,13 +55,19 @@ export const deleteCalendar = oc
 
 // --- Events ---
 
-export const listEventsParamsSchema = z.object({
-  query: z
-    .string()
-    .trim()
-    .describe("Text filter for title, description, or location.")
-    .nullable()
-    .optional(),
+const CalendarEventsSchema = z.discriminatedUnion("status", [
+  z.object({ events: z.array(EventSchema), status: z.literal("loaded") }),
+  z.object({
+    /** What this calendar's own request would have failed with. */
+    error: z.object({ code: z.string(), message: z.string() }),
+    status: z.literal("failed"),
+  }),
+]);
+
+export const ListEventsInputSchema = z.object({
+  calendars: z
+    .array(z.object({ accountId: z.string(), calendarId: z.string() }))
+    .min(1),
   timeMax: z.iso
     .datetime({ offset: true })
     .describe("End of time window (ISO datetime with offset)."),
@@ -70,15 +76,10 @@ export const listEventsParamsSchema = z.object({
     .describe("Start of time window (ISO datetime with offset)."),
 });
 
-export const ListEventsInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-  params: listEventsParamsSchema,
-});
-
+/** One result per requested calendar, in the order requested. */
 export const listEvents = oc
   .input(ListEventsInputSchema)
-  .output(z.array(EventSchema));
+  .output(z.array(CalendarEventsSchema));
 
 export const GetEventInputSchema = z.object({
   accountId: z.string(),
