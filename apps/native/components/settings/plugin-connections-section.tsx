@@ -1,3 +1,4 @@
+import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
 import type { Plugin } from "@kompose/plugins";
 import {
   canLinkAccount,
@@ -8,7 +9,8 @@ import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
 import { useAtomValue } from "jotai";
 import { Plus, Smartphone } from "lucide-react-native";
-import { Pressable, Alert as RNAlert, View } from "react-native";
+import { Platform, Pressable, Alert as RNAlert, View } from "react-native";
+import { z } from "zod";
 import {
   RowAction,
   SettingsNote,
@@ -74,27 +76,128 @@ function ConnectAppleHealthRow({ onConnected }: { onConnected: () => void }) {
   );
 }
 
+/** `Alert.prompt`, which asks for the Cronometer login, is iOS only. */
+const canPromptForLogin = Platform.OS === "ios";
+const SIGN_IN_NOTE =
+  "Kompose signs in to Cronometer as you to read your diary. Your password is stored encrypted.";
+/** What iOS hands a `login-password` prompt's button. */
+const loginPromptSchema = z.object({ login: z.string(), password: z.string() });
+
+type ConnectCronometer = ReturnType<
+  typeof usePluginConnections
+>["connectCronometer"];
+
+const couldNotConnectCronometer = (error: Error) =>
+  RNAlert.alert("Couldn't connect Cronometer", error.message);
+
+/** Asks for the Cronometer email and password, and connects the plugin. */
+function ConnectCronometerRow({ connect }: { connect: ConnectCronometer }) {
+  if (!canPromptForLogin) {
+    return null;
+  }
+  return (
+    <AddConnectionRow
+      disabled={connect.isPending}
+      label={connect.isPending ? "Signing in…" : "Connect Cronometer"}
+      onPress={() =>
+        RNAlert.prompt(
+          "Connect Cronometer",
+          SIGN_IN_NOTE,
+          [
+            { style: "cancel", text: "Cancel" },
+            {
+              // The types say a string. For this kind of prompt iOS hands
+              // over the two fields.
+              onPress: (fields: unknown) => {
+                const { login, password } = loginPromptSchema.parse(fields);
+                connect.mutate(
+                  { email: login, password },
+                  { onError: couldNotConnectCronometer }
+                );
+              },
+              text: "Connect",
+            },
+          ],
+          "login-password"
+        )
+      }
+    />
+  );
+}
+
+/** Asks for the password of a connection that lost access, and reconnects it. */
+function ReconnectCronometerAction({
+  connect,
+  connection: { email, status },
+}: {
+  connect: ConnectCronometer;
+  connection: PluginConnection;
+}) {
+  if (status !== "needs-reauth" || !canPromptForLogin) {
+    return null;
+  }
+  return (
+    <RowAction
+      accessibilityLabel={`Reconnect ${email}`}
+      disabled={connect.isPending}
+      label={connect.isPending ? "Signing in…" : "Reconnect"}
+      onPress={() =>
+        RNAlert.prompt(
+          "Reconnect Cronometer",
+          `Enter the Cronometer password for ${email}.`,
+          [
+            { style: "cancel", text: "Cancel" },
+            {
+              onPress: (password) =>
+                connect.mutate(
+                  { email, password: password ?? "" },
+                  { onError: couldNotConnectCronometer }
+                ),
+              text: "Reconnect",
+            },
+          ],
+          "secure-text"
+        )
+      }
+    />
+  );
+}
+
 /** What a plugin's section says while it has no connection. */
 function emptyNote(plugin: Plugin): string {
-  if (plugin.link === "oauth") {
-    return "No account linked yet.";
+  switch (plugin.link) {
+    case "oauth":
+      return "No account linked yet.";
+    case "device":
+      return hasAppleHealth
+        ? "Not connected yet."
+        : "Connect it in Kompose on your iPhone.";
+    case "password":
+      return canPromptForLogin
+        ? "Not connected yet."
+        : "Connect it in Kompose on the web.";
+    default:
+      return plugin satisfies never;
   }
-  return hasAppleHealth
-    ? "Not connected yet."
-    : "Connect it in Kompose on your iPhone.";
 }
 
 /** A section per plugin with its linked accounts. See documents/plugins.md. */
 export function PluginConnectionsSections() {
   const appleHealthProblem = useAtomValue(appleHealthSyncProblemAtom);
-  const { connectionsQuery, link, refresh, sections, unlink } =
-    usePluginConnections((plugin) =>
-      // Resolves after the in-app browser closes.
-      authClient.linkSocial({
-        callbackURL: createURL("settings"),
-        provider: plugin.provider,
-      })
-    );
+  const {
+    connectCronometer,
+    connectionsQuery,
+    link,
+    refresh,
+    sections,
+    unlink,
+  } = usePluginConnections((plugin) =>
+    // Resolves after the in-app browser closes.
+    authClient.linkSocial({
+      callbackURL: createURL("settings"),
+      provider: plugin.provider,
+    })
+  );
 
   return sections.map((section) => {
     const { connections, plugin } = section;
@@ -133,6 +236,12 @@ export function PluginConnectionsSections() {
                       disabled={link.isPending}
                       label="Reconnect"
                       onPress={() => link.mutate(plugin)}
+                    />
+                  ) : null}
+                  {plugin.id === "cronometer" ? (
+                    <ReconnectCronometerAction
+                      connect={connectCronometer}
+                      connection={connection}
                     />
                   ) : null}
                   <RowAction
@@ -177,6 +286,11 @@ export function PluginConnectionsSections() {
         connectionsQuery.isSuccess &&
         connections.length === 0 ? (
           <ConnectAppleHealthRow onConnected={refresh} />
+        ) : null}
+        {plugin.id === "cronometer" &&
+        connectionsQuery.isSuccess &&
+        connections.length === 0 ? (
+          <ConnectCronometerRow connect={connectCronometer} />
         ) : null}
       </SettingsSection>
     );
