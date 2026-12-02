@@ -1,10 +1,10 @@
 /**
  * Forward pass of training/model/model.py: an ELECTRA-small encoder with a
  * span head and a tag head. Activations are row-major Float32Arrays of shape
- * [tokens, width]; the encoder runs in the WebAssembly kernel (kernel.ts).
+ * [tokens, width]; the encoder runs in a kernel (kernel.ts, in WebAssembly).
  */
 import type { Encoded } from "./features";
-import { Kernel } from "./kernel";
+import type { Kernel } from "./kernel";
 import type { Matrix, Weights } from "./weights";
 
 const EPSILON = 1e-12;
@@ -18,8 +18,14 @@ interface Logits {
   tags: Float32Array;
 }
 
+/** The encoder's operations: kernel.ts, or the phone's native module. */
+export type EncoderKernel = Pick<
+  Kernel,
+  "attention" | "layerNorm" | "linear" | "place"
+>;
+
 interface Model {
-  kernel: Kernel;
+  kernel: EncoderKernel;
   weights: Weights;
 }
 
@@ -230,11 +236,11 @@ function forward(model: Model, encoded: Encoded): Logits {
 }
 
 /**
- * The model over `weights`. Its int8 layers move into a new WebAssembly
- * kernel up front, so the weight file needn't be kept.
+ * The model over `weights`. Its int8 layers move into `kernel` up front, so
+ * the weight file needn't be kept.
  */
-export function createNetwork(weights: Weights) {
-  const model = { kernel: new Kernel(), weights };
+export function createNetwork(weights: Weights, kernel: EncoderKernel) {
+  const model = { kernel, weights };
   for (const [name, matrix] of weights.tensors) {
     if (name !== "words.weight" && matrix.scales) {
       const bias = tensor(model, name.replace(WEIGHT_SUFFIX, "bias"));
