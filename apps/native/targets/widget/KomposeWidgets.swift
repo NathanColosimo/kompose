@@ -12,5 +12,6 @@ struct KomposeWidgets: WidgetBundle {
     AgendaWidget()
     WeekWidget()
     QuickAddWidget()
+    NowActivity()
   }
 }

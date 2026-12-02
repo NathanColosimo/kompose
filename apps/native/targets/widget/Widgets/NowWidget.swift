@@ -60,6 +60,17 @@ struct CurrentBlock: View {
           Pill(title: "Join", symbol: "video.fill", style: .accent, height: 28)
         }
       }
+      // Pins this block to the Lock Screen as a Live Activity, or unpins it.
+      Button(intent: PinNowIntent(
+        blockID: block.id, isTask: block.kind == .task, name: block.title, color: block.color,
+        start: block.start, end: block.end
+      )) {
+        if block.kind == .task || block.meeting != nil {
+          Pill(title: "", symbol: "pin.fill", height: 28).frame(width: 28)
+        } else {
+          Pill(title: "Lock Screen", symbol: "pin.fill", height: 28)
+        }
+      }
     }
     .buttonStyle(.plain)
   }
