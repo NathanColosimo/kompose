@@ -9,12 +9,15 @@ import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, use, useEffect, useRef, useState } from "react";
 import type { GestureResponderEvent } from "react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import type { SharedValue } from "react-native-reanimated";
 import Animated, {
   cubicBezier,
+  useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
 } from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
@@ -25,7 +28,15 @@ import { useColorScheme } from "@/lib/color-scheme-context";
 import { THEME } from "@/lib/theme";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
-import { fitBlockRest } from "./block-fit";
+import {
+  fitBlockRest,
+  lineBottoms,
+  TIME_PT,
+  wholeLinesHeight,
+} from "./block-fit";
+import { GridScrollTopContext } from "./time-grid";
+import type { Span } from "./title-pin";
+import { pinnedTextRoom, pinnedTextTop } from "./title-pin";
 
 /**
  * The calendar's grid text (blocks, day headers, the time gutter) grows
@@ -149,6 +160,11 @@ export function eventDetails(event: GoogleEvent): BlockDetail[] {
 interface BlockPosition {
   /** Width of the day's block area in points, less the create strip. */
   areaWidth: number;
+  /**
+   * For a long block: its stretches that nothing is drawn over, which its
+   * text is pinned in while its top is scrolled away. See `PinnedText`.
+   */
+  clearSpans?: Span[];
   columnIndex?: number;
   columnSpan?: number;
   height: number;
@@ -458,30 +474,25 @@ function inlineDetails(
 
 /**
  * Under the title and time: detail rows, then the description, each in
- * whole lines, as many as `roomPt` holds.
+ * whole lines, as many as `fitBlockRest` found room for.
  */
 function BlockRest({
   description,
+  descriptionLines,
   details,
   meta,
-  roomPt,
   scale,
 }: {
   description?: string | null;
-  /** The details that get rows; none below the detail-row height. */
+  descriptionLines: number;
+  /** The details that get rows. */
   details: BlockDetail[];
   meta: string;
-  roomPt: number;
   scale: number;
 }) {
-  const { descriptionLines, rows } = fitBlockRest({
-    detailCount: details.length,
-    roomPt,
-    scale,
-  });
   return (
     <>
-      {details.slice(0, rows).map(({ icon, label }) => (
+      {details.map(({ icon, label }) => (
         <View className="mt-0.5 flex-row items-center gap-1" key={label}>
           <Icon as={icon} className={meta} size={10 * scale} />
           <Text
@@ -550,7 +561,8 @@ function BlockText({
     : titleLines(minutes, narrow, sliver, scale);
   // Until the title is laid out, assume it takes all its lines.
   const [titleLineCount, setTitleLineCount] = useState(maxTitleLines);
-  const titlePt = Math.min(titleLineCount, maxTitleLines) * 14;
+  const titleCount = Math.min(titleLineCount, maxTitleLines);
+  const titlePt = titleCount * 14;
   // Under the title's lines: the time line, then a detail line (13pt and a
   // 2pt gap), where there is room for each.
   const fitsRest =
@@ -561,8 +573,22 @@ function BlockText({
   // Beside the title they share its line, so nothing sits lower and is cut
   // off by a thin block's edge.
   const inline = inlineDetails(details, meta, scale, isShort ? line : 13);
+  const rest = fitBlockRest({
+    detailCount: showsDetails ? details.length : 0,
+    // What's left under the title and time (minutes are points).
+    roomPt: minutes - BLOCK_CHROME_PT - (titlePt + TIME_PT) * scale,
+    scale,
+  });
   return (
-    <View className="min-w-0 flex-1">
+    <WholeLines
+      bottoms={lineBottoms({
+        ...rest,
+        hasTime: fitsRest,
+        scale,
+        titleLinePt: line,
+        titleLines: titleCount,
+      })}
+    >
       {/* Short blocks keep one line: the time and details wrap onto a
           hidden second line when they don't fit beside the whole title. */}
       <View
@@ -573,7 +599,7 @@ function BlockText({
           maxLines={maxTitleLines}
           narrow={narrow}
           oneLine={isShort}
-          onLines={maxTitleLines > 1 && !narrow ? setTitleLineCount : undefined}
+          onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}
           scale={scale}
           struck={struck}
           tight={tight}
@@ -607,14 +633,130 @@ function BlockText({
       {fitsRest ? (
         <BlockRest
           description={description}
-          details={showsDetails ? details : []}
+          descriptionLines={rest.descriptionLines}
+          details={details.slice(0, rest.rows)}
           meta={meta}
-          // What's left under the title and time (minutes are points).
-          roomPt={minutes - BLOCK_CHROME_PT - (titlePt + 13) * scale}
           scale={scale}
         />
       ) : null}
-    </View>
+    </WholeLines>
+  );
+}
+
+/** Room a pinned title needs in a clear span: one line and its padding. */
+const PINNED_TEXT_PT = 20;
+
+/**
+ * For the text of a block whose text is pinned: the room it has where it
+ * is (`pinnedTextRoom`), which follows the grid's scroll on the UI thread.
+ */
+const PinnedRoomContext = createContext<SharedValue<number | null> | null>(
+  null
+);
+
+/**
+ * A block's text. Pinned text has less room than the block it was fitted
+ * to, so it is clipped to its whole lines that fit there: the lines at its
+ * end go, the title's last, and none shows in part.
+ */
+function WholeLines({
+  bottoms,
+  children,
+}: {
+  /** See `lineBottoms`. */
+  bottoms: number[];
+  children: ReactNode;
+}) {
+  const room = use(PinnedRoomContext);
+  return room ? (
+    <ClippedLines bottoms={bottoms} room={room}>
+      {children}
+    </ClippedLines>
+  ) : (
+    <View className="min-w-0 flex-1">{children}</View>
+  );
+}
+
+function ClippedLines({
+  bottoms,
+  children,
+  room,
+}: {
+  bottoms: number[];
+  children: ReactNode;
+  room: SharedValue<number | null>;
+}) {
+  const style = useAnimatedStyle(() => {
+    const pinnedRoom = room.get();
+    return {
+      maxHeight:
+        pinnedRoom === null
+          ? UNCLIPPED_PT
+          : wholeLinesHeight(pinnedRoom - BLOCK_CHROME_PT, bottoms),
+    };
+  });
+  return (
+    <Animated.View className="min-w-0 flex-1 overflow-hidden" style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Taller than any block: no limit on text in its own place. */
+const UNCLIPPED_PT = 10_000;
+
+/**
+ * A long block's text, which stays in view while the block's top is
+ * scrolled away: it is drawn at the top of the part of the block on screen,
+ * or of the next stretch nothing is drawn over (`pinnedTextTop`). The grid's
+ * scroll moves it from a worklet on the UI thread, so no block is drawn
+ * again. Without `spans` the children are drawn as they are.
+ */
+function PinnedText({
+  children,
+  className,
+  spans,
+  top,
+}: {
+  children: ReactNode;
+  /** Fills the text's place: the text is laid out to fill its parent. */
+  className: string;
+  spans: Span[] | undefined;
+  /** The block's top, in points from midnight. */
+  top: number;
+}) {
+  return spans ? (
+    <PinnedTextView className={className} spans={spans} top={top}>
+      {children}
+    </PinnedTextView>
+  ) : (
+    children
+  );
+}
+
+function PinnedTextView({
+  children,
+  className,
+  spans,
+  top,
+}: {
+  children: ReactNode;
+  className: string;
+  spans: Span[];
+  top: number;
+}) {
+  const scrollTop = use(GridScrollTopContext);
+  const pinnedTop = useDerivedValue(() =>
+    scrollTop ? pinnedTextTop(scrollTop.get() - top, spans, PINNED_TEXT_PT) : 0
+  );
+  const room = useDerivedValue(() => pinnedTextRoom(pinnedTop.get(), spans));
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: pinnedTop.get() }],
+  }));
+  return (
+    <Animated.View className={className} style={style}>
+      <PinnedRoomContext value={room}>{children}</PinnedRoomContext>
+    </Animated.View>
   );
 }
 
@@ -956,16 +1098,22 @@ export function EventBlock({
             surface={surface}
             tight={isTight(textMinutes)}
           >
-            <BlockText
-              {...widths}
-              details={details}
-              end={shown.end}
-              minutes={textMinutes}
-              room={textRoom(textMinutes, drawn, dragged.height)}
-              start={shown.start}
-              tight={isTight(textMinutes)}
-              title={title}
-            />
+            <PinnedText
+              className="min-w-0 flex-1"
+              spans={position.clearSpans}
+              top={position.top + dragged.movedPt}
+            >
+              <BlockText
+                {...widths}
+                details={details}
+                end={shown.end}
+                minutes={textMinutes}
+                room={textRoom(textMinutes, drawn, dragged.height)}
+                start={shown.start}
+                tight={isTight(textMinutes)}
+                title={title}
+              />
+            </PinnedText>
           </Surface>
         </LiftedCard>
         {dragged.lifted && drag ? (
@@ -1093,42 +1241,48 @@ export function TaskBlock({
                 : undefined
             }
           >
-            {/* Narrow blocks give the checkbox's room to the title; done is
-                in the editor. */}
-            {narrow ? null : (
-              <TaskCheckbox
-                compact={compact}
-                done={done}
-                onToggle={onToggleDone}
-                tight={tight}
-                title={title}
-              />
-            )}
-            <Pressable
-              accessibilityHint="Opens the task"
-              accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
-              accessibilityRole="button"
-              className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
-              onPress={(event) => {
-                event.stopPropagation();
-                onPress();
-              }}
+            <PinnedText
+              className="h-full min-w-0 flex-1 flex-row gap-1"
+              spans={position.clearSpans}
+              top={position.top + dragged.movedPt}
             >
-              <View className="min-w-0 flex-1" pointerEvents="none">
-                <BlockText
-                  {...widths}
-                  description={description}
-                  details={details}
-                  end={shown.end}
-                  minutes={textMinutes}
-                  room={textRoom(textMinutes, drawn, dragged.height)}
-                  start={shown.start}
-                  struck={done}
+              {/* Narrow blocks give the checkbox's room to the title; done is
+                  in the editor. */}
+              {narrow ? null : (
+                <TaskCheckbox
+                  compact={compact}
+                  done={done}
+                  onToggle={onToggleDone}
                   tight={tight}
                   title={title}
                 />
-              </View>
-            </Pressable>
+              )}
+              <Pressable
+                accessibilityHint="Opens the task"
+                accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
+                accessibilityRole="button"
+                className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onPress();
+                }}
+              >
+                <View className="min-w-0 flex-1" pointerEvents="none">
+                  <BlockText
+                    {...widths}
+                    description={description}
+                    details={details}
+                    end={shown.end}
+                    minutes={textMinutes}
+                    room={textRoom(textMinutes, drawn, dragged.height)}
+                    start={shown.start}
+                    struck={done}
+                    tight={tight}
+                    title={title}
+                  />
+                </View>
+              </Pressable>
+            </PinnedText>
           </View>
         </LiftedCard>
         {dragged.lifted ? (
