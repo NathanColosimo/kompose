@@ -108,7 +108,7 @@ export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
  * `last`, the heading of a run of days with nothing on them, such as
  * "Dec 13 – Dec 31".
  */
-function DayHeading({
+export function DayHeading({
   day,
   isEmpty,
   last = day,
@@ -272,7 +272,7 @@ function segmentTimes({ segmentEnd, segmentStart }: DaySegment): string[] {
   return segmentEnd.equals(segmentStart) ? [start] : [start, end];
 }
 
-function EventRow({
+export function EventRow({
   onOpen,
   row,
 }: {
