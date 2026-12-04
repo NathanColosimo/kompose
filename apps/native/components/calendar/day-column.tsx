@@ -41,7 +41,7 @@ import {
   EventBlock,
   eventDetails,
   MAX_CALENDAR_TEXT_SCALE,
-  MIN_DRAWN_MINUTES,
+  minDrawnMinutes,
   TaskBlock,
   useCalendarTextScale,
 } from "./calendar-blocks";
@@ -55,7 +55,6 @@ import type {
 } from "./day-items";
 import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
 
-export const PIXELS_PER_HOUR = 60;
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** All-day chips shown per day before "+N more". */
 const MAX_ALL_DAY_CHIPS = 2;
@@ -83,22 +82,23 @@ function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
 }
 
 /** A block's top: its start, below the gap that separates it from the block above. */
-function blockTop(segment: DaySegment): number {
+function blockTop(segment: DaySegment, hourHeight: number): number {
   return (
-    (minutesFromMidnight(segment.segmentStart) / 60) * PIXELS_PER_HOUR +
+    (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight +
     EVENT_BLOCK_INSET_PX / 2
   );
 }
 
 /** A block's height: at least its drawn minutes, less the gap between blocks. */
-function blockHeight(minutes: number): number {
-  const drawn = Math.max(minutes, MIN_DRAWN_MINUTES);
-  return (drawn / 60) * PIXELS_PER_HOUR - EVENT_BLOCK_INSET_PX;
+function blockHeight(minutes: number, hourHeight: number): number {
+  const drawn = Math.max(minutes, minDrawnMinutes(hourHeight));
+  return (drawn / 60) * hourHeight - EVENT_BLOCK_INSET_PX;
 }
 
+/** How far through the day it is, as a percentage of the column's height. */
 function calculateTimePosition(timeZone: string): number {
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
+  return ((now.hour * 60 + now.minute) / (24 * 60)) * 100;
 }
 
 /**
@@ -129,7 +129,7 @@ function CurrentTimeIndicator({
       className="pointer-events-none absolute right-0 left-0 flex-row items-center"
       // Centered on the time: the dot is 8pt tall, the line 2pt.
       style={{
-        top: topPosition,
+        top: `${topPosition}%`,
         transform: [{ translateY: part === "dot" ? -4 : -1 }],
       }}
     >
@@ -192,6 +192,7 @@ function TimedGoogleEventBlock({
   columnSpan?: number;
   drag?: BlockDrag;
   hitSlop?: { bottom: number; top: number };
+  hourHeight: number;
   item: PositionedGoogleEvent;
   onPress: () => void;
   stackDepth?: number;
@@ -208,12 +209,12 @@ function TimedGoogleEventBlock({
       details={eventDetails(item.source.event)}
       drag={drag}
       end={item.end}
-      height={blockHeight(minutes)}
+      height={blockHeight(minutes, position.hourHeight)}
       minutes={minutes}
       onPress={onPress}
       start={item.start}
       title={item.source.event.summary || "(No title)"}
-      top={blockTop(item)}
+      top={blockTop(item, position.hourHeight)}
     />
   );
 }
@@ -561,6 +562,7 @@ export const DayColumn = memo(function DayColumnInner({
   dragScrollTop,
   dragSpan,
   events,
+  hourHeight,
   isToday,
   onBlockDrag,
   onCreateAt,
@@ -586,6 +588,8 @@ export const DayColumn = memo(function DayColumnInner({
     daysBefore: number;
   };
   events: PositionedGoogleEvent[];
+  /** An hour's height in points. */
+  hourHeight: number;
   isToday: boolean;
   /**
    * A task or event of this day was picked up (with the event, whose series
@@ -652,14 +656,18 @@ export const DayColumn = memo(function DayColumnInner({
   // Cover is measured against each block's drawn length (blockHeight).
   const layouts = calculateCollisionLayout(
     blocks.map(({ id, segment, type }) => collisionItem(segment, id, type)),
-    { minDrawnMinutes: MIN_DRAWN_MINUTES }
+    { minDrawnMinutes: minDrawnMinutes(hourHeight) }
   );
   // A 15-minute block is 14pt tall: short blocks take touches a little
   // past their edges.
   const slops = touchSlops(
     blocks.map(({ id, segment }) => {
-      const top = blockTop(segment);
-      return { bottom: top + blockHeight(segmentMinutes(segment)), id, top };
+      const top = blockTop(segment, hourHeight);
+      return {
+        bottom: top + blockHeight(segmentMinutes(segment), hourHeight),
+        id,
+        top,
+      };
     })
   );
   /** What a hold and drag on `segment`'s block does; `onDrop` saves the move. */
@@ -688,15 +696,15 @@ export const DayColumn = memo(function DayColumnInner({
       accessible={false}
       className="border-border relative border-r"
       onPress={(event) =>
-        onCreateAt(day, (event.nativeEvent.locationY / PIXELS_PER_HOUR) * 60)
+        onCreateAt(day, (event.nativeEvent.locationY / hourHeight) * 60)
       }
-      style={{ height: 24 * PIXELS_PER_HOUR }}
+      style={{ height: 24 * hourHeight }}
     >
       {HOURS.map((hour) => (
         <View
           className="border-border absolute right-0 left-0 border-t"
           key={hour}
-          style={{ top: hour * PIXELS_PER_HOUR }}
+          style={{ top: hour * hourHeight }}
         />
       ))}
 
@@ -734,6 +742,7 @@ export const DayColumn = memo(function DayColumnInner({
                 : undefined
             }
             hitSlop={slops.get(eventKey(event.source))}
+            hourHeight={hourHeight}
             item={event}
             // With its start, so a moved event is a new block; see
             // `BlockDrag.onEnd`.
@@ -753,14 +762,15 @@ export const DayColumn = memo(function DayColumnInner({
               }
               details={workoutDetails(workout.details)}
               end={workout.end}
-              height={blockHeight(minutes)}
+              height={blockHeight(minutes, hourHeight)}
               hitSlop={slops.get(`workout-${workout.id}`)}
+              hourHeight={hourHeight}
               key={workout.id}
               minutes={minutes}
               onPress={() => onOpenWorkout(workout)}
               start={workout.start}
               title={workout.title || "Workout"}
-              top={blockTop(workout)}
+              top={blockTop(workout, hourHeight)}
               {...layouts.get(`workout-${workout.id}`)}
             />
           );
@@ -780,15 +790,16 @@ export const DayColumn = memo(function DayColumnInner({
                 onMoveTask(task, start, move, putBack)
               )}
               end={end}
-              height={blockHeight(minutes)}
+              height={blockHeight(minutes, hourHeight)}
               hitSlop={slops.get(task.id)}
+              hourHeight={hourHeight}
               key={`${task.id}-${start.epochMilliseconds}`}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
               onToggleDone={() => onToggleTask(task)}
               start={start}
               title={task.title}
-              top={blockTop(segment)}
+              top={blockTop(segment, hourHeight)}
               {...layouts.get(task.id)}
             />
           );

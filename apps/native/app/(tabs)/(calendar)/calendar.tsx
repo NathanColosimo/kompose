@@ -2,6 +2,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
   eventWindowsAtom,
+  mobileHourHeightAtom,
   mobileVisibleDaysCountAtom,
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
@@ -39,23 +40,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollViewInstance,
-} from "react-native";
-import { ActionSheetIOS, RefreshControl, ScrollView, View } from "react-native";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import { ActionSheetIOS, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  useAnimatedRef,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import type { BlockMove } from "@/components/calendar/block-drag";
 import { moveTime } from "@/components/calendar/block-drag";
@@ -73,7 +66,6 @@ import {
   DayColumn,
   DayHeader,
   HOURS,
-  PIXELS_PER_HOUR,
 } from "@/components/calendar/day-column";
 import type {
   GoogleEventSource,
@@ -91,6 +83,7 @@ import {
 } from "@/components/calendar/day-strip";
 import { useEventMove } from "@/components/calendar/event-move";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
+import { TimeGrid } from "@/components/calendar/time-grid";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
@@ -107,7 +100,6 @@ import { askScope } from "@/lib/scope-alert";
 const NO_ITEMS: never[] = [];
 const DEFAULT_SCROLL_HOUR = 7;
 const HOUR_LABEL_CLEARANCE_PX = 10;
-const TIME_GUTTER_LABEL_OFFSET_PX = PIXELS_PER_HOUR / 2;
 
 function formatHourLabel(hour: number): string {
   const time = new Temporal.PlainTime(hour, 0);
@@ -396,13 +388,22 @@ export default function CalendarTab() {
     [mutateTask]
   );
 
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
 
-  // Track scroll position so we can restore it after a pull-to-refresh.
-  // Stop a little above the hour so its whole gutter label shows.
+  // Track scroll position so we can restore it after a pull-to-refresh, and
+  // start a zoomed grid at its place. It starts at 7 AM, a little above the
+  // hour so its whole gutter label shows.
   const scrollOffsetRef = useRef(
-    DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE_PX
+    DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX
   );
+  // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
+  const [zooms, setZooms] = useState(0);
+  const zoomTo = (height: number, scrollTop: number) => {
+    scrollOffsetRef.current = scrollTop;
+    setHourHeight(height);
+    setZooms((count) => count + 1);
+  };
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -433,16 +434,6 @@ export default function CalendarTab() {
       });
     },
   });
-
-  // Defer the initial 7 AM scroll until the time grid has laid out.
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      scrollRef.current?.scrollTo({
-        animated: false,
-        y: scrollOffsetRef.current,
-      });
-    });
-  }, []);
 
   // The empty slot the user tapped, which shows the Event / Task chooser
   // there, and where the grid was scrolled. Any touch outside the chooser's
@@ -633,10 +624,12 @@ export default function CalendarTab() {
           </Animated.View>
 
           {/* Scrollable time grid */}
-          <ScrollView
-            className="flex-1"
+          <TimeGrid
+            hourHeight={hourHeight}
+            initialScrollTop={scrollOffsetRef.current}
+            key={zooms}
             onScroll={handleScroll}
-            ref={scrollRef}
+            onZoom={zoomTo}
             refreshControl={
               <RefreshControl
                 onRefresh={() => {
@@ -649,98 +642,92 @@ export default function CalendarTab() {
               />
             }
             scrollEnabled={blockDrag === null}
-            scrollEventThrottle={16}
-            // iOS scrolls to the top on taps in the navigation bar, which
-            // here would jump the day to midnight whenever a header control
-            // is used.
-            scrollsToTop={false}
+            scrollRef={scrollRef}
           >
-            <View className="flex-row">
-              {/* Time gutter */}
-              <View
-                className="border-border border-r"
-                style={{ width: TIME_GUTTER_WIDTH_PT }}
-              >
-                {HOURS.map((hour) => (
-                  <View
-                    className="justify-center pr-1"
-                    key={`gutter-${hour}`}
-                    style={{ height: PIXELS_PER_HOUR }}
-                  >
-                    {hour === 0 ? null : (
-                      <Text
-                        adjustsFontSizeToFit
-                        className="text-muted-foreground text-right text-[10px]"
-                        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                        numberOfLines={1}
-                        style={{
-                          transform: [
-                            { translateY: -TIME_GUTTER_LABEL_OFFSET_PX },
-                          ],
-                        }}
-                      >
-                        {formatHourLabel(hour)}
-                      </Text>
-                    )}
-                  </View>
-                ))}
-              </View>
-
-              {/* A block dragged out of its day stays over the others. */}
-              <DayStripRow pager={pager} raisedDay={blockDrag?.day}>
-                {({ key }) => (
-                  <DayColumn
-                    dayKey={key}
-                    dayWidth={pager.dayWidth}
-                    dragScrollTop={
-                      blockDrag?.day === key ? blockDrag.scrollTop : null
-                    }
-                    dragSpan={dragSpan}
-                    events={timedEventsByDay.get(key) ?? NO_ITEMS}
-                    isToday={key === todayKey}
-                    onBlockDrag={startOrEndBlockDrag}
-                    onCreateAt={chooseSlot}
-                    onMoveEvent={moveEvent}
-                    onMoveTask={moveTask}
-                    onOpenEvent={openEvent}
-                    onOpenTask={openTask}
-                    onOpenWorkout={openWorkout}
-                    onToggleTask={toggleTaskDone}
-                    tasks={taskSegments.get(key) ?? NO_ITEMS}
-                    timeZone={timeZone}
-                    visibleDays={pager.count}
-                    workouts={workoutSegments.get(key) ?? NO_ITEMS}
-                  />
-                )}
-              </DayStripRow>
-              {chosenSlot &&
-              chosenSlotColumn >= 0 &&
-              chosenSlotColumn < pager.count ? (
-                <SlotChooser
-                  column={chosenSlotColumn}
-                  dayWidth={pager.dayWidth}
-                  eventBlockedReason={eventBlockedReason}
-                  minutes={chosenSlot.minutes}
-                  onEvent={() =>
-                    openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onTask={() =>
-                    openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  scrollTop={chosenSlot.scrollTop}
-                  slotLabel={formatSlot(
-                    chosenSlot.day,
-                    chosenSlot.minutes,
-                    timeZone
+            {/* Time gutter */}
+            <View
+              className="border-border border-r"
+              style={{ width: TIME_GUTTER_WIDTH_PT }}
+            >
+              {HOURS.map((hour) => (
+                <View
+                  className="justify-center pr-1"
+                  key={`gutter-${hour}`}
+                  style={{ height: hourHeight }}
+                >
+                  {hour === 0 ? null : (
+                    <Text
+                      adjustsFontSizeToFit
+                      className="text-muted-foreground text-right text-[10px]"
+                      maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                      numberOfLines={1}
+                      style={{
+                        transform: [{ translateY: -hourHeight / 2 }],
+                      }}
+                    >
+                      {formatHourLabel(hour)}
+                    </Text>
                   )}
-                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                    undefined,
-                    { hour: "numeric", minute: "2-digit" }
-                  )}
-                />
-              ) : null}
+                </View>
+              ))}
             </View>
-          </ScrollView>
+
+            {/* A block dragged out of its day stays over the others. */}
+            <DayStripRow pager={pager} raisedDay={blockDrag?.day}>
+              {({ key }) => (
+                <DayColumn
+                  dayKey={key}
+                  dayWidth={pager.dayWidth}
+                  dragScrollTop={
+                    blockDrag?.day === key ? blockDrag.scrollTop : null
+                  }
+                  dragSpan={dragSpan}
+                  events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                  hourHeight={hourHeight}
+                  isToday={key === todayKey}
+                  onBlockDrag={startOrEndBlockDrag}
+                  onCreateAt={chooseSlot}
+                  onMoveEvent={moveEvent}
+                  onMoveTask={moveTask}
+                  onOpenEvent={openEvent}
+                  onOpenTask={openTask}
+                  onOpenWorkout={openWorkout}
+                  onToggleTask={toggleTaskDone}
+                  tasks={taskSegments.get(key) ?? NO_ITEMS}
+                  timeZone={timeZone}
+                  visibleDays={pager.count}
+                  workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                />
+              )}
+            </DayStripRow>
+            {chosenSlot &&
+            chosenSlotColumn >= 0 &&
+            chosenSlotColumn < pager.count ? (
+              <SlotChooser
+                column={chosenSlotColumn}
+                dayWidth={pager.dayWidth}
+                eventBlockedReason={eventBlockedReason}
+                hourHeight={hourHeight}
+                minutes={chosenSlot.minutes}
+                onEvent={() =>
+                  openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                }
+                onTask={() =>
+                  openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                }
+                scrollTop={chosenSlot.scrollTop}
+                slotLabel={formatSlot(
+                  chosenSlot.day,
+                  chosenSlot.minutes,
+                  timeZone
+                )}
+                timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                  undefined,
+                  { hour: "numeric", minute: "2-digit" }
+                )}
+              />
+            ) : null}
+          </TimeGrid>
         </View>
       </GestureDetector>
     </View>
