@@ -61,7 +61,10 @@ export const NUMBER_WORDS: Record<string, number> = {
   nine: 9,
   nineteen: 19,
   ninety: 90,
+  oito: 8,
   one: 1,
+  quatro: 4,
+  sete: 7,
   seven: 7,
   seventeen: 17,
   seventy: 70,
@@ -106,8 +109,89 @@ export const ORDINAL_WORDS: Record<string, number> = {
   thirtieth: 30,
 };
 
+/** Calendar and elapsed units shared by date and duration readers. */
+export const TIME_UNITS = {
+  minute: {
+    aliases: ["m", "min", "mins", "mn"],
+    localized:
+      "minut(?:os?|i)|minuten?|мин(?:ута|уты|ут)?|मिनट|دقائق|دقيقة|د|分",
+    minutes: 1,
+  },
+  hour: {
+    aliases: ["h", "hr", "hrs"],
+    localized:
+      "heures?|horas?|stunden?|or[ae](?=\\s|$)|час(?:а|ов)?|घंट[ाे]|ghant[ae]|ساعات?|ساعة",
+    minutes: 60,
+  },
+  day: {
+    aliases: ["d"],
+    localized: "d[ií]as?|jours?|tage?n?|giorn[oi]|д(?:ень|ня|ней)|दिन|din|يوم",
+    minutes: 1440,
+  },
+  week: {
+    aliases: ["w", "wk", "wks"],
+    localized:
+      "semanas?|semaines?|wochen?|settiman[ae]|недел[яиюь]|सप्ताह|हफ़्त[ाे]|haft[ae]|أسبوع|اسبوع|أسابيع",
+    minutes: 10_080,
+  },
+  month: {
+    aliases: ["mo", "mos", "mth", "mths"],
+    localized:
+      "meses|mes|m[êe]s|mois|monate?n?|mes[ei]|месяц(?:а|ев)?|महीन[ाे]|mahin[ae]|شهر|شهور|أشهر",
+    minutes: null,
+  },
+  year: {
+    aliases: ["yr", "yrs"],
+    localized:
+      "a[ñn]os?|anos?|années?|ans|jahre?n?|ann[oi]|год(?:а|ов)?|лет|साल|वर्ष|سنة|سنوات",
+    minutes: null,
+  },
+} as const;
+
+export type Unit = keyof typeof TIME_UNITS;
+
+const UNIT_ENTRIES = Object.entries(TIME_UNITS) as [
+  Unit,
+  (typeof TIME_UNITS)[Unit],
+][];
+
+export const UNIT_WORDS: Readonly<Record<string, Unit>> = Object.fromEntries(
+  UNIT_ENTRIES.flatMap(([unit, { aliases }]) =>
+    [unit, `${unit}s`, ...aliases].map((word) => [word, unit])
+  )
+);
+export const UNIT_WORD_PATTERN = Object.keys(UNIT_WORDS).join("|");
+
+const LOCALIZED_UNITS = UNIT_ENTRIES.map(
+  ([unit, { localized }]) =>
+    [
+      new RegExp(`(?<![\\p{L}\\p{M}])(?:${localized})(?![\\p{L}\\p{M}])`, "gu"),
+      unit,
+    ] as const
+);
+
+export function normalizeTimeAmounts(text: string): string {
+  let normalized = normalizeRussianAmounts(text)
+    .replace(/\bun quart d['’]heure\b/gu, " quarter hour ")
+    .replace(/\b(?:une +)?demi[-‑ ]heure\b/gu, " half hour ")
+    .replace(/(?<![\p{L}\p{M}])ساعت(?:ين|ان)(?![\p{L}\p{M}])/gu, " 2 hours ");
+  for (const [pattern, unit] of LOCALIZED_UNITS) {
+    normalized = normalized.replace(pattern, ` ${unit} `);
+  }
+  return normalized.replace(LOCALIZED_AMOUNT, (word) =>
+    String(LOCALIZED_NUMBERS[word])
+  );
+}
+
 /** Shorthand and common misspellings, to their canonical word(s). */
 export const ALIASES: Record<string, string> = {
+  ...Object.fromEntries(
+    UNIT_ENTRIES.flatMap(([unit, { aliases }]) =>
+      aliases
+        .filter((alias) => alias.length > 1 || alias === "h")
+        .map((alias) => [alias, alias.endsWith("s") ? `${unit}s` : unit])
+    )
+  ),
   "2day": "today",
   "2mrw": "tomorrow",
   "2mro": "tomorrow",
@@ -133,21 +217,12 @@ export const ALIASES: Record<string, string> = {
   evng: "evening",
   eves: "evenings",
   fortnightly: "fortnightly",
-  h: "hour",
-  hr: "hour",
-  hrs: "hours",
-  mins: "minutes",
-  min: "minute",
-  mo: "month",
   mon: "monday",
   mons: "mondays",
   mornin: "morning",
   morn: "morning",
   morns: "mornings",
-  mos: "months",
   mrng: "morning",
-  mth: "month",
-  mths: "months",
   nite: "night",
   nites: "nights",
   nxt: "next",
@@ -172,22 +247,19 @@ export const ALIASES: Record<string, string> = {
   tue: "tuesday",
   wed: "wednesday",
   weds: "wednesday",
-  wk: "week",
   wkly: "weekly",
   wknd: "weekend",
   wkend: "weekend",
   wkends: "weekends",
   wknds: "weekends",
-  wks: "weeks",
   thu: "thursday",
   thur: "thursday",
   thurs: "thursday",
   thr: "thursday",
   fri: "friday",
+  frii: "friday",
   sat: "saturday",
   sun: "sunday",
-  yr: "year",
-  yrs: "years",
   jan: "january",
   feb: "february",
   mar: "march",
@@ -217,6 +289,7 @@ export const ALIASES: Record<string, string> = {
   paddys: "patrick",
   weeknights: "weeknights",
   "o'clock": "oclock",
+  othr: "other",
 };
 
 /** Words typos are corrected toward (edit distance, same first letter). */
@@ -256,6 +329,154 @@ export const CORRECTABLE = [
   "beginning",
 ];
 
+// Month names are ordered against MONTHS. Shared spellings (e.g. abril) need
+// only one entry. Russian entries include the forms used in calendar dates.
+const RUSSIAN_MONTHS = [
+  ["январ(?:[ьяюе]|ём)", "yanvarya|yanvar"],
+  ["феврал(?:[ьяюе]|ём)", "fevralya|fevral"],
+  ["март(?:[ауе]|ом)?", "marta|mart"],
+  ["апрел(?:[ьяюе]|ем)", "aprelya|aprel"],
+  ["ма(?:[йяюе]|ем)", "maya|mayya"],
+  ["июн(?:[ьяюе]|ем)", "iyunya|iyun|ijunya"],
+  ["июл(?:[ьяюе]|ем)", "iyulya|iyul|ijulya"],
+  ["август(?:[ауе]|ом)?", "avgusta|avgust"],
+  ["сентябр(?:[ьяюе]|ём)", "sentyabrya|sentyabr"],
+  ["октябр(?:[ьяюе]|ём)", "oktyabrya|oktyabr"],
+  ["ноябр(?:[ьяюе]|ём)", "noyabrya|noyabr"],
+  ["декабр(?:[ьяюе]|ём)", "dekabrya|dekabr"],
+] as const;
+
+const LOCALIZED_MONTHS = [
+  "enero|janeiro|janvier|januar|gennaio|जनवरी|जनुअरी|يناير|كانون الثاني",
+  "febrero|fevereiro|f[ée]vrier|februar|febbraio|फ़रवरी|फरवरी|فبراير|شباط",
+  "marzo|mar[çc]o|(?<=\\d )mars|mars(?= +\\d)|m[äa]rz|मार्च|مارس|آذار",
+  "abril|avril|aprile|अप्रैल|أبريل|ابريل|نيسان",
+  "mayo|maio|mai|maggio|मई|مايو|أيار",
+  "junio|junho|juin|juni|giugno|जून|يونيو|حزيران",
+  "julio|julho|juillet|juli|luglio|जुलाई|يوليو|تموز",
+  "agosto|ao[ûu]t|अगस्त|أغسطس|اغسطس|آب",
+  "septiembre|setiembre|setembro|(?<=\\d de )set|septembre|september|settembre|सितंबर|सितम्बर|سبتمبر|أيلول",
+  "octubre|outubro|octobre|oktober|ottobre|अक्टूबर|أكتوبر|اكتوبر|تشرين الأول",
+  "noviembre|novembro|novembre|नवंबर|नवम्बर|نوفمبر|تشرين الثاني",
+  "diciembre|dic|dezembro|dez|d[ée]cembre|dezember|dicembre|दिसंबर|दिसम्बर|ديسمبر|كانون الأول",
+];
+
+const RUSSIAN_AMOUNTS = [
+  ["один|одному|одна", "one"],
+  ["два|двум|две", "two"],
+  ["три|тр[её]м", "three"],
+  ["четыре|четыр[её]м", "four"],
+  ["пять|пяти", "five"],
+  ["шесть|шести", "six"],
+  ["семь|семи", "seven"],
+  ["восемь|восьми", "eight"],
+  ["девять|девяти", "nine"],
+  ["десять|десяти", "ten"],
+  ["одиннадцать|одиннадцати", "eleven"],
+  ["двенадцать|двенадцати", "twelve"],
+  ["полтор[аы]", "1.5"],
+  ["с половиной", "and a half"],
+].map(
+  ([forms, value]) =>
+    [
+      new RegExp(`(?<![\\p{L}\\p{M}])(?:${forms})(?![\\p{L}\\p{M}])`, "gu"),
+      ` ${value} `,
+    ] as const
+);
+
+export const CYRILLIC = /\p{Script=Cyrillic}/u;
+const DEVANAGARI = /\p{Script=Devanagari}/u;
+
+function normalizeRussianAmounts(text: string): string {
+  if (!CYRILLIC.test(text)) {
+    return text;
+  }
+  let normalized = text;
+  for (const [pattern, value] of RUSSIAN_AMOUNTS) {
+    normalized = normalized.replace(pattern, value);
+  }
+  return normalized;
+}
+
+const RUSSIAN_WEEKDAYS = [
+  "понедельник(?:а|у|е|ом|ам|и)?|пн|ponedelnik(?:am)?",
+  "вторник(?:а|у|е|ом|ам|и)?|вт|vtornik(?:am)?",
+  "сред(?:а|у|ы|е|ой|ам)|ср|sred(?:a|am)",
+  "четверг(?:а|у|е|ом|ам|и)?|чт|chetverg(?:am)?",
+  "пятниц(?:а|у|ы|е|ей|ам)|пятничн(?:ый|ую|ой|ым|ые)|пт|pyatnitse|pyatnitsa(?:m)?",
+  "суббот(?:а|у|ы|е|ой|ам)|субботн(?:ий|яя|юю|ей|им)|сб|subbota(?:m)?",
+  "воскресень(?:е|я|ю|ем|ям)|вс|voskresen(?:ye|yam|iyam)",
+];
+
+const ARABIC_WEEKDAYS = [
+  "الا?ثنين|[إا]ثنين|الإثنين",
+  "الثلاثاء|ثلاثاء",
+  "(?:ال)?[أا]ربعاء",
+  "(?:ال)?خميس",
+  "(?:ال)?جمعة",
+  "(?:ال)?سبت",
+  "(?:ال)?[أا]حد",
+];
+
+const RUSSIAN_ALTERNATE_WEEKDAY = `(?:по|po) +(${RUSSIAN_WEEKDAYS.join("|")}) +(?:через неделю|cherez nedelyu)`;
+// A short Latin weekday can also be a person's name or an English word.
+const AMBIGUOUS_WEEKDAYS: Record<string, string> = {
+  dom: "sunday",
+  lun: "monday",
+  sab: "saturday",
+  sáb: "saturday",
+  ven: "friday",
+  mar: "tuesday",
+  "do.": "thursday",
+};
+const AMBIGUOUS_WEEKDAY = Object.keys(AMBIGUOUS_WEEKDAYS)
+  .map((word) => word.replace(".", "\\."))
+  .join("|");
+const FOREIGN_WEEKDAY = new RegExp(
+  `(?<![\\p{L}\\p{M}])(${AMBIGUOUS_WEEKDAY})\\.?(?= +(?:a la[s]? |às |à |alle |um (?=\\d[^ ]* uhr)|\\d{1,2} *h(?:\\d{2})?\\b))`,
+  "gu"
+);
+const FOREIGN_WEEKDAY_LEAD = new RegExp(
+  `(?<![\\p{L}])(?:cada|tous les|ogni|el|este|ce|questo|prossimo|próximo) +(${AMBIGUOUS_WEEKDAY})(?![\\p{L}\\p{M}])`,
+  "gu"
+);
+
+const HINDI_HOURS = [
+  "एक|ek",
+  "दो|do",
+  "तीन|teen|tin",
+  "चार|chaar|char",
+  "पाँच|पांच|paanch|panch",
+  "छह|छः|छ|chhah|chhe|che",
+  "सात|saat|sat",
+  "आठ|aath|ath",
+  "नौ|nau|nav",
+  "दस|das",
+  "ग्यारह|gyaarah|gyarah|giyarah",
+  "बारह|baarah|barah",
+];
+const HINDI_CLOCK_MARK = "बजे?|baje|bje";
+const HINDI_CONTEXT =
+  /[\p{Script=Devanagari}]|\b(?:aaj|parso[n]?|subah|dopahar|shaam|raat|baje|bje|karna|karke|krna|hain|paas|mein|mila lena|kal\s+tak)\b/iu;
+const HINDI_RECIPIENT = /(?:^|\s)\S+ ko +(?:kal|call|phone)\b/u;
+const KAL = /(?<![\p{L}\p{M}])kal(?![\p{L}\p{M}])/giu;
+
+export function withHinglishContext(phrase: string, context = phrase): string {
+  return HINDI_CONTEXT.test(context) || HINDI_RECIPIENT.test(context)
+    ? phrase.replace(KAL, "tomorrow")
+    : phrase;
+}
+
+export function normalizeAmbiguousWeekdays(phrase: string): string {
+  const weekday = (word: string) => lookup(AMBIGUOUS_WEEKDAYS, word) ?? word;
+  return phrase
+    .replace(FOREIGN_WEEKDAY, (_match, word: string) => weekday(word))
+    .replace(
+      FOREIGN_WEEKDAY_LEAD,
+      (match, word: string) => match.slice(0, -word.length) + weekday(word)
+    );
+}
+
 /**
  * Translate the lowercased phrase before tokenizing, in array order.
  * Keep overlapping phrases before the words they contain.
@@ -279,6 +500,10 @@ export const TRANSLATIONS: [string, string][] = [
     "antes de comer|antes del almuerzo|prima di pranzo|antes do almo[çc]o|vor dem mittagessen|avant le d[ée]jeuner",
     " before lunch ",
   ],
+  [
+    "(?<!\\d *)am(?= +(?:montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|ersten|zweiten|dritten|vierten|letzten|\\d{1,2}\\.))",
+    " on ",
+  ],
   ["ersten|erste|erster", " first "],
   ["zweiten|zweite", " second "],
   ["dritten|dritte", " third "],
@@ -300,62 +525,47 @@ export const TRANSLATIONS: [string, string][] = [
   ["todos los|todas las|cada", " every "],
   ["ma[ñn]ana", " tomorrow "],
   ["hoy", " today "],
+  ["ayer", " yesterday "],
   ["mediod[íi]a", " noon "],
   ["medianoche", " midnight "],
-  ["a las|a la", " at "],
+  ["a las|a la|las(?= \\d)", " at "],
+  ["este|esta", " this "],
   ["que viene|pr[óo]ximo|pr[óo]xima", " next "],
   ["antes del?", " by "],
   ["despu[ée]s del?", " after "],
   ["lunes", " monday "],
   ["martes", " tuesday "],
-  ["mi[ée]rcoles", " wednesday "],
-  ["jueves", " thursday "],
-  ["viernes", " friday "],
+  ["mi[ée]rcoles|mi[ée]", " wednesday "],
+  ["jueves|jue", " thursday "],
+  ["viernes|vie", " friday "],
   ["s[áa]bados?", " saturday "],
   ["domingos?", " sunday "],
-  ["enero", " january "],
-  ["febrero", " february "],
-  ["marzo", " march "],
-  ["abril", " april "],
-  ["mayo", " may "],
-  ["junio", " june "],
-  ["julio", " july "],
-  ["agosto", " august "],
-  ["septiembre|setiembre", " september "],
-  ["octubre", " october "],
-  ["noviembre", " november "],
-  ["diciembre", " december "],
   // Portuguese
   ["depois de amanh[ãa]", " day after tomorrow "],
+  ["acci[oó]n de gracias|ac?[cç][aã]o de gra[cç]as", " thanksgiving "],
+  ["nochebuena", " christmas eve "],
   ["semana que vem|pr[óo]xima semana", " next week "],
   ["m[êe]s que vem", " next month "],
   ["todos os dias", " every day "],
   ["todos os|todas as", " every "],
-  ["de manh[ãa]", " morning "],
-  ["à tarde", " afternoon "],
-  ["à noite", " night "],
-  ["amanh[ãa]", " tomorrow "],
-  ["hoje", " today "],
+  ["d[ea] manh[ãa]", " morning "],
+  ["à tarde|da tarde", " afternoon "],
+  ["à noite|da noite", " night "],
+  ["amanh[ãa]|amnh", " tomorrow "],
+  ["hoje|hj", " today "],
+  ["ontem", " yesterday "],
   ["às", " at "],
+  ["meio-dia", " noon "],
   ["até(?: a| o)?", " by "],
-  ["segunda(?:-feira)?s?", " monday "],
-  ["ter[çc]a(?:-feira)?s?", " tuesday "],
-  ["quarta(?:-feira)?s?", " wednesday "],
-  ["quinta(?:-feira)?s?", " thursday "],
-  ["sexta(?:-feira)?s?", " friday "],
+  ["segunda(?:-feira)?s?|seg\\.", " monday "],
+  ["ter[çc]a(?:-feira)?s?|ter\\.", " tuesday "],
+  ["quarta(?:-feira)?s?|qua\\.", " wednesday "],
+  ["quinta(?:-feira)?s?|qui\\.", " thursday "],
+  ["sexta(?:-feira)?s?|sex\\.", " friday "],
   ["na pr[óo]xima|no pr[óo]ximo", " next "],
-  ["janeiro", " january "],
-  ["fevereiro", " february "],
-  ["mar[çc]o", " march "],
-  ["maio", " may "],
-  ["junho", " june "],
-  ["julho", " july "],
-  ["setembro", " september "],
-  ["outubro", " october "],
-  ["novembro", " november "],
-  ["dezembro", " december "],
   // French
   ["apr[èe]s-demain", " day after tomorrow "],
+  ["no[ëe]l", " christmas "],
   ["aujourd['’]hui", " today "],
   ["la semaine prochaine|semaine prochaine", " next week "],
   ["le mois prochain", " next month "],
@@ -364,33 +574,24 @@ export const TRANSLATIONS: [string, string][] = [
   ["ce soir", " tonight "],
   ["ce matin", " this morning "],
   ["cet apr[èe]s-midi", " this afternoon "],
-  ["demain", " tomorrow "],
+  ["demain|dmn", " tomorrow "],
+  ["hier", " yesterday "],
   ["apr[èe]s-midi", " afternoon "],
-  ["matin", " morning "],
+  ["matin|mat", " morning "],
   ["soir", " evening "],
+  ["nuit", " night "],
   ["midi", " noon "],
   ["minuit", " midnight "],
-  ["chaque|tous les", " every "],
+  ["chaque|tous les|toutes les", " every "],
   ["prochaine?", " next "],
   ["avant(?: le| la)?", " by "],
   ["lundi", " monday "],
   ["mardi", " tuesday "],
-  ["mercredi", " wednesday "],
-  ["jeudi", " thursday "],
+  ["mercredi|mer", " wednesday "],
+  ["jeudi|jeu", " thursday "],
   ["vendredi", " friday "],
-  ["samedi", " saturday "],
-  ["dimanche", " sunday "],
-  ["janvier", " january "],
-  ["f[ée]vrier", " february "],
-  ["mars", " march "],
-  ["avril", " april "],
-  ["juin", " june "],
-  ["juillet", " july "],
-  ["ao[ûu]t", " august "],
-  ["septembre", " september "],
-  ["octobre", " october "],
-  ["novembre", " november "],
-  ["d[ée]cembre", " december "],
+  ["samedi|sam", " saturday "],
+  ["dimanche|dim", " sunday "],
   ["à", " at "],
   // German
   ["heute abend", " tonight "],
@@ -400,7 +601,9 @@ export const TRANSLATIONS: [string, string][] = [
   ["n[äa]chsten monat", " next month "],
   ["morgen fr[üu]h", " tomorrow morning "],
   ["heute", " today "],
+  ["gestern", " yesterday "],
   ["morgen", " tomorrow "],
+  ["diese[rmns]?", " this "],
   ["nachmittags?", " afternoon "],
   ["vormittags?", " morning "],
   ["abends?", " evening "],
@@ -408,31 +611,19 @@ export const TRANSLATIONS: [string, string][] = [
   ["fr[üu]h", " morning "],
   ["jeden|jede|jedes", " every "],
   ["n[äa]chsten|n[äa]chste|n[äa]chster|kommenden", " next "],
-  ["montags?", " monday "],
-  ["dienstags?", " tuesday "],
-  ["mittwochs?", " wednesday "],
+  ["montags?|(?<=^ |next |this )mo\\.", " monday "],
+  ["dienstags?|di\\.", " tuesday "],
+  ["mittwochs?|mi\\.", " wednesday "],
   ["donnerstags?", " thursday "],
-  ["freitags?", " friday "],
-  ["samstags?", " saturday "],
-  ["sonntags?", " sunday "],
-  ["januar", " january "],
-  ["februar", " february "],
-  ["m[äa]rz", " march "],
-  ["mai", " may "],
-  ["juni", " june "],
-  ["juli", " july "],
-  ["oktober", " october "],
-  ["dezember", " december "],
+  ["freitags?|fr\\.", " friday "],
+  ["samstags?|sa\\.", " saturday "],
+  ["sonntags?|so\\.", " sunday "],
   ["bis(?: zum| zur)?", " by "],
   ["nach dem|nach der", " after "],
   ["uhr", " oclock "],
   [
-    "um(?= (?:\\d|halb|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf))",
+    "um(?= +(?:\\d{1,2}(?:[.:]\\d{2})? +oclock|halb|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf))",
     " at ",
-  ],
-  [
-    "(?<!(?:\\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|oclock) ?)am(?= (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|first|second|third|fourth|last|\\d{1,2}\\.))",
-    " on ",
   ],
   // Italian
   ["dopodomani", " day after tomorrow "],
@@ -445,6 +636,8 @@ export const TRANSLATIONS: [string, string][] = [
   ["stamattina", " this morning "],
   ["domani", " tomorrow "],
   ["oggi", " today "],
+  ["ieri", " yesterday "],
+  ["quest[oa]", " this "],
   ["mattina", " morning "],
   ["pomeriggio", " afternoon "],
   ["sera", " evening "],
@@ -459,23 +652,125 @@ export const TRANSLATIONS: [string, string][] = [
   ["luned[ìi]", " monday "],
   ["marted[ìi]", " tuesday "],
   ["mercoled[ìi]", " wednesday "],
-  ["gioved[ìi]", " thursday "],
+  ["gioved[ìi]|gio", " thursday "],
   ["venerd[ìi]", " friday "],
   ["sabato", " saturday "],
   ["domenica", " sunday "],
-  ["gennaio", " january "],
-  ["febbraio", " february "],
-  ["aprile", " april "],
-  ["maggio", " may "],
-  ["giugno", " june "],
-  ["luglio", " july "],
-  ["settembre", " september "],
-  ["ottobre", " october "],
-  ["dicembre", " december "],
+  // Russian, including case forms in dates and transliterated shorthand.
+  ["по москве|по московскому времени|мск", " msk "],
+  [
+    "китайск(?:ий|ого) нов(?:ый|ого) год(?:а)?|chinese new year",
+    " lunar new year ",
+  ],
+  [
+    `po(?= +\\d{1,2} +(?:${RUSSIAN_MONTHS.map(([, latin]) => latin).join("|")})(?![\\p{L}]))`,
+    " through ",
+  ],
+  ["по будням", " weekdays "],
+  // An alternating week uses the same weekday forms as an ordinary repeat.
+  [RUSSIAN_ALTERNATE_WEEKDAY, " every other $1 "],
+  [`(?:по|po) +(${RUSSIAN_WEEKDAYS.join("|")})`, " every $1 "],
+  ["после обеда", " after lunch "],
+  ["с утра", " this morning "],
+  ["утру", " morning "],
+  ["утром|утра", " morning "],
+  ["вечером|вечера|вечер", " evening "],
+  ["дн[её]м", " afternoon "],
+  ["ночью|ночи|ночь", " night "],
+  ["послезавтра", " day after tomorrow "],
+  ["завтра|завтрашн(?:ему|ей|ий|яя|ее|его|юю)", " tomorrow "],
+  ["сегодня", " today "],
+  ["вчера", " yesterday "],
+  ["следующ(?:ий|ая|ее|его|ую|ем|ей)|ближайш(?:ий|ая|ую)", " next "],
+  ["эт(?:от|а|у|ой|ом|о)(?= +[а-яё])", " this "],
+  ...WEEKDAYS.map<[string, string]>((day, index) => [
+    RUSSIAN_WEEKDAYS[index] ?? "",
+    ` ${day} `,
+  ]),
+  ["кажд(?:ый|ая|ое|ую|ые)", " every "],
+  ["ежедневно", " daily "],
+  ["еженедельно", " weekly "],
+  ["ежемесячно", " monthly "],
+  ["ежеквартально", " quarterly "],
+  [
+    "(?:часам )?к(?= +(?!monday|tuesday|wednesday|thursday|friday|saturday|sunday))",
+    " at ",
+  ],
+  ["в(?= +(?:\\d|[а-яё]))", " at "],
+  ["после|posle", " after "],
+  // Hindi and Hinglish: kal and parso use the future sense for a task.
+  ["आज|aaj", " today "],
+  ["बीता कल", " yesterday "],
+  ["दिवाली|दीपावली|deepavali|deepawali", " diwali "],
+  ["कल", " tomorrow "],
+  ["परसों|परसो|parso[n]?", " day after tomorrow "],
+  ["अगल(?:ा|ी|े)|agl[aei]", " next "],
+  ["इस", " this "],
+  ["सुबह|subah", " morning "],
+  ["दोपहर|dopahar", " afternoon "],
+  ["शाम|shaam", " evening "],
+  ["रात|raat", " night "],
+  ["लगातार", " consecutive "],
+  ...HINDI_HOURS.map<[string, string]>((forms, index) => [
+    `(?:${forms})(?= +(?:${HINDI_CLOCK_MARK})(?![\\p{L}\\p{M}]))|(?<=consecutive )(?:${forms
+      .split("|")
+      .filter((form) => DEVANAGARI.test(form))
+      .join("|")})`,
+    String(index + 1),
+  ]),
+  [`(?<=\\d +)(?:${HINDI_CLOCK_MARK})`, " oclock "],
+  ["के आसपास", " ish "],
+  ["सोमवार|somvaar|somvar", " monday "],
+  ["मंगलवार|mangalvaar|mangalvar", " tuesday "],
+  ["बुधवार|budhvaar|budhvar|budhwar", " wednesday "],
+  ["गुरुवार|गुरूवार|guruvaar|guruvar|guruwar", " thursday "],
+  ["शुक्रवार|shukravaar|shukravar|shukrawar", " friday "],
+  ["शनिवार|shanivaar|shanivar|shaniwar", " saturday "],
+  ["रविवार|ravivaar|ravivar|raviwar", " sunday "],
+  ["महीने के अंत", " end of month "],
+  ["रोज़|रोज|roz", " daily "],
+
+  ["हर|har", " every "],
+  ["तिमाही|timahi", " quarter "],
+  // Arabic weekdays, local time markers, and date units.
+  ...WEEKDAYS.map<[string, string]>((day, index) => [
+    `(?:(?:يوم )?(?:${ARABIC_WEEKDAYS[index]}))`,
+    ` ${day} `,
+  ]),
+  ["(?:يوم )?(\\d{1,2}) من كل شهر", " the $1th of every month "],
+  ["بعد غد", " day after tomorrow "],
+  ["بكرة|غدًا|غداً|غدا|غد", " tomorrow "],
+  ["(?:هذا )?الصباح|صباح(?:ا|ًا|اً)?", " morning "],
+  ["بعد (?:ال)?ظهر", " afternoon "],
+  ["(?:هذا )?المساء|مساءً?", " evening "],
+  ["الظهر|ظهر(?:ا|ًا|اً)", " noon "],
+  ["(?<=\\d) *ص", " am "],
+  ["(?<=\\d) *م", " pm "],
+  ["كل", " every "],
+  ["ربع سنة", " quarter "],
+  ["낼", " tomorrow "],
+  ...MONTHS.map<[string, string]>((month, index) => [
+    [
+      LOCALIZED_MONTHS[index],
+      RUSSIAN_MONTHS[index]?.[0],
+      `(?<=\\d +)(?:${RUSSIAN_MONTHS[index]?.[1]})`,
+    ].join("|"),
+    ` ${month} `,
+  ]),
+  ["trimestres?|quartale?n?|квартал(?:а|ов)?", " quarter "],
+  ["diari[ao]mente|quotidiennement|t[äa]glich|giornalmente", " daily "],
+  ["semanalmente|hebdomadaire|w[öo]chentlich|settimanalmente", " weekly "],
+  [
+    "mensualmente|mensalmente|mensuel(?:lement)?|monatlich|mensilmente",
+    " monthly ",
+  ],
+  ["trimestralmente|trimestriel(?:lement)?|viertelj[äa]hrlich", " quarterly "],
 ];
 
 /** Japanese, matched without word boundaries. */
 export const JAPANESE: [RegExp, string][] = [
+  [/大晦日/gu, " nye "],
+  [/平日(?:だけ)?/gu, " weekdays "],
   [/毎月末/gu, " the last day of every month "],
   [/月末/gu, " end of month "],
   [
@@ -545,6 +840,7 @@ export const ROMANCE_HOURS: Record<string, number> = {
   cuatro: 4,
   deux: 2,
   diez: 10,
+  dez: 10,
   dieci: 10,
   dix: 10,
   doce: 12,
@@ -565,7 +861,6 @@ export const ROMANCE_HOURS: Record<string, number> = {
   siete: 7,
   sette: 7,
   sept: 7,
-  sete: 7,
   six: 6,
   tre: 3,
   tres: 3,
@@ -576,6 +871,25 @@ export const ROMANCE_HOURS: Record<string, number> = {
   une: 1,
   undici: 11,
 };
+
+/** Localized quantities are only numbers when they qualify a time unit. */
+const LOCALIZED_NUMBERS: Record<string, number> = {
+  ...GERMAN_HOURS,
+  ...ROMANCE_HOURS,
+  ein: 1,
+  eine: 1,
+  einem: 1,
+  einen: 1,
+  einer: 1,
+  un: 1,
+  um: 1,
+  uno: 1,
+  venti: 20,
+};
+const LOCALIZED_AMOUNT = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:${Object.keys(LOCALIZED_NUMBERS).join("|")})(?=\\s+(?:${UNIT_WORD_PATTERN})(?![\\p{L}\\p{M}\\d]))`,
+  "gu"
+);
 
 export const ZONES: Record<string, string> = {
   // People write "PST" in summer meaning Pacific time: abbreviations name
@@ -589,7 +903,9 @@ export const ZONES: Record<string, string> = {
   cest: "Europe/Paris",
   cet: "Europe/Paris",
   cst: "America/Chicago",
+  central: "America/Chicago",
   ct: "America/Chicago",
+  eastern: "America/New_York",
   edt: "America/New_York",
   est: "America/New_York",
   et: "America/New_York",
@@ -598,12 +914,17 @@ export const ZONES: Record<string, string> = {
   ist: "Asia/Kolkata",
   jst: "Asia/Tokyo",
   mdt: "America/Denver",
+  mountain: "America/Denver",
   mst: "America/Denver",
   mt: "America/Denver",
+  msk: "Europe/Moscow",
+  pacific: "America/Los_Angeles",
   pdt: "America/Los_Angeles",
   pst: "America/Los_Angeles",
   pt: "America/Los_Angeles",
+  uk: "Europe/London",
   utc: "UTC",
+  z: "UTC",
 };
 
 /** City words people put after a time ("10am london time"). */
@@ -611,16 +932,34 @@ export const CITY_ZONES: Record<string, string> = {
   berlin: "Europe/Berlin",
   chicago: "America/Chicago",
   denver: "America/Denver",
-  eastern: "America/New_York",
-  central: "America/Chicago",
-  mountain: "America/Denver",
-  pacific: "America/Los_Angeles",
+  "hong kong": "Asia/Hong_Kong",
+  india: "Asia/Kolkata",
   la: "America/Los_Angeles",
   london: "Europe/London",
+  "los angeles": "America/Los_Angeles",
   ny: "America/New_York",
   nyc: "America/New_York",
   paris: "Europe/Paris",
+  perth: "Australia/Perth",
+  rome: "Europe/Rome",
   sydney: "Australia/Sydney",
+  taipei: "Asia/Taipei",
   tokyo: "Asia/Tokyo",
-  uk: "Europe/London",
 };
+// Unicode vulgar fractions decompose into a numerator, fraction slash and
+// denominator. Keep the glyph during date tokenization to distinguish dates.
+export const VULGAR_FRACTION = "[¼½¾⅐-⅞]";
+
+/** Decimal digits that NFKC leaves in their original script. */
+export function normalizeDigits(text: string): string {
+  return text.replace(/[٠-٩۰-۹०-९]/gu, (digit) =>
+    String(
+      digit >= "०" ? digit.charCodeAt(0) - 0x9_66 : digit.charCodeAt(0) % 16
+    )
+  );
+}
+
+export function vulgarFractionValue(glyph: string): number {
+  const [numerator, denominator] = glyph.normalize("NFKC").split("⁄");
+  return Number(numerator) / Number(denominator);
+}

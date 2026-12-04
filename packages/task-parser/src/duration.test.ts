@@ -35,9 +35,39 @@ describe("parseDuration", () => {
     ["ninety minutes", 90],
     ["2-3 hours", 120],
     ["2 to 3 hours", 120],
+    ["an hour or two", 60],
+    ["one or two hours", 60],
+    ["20 min to 30 min", 20],
+    ["90 minutes to an hour", 60],
+    ["half an hour to an hour", 30],
+    ["1 hour 15 to 20 min", 75],
+    ["1 day 3 to 4 hours", 1620],
+    ["1 week 3 to 4 days", 14_400],
+    ["1h45 to 2h05", 105],
+    ["an hour or so and a half", 90],
+    ["2h–3h", 120],
+    ["1:15 to 1:45", 75],
+    ["ten to fifteen minutes", 10],
+    ["three quarters of an hour", 45],
+    ["three quarters of a day", 1080],
+    ["¼ hr", 15],
+    ["1¾ hours", 105],
+    ["¾ hour", 45],
+    [".5 hr", 30],
     ["about 20 min", 20],
     ["~10 mins", 10],
     ["½ hour", 30],
+    ["½ an hour", 30],
+    ["1½ of a day", 2160],
+    ["2 hours and ½", 150],
+    ["2 days and ¾", 3960],
+    ["¼ of a week", 2520],
+    ["⅓ hour", 20],
+    ["⅛ day", 180],
+    ["a quarter to half an hour", 15],
+    ["2 and three quarters hours", 165],
+    ["one and a quarter hours", 75],
+    ["2 hours and three quarter hours", 165],
     ["1/2 hour", 30],
     ["3/4 hr", 45],
     ["2 1/2 hours", 150],
@@ -50,4 +80,36 @@ describe("parseDuration", () => {
   ])("%p is %p minutes", (phrase, minutes) => {
     expect(parseDuration(phrase)).toBe(minutes);
   });
+});
+
+test.each([
+  ["١٠د", 10],
+  ["ساعتين", 120],
+  ["duas horas", 120],
+  ["zwei Stunden", 120],
+  ["deux heures", 120],
+  ["dos horas", 120],
+  ["due ore", 120],
+  ["une demi-heure", 30],
+  ["२० मिनट", 20],
+  ["un quart d’heure", 15],
+  ["часа на полтора-два", 90],
+  ["10〜15分", 10],
+] as const)("localized duration %s", (phrase, minutes) => {
+  expect(parseDuration(phrase)).toBe(minutes);
+});
+
+test.each([
+  ["30-minute", 30],
+  ["two–three hours", 120],
+  ["two-and-a-half hours", 150],
+  ["twenty-five to thirty minutes", 25],
+  ["three-quarters of an hour", 45],
+  ["2 horas", 120],
+  ["2 часа", 120],
+  ["часа на три-четыре", 180],
+  ["часа на два с половиной", 150],
+  ["२ घंटे", 120],
+] as const)("duration %s", (phrase, minutes) => {
+  expect(parseDuration(phrase)).toBe(minutes);
 });

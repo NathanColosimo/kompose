@@ -116,6 +116,61 @@ Words that carry no task content: "remind me to", "i need to", "i have to",
 "gotta", "don't forget to", "todo:", "add a task to", "ok so", "um", "like",
 "also", "please", "can you", "make sure to", "i should".
 
+## Keeping what matters
+
+Labels decide what the user sees, so the default is to keep information.
+Only these words go unlabelled: cue words attached to a labelled field
+("by", "due", "at", "for", "starting", "every" stays inside R), connectors,
+filler (F), vague times, spoken punctuation ("comma", "period", "new
+line"), and the replaced half of a self-correction. Everything else that
+says something about the task is in T or D.
+
+- Identifiers and headings stay in the title: names of the person the task
+  is for or about ("[T:Mia bring the spare cleats]"), account and ticket
+  numbers, filenames, site or unit names, project prefixes ("[T:Acct 1520 —
+  upload the rollforward]", "[T:Patel album — send proof]"). A prefix that
+  names one of the user's tags is G instead.
+- Conditions on how, where or in what order the task happens stay with the
+  task: "[T:pick up the refill on the way home]", "[T:check the gate wire
+  before letting the sheep out]", "[T:update Dev's program between clients]".
+- A named event that a deadline hangs on keeps its words with the task:
+  "[T:revise claim 1 before the inventor review] [U:friday]", or in D when
+  the title is already long. A bare cue before the date ("by", "due",
+  "before") is still never kept.
+- What the user's verb applies to decides S/U versus context. When the work
+  must be done before an event or ready for it, the event's date is U and
+  the event's name stays in T/D: "[T:check the hem before] [U:Thursday]'s
+  [T:fitting]" (title "check the hem before fitting"). A date that
+  identifies a booking, a record, or
+  something someone else does ("confirm the van for Thursday at nine",
+  "reply about Friday's match") stays in the title.
+- A standalone vague preference ("later", "sometime", "soon") is
+  unlabelled, but a concrete dependency ("when I get home", "after the kids
+  are asleep", "al salir") stays in T/D. A day part that qualifies a stated
+  day belongs to the S span: "[S:Friday after lunch]", "[S:sexta depois do
+  almoço]".
+- "@name" that is the recipient of the action ("ping @rory") and "#123"
+  that is part of a lot, ticket or issue number stay in the title; G is only
+  for category or context markers.
+- Quotation marks around a name at the edge of a span are kept or left out
+  together, never just one of them.
+- Priority markers ("P1", "urgent", "!!!", "high pri") are G when they name a
+  tag in the list; otherwise "P1"/"P2"-style codes stay in the title and
+  "urgent"/"!!!"/"asap" are unlabelled.
+- Field headings in structured input ("Title:", "Start:", "Due:", "Duration:",
+  "Tag:", "Notes:", "File:", "Link:") are unlabelled; the values after them get
+  their normal labels.
+- A heading followed by numbered or bulleted steps: the heading (with the
+  first step's action if the heading has no verb of its own and the steps are
+  few) is T, the steps are D. "[T:hall cupboard door] — [S:sat am]. [D:1. plane
+  the sticking edge 2. rehang]".
+- Numbers that specify the thing (sizes, prices, quantities, measurements:
+  "size 2", "$18", "50 mm", "two boxes") stay in the title when short; long
+  lists of specs go to D.
+- Non-English text follows the same rules: "[T:comprar pan] [S:mañana]",
+  "[T:позвонить Анне] [S:завтра в 5]". Date words in other languages are S/U/R
+  only when they say when the task happens.
+
 ## Tags
 
 Each example comes with the user's tag list, for example
@@ -123,7 +178,11 @@ Each example comes with the user's tag list, for example
 Tags are chosen only from that list, with the list's exact spelling.
 
 - Explicit: a G mention or a direct name match picks that tag ("#work" →
-  "Work", "(clients)" → "💼 Clients").
+  "Work", "(clients)" → "💼 Clients"), but only when the word means the
+  same thing as the tag; use the other tags in the list to tell which sense
+  the tag has ("pickup" among school-dismissal tags is not a church coat
+  collection). A quoted search phrase or a product name alone does not
+  pick a tag.
 - Implied: only when a careful human would be confident: "gym" → "Health",
   "PR review" → "Work" (if the list has no more specific tag), "groceries" →
   "Errands". Zero or one tag is typical; more only when clearly separate.

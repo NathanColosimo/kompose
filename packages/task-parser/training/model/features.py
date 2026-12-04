@@ -110,14 +110,27 @@ class Encoded:
     links: list[tuple[int, int]] = field(default_factory=list)
 
 
+def backbone_dir(backbone: str) -> Path:
+    """Where a backbone's pretrained files live: ELECTRA-small, or a Hugging
+    Face encoder downloaded to data/embeddings/<name> (model/fetch.py)."""
+    return ELECTRA if backbone == "electra" else ROOT / "data/embeddings" / backbone
+
+
 class Featurizer:
-    def __init__(self):
-        self.tokenizer = Tokenizer.from_file(str(ELECTRA / "tokenizer.json"))
+    def __init__(self, backbone: str = "electra"):
+        self.tokenizer = Tokenizer.from_file(str(backbone_dir(backbone) / "tokenizer.json"))
 
     def _pieces(self, text: str, base: int) -> list[tuple[int, int, int]]:
-        """(vocab id, start, end) for a plain segment, offsets shifted by base."""
+        """(vocab id, start, end) for a plain segment, offsets shifted by base.
+        Byte-level BPE offsets can include the space before a word; it is left
+        out so a token's start is its first visible character."""
         encoding = self.tokenizer.encode(text, add_special_tokens=False)
-        return [(i, s + base, e + base) for i, (s, e) in zip(encoding.ids, encoding.offsets)]
+        pieces = []
+        for i, (s, e) in zip(encoding.ids, encoding.offsets):
+            while s < e and text[s] in WHITESPACE:
+                s += 1
+            pieces.append((i, s + base, e + base))
+        return pieces
 
     def encode(self, text: str, tag_list: list[str]) -> Encoded:
         out = Encoded(links=find_links(text))

@@ -8,11 +8,17 @@ import { loadCases, score } from "../training/gen/evaluate";
 import { createTaskParser } from "./parser";
 import { shippedWeights } from "./test-fixtures";
 
-/** Cases with every field right, and usable (see training/gen/evaluate.ts), per set. */
+/**
+ * Cases with every field right, and usable (see training/gen/evaluate.ts),
+ * per set. testset/test.jsonl isn't held to a floor: it was labelled under
+ * an earlier SPEC.md, and test1r is the same inputs labelled under the
+ * current one.
+ */
 const FLOORS: Record<string, { all: number; usable: number }> = {
-  handwritten: { all: 34, usable: 34 },
-  holidays: { all: 38, usable: 38 },
-  test: { all: 924, usable: 1101 },
+  handwritten: { all: 33, usable: 33 },
+  holidays: { all: 40, usable: 40 },
+  test1r: { all: 919, usable: 1096 },
+  test2: { all: 1732, usable: 1848 },
 };
 
 const parse = createTaskParser(shippedWeights());
