@@ -4,7 +4,12 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  dedupeLinks,
+  getLinkDurationMinutes,
+} from "@kompose/state/link-meta-utils";
 import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -15,7 +20,8 @@ import {
   haveTaskTagIdsChanged,
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
-import { useState } from "react";
+import type { ParsedTask } from "@kompose/task-parser/parser";
+import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
 import { askDeleteTask, askScope } from "@/lib/scope-alert";
 
@@ -61,9 +67,12 @@ export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
   };
 }
 
-/** The title as typed, or the first link's title (or host) when blank. */
-function resolvedTitle(draft: TaskDraft): string {
-  const title = draft.title.trim();
+/**
+ * The title to save: what the model read as the title when it read one,
+ * else the title as typed, else the first link's title (or host).
+ */
+function resolvedTitle(draft: TaskDraft, read: ParsedTask | null): string {
+  const title = (read ? read.title : draft.title).trim();
   const first = draft.links[0];
   if (title || !first) {
     return title;
@@ -98,25 +107,86 @@ function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
 }
 
 /**
+ * What the user has set by hand in the sheet. Every other field follows the
+ * task, or for a new task what the model reads in its title.
+ */
+export type TaskEdits = Partial<TaskDraft>;
+
+/** The model's reading of a new task's title, from `useMagicTask`. */
+export interface TitleReading {
+  /** Titles and durations of the links read so far, by address. */
+  linkMeta: Record<string, LinkMeta>;
+  parse: MagicParse;
+  resolve: () => Promise<ParsedTask | null>;
+}
+
+/**
+ * `initial` with what the model read in the title ("call mom tomorrow at 4
+ * for 30m"). The title itself stays as typed, so the field doesn't change
+ * under the cursor; `resolvedTitle` is what gets saved.
+ */
+function withReading(
+  initial: TaskDraft,
+  read: ParsedTask | null,
+  linkMeta: Record<string, LinkMeta>
+): TaskDraft {
+  if (!read) {
+    return initial;
+  }
+  const links = read.links.map(
+    (url): LinkMeta =>
+      linkMeta[url] ?? {
+        fetchedAt: new Date().toISOString(),
+        provider: "unknown",
+        url,
+      }
+  );
+  const linkMinutes = links[0] ? getLinkDurationMinutes(links[0]) : null;
+  return {
+    ...initial,
+    description: read.description ?? initial.description,
+    dueDate: read.dueDate ?? initial.dueDate,
+    durationMinutes:
+      read.durationMinutes ?? linkMinutes ?? initial.durationMinutes,
+    links: dedupeLinks([...initial.links, ...links]),
+    recurrence: read.recurrence ?? initial.recurrence,
+    startDate: read.startDate ?? initial.startDate,
+    startTime: read.startTime ?? initial.startTime,
+    tagIds: [
+      ...new Set([...initial.tagIds, ...read.tags.map((tag) => tag.id)]),
+    ],
+  };
+}
+
+/**
  * The task editor's draft and what it can do with it. `task` is the task
- * being edited, or null for a new one. Every action that finishes the edit
+ * being edited, or null for a new one, whose title `reading` reads for
+ * dates, durations, repeats and tags. Every action that finishes the edit
  * calls `onClose`; see documents/mobile-task-editor.md.
  */
 export function useTaskEditor({
+  editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  reading,
   task,
 }: {
+  editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
   onClose: () => void;
+  reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
   const { createTask, updateTask, deleteTask } = useTasks();
-  const [draft, setDraft] = useState(initialDraft);
+  const read = reading?.parse.task ?? null;
+  const linkMeta = reading?.linkMeta ?? {};
+  const untouched = withReading(initialDraft, read, linkMeta);
+  const draft = { ...untouched, ...edits };
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
-    setDraft((current) => {
-      const next = updater(current);
+    setEdits((current) => {
+      const shown = { ...untouched, ...current };
+      const next = updater(shown);
       // A repeat can't end before the task starts.
       if (
         next.startDate &&
@@ -126,23 +196,32 @@ export function useTaskEditor({
           Temporal.PlainDate.from(next.recurrence.until)
         ) > 0
       ) {
-        return {
-          ...next,
-          recurrence: { ...next.recurrence, until: next.startDate.toString() },
+        next.recurrence = {
+          ...next.recurrence,
+          until: next.startDate.toString(),
         };
       }
-      return next;
+      // Only what this change touched becomes the user's own.
+      const changed: TaskEdits = Object.fromEntries(
+        Object.entries(next).filter(
+          // Object.entries widens the keys of TaskDraft to string.
+          ([key, value]) => value !== shown[key as keyof TaskDraft]
+        )
+      );
+      return { ...current, ...changed };
     });
   }
 
+  const savedTitle = resolvedTitle(draft, read);
   const canSave = Boolean(
-    resolvedTitle(draft) &&
+    savedTitle &&
       draft.durationMinutes > 0 &&
       (!draft.recurrence || draft.startDate)
   );
   const hasChanges = task
     ? scopeDecisionFor(draft, task).hasChanges
-    : JSON.stringify(draft) !== JSON.stringify(initialDraft);
+    : JSON.stringify({ ...initialDraft, ...edits }) !==
+      JSON.stringify(initialDraft);
 
   function commitUpdate(
     target: TaskSelectDecoded,
@@ -165,7 +244,7 @@ export function useTaskEditor({
         startDate: nextDraft.startDate,
         startTime: nextDraft.startTime,
         tagIds: nextDraft.tagIds,
-        title: resolvedTitle(nextDraft),
+        title: resolvedTitle(nextDraft, null),
       },
     });
     onClose();
@@ -186,6 +265,27 @@ export function useTaskEditor({
     });
   }
 
+  function create(finalRead: ParsedTask | null) {
+    const final = {
+      ...withReading(initialDraft, finalRead, linkMeta),
+      ...edits,
+    };
+    createTask.mutate({
+      description: final.description.trim() || null,
+      dueDate: final.dueDate,
+      durationMinutes: final.durationMinutes,
+      isException: false,
+      links: final.links,
+      recurrence: final.recurrence,
+      seriesMasterId: null,
+      startDate: final.startDate,
+      startTime: final.startTime,
+      status: "todo",
+      tagIds: final.tagIds,
+      title: resolvedTitle(final, finalRead),
+    });
+  }
+
   function save() {
     if (!canSave) {
       return;
@@ -194,21 +294,13 @@ export function useTaskEditor({
       saveOver(task, draft);
       return;
     }
-    createTask.mutate({
-      description: draft.description.trim() || null,
-      dueDate: draft.dueDate,
-      durationMinutes: draft.durationMinutes,
-      isException: false,
-      links: draft.links,
-      recurrence: draft.recurrence,
-      seriesMasterId: null,
-      startDate: draft.startDate,
-      startTime: draft.startTime,
-      status: "todo",
-      tagIds: draft.tagIds,
-      title: resolvedTitle(draft),
-    });
     onClose();
+    if (!reading || reading.parse.status === "done") {
+      create(read);
+      return;
+    }
+    // ✓ can beat the model's first load; wait for its reading of the title.
+    reading.resolve().then(create);
   }
 
   /**
@@ -247,6 +339,7 @@ export function useTaskEditor({
     hasChanges,
     requestDelete,
     save,
+    savedTitle,
     toggleDone,
     updateDraft,
   };
