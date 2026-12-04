@@ -343,11 +343,11 @@ export default function TasksScreen() {
   // The beats still running, by task ID. One that has started ends in its
   // write, whichever list or tab is on screen by then.
   const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /** The task the Undo notice is about. */
-  const [completed, setCompleted] = React.useState<{
-    id: string;
-    title: string;
-  } | null>(null);
+  /** The task the Undo notice is about, as it was before it was completed. */
+  const [completed, setCompleted] = React.useState<Pick<
+    TaskSelectDecoded,
+    "id" | "title" | "updatedAt"
+  > | null>(null);
 
   // The row swiped left to show its buttons. Swiping another row, or
   // scrolling, closes it, as in Mail.
@@ -373,7 +373,11 @@ export default function TasksScreen() {
 
   function complete(task: TaskSelectDecoded) {
     beats.current.delete(task.id);
-    const notice = { id: task.id, title: task.title };
+    const notice = {
+      id: task.id,
+      title: task.title,
+      updatedAt: task.updatedAt,
+    };
     const hideNotice = () =>
       setCompleted((current) => (current === notice ? null : current));
     updateTask
@@ -392,9 +396,17 @@ export default function TasksScreen() {
     );
   }
 
-  function markTodo(id: string) {
+  /**
+   * Undo passes the `updatedAt` the task had before it was completed, so the
+   * Inbox, which lists the newest update first, shows it where it was.
+   */
+  function markTodo(id: string, updatedAt?: Temporal.Instant) {
     setIsCompleting(id, false);
-    updateTask.mutate({ id, scope: "this", task: { status: "todo" } });
+    updateTask.mutate({
+      id,
+      scope: "this",
+      task: { status: "todo", updatedAt },
+    });
   }
 
   const actions: TaskRowActions = {
@@ -542,7 +554,7 @@ export default function TasksScreen() {
         <CompletedNotice
           onUndo={() => {
             setCompleted(null);
-            markTodo(completed.id);
+            markTodo(completed.id, completed.updatedAt);
           }}
           title={completed.title}
         />
