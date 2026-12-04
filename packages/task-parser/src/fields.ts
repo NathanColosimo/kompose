@@ -5,7 +5,7 @@ import type { Token } from "./datetime/tokens";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
-  isBareClockFragment,
+  inheritMeridiem,
   OFFSET_LEAD,
   OFFSET_SUFFIX,
   tokenize,
@@ -61,7 +61,7 @@ const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
-const SEPARATE_MERIDIEM = /\b(?<letter>[ap])\.?m\b/iu;
+
 /** Restore a cue that sits just outside the labelled schedule. */
 function withScheduleContext(span: Span, text?: string) {
   const phrase = span.text.trim();
@@ -169,26 +169,13 @@ function resolvePieces(
     return text ? resolveWhen(phrase, { now }) : null;
   }
   const date = resolveWhen(day.phrase, { now });
+  const time = inheritMeridiem(clock.text, day.text);
   if (!date?.time) {
     // Read together so a zone in the clock can move the day.
-    return resolveWhen(phrase, { now }) ?? date;
+    const combined = time === clock.text ? phrase : `${day.text} ${time}`;
+    return resolveWhen(combined, { now }) ?? date;
   }
-  let clockPhrase = clock.phrase;
-  const time = clockPhrase.time;
-  if (time?.meridiem === null && isBareClockFragment(clock.text)) {
-    const part = day.phrase.part;
-    const inferred = part === "morning" ? "am" : "pm";
-    const meridiem = part
-      ? inferred
-      : SEPARATE_MERIDIEM.exec(day.text)?.groups?.letter?.toLowerCase();
-    if (meridiem) {
-      clockPhrase = {
-        ...clockPhrase,
-        time: { ...time, meridiem: meridiem.startsWith("a") ? "am" : "pm" },
-      };
-    }
-  }
-  const later = resolveWhen(clockPhrase, {
+  const later = resolveWhen(time === clock.text ? clock.phrase : time, {
     now: date.date.toZonedDateTime({ timeZone: now.timeZoneId }),
   });
   return later?.time ? { ...date, end: later.end, time: later.time } : date;

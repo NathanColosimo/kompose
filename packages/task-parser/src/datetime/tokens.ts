@@ -433,9 +433,26 @@ export function tokenize(text: string): Token[] {
   return tokens;
 }
 
-/** Bare numeric clock fragments can inherit a meridiem across span boundaries. */
 const BARE_CLOCK = new RegExp(
   String.raw`^(?:(?:at|${APPROXIMATE_CLOCK_CUE}) )?(?!0\d)\d{1,2}(?:[:.]\d{2})?$`,
   "iu"
 );
-export const isBareClockFragment = (text: string) => BARE_CLOCK.test(text);
+const MORNING = /\b(?:morning|a\.?m)\b/iu;
+const LATE_DAY_PARTS = Object.keys(DAY_PARTS).filter(
+  (part) => part !== "morning"
+);
+const LATE_DAY = new RegExp(
+  String.raw`\b(?:tonight|${LATE_DAY_PARTS.join("|")}|p\.?m)\b`,
+  "iu"
+);
+
+/** A later bare number can borrow the meridiem written in an earlier span. */
+export function inheritMeridiem(clock: string, day: string) {
+  if (!BARE_CLOCK.test(clock)) {
+    return clock;
+  }
+  if (MORNING.test(day)) {
+    return `${clock}am`;
+  }
+  return LATE_DAY.test(day) ? `${clock}pm` : clock;
+}

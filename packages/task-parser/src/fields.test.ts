@@ -112,6 +112,15 @@ describe("resolveFields", () => {
     });
   });
 
+  test("a split clock inherits a meridiem from a written day part", () => {
+    expect(fields("[T:call] [S:tomorrow morning] then [S:7]").startTime).toBe(
+      "07:00:00"
+    );
+    expect(fields("[T:call] [S:tomorrow morn] then [S:7]").startTime).toBe(
+      "19:00:00"
+    );
+  });
+
   test("a clock deadline shares its start date", () => {
     expect(fields("[S:Nov 5 at 1:15pm] / due [U:4pm]")).toMatchObject({
       dueDate: "2026-11-05",
