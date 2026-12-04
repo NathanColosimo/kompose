@@ -4,7 +4,7 @@
  */
 import type { Temporal } from "temporal-polyfill";
 import type { Phrase } from "./datetime/grammar";
-import { isElapsedOffset, parsePhrase } from "./datetime/grammar";
+import { parsePhrase } from "./datetime/grammar";
 import { resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
 
@@ -27,7 +27,7 @@ export function resolveWhen(
   }
 ) {
   return resolvePhrase(
-    typeof input === "string" ? readWhen(input, repeating) : input,
+    typeof input === "string" ? parsePhrase(tokenize(input), repeating) : input,
     now,
     repeatCutoff
   );
@@ -43,11 +43,7 @@ export function isClockOnly(phrase: Phrase): boolean {
   );
 }
 
-export function readWhen(text: string, repeating = false) {
-  return parsePhrase(tokenize(text), repeating);
-}
-
-/** Whether a fragment is a complete elapsed offset ("in 15 min"). */
-export function isElapsedPhrase(text: string): boolean {
-  return isElapsedOffset(tokenize(text));
+export function readWhen(text: string) {
+  const tokens = tokenize(text);
+  return { text, tokens, phrase: parsePhrase(tokens) };
 }

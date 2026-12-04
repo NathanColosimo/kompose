@@ -1,7 +1,9 @@
 import type { Temporal } from "temporal-polyfill";
-import type { Phrase } from "./datetime/grammar";
-import { hasWeekdayList, parsePhrase } from "./datetime/grammar";
-import type { Token } from "./datetime/tokens";
+import {
+  hasWeekdayList,
+  isElapsedOffset,
+  parsePhrase,
+} from "./datetime/grammar";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -13,7 +15,7 @@ import {
 import { parseDuration } from "./duration";
 import type { TaskRecurrence } from "./recurrence";
 import type { Span } from "./spans";
-import { isClockOnly, isElapsedPhrase, readWhen, resolveWhen } from "./when";
+import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
   description: string | null;
@@ -105,8 +107,8 @@ function scheduleJoiner(
   if (!(range || spoken || plainJoin !== null)) {
     return null;
   }
-  if (isClockOnly(readWhen(piece))) {
-    const before = readWhen(previous);
+  if (isClockOnly(readWhen(piece).phrase)) {
+    const before = readWhen(previous).phrase;
     if (range && before.time) {
       return gap;
     }
@@ -122,16 +124,7 @@ interface Schedule {
   pieces: string[];
 }
 
-interface SchedulePiece {
-  phrase: Phrase;
-  text: string;
-  tokens: Token[];
-}
-
-function schedulePiece(text: string): SchedulePiece {
-  const tokens = tokenize(text);
-  return { text, tokens, phrase: parsePhrase(tokens) };
-}
+type SchedulePiece = ReturnType<typeof readWhen>;
 
 /** Across separate expressions, keep the first date and the last clock. */
 function selectSchedule(
@@ -139,14 +132,13 @@ function selectSchedule(
   correction: number
 ): SchedulePiece & { clock?: SchedulePiece; day?: SchedulePiece } {
   if (pieces.length <= 1) {
-    const text = pieces[0] ?? "";
-    return schedulePiece(text);
+    return readWhen(pieces[0] ?? "");
   }
   let day: SchedulePiece | undefined;
   let clock: SchedulePiece | undefined;
   const corrected = correction > (first?.start ?? 0);
   for (const text of pieces) {
-    const piece = schedulePiece(text);
+    const piece = readWhen(text);
     if (isClockOnly(piece.phrase)) {
       clock = piece;
     } else if (!day || corrected) {
@@ -155,9 +147,9 @@ function selectSchedule(
   }
   if (day && clock) {
     const text = `${day.text} ${clock.text}`;
-    return { ...schedulePiece(text), clock, day };
+    return { ...readWhen(text), clock, day };
   }
-  return day ?? clock ?? schedulePiece("");
+  return day ?? clock ?? readWhen("");
 }
 
 /** A later clock replaces the time on an earlier named day. */
@@ -197,6 +189,7 @@ const PLACE_NUMBER_LEAD =
   /\b(?:aisle|room|rm|gate|platform|track|bay|dock|door|lane|row|seat|table|unit|apt|suite|floor|level|lot|bin|shelf|slot|locker|page|pg|step|item|question|problem|lesson|module|exit|pier|court|hole|stall|booth)\s*$/iu;
 const PLAIN_TITLE_NUMBER = /^\d+(?=\s|$)/u;
 const DOTTED_TITLE_NUMBER = /^\d+(?:\.\d+)+(?=\s|$)/u;
+const TITLE_ACRONYM = /^(?:UM|AM)$/u;
 
 /** Recover title words picked up by the model at a schedule boundary. */
 function titlePrefix(span: Span, before: string) {
@@ -292,7 +285,7 @@ function collectOffset(
     const phrase = `${lead}${amount}${tail}`;
     includesStart ||= last.label === "S";
     // A separate start keeps "in [M:35 min] at [S:6pm]" a duration.
-    if ((includesStart || !hasStartSpan) && isElapsedPhrase(phrase)) {
+    if ((includesStart || !hasStartSpan) && isElapsedOffset(tokenize(phrase))) {
       matched = {
         lastIndex: at,
         span: { end: last.end, label: "S", start: first.start, text: phrase },
@@ -460,7 +453,7 @@ export function resolveFields({
           plainTime:
             anchor.time &&
             (repeat?.time
-              ? readWhen(`${repeatText} ${startText}`).time
+              ? readWhen(`${repeatText} ${startText}`).phrase.time
               : startPieces.phrase.time)
               ? anchor.time
               : undefined,

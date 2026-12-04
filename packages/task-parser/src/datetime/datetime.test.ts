@@ -343,7 +343,7 @@ test.each([
   ["4pm", true],
   ["tomorrow 4pm", false],
 ])("%p is a clock-only phrase: %p", (text, clockOnly) => {
-  expect(isClockOnly(readWhen(text))).toBe(clockOnly);
+  expect(isClockOnly(readWhen(text).phrase)).toBe(clockOnly);
 });
 
 describe("disputed calendar and clock formats", () => {
