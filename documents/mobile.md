@@ -452,6 +452,37 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
+## Task parser
+
+The app parses quick-add text ("call mom tomorrow 3pm for 20m #home") with the
+same model as the web's command bar ([command-bar.md](./command-bar.md#create-task)),
+on the phone, with no network.
+
+- **`hooks/use-magic-task.ts`** is the way in: `useMagicTask(text, tags)`
+  returns the live `parse` (`off`, `reading` or `done`, with the last
+  `ParsedTask`) and `resolve()` for submit, as on the web. It loads the model
+  on first use and keeps it for the session.
+- **`modules/task-parser-kernel`** is a local Expo module that does the
+  model's math in C (`ios/kernel.c`), because Hermes has no WebAssembly. The
+  same math in TypeScript took 240 to 650 ms a parse in Hermes, which
+  interprets it; in C a parse takes 7 ms without tags and 18 ms with ten
+  (iPhone 17e simulator, release build), so it runs in the app's own thread
+  on every change with no debounce. The C repeats the WebAssembly kernel's
+  float32 steps in the same order and gives the same results bit for bit;
+  `kernel.parity.test.ts` compiles it with Bun and checks that.
+- **The pod compiles the C at `-O3`** in every configuration. At Xcode's
+  default `-Os` the loops aren't vectorized and a parse is 15 times slower.
+- **The weights** (`packages/task-parser/task-parser.bin`, 14 MB, Git LFS) are
+  a Metro asset (`assetExts` in `metro.config.js`), read with `expo-asset` and
+  `expo-file-system`. They ship like any image: inside the binary, or with
+  the first OTA update that needs them, so a parse never waits on the
+  network. Later updates download them again only when the model changes.
+  Run `git lfs pull` before a local build, or Metro bundles the pointer file
+  and the hook reports `off`.
+- **The module is null on Android** and in a development build made before it
+  existed. The model then fails to load and `useMagicTask` reports `off`, the
+  same state as a failed load on the web.
+
 ## Production releases
 
 See [ci-cd.md](./ci-cd.md) for fingerprint-based OTA updates, native builds,

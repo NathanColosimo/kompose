@@ -2,6 +2,7 @@
   "name": "@kompose/task-parser",
   "type": "module",
   "exports": {
+    "./task-parser.bin": "./task-parser.bin",
     "./*": {
       "default": "./src/*.ts"
     }
