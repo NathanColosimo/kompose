@@ -211,7 +211,7 @@ Work today:
 
 | Plugin | What it does |
 | --- | --- |
-| `google-calendar` | Renews the user's watch channels, so Google keeps calling for their calendars |
+| `google-calendar` | Renews the user's watch channels that are missing or close to expiry, so Google keeps calling for their calendars. Calls Google only then |
 | `whoop` | Fetches the user's last few WHOOP days again, because WHOOP sends no webhook for cycle strain, energy, or steps |
 
 ## Plugins the phone feeds

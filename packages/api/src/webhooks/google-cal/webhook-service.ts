@@ -38,7 +38,7 @@ export type GoogleCalendarEventsSubscription = WebhookSubscriptionSelect & {
 
 // ── Private helpers ──────────────────────────────────────────────────
 
-function isSubscriptionActiveAndFresh(
+export function isSubscriptionActiveAndFresh(
   subscription: WebhookSubscriptionSelect
 ): boolean {
   const expiresAtMs = subscription.expiresAt

@@ -231,7 +231,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 ### How it works
 
 1. Client opens SSE connection via `sync.events` endpoint
-2. Router fires-and-forgets each plugin's connect work (`connectWork`; see [`plugins.md`](./plugins.md#when-a-client-connects)): `WebhookService.refreshAll` to ensure Google push notifications are active, and `WhoopService.syncRecent`
+2. Router fires-and-forgets each plugin's connect work (`connectWork`; see [`plugins.md`](./plugins.md#when-a-client-connects)): `WebhookService.renewDueWatches` to keep Google push notifications active, and `WhoopService.syncRecent`
 3. `createUserSyncEventIterator` subscribes to the Redis channel `user:{userId}` and yields events as they arrive. Each stream opens its own subscriber connection (`createSubscriber()` in `@kompose/redis`), since a subscribed connection can't run other commands; if that connection drops, the stream ends so the client reconnects instead of silently missing events
 4. After 11 minutes, a `reconnect` event is pushed and the iterator closes (prevents stale connections)
 5. Mutations across other routers (task create/update/delete, calendar CRUD) call `publishToUser` to push events to the channel
@@ -306,10 +306,20 @@ Top-level orchestrator. Depends on `GoogleCalendarWebhookService` and `WebhookRe
 
 | Method | Purpose |
 |--------|---------|
-| `refreshAll` | Discover linked accounts, load existing subs, refresh all watches in parallel |
+| `renewDueWatches` | On client connect. Reads the user's accounts and stored subs, and refreshes only the accounts whose stored watches show work to do |
+| `refreshAccount` | After a calendar-list notification. Matches one account's watches to its calendar list on Google: watch new calendars, drop removed ones, renew what is close to expiry |
 | `handleGoogleNotification` | Find the subscription for already-checked headers, clear its cache, publish realtime event |
 
-`refreshAll` processes each account independently — one revoked token does not fail the batch. Per-account errors are logged via `Effect.tapError` and caught so other accounts continue.
+A client connects on app start, on every return to the app, and about every 11 minutes, while a watch lasts 28 days. So `renewDueWatches` decides from the database alone, and calls Google (a token read and `calendarList.list`, then any watch calls) only for an account that:
+
+- has no active calendar-list watch (newly linked, relinked, or a failed unlink left its rows inactive), or
+- has an active watch within 12 hours of expiry (`GOOGLE_RENEWAL_BUFFER_MS`).
+
+An inactive events watch beside a live list watch is a calendar the user removed, and is left alone.
+
+A calendar added on Google is not visible in the stored watches. The calendar-list watch reports it, and `refreshAccount` then watches it. If that notification is lost, or the watch call it leads to fails, the calendar stays unwatched until the next list change or the account's next renewal; until then its cached events can be stale for up to the 24-hour cache TTL (see [`caching.md`](./caching.md)).
+
+Both methods process each account independently — one revoked token does not fail the batch. Per-account errors are logged via `Effect.tapError` and caught so other accounts continue.
 
 `handleGoogleNotification` returns business data only (`{ followUpRefresh? }`). The route has already checked the headers and replied, so its typed errors (for example, a channel with no active subscription) are only logged.
 
@@ -325,7 +335,7 @@ Webhook subscriptions keep both Google account identifiers:
 A plain Next.js handler (not an oRPC route), shared by every webhook source; see [`plugins.md`](./plugins.md#webhooks). Google calls `/api/webhooks/google-calendar`, and `handleGoogleCalendarWebhook` returns `{ response, work }`:
 
 1. Checks the `X-Goog-Channel-Id`, `X-Goog-Resource-Id` and `X-Goog-Channel-Token` headers, answering 400 when one is missing or the token is wrong
-2. Otherwise replies 200 at once. Its work runs in `after()`: `WebhookService.handleGoogleNotification`, then `WebhookService.refreshAll` if `result.followUpRefresh` is set
+2. Otherwise replies 200 at once. Its work runs in `after()`: `WebhookService.handleGoogleNotification`, then `WebhookService.refreshAccount` if `result.followUpRefresh` is set
 
 `receiveWebhook` does the same two things for every source's work:
 
@@ -517,5 +527,5 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
 | Entry point | File | Behavior |
 |-------------|------|----------|
 | oRPC handler | `apps/web/src/app/api/rpc/[[...rest]]/route.ts` | All oRPC routes — tasks, tags, google-cal, maps, sync |
-| SSE connect | `routers/sync/router.ts` | Fire-and-forget each plugin's connect work (`refreshAll`, `syncRecent`), then return Redis iterator |
-| Webhooks | `apps/web/src/app/api/webhooks/[source]/route.ts` | The source's handler checks the call and replies; its work (for Google Calendar: `handleGoogleNotification`, then `refreshAll` if the calendar list changed) runs in `after()` through `appRuntime` |
+| SSE connect | `routers/sync/router.ts` | Fire-and-forget each plugin's connect work (`renewDueWatches`, `syncRecent`), then return Redis iterator |
+| Webhooks | `apps/web/src/app/api/webhooks/[source]/route.ts` | The source's handler checks the call and replies; its work (for Google Calendar: `handleGoogleNotification`, then `refreshAccount` if the calendar list changed) runs in `after()` through `appRuntime` |

@@ -23,14 +23,12 @@ import type {
   GoogleCalendarEventsSubscription,
   GoogleCalendarListSubscription,
 } from "./google-cal/webhook-service";
-import { GoogleCalendarWebhookService } from "./google-cal/webhook-service";
+import {
+  GoogleCalendarWebhookService,
+  isSubscriptionActiveAndFresh,
+} from "./google-cal/webhook-service";
 
 // ── Public interfaces ────────────────────────────────────────────────
-
-interface RefreshAllWebhooksInput {
-  accountId?: string;
-  userId: string;
-}
 
 /** The `X-Goog-*` headers of a push notification, already checked. */
 interface GoogleChannelNotification {
@@ -70,6 +68,44 @@ function pickMostRecent<T extends WebhookSubscriptionSelect>(
     : 0;
 
   return candidateUpdatedAt >= currentUpdatedAt ? candidate : current;
+}
+
+/** An account's newest calendar-list watch, and newest events watch per calendar. */
+function latestWatches(accountSubs: WebhookSubscriptionSelect[]) {
+  let listSub: GoogleCalendarListSubscription | undefined;
+  const eventSubsByCalendarId = new Map<
+    string,
+    GoogleCalendarEventsSubscription
+  >();
+
+  for (const sub of accountSubs) {
+    if (isGoogleCalendarListSubscription(sub)) {
+      listSub = pickMostRecent(listSub, sub);
+    } else if (isGoogleCalendarEventsSubscription(sub)) {
+      eventSubsByCalendarId.set(
+        sub.config.calendarId,
+        pickMostRecent(eventSubsByCalendarId.get(sub.config.calendarId), sub)
+      );
+    }
+  }
+
+  return { eventSubsByCalendarId, listSub };
+}
+
+/**
+ * Whether the stored watches alone show work to do: no live calendar-list
+ * watch (a new or relinked account), or a watch close to expiry. A calendar
+ * added since is not visible here; the calendar-list watch reports it.
+ */
+function hasWatchToRenew(accountSubs: WebhookSubscriptionSelect[]): boolean {
+  const { eventSubsByCalendarId, listSub } = latestWatches(accountSubs);
+  if (!(listSub && isSubscriptionActiveAndFresh(listSub))) {
+    return true;
+  }
+  // An inactive events watch next to a live list watch is a removed calendar.
+  return [...eventSubsByCalendarId.values()].some(
+    (sub) => sub.active && !isSubscriptionActiveAndFresh(sub)
+  );
 }
 
 const getGoogleAccounts = (params: { accountId?: string; userId: string }) =>
@@ -196,31 +232,14 @@ export class WebhookService extends Context.Service<WebhookService>()(
           userId: params.userId,
         });
 
-        // Partition existing subscriptions for this account
         const accountSubs = params.existingSubscriptions.filter(
           (s) => s.accountId === params.account.id
         );
         const activeAccountSubs = accountSubs.filter((s) => s.active);
-
-        let existingListSub: GoogleCalendarListSubscription | undefined;
-        const existingEventSubsByCalendarId = new Map<
-          string,
-          GoogleCalendarEventsSubscription
-        >();
-
-        for (const sub of accountSubs) {
-          if (isGoogleCalendarListSubscription(sub)) {
-            existingListSub = pickMostRecent(existingListSub, sub);
-          } else if (isGoogleCalendarEventsSubscription(sub)) {
-            const current = existingEventSubsByCalendarId.get(
-              sub.config.calendarId
-            );
-            existingEventSubsByCalendarId.set(
-              sub.config.calendarId,
-              pickMostRecent(current, sub)
-            );
-          }
-        }
+        const {
+          eventSubsByCalendarId: existingEventSubsByCalendarId,
+          listSub: existingListSub,
+        } = latestWatches(accountSubs);
 
         // Run all watches concurrently, provided with the account's Google client
         const accountWebhookProgram = Effect.gen(function* () {
@@ -268,38 +287,27 @@ export class WebhookService extends Context.Service<WebhookService>()(
         );
       });
 
-      /** Refresh webhook subscriptions for all (or a single) linked Google account. */
-      const refreshAll = Effect.fn("WebhookService.refreshAll")(function* (
-        params: RefreshAllWebhooksInput
-      ) {
-        yield* Effect.annotateCurrentSpan("userId", params.userId);
-        if (params.accountId) {
-          yield* Effect.annotateCurrentSpan("accountId", params.accountId);
-        }
-        // Independent lookups; both only need the user id.
-        const [accounts, existingSubscriptions] = yield* Effect.all(
-          [
-            getGoogleAccounts({
-              accountId: params.accountId,
-              userId: params.userId,
-            }),
-            listGoogleSubscriptions(params.userId),
-          ],
+      const loadAccountsAndSubscriptions = (params: {
+        accountId?: string;
+        userId: string;
+      }) =>
+        Effect.all(
+          [getGoogleAccounts(params), listGoogleSubscriptions(params.userId)],
           { concurrency: "unbounded" }
         );
 
-        if (accounts.length === 0) {
-          return;
-        }
-
-        // Process each account independently so one failure (e.g. revoked token)
-        // doesn't prevent other accounts from being refreshed.
-        yield* Effect.forEach(
-          accounts,
+      /** One account's failure (e.g. a revoked token) doesn't stop the others. */
+      const ensureAccountsWebhooks = (params: {
+        accounts: Account[];
+        existingSubscriptions: WebhookSubscriptionSelect[];
+        userId: string;
+      }) =>
+        Effect.forEach(
+          params.accounts,
           (acct) =>
             ensureAccountWebhooks({
               account: acct,
-              existingSubscriptions,
+              existingSubscriptions: params.existingSubscriptions,
               userId: params.userId,
             }).pipe(
               Effect.tapError((error) =>
@@ -312,7 +320,49 @@ export class WebhookService extends Context.Service<WebhookService>()(
             ),
           { concurrency: "unbounded", discard: true }
         );
-      });
+
+      /**
+       * Match one account's watches to its calendar list on Google: watch new
+       * calendars, drop removed ones, renew what is close to expiry.
+       */
+      const refreshAccount = Effect.fn("WebhookService.refreshAccount")(
+        function* (params: { accountId: string; userId: string }) {
+          yield* Effect.annotateCurrentSpan("userId", params.userId);
+          yield* Effect.annotateCurrentSpan("accountId", params.accountId);
+          const [accounts, existingSubscriptions] =
+            yield* loadAccountsAndSubscriptions(params);
+
+          yield* ensureAccountsWebhooks({
+            accounts,
+            existingSubscriptions,
+            userId: params.userId,
+          });
+        }
+      );
+
+      /**
+       * Refresh the user's accounts whose stored watches show work to do.
+       * Calls Google for no other account.
+       */
+      const renewDueWatches = Effect.fn("WebhookService.renewDueWatches")(
+        function* (params: { userId: string }) {
+          yield* Effect.annotateCurrentSpan("userId", params.userId);
+          const [accounts, existingSubscriptions] =
+            yield* loadAccountsAndSubscriptions(params);
+          const dueAccounts = accounts.filter((acct) =>
+            hasWatchToRenew(
+              existingSubscriptions.filter((s) => s.accountId === acct.id)
+            )
+          );
+          yield* Effect.annotateCurrentSpan("dueAccounts", dueAccounts.length);
+
+          yield* ensureAccountsWebhooks({
+            accounts: dueAccounts,
+            existingSubscriptions,
+            userId: params.userId,
+          });
+        }
+      );
 
       /**
        * Process a Google push notification whose headers were checked.
@@ -420,7 +470,8 @@ export class WebhookService extends Context.Service<WebhookService>()(
 
       return {
         handleGoogleNotification,
-        refreshAll,
+        refreshAccount,
+        renewDueWatches,
       };
     }),
   }

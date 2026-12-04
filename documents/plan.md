@@ -367,7 +367,7 @@ separate `Kompose Dev` profile.
   - `WebhookService` (orchestrator) → `GoogleCalendarWebhookService` (Google-specific watch logic) → `WebhookRepositoryService` (database layer).
 - **Watch types**: Calendar list watch (detects added/removed calendars) and per-calendar event watches (detects event changes).
 - **Notification flow**: Google POST → `/api/webhooks/google-calendar` → check headers/token and reply 200 → in `after()`: `WebhookService.handleGoogleNotification` → find subscription → invalidate cache → publish SSE event to user.
-- **Refresh**: `WebhookService.refreshAll` discovers linked accounts and ensures all watches are active. Called on SSE connect and as a follow-up after calendar-list webhook notifications.
+- **Refresh**: on SSE connect, `WebhookService.renewDueWatches` calls Google only for accounts whose stored watches are missing or close to expiry. After a calendar-list webhook notification, `WebhookService.refreshAccount` matches that account's watches to its calendar list.
 - See [`services.md`](./services.md) § Webhook Services for full details.
 
 ### 6.12 SSE Realtime Sync
@@ -376,7 +376,7 @@ separate `Kompose Dev` profile.
 - **Event types**: `google-calendar` (calendar data changed), `tasks` (task data changed), `reconnect` (server requests reconnect), `keepalive` (heartbeat ping).
 - **Connection lifecycle**: Auto-closes after 11 minutes with a `reconnect` event to prevent stale connections.
 - **Keepalive**: Server sends `keepalive` events every 10 seconds. Client resets an inactivity timer (30s) on every event; if the timer fires (no events received), the connection is assumed dead and force-closed to trigger a reconnect.
-- **On connect**: Fire-and-forgets each plugin's connect work: `WebhookService.refreshAll` to ensure Google push notifications are active, and `WhoopService.syncRecent`.
+- **On connect**: Fire-and-forgets each plugin's connect work: `WebhookService.renewDueWatches` to keep Google push notifications active, and `WhoopService.syncRecent`.
 
 ### 6.13 Rate Limiting
 - **Implementation**: Redis-backed via `@orpc/ratelimit` with Lua script evaluation (`EVAL`) on the shared `@kompose/redis` (ioredis) connection.
