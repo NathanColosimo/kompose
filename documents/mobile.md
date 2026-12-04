@@ -5,8 +5,8 @@
 `apps/native` has three tabs:
 
 - **Tasks tab**
-  - Inbox, Today, and one list per tag, picked from a row of chips under the
-    title.
+  - Inbox, Today, Upcoming, and one list per tag, picked from a row of chips
+    under the title.
   - Create / edit / delete tasks.
   - Mark done / mark todo with the row's circle or a swipe right; a
     completion can be undone from a notice above the tab bar.
@@ -356,8 +356,14 @@ calendar bare for about 400 ms before the editor rose.
 
 - Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`. A new task belongs
-  to the list on screen: no dates from Inbox, today's date from Today, the
-  tag from a tag's list.
+  to the list on screen: no dates from Inbox, today's date from Today,
+  tomorrow's from Upcoming, the tag from a tag's list.
+- Upcoming is every task still to do that starts after today, under a
+  heading per day ("Tomorrow", "Fri, Dec 4"), soonest first; in a day,
+  tasks with no time come first and the rest follow by time. The rule is
+  `upcomingSections` in `apps/native/components/tasks/upcoming-tasks.ts`.
+  A task marked done leaves the list; there is no "Done" section. Each
+  occurrence of a repeating task is a task of its own, on its own day.
 - The chips answer a tap at once (`ListChips` in the screen's file): the
   tapped chip is dark in the next frame (`useOptimistic`), and the list's
   rows, which take longer to build, replace the old ones in a transition.
