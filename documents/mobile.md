@@ -18,10 +18,44 @@
 - **Calendar tab**
   - 1–3 day time grid. Swipe sideways to page through the days.
   - Native header: the months in view as the title, Today (in the title's
-    typeface) and a ⋯ menu. The menu has the day count (1, 2 or 3),
-    "Go to date…", which opens the iOS calendar in a small sheet, and
-    "Calendars…", which opens the sheet that shows and hides calendars.
+    typeface) and a ⋯ menu. The menu has the view (1, 2 or 3 days, or
+    Agenda), "Go to date…", which opens the iOS calendar in a small sheet,
+    and "Calendars…", which opens the sheet that shows and hides calendars.
     The title is at the bar's left, as on Tasks and Settings.
+  - Agenda: the days from today on as one list. Each day has a heading
+    ("Today", "Tomorrow", then "Fri, Dec 4"), which stays at the top while
+    its items scroll, then its all-day events, and its events, tasks and
+    workouts in time order. A row has its start and end times on the left,
+    its calendar's colour bar, its title, and its place or its tags and due
+    date. A task has its done circle in place of the bar. A tap on a row
+    opens what its block opens on the grid.
+    - Days in a row with nothing on them are one line ("Dec 13 – Dec 31,
+      Nothing planned"). Today and the day the list started at always have
+      their own heading.
+    - It lists 30 days, and 30 more each time its end is near; "Show later
+      days" under the list does the same when those days were empty.
+    - A pull past the top lists the 30 days before, as well as reading
+      everything again, and the list stays where it was: the earlier days
+      are above, a scroll away. The list keeps its place by the row at its
+      top (`maintainVisibleContentPosition`), so that row has to stay the
+      same row: a run of empty days is keyed by its last day, and earlier
+      empty days join it.
+      - The headings stick with the agenda's own `StickyHeading`, which
+        works a heading's place out from the list's scroll offset on the UI
+        thread. React Native's sticky header can leave a heading drawn
+        where it was before the rows above it changed, until the next
+        scroll.
+    - Today scrolls back to the top. With earlier days listed, it drops
+      them and the list is at today again, without a slide. "Go to date…"
+      (and a link to a day) starts the list at that day instead, past days
+      too.
+    - Another start shows its days in the same list, scrolled to the top.
+      A list given a new `key` takes the old one's place, and in React
+      Native 0.88 pull-to-refresh then stops firing on it.
+    - The view is kept until the app is closed. Choosing Agenda starts it at
+      today, and the grid then shows the agenda's first day.
+    - Not built: creating from the agenda (the grid's slots do that),
+      swipe actions on a row, and a now line.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events** (all-day events display in a small row).
@@ -496,6 +530,15 @@ an editor and in Settings.
     (Today, a picked date, a link) is a jump: the new date takes the slot the
     old one had, so the strip shows it without moving, and days already drawn
     are kept. `day-paging.ts` holds these rules and where a release lands.
+  - Agenda (`agenda.tsx`, `agenda-rows.ts`): the screen draws it in place
+    of the grid from the same by-day maps (`ItemsByDay`), so nothing is
+    sorted twice; `dayItemsInOrder` puts one day's items in a list's order
+    and `agendaRows` makes the rows. Its first day is `currentDateAtom`,
+    and the screen gives it that as its `key`, so a new date is a new list
+    at its top with nothing to scroll to. In this view `useGoogleEvents`
+    takes the months of the listed days (`useAgendaDays`) where the grid
+    passes `eventWindowsAtom`'s; both read the same per-calendar, per-month
+    queries. Its title is the month of the first row on screen.
   - `day-items.ts` sorts every loaded event, task and workout under its days
     once. `day-column.tsx` is one day's header, all-day cell and column; each
     is memoized and takes its day as a `YYYY-MM-DD` string, so a page turn
