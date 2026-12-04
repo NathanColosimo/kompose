@@ -16,8 +16,9 @@ export interface PluginSection {
 }
 
 /**
- * Whether the user can link an account to the plugin now: never one the
- * phone feeds, and not a second account where the plugin allows one.
+ * Whether the user can link a provider's account to the plugin now: only a
+ * plugin that links one, and not a second account where the plugin allows
+ * one.
  */
 export function canLinkAccount(
   section: PluginSection
@@ -100,5 +101,22 @@ export function usePluginConnections(
     onSuccess: refresh,
   });
 
-  return { connectionsQuery, link, refresh, sections, unlink };
+  /**
+   * Signs in to Cronometer and connects it. Connecting again is how a
+   * connection that lost access is reconnected.
+   */
+  const connectCronometer = useMutation({
+    mutationFn: (credentials: { email: string; password: string }) =>
+      orpc.cronometer.connect(credentials),
+    onSuccess: refresh,
+  });
+
+  return {
+    connectCronometer,
+    connectionsQuery,
+    link,
+    refresh,
+    sections,
+    unlink,
+  };
 }
