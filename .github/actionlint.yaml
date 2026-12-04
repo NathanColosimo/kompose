@@ -1,5 +1,10 @@
-# GitHub-hosted labels newer than actionlint's built-in list. Remove once an
-# actionlint release knows them.
+# Things newer than this actionlint release knows. Remove each once an
+# actionlint release does.
 self-hosted-runner:
   labels:
     - xcode-27
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      # concurrency.queue (how many jobs may wait in a group).
+      - 'unexpected key "queue" for "concurrency" section'

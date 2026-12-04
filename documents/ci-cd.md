@@ -45,11 +45,22 @@ push to main
   run; if web had no changes, they run right away. Clients are never ahead of
   the API they call.
 - Each target releases one run at a time (job-level `concurrency`), so a
-  20-minute native iOS build never holds up a web deploy. A newer run replaces
-  one that's still waiting and ships everything since that target's last
-  shipped tag. Desktop rechecks `shipped/desktop` once its turn comes, so an
-  earlier run that already shipped the same shell doesn't produce a duplicate
-  release.
+  20-minute native iOS build never holds up a web deploy. A job ships
+  everything since that target's last shipped tag.
+- Every job gets a turn (`queue: max`, up to 100 waiting per group), in the
+  order it reached its group.
+  That is after its run's `changes` job, so not always commit order: when PRs
+  merge seconds apart, an older commit's job can come after a newer one's.
+- So once its turn comes, each job checks its target's `shipped/*` tag
+  (`.github/scripts/shipped-newer.sh`). If the tag is already on a newer
+  commit, the job logs a notice, ships nothing, and leaves the tag alone. The
+  web check runs before staging, so such a run doesn't deploy, migrate, or
+  promote. Its mobile and desktop jobs still run and make the same check
+  against their own tags. Each target ends on the newest commit that changed
+  it, whatever order the jobs ran in.
+- Desktop also rechecks the fingerprint in `shipped/desktop` once its turn
+  comes, so an earlier run that already shipped the same shell doesn't produce
+  a duplicate release.
 - The staged deployment (`vercel deploy --prod --skip-domain`) is built on
   Vercel with the project's production env vars and turbo remote cache, but
   serves no traffic until `vercel promote`. A failed migration leaves the
@@ -131,6 +142,10 @@ Rerun the failed jobs, or run the workflow from the Actions tab
 (`workflow_dispatch`). Targets that already shipped are skipped because their
 markers moved. A desktop run that fails after uploading leaves a draft release;
 the rerun reuses it under the same version.
+
+Rerunning an old run can't put a target back on older code: its jobs skip any
+target whose tag is on a newer commit. To roll back, merge a revert. It is a
+new commit on `main`, so it ships like any other change.
 
 To inspect the markers locally, run `git fetch --tags --force`. Plain
 `git fetch --tags` doesn't update tags that already exist locally, and every
@@ -315,5 +330,6 @@ the UIKit scene life cycle, which the SDK 58 template already uses
 ([runner image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md),
 [Expo images](https://docs.expo.dev/build-reference/infrastructure/)).
 
-actionlint doesn't know the `xcode-27` label yet, so `.github/actionlint.yaml`
-lists it. Remove that file once an actionlint release does.
+actionlint doesn't know the `xcode-27` label or `concurrency.queue` yet, so
+`.github/actionlint.yaml` allows them. Remove each entry once an actionlint
+release knows it.
