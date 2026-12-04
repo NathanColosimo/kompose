@@ -189,7 +189,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         await call(pluginsRouter.connections, undefined, { context })
       ).toEqual([
         {
-          accountId: null,
+          providerAccountId: null,
           email,
           id: connection.id,
           image: null,
