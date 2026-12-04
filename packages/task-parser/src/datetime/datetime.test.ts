@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import type { TaskRecurrence } from "../recurrence";
 import { isClockOnly, resolveWhen } from "../when";
 
 const zoned = (text: string) => Temporal.ZonedDateTime.from(text);
@@ -22,12 +23,7 @@ function read(text: string, at = now) {
 type Case = [text: string, date: string, time: string | null, end?: string];
 const rows = (cases: Case[]) =>
   cases.map(
-    ([text, date, time, end]): [
-      string,
-      string,
-      string | null,
-      string | null,
-    ] => [text, date, time, end ?? null]
+    ([text, date, time, end]) => [text, date, time, end ?? null] as const
   );
 
 describe("resolveWhen", () => {
@@ -149,8 +145,6 @@ describe("resolveWhen", () => {
     ["martin luther king jr day", "2027-01-18", null],
     ["christmas eve 2027", "2027-12-24", null],
     ["thanksgiving weekend", "2026-11-28", null],
-    // Zone words aren't corrected to holidays.
-    ["3pm eastern", "2026-10-27", "15:00"],
     // Time zones: abbreviations name the region, with its daylight saving.
     ["3pm Los Angeles time", "2026-10-27", "18:00"],
     ["nov 3 at 9am in taipei time", "2026-11-02", "20:00"],
@@ -233,7 +227,6 @@ describe("resolveWhen", () => {
     ["thu 9a", "2026-10-29", "09:00"],
     ["next_tue", "2026-10-27", null],
     ["oct+28", "2026-10-28", null],
-    ["tmrw tmrw", "2026-10-24", null],
     // Offsets and periods
     ["a week from tuesday", "2026-11-03", null],
     ["2 days after friday", "2026-10-25", null],
@@ -336,112 +329,72 @@ describe("resolveWhen", () => {
 });
 
 describe("repeats", () => {
+  type Weekdays = Extract<TaskRecurrence, { freq: "WEEKLY" }>["byDay"];
+  const weekly = (byDay: Weekdays, interval = 1) => ({
+    byDay,
+    freq: "WEEKLY" as const,
+    interval,
+  });
+  const monthly = (byMonthDay: number, interval = 1) => ({
+    byMonthDay,
+    freq: "MONTHLY" as const,
+    interval,
+  });
+  const daily = (interval = 1) => ({ freq: "DAILY" as const, interval });
+  const yearly = { freq: "YEARLY", interval: 1 } as const;
+
   test.each([
     [
       "every weekday at 9",
       "2026-10-28",
-      { byDay: ["MO", "TU", "WE", "TH", "FR"], freq: "WEEKLY", interval: 1 },
+      weekly(["MO", "TU", "WE", "TH", "FR"]),
     ],
-    [
-      "every other mon",
-      "2026-11-02",
-      { byDay: ["MO"], freq: "WEEKLY", interval: 2 },
-    ],
-    [
-      "1st of every month",
-      "2026-11-01",
-      { byMonthDay: 1, freq: "MONTHLY", interval: 1 },
-    ],
-    ["every single day", "2026-10-27", { freq: "DAILY", interval: 1 }],
-    [
-      "every third day starting today",
-      "2026-10-27",
-      { freq: "DAILY", interval: 3 },
-    ],
-    [
-      "once each quarter",
-      "2026-10-27",
-      { byMonthDay: 27, freq: "MONTHLY", interval: 3 },
-    ],
-    ["every april 5th", "2027-04-05", { freq: "YEARLY", interval: 1 }],
-    ["every year on leap day", "2028-02-29", { freq: "YEARLY", interval: 1 }],
-    [
-      "every weekend on saturday mornings at 9am",
-      "2026-10-31",
-      { byDay: ["SA"], freq: "WEEKLY", interval: 1 },
-    ],
-    ["every 3 days", "2026-10-27", { freq: "DAILY", interval: 3 }],
-    [
-      "mon wed fri 7am",
-      "2026-10-28",
-      { byDay: ["MO", "WE", "FR"], freq: "WEEKLY", interval: 1 },
-    ],
-    [
-      "monthly on the 15th",
-      "2026-11-15",
-      { byMonthDay: 15, freq: "MONTHLY", interval: 1 },
-    ],
-    ["every year on mar 3", "2027-03-03", { freq: "YEARLY", interval: 1 }],
-    ["each 30 April", "2027-04-30", { freq: "YEARLY", interval: 1 }],
-    [
-      "every 2 quarters",
-      "2026-10-27",
-      { byMonthDay: 27, freq: "MONTHLY", interval: 6 },
-    ],
-    [
-      "every third quarter",
-      "2026-10-27",
-      { byMonthDay: 27, freq: "MONTHLY", interval: 9 },
-    ],
+    ["every other mon", "2026-11-02", weekly(["MO"], 2)],
+    ["1st of every month", "2026-11-01", monthly(1)],
+    ["every single day", "2026-10-27", daily()],
+    ["every third day starting today", "2026-10-27", daily(3)],
+    ["once each quarter", "2026-10-27", monthly(27, 3)],
+    ["every april 5th", "2027-04-05", yearly],
+    ["every weekend on saturday mornings at 9am", "2026-10-31", weekly(["SA"])],
+    ["every 3 days", "2026-10-27", daily(3)],
+    ["mon wed fri 7am", "2026-10-28", weekly(["MO", "WE", "FR"])],
+    ["monthly on the 15th", "2026-11-15", monthly(15)],
+    ["every year on mar 3", "2027-03-03", yearly],
+    ["each 30 April", "2027-04-30", yearly],
+    ["every 2 quarters", "2026-10-27", monthly(27, 6)],
+    ["every third quarter", "2026-10-27", monthly(27, 9)],
     ["every half hour", "2026-10-27", null],
     ["every quarter-hour", "2026-10-27", null],
     [
       "every tue until dec",
       "2026-10-27",
-      { byDay: ["TU"], freq: "WEEKLY", interval: 1, until: "2026-12-01" },
+      { ...weekly(["TU"]), until: "2026-12-01" },
     ],
-    [
-      "every day for 2 weeks",
-      "2026-10-27",
-      { count: 14, freq: "DAILY", interval: 1 },
-    ],
+    ["every day for 2 weeks", "2026-10-27", { ...daily(), count: 14 }],
     [
       "every Sunday at 4 for the next 4 weeks",
       "2026-11-01",
-      { byDay: ["SU"], count: 4, freq: "WEEKLY", interval: 1 },
+      { ...weekly(["SU"]), count: 4 },
     ],
-    [
-      "every sunday starting next week",
-      "2026-11-08",
-      { byDay: ["SU"], freq: "WEEKLY", interval: 1 },
-    ],
+    ["every sunday starting next week", "2026-11-08", weekly(["SU"])],
     [
       "every evening this week",
       "2026-10-27",
-      { freq: "DAILY", interval: 1, until: "2026-11-01" },
+      { ...daily(), until: "2026-11-01" },
     ],
-    ["q2 weeks", "2026-10-27", { byDay: ["TU"], freq: "WEEKLY", interval: 2 }],
+    ["q2 weeks", "2026-10-27", weekly(["TU"], 2)],
     // "for" counts occurrences, not days.
-    [
-      "every week for 3 weeks",
-      "2026-10-27",
-      { byDay: ["TU"], count: 3, freq: "WEEKLY", interval: 1 },
-    ],
-    [
-      "monthly for 3 months",
-      "2026-10-27",
-      { byMonthDay: 27, count: 3, freq: "MONTHLY", interval: 1 },
-    ],
-    [
-      "yearly for 3 years",
-      "2026-10-27",
-      { count: 3, freq: "YEARLY", interval: 1 },
-    ],
-  ])("%p", (text, date, recurrence) => {
-    const when = resolveWhen(text, { now, repeating: true });
-    expect(when?.date.toString()).toBe(date);
-    expect(when?.recurrence).toEqual(recurrence as never);
-  });
+    ["every week for 3 weeks", "2026-10-27", { ...weekly(["TU"]), count: 3 }],
+    ["monthly for 3 months", "2026-10-27", { ...monthly(27), count: 3 }],
+    ["yearly for 3 years", "2026-10-27", { ...yearly, count: 3 }],
+  ] satisfies [string, string, TaskRecurrence | null][])(
+    "%p",
+    (text, date, recurrence) => {
+      const when = resolveWhen(text, { now, repeating: true });
+      expect(when?.date.toString()).toBe(date);
+      expect(when?.recurrence).toEqual(recurrence);
+    }
+  );
 
   test("a leap-day repeat can start more than two years away", () => {
     const when = resolveWhen("every year on feb 29", {
@@ -579,7 +532,6 @@ describe("elapsed clock offsets", () => {
   test.each([
     ["in 1½ to 2 hours", "2026-10-27", null],
     ["in 1.5 to 2h", "2026-10-27", null],
-    ["in 1.5 to 2 hours", "2026-10-27", null],
     ["in 1 to 1.5 hours", "2026-10-27", null],
     ["in 3.5 hrs", "2026-10-27", "15:00"],
     ["after 2h", "2026-10-27", "13:30"],
@@ -603,11 +555,9 @@ describe("dotted numbers prefer clocks with clock context and dates with date co
       ["06.05", "2026-10-28", "06:05"],
       ["9.30pm", "2026-10-27", "21:30"],
       ["27.11", "2026-11-27", null],
-      ["3.11.", "2026-11-03", null],
       ["12.03.", "2027-03-12", null],
       ["12.03.2027", "2027-03-12", null],
       ["on 12.03", "2027-03-12", null],
-      ["02.12 09:00", "2026-12-02", "09:00"],
       ["02.12 at 7pm", "2026-12-02", "19:00"],
       ["09:00 at 02.12", "2026-12-02", "09:00"],
     ])

@@ -37,11 +37,7 @@ function lastDay(year: number, month: number) {
 }
 
 function dateIn(year: number, month: number, day: number) {
-  return Temporal.PlainDate.from({
-    day: Math.min(day, lastDay(year, month)),
-    month,
-    year,
-  });
+  return Temporal.PlainDate.from({ day, month, year });
 }
 
 const before = (a: Temporal.PlainDate, b: Temporal.PlainDate) =>
@@ -87,9 +83,9 @@ function ruleDayIn(
   from: Temporal.PlainDate
 ) {
   const dates = spec.nths.map((nth) =>
-    spec.type === "nthWeekday"
-      ? nthWeekday(year, month, spec.weekday, nth)
-      : nthDayOf(year, month, nth, spec.business)
+    typeof spec.day === "number"
+      ? nthWeekday(year, month, spec.day, nth)
+      : nthDayOf(year, month, nth, spec.day === "business")
   );
   const upcoming = dates
     .filter((candidate) => !before(candidate, from))
@@ -128,7 +124,6 @@ const PART_STARTS: Record<
   Part,
   { week: number; month: number; year: [number, number] }
 > = {
-  early: { month: 1, week: 0, year: [1, 1] },
   end: { month: 31, week: 6, year: [12, 31] },
   late: { month: 31, week: 4, year: [12, 31] },
   mid: { month: 15, week: 2, year: [7, 1] },
@@ -202,7 +197,7 @@ function resolveMonth(spec: SpecOf<"month">, today: Temporal.PlainDate) {
   // "in november" during November is now.
   const thisMonth =
     spec.month === today.month &&
-    (spec.part === "whole" || spec.part === "start" || spec.part === "early");
+    (spec.part === "whole" || spec.part === "start");
   return thisMonth ? today : dateIn(year + 1, spec.month, day);
 }
 
@@ -226,15 +221,13 @@ function resolveWeek(spec: SpecOf<"week">, today: Temporal.PlainDate) {
   return before(date, today) ? today : date;
 }
 
-function resolveMonthOf(spec: SpecOf<"monthOf">, today: Temporal.PlainDate) {
-  const first = today.with({ day: 1 }).add({ months: spec.months });
-  const date = dateIn(first.year, first.month, PART_STARTS[spec.part].month);
-  return before(date, today) ? today : date;
-}
-
-function resolveYearOf(spec: SpecOf<"yearOf">, today: Temporal.PlainDate) {
-  const [month, day] = PART_STARTS[spec.part].year;
-  const date = dateIn(today.year + spec.years, month, day);
+function resolvePeriod(spec: SpecOf<"period">, today: Temporal.PlainDate) {
+  const part = PART_STARTS[spec.part];
+  const first = today.with({ day: 1 }).add({ [`${spec.unit}s`]: spec.offset });
+  const date =
+    spec.unit === "month"
+      ? dateIn(first.year, first.month, part.month)
+      : dateIn(first.year, part.year[0], part.year[1]);
   return before(date, today) ? today : date;
 }
 
@@ -289,10 +282,8 @@ function resolveDay(
         : today.add({ [`${spec.unit}s`]: spec.amount });
     case "week":
       return resolveWeek(spec, today);
-    case "monthOf":
-      return resolveMonthOf(spec, today);
-    case "yearOf":
-      return resolveYearOf(spec, today);
+    case "period":
+      return resolvePeriod(spec, today);
     case "quarterEnd": {
       if ("quarters" in spec) {
         const month = Math.ceil(today.month / 3) * 3;
@@ -306,10 +297,12 @@ function resolveDay(
     }
     case "holiday":
       return holidayDate(spec.name, spec.eve, spec.year, today, spec.weekday);
-    case "nthWeekday":
-    case "nthDay":
+    case "monthRule":
       return monthRuleDate(spec, today);
+    case "clockOffsetRange":
+      return null;
     default:
+      spec satisfies never;
       return null;
   }
 }
@@ -392,9 +385,10 @@ function toRecurrence(
     return null;
   }
   const end = recurrenceEnd(until, count);
+  const { interval } = repeat;
   switch (repeat.freq) {
     case "DAILY":
-      return { ...end, freq: "DAILY", interval: repeat.interval };
+      return { ...end, freq: "DAILY", interval };
     case "WEEKLY": {
       const days = repeat.byDay.length > 0 ? repeat.byDay : [first.dayOfWeek];
       return {
@@ -403,7 +397,7 @@ function toRecurrence(
           .sort((a, b) => a - b)
           .map((day) => CODES[day - 1] as Weekday),
         freq: "WEEKLY",
-        interval: repeat.interval,
+        interval,
       };
     }
     case "MONTHLY":
@@ -411,11 +405,12 @@ function toRecurrence(
         ...end,
         byMonthDay: repeat.byMonthDay ?? first.day,
         freq: "MONTHLY",
-        interval: repeat.interval,
+        interval,
       };
     case "YEARLY":
-      return { ...end, freq: "YEARLY", interval: repeat.interval };
+      return { ...end, freq: "YEARLY", interval };
     default:
+      repeat.freq satisfies never;
       return null;
   }
 }
@@ -600,12 +595,7 @@ export function resolvePhrase(
     phrase.zone && !phrase.day ? now.withTimeZone(phrase.zone) : now;
   const today = local.toPlainDate();
   const repeat = phrase.repeat;
-  if (
-    (phrase.vague || phrase.relative) &&
-    !phrase.day &&
-    !phrase.start &&
-    !repeat
-  ) {
+  if (phrase.needsDate && !phrase.day && !phrase.start && !repeat) {
     return null;
   }
 
@@ -699,10 +689,7 @@ function applyDayToRule(
     rule.byMonthDay === null
   ) {
     rule.byMonthDay = day.day;
-  } else if (
-    rule.freq === "MONTHLY" &&
-    (day.type === "nthWeekday" || day.type === "nthDay")
-  ) {
+  } else if (rule.freq === "MONTHLY" && day.type === "monthRule") {
     rule.monthRule = day;
   } else if (rule.freq === "YEARLY" && date) {
     yearly = date;

@@ -32,6 +32,7 @@ export type Token =
   | { kind: "word"; text: string }
   | { kind: "symbol"; text: string };
 
+const NON_ASCII = /\P{ASCII}/u;
 const SPACES = /\s+/gu;
 const POSSESSIVE = /'s?$/u;
 const LETTERS_ONLY = /^\p{L}+$/u;
@@ -45,12 +46,15 @@ const FRACTION_GLYPHS = new RegExp(`(${VULGAR_FRACTION})`, "gu");
 const MIXED_FRACTION = new RegExp(`(\\d*)(${VULGAR_FRACTION})`, "yu");
 
 function normalizeText(text: string) {
+  // NFKC turns vulgar fractions into slash-separated numbers, which can look like dates.
+  const normalized = NON_ASCII.test(text)
+    ? text
+        .split(FRACTION_GLYPHS)
+        .map((part, index) => (index % 2 === 0 ? part.normalize("NFKC") : part))
+        .join("")
+    : text;
   return (
-    text
-      // Keep fraction glyphs distinct from the slashes in numeric dates.
-      .split(FRACTION_GLYPHS)
-      .map((part, index) => (index % 2 === 0 ? part.normalize("NFKC") : part))
-      .join("")
+    normalized
       .toLowerCase()
       .replace(/[’‘]/gu, "'")
       .replace(/\b(?<meridiem>[ap])\.m\b\.?/gu, "$1m")
@@ -341,11 +345,13 @@ function timeToken(
 }
 
 /** A word in canonical form, or several ("everyday" → "every day"). */
-function wordTokens(raw: string): Token[] {
+function wordTokens(raw: string): Token | Token[] {
   const word = raw.replace(POSSESSIVE, "");
   const alias = lookup(ALIASES, raw) ?? lookup(ALIASES, word);
   const canonical = alias ?? correct(word);
-  return canonical.split(" ").map((text): Token => ({ kind: "word", text }));
+  return canonical.includes(" ")
+    ? canonical.split(" ").map((text): Token => ({ kind: "word", text }))
+    : { kind: "word", text: canonical };
 }
 
 const MONTH_NAMES = new Set<string>(MONTHS);
@@ -438,7 +444,11 @@ export function tokenize(text: string): Token[] {
       if (!token) {
         continue;
       }
-      tokens.push(...(Array.isArray(token) ? token : [token]));
+      if (Array.isArray(token)) {
+        tokens.push(...token);
+      } else {
+        tokens.push(token);
+      }
       index += match[0].length;
       matched = true;
       break;
