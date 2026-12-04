@@ -2,50 +2,62 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { tagColorNames } from "@kompose/api/routers/tag/contract";
 import { tagColors } from "@kompose/state/tag-colors";
 import { Check, X } from "lucide-react-native";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { FormChoice, FormChoiceGrid } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 
 interface TagColorPickerProps {
   onChange: (value: TagSelect["color"]) => void;
   value: TagSelect["color"];
 }
 
-/** The tag palette, plus "No color". */
+/** The tag palette, plus "No color". The chosen one has a ring. */
 export function TagColorPicker({ value, onChange }: TagColorPickerProps) {
   return (
-    <View className="flex-row flex-wrap gap-2">
-      <Pressable
+    <FormChoiceGrid>
+      <FormChoice
         accessibilityLabel="No color"
-        accessibilityRole="radio"
-        accessibilityState={{ selected: value === null }}
-        className={`h-9 w-9 items-center justify-center rounded-full border ${value === null ? "border-foreground" : "border-border"}`}
         onPress={() => onChange(null)}
+        selected={value === null}
       >
-        <Icon as={X} className="text-muted-foreground" size={14} />
-      </Pressable>
+        <View
+          className={cn(
+            "flex-1 items-center justify-center rounded-full border-2",
+            value === null ? "border-foreground" : "border-border"
+          )}
+        >
+          <Icon as={X} className="text-muted-foreground" size={18} />
+        </View>
+      </FormChoice>
       {tagColorNames.map((color) => {
         const { label, swatch } = tagColors[color];
         const isActive = value === color;
         return (
-          <Pressable
+          <FormChoice
             accessibilityLabel={label}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: isActive }}
-            className={`h-9 w-9 items-center justify-center rounded-full border-2 ${isActive ? "border-foreground" : "border-transparent"}`}
             key={color}
             onPress={() => onChange(color)}
+            selected={isActive}
           >
             <View
-              className="h-7 w-7 items-center justify-center rounded-full"
-              style={{ backgroundColor: swatch }}
+              className={cn(
+                "flex-1 rounded-full border-2 p-[3px]",
+                isActive ? "border-foreground" : "border-transparent"
+              )}
             >
-              {isActive ? (
-                <Icon as={Check} className="text-black/70" size={14} />
-              ) : null}
+              <View
+                className="flex-1 items-center justify-center rounded-full"
+                style={{ backgroundColor: swatch }}
+              >
+                {isActive ? (
+                  <Icon as={Check} className="text-black/70" size={18} />
+                ) : null}
+              </View>
             </View>
-          </Pressable>
+          </FormChoice>
         );
       })}
-    </View>
+    </FormChoiceGrid>
   );
 }
