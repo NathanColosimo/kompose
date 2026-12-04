@@ -53,14 +53,12 @@ const diarySchema = z.object({
         protein_g: z.number(),
         total: z.number(),
       }),
-      macros: z
-        .object({
-          carbs: z.number(),
-          energy: z.number(),
-          fat: z.number(),
-          protein: z.number(),
-        })
-        .optional(),
+      macros: z.object({
+        carbs: z.number(),
+        energy: z.number(),
+        fat: z.number(),
+        protein: z.number(),
+      }),
     })
     .optional(),
 });
@@ -82,8 +80,7 @@ export interface CronometerNutrition {
 /** What the user ate in a day, and what they aimed to eat. */
 interface CronometerDay {
   eaten: CronometerNutrition;
-  /** Null when the diary has no targets. */
-  target: CronometerNutrition | null;
+  target: CronometerNutrition;
 }
 
 /**
@@ -266,14 +263,12 @@ export function readDay(
         fat: consumed.fat_g,
         protein: consumed.protein_g,
       },
-      target: macros
-        ? {
-            carbohydrates: macros.carbs,
-            energy: macros.energy,
-            fat: macros.fat,
-            protein: macros.protein,
-          }
-        : null,
+      target: {
+        carbohydrates: macros.carbs,
+        energy: macros.energy,
+        fat: macros.fat,
+        protein: macros.protein,
+      },
     };
   });
 }

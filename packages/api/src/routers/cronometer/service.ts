@@ -296,7 +296,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
           });
           return NUTRIENT_METRICS.flatMap(({ eaten, nutrient, target }) => [
             row(eaten, day.eaten[nutrient]),
-            ...(day.target ? [row(target, day.target[nutrient])] : []),
+            row(target, day.target[nutrient]),
           ]);
         });
 
