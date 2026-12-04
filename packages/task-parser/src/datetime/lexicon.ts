@@ -1,6 +1,6 @@
 /**
  * Words of date phrases: canonical English forms, the shorthand and
- * misspellings people type, and other languages mixed into English tasks.
+ * misspellings people type, and shared duration vocabulary.
  */
 
 /**
@@ -329,38 +329,6 @@ export const CORRECTABLE = [
   "beginning",
 ];
 
-// Month names are ordered against MONTHS. Shared spellings (e.g. abril) need
-// only one entry. Russian entries include the forms used in calendar dates.
-const RUSSIAN_MONTHS = [
-  ["январ(?:[ьяюе]|ём)", "yanvarya|yanvar"],
-  ["феврал(?:[ьяюе]|ём)", "fevralya|fevral"],
-  ["март(?:[ауе]|ом)?", "marta|mart"],
-  ["апрел(?:[ьяюе]|ем)", "aprelya|aprel"],
-  ["ма(?:[йяюе]|ем)", "maya|mayya"],
-  ["июн(?:[ьяюе]|ем)", "iyunya|iyun|ijunya"],
-  ["июл(?:[ьяюе]|ем)", "iyulya|iyul|ijulya"],
-  ["август(?:[ауе]|ом)?", "avgusta|avgust"],
-  ["сентябр(?:[ьяюе]|ём)", "sentyabrya|sentyabr"],
-  ["октябр(?:[ьяюе]|ём)", "oktyabrya|oktyabr"],
-  ["ноябр(?:[ьяюе]|ём)", "noyabrya|noyabr"],
-  ["декабр(?:[ьяюе]|ём)", "dekabrya|dekabr"],
-] as const;
-
-const LOCALIZED_MONTHS = [
-  "enero|janeiro|janvier|januar|gennaio|जनवरी|जनुअरी|يناير|كانون الثاني",
-  "febrero|fevereiro|f[ée]vrier|februar|febbraio|फ़रवरी|फरवरी|فبراير|شباط",
-  "marzo|mar[çc]o|(?<=\\d )mars|mars(?= +\\d)|m[äa]rz|मार्च|مارس|آذار",
-  "abril|avril|aprile|अप्रैल|أبريل|ابريل|نيسان",
-  "mayo|maio|mai|maggio|मई|مايو|أيار",
-  "junio|junho|juin|juni|giugno|जून|يونيو|حزيران",
-  "julio|julho|juillet|juli|luglio|जुलाई|يوليو|تموز",
-  "agosto|ao[ûu]t|अगस्त|أغسطس|اغسطس|آب",
-  "septiembre|setiembre|setembro|(?<=\\d de )set|septembre|september|settembre|सितंबर|सितम्बर|سبتمبر|أيلول",
-  "octubre|outubro|octobre|oktober|ottobre|अक्टूबर|أكتوبر|اكتوبر|تشرين الأول",
-  "noviembre|novembro|novembre|नवंबर|नवम्बर|نوفمبر|تشرين الثاني",
-  "diciembre|dic|dezembro|dez|d[ée]cembre|dezember|dicembre|दिसंबर|दिसम्बर|ديسمبر|كانون الأول",
-];
-
 const RUSSIAN_AMOUNTS = [
   ["один|одному|одна", "one"],
   ["два|двум|две", "two"],
@@ -385,7 +353,6 @@ const RUSSIAN_AMOUNTS = [
 );
 
 export const CYRILLIC = /\p{Script=Cyrillic}/u;
-const DEVANAGARI = /\p{Script=Devanagari}/u;
 
 function normalizeRussianAmounts(text: string): string {
   if (!CYRILLIC.test(text)) {
@@ -398,27 +365,6 @@ function normalizeRussianAmounts(text: string): string {
   return normalized;
 }
 
-const RUSSIAN_WEEKDAYS = [
-  "понедельник(?:а|у|е|ом|ам|и)?|пн|ponedelnik(?:am)?",
-  "вторник(?:а|у|е|ом|ам|и)?|вт|vtornik(?:am)?",
-  "сред(?:а|у|ы|е|ой|ам)|ср|sred(?:a|am)",
-  "четверг(?:а|у|е|ом|ам|и)?|чт|chetverg(?:am)?",
-  "пятниц(?:а|у|ы|е|ей|ам)|пятничн(?:ый|ую|ой|ым|ые)|пт|pyatnitse|pyatnitsa(?:m)?",
-  "суббот(?:а|у|ы|е|ой|ам)|субботн(?:ий|яя|юю|ей|им)|сб|subbota(?:m)?",
-  "воскресень(?:е|я|ю|ем|ям)|вс|voskresen(?:ye|yam|iyam)",
-];
-
-const ARABIC_WEEKDAYS = [
-  "الا?ثنين|[إا]ثنين|الإثنين",
-  "الثلاثاء|ثلاثاء",
-  "(?:ال)?[أا]ربعاء",
-  "(?:ال)?خميس",
-  "(?:ال)?جمعة",
-  "(?:ال)?سبت",
-  "(?:ال)?[أا]حد",
-];
-
-const RUSSIAN_ALTERNATE_WEEKDAY = `(?:по|po) +(${RUSSIAN_WEEKDAYS.join("|")}) +(?:через неделю|cherez nedelyu)`;
 // A short Latin weekday can also be a person's name or an English word.
 const AMBIGUOUS_WEEKDAYS: Record<string, string> = {
   dom: "sunday",
@@ -441,21 +387,6 @@ const FOREIGN_WEEKDAY_LEAD = new RegExp(
   "gu"
 );
 
-const HINDI_HOURS = [
-  "एक|ek",
-  "दो|do",
-  "तीन|teen|tin",
-  "चार|chaar|char",
-  "पाँच|पांच|paanch|panch",
-  "छह|छः|छ|chhah|chhe|che",
-  "सात|saat|sat",
-  "आठ|aath|ath",
-  "नौ|nau|nav",
-  "दस|das",
-  "ग्यारह|gyaarah|gyarah|giyarah",
-  "बारह|baarah|barah",
-];
-const HINDI_CLOCK_MARK = "बजे?|baje|bje";
 const HINDI_CONTEXT =
   /[\p{Script=Devanagari}]|\b(?:aaj|parso[n]?|subah|dopahar|shaam|raat|baje|bje|karna|karke|krna|hain|paas|mein|mila lena|kal\s+tak)\b/iu;
 const HINDI_RECIPIENT = /(?:^|\s)\S+ ko +(?:kal|call|phone)\b/u;
@@ -477,347 +408,8 @@ export function normalizeAmbiguousWeekdays(phrase: string): string {
     );
 }
 
-/**
- * Translate the lowercased phrase before tokenizing, in array order.
- * Keep overlapping phrases before the words they contain.
- */
-export const TRANSLATIONS: [string, string][] = [
-  // Phrases shared by several languages, or that would be split by later words.
-  [
-    "a cada duas semanas|cada dos semanas|toutes les deux semaines|ogni due settimane|alle zwei wochen",
-    " every 2 weeks ",
-  ],
-  ["a cada", " every "],
-  [
-    "a primera hora|primera hora|à primeira hora|de premi[èe]re heure|a prima ora|als erstes",
-    " first thing ",
-  ],
-  [
-    "despu[ée]s de comer|despu[ée]s del almuerzo|dopo pranzo|depois do almo[çc]o|nach dem mittagessen|apr[èe]s le d[ée]jeuner",
-    " after lunch ",
-  ],
-  [
-    "antes de comer|antes del almuerzo|prima di pranzo|antes do almo[çc]o|vor dem mittagessen|avant le d[ée]jeuner",
-    " before lunch ",
-  ],
-  [
-    "(?<!\\d *)am(?= +(?:montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|ersten|zweiten|dritten|vierten|letzten|\\d{1,2}\\.))",
-    " on ",
-  ],
-  ["ersten|erste|erster", " first "],
-  ["zweiten|zweite", " second "],
-  ["dritten|dritte", " third "],
-  ["vierten|vierte", " fourth "],
-  ["letzten|letzte", " last "],
-  ["im monat", " of the month "],
-  // Spanish
-  ["pasado ma[ñn]ana", " day after tomorrow "],
-  ["de lunes a viernes", " weekdays "],
-  ["(?:la )?semana que viene|la pr[óo]xima semana", " next week "],
-  ["(?:el )?mes que viene|el pr[óo]ximo mes", " next month "],
-  ["fin de semana", " weekend "],
-  ["por la ma[ñn]ana|de la ma[ñn]ana", " morning "],
-  ["por la tarde|de la tarde", " afternoon "],
-  ["por la noche|de la noche", " night "],
-  ["esta tarde", " this afternoon "],
-  ["esta noche", " tonight "],
-  ["todos los d[íi]as", " every day "],
-  ["todos los|todas las|cada", " every "],
-  ["ma[ñn]ana", " tomorrow "],
-  ["hoy", " today "],
-  ["ayer", " yesterday "],
-  ["mediod[íi]a", " noon "],
-  ["medianoche", " midnight "],
-  ["a las|a la|las(?= \\d)", " at "],
-  ["este|esta", " this "],
-  ["que viene|pr[óo]ximo|pr[óo]xima", " next "],
-  ["antes del?", " by "],
-  ["despu[ée]s del?", " after "],
-  ["lunes", " monday "],
-  ["martes", " tuesday "],
-  ["mi[ée]rcoles|mi[ée]", " wednesday "],
-  ["jueves|jue", " thursday "],
-  ["viernes|vie", " friday "],
-  ["s[áa]bados?", " saturday "],
-  ["domingos?", " sunday "],
-  // Portuguese
-  ["depois de amanh[ãa]", " day after tomorrow "],
-  ["acci[oó]n de gracias|ac?[cç][aã]o de gra[cç]as", " thanksgiving "],
-  ["nochebuena", " christmas eve "],
-  ["semana que vem|pr[óo]xima semana", " next week "],
-  ["m[êe]s que vem", " next month "],
-  ["todos os dias", " every day "],
-  ["todos os|todas as", " every "],
-  ["d[ea] manh[ãa]", " morning "],
-  ["à tarde|da tarde", " afternoon "],
-  ["à noite|da noite", " night "],
-  ["amanh[ãa]|amnh", " tomorrow "],
-  ["hoje|hj", " today "],
-  ["ontem", " yesterday "],
-  ["às", " at "],
-  ["meio-dia", " noon "],
-  ["até(?: a| o)?", " by "],
-  ["segunda(?:-feira)?s?|seg\\.", " monday "],
-  ["ter[çc]a(?:-feira)?s?|ter\\.", " tuesday "],
-  ["quarta(?:-feira)?s?|qua\\.", " wednesday "],
-  ["quinta(?:-feira)?s?|qui\\.", " thursday "],
-  ["sexta(?:-feira)?s?|sex\\.", " friday "],
-  ["na pr[óo]xima|no pr[óo]ximo", " next "],
-  // French
-  ["apr[èe]s-demain", " day after tomorrow "],
-  ["no[ëe]l", " christmas "],
-  ["aujourd['’]hui", " today "],
-  ["la semaine prochaine|semaine prochaine", " next week "],
-  ["le mois prochain", " next month "],
-  ["(?:le )?week-end prochain", " next weekend "],
-  ["ce week-end|le week-end", " weekend "],
-  ["ce soir", " tonight "],
-  ["ce matin", " this morning "],
-  ["cet apr[èe]s-midi", " this afternoon "],
-  ["demain|dmn", " tomorrow "],
-  ["hier", " yesterday "],
-  ["apr[èe]s-midi", " afternoon "],
-  ["matin|mat", " morning "],
-  ["soir", " evening "],
-  ["nuit", " night "],
-  ["midi", " noon "],
-  ["minuit", " midnight "],
-  ["chaque|tous les|toutes les", " every "],
-  ["prochaine?", " next "],
-  ["avant(?: le| la)?", " by "],
-  ["lundi", " monday "],
-  ["mardi", " tuesday "],
-  ["mercredi|mer", " wednesday "],
-  ["jeudi|jeu", " thursday "],
-  ["vendredi", " friday "],
-  ["samedi|sam", " saturday "],
-  ["dimanche|dim", " sunday "],
-  ["à", " at "],
-  // German
-  ["heute abend", " tonight "],
-  ["heute morgen|heute fr[üu]h", " this morning "],
-  ["[üu]bermorgen", " day after tomorrow "],
-  ["n[äa]chste woche", " next week "],
-  ["n[äa]chsten monat", " next month "],
-  ["morgen fr[üu]h", " tomorrow morning "],
-  ["heute", " today "],
-  ["gestern", " yesterday "],
-  ["morgen", " tomorrow "],
-  ["diese[rmns]?", " this "],
-  ["nachmittags?", " afternoon "],
-  ["vormittags?", " morning "],
-  ["abends?", " evening "],
-  ["mittags?", " noon "],
-  ["fr[üu]h", " morning "],
-  ["jeden|jede|jedes", " every "],
-  ["n[äa]chsten|n[äa]chste|n[äa]chster|kommenden", " next "],
-  ["montags?|(?<=^ |next |this )mo\\.", " monday "],
-  ["dienstags?|di\\.", " tuesday "],
-  ["mittwochs?|mi\\.", " wednesday "],
-  ["donnerstags?", " thursday "],
-  ["freitags?|fr\\.", " friday "],
-  ["samstags?|sa\\.", " saturday "],
-  ["sonntags?|so\\.", " sunday "],
-  ["bis(?: zum| zur)?", " by "],
-  ["nach dem|nach der", " after "],
-  ["uhr", " oclock "],
-  [
-    "um(?= +(?:\\d{1,2}(?:[.:]\\d{2})? +oclock|halb|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf))",
-    " at ",
-  ],
-  // Italian
-  ["dopodomani", " day after tomorrow "],
-  [
-    "la settimana prossima|settimana prossima|la prossima settimana",
-    " next week ",
-  ],
-  ["il mese prossimo", " next month "],
-  ["stasera", " tonight "],
-  ["stamattina", " this morning "],
-  ["domani", " tomorrow "],
-  ["oggi", " today "],
-  ["ieri", " yesterday "],
-  ["quest[oa]", " this "],
-  ["mattina", " morning "],
-  ["pomeriggio", " afternoon "],
-  ["sera", " evening "],
-  ["notte", " night "],
-  ["mezzogiorno", " noon "],
-  ["ogni giorno", " every day "],
-  ["ogni", " every "],
-  ["prossimo|prossima", " next "],
-  ["entro(?: il| la)?", " by "],
-  ["dopo(?: il| la)?", " after "],
-  ["alle|all['’]", " at "],
-  ["luned[ìi]", " monday "],
-  ["marted[ìi]", " tuesday "],
-  ["mercoled[ìi]", " wednesday "],
-  ["gioved[ìi]|gio", " thursday "],
-  ["venerd[ìi]", " friday "],
-  ["sabato", " saturday "],
-  ["domenica", " sunday "],
-  // Russian, including case forms in dates and transliterated shorthand.
-  ["по москве|по московскому времени|мск", " msk "],
-  [
-    "китайск(?:ий|ого) нов(?:ый|ого) год(?:а)?|chinese new year",
-    " lunar new year ",
-  ],
-  [
-    `po(?= +\\d{1,2} +(?:${RUSSIAN_MONTHS.map(([, latin]) => latin).join("|")})(?![\\p{L}]))`,
-    " through ",
-  ],
-  ["по будням", " weekdays "],
-  // An alternating week uses the same weekday forms as an ordinary repeat.
-  [RUSSIAN_ALTERNATE_WEEKDAY, " every other $1 "],
-  [`(?:по|po) +(${RUSSIAN_WEEKDAYS.join("|")})`, " every $1 "],
-  ["после обеда", " after lunch "],
-  ["с утра", " this morning "],
-  ["утру", " morning "],
-  ["утром|утра", " morning "],
-  ["вечером|вечера|вечер", " evening "],
-  ["дн[её]м", " afternoon "],
-  ["ночью|ночи|ночь", " night "],
-  ["послезавтра", " day after tomorrow "],
-  ["завтра|завтрашн(?:ему|ей|ий|яя|ее|его|юю)", " tomorrow "],
-  ["сегодня", " today "],
-  ["вчера", " yesterday "],
-  ["следующ(?:ий|ая|ее|его|ую|ем|ей)|ближайш(?:ий|ая|ую)", " next "],
-  ["эт(?:от|а|у|ой|ом|о)(?= +[а-яё])", " this "],
-  ...WEEKDAYS.map<[string, string]>((day, index) => [
-    RUSSIAN_WEEKDAYS[index] ?? "",
-    ` ${day} `,
-  ]),
-  ["кажд(?:ый|ая|ое|ую|ые)", " every "],
-  ["ежедневно", " daily "],
-  ["еженедельно", " weekly "],
-  ["ежемесячно", " monthly "],
-  ["ежеквартально", " quarterly "],
-  [
-    "(?:часам )?к(?= +(?!monday|tuesday|wednesday|thursday|friday|saturday|sunday))",
-    " at ",
-  ],
-  ["в(?= +(?:\\d|[а-яё]))", " at "],
-  ["после|posle", " after "],
-  // Hindi and Hinglish: kal and parso use the future sense for a task.
-  ["आज|aaj", " today "],
-  ["बीता कल", " yesterday "],
-  ["दिवाली|दीपावली|deepavali|deepawali", " diwali "],
-  ["कल", " tomorrow "],
-  ["परसों|परसो|parso[n]?", " day after tomorrow "],
-  ["अगल(?:ा|ी|े)|agl[aei]", " next "],
-  ["इस", " this "],
-  ["सुबह|subah", " morning "],
-  ["दोपहर|dopahar", " afternoon "],
-  ["शाम|shaam", " evening "],
-  ["रात|raat", " night "],
-  ["लगातार", " consecutive "],
-  ...HINDI_HOURS.map<[string, string]>((forms, index) => [
-    `(?:${forms})(?= +(?:${HINDI_CLOCK_MARK})(?![\\p{L}\\p{M}]))|(?<=consecutive )(?:${forms
-      .split("|")
-      .filter((form) => DEVANAGARI.test(form))
-      .join("|")})`,
-    String(index + 1),
-  ]),
-  [`(?<=\\d +)(?:${HINDI_CLOCK_MARK})`, " oclock "],
-  ["के आसपास", " ish "],
-  ["सोमवार|somvaar|somvar", " monday "],
-  ["मंगलवार|mangalvaar|mangalvar", " tuesday "],
-  ["बुधवार|budhvaar|budhvar|budhwar", " wednesday "],
-  ["गुरुवार|गुरूवार|guruvaar|guruvar|guruwar", " thursday "],
-  ["शुक्रवार|shukravaar|shukravar|shukrawar", " friday "],
-  ["शनिवार|shanivaar|shanivar|shaniwar", " saturday "],
-  ["रविवार|ravivaar|ravivar|raviwar", " sunday "],
-  ["महीने के अंत", " end of month "],
-  ["रोज़|रोज|roz", " daily "],
-
-  ["हर|har", " every "],
-  ["तिमाही|timahi", " quarter "],
-  // Arabic weekdays, local time markers, and date units.
-  ...WEEKDAYS.map<[string, string]>((day, index) => [
-    `(?:(?:يوم )?(?:${ARABIC_WEEKDAYS[index]}))`,
-    ` ${day} `,
-  ]),
-  ["(?:يوم )?(\\d{1,2}) من كل شهر", " the $1th of every month "],
-  ["بعد غد", " day after tomorrow "],
-  ["بكرة|غدًا|غداً|غدا|غد", " tomorrow "],
-  ["(?:هذا )?الصباح|صباح(?:ا|ًا|اً)?", " morning "],
-  ["بعد (?:ال)?ظهر", " afternoon "],
-  ["(?:هذا )?المساء|مساءً?", " evening "],
-  ["الظهر|ظهر(?:ا|ًا|اً)", " noon "],
-  ["(?<=\\d) *ص", " am "],
-  ["(?<=\\d) *م", " pm "],
-  ["كل", " every "],
-  ["ربع سنة", " quarter "],
-  ["낼", " tomorrow "],
-  ...MONTHS.map<[string, string]>((month, index) => [
-    [
-      LOCALIZED_MONTHS[index],
-      RUSSIAN_MONTHS[index]?.[0],
-      `(?<=\\d +)(?:${RUSSIAN_MONTHS[index]?.[1]})`,
-    ].join("|"),
-    ` ${month} `,
-  ]),
-  ["trimestres?|quartale?n?|квартал(?:а|ов)?", " quarter "],
-  ["diari[ao]mente|quotidiennement|t[äa]glich|giornalmente", " daily "],
-  ["semanalmente|hebdomadaire|w[öo]chentlich|settimanalmente", " weekly "],
-  [
-    "mensualmente|mensalmente|mensuel(?:lement)?|monatlich|mensilmente",
-    " monthly ",
-  ],
-  ["trimestralmente|trimestriel(?:lement)?|viertelj[äa]hrlich", " quarterly "],
-];
-
-/** Japanese, matched without word boundaries. */
-export const JAPANESE: [RegExp, string][] = [
-  [/大晦日/gu, " nye "],
-  [/平日(?:だけ)?/gu, " weekdays "],
-  [/毎月末/gu, " the last day of every month "],
-  [/月末/gu, " end of month "],
-  [
-    /来月の?第(?<ordinal>\d)(?<weekday>[月火水木金土日])曜日?/gu,
-    " the $1th $2曜 of next month ",
-  ],
-  [
-    /毎月第(?<ordinal>\d)(?<weekday>[月火水木金土日])曜日?/gu,
-    " every $1th $2曜 of the month ",
-  ],
-  [/(?<month>\d{1,2})月(?<day>\d{1,2})日/gu, " $1/$2 "],
-  [/第(?<ordinal>\d)/gu, " the $1th "],
-  [/明後日/gu, " day after tomorrow "],
-  [/明日|あした/gu, " tomorrow "],
-  [/今日|きょう/gu, " today "],
-  [/今夜|今晩/gu, " tonight "],
-  [/今朝/gu, " this morning "],
-  [/再来週/gu, " week after next "],
-  [/来週/gu, " next week "],
-  [/来月/gu, " next month "],
-  [/今週/gu, " this week "],
-  [/週末/gu, " weekend "],
-  [/毎日/gu, " every day "],
-  [/毎朝/gu, " every morning "],
-  [/毎晩|毎夜/gu, " every night "],
-  [/毎週/gu, " every "],
-  [/毎月/gu, " every month "],
-  [/毎年/gu, " every year "],
-  [/月曜日?/gu, " monday "],
-  [/火曜日?/gu, " tuesday "],
-  [/水曜日?/gu, " wednesday "],
-  [/木曜日?/gu, " thursday "],
-  [/金曜日?/gu, " friday "],
-  [/土曜日?/gu, " saturday "],
-  [/日曜日?/gu, " sunday "],
-  [/午前/gu, " morning "],
-  [/午後/gu, " afternoon "],
-  [/夕方/gu, " evening "],
-  [/朝/gu, " morning "],
-  [/夜/gu, " night "],
-  [/昼/gu, " noon "],
-  [/までに|まで/gu, " by "],
-  [/[のにでから、。]/gu, " "],
-];
-
-/** German "halb drei" is 2:30; its number words. */
-export const GERMAN_HOURS: Record<string, number> = {
+// Number words used by duration normalization.
+const GERMAN_NUMBERS: Record<string, number> = {
   acht: 8,
   drei: 3,
   eins: 1,
@@ -832,8 +424,7 @@ export const GERMAN_HOURS: Record<string, number> = {
   zwölf: 12,
 };
 
-/** Spanish, Italian, French and Portuguese clock hours ("a las cinco"). */
-export const ROMANCE_HOURS: Record<string, number> = {
+const ROMANCE_NUMBERS: Record<string, number> = {
   cinco: 5,
   cinq: 5,
   cinque: 5,
@@ -874,8 +465,8 @@ export const ROMANCE_HOURS: Record<string, number> = {
 
 /** Localized quantities are only numbers when they qualify a time unit. */
 const LOCALIZED_NUMBERS: Record<string, number> = {
-  ...GERMAN_HOURS,
-  ...ROMANCE_HOURS,
+  ...GERMAN_NUMBERS,
+  ...ROMANCE_NUMBERS,
   ein: 1,
   eine: 1,
   einem: 1,

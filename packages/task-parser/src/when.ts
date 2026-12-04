@@ -1,7 +1,6 @@
 /**
  * Date phrases → dates: "tmrw 3", "every other mon starting nov 3",
- * "mañana a las 5", "quarter to five", "9am PT". Deterministic and
- * synchronous.
+ * "quarter to five", "9am PT".
  */
 import type { Temporal } from "temporal-polyfill";
 import { isElapsedOffset, parsePhrase } from "./datetime/grammar";

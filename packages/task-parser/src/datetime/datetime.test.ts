@@ -138,6 +138,7 @@ describe("resolveWhen", () => {
     ["Labor Day at 9am", "2027-09-06", "09:00"],
     ["labor day weekend", "2027-09-04", null],
     ["boxing day", "2026-12-26", null],
+    ["Cinco de Mayo", "2027-05-05", null],
     // Typos, plurals and possessives, "st"/"jr", a year, a Thursday's weekend
     ["thanksgivng", "2026-11-26", null],
     ["halloweeen", "2026-10-31", null],
@@ -158,25 +159,6 @@ describe("resolveWhen", () => {
     ["3pm PT", "2026-10-27", "18:00"],
     ["9am PST", "2026-10-27", "12:00"],
     ["noon ET tomorrow", "2026-10-28", "12:00"],
-    // Other languages
-    ["mañana a las 5", "2026-10-28", "17:00"],
-    ["mañana a las 8 y media", "2026-10-28", "08:30"],
-    ["demain 14h", "2026-10-28", "14:00"],
-    ["am Freitag um 11", "2026-10-30", "11:00"],
-    ["am Samstag um halb zehn", "2026-10-31", "09:30"],
-    ["bis zum 3. November", "2026-11-03", null],
-    ["明日 15時", "2026-10-28", "15:00"],
-    ["来週の火曜日", "2026-11-03", null],
-    ["再来週", "2026-11-10", null],
-    ["domani alle 4", "2026-10-28", "16:00"],
-    ["alle otto", "2026-10-28", "08:00"],
-    ["a las ocho y media", "2026-10-28", "08:30"],
-    ["ocho y cuarto", "2026-10-28", "08:15"],
-    ["a las nueve menos cuarto", "2026-10-28", "08:45"],
-    ["午後3時半", "2026-10-27", "15:30"],
-    ["午後3時30分", "2026-10-27", "15:30"],
-    ["3時5分", "2026-10-27", "15:05"],
-    ["午後15時", "2026-10-27", "15:00"],
     // Words on Object.prototype are just words.
     ["tomorrow constructor", "2026-10-28", null],
     ["__proto__ friday", "2026-10-30", null],
@@ -243,12 +225,6 @@ describe("resolveWhen", () => {
     // Zones
     ["3pm ET", "2026-10-23", "15:00"],
     ["14:00 UTC", "2026-10-23", "10:00"],
-    // Other languages
-    ["mañana a las 6", "2026-10-24", "18:00"],
-    ["mañana a las cuatro", "2026-10-24", "16:00"],
-    ["demain matin", "2026-10-24", "09:00"],
-    ["明日の朝", "2026-10-24", "09:00"],
-    ["viernes", "2026-10-23", null],
     // Shorthand and typos
     ["tomorow", "2026-10-24", null],
     ["thrusday morning", "2026-10-29", "09:00"],
@@ -445,17 +421,6 @@ describe("repeats", () => {
       { freq: "DAILY", interval: 1, until: "2026-11-01" },
     ],
     ["q2 weeks", "2026-10-27", { byDay: ["TU"], freq: "WEEKLY", interval: 2 }],
-    [
-      "chaque lundi",
-      "2026-11-02",
-      { byDay: ["MO"], freq: "WEEKLY", interval: 1 },
-    ],
-    [
-      "montag bis freitag",
-      "2026-10-27",
-      { byDay: ["MO", "TU", "WE", "TH", "FR"], freq: "WEEKLY", interval: 1 },
-    ],
-    ["毎晩 21時", "2026-10-27", { freq: "DAILY", interval: 1 }],
     // "for" counts occurrences, not days.
     [
       "every week for 3 weeks",
@@ -509,57 +474,8 @@ test.each([
   expect(isClockOnly(text)).toBe(clockOnly);
 });
 
-describe("localized dates and clocks", () => {
-  test.each([
-    ["в пятницу", "2026-10-30", null],
-    ["к понедельнику", "2026-11-02", null],
-    ["чт утром", "2026-10-29", "09:00"],
-    ["завтра вечером", "2026-10-28", "18:00"],
-    ["завтра в десять", "2026-10-28", "10:00"],
-    ["сегодня часам к шести", "2026-10-27", "18:00"],
-    ["02.12. после обеда", "2026-12-02", "13:00"],
-    ["कल ६ बजे", "2026-10-28", "18:00"],
-    ["शनिवार शाम 5 के आसपास", "2026-10-31", "17:00"],
-    ["somvar", "2026-11-02", null],
-    ["aaj", "2026-10-27", null],
-    ["parso", "2026-10-29", null],
-    ["يوم الخميس", "2026-10-29", null],
-    ["بكرة ٩ص", "2026-10-28", "09:00"],
-    ["ayer", "2026-10-26", null],
-    ["las cinco", "2026-10-27", "17:00"],
-    ["hj", "2026-10-27", null],
-    ["amanhã às dez", "2026-10-28", "10:00"],
-    ["amanhã às 7h30", "2026-10-28", "19:30"],
-    ["amnh às 15h", "2026-10-28", "15:00"],
-    ["jeudi à 18 h 30", "2026-10-29", "18:30"],
-    ["jeudi mat", "2026-10-29", "09:00"],
-    ["Mar 7h45", "2026-10-27", "07:45"],
-    ["Mo. um 5 Uhr", "2026-11-02", "17:00"],
-    ["um 5 Uhr", "2026-10-27", "17:00"],
-    ["um 9.03 Uhr", "2026-10-28", "09:03"],
-    ["в 9.03", "2026-10-28", "09:03"],
-    ["02.12 в 10:00", "2026-12-02", "10:00"],
-    ["tra 2 giorni", "2026-10-29", null],
-    ["dans 2 heures", "2026-10-27", "13:30"],
-    ["через 2 дня", "2026-10-29", null],
-  ] as const)("%s", (phrase, date, time) => {
-    expect(read(phrase)).toEqual([date, time, null]);
-  });
-
-  test("Devanagari digits follow the task clock convention", () => {
-    const at = zoned("2026-10-23T10:00:00-04:00[America/New_York]");
-    expect(read("कल ६ बजे", at)).toEqual(["2026-10-24", "18:00", null]);
-  });
-});
-
 describe("disputed calendar and clock formats", () => {
   test.each([
-    [
-      "2027-07-04T01:30:00-04:00[America/New_York]",
-      "accion de gracias",
-      "2027-11-25",
-      null,
-    ],
     [
       "2026-12-31T16:45:00-08:00[America/Los_Angeles]",
       "nine am central",
@@ -595,24 +511,6 @@ describe("disputed calendar and clock formats", () => {
       "4pm on Lunar New Year’s Eve",
       "2028-01-25",
       "16:00",
-    ],
-    [
-      "2026-10-23T10:00:00-04:00[America/New_York]",
-      "китайского Нового года",
-      "2027-02-06",
-      null,
-    ],
-    [
-      "2027-11-25T06:00:00-05:00[America/New_York]",
-      "दिवाली",
-      "2028-10-17",
-      null,
-    ],
-    [
-      "2027-07-04T01:30:00-04:00[America/New_York]",
-      "大晦日",
-      "2027-12-31",
-      null,
     ],
     [
       "2026-10-31T23:30:00-04:00[America/New_York]",
@@ -708,19 +606,7 @@ describe("dotted numbers prefer clocks with clock context and dates with date co
       ["3.11.", "2026-11-03", null],
       ["12.03.", "2027-03-12", null],
       ["12.03.2027", "2027-03-12", null],
-      ["am 12.03", "2027-03-12", null],
-      ["il 21.12 alle 19", "2026-12-21", "19:00"],
-      ["den 21.12", "2026-12-21", null],
-      ["el 21.12", "2026-12-21", null],
-      ["le 21.12", "2026-12-21", null],
-      ["o 21.12", "2026-12-21", null],
-      ["a 21.12", "2026-12-21", null],
-      ["21.12 alle 19", "2026-12-21", "19:00"],
-      ["21.12 à 19", "2026-12-21", "19:00"],
-      ["21.12 um 19", "2026-12-21", "19:00"],
-      ["21.12 a las 19", "2026-12-21", "19:00"],
-      ["21.12 às 19", "2026-12-21", "19:00"],
-      ["21.12 в 19", "2026-12-21", "19:00"],
+      ["on 12.03", "2027-03-12", null],
       ["02.12 09:00", "2026-12-02", "09:00"],
       ["02.12 at 7pm", "2026-12-02", "19:00"],
       ["09:00 at 02.12", "2026-12-02", "09:00"],
@@ -751,34 +637,10 @@ test("an upcoming weekday before New Year can belong to the second holiday year"
 });
 
 test.each([
-  ["daqui a 15 minutos", "2026-10-27", "11:45"],
-  ["daqui a uma hora", "2026-10-27", "12:30"],
-  ["in zwei Stunden", "2026-10-27", "13:30"],
-  ["en dos horas", "2026-10-27", "13:30"],
-  ["dans deux heures", "2026-10-27", "13:30"],
-  ["fra due ore", "2026-10-27", "13:30"],
-  ["tra venti minuti", "2026-10-27", "11:50"],
-  ["dans une demi-heure", "2026-10-27", "12:00"],
-  ["بعد غد", "2026-10-29", null],
-  ["غدا صباحا", "2026-10-28", "09:00"],
-  ["بعد ظهر الجمعة", "2026-10-30", "13:00"],
-  ["هذا المساء", "2026-10-27", "18:00"],
-  ["بعد ٢٠ دقيقة", "2026-10-27", "11:50"],
-  ["بعد ساعتين", "2026-10-27", "13:30"],
-  ["२० मिनट बाद", "2026-10-27", "11:50"],
   ["3pm Pacific", "2026-10-27", "18:00"],
   ["3pm Mountain", "2026-10-27", "17:00"],
   ["3pm Central", "2026-10-27", "16:00"],
   ["3pm Eastern", "2026-10-27", "15:00"],
-  ["en 2 semanas", "2026-11-10", null],
-  ["dans 2 mois", "2026-12-27", null],
-  ["tra 2 settimane", "2026-11-10", null],
-  ["10 января в 14:00", "2027-01-10", "14:00"],
-  ["7 марта в 10:00", "2027-03-07", "10:00"],
-  ["الجمعة ٦ ص", "2026-10-30", "06:00"],
-  ["आज दो बजे", "2026-10-27", "14:00"],
-  ["kal do baje", "2026-10-28", "14:00"],
-  ["aaj baarah baje", "2026-10-27", "12:00"],
-] as const)("localized schedule %s", (phrase, date, time) => {
+] as const)("%s in the reference time zone", (phrase, date, time) => {
   expect(read(phrase)).toEqual([date, time, null]);
 });

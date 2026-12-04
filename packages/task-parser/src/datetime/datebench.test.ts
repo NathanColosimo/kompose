@@ -15,7 +15,6 @@ const RIGHT: Record<string, number> = {
   clock: 186,
   deadlines: 196,
   holidays: 191,
-  languages: 199,
   offsets: 202,
   periods: 189,
   ranges: 197,
