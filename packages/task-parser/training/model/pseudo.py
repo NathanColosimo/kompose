@@ -15,8 +15,8 @@ from pathlib import Path
 
 import torch
 
-from features import Featurizer, decode_spans, read_jsonl, viterbi
-from model import inputs, load_run
+from features import decode_spans, read_jsonl, viterbi
+from model import predict_batches
 
 
 def main():
@@ -28,9 +28,6 @@ def main():
     args = parser.parse_args()
 
     run = Path(args.teacher)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = load_run(run).to(device)
-    featurizer = Featurizer(model.config.backbone)
     todo = list(dict.fromkeys(
         (row["text"], tuple(row["tagList"]))
         for path in args.inputs
@@ -38,14 +35,8 @@ def main():
     ))
     kept = dropped = 0
     with open(args.out, "w") as out:
-        for start in range(0, len(todo), 128):
-            chunk = todo[start : start + 128]
-            encodeds = [featurizer.encode(text, list(tags)) for text, tags in chunk]
-            batch = {k: v.to(device) for k, v in inputs(encodeds).items()}
-            with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                span_logits, tag_logits = model(batch)
-            log_probs = span_logits.float().log_softmax(-1).cpu()
-            tag_probs = torch.sigmoid(tag_logits.float()).cpu()
+        for batch, (chunk, encodeds, log_probs, tag_logits) in enumerate(predict_batches(run, todo, 128, autocast=True)):
+            tag_probs = torch.sigmoid(tag_logits).cpu()
             for index, ((text, tags), encoded) in enumerate(zip(chunk, encodeds)):
                 scores = log_probs[index, : len(encoded.ids)]
                 labels = viterbi(encoded, scores.tolist())
@@ -59,7 +50,7 @@ def main():
                 spans = [s for s in decode_spans(encoded, labels, text) if s["label"] != "L"]
                 chosen = [tag for tag, p in zip(tags, probs) if p >= 0.5]
                 out.write(json.dumps({
-                    "id": f"pseudo-{run.name}/{start // 128}/{index}",  # train.is_dev holds out whole chunks
+                    "id": f"pseudo-{run.name}/{batch}/{index}",  # train.is_dev holds out whole chunks
                     "text": text,
                     "tagList": list(tags[: len(encoded.tag_positions)]),
                     "tags": chosen,
