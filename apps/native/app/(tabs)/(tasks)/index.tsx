@@ -7,19 +7,15 @@ import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { Search } from "lucide-react-native";
 import React from "react";
-import type { HostInstance } from "react-native";
 import {
   AccessibilityInfo,
   RefreshControl,
   ScrollView,
-  useWindowDimensions,
   View,
 } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { LinearTransition } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
@@ -29,7 +25,6 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import {
   COMPLETED_NOTICE_HEIGHT,
   CompletedNotice,
-  useKeyboardHeight,
 } from "@/components/tasks/completed-notice";
 import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -37,6 +32,7 @@ import { TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
 import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { Icon } from "@/components/ui/icon";
+import { NoResults } from "@/components/ui/no-results";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { askDeleteTask } from "@/lib/scope-alert";
@@ -203,41 +199,6 @@ function EmptyMessage({ children }: { children: string }) {
     <Text className="text-muted-foreground px-8 pt-16 text-center">
       {children}
     </Text>
-  );
-}
-
-/**
- * What a search that finds nothing shows, in the middle of the room between
- * the header and the keyboard (or the tab bar), as iOS's own "No Results"
- * is. The list puts it right under the header, so its top on screen is
- * where that room starts.
- */
-function NoResults({ message }: { message: string }) {
-  const { height: windowHeight } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardHeight();
-  const [top, setTop] = React.useState<number | null>(null);
-  const view = React.useRef<HostInstance>(null);
-  return (
-    <Animated.View
-      className="items-center justify-center px-8"
-      onLayout={() => view.current?.measureInWindow((_x, y) => setTop(y))}
-      ref={view}
-      style={{
-        height:
-          top === null
-            ? undefined
-            : windowHeight - top - Math.max(insets.bottom, keyboardHeight),
-        transitionDuration: 250,
-        transitionProperty: "height",
-      }}
-    >
-      <Icon as={Search} className="text-muted-foreground" size={44} />
-      <Text className="font-sans-medium pt-3 text-[20px]">No results</Text>
-      <Text className="text-muted-foreground pt-1 text-center text-[15px]">
-        {message}
-      </Text>
-    </Animated.View>
   );
 }
 
