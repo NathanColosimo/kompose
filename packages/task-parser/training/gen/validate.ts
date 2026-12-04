@@ -140,6 +140,23 @@ function check(marked: string, tags: string[], tagList: string[]) {
   };
 }
 
+/** What a labelling means for the task's fields: tidied spans other than F, and tags. */
+export function meaning({ marked, tags }: { marked: string; tags: string[] }) {
+  const { spans, text } = parseMarkup(marked);
+  return spanMeaning(spans, text, tags);
+}
+
+/** `meaning` of spans over `text` (UTF-16 offsets). */
+export function spanMeaning(spans: Span[], text: string, tags: string[]) {
+  const kept = spans
+    .filter((span) => span.label !== "F")
+    .map((span) => tidy(span, text))
+    .filter((span) => span.text.length > 0)
+    .map((span) => `${span.label}:${span.start}:${span.end}`);
+  const tagKey = [...new Set(tags.map((tag) => tag.toLowerCase()))].sort();
+  return JSON.stringify([kept, tagKey]);
+}
+
 if (import.meta.main) {
   const name = process.argv[2] ?? "train";
   const dir = `${ROOT}data/final/${name}/`;

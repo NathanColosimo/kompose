@@ -3,8 +3,9 @@
  * Codex gets an empty scratch directory, read-only, so it can only answer.
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 interface CodexOptions {
@@ -35,10 +36,21 @@ const PLUGINS = [
   "unified-computer-use@openai-bundled",
   "visualize@openai-bundled",
 ];
+/** MCP servers to turn off, only where this machine's config defines them. */
+const MCP_SERVERS = ["node_repl", "computer-use", "axiom_kompose"];
+const CONFIG = (() => {
+  try {
+    return readFileSync(join(homedir(), ".codex", "config.toml"), "utf8");
+  } catch {
+    return "";
+  }
+})();
 const LEAN = [
-  "mcp_servers.node_repl.enabled=false",
-  "mcp_servers.computer-use.enabled=false",
-  "mcp_servers.axiom_kompose.enabled=false",
+  ...MCP_SERVERS.filter(
+    (server) =>
+      CONFIG.includes(`[mcp_servers.${server}]`) ||
+      CONFIG.includes(`[mcp_servers."${server}"]`)
+  ).map((server) => `mcp_servers.${server}.enabled=false`),
   "notify=[]",
   "features.apps=false",
   "features.browser_use=false",

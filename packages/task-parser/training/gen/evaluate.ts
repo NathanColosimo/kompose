@@ -1,6 +1,6 @@
 /**
  * End-to-end evaluation of an exported model through the TypeScript parser.
- * Usage: bun gen/evaluate.ts <run dir> [handwritten|holidays|test|both]
+ * Usage: bun gen/evaluate.ts <run dir> [handwritten|holidays|test|test1r|test2|both]
  * Prints per-field accuracy and the first failures. src/accuracy.test.ts
  * holds the shipped model to its scores.
  */
@@ -122,7 +122,7 @@ function equal(field: Field, expected: Expected, actual: Actual) {
 /** Sets in testset/<name>.json: cases written by hand at one `now`. */
 const HAND_SETS = ["handwritten", "holidays"];
 
-/** The evaluation sets by name; the test set is also split by focus ("test:voice"). */
+/** The evaluation sets by name; the test sets are also split by focus ("test:voice"). */
 export async function loadCases(
   which = "both"
 ): Promise<Record<string, Case[]>> {
@@ -146,7 +146,10 @@ export async function loadCases(
       text: c.text,
     }));
   }
-  if (which === "test" || which === "both") {
+  for (const set of ["test", "test1r", "test2"]) {
+    if (which !== set && which !== "both") {
+      continue;
+    }
     const rows = await readJsonl<{
       fields: Expected;
       focus: string;
@@ -154,10 +157,10 @@ export async function loadCases(
       now: string;
       tagList: string[];
       text: string;
-    }>(`${ROOT}testset/test.jsonl`);
+    }>(`${ROOT}testset/${set}.jsonl`);
     for (const row of rows) {
       const c = { ...row, expect: row.fields, tags: row.tagList };
-      for (const key of ["test", `test:${row.focus}`]) {
+      for (const key of [set, `${set}:${row.focus}`]) {
         sets[key] ??= [];
         sets[key].push(c);
       }

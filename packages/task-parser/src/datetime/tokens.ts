@@ -12,9 +12,17 @@ import {
   lookup,
   MONTHS,
   NUMBER_WORDS,
+  normalizeAmbiguousWeekdays,
+  normalizeDigits,
+  normalizeTimeAmounts,
   ORDINAL_WORDS,
   ROMANCE_HOURS,
   TRANSLATIONS,
+  UNIT_WORD_PATTERN,
+  VULGAR_FRACTION,
+  vulgarFractionValue,
+  WEEKDAYS,
+  withHinglishContext,
   ZONES,
 } from "./lexicon";
 
@@ -28,13 +36,14 @@ export type Token =
       meridiem: "am" | "pm" | "24" | null;
     }
   | { kind: "number"; value: number; digits: string; ordinal: boolean }
+  | { kind: "fraction"; value: number }
   | { kind: "word"; text: string }
   | { kind: "symbol"; text: string };
 
 const TRANSLATION_PATTERNS = TRANSLATIONS.map(
   ([words, english]) =>
     [
-      new RegExp(`(?<![\\p{L}])(?:${words})(?![\\p{L}])`, "gu"),
+      new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, "gu"),
       english,
     ] as const
 );
@@ -42,6 +51,15 @@ const SPACES = /\s+/gu;
 const POSSESSIVE = /'s?$/u;
 const LETTERS_ONLY = /^\p{L}+$/u;
 const DIGIT_LED = /^\d/u;
+const WEEKDAY_WORD = WEEKDAYS.join("|");
+const WEEKDAY_RANGE = new RegExp(
+  `\\b(?:de )?(${WEEKDAY_WORD})(?: by | a )(${WEEKDAY_WORD})\\b`,
+  "gu"
+);
+const ALTERNATE_WEEKDAY = new RegExp(
+  `\\bun (${WEEKDAY_WORD}) sur deux\\b`,
+  "gu"
+);
 const GERMAN_HALF = new RegExp(
   `\\bhalb (\\d{1,2}|${Object.keys(GERMAN_HOURS).join("|")})\\b`,
   "gu"
@@ -53,7 +71,7 @@ const GERMAN_HALF = new RegExp(
  * "at once" is not 11:00.
  */
 const FOREIGN_HOUR = new RegExp(
-  `(?<![\\p{L}])((?:a las|a la|às|à|alle|um|at) |all')?(${[
+  `(?<![\\p{L}])((?:a las|a la|las|às|à|alle|um|at) |all')?(${[
     ...Object.keys(ROMANCE_HOURS),
     ...Object.keys(GERMAN_HOURS),
   ].join("|")})(?![\\p{L}])( y media| y cuarto| menos cuarto)?(?![\\p{L}])`,
@@ -63,15 +81,25 @@ const FOREIGN_HOUR = new RegExp(
 const JAPANESE_CLOCK =
   /(?<period>午前|午後)?(?<hour>\d{1,2})時(?:(?<half>半)|(?<minute>\d{1,2})分)?/gu;
 const JAPANESE_MERIDIEMS: Record<string, string> = { 午前: "am", 午後: "pm" };
+const FRACTION_GLYPHS = new RegExp(`(${VULGAR_FRACTION})`, "gu");
+const MIXED_FRACTION = new RegExp(`(\\d*)(${VULGAR_FRACTION})`, "yu");
 
 /** Lowercase, other languages to English, curly quotes straightened. */
 function normalizeText(text: string) {
-  let result = ` ${text
-    .normalize("NFKC")
+  let result = ` ${normalizeDigits(text)
+    .replace(
+      /(?<!\d)(?<weekday>[2-6])ª(?![\p{L}\d])/gu,
+      (_m, weekday: string) => WEEKDAYS[Number(weekday) - 2] ?? ""
+    )
+    // Keep fraction glyphs distinct from the slashes in numeric dates.
+    .split(FRACTION_GLYPHS)
+    .map((part, index) => (index % 2 === 0 ? part.normalize("NFKC") : part))
+    .join("")
     .toLowerCase()
     .replace(/[’‘]/gu, "'")
     .replace(/\b(?<meridiem>[ap])\.m\b\.?/gu, "$1m")
     .replace(/-ish\b/gu, "ish")
+    .replace(/\bleap day\b/gu, "february 29")
     .replace(
       /\b(?:close of business|end of (?:the )?(?:business |work(?:ing)? )?day)\b/gu,
       "eod"
@@ -103,14 +131,16 @@ function normalizeText(text: string) {
   // German compounds: "montagvormittag", "freitagmittag".
   result = result.replace(
     /(?<weekday>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)(?<dayPart>vormittag|nachmittag|abend|mittag|morgen|fr[üu]h)/gu,
-    "$1 $2"
+    (_match, weekday: string, part: string) =>
+      `${weekday} ${part === "morgen" ? "morning" : part}`
   );
   result = result.replace(/\bel d[íi]a (?<day>\d{1,2})\b/gu, "the $1th");
   result = result.replace(
     FOREIGN_HOUR,
     (match, lead: string | undefined, hour: string, fraction?: string) => {
       const german = lookup(GERMAN_HOURS, hour);
-      const isHour = lead === "at " ? german !== undefined : Boolean(lead);
+      const isHour =
+        lead === "at " || lead === "um " ? german !== undefined : Boolean(lead);
       if (!(isHour || fraction)) {
         return match;
       }
@@ -125,15 +155,32 @@ function normalizeText(text: string) {
       /(?<hour>\d{1,2}) menos cuarto\b/gu,
       (_m, hour: string) => `${Number(hour) === 1 ? 12 : Number(hour) - 1}:45`
     );
-  for (const [pattern, english] of TRANSLATION_PATTERNS) {
-    result = result.replace(pattern, english).replace(SPACES, " ");
-  }
-  // "montag bis freitag": a span of days.
+  // Portuguese "às 7h30" leaves am/pm implicit, like "às 7:30".
+  result = result
+    .replace(
+      /(?<![\p{L}])às (?<hour>\d{1,2}) *h(?: *(?<minute>\d{2}))?(?![\p{L}\d])/gu,
+      (_m, hour: string, minute = "00") => `às ${hour}:${minute}`
+    )
+    .replace(SPACES, " ");
+  result = normalizeAmbiguousWeekdays(withHinglishContext(result));
+  // Numeric "um" is a German clock cue with a localized weekday or Uhr.
   result = result.replace(
-    /(?<startWeekday>monday|tuesday|wednesday|thursday|friday|saturday|sunday) by (?<endWeekday>monday|tuesday|wednesday|thursday|friday|saturday|sunday)/gu,
-    "$1 through $2"
+    /\b(?<weekday>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag) +um (?=\d)/gu,
+    "$1 at "
   );
-  return result.replace(SPACES, " ").trim();
+  for (const [pattern, english] of TRANSLATION_PATTERNS) {
+    const translated = result.replace(pattern, english);
+    if (translated !== result) {
+      result = translated.replace(SPACES, " ");
+    }
+  }
+  return normalizeTimeAmounts(result)
+    .replace(LOCAL_OFFSET, "in $1")
+    .replace(HINDI_OFFSET, "in $1")
+    .replace(WEEKDAY_RANGE, "$1 through $2")
+    .replace(ALTERNATE_WEEKDAY, "every other $1")
+    .replace(SPACES, " ")
+    .trim();
 }
 
 const DIGIT_ALIASES = new RegExp(
@@ -143,11 +190,119 @@ const DIGIT_ALIASES = new RegExp(
   "uy"
 );
 const MERIDIEM = String.raw`\s*(a|p)\.?(?:m\b\.?)?(?![\p{L}])(?!\s+(?:day|week|month|year|time|few|couple|bit)\b)`;
+export const APPROXIMATE_CLOCK_CUE = "around|about";
+export const CLOCK_CUE = `at|${APPROXIMATE_CLOCK_CUE}|by|before|after|from|between|@`;
+export const LOCAL_CLOCK_CUE = "alle|à|um|a las|às|в";
+export const DOTTED_DATE_CUE = "il|le|am|den|el|o|a|on";
+const CLOCK_LEAD_BEFORE_DOT = new RegExp(
+  `(?:^|[\\s,])(?:${CLOCK_CUE})\\s*$`,
+  "u"
+);
+const CLOCK_BEFORE_DOT = /\d(?::\d{2}|\s*[ap]m|h(?:\d{2})?)\s+(?:at\s+)?$/u;
+const CLOCK_AFTER_DOT =
+  /^\s+(?:(?:at|um|around|about|after|before)\s+)?\d{1,2}(?::\d{2}|\s*[ap]m| *h(?:\d{2})?)(?![\p{L}\d])/u;
+const CUED_HOUR_AFTER_DOT = /^\s+(?:at|um)\s+\d{1,2}(?=\s|$)/u;
+export const OFFSET_LEAD = "in|within|after";
+export const LOCAL_OFFSET_LEAD =
+  "daqui a|dans|en|em|dentro de|da|tra|fra|через|بعد";
+export const OFFSET_SUFFIX = "later|(?:from|after) (?:now|today)";
+const AMOUNT_WORD = `(?:\\d+(?:[.,]\\d+)?${VULGAR_FRACTION}?|${VULGAR_FRACTION}|half|quarter|${Object.keys(NUMBER_WORDS).join("|")})`;
+const RANGE_SEPARATOR = " *(?:[-–—]| to ) *";
+const AMOUNT_LEAD = new RegExp(
+  `(?:^|\\s)(?:${OFFSET_LEAD}|every|each) +(?:${AMOUNT_WORD}${RANGE_SEPARATOR})?$`,
+  "u"
+);
+const ELAPSED_SUFFIX = new RegExp(`^ (?:${OFFSET_SUFFIX})\\b`, "u");
+const AMOUNT_UNIT = `(?:${UNIT_WORD_PATTERN})(?![\\p{L}\\p{M}\\d])`;
+const QUANTITY_RANGE = `(?:${RANGE_SEPARATOR}${AMOUNT_WORD})?`;
+const DECIMAL_QUANTITY = new RegExp(
+  `\\d+\\.\\d+(?=${QUANTITY_RANGE} *${AMOUNT_UNIT})`,
+  "yu"
+);
+const LOCAL_OFFSET = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:${LOCAL_OFFSET_LEAD}) +(${AMOUNT_WORD}${QUANTITY_RANGE} *${AMOUNT_UNIT})`,
+  "gu"
+);
+const HINDI_OFFSET = new RegExp(
+  `(${AMOUNT_WORD} +${AMOUNT_UNIT}) +(?:में|mein|बाद)(?![\\p{L}\\p{M}])`,
+  "gu"
+);
+const DOT_DATE_LEAD = new RegExp(`(?:^| )(?:${DOTTED_DATE_CUE}) +$`, "u");
+
+const DATE_CONTEXT_WORDS = new Set<string>([
+  ...MONTHS,
+  ...WEEKDAYS,
+  "today",
+  "tomorrow",
+  "yesterday",
+  "tonight",
+  "morning",
+  "afternoon",
+  "evening",
+  "night",
+  "noon",
+  "midnight",
+]);
+const DATE_CONTEXT = new RegExp(
+  `\\b(?:${[
+    ...DATE_CONTEXT_WORDS,
+    ...Object.keys(ALIASES).filter((alias) =>
+      DATE_CONTEXT_WORDS.has(ALIASES[alias] ?? "")
+    ),
+  ].join(
+    "|"
+  )})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}\\b`,
+  "u"
+);
+const DOTTED_CLOCK_ZONE = new RegExp(
+  `^ *(?:in )?(?:${[...Object.keys(ZONES), ...Object.keys(CITY_ZONES)].join("|")})\\b`,
+  "u"
+);
+
+function dottedDateOrClock(match: RegExpExecArray): Token {
+  const before = match.input.slice(0, match.index);
+  const after = match.input.slice(match.index + match[0].length);
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const date = dateToken(hour, minute, null);
+  const clock =
+    match[2]?.length === 2 && hour <= 23
+      ? timeToken(hour, minute, undefined, match[1]?.startsWith("0"))
+      : null;
+
+  if (date && (match[3] || DOT_DATE_LEAD.test(before) || hour > 23)) {
+    return date;
+  }
+  // A separate clock can establish a date if no other date or clock cue
+  // already qualifies this pair.
+  if (
+    date &&
+    (CLOCK_BEFORE_DOT.test(before) ||
+      (!CLOCK_LEAD_BEFORE_DOT.test(before) &&
+        (CLOCK_AFTER_DOT.test(after) || CUED_HOUR_AFTER_DOT.test(after)))) &&
+    !(
+      DATE_CONTEXT.test(before) ||
+      DATE_CONTEXT.test(after) ||
+      DOTTED_CLOCK_ZONE.test(after)
+    )
+  ) {
+    return date;
+  }
+  return clock ?? { kind: "symbol", text: match[0] };
+}
+
 /** Token patterns, tried in order at each position. */
 const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
   [
     // "2moro", "2nite": aliases that start with a digit.
     [DIGIT_ALIASES, (m) => wordTokens(m[0])],
+    [
+      MIXED_FRACTION,
+      (m) => ({
+        kind: "fraction",
+        value: Number(m[1]) + vulgarFractionValue(m[2] ?? ""),
+      }),
+    ],
     // 2026-11-14, 2026/11/14
     [
       /(?<year>\d{4})[-/.](?<month>\d{1,2})[-/.](?<day>\d{1,2})(?![\d])/uy,
@@ -175,10 +330,14 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
           : dateToken(second, first, null);
       },
     ],
-    // European "3.11." with a closing dot.
+    // A standalone zero-padded month-day heading ("03-12"). A range with
+    // a clock cue or an explicit meridiem falls through to clock parsing.
     [
-      /(?<day>\d{1,2})\.(?<month>\d{1,2})\.(?!\d)/uy,
-      (m) => dateToken(Number(m[1]), Number(m[2]), null),
+      /(?<month>\d{2})-(?<day>\d{2})(?![\d:])/uy,
+      (m) =>
+        m.input === m[0] && (m[1]?.startsWith("0") || m[2]?.startsWith("0"))
+          ? dateToken(Number(m[2]), Number(m[1]), null)
+          : null,
     ],
     // 10:30, 4:30pm, 15:30h, 10:30:00; "07:00" is a 24-hour clock.
     [
@@ -194,16 +353,17 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
           m[4] === undefined && (m[1] ?? "").startsWith("0")
         ),
     ],
+    // A unit-bearing decimal is an amount even when its digits fit a clock.
+    [DECIMAL_QUANTITY, (m) => ({ kind: "fraction", value: Number(m[0]) })],
     // 4.30pm, 6.20p
     [
       new RegExp(String.raw`(\d{1,2})\.(\d{2})${MERIDIEM}`, "yu"),
       (m) => timeToken(Number(m[1]), Number(m[2]), m[3]),
     ],
-    // 8.30, 2.15 (a clock: dates have a closing dot or a year)
+    // 12.03, 3.11., and at 8.30.
     [
-      /(?<hour>\d{1,2})\.(?<minute>[0-5]\d)(?![\d.])/uy,
-      (m) =>
-        Number(m[1]) <= 23 ? timeToken(Number(m[1]), Number(m[2])) : null,
+      /(?<day>\d{1,2})\.(?<month>\d{1,2})(?<closingDot>\.(?!\d))?(?![\d.])/uy,
+      dottedDateOrClock,
     ],
     // 930am, 1130p
     [
@@ -216,13 +376,16 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
       new RegExp(String.raw`(\d{1,2})${MERIDIEM}`, "yu"),
       (m) => timeToken(Number(m[1]), 0, m[2]),
     ],
-    // 9h30, 14h (French); "2h" alone may be a duration, so only with minutes or 13+.
+    // French and Portuguese 24-hour clock: "18 h 30", "7h45", "8h".
     [
-      /(?<hour>\d{1,2})h(?<minute>\d{2})?(?![\p{L}\d])/uy,
-      (m) =>
-        m[2] !== undefined || Number(m[1]) >= 13
-          ? timeToken(Number(m[1]), Number(m[2] ?? 0))
-          : null,
+      /(?<hour>\d{1,2}) *h(?: *(?<minute>\d{2}))?(?![\p{L}\d])/uy,
+      (m) => {
+        const before = m.input.slice(0, m.index);
+        return AMOUNT_LEAD.test(before) ||
+          ELAPSED_SUFFIX.test(m.input.slice(m.index + m[0].length))
+          ? null
+          : timeToken(Number(m[1]), Number(m[2] ?? 0), undefined, true);
+      },
     ],
     // 1st, 22nd, 3rd, 15th
     [
@@ -243,6 +406,18 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
         value: Number(m[0]),
       }),
     ],
+    // "Dec18": split a known month from its day. Other words keep digits.
+    [
+      /(?<month>[a-z]+)(?=\d{1,2}(?!\d))/uy,
+      (m) => {
+        const canonical = lookup(ALIASES, m[0]) ?? m[0];
+        return MONTH_NAMES.has(canonical)
+          ? { kind: "word", text: canonical }
+          : null;
+      },
+    ],
+    // "v1.2": don't reinterpret its last segment as a clock.
+    [/[\p{L}]+\d+(?:\.\d+)+/uy, (m) => ({ kind: "word", text: m[0] })],
     [/[\p{L}][\p{L}\p{N}'\p{M}]*/uy, (m) => wordTokens(m[0])],
     [
       /[-–—/,:.+&@~()!?;]/uy,
@@ -278,7 +453,6 @@ function timeToken(
   return {
     hour,
     kind: "time",
-    // "7h30" still follows the 1-7 pm rule; "17h" is a 24-hour clock.
     meridiem: hour >= 13 || hour === 0 || padded ? "24" : null,
     minute,
   };
@@ -292,6 +466,7 @@ function wordTokens(raw: string): Token[] {
   return canonical.split(" ").map((text): Token => ({ kind: "word", text }));
 }
 
+const MONTH_NAMES = new Set<string>(MONTHS);
 const KNOWN = new Set([
   ...Object.values(ALIASES),
   ...Object.keys(NUMBER_WORDS),
