@@ -921,7 +921,6 @@ function AllDayEventChip({
       <button
         className="event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium"
         style={eventColor(backgroundColor)}
-        title={item.event.summary || "(No title)"}
         type="button"
       >
         {item.event.summary || "(No title)"}

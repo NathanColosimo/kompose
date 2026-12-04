@@ -10,7 +10,6 @@ import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { extractMeetingLink } from "@kompose/state/meeting";
-import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";
@@ -182,14 +181,6 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       )}
       ref={setNodeRef}
       style={style}
-      // The full title and time on hover, for blocks too narrow to show them.
-      title={[
-        event.summary || "(No title)",
-        formatTimeRange(shownStart, shownEnd),
-        editBlockedReason,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
       {...attributes}
       {...listeners}
       // A read-only event can't be dragged, but it still opens its details,
@@ -224,10 +215,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         {!isEditable && editBlockedReason ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span
-                className="bg-background/70 text-foreground/70 absolute top-1 right-1 inline-flex size-4 items-center justify-center rounded-full"
-                title=""
-              >
+              <span className="bg-background/70 text-foreground/70 absolute top-1 right-1 inline-flex size-4 items-center justify-center rounded-full">
                 <Lock className="size-2.5" />
                 <span className="sr-only">{editBlockedReason}</span>
               </span>

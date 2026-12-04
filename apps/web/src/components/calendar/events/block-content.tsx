@@ -175,8 +175,8 @@ export function BlockContent({
 
   // In a narrow block (side by side on a busy day) the title is what
   // matters: it takes the checkbox's room and hyphenates long words, and
-  // the time shortens to the start ("10:25"). The full range is in the
-  // hover text, and done is in the editor.
+  // the time shortens to the start ("10:25"). The full range and done are
+  // in the editor a click opens.
   return (
     <div className="@container flex h-full min-w-0">
       <div className="flex min-w-0 flex-1 flex-col gap-px">
