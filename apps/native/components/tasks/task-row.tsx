@@ -1,0 +1,394 @@
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import {
+  formatDuration,
+  formatScheduledAt,
+} from "@kompose/state/temporal-utils";
+import * as Haptics from "expo-haptics";
+import { Link } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
+import {
+  CalendarClock,
+  CalendarDays,
+  Check,
+  Clock,
+  Repeat,
+  Sun,
+  Sunrise,
+  Trash2,
+  Undo2,
+} from "lucide-react-native";
+import React from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import type { SharedValue } from "react-native-reanimated";
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { Temporal } from "temporal-polyfill";
+import { TagGlyph } from "@/components/tags/tag-glyph";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { cn } from "@/lib/utils";
+
+/** What a row can do to its task, from a swipe or its long-press menu. */
+export interface TaskRowActions {
+  onDelete: (task: TaskSelectDecoded) => void;
+  /** Moves the task to a day, or to the inbox with `null`. */
+  onMoveTo: (
+    task: TaskSelectDecoded,
+    startDate: Temporal.PlainDate | null
+  ) => void;
+  onToggleDone: (task: TaskSelectDecoded) => void;
+}
+
+const SWIPE_ACTION_WIDTH = 72;
+/** Where a row's text starts: 16pt margin, the 26pt circle, 12pt gap. */
+const ROW_INSET = 54;
+
+/** On the JS thread: the swipe that calls it is followed on the UI thread. */
+function tapArmed() {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+}
+
+/**
+ * One round button behind a swiped row, with its label under it. It grows
+ * in as the row uncovers it: `shownFrom` and `shownBy` are how far the row's
+ * side has opened (0 to 1) when it starts to show and when it is whole.
+ * `arms` marks an action that letting go runs: when the row has opened far
+ * enough for that, there is a firmer tap than a button's, as in Mail.
+ * Hidden from VoiceOver, which reaches the same actions through the row's
+ * long-press menu.
+ */
+function SwipeAction({
+  arms = false,
+  className,
+  icon,
+  label,
+  onPress,
+  opened,
+  shownBy,
+  shownFrom,
+  tint,
+}: {
+  arms?: boolean;
+  className: string;
+  icon: LucideIcon;
+  label: string;
+  onPress?: () => void;
+  opened: SharedValue<number>;
+  shownBy: number;
+  shownFrom: number;
+  tint: string;
+}) {
+  const style = useAnimatedStyle(() => {
+    const shown = interpolate(
+      opened.get(),
+      [shownFrom, shownBy],
+      [0, 1],
+      Extrapolation.CLAMP
+    );
+    return { opacity: shown, transform: [{ scale: 0.8 + 0.2 * shown }] };
+  });
+  useAnimatedReaction(
+    () => arms && opened.get() >= 1,
+    (isArmed, wasArmed) => {
+      if (isArmed && wasArmed === false) {
+        scheduleOnRN(tapArmed);
+      }
+    }
+  );
+  return (
+    <Pressable
+      accessibilityElementsHidden
+      accessible={false}
+      className="justify-center active:opacity-70"
+      onPress={onPress}
+      style={{ width: SWIPE_ACTION_WIDTH }}
+    >
+      <Animated.View className="items-center gap-0.5" style={style}>
+        <View
+          className={cn(
+            "size-9 items-center justify-center rounded-full",
+            className
+          )}
+        >
+          <Icon as={icon} className={tint} size={18} />
+        </View>
+        <Text
+          className="text-muted-foreground text-xs"
+          maxFontSizeMultiplier={1.2}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function Detail({
+  children,
+  danger = false,
+  icon,
+  label,
+}: {
+  children: string;
+  danger?: boolean;
+  icon: LucideIcon;
+  label?: string;
+}) {
+  const tint = danger ? "text-destructive" : "text-muted-foreground";
+  return (
+    <View className="flex-row items-center gap-1">
+      <Icon as={icon} className={tint} size={13} />
+      <Text accessibilityLabel={label} className={cn("text-[13px]", tint)}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * A task in a list. Tap opens it, the circle marks it done, a swipe right
+ * does the same, a swipe left offers a day and Delete, and a long press
+ * opens the full menu.
+ */
+export function TaskRow({
+  actions,
+  completing,
+  hiddenTagId,
+  onShowButtons,
+  task,
+  timeZone,
+  today,
+}: {
+  actions: TaskRowActions;
+  /** Just marked done: it shows as done before the write that makes it so. */
+  completing: boolean;
+  /** In a tag's own list, rows don't repeat that tag. */
+  hiddenTagId: string | null;
+  /** Called when a swipe left has uncovered this row's buttons. */
+  onShowButtons: (row: SwipeableMethods) => void;
+  task: TaskSelectDecoded;
+  timeZone: string;
+  today: Temporal.PlainDate;
+}) {
+  const swipeable = React.useRef<SwipeableMethods>(null);
+  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
+  const scheduled =
+    task.startDate && task.startTime
+      ? task.startDate.toZonedDateTime({
+          plainTime: task.startTime,
+          timeZone,
+        })
+      : null;
+  const isDone = completing || task.status === "done";
+  const isPastDue =
+    !isDone &&
+    task.dueDate !== null &&
+    Temporal.PlainDate.compare(task.dueDate, today) < 0;
+
+  // A repeating task's day belongs to its series, so it moves from the
+  // editor, where the change can be scoped.
+  const canMove = !(isDone || task.seriesMasterId);
+  const tomorrow = today.add({ days: 1 });
+  const isToday = task.startDate?.equals(today) ?? false;
+  const isTomorrow = task.startDate?.equals(tomorrow) ?? false;
+  const quickDay = isToday
+    ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
+    : { date: today, icon: Sun, label: "Today" };
+
+  function run(action: () => void) {
+    swipeable.current?.close();
+    action();
+  }
+
+  /** From the circle or the menu. A swipe has given its own tap by then. */
+  function toggleDone() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    actions.onToggleDone(task);
+  }
+
+  return (
+    <ReanimatedSwipeable
+      leftThreshold={SWIPE_ACTION_WIDTH}
+      onSwipeableWillOpen={(direction) => {
+        // Swiping right is the whole action: there is nothing to tap.
+        if (direction === "right") {
+          run(() => actions.onToggleDone(task));
+        } else if (swipeable.current) {
+          onShowButtons(swipeable.current);
+        }
+      }}
+      overshootFriction={8}
+      ref={swipeable}
+      renderLeftActions={(opened) => (
+        // Whole at the point where letting go marks the task.
+        <SwipeAction
+          arms
+          className="bg-foreground"
+          icon={isDone ? Undo2 : Check}
+          label={isDone ? "Not done" : "Done"}
+          opened={opened}
+          shownBy={1}
+          shownFrom={0.2}
+          tint="text-background"
+        />
+      )}
+      renderRightActions={(opened) => (
+        <View className="flex-row">
+          {canMove ? (
+            <SwipeAction
+              className="bg-secondary"
+              icon={quickDay.icon}
+              label={quickDay.label}
+              onPress={() => run(() => actions.onMoveTo(task, quickDay.date))}
+              opened={opened}
+              shownBy={0.9}
+              shownFrom={0.45}
+              tint="text-foreground"
+            />
+          ) : null}
+          <SwipeAction
+            className="bg-destructive"
+            icon={Trash2}
+            label="Delete"
+            onPress={() => run(() => actions.onDelete(task))}
+            opened={opened}
+            shownBy={canMove ? 0.45 : 0.9}
+            shownFrom={0.05}
+            tint="text-white"
+          />
+        </View>
+      )}
+      rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
+    >
+      <View className="bg-background">
+        <Link asChild href={`/task/${task.id}`}>
+          <Link.Trigger>
+            <Pressable
+              accessibilityRole="button"
+              className="gap-1 py-3 pr-4 active:opacity-60"
+              style={{ paddingLeft: ROW_INSET }}
+            >
+              <Text
+                className={cn(
+                  "text-[17px] leading-[22px]",
+                  isDone && "text-muted-foreground line-through"
+                )}
+                numberOfLines={2}
+              >
+                {task.title}
+              </Text>
+              <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                <Detail
+                  icon={Clock}
+                  label={spokenDuration(task.durationMinutes)}
+                >
+                  {formatDuration(task.durationMinutes)}
+                </Detail>
+                {scheduled ? (
+                  <Detail icon={CalendarClock}>
+                    {formatScheduledAt(scheduled, today)}
+                  </Detail>
+                ) : null}
+                {task.dueDate ? (
+                  <Detail danger={isPastDue} icon={CalendarDays}>
+                    {`Due ${formatShortDate(task.dueDate)}`}
+                  </Detail>
+                ) : null}
+                {task.seriesMasterId ? (
+                  <Icon
+                    accessibilityLabel="Repeats"
+                    as={Repeat}
+                    className="text-muted-foreground"
+                    size={13}
+                  />
+                ) : null}
+                {tags.map((tag) => (
+                  <View
+                    className="max-w-full flex-row items-center gap-1"
+                    key={tag.id}
+                  >
+                    <TagGlyph
+                      className="text-muted-foreground"
+                      size={13}
+                      tag={tag}
+                    />
+                    <Text
+                      className="text-muted-foreground shrink text-[13px]"
+                      numberOfLines={1}
+                    >
+                      {tag.name}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </Pressable>
+          </Link.Trigger>
+          <Link.Menu>
+            <Link.MenuAction
+              icon={isDone ? "arrow.uturn.backward.circle" : "checkmark.circle"}
+              onPress={toggleDone}
+            >
+              {isDone ? "Mark as not done" : "Mark as done"}
+            </Link.MenuAction>
+            <Link.Menu inline>
+              <Link.MenuAction
+                hidden={!canMove || isToday}
+                icon="sun.max"
+                onPress={() => actions.onMoveTo(task, today)}
+              >
+                Do today
+              </Link.MenuAction>
+              <Link.MenuAction
+                hidden={!canMove || isTomorrow}
+                icon="sunrise"
+                onPress={() => actions.onMoveTo(task, tomorrow)}
+              >
+                Do tomorrow
+              </Link.MenuAction>
+              <Link.MenuAction
+                hidden={!canMove || task.startDate === null}
+                icon="tray"
+                onPress={() => actions.onMoveTo(task, null)}
+              >
+                Move to Inbox
+              </Link.MenuAction>
+            </Link.Menu>
+            <Link.MenuAction
+              destructive
+              icon="trash"
+              onPress={() => actions.onDelete(task)}
+            >
+              Delete
+            </Link.MenuAction>
+          </Link.Menu>
+        </Link>
+        {/* Over the row, not inside it, so the row and the circle are each
+            one thing to VoiceOver. The row's left padding is its space. */}
+        <Checkbox
+          accessibilityLabel={`Done: ${task.title}`}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: isDone }}
+          checked={isDone}
+          // 26 by 34pt. The slop makes the target 44pt.
+          hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
+          onCheckedChange={toggleDone}
+          style={{ left: 16, position: "absolute", top: 8 }}
+        />
+        <View
+          className="bg-border"
+          style={{ height: StyleSheet.hairlineWidth, marginLeft: ROW_INSET }}
+        />
+      </View>
+    </ReanimatedSwipeable>
+  );
+}
