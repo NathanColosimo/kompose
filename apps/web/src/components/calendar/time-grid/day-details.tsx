@@ -35,6 +35,8 @@ interface DetailRow {
   icon: LucideIcon | null;
   label: string;
   metric: keyof DayMetrics;
+  /** The day's target for the metric, shown after it: "1,850 / 2,000". */
+  target?: keyof DayMetrics;
   unit?: string;
   value: (value: number) => string;
 }
@@ -81,6 +83,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Utensils,
       label: "Calories eaten",
       metric: "energy_eaten_kcal",
+      target: "energy_target_kcal",
       value: wholeNumber,
     },
     {
@@ -95,6 +98,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Beef,
       label: "Protein",
       metric: "protein_g",
+      target: "protein_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -102,6 +106,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Wheat,
       label: "Carbs",
       metric: "carbohydrates_g",
+      target: "carbohydrates_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -109,6 +114,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Droplet,
       label: "Fat",
       metric: "fat_g",
+      target: "fat_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -129,7 +135,15 @@ export function DayDetails({
   const groups = DETAIL_GROUPS.map((group) =>
     group.flatMap((row) => {
       const value = metrics[row.metric];
-      return value === undefined ? [] : [{ ...row, amount: value }];
+      return value === undefined
+        ? []
+        : [
+            {
+              ...row,
+              amount: value,
+              goal: row.target ? metrics[row.target] : undefined,
+            },
+          ];
     })
   ).filter((group) => group.length > 0);
 
@@ -146,33 +160,41 @@ export function DayDetails({
         <Fragment key={group[0]?.metric}>
           {index > 0 ? <Separator /> : null}
           <dl className="flex flex-col gap-0.5">
-            {group.map(({ amount, icon: Icon, label, metric, unit, value }) => (
-              <div className="flex h-7 items-center gap-2 px-1" key={metric}>
-                <dt className="text-muted-foreground flex flex-1 items-center gap-2">
-                  <span className="flex size-3.5 shrink-0 items-center justify-center">
-                    {Icon ? (
-                      <Icon className="size-3.5" />
-                    ) : (
-                      <span
-                        className={cn(
-                          "size-2 rounded-full",
-                          recoveryColor(amount)
-                        )}
-                      />
-                    )}
-                  </span>
-                  {label}
-                </dt>
-                <dd className="font-medium tabular-nums">
-                  {value(amount)}
-                  {unit ? (
-                    <span className="text-muted-foreground font-normal">
-                      {unit}
+            {group.map(
+              ({ amount, goal, icon: Icon, label, metric, unit, value }) => (
+                <div className="flex h-7 items-center gap-2 px-1" key={metric}>
+                  <dt className="text-muted-foreground flex flex-1 items-center gap-2">
+                    <span className="flex size-3.5 shrink-0 items-center justify-center">
+                      {Icon ? (
+                        <Icon className="size-3.5" />
+                      ) : (
+                        <span
+                          className={cn(
+                            "size-2 rounded-full",
+                            recoveryColor(amount)
+                          )}
+                        />
+                      )}
                     </span>
-                  ) : null}
-                </dd>
-              </div>
-            ))}
+                    {label}
+                  </dt>
+                  <dd className="font-medium tabular-nums">
+                    {value(amount)}
+                    {goal === undefined ? null : (
+                      <span className="text-muted-foreground font-normal">
+                        {" / "}
+                        {value(goal)}
+                      </span>
+                    )}
+                    {unit ? (
+                      <span className="text-muted-foreground font-normal">
+                        {unit}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              )
+            )}
           </dl>
         </Fragment>
       ))}

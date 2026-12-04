@@ -1,5 +1,8 @@
 import { auth } from "@kompose/auth";
-import type { CronometerSession } from "@kompose/cronometer/client";
+import type {
+  CronometerNutrition,
+  CronometerSession,
+} from "@kompose/cronometer/client";
 import { readDay, signIn } from "@kompose/cronometer/client";
 import type {
   CronometerApiError,
@@ -29,6 +32,26 @@ const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 const BACKFILL_DAYS = 30;
 /** How many days are read from Cronometer at a time. */
 const DAYS_AT_ONCE = 4;
+
+/** Kompose's metrics for each nutrient, as eaten and as the day's target. */
+const NUTRIENT_METRICS: {
+  eaten: DayMetric;
+  nutrient: keyof CronometerNutrition;
+  target: DayMetric;
+}[] = [
+  {
+    eaten: "carbohydrates_g",
+    nutrient: "carbohydrates",
+    target: "carbohydrates_target_g",
+  },
+  {
+    eaten: "energy_eaten_kcal",
+    nutrient: "energy",
+    target: "energy_target_kcal",
+  },
+  { eaten: "fat_g", nutrient: "fat", target: "fat_target_g" },
+  { eaten: "protein_g", nutrient: "protein", target: "protein_target_g" },
+];
 
 /**
  * What a connection signs in with, stored encrypted in
@@ -257,14 +280,12 @@ export class CronometerService extends Context.Service<CronometerService>()(
           Effect.forEach(
             days,
             (date) =>
-              readDay(session, date).pipe(
-                Effect.map((totals) => ({ date, totals }))
-              ),
+              readDay(session, date).pipe(Effect.map((day) => ({ date, day }))),
             { concurrency: DAYS_AT_ONCE }
           )
         );
-        const metrics = read.flatMap(({ date, totals }) => {
-          if (!totals) {
+        const metrics = read.flatMap(({ date, day }) => {
+          if (day === null) {
             return [];
           }
           const row = (metric: DayMetric, value: number) => ({
@@ -273,12 +294,10 @@ export class CronometerService extends Context.Service<CronometerService>()(
             metric,
             value,
           });
-          return [
-            row("carbohydrates_g", totals.carbohydrates),
-            row("energy_eaten_kcal", totals.energy),
-            row("fat_g", totals.fat),
-            row("protein_g", totals.protein),
-          ];
+          return NUTRIENT_METRICS.flatMap(({ eaten, nutrient, target }) => [
+            row(eaten, day.eaten[nutrient]),
+            row(target, day.target[nutrient]),
+          ]);
         });
 
         const db = yield* Database;
