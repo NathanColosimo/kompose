@@ -24,7 +24,14 @@ const activityDetailsSchemas = {
     nap: z.boolean(),
   }),
   workout: z.object({
+    /** Beats per minute. */
+    averageHeartRate: z.number().optional(),
+    distanceMeters: z.number().optional(),
+    elevationGainMeters: z.number().optional(),
     energyBurnedKcal: z.number().optional(),
+    /** Minutes in each heart rate zone, 0 to 5, as WHOOP counts them. */
+    heartRateZoneMinutes: z.array(z.number()).length(6).optional(),
+    maxHeartRate: z.number().optional(),
     /** WHOOP's 0 to 21 scale. */
     strain: z.number().nullable(),
   }),

@@ -298,7 +298,7 @@ Activity kinds:
 | `kind` | `details` | From WHOOP | From Apple Health |
 | --- | --- | --- | --- |
 | `sleep` | `asleepMinutes` (null until the provider scores it), `nap` | A sleep record. `nap` is WHOOP's own flag | Not sent |
-| `workout` | `strain` (WHOOP's scale; null from anyone else) and `energyBurnedKcal` (left out when unknown) | A workout record, with its `sport_name` as the title | Not sent |
+| `workout` | `strain` (WHOOP's scale; null from anyone else), plus `energyBurnedKcal`, `averageHeartRate`, `maxHeartRate`, `distanceMeters`, `elevationGainMeters` and `heartRateZoneMinutes`, each left out when unknown | A workout record, titled with its sport as WHOOP's app names it | Not sent |
 
 ### Reading the tables
 

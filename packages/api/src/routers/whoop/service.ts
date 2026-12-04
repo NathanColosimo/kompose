@@ -139,6 +139,47 @@ function kilojoulesToKcal(kilojoules: number | null | undefined) {
     : kilojoules * KILOCALORIES_PER_KILOJOULE;
 }
 
+const MINUTES_PER_MILLI = 1 / 60_000;
+
+/** WHOOP's zone durations, as minutes in zones 0 to 5. */
+function zoneMinutes(
+  zones: NonNullable<WhoopWorkout["score"]>["zone_durations"]
+) {
+  if (!zones) {
+    return;
+  }
+  return [
+    zones.zone_zero_milli,
+    zones.zone_one_milli,
+    zones.zone_two_milli,
+    zones.zone_three_milli,
+    zones.zone_four_milli,
+    zones.zone_five_milli,
+  ].map((milli) => (milli ?? 0) * MINUTES_PER_MILLI);
+}
+
+/** Sport names WHOOP sends that its own app shows differently. */
+const SPORT_TITLES: Record<string, string> = {
+  hiit: "HIIT",
+  weightlifting_msk: "Weightlifting",
+};
+
+/**
+ * A workout's title from WHOOP's sport name, capitalized as WHOOP's app shows
+ * it: "weightlifting_msk" becomes "Weightlifting" and "functional_fitness"
+ * becomes "Functional Fitness".
+ */
+function sportTitle(sportName: string) {
+  return (
+    SPORT_TITLES[sportName] ??
+    sportName
+      .split("_")
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ")
+  );
+}
+
 /** A WHOOP day as the rows Kompose stores. See documents/whoop.md. */
 function toRows(connectionId: string, day: WhoopDay) {
   const primarySleep = selectPrimarySleep(day);
@@ -167,7 +208,12 @@ function toRows(connectionId: string, day: WhoopDay) {
       ...day.workouts.map((workout) => ({
         ...shared,
         details: {
+          averageHeartRate: workout.score?.average_heart_rate ?? undefined,
+          distanceMeters: workout.score?.distance_meter ?? undefined,
+          elevationGainMeters: workout.score?.altitude_gain_meter ?? undefined,
           energyBurnedKcal: kilojoulesToKcal(workout.score?.kilojoule),
+          heartRateZoneMinutes: zoneMinutes(workout.score?.zone_durations),
+          maxHeartRate: workout.score?.max_heart_rate ?? undefined,
           strain: workout.score?.strain ?? null,
         },
         endAt: new Date(workout.end),
@@ -175,7 +221,7 @@ function toRows(connectionId: string, day: WhoopDay) {
         id: uuidv7(),
         kind: "workout" as const,
         startAt: new Date(workout.start),
-        title: workout.sport_name || null,
+        title: workout.sport_name ? sportTitle(workout.sport_name) : null,
       })),
     ],
     metrics: dayMetrics.flatMap((metric) => {

@@ -100,7 +100,7 @@ What one WHOOP day becomes (`toRows` in `service.ts`):
 | The recovery's `recovery_score` | `day_metric` `recovery_score` |
 | The primary sleep's asleep time and `sleep_performance_percentage` | `day_metric` `sleep_duration_min` and `sleep_performance` |
 | Each sleep and nap | `activity` of kind `sleep`, with `asleepMinutes` and `nap` |
-| Each workout | `activity` of kind `workout`, titled with its `sport_name`, with `strain` and `energyBurnedKcal` (its `kilojoule` in kilocalories, left out when WHOOP has none) |
+| Each workout | `activity` of kind `workout`, titled with its `sport_name` as WHOOP's app shows it (`weightlifting_msk` is "Weightlifting", `functional_fitness` is "Functional Fitness"). Its details: `strain`, `energyBurnedKcal` (its `kilojoule` in kilocalories), `averageHeartRate`, `maxHeartRate`, `distanceMeters`, `elevationGainMeters` (`altitude_gain_meter`) and `heartRateZoneMinutes` (minutes in zones 0 to 5). Any but strain is left out when WHOOP has none |
 
 Every row's `date` is the display day from the grouping above. A number WHOOP hasn't scored yet has no row.
 
@@ -169,7 +169,7 @@ On web and desktop, clicking a day's header opens a popover with every number of
 
 ### Workout Blocks
 
-`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: strain, calories burned, the workout's title (its sport), and time range. The tooltip names the plugin that recorded it. Cross-midnight workouts render in both day columns (clamped).
+`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: the workout's title (its sport), time range, then as many of its numbers as fit, number first ("13.8 strain", "792 cal.", average heart rate, distance, elevation gain). `packages/state/src/workout-stats.ts` formats them for web and mobile, in miles and feet for a US locale. A click opens `WorkoutDetails`, a popover with every number, max heart rate included, the plugin that recorded it, and a bar per heart rate zone. On mobile a tap opens the same list in a sheet. Cross-midnight workouts render in both day columns (clamped).
 
 ### Cross-Day Rendering
 
