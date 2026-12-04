@@ -73,16 +73,14 @@ export async function syncAppleHealth(
   }
   const today = Temporal.Now.plainDateISO();
   const readFrom =
-    history === "all"
-      ? null
-      : today.subtract({ days: RECENT_DAYS - 1 }).toString();
+    history === "all" ? null : today.subtract({ days: RECENT_DAYS - 1 });
   const metrics = (
     await Promise.all(
       quantities.map(async ({ identifier, metric, unit }) => {
         const sums = await health.dailySums(
           identifier,
           unit,
-          readFrom,
+          readFrom?.toString() ?? null,
           today.toString()
         );
         return sums.map(({ date, value }) => ({ date, metric, value }));
@@ -94,7 +92,9 @@ export async function syncAppleHealth(
   // doesn't say which. So an empty read never deletes what is stored: nothing
   // is sent when every quantity is empty, and `days.write` leaves a metric
   // alone when it gets no number for it.
-  const firstDate = metrics.map(({ date }) => date).sort()[0];
+  const firstDate = metrics
+    .map(({ date }) => Temporal.PlainDate.from(date))
+    .sort(Temporal.PlainDate.compare)[0];
   if (firstDate === undefined) {
     return NOTHING_TO_READ;
   }
@@ -103,7 +103,7 @@ export async function syncAppleHealth(
     endDate: today.toString(),
     metrics,
     pluginId: "apple-health",
-    startDate: readFrom ?? firstDate,
+    startDate: (readFrom ?? firstDate).toString(),
   });
   return null;
 }

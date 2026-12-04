@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { Temporal } from "temporal-polyfill";
 import z from "zod";
 import {
   CronometerApiError,
@@ -222,24 +223,23 @@ function postAs<T>(
 }
 
 /**
- * What the user logged on a day ("2026-12-01") and their targets for it, or
- * null when they logged no food.
+ * What the user logged on a day and their targets for it, or null when they
+ * logged no food.
  */
 export function readDay(
   session: CronometerSession,
-  day: string
+  date: Temporal.PlainDate
 ): Effect.Effect<
   CronometerDay | null,
   CronometerApiError | CronometerSessionExpiredError
 > {
   return Effect.gen(function* () {
-    // Cronometer writes days without leading zeros: "2026-12-1".
-    const [year, month, date] = day.split("-").map(Number);
     const { diary, summary } = yield* postAs(
       session,
       "readDiary",
       "/api/v2/get_diary",
-      { day: `${year}-${month}-${date}` },
+      // Cronometer writes days without leading zeros: "2026-12-1".
+      { day: `${date.year}-${date.month}-${date.day}` },
       diarySchema
     );
     if (!diary.some(({ type }) => type === "Serving")) {

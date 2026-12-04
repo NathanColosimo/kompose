@@ -123,7 +123,7 @@ interface PendingGoogleUpdate {
 
 interface SidebarDropData {
   activeTab?: string;
-  sidebarTargetDate?: string;
+  sidebarTargetDate?: Temporal.PlainDate;
   sidebarView?: "inbox" | "today";
 }
 
@@ -290,9 +290,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         sidebarData?.activeTab === "Today";
 
       if (shouldMoveToDateSidebar) {
-        const targetDate = sidebarData?.sidebarTargetDate
-          ? Temporal.PlainDate.from(sidebarData.sidebarTargetDate)
-          : Temporal.Now.plainDateISO(timeZone);
+        const targetDate =
+          sidebarData?.sidebarTargetDate ?? Temporal.Now.plainDateISO(timeZone);
 
         updateTask.mutate({
           id: task.id,

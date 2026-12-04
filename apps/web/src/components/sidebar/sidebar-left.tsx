@@ -408,7 +408,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
       sidebarTargetDate:
         activeViewSelection.type === "base" &&
         activeViewSelection.id === "today"
-          ? currentDate.toString()
+          ? currentDate
           : undefined,
       sidebarView:
         activeViewSelection.type === "base"
@@ -536,10 +536,10 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
               <CreateTaskForm
-                defaultStartDateString={
+                defaultStartDate={
                   activeViewSelection.type === "base" &&
                   activeViewSelection.id === "today"
-                    ? currentDate.toString()
+                    ? currentDate
                     : undefined
                 }
                 defaultTagIds={

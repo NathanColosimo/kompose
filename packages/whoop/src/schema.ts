@@ -1,6 +1,9 @@
+import { Temporal } from "temporal-polyfill";
 import z from "zod";
 
-const whoopDateTimeSchema = z.iso.datetime({ offset: true });
+const whoopDateTimeSchema = z.iso
+  .datetime({ offset: true })
+  .transform((dateTime) => Temporal.Instant.from(dateTime));
 /** "+hh:mm", "-hh:mm", or "Z" for UTC, which Temporal takes only as an offset. */
 const whoopTimezoneOffsetSchema = z
   .string()
