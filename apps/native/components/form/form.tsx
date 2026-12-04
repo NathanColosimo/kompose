@@ -1,0 +1,507 @@
+import { MenuView } from "@expo/ui/community/menu";
+import { Picker } from "@expo/ui/community/picker";
+import { DatePicker, Host } from "@expo/ui/swift-ui";
+import { datePickerStyle, tint } from "@expo/ui/swift-ui/modifiers";
+import { useNavigation } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import type { ParamListBase } from "expo-router/react-navigation";
+import { ChevronsUpDown, Minus, Plus } from "lucide-react-native";
+import React from "react";
+import type {
+  HostInstance,
+  ScrollViewInstance,
+  TextInputInstance,
+  TextInputProps,
+  ViewStyle,
+} from "react-native";
+import {
+  LayoutAnimation,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { useColor } from "@/hooks/use-color";
+import { useColorScheme } from "@/lib/color-scheme-context";
+import { cn } from "@/lib/utils";
+
+/**
+ * The pieces every editor sheet is built from: sections of rows on a card,
+ * value chips, and pickers that open inside their row. See
+ * documents/mobile.md, "Forms".
+ */
+
+/**
+ * Call before a state change that opens or closes part of a form. What is
+ * left slides to its new place; what is added or removed shows or goes at
+ * once. Faded, a closing picker stayed in sight under the rows sliding over
+ * it and under a picker opening in its place.
+ */
+export function animateFormLayout() {
+  LayoutAnimation.configureNext({
+    duration: 200,
+    update: { type: "easeOut" },
+  });
+}
+
+/** Scrolls the form so a row is in view; set by the form's scroll view. */
+const RevealContext = React.createContext<(row: HostInstance) => void>(
+  () => undefined
+);
+
+/**
+ * The scroll view of an editor sheet. It moves with the keyboard, and when
+ * a row opens a picker that reaches below the screen, it scrolls the picker
+ * into view.
+ */
+export function FormScroll({ children }: { children: React.ReactNode }) {
+  const scroll = React.useRef<ScrollViewInstance>(null);
+  const reveal = React.useCallback((row: HostInstance) => {
+    const view = scroll.current;
+    if (!view) {
+      return;
+    }
+    const frame = view.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    // A row taller than the screen shows from its top.
+    const by = Math.min(rect.top - frame.top, rect.bottom + 16 - frame.bottom);
+    if (by > 0) {
+      view.scrollTo({ animated: true, y: view.scrollTop + by });
+    }
+  }, []);
+  return (
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      contentContainerClassName="gap-5 px-4 pt-2 pb-10"
+      keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      ref={scroll}
+    >
+      <RevealContext value={reveal}>{children}</RevealContext>
+    </ScrollView>
+  );
+}
+
+/** A card of form items, with a hairline between each. */
+export function FormSection({
+  children,
+  title,
+}: {
+  children: React.ReactNode;
+  title?: string;
+}) {
+  return (
+    <View className="gap-2">
+      {title ? (
+        <Text className="text-muted-foreground px-4 text-sm">{title}</Text>
+      ) : null}
+      <View
+        className="bg-card overflow-hidden rounded-[20px]"
+        style={{ borderCurve: "continuous" }}
+      >
+        {/* Every item draws a hairline above itself; the first one's is
+            pulled out of the card and clipped. */}
+        <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
+      </View>
+    </View>
+  );
+}
+
+/** One item of a section: anything, under the hairline that separates it. */
+export function FormItem({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <View>
+      <View
+        className="bg-border ml-4"
+        style={{ height: StyleSheet.hairlineWidth }}
+      />
+      <View className={className}>{children}</View>
+    </View>
+  );
+}
+
+/**
+ * A text field that grows with its text. A hidden copy of the text sets its
+ * height, with room to spare: sized by its own measure, the iOS text view
+ * comes out a few points short and drops its last line, because React
+ * Native measures text without the font's leading and the text view draws
+ * with it. Letting the field scroll instead would take the form's scroll
+ * and the sheet's swipe. `className` sets the font and its size, and no
+ * line height: the copy's has to stay a little taller than the field's.
+ * The placeholder is in the regular weight whatever the font, so in a
+ * heavier field it doesn't read as text that was typed.
+ *
+ * `focusOnOpen` gives the field the keyboard as its sheet starts to rise.
+ * `autoFocus` takes it while the field is being built, and iOS then brings
+ * the keyboard up before it starts the slide: the sheet answered the tap
+ * 70 to 100 ms later than one with no keyboard, and on the first keyboard
+ * of a launch about 250 ms later, with most of its slide missing.
+ */
+export function FormTextArea({
+  className,
+  focusOnOpen = false,
+  ...props
+}: Omit<TextInputProps, "multiline" | "scrollEnabled" | "value"> & {
+  focusOnOpen?: boolean;
+  value: string;
+}) {
+  const placeholderColor = useColor("textMuted");
+  const textColor = useColor("text");
+  const font = cn(className, !props.value && "font-sans");
+  const field = React.useRef<TextInputInstance>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  React.useEffect(() => {
+    if (!focusOnOpen) {
+      return;
+    }
+    // Once: the event comes again when a swipe down is let go of.
+    const unsubscribe = navigation.addListener("transitionStart", () => {
+      unsubscribe();
+      field.current?.focus();
+    });
+    return unsubscribe;
+  }, [focusOnOpen, navigation]);
+  return (
+    // The spare room overlaps the padding under the field.
+    <View className="-mb-2">
+      <Text
+        accessibilityElementsHidden
+        className={cn(font, "pb-2 leading-[1.42] opacity-0")}
+        importantForAccessibility="no"
+      >
+        {/* The zero-width space gives an empty last line its height. */}
+        {`${props.value || props.placeholder || ""}\u200b`}
+      </Text>
+      <TextInput
+        className={cn("absolute inset-0", font)}
+        multiline
+        placeholderTextColor={placeholderColor}
+        ref={field}
+        scrollEnabled={false}
+        style={{ color: textColor }}
+        {...props}
+      />
+    </View>
+  );
+}
+
+/**
+ * A label on the left and its controls on the right. `children` go under
+ * the row, inside it: the place for a picker the row opens.
+ */
+export function FormRow({
+  children,
+  label,
+  trailing,
+}: {
+  children?: React.ReactNode;
+  label: string;
+  trailing?: React.ReactNode;
+}) {
+  const reveal = React.useContext(RevealContext);
+  const row = React.useRef<HostInstance>(null);
+  return (
+    <FormItem>
+      {/* Clipped: a picker is uncovered as its row grows. */}
+      <View className="overflow-hidden" ref={row}>
+        <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
+          <Text className="shrink-0 text-base">{label}</Text>
+          <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
+            {trailing}
+          </View>
+        </View>
+        {/* Laid out again when a picker opens or changes height. */}
+        <View
+          onLayout={(event) => {
+            if (event.nativeEvent.layout.height > 0 && row.current) {
+              reveal(row.current);
+            }
+          }}
+        >
+          {children}
+        </View>
+      </View>
+    </FormItem>
+  );
+}
+
+/**
+ * The fill of a pill or circle that holds a value. In dark the theme's
+ * `secondary` is two points of lightness off the card and a pill on it
+ * could hardly be seen, so dark takes `accent`, as far off the card there
+ * as `secondary` is in light.
+ */
+export const VALUE_FILL = "bg-secondary dark:bg-accent";
+
+/**
+ * A value in a pill. `active` is for the chip whose picker is open, or a
+ * choice that is on. 36pt tall; the slop makes the target 44pt.
+ */
+export function FormChip({
+  accessibilityLabel,
+  active = false,
+  children,
+  muted = false,
+  onPress,
+}: {
+  accessibilityLabel?: string;
+  active?: boolean;
+  children: React.ReactNode;
+  /** A placeholder such as "None", drawn quieter than a value. */
+  muted?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={cn(
+        "h-9 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-60",
+        active ? "bg-foreground" : VALUE_FILL
+      )}
+      hitSlop={4}
+      onPress={onPress}
+    >
+      {typeof children === "string" ? (
+        <Text
+          className={cn(
+            "text-[15px]",
+            active && "text-background",
+            muted && !active && "text-muted-foreground"
+          )}
+        >
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
+
+/** A chip that opens a native menu of choices, the current one checked. */
+export function FormMenu<TValue extends string>({
+  accessibilityLabel,
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  accessibilityLabel: string;
+  /** What the chip shows; the chosen option's own label when left out. */
+  label?: string;
+  onChange: (value: TValue) => void;
+  options: readonly { label: string; value: TValue }[];
+  value: TValue;
+}) {
+  const chosen = options.find((option) => option.value === value);
+  return (
+    <MenuView
+      actions={options.map((option) => ({
+        id: option.value,
+        state: option.value === value ? "on" : "off",
+        title: option.label,
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const picked = options.find(
+          (option) => option.value === nativeEvent.event
+        );
+        if (picked) {
+          onChange(picked.value);
+        }
+      }}
+    >
+      <View
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="button"
+        accessibilityValue={{ text: label ?? chosen?.label }}
+        accessible
+        className={cn(
+          VALUE_FILL,
+          "h-9 flex-row items-center gap-1 rounded-full pr-2.5 pl-3.5"
+        )}
+      >
+        <Text className="shrink text-[15px]" numberOfLines={1}>
+          {label ?? chosen?.label}
+        </Text>
+        <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
+      </View>
+    </MenuView>
+  );
+}
+
+/** A whole number with minus and plus, so a wrong value can't be typed. */
+export function FormStepper({
+  accessibilityLabel,
+  max,
+  min = 1,
+  onChange,
+  value,
+}: {
+  accessibilityLabel: string;
+  max: number;
+  min?: number;
+  onChange: (value: number) => void;
+  value: number;
+}) {
+  const step = (delta: number) =>
+    onChange(Math.min(max, Math.max(min, value + delta)));
+  return (
+    <View
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="adjustable"
+      accessibilityValue={{ text: String(value) }}
+      accessible
+      className={cn(VALUE_FILL, "h-9 flex-row items-center rounded-full")}
+      onAccessibilityAction={(event) =>
+        step(event.nativeEvent.actionName === "increment" ? 1 : -1)
+      }
+    >
+      <Pressable
+        className="h-9 w-10 items-center justify-center active:opacity-50"
+        disabled={value <= min}
+        hitSlop={{ bottom: 4, left: 4, top: 4 }}
+        onPress={() => step(-1)}
+      >
+        <Icon
+          as={Minus}
+          className={value <= min ? "text-muted-foreground/50" : undefined}
+          size={16}
+        />
+      </Pressable>
+      <Text className="min-w-6 text-center text-[15px]">{value}</Text>
+      <Pressable
+        className="h-9 w-10 items-center justify-center active:opacity-50"
+        disabled={value >= max}
+        hitSlop={{ bottom: 4, right: 4, top: 4 }}
+        onPress={() => step(1)}
+      >
+        <Icon
+          as={Plus}
+          className={value >= max ? "text-muted-foreground/50" : undefined}
+          size={16}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * iOS wheels are 216pt tall. They hug their content and sit at the leading
+ * edge of their host, so the host gets the wheels' width and is centred in
+ * the row.
+ */
+const WHEEL_SLOT = { alignSelf: "center", height: 216, width: 300 } as const;
+
+/**
+ * What iOS asks for a month of five weeks. It keeps the height a calendar
+ * opened with while the months are paged, six weeks drawn closer together
+ * in it, so this is every month's height.
+ */
+const CALENDAR_SLOT = { height: 348, marginHorizontal: 8 } as const;
+
+/**
+ * A picker's place in its row. The place has the picker's size from the
+ * frame its row opens in, and the picker is mounted in the next one. iOS
+ * builds a calendar or a wheel in 45 to 65 ms and draws nothing meanwhile;
+ * mounted with its row, the picker held the row's answer to the tap back by
+ * that long. The size is fixed because iOS reports a picker's own only once
+ * it is built, and for a calendar not always the same one.
+ */
+function PickerSlot({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style: ViewStyle;
+}) {
+  const [isRowDrawn, setIsRowDrawn] = React.useState(false);
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => setIsRowDrawn(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <View style={style}>{isRowDrawn ? children : null}</View>;
+}
+
+/**
+ * The calendar's accent while no day is chosen. The calendar can't be drawn
+ * without a chosen day, so it shows today as one; in this grey, today's
+ * disc reads as a mark like the one iOS draws under today, not as a choice.
+ * The number on it is white: 3.2:1 on the light grey, 5.6:1 on the dark.
+ */
+const UNSET_ACCENT = { dark: "#6B6761", light: "#958F83" };
+
+/**
+ * The iOS calendar (for a date) or wheels (for a time), inside a row. With
+ * `unset`, `value` is only the day the calendar opens on.
+ */
+export function FormDatePicker({
+  minimumDate,
+  mode,
+  onChange,
+  unset = false,
+  value,
+}: {
+  minimumDate?: Date;
+  mode: "date" | "time";
+  onChange: (value: Date) => void;
+  unset?: boolean;
+  value: Date;
+}) {
+  const { colorScheme } = useColorScheme();
+  const foreground = useColor("foreground");
+  const accentColor = unset ? UNSET_ACCENT[colorScheme] : foreground;
+  const isCalendar = mode === "date";
+  return (
+    <PickerSlot style={isCalendar ? CALENDAR_SLOT : WHEEL_SLOT}>
+      <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
+        <DatePicker
+          displayedComponents={[isCalendar ? "date" : "hourAndMinute"]}
+          modifiers={[
+            datePickerStyle(isCalendar ? "graphical" : "wheel"),
+            tint(accentColor),
+          ]}
+          onDateChange={onChange}
+          range={minimumDate ? { start: minimumDate } : undefined}
+          selection={value}
+        />
+      </Host>
+    </PickerSlot>
+  );
+}
+
+/** A wheel of choices, inside a row. */
+export function FormWheel<TValue extends string>({
+  onChange,
+  options,
+  value,
+}: {
+  onChange: (value: TValue) => void;
+  options: readonly { label: string; value: TValue }[];
+  value: TValue;
+}) {
+  return (
+    <PickerSlot style={WHEEL_SLOT}>
+      <Picker onValueChange={onChange} selectedValue={value}>
+        {options.map((option) => (
+          <Picker.Item
+            key={option.value}
+            label={option.label}
+            value={option.value}
+          />
+        ))}
+      </Picker>
+    </PickerSlot>
+  );
+}

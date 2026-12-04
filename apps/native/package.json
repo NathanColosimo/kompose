@@ -17,6 +17,7 @@
   "dependencies": {
     "@better-auth/expo": "catalog:",
     "@expo/metro-runtime": "~58.0.17",
+    "@expo/ui": "~58.0.30",
     "@kompose/api": "workspace:*",
     "@kompose/auth": "workspace:*",
     "@kompose/google-cal": "workspace:*",
