@@ -287,6 +287,14 @@ describe("English words in the shipped parser", () => {
     );
   });
 
+  test("anchors a clock qualified by early tonight to the same day", () => {
+    const evening = Temporal.ZonedDateTime.from(
+      "2026-12-04T19:41:00-05:00[America/New_York]"
+    );
+    const result = parse("Call Mom 6pm early tonight", { now: evening });
+    expect(result.startDate?.toString()).toBe("2026-12-04");
+  });
+
   test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).

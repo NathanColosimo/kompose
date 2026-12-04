@@ -1962,6 +1962,9 @@ function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
   if (part) {
     phrase.part = part.value;
     phrase.today ||= is(tokens[i], "this");
+    if (is(tokens[i + part.length - 1], "tonight")) {
+      phrase.day ??= { days: 0, type: "relative" };
+    }
     return part.length;
   }
   const text = word(tokens[i]);
