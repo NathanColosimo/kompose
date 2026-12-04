@@ -1,5 +1,7 @@
+import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Stack } from "expo-router/stack";
 import type { ComponentProps } from "react";
+import { useWindowDimensions } from "react-native";
 import { useColor } from "@/hooks/use-color";
 
 /**
@@ -38,9 +40,9 @@ export function useTabRootScreenOptions(): ComponentProps<
 /**
  * A sheet over the tabs, for an editor: the iOS page sheet, with a native
  * title bar and the page's own background. Swiping it down closes it.
- * `presentation: "formSheet"` would add a grabber and detents, but in
- * react-native-screens 4.30 it slides its content up under the title bar
- * when the keyboard opens.
+ * `useShortSheetScreenOptions` is not for a sheet with a text field: in
+ * react-native-screens 4.30 a form sheet slides its content up under the
+ * title bar when the keyboard opens.
  */
 export function useSheetScreenOptions(): ComponentProps<
   typeof Stack.Screen
@@ -55,5 +57,38 @@ export function useSheetScreenOptions(): ComponentProps<
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerStyle: { backgroundColor },
     presentation: "modal",
+  };
+}
+
+/** A short sheet grows with its content up to this much of the screen. */
+const SHORT_SHEET_MAX_HEIGHT = 0.85;
+
+/**
+ * A sheet for a short list with nothing to type: as tall as its content,
+ * with a grabber. Spread `useShortSheetScrollProps()` onto its scroll view.
+ */
+export function useShortSheetScreenOptions(): ComponentProps<
+  typeof Stack.Screen
+>["options"] {
+  return {
+    ...useSheetScreenOptions(),
+    presentation: "formSheet",
+    sheetAllowedDetents: "fitToContents",
+    sheetGrabberVisible: true,
+  };
+}
+
+/**
+ * What a short sheet's scroll view needs for the sheet to fit it. iOS sizes
+ * the sheet to the scroll view's content, which starts under the title bar,
+ * so the content is padded by the bar's height; and a list longer than the
+ * screen stops growing the sheet and scrolls instead.
+ */
+export function useShortSheetScrollProps() {
+  const headerHeight = useHeaderHeight();
+  const { height } = useWindowDimensions();
+  return {
+    contentContainerStyle: { paddingTop: headerHeight },
+    style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
   };
 }
