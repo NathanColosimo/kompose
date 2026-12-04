@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { Temporal } from "temporal-polyfill";
 import type z from "zod";
 import { WhoopApiError, WhoopParseError } from "./errors";
 import type {
@@ -19,8 +20,8 @@ import {
 const WHOOP_API_BASE_URL = "https://api.prod.whoop.com";
 
 export interface WhoopListParams {
-  end: string;
-  start: string;
+  end: Temporal.Instant;
+  start: Temporal.Instant;
 }
 
 function buildUrl(path: string, params: Record<string, string | undefined>) {
@@ -132,10 +133,10 @@ function fetchCollection<T>(
         accessToken,
         path,
         {
-          end: params.end,
+          end: params.end.toString(),
           limit: "25",
           nextToken,
-          start: params.start,
+          start: params.start.toString(),
         },
         schema,
         operation

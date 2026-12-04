@@ -14,8 +14,16 @@ import { Temporal } from "temporal-polyfill";
 /** The least time between two fetches of a connection's recent days. */
 const RECENT_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 
-export function addDays(date: string, days: number): string {
-  return Temporal.PlainDate.from(date).add({ days }).toString();
+/** A connection's row as `syncMissingDays` reads it. */
+export interface SyncedConnection {
+  id: string;
+  /** The first day stored, or null before the connection's first read. */
+  syncedFrom: Temporal.PlainDate | null;
+}
+
+/** Reads the `syncedFrom` of a connection's row. */
+export function parseSyncedFrom(syncedFrom: string | null) {
+  return syncedFrom === null ? null : Temporal.PlainDate.from(syncedFrom);
 }
 
 /**
@@ -36,32 +44,37 @@ export const syncMissingDays = <E, R>({
   sync,
 }: {
   backfillDays: number;
-  connection: Pick<typeof connectionTable.$inferSelect, "id" | "syncedFrom">;
-  endDate: string;
-  startDate: string;
-  sync: (startDate: string, endDate: string) => Effect.Effect<void, E, R>;
+  connection: SyncedConnection;
+  endDate: Temporal.PlainDate;
+  startDate: Temporal.PlainDate;
+  sync: (
+    startDate: Temporal.PlainDate,
+    endDate: Temporal.PlainDate
+  ) => Effect.Effect<void, E, R>;
 }) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    const setSyncedFrom = (day: string) =>
+    const setSyncedFrom = (day: Temporal.PlainDate) =>
       db
         .update(connectionTable)
-        .set({ syncedFrom: day })
+        .set({ syncedFrom: day.toString() })
         .where(eq(connectionTable.id, connection.id))
         .pipe(Effect.orDie);
 
     let { syncedFrom } = connection;
     if (syncedFrom === null) {
-      const today = Temporal.Now.plainDateISO("UTC").toString();
-      syncedFrom = addDays(today, -backfillDays);
+      const today = Temporal.Now.plainDateISO("UTC");
+      syncedFrom = today.subtract({ days: backfillDays });
       // Tomorrow in UTC, because east of UTC it can already be today.
-      yield* sync(syncedFrom, addDays(today, 1));
+      yield* sync(syncedFrom, today.add({ days: 1 }));
       yield* setSyncedFrom(syncedFrom);
     }
-    if (startDate >= syncedFrom) {
+    if (Temporal.PlainDate.compare(startDate, syncedFrom) >= 0) {
       return;
     }
-    const reachesHistory = endDate >= addDays(syncedFrom, -1);
+    const reachesHistory =
+      Temporal.PlainDate.compare(endDate, syncedFrom.subtract({ days: 1 })) >=
+      0;
     yield* sync(startDate, reachesHistory ? syncedFrom : endDate);
     if (reachesHistory) {
       yield* setSyncedFrom(startDate);
@@ -107,6 +120,9 @@ export const claimRecentSync = Effect.fn("Days.claimRecentSync")(function* (
  * east of UTC it can already be today.
  */
 export function recentDays() {
-  const today = Temporal.Now.plainDateISO("UTC").toString();
-  return { endDate: addDays(today, 1), startDate: addDays(today, -2) };
+  const today = Temporal.Now.plainDateISO("UTC");
+  return {
+    endDate: today.add({ days: 1 }),
+    startDate: today.subtract({ days: 2 }),
+  };
 }

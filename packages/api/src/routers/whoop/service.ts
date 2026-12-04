@@ -20,9 +20,10 @@ import { uuidv7 } from "uuidv7";
 import type { LinkedAccount } from "../../lib/linked-account";
 import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
+import type { SyncedConnection } from "../days/history";
 import {
-  addDays,
   claimRecentSync,
+  parseSyncedFrom,
   recentDays,
   syncMissingDays,
 } from "../days/history";
@@ -43,15 +44,14 @@ interface WhoopChange {
 }
 
 /** A WHOOP connection's row, with the account a sync fetches as. */
-interface WhoopConnection
-  extends Pick<typeof connectionTable.$inferSelect, "id" | "syncedFrom"> {
+interface WhoopConnection extends SyncedConnection {
   link: LinkedAccount;
 }
 
 /** One day's WHOOP records, as `groupRawDataByDay` assigns them. */
 interface WhoopDay {
   cycle: WhoopCycle | null;
-  day: string;
+  day: Temporal.PlainDate;
   recovery: WhoopRecovery | null;
   sleeps: WhoopSleep[];
   workouts: WhoopWorkout[];
@@ -73,11 +73,11 @@ function recordLookup(type: string) {
   }
 }
 
-function dateFromOffset(dateTime: string, offset: string): string {
-  return Temporal.Instant.from(dateTime)
-    .toZonedDateTimeISO(offset)
-    .toPlainDate()
-    .toString();
+function dateFromOffset(
+  instant: Temporal.Instant,
+  offset: string
+): Temporal.PlainDate {
+  return instant.toZonedDateTimeISO(offset).toPlainDate();
 }
 
 function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
@@ -99,14 +99,10 @@ function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
     nonNapSleeps.length > 0 ? nonNapSleeps : [...payload.sleeps];
 
   const sortedSleeps = candidateSleeps.sort((left, right) => {
-    const leftDuration =
-      Temporal.Instant.from(left.end).epochMilliseconds -
-      Temporal.Instant.from(left.start).epochMilliseconds;
-    const rightDuration =
-      Temporal.Instant.from(right.end).epochMilliseconds -
-      Temporal.Instant.from(right.start).epochMilliseconds;
+    const leftDuration = left.end.since(left.start);
+    const rightDuration = right.end.since(right.start);
 
-    return rightDuration - leftDuration;
+    return Temporal.Duration.compare(rightDuration, leftDuration);
   });
 
   return sortedSleeps[0] ?? null;
@@ -180,18 +176,18 @@ function toRows(connectionId: string, day: WhoopDay) {
     steps: day.cycle?.step_count,
     strain: day.cycle?.score?.strain,
   };
-  const shared = { connectionId, date: day.day };
+  const shared = { connectionId, date: day.day.toString() };
 
   return {
     activities: [
       ...day.sleeps.map((sleep) => ({
         ...shared,
         details: { asleepMinutes: asleepMinutes(sleep), nap: sleep.nap },
-        endAt: new Date(sleep.end),
+        endAt: new Date(sleep.end.epochMilliseconds),
         externalId: sleep.id,
         id: uuidv7(),
         kind: "sleep" as const,
-        startAt: new Date(sleep.start),
+        startAt: new Date(sleep.start.epochMilliseconds),
         title: null,
       })),
       ...day.workouts.map((workout) => ({
@@ -205,11 +201,11 @@ function toRows(connectionId: string, day: WhoopDay) {
           maxHeartRate: workout.score?.max_heart_rate ?? undefined,
           strain: workout.score?.strain ?? null,
         },
-        endAt: new Date(workout.end),
+        endAt: new Date(workout.end.epochMilliseconds),
         externalId: workout.id,
         id: uuidv7(),
         kind: "workout" as const,
-        startAt: new Date(workout.start),
+        startAt: new Date(workout.start.epochMilliseconds),
         title: workout.sport_name ? sportTitle(workout.sport_name) : null,
       })),
     ],
@@ -220,7 +216,7 @@ function toRows(connectionId: string, day: WhoopDay) {
   };
 }
 
-function initializeDay(day: string): WhoopDay {
+function initializeDay(day: Temporal.PlainDate): WhoopDay {
   return {
     cycle: null,
     day,
@@ -232,17 +228,19 @@ function initializeDay(day: string): WhoopDay {
 
 function chooseMoreRecent<
   T extends {
-    updated_at: string;
+    updated_at: Temporal.Instant;
   },
 >(current: T | null, candidate: T): T {
   if (!current) {
     return candidate;
   }
 
-  return candidate.updated_at >= current.updated_at ? candidate : current;
+  return Temporal.Instant.compare(candidate.updated_at, current.updated_at) >= 0
+    ? candidate
+    : current;
 }
 
-function cycleDay(cycle: WhoopCycle): string {
+function cycleDay(cycle: WhoopCycle): Temporal.PlainDate {
   return dateFromOffset(cycle.start, cycle.timezone_offset);
 }
 
@@ -251,11 +249,11 @@ function cycleDay(cycle: WhoopCycle): string {
  * (wake-up moment), matching how the WHOOP app shows sleep on the
  * day you wake up rather than the day you fell asleep.
  */
-function sleepDisplayDay(sleep: WhoopSleep): string {
+function sleepDisplayDay(sleep: WhoopSleep): Temporal.PlainDate {
   return dateFromOffset(sleep.end, sleep.timezone_offset);
 }
 
-function fallbackDayFromWorkout(workout: WhoopWorkout): string {
+function fallbackDayFromWorkout(workout: WhoopWorkout): Temporal.PlainDate {
   return dateFromOffset(workout.start, workout.timezone_offset);
 }
 
@@ -263,15 +261,11 @@ function workoutBelongsToCycle(
   workout: WhoopWorkout,
   cycle: WhoopCycle
 ): boolean {
-  const workoutStart = Temporal.Instant.from(workout.start);
-  const cycleStart = Temporal.Instant.from(cycle.start);
-  const cycleEnd = cycle.end
-    ? Temporal.Instant.from(cycle.end)
-    : cycleStart.add({ hours: 36 });
+  const cycleEnd = cycle.end ?? cycle.start.add({ hours: 36 });
 
   return (
-    Temporal.Instant.compare(workoutStart, cycleStart) >= 0 &&
-    Temporal.Instant.compare(workoutStart, cycleEnd) <= 0
+    Temporal.Instant.compare(workout.start, cycle.start) >= 0 &&
+    Temporal.Instant.compare(workout.start, cycleEnd) <= 0
   );
 }
 
@@ -291,17 +285,18 @@ function groupRawDataByDay(params: {
   recoveries: WhoopRecovery[];
   sleeps: WhoopSleep[];
   workouts: WhoopWorkout[];
-}): Map<string, WhoopDay> {
+}): WhoopDay[] {
+  // Keyed by the day's string: a PlainDate is a different key each time.
   const byDay = new Map<string, WhoopDay>();
 
-  const ensureDay = (day: string) => {
-    const existing = byDay.get(day);
+  const ensureDay = (day: Temporal.PlainDate) => {
+    const existing = byDay.get(day.toString());
     if (existing) {
       return existing;
     }
 
     const created = initializeDay(day);
-    byDay.set(day, created);
+    byDay.set(day.toString(), created);
     return created;
   };
 
@@ -340,7 +335,7 @@ function groupRawDataByDay(params: {
     const primarySleep =
       cycleSleeps.find((s) => !s.nap) ?? cycleSleeps[0] ?? null;
 
-    let displayDay: string;
+    let displayDay: Temporal.PlainDate;
     if (primarySleep) {
       displayDay = sleepDisplayDay(primarySleep);
     } else if (cycle.end) {
@@ -350,10 +345,10 @@ function groupRawDataByDay(params: {
       // cycle's timezone so it lands on TODAY, not yesterday. Without
       // this, cycles starting ~11pm get assigned to the previous day
       // via cycleDay, and land in yesterday's rows.
-      displayDay = Temporal.Now.instant()
-        .toZonedDateTimeISO(cycle.timezone_offset)
-        .toPlainDate()
-        .toString();
+      displayDay = dateFromOffset(
+        Temporal.Now.instant(),
+        cycle.timezone_offset
+      );
     }
 
     const target = ensureDay(displayDay);
@@ -379,7 +374,7 @@ function groupRawDataByDay(params: {
     target.workouts.push(workout);
   }
 
-  return byDay;
+  return [...byDay.values()];
 }
 
 export class WhoopService extends Context.Service<WhoopService>()(
@@ -416,7 +411,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 providerId: WHOOP_PROVIDER,
                 userId,
               },
-              syncedFrom,
+              syncedFrom: parseSyncedFrom(syncedFrom),
             })
           );
         }
@@ -428,12 +423,12 @@ export class WhoopService extends Context.Service<WhoopService>()(
        */
       const sync = Effect.fn("WhoopService.sync")(function* (
         connection: WhoopConnection,
-        startDate: string,
-        endDate: string
+        startDate: Temporal.PlainDate,
+        endDate: Temporal.PlainDate
       ) {
         yield* Effect.annotateCurrentSpan("connectionId", connection.id);
-        yield* Effect.annotateCurrentSpan("startDate", startDate);
-        yield* Effect.annotateCurrentSpan("endDate", endDate);
+        yield* Effect.annotateCurrentSpan("startDate", startDate.toString());
+        yield* Effect.annotateCurrentSpan("endDate", endDate.toString());
 
         const client = createWhoopClient(
           yield* getLinkedAccessToken(connection.link)
@@ -442,9 +437,11 @@ export class WhoopService extends Context.Service<WhoopService>()(
         // begins the evening before, and the user can be east of UTC) and
         // up to a day after it ends. Days at the edges of the window come
         // back incomplete, so only the days asked for are stored.
+        const startOfDayUtc = (date: Temporal.PlainDate) =>
+          date.toZonedDateTime("UTC").toInstant();
         const fetchParams = {
-          end: `${addDays(endDate, 2)}T00:00:00Z`,
-          start: `${addDays(startDate, -1)}T00:00:00Z`,
+          end: startOfDayUtc(endDate.add({ days: 2 })),
+          start: startOfDayUtc(startDate.subtract({ days: 1 })),
         };
         const [cycles, recoveries, sleeps, workouts] = yield* Effect.all(
           [
@@ -455,14 +452,17 @@ export class WhoopService extends Context.Service<WhoopService>()(
           ],
           { concurrency: "unbounded" }
         );
-        const grouped = groupRawDataByDay({
+        const rows = groupRawDataByDay({
           cycles,
           recoveries,
           sleeps,
           workouts,
-        });
-        const rows = [...grouped.values()]
-          .filter(({ day }) => day >= startDate && day <= endDate)
+        })
+          .filter(
+            ({ day }) =>
+              Temporal.PlainDate.compare(day, startDate) >= 0 &&
+              Temporal.PlainDate.compare(day, endDate) <= 0
+          )
           .map((day) => toRows(connection.id, day));
         const metrics = rows.flatMap((day) => day.metrics);
         const activities = rows.flatMap((day) => day.activities);
@@ -476,13 +476,21 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 .where(
                   and(
                     eq(dayMetricTable.connectionId, connection.id),
-                    between(dayMetricTable.date, startDate, endDate)
+                    between(
+                      dayMetricTable.date,
+                      startDate.toString(),
+                      endDate.toString()
+                    )
                   )
                 );
               yield* tx.delete(activityTable).where(
                 and(
                   eq(activityTable.connectionId, connection.id),
-                  between(activityTable.date, startDate, endDate),
+                  between(
+                    activityTable.date,
+                    startDate.toString(),
+                    endDate.toString()
+                  ),
                   notInArray(
                     activityTable.externalId,
                     activities.map(({ externalId }) => externalId)
@@ -531,8 +539,8 @@ export class WhoopService extends Context.Service<WhoopService>()(
       /** `syncMissingDays` for each of a user's WHOOP connections. */
       const syncMissing = Effect.fn("WhoopService.syncMissing")(function* (
         userId: string,
-        startDate: string,
-        endDate: string
+        startDate: Temporal.PlainDate,
+        endDate: Temporal.PlainDate
       ) {
         const connections = yield* findConnections(
           eq(connectionTable.userId, userId)
@@ -625,18 +633,18 @@ export class WhoopService extends Context.Service<WhoopService>()(
           )
           .pipe(Effect.orDie);
 
+        const storedDay = stored && Temporal.PlainDate.from(stored.date);
         const days = [
           ...(record
             ? [
-                addDays(
-                  dateFromOffset(record.start, record.timezone_offset),
-                  -1
-                ),
+                dateFromOffset(record.start, record.timezone_offset).subtract({
+                  days: 1,
+                }),
                 dateFromOffset(record.end, record.timezone_offset),
               ]
             : []),
-          ...(stored ? [addDays(stored.date, -1), stored.date] : []),
-        ].sort();
+          ...(storedDay ? [storedDay.subtract({ days: 1 }), storedDay] : []),
+        ].sort(Temporal.PlainDate.compare);
         const [start] = days;
         const end = days.at(-1);
         return start && end ? { end, start } : undefined;

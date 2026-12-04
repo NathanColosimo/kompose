@@ -10,6 +10,7 @@ import { pluginIds } from "@kompose/plugins";
 import { implement } from "@orpc/server";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
+import type { Temporal } from "temporal-polyfill";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
@@ -37,8 +38,8 @@ const readSyncs = new Map<
   PluginId,
   (
     userId: string,
-    startDate: string,
-    endDate: string
+    startDate: Temporal.PlainDate,
+    endDate: Temporal.PlainDate
   ) => Effect.Effect<void, unknown, AppServices>
 >([
   [
@@ -92,7 +93,11 @@ export const daysRouter = os.router({
           .where(
             and(
               eq(connectionTable.userId, userId),
-              between(dayMetricTable.date, startDate, endDate)
+              between(
+                dayMetricTable.date,
+                startDate.toString(),
+                endDate.toString()
+              )
             )
           )
           .orderBy(dayMetricTable.date),
@@ -109,7 +114,11 @@ export const daysRouter = os.router({
           .where(
             and(
               eq(connectionTable.userId, userId),
-              between(activityTable.date, startDate, endDate)
+              between(
+                activityTable.date,
+                startDate.toString(),
+                endDate.toString()
+              )
             )
           )
           .orderBy(activityTable.startAt),
@@ -174,7 +183,11 @@ export const daysRouter = os.router({
           .where(
             and(
               eq(dayMetricTable.connectionId, connection.id),
-              between(dayMetricTable.date, startDate, endDate),
+              between(
+                dayMetricTable.date,
+                startDate.toString(),
+                endDate.toString()
+              ),
               inArray(dayMetricTable.metric, [
                 ...new Set(metrics.map(({ metric }) => metric)),
               ])
@@ -188,6 +201,7 @@ export const daysRouter = os.router({
               rows.map((metric) => ({
                 ...metric,
                 connectionId: connection.id,
+                date: metric.date.toString(),
               }))
             ),
           { discard: true }

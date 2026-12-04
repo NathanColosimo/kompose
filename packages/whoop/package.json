@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "effect": "catalog:",
+    "temporal-polyfill": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

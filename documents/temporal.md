@@ -61,6 +61,25 @@ updateTask.mutate({
 });
 ```
 
+## Parse once, at the edge
+
+A date is parsed where it enters and written as a string only where it leaves.
+In between, compare and count with Temporal (`PlainDate.compare`, `.add`,
+`.until`), never with `<` on strings.
+
+- **oRPC input:** the `days` contract reads its dates with `plainDateCodec`, so
+  handlers get `PlainDate`s while clients still send strings.
+- **Database:** Drizzle's `date` columns have no Temporal mode. Parse a row's
+  date right after the query (`parseSyncedFrom` in `routers/days/history.ts`),
+  and call `.toString()` in the `where` or `values` of a write.
+- **Providers:** WHOOP's schema turns its timestamps into `Instant`s, and its
+  client writes the request window back out. Cronometer's `readDay` takes a
+  `PlainDate` and writes the day in Cronometer's own form.
+
+A date that only passes through, such as a `days.list` row going from the
+database to the apps, stays a string. A `Map` keyed by day uses the date's
+string, because each `PlainDate` is a different object.
+
 ## Shared and web helpers
 
 `packages/state/src/temporal-utils.ts` (`@kompose/state/temporal-utils`) owns:
