@@ -6,7 +6,6 @@ import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
-import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarCheck } from "lucide-react";
 import { memo, useCallback } from "react";
@@ -193,10 +192,6 @@ export const TaskEvent = memo(function TaskEventInner({
       )}
       ref={setNodeRef}
       style={style}
-      title={`${task.title} · ${formatTimeRange(
-        taskStart,
-        taskStart.add({ minutes: task.durationMinutes })
-      )}`}
       {...ownPresses(listeners)}
     >
       <div
