@@ -176,34 +176,15 @@ const CLINICAL_REPEAT = /^q(?<interval>\d+)(?<unit>d|w|wk|m)?$/u;
 /** "x10": a repeat count. */
 const TIMES_SHORTHAND = /^x(?<count>\d+)$/u;
 const RANGE_WORDS = new Set(["to", "until", "through", "-", "–", "and"]);
-const START_WORDS = new Set([
-  "starting",
-  "start",
-  "beginning",
-  "begin",
-  "begins",
-  "from",
-  "effective",
-  "commencing",
-]);
+const START_WORDS = new Set(
+  "starting start beginning begin begins from effective commencing".split(" ")
+);
 const UNTIL_WORDS = new Set(["until", "through", "ending", "ends"]);
-const TIME_LEADS = new Set([
-  "at",
-  "@",
-  "around",
-  "about",
-  "by",
-  "before",
-  "after",
-  "from",
-  "until",
-  "to",
-  "between",
-  "and",
-  "~",
-  "approx",
-  "approximately",
-]);
+const TIME_LEADS = new Set(
+  "at @ around about by before after from until to between and ~ approx approximately".split(
+    " "
+  )
+);
 
 /** Words after a bare hour that make it a clock time ("4 pm", "4ish"). */
 const CLOCK_MARKS = new Set(["am", "pm", "oclock", "ish", "sharp"]);
@@ -520,20 +501,9 @@ function dateWithYear(
 }
 
 /** Words after an ordinal word that make it a day ("the first of", "third at 4"). */
-const MONTH_DAY_FOLLOWERS = new Set([
-  "of",
-  "next",
-  "at",
-  "by",
-  "on",
-  "and",
-  "am",
-  "pm",
-  "in",
-  "this",
-  "every",
-  "each",
-]);
+const MONTH_DAY_FOLLOWERS = new Set(
+  "of next at by on and am pm in this every each".split(" ")
+);
 
 /** "the 15th", "on the 3rd", "the 5th of next month", "15th". */
 function readMonthDay(tokens: Token[], i: number): Read<DaySpec> {
@@ -1689,6 +1659,8 @@ function weekdayRepeat(
   });
 }
 
+type Marker = "start" | "until" | "through" | "range" | null;
+
 export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   const phrase: Phrase = {
     businessShift: 0,
@@ -1706,182 +1678,142 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
     zone: null,
   };
   let marker: Marker = null;
-  let i = 0;
-  while (i < tokens.length) {
-    const prefix = readPrefix(tokens, phrase, i, marker, repeating);
-    if (prefix) {
-      i += prefix.length;
-      marker = prefix.value;
+  for (let i = 0; i < tokens.length; ) {
+    const leading: Read<Marker> =
+      readIdiom(tokens, phrase, i, marker) ??
+      readMarker(tokens, phrase, i, repeating);
+    if (leading) {
+      i += leading.length;
+      marker = leading.value;
       continue;
     }
-    const length =
-      readRepeatLength(tokens, phrase, i) ||
-      readRepeatRule(tokens, phrase, i, marker, repeating) ||
-      readDayShift(tokens, phrase, i) ||
-      readAfterTime(tokens, phrase, i);
-    if (length) {
-      i += length;
-      marker = null;
-      continue;
+    const clause = readClause(tokens, phrase, i, marker, repeating);
+    if (clause) {
+      marker = clause.value;
+      i += clause.length;
+    } else {
+      // Date markers reach past prose ("until my exam on Dec 8").
+      const token = tokens[i];
+      if (
+        is(token, "before", "after") ||
+        (marker === "range" &&
+          token?.kind !== "symbol" &&
+          !FILLER_WORDS.has(word(token) ?? ""))
+      ) {
+        marker = null;
+      }
+      i += 1;
     }
-
-    const clock = readClock(tokens, phrase, i, marker);
-    const consumed =
-      clock ||
-      readDayStep(tokens, phrase, i, marker) ||
-      readDayPart(tokens, phrase, i) ||
-      readDayWord(tokens, phrase, i) ||
-      readLoneNumber(tokens, phrase, i);
-    if (consumed) {
-      marker =
-        clock && !phrase.end && is(tokens[i], "from", "between")
-          ? "range"
-          : null;
-      i += consumed;
-      continue;
-    }
-    marker = unreadMarker(tokens[i], marker);
-    i += 1;
   }
   return phrase;
 }
 
-type Marker = "start" | "until" | "through" | "range" | null;
+/** What can come after "7 days after": completion, not a date. */
+const COMPLETION_WORDS =
+  "i completion completing finishing done it each every last the my".split(" ");
+const MEAL_WORDS = "lunch dinner breakfast work school bed class".split(" ");
+/** Words that join date expressions without saying anything themselves. */
+const FILLER_WORDS = new Set(
+  "this on at the in of by due around about and next every".split(" ")
+);
 
-function readPrefix(
+function readIdiom(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number,
+  marker: Marker
+): Read<null> {
+  const first = tokens[i];
+  const the = is(first, "the") ? 1 : 0;
+  if (wordsAt(tokens, i + the, "week", "after", "next")) {
+    placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
+    return read(null, the + 3);
+  }
+  if (wordsAt(tokens, i, "later", "this", ["week", "month"])) {
+    if (phrase.repeat) {
+      phrase.repeat.until ??= is(tokens[i + 2], "week")
+        ? PERIOD_ENDS.week
+        : PERIOD_ENDS.month;
+    } else {
+      phrase.needsDate = true;
+    }
+    return read(null, 3);
+  }
+  if (wordsAt(tokens, i, ["after", "before"], MEAL_WORDS)) {
+    if (is(tokens[i + 1], "lunch")) {
+      if (is(first, "after")) {
+        phrase.time ??= { hour: 13, meridiem: "24", minute: 0 };
+        phrase.needsDate ||=
+          phrase.day === null && i === 0 && tokens.length === 2;
+      } else {
+        phrase.noTime = true;
+      }
+    }
+    return read(null, 2);
+  }
+  return readCompletionGap(tokens, phrase, i);
+}
+
+function readCompletionGap(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number
+): Read<null> {
+  // Completion-based repeats ("7 days after I finish") have no calendar anchor.
+  const gap = amountAt(tokens, i);
+  if (
+    gap &&
+    lookup(UNIT_WORDS, word(tokens[i + gap.length])) &&
+    wordsAt(tokens, i + gap.length + 1, ["after", "from"], COMPLETION_WORDS)
+  ) {
+    phrase.needsDate = true;
+    let end = i + 1;
+    while (end < tokens.length && !START_WORDS.has(word(tokens[end]) ?? "")) {
+      end += 1;
+    }
+    return read(null, end - i);
+  }
+  return null;
+}
+
+function readClause(
   tokens: Token[],
   phrase: Phrase,
   i: number,
   marker: Marker,
   repeating: boolean
 ): Read<Marker> {
-  const idiom =
-    readCompletionGap(tokens, phrase, i) ||
-    readWeekAfterNext(tokens, phrase, i, marker) ||
-    readLaterThis(tokens, phrase, i) ||
-    readMeal(tokens, phrase, i);
-  return idiom ? read(null, idiom) : readMarker(tokens, phrase, i, repeating);
-}
-
-/** Date markers reach past words ("until my exam on december 8"). */
-function unreadMarker(token: Token | undefined, marker: Marker): Marker {
-  const text = word(token) ?? "";
-  return text === "before" ||
-    text === "after" ||
-    (marker === "range" && token?.kind !== "symbol" && !FILLER_WORDS.has(text))
-    ? null
-    : marker;
-}
-
-/** What can come after "7 days after": completion, not a date. */
-const COMPLETION_WORDS = [
-  "i",
-  "completion",
-  "completing",
-  "finishing",
-  "done",
-  "it",
-  "each",
-  "every",
-  "last",
-  "the",
-  "my",
-];
-const MEAL_WORDS = [
-  "lunch",
-  "dinner",
-  "breakfast",
-  "work",
-  "school",
-  "bed",
-  "class",
-];
-/** Words that join date expressions without saying anything themselves. */
-const FILLER_WORDS = new Set([
-  "this",
-  "on",
-  "at",
-  "the",
-  "in",
-  "of",
-  "by",
-  "due",
-  "around",
-  "about",
-  "and",
-  "next",
-  "every",
-]);
-
-/**
- * "7 days after i finish", "3 wks after I mark it done": counted from
- * completion, which the schema can't hold.
- */
-function readCompletionGap(tokens: Token[], phrase: Phrase, i: number) {
-  const gap = amountAt(tokens, i);
-  if (
-    !(
-      gap &&
-      lookup(UNIT_WORDS, word(tokens[i + gap.length])) &&
-      wordsAt(tokens, i + gap.length + 1, ["after", "from"], COMPLETION_WORDS)
-    )
-  ) {
-    return null;
+  const consumed =
+    readRepeatLength(tokens, phrase, i) ||
+    readRepeatRule(tokens, phrase, i, marker, repeating);
+  if (consumed) {
+    return read(null, consumed);
   }
-  phrase.needsDate = true;
-  let end = i;
-  while (end < tokens.length && !START_WORDS.has(word(tokens[end]) ?? "")) {
-    end += 1;
+  const shift = readShift(tokens, i);
+  if (shift) {
+    phrase.shift += shift.value.days;
+    phrase.businessShift += shift.value.businessDays;
+    return read(null, shift.length);
   }
-  return end - i;
-}
-
-/** "the week after next": two weeks out. */
-function readWeekAfterNext(
-  tokens: Token[],
-  phrase: Phrase,
-  i: number,
-  marker: Marker
-) {
-  const the = is(tokens[i], "the") ? 1 : 0;
-  if (!wordsAt(tokens, i + the, "week", "after", "next")) {
-    return null;
+  const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
+  if (afterTime) {
+    return read(null, afterTime);
   }
-  placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
-  return the + 3;
-}
-
-/** "later this week": no day to put it on (a repeat runs until then). */
-function readLaterThis(tokens: Token[], phrase: Phrase, i: number) {
-  if (!wordsAt(tokens, i, "later", "this", ["week", "month"])) {
-    return null;
+  const clock =
+    !(is(tokens[i], "after") && readOffset(tokens, i)) &&
+    readTime(tokens, i, phrase.day !== null || marker === "start");
+  if (clock) {
+    if (!phrase.time) {
+      phrase.time = clock.value;
+    } else if (!phrase.end && marker === "range") {
+      phrase.end = clock.value;
+    }
+    const range = !phrase.end && is(tokens[i], "from", "between");
+    return read(range ? "range" : null, clock.length);
   }
-  if (phrase.repeat) {
-    phrase.repeat.until ??= is(tokens[i + 2], "week")
-      ? PERIOD_ENDS.week
-      : PERIOD_ENDS.month;
-  } else {
-    phrase.needsDate = true;
-  }
-  return 3;
-}
-
-/** "after lunch" is 13:00; "before lunch", "after dinner" say no time. */
-function readMeal(tokens: Token[], phrase: Phrase, i: number) {
-  if (!wordsAt(tokens, i, ["after", "before"], MEAL_WORDS)) {
-    return null;
-  }
-  const lunch = is(tokens[i + 1], "lunch");
-  if (lunch && is(tokens[i], "after")) {
-    phrase.time ??= { hour: 13, meridiem: "24", minute: 0 };
-    // Alone, it says when in a day, not which day.
-    phrase.needsDate =
-      phrase.needsDate ||
-      (phrase.day === null && i === 0 && tokens.length === 2);
-  } else if (lunch) {
-    phrase.noTime = true;
-  }
-  return 2;
+  const length =
+    readDayStep(tokens, phrase, i, marker) || readDayTail(tokens, phrase, i);
+  return length ? read(null, length) : null;
 }
 
 /** "starting", "until": where the next day goes. */
@@ -1965,22 +1897,8 @@ function readRepeatRule(
   return null;
 }
 
-/** "a week from tuesday", "3 days after christmas", "the day before" */
-function readDayShift(tokens: Token[], phrase: Phrase, i: number) {
-  const shift = readShift(tokens, i);
-  if (!shift) {
-    return null;
-  }
-  phrase.shift += shift.value.days;
-  phrase.businessShift += shift.value.businessDays;
-  return shift.length;
-}
-
 /** After a time: its zone ("3pm ET") or a range end ("2-4pm", "10 till noon"). */
 function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
-  if (!phrase.time) {
-    return null;
-  }
   const zone = readZone(tokens, i);
   if (zone) {
     phrase.zone = zone.value;
@@ -1996,22 +1914,6 @@ function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
   }
   phrase.end = end.value;
   return 1 + end.length;
-}
-
-function readClock(tokens: Token[], phrase: Phrase, i: number, marker: Marker) {
-  if (is(tokens[i], "after") && readOffset(tokens, i)) {
-    return null;
-  }
-  const time = readTime(tokens, i, phrase.day !== null || marker === "start");
-  if (!time) {
-    return null;
-  }
-  if (!phrase.time) {
-    phrase.time = time.value;
-  } else if (!phrase.end && marker === "range") {
-    phrase.end = time.value;
-  }
-  return time.length;
 }
 
 /** A day, placed by the marker before it. */
@@ -2053,21 +1955,13 @@ function readDayStep(
   return day.length;
 }
 
-/** Day parts: "morning", "in the evening", "tonight" (also a day). */
-function readDayPart(tokens: Token[], phrase: Phrase, i: number) {
+function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
   const part = readPart(tokens, i);
-  if (!part) {
-    return null;
+  if (part) {
+    phrase.part = part.value;
+    phrase.today ||= is(tokens[i], "this");
+    return part.length;
   }
-  phrase.part = part.value;
-  if (is(tokens[i], "this")) {
-    phrase.today = true;
-  }
-  return part.length;
-}
-
-/** "eod", "first thing", "lunch", "dinner". */
-function readDayWord(tokens: Token[], phrase: Phrase, i: number) {
   const text = word(tokens[i]);
   if (text === "eod" || text === "eob") {
     phrase.day ??= { type: "endOfDay" };
@@ -2085,11 +1979,6 @@ function readDayWord(tokens: Token[], phrase: Phrase, i: number) {
   if (text === "dinner" || text === "breakfast") {
     return 1;
   }
-  return null;
-}
-
-/** A bare day or hour left in a schedule span. */
-function readLoneNumber(tokens: Token[], phrase: Phrase, i: number) {
   if (tokens.length > 2) {
     return null;
   }
