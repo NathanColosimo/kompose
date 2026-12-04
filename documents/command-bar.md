@@ -51,7 +51,7 @@ fields updates as you type. Typing `#` suggests your tags.
 Words that matter stay in the task: names, account or ticket numbers,
 conditions like "on the way home", and a named event a deadline hangs on
 ("before the fitting"). The parser reads English date and time phrases,
-including day.month dates ("12.03"). How the model was trained and evaluated
+including day.month dates ("on 12.03"). How the model was trained and evaluated
 is in `packages/task-parser/training/README.md`.
 
 - The desktop popup starts loading the model on mount
