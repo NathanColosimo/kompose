@@ -1,6 +1,6 @@
-import { COMMON_ERROR_STATUS_MAP, ORPCError, os } from "@orpc/server";
+import { COMMON_ERROR_STATUSES, ORPCError, os } from "@orpc/server";
 
-type PublicErrorCode = keyof typeof COMMON_ERROR_STATUS_MAP;
+type PublicErrorCode = keyof typeof COMMON_ERROR_STATUSES;
 
 /**
  * The part of an error the client sees. An error class opts in by defining a
@@ -18,7 +18,7 @@ function isPublicError(value: unknown): value is PublicError {
   const { code, message } = value as Record<string, unknown>;
   return (
     typeof code === "string" &&
-    Object.hasOwn(COMMON_ERROR_STATUS_MAP, code) &&
+    Object.hasOwn(COMMON_ERROR_STATUSES, code) &&
     typeof message === "string"
   );
 }
