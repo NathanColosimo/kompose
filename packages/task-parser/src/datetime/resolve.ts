@@ -10,7 +10,6 @@ import type {
   DaySpec,
   MonthRef,
   MonthRule,
-  Part,
   Phrase,
   RepeatSpec,
   TimeSpec,
@@ -117,21 +116,6 @@ function weekStart(today: Temporal.PlainDate, weeks: number) {
 }
 
 /**
- * Where a part of a period starts: days into a week, the day of a month,
- * and the [month, day] of a year ("mid" is Wednesday, the 15th, July 1st).
- */
-const PART_STARTS: Record<
-  Part,
-  { week: number; month: number; year: [number, number] }
-> = {
-  end: { month: 31, week: 6, year: [12, 31] },
-  late: { month: 31, week: 4, year: [12, 31] },
-  mid: { month: 15, week: 2, year: [7, 1] },
-  start: { month: 1, week: 0, year: [1, 1] },
-  whole: { month: 1, week: 0, year: [1, 1] },
-};
-
-/**
  * "nov 3": the next one on or after today; "feb 29" the next leap day. A
  * day the month never has ("feb 30"), or not in the year given, is null.
  */
@@ -186,48 +170,66 @@ function resolveMonthDay(spec: SpecOf<"monthDay">, today: Temporal.PlainDate) {
   return month.with({ day: spec.day });
 }
 
-function resolveMonth(spec: SpecOf<"month">, today: Temporal.PlainDate) {
-  const year =
-    spec.year ?? (spec.month < today.month ? today.year + 1 : today.year);
-  const day = PART_STARTS[spec.part].month;
-  const date = dateIn(year, spec.month, day);
-  if (!before(date, today) || spec.year !== null) {
+const WEEK_OFFSETS = { end: 6, late: 4, mid: 2, start: 0, whole: 0 };
+const MONTH_DAYS = { end: 31, late: 31, mid: 15, start: 1, whole: 1 };
+
+const YEAR_DAYS = {
+  end: [12, 31],
+  late: [12, 31],
+  mid: [7, 1],
+  start: [1, 1],
+  whole: [1, 1],
+} as const;
+
+function resolveNamedMonth(
+  spec: Extract<SpecOf<"period">, { unit: "namedMonth" }>,
+  today: Temporal.PlainDate
+) {
+  const { part } = spec;
+  const { month } = spec;
+  const year = spec.year ?? today.year + Number(month < today.month);
+  const day = MONTH_DAYS[part];
+  const date = dateIn(year, month, day);
+  if (spec.year !== null || !before(date, today)) {
     return date;
   }
-  // "in november" during November is now.
-  const thisMonth =
-    spec.month === today.month &&
-    (spec.part === "whole" || spec.part === "start");
-  return thisMonth ? today : dateIn(year + 1, spec.month, day);
-}
-
-function resolveWeek(spec: SpecOf<"week">, today: Temporal.PlainDate) {
-  if (spec.part === "workweekEnd") {
-    return weekStart(today, spec.weeks).add({ days: 4 });
-  }
-  if (spec.part === "weekendEnd") {
-    return weekStart(today, spec.weeks).add({ days: 6 });
-  }
-  if (spec.part === "weekend") {
-    const saturday = today.add({ days: (6 - today.dayOfWeek + 7) % 7 });
-    if (spec.weeks === 0) {
-      return saturday;
-    }
-    return today.dayOfWeek === 6 ? saturday.add({ weeks: 1 }) : saturday;
-  }
-  const date = weekStart(today, spec.weeks).add({
-    days: PART_STARTS[spec.part].week,
-  });
-  return before(date, today) ? today : date;
+  // A whole named month during that month starts today.
+  return month === today.month && day === 1
+    ? today
+    : dateIn(year + 1, month, day);
 }
 
 function resolvePeriod(spec: SpecOf<"period">, today: Temporal.PlainDate) {
-  const part = PART_STARTS[spec.part];
-  const first = today.with({ day: 1 }).add({ [`${spec.unit}s`]: spec.offset });
-  const date =
-    spec.unit === "month"
-      ? dateIn(first.year, first.month, part.month)
-      : dateIn(first.year, part.year[0], part.year[1]);
+  const { unit, part } = spec;
+  if (unit === "namedMonth") {
+    return resolveNamedMonth(spec, today);
+  }
+
+  const { offset } = spec;
+  let date: Temporal.PlainDate;
+  if (unit === "week") {
+    const monday = weekStart(today, offset);
+    if (part === "workweekEnd" || part === "weekendEnd") {
+      return monday.add({ days: part === "workweekEnd" ? 4 : 6 });
+    }
+    if (part === "weekend") {
+      const days = (6 - today.dayOfWeek + 7) % 7;
+      return today.add({ days: days || (offset ? 7 : 0) });
+    }
+    date = monday.add({ days: WEEK_OFFSETS[part] });
+  } else if (unit === "quarter") {
+    const month = Math.ceil(today.month / 3) * 3;
+    const endMonth = today.with({ day: 1, month }).add({ months: 3 * offset });
+    return endMonth.with({ day: endMonth.daysInMonth });
+  } else if (unit === "month") {
+    date = today
+      .with({ day: 1 })
+      .add({ months: offset })
+      .with({ day: MONTH_DAYS[part] });
+  } else {
+    const [month, day] = YEAR_DAYS[part];
+    date = dateIn(today.year + offset, month, day);
+  }
   return before(date, today) ? today : date;
 }
 
@@ -271,8 +273,6 @@ function resolveDay(
       return resolveWeekday(spec, today);
     case "monthDay":
       return resolveMonthDay(spec, today);
-    case "month":
-      return resolveMonth(spec, today);
     case "offset":
       if (spec.unit === "businessDay") {
         return addBusinessDays(today, spec.amount);
@@ -280,21 +280,8 @@ function resolveDay(
       return spec.unit === "hour" || spec.unit === "minute"
         ? null
         : today.add({ [`${spec.unit}s`]: spec.amount });
-    case "week":
-      return resolveWeek(spec, today);
     case "period":
       return resolvePeriod(spec, today);
-    case "quarterEnd": {
-      if ("quarters" in spec) {
-        const month = Math.ceil(today.month / 3) * 3;
-        const lastMonth = today
-          .with({ day: 1, month })
-          .add({ months: 3 * spec.quarters });
-        return lastMonth.with({ day: lastMonth.daysInMonth });
-      }
-      const end = dateIn(today.year, spec.quarter * 3, 31);
-      return before(end, today) ? end.add({ years: 1 }) : end;
-    }
     case "holiday":
       return holidayDate(spec.name, spec.eve, spec.year, today, spec.weekday);
     case "monthRule":
