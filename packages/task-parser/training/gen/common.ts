@@ -262,7 +262,7 @@ const FOCUS: [string, number][] = [
     8,
   ],
   [
-    "tag homonyms: the user's tags include everyday words, and the task uses that word in a different sense (or the same sense); also abbreviations and translations of tag names",
+    "tag homonyms: the user's tags include everyday words, and the task uses that word in a different sense (or the same sense); also abbreviations of tag names",
     10,
   ],
   [

@@ -146,9 +146,8 @@ says something about the task is in T or D.
   "reply about Friday's match") stays in the title.
 - A standalone vague preference ("later", "sometime", "soon") is
   unlabelled, but a concrete dependency ("when I get home", "after the kids
-  are asleep", "al salir") stays in T/D. A day part that qualifies a stated
-  day belongs to the S span: "[S:Friday after lunch]", "[S:sexta depois do
-  almoço]".
+  are asleep") stays in T/D. A day part that qualifies a stated day belongs
+  to the S span: "[S:Friday after lunch]".
 - "@name" that is the recipient of the action ("ping @rory") and "#123"
   that is part of a lot, ticket or issue number stay in the title; G is only
   for category or context markers.
@@ -167,9 +166,8 @@ says something about the task is in T or D.
 - Numbers that specify the thing (sizes, prices, quantities, measurements:
   "size 2", "$18", "50 mm", "two boxes") stay in the title when short; long
   lists of specs go to D.
-- Non-English text follows the same rules: "[T:comprar pan] [S:mañana]",
-  "[T:позвонить Анне] [S:завтра в 5]". Date words in other languages are S/U/R
-  only when they say when the task happens.
+- In the archived multilingual sets, the same labels apply to examples like
+  "[T:comprar pan] [S:mañana]" and "[T:позвонить Анне] [S:завтра в 5]".
 
 ## Tags
 
