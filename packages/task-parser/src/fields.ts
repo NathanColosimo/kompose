@@ -217,11 +217,18 @@ function repairTitleBoundaries(spans: Span[], text?: string) {
   }
   for (let i = 1; i < spans.length; i += 1) {
     const span = spans[i];
+    if (!span || spans[i - 1]?.label !== "T") {
+      continue;
+    }
     if (
-      !span ||
-      (span.label !== "S" && span.label !== "U") ||
-      spans[i - 1]?.label !== "T"
+      span.label === "F" &&
+      spans[i + 1]?.label === "T" &&
+      TITLE_ACRONYM.test(span.text)
     ) {
+      spans[i] = { ...span, label: "T" };
+      continue;
+    }
+    if (span.label !== "S" && span.label !== "U") {
       continue;
     }
     const prefix = titlePrefix(span, text.slice(0, span.start));

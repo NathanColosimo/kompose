@@ -281,6 +281,12 @@ describe("clock context across field boundaries", () => {
 
 describe("English words in the shipped parser", () => {
   const parse = createTaskParser(shippedWeights());
+  test("keeps an initialism labelled as filler between title spans", () => {
+    expect(parse("Call UM registrar tomorrow", { now }).title).toBe(
+      "Call UM registrar"
+    );
+  });
+
   test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
