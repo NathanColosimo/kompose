@@ -9,24 +9,21 @@ The tests read the vocabulary from ../task-parser.bin.
 import json
 import sys
 
-from features import ROOT, Featurizer
+from features import ROOT, Featurizer, read_jsonl, utf16_offsets
 
 featurizer = Featurizer()
 tokenizer = featurizer.tokenizer
 
 
-def utf16(text: str, index: int) -> int:
-    return sum(2 if ord(c) > 0xFFFF else 1 for c in text[:index])
-
-
-rows = [json.loads(line) for path in sys.argv[1:] for line in open(path) if line.strip()]
+rows = [row for path in sys.argv[1:] for row in read_jsonl(path)]
 
 texts = {row["text"] for row in rows} | {tag for row in rows for tag in row["tagList"]}
 texts |= {"Café naïve résumé", "a‍b­c", "婚礼の準備 tomorrow", "x" * 120, "ﬁle Ａ１", "İstanbul ǅ", "tab\there\nnew"}
 tokens = []
 for text in sorted(texts):
     encoding = tokenizer.encode(text, add_special_tokens=False)
-    tokens.append({"text": text, "ids": encoding.ids, "offsets": [[utf16(text, s), utf16(text, e)] for s, e in encoding.offsets]})
+    offsets = utf16_offsets(text)
+    tokens.append({"text": text, "ids": encoding.ids, "offsets": [[offsets[s], offsets[e]] for s, e in encoding.offsets]})
 json.dump(tokens, open(ROOT / "testset/parity/tokenizer.json", "w"))
 print(len(tokens), "tokenizer cases")
 
@@ -34,12 +31,13 @@ features = []
 for row in rows:
     text = row["text"]
     e = featurizer.encode(text, row["tagList"])
+    offsets = utf16_offsets(text)
     features.append({
         "text": text, "tagList": row["tagList"],
         "ids": e.ids, "specials": e.specials, "shapes": e.shapes, "segments": e.segments,
         "spaced": e.spaced, "overlap": e.overlap, "tagPositions": e.tag_positions,
-        "offsets": [[-1, -1] if s < 0 else [utf16(text, s), utf16(text, t)] for s, t in e.offsets],
-        "links": [[utf16(text, s), utf16(text, t)] for s, t in e.links],
+        "offsets": [[-1, -1] if s < 0 else [offsets[s], offsets[t]] for s, t in e.offsets],
+        "links": [[offsets[s], offsets[t]] for s, t in e.links],
     })
 json.dump(features, open(ROOT / "testset/parity/features.json", "w"))
 print(len(features), "feature cases")

@@ -29,15 +29,6 @@ export function pick<T>(random: () => number, items: readonly T[]) {
   return items[Math.floor(random() * items.length)] as T;
 }
 
-export function shuffled<T>(random: () => number, items: readonly T[]) {
-  const copy = [...items];
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(random() * (index + 1));
-    [copy[index], copy[other]] = [copy[other] as T, copy[index] as T];
-  }
-  return copy;
-}
-
 /** `items` in consecutive groups of `size`. */
 export function chunks<T>(items: T[], size: number) {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -66,11 +57,10 @@ export async function jsonFiles(dir: string) {
 }
 
 /**
- * A data/raw batch (gen/generate.ts, gen/solwrite.ts): the written examples
- * and the slots they were written for; `slot` is 1-based.
+ * A data/raw batch from gen/solwrite.ts. Drafts reference 1-based slots.
  */
 export interface RawBatch {
-  output: { marked: string; slot: number; tags: string[] }[];
+  output: { marked: string; slot: number }[];
   slots: { tags: string[] }[];
 }
 
@@ -99,7 +89,7 @@ export async function readSeeds(split: "test" | "train") {
 
 /**
  * Ten writers for one writeInputs call, each a persona and a shuffled tag
- * list. With `ownTags` (gen/persona-tags.ts), a persona usually gets its own
+ * list. With archived `ownTags`, a persona usually gets its own
  * fitting list, sometimes with an unrelated tag or two mixed in.
  */
 export function pickWriters(
@@ -156,6 +146,56 @@ export function isMarkupOf(marked: string, text: string) {
   }
 }
 
+export function labelGuide(spec: string) {
+  return `${spec}\n## Reference examples (correct)\n\ntags list ["Work","Family","Health"]
+[F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring the passports]
+→ tags ["Family"]
+
+tags list ["work","personal","side hustle"]
+[T:finish q3 deck] by [U:thursday] [G:#work]
+→ tags ["work"]
+
+tags list ["💼 Job","🏠 Home"]
+[T:standup] [R:every weekday at 9:30] [M:15m]
+→ tags ["💼 Job"]
+
+tags list ["Finance","Home","Errands"]
+[T:pay rent] [R:every month] by [U:the 1st]
+→ tags ["Finance"]
+
+tags list ["Work","Fitness"]
+[S:next tue] [T:watch the new Friday Night Lights doc] [L:youtube.com/watch?v=x7Kp2]
+→ tags []
+
+tags list ["Pets","Home","Money"]
+[F:ok so um i gotta] [T:book the vet for biscuit] [F:like] sometime [S:next week] [F:probably] [M:an hour] and [D:ask about the itchy ears thing]
+→ tags ["Pets"]
+
+tags list ["Clients","Admin","Personal"]
+[G:clients]: [T:send invoice to Hartwell] [U:eow]
+→ tags ["Clients"]
+
+tags list ["reading","school"]
+[T:read 1984 for book club] before [U:march 3]
+→ tags ["reading"]
+
+tags list ["Research","Teaching","Admin"]
+[T:draft the grant proposal] starting [S:monday], due [U:the 15th], [M:2-3 hours]
+→ tags ["Research"]
+
+tags list ["Home","Work"]
+[T:call the landlord] when i get a chance [G:#apartment]
+→ tags []
+
+tags list ["health","work","learning"]
+[T:gym] [R:mon wed fri at 6am]
+→ tags ["health"]
+
+tags list ["Errands","Sports","Family"]
+[T:buy a 2 hour parking pass for saturday's game] [S:tonight]
+→ tags ["Errands"]`;
+}
+
 export const LABELS_SCHEMA = itemsSchema({
   marked: { type: "string" },
   tags: { items: { type: "string" }, type: "array" },
@@ -201,19 +241,6 @@ const FOCUS: [string, number][] = [
   ["links: pasted URLs or bare domains with surrounding words", 6],
   ["brain dumps: two or three sentences of context around one task", 8],
   ["power users: hashtags, compact times (3p, 1530), parentheses, prefixes", 6],
-];
-
-/** One focus per call, each repeated by its weight. */
-export const FOCUS_CALLS = FOCUS.flatMap(([focus, count]) =>
-  Array.from({ length: count }, () => focus)
-);
-
-/**
- * The second generation's mix: the original foci plus the failure patterns
- * that QA of v21q found (training/README.md, "Second generation").
- */
-const FOCUS_V2: [string, number][] = [
-  ...FOCUS,
   [
     "phone shorthand: lowercase SMS style with 2moro, 2nite, tmr, tmrw, nxt wk, b4, w/, wknd, thurs, eod, eow, cob, asap, and dropped words",
     10,
@@ -251,10 +278,6 @@ const FOCUS_V2: [string, number][] = [
     6,
   ],
   [
-    "other languages: the whole task or parts of it in Spanish, French, German, Portuguese, Korean, Russian, Japanese, Chinese or Hindi, often mixed with English dates or tags",
-    6,
-  ],
-  [
     "links in odd places: URLs in parentheses, at the very start, with trailing punctuation, two links, links with only 'read this' or 'look at' as the task",
     4,
   ],
@@ -267,7 +290,7 @@ const FOCUS_V2: [string, number][] = [
     6,
   ],
 ];
-export const FOCUS_V2_CALLS = FOCUS_V2.flatMap(([focus, count]) =>
+export const FOCUS_CALLS = FOCUS.flatMap(([focus, count]) =>
   Array.from({ length: count }, () => focus)
 );
 
@@ -284,24 +307,21 @@ export const LENGTH_HINTS = LENGTHS.flatMap(([hint, count]) =>
 
 const BRACKET = /[[\]]/u;
 
-/** gpt-6.1-sol writes one input per item in that person's voice. */
+/** Write one English input per item in that person's voice. */
 export async function writeInputs(
   focus: string,
-  items: { length?: string; persona: Persona; tagList: string[] }[],
-  model = "gpt-6.1-sol",
-  english = false
+  items: { length: string; persona: Persona; tagList: string[] }[]
 ) {
   const prompt = `You write realistic inputs for a quick-add box that turns free text into a task. Do not run any commands; answer only with the JSON object.
 
 Each input is what one specific person would type or dictate to create ONE task. They also have a list of tags in their task manager; inputs may refer to those tags or to things a tag covers, but often don't.
 Focus for this batch: ${focus}
 
-Write one input per item, in that person's voice. Vary length, structure and vocabulary; avoid formulaic openings. Never use square brackets.${english ? " Write every input in English (names and the odd borrowed word may come from anywhere)." : ""} The fields such a box can capture are: title, description/notes, start date/time, due date, duration, repeat schedule, links, and the person's tags.
+Write one input per item, in that person's voice. Vary length, structure and vocabulary; avoid formulaic openings. Never use square brackets. Write every input in English (names and the odd borrowed word may come from anywhere). The fields such a box can capture are: title, description/notes, start date/time, due date, duration, repeat schedule, links, and the person's tags.
 
-${items.map((item, index) => `Item ${index + 1}\n  person: ${item.persona.description} ${item.persona.writingHabits}\n  their tags: ${JSON.stringify(item.tagList)}${item.length ? `\n  length: ${item.length}` : ""}`).join("\n\n")}`;
+${items.map((item, index) => `Item ${index + 1}\n  person: ${item.persona.description} ${item.persona.writingHabits}\n  their tags: ${JSON.stringify(item.tagList)}\n  length: ${item.length}`).join("\n\n")}`;
   const result = await codexJson<{ items: { item: number; text: string }[] }>({
     effort: "high",
-    model,
     prompt,
     schema: itemsSchema({ text: { type: "string" } }),
   });
@@ -342,7 +362,7 @@ export function datedItems(rows: { marked: string; now: string }[]) {
 
 const WEEKDAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
-export const DATE_FIELDS = [
+const DATE_FIELDS = [
   "startDate",
   "startTime",
   "dueDate",

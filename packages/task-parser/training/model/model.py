@@ -10,7 +10,41 @@ import torch
 from safetensors.torch import load_file
 from torch import nn
 
-from features import ELECTRA, SHAPES, SPECIALS, TAG_NAMES, backbone_dir
+from features import ELECTRA, SHAPES, SPECIALS, TAG_NAMES, Encoded, backbone_dir
+
+
+def pad(values, size, fill):
+    return values + [fill] * (size - len(values))
+
+
+def inputs(encodeds: list[Encoded]) -> dict[str, torch.Tensor]:
+    """The model inputs of a batch of encoded texts."""
+    n = max(len(e.ids) for e in encodeds)
+    t = max(1, max(len(e.tag_positions) for e in encodeds))
+    batch = {
+        "ids": torch.tensor([pad(e.ids, n, 0) for e in encodeds]),
+        "specials": torch.tensor([pad(e.specials, n, 0) for e in encodeds]),
+        "shapes": torch.tensor([pad(e.shapes, n, 0) for e in encodeds]),
+        "segments": torch.tensor([pad(e.segments, n, 0) for e in encodeds]),
+        "spaced": torch.tensor([pad(e.spaced, n, 0) for e in encodeds]),
+        "overlap": torch.tensor([pad(e.overlap, n, 0) for e in encodeds]),
+        "mask": torch.tensor([pad([True] * len(e.ids), n, False) for e in encodeds]),
+        "tag_positions": torch.tensor([pad(e.tag_positions, t, -1) for e in encodeds]),
+        "tag_valid": torch.tensor([pad([True] * len(e.tag_positions), t, False) for e in encodeds]),
+    }
+    # Which tokens are each tag's words, and which are text words (for similarity).
+    members = torch.zeros(len(encodeds), t, n, dtype=torch.bool)
+    text_words = torch.zeros(len(encodeds), n, dtype=torch.bool)
+    for b, e in enumerate(encodeds):
+        for k, start in enumerate(e.tag_positions):
+            end = e.tag_positions[k + 1] if k + 1 < len(e.tag_positions) else len(e.ids)
+            members[b, k, start + 1:end] = True
+        for i, special in enumerate(e.specials):
+            if special == 0 and e.segments[i] == 0:
+                text_words[b, i] = True
+    batch["tag_members"] = members
+    batch["text_words"] = text_words
+    return batch
 
 
 class Config:
@@ -55,7 +89,42 @@ class Layer(nn.Module):
         return self.norm2(x + self.drop(self.down(nn.functional.gelu(self.up(x)))))
 
 
-class TaskParser(nn.Module):
+class ParserHeads(nn.Module):
+    """Input features and task heads shared by the student and teacher encoders."""
+
+    def init_heads(self, dim):
+        self.spans = nn.Linear(dim, len(TAG_NAMES))
+        self.tag_hidden = nn.Linear(dim, dim)
+        self.tag_out = nn.Linear(dim, 1)
+        self.tag_similarity = nn.Linear(2, dim)
+
+    def embed_features(self, batch):
+        ids, specials = batch["ids"], batch["specials"]
+        x = torch.where((specials > 0)[..., None], self.specials(specials), self.words(ids.clamp(min=0)))
+        return x + self.shapes(batch["shapes"]) + self.segments(batch["segments"]) + self.flags(batch["spaced"] + 2 * batch["overlap"])
+
+    def classify(self, x, batch):
+        tag_states = x.gather(1, batch["tag_positions"].clamp(min=0)[..., None].expand(-1, -1, x.shape[-1]))
+        tag_states = tag_states + self.tag_similarity(self.similarity(batch))
+        tags = self.tag_out(nn.functional.gelu(self.tag_hidden(tag_states), approximate="tanh")).squeeze(-1)
+        return self.spans(x), tags
+
+    def similarity(self, batch):
+        """[batch, tags, 2]: max and top-3 mean cosine similarity of each tag's
+        mean word embedding to the text's word embeddings."""
+        static = nn.functional.normalize(self.words(batch["ids"].clamp(min=0)), dim=-1)
+        members = batch["tag_members"].float()  # [B, tags, N]
+        tag_vectors = nn.functional.normalize(members @ static, dim=-1)  # [B, tags, E]
+        sims = tag_vectors @ static.transpose(1, 2)  # [B, tags, N]
+        text = batch["text_words"][:, None, :]  # [B, 1, N]
+        sims = sims.masked_fill(~text, -1.0)
+        top = sims.topk(min(3, sims.shape[-1]), dim=-1).values
+        has_text = text.any(-1)  # [B, 1]
+        features = torch.stack([top[..., 0], top.mean(-1)], dim=-1)
+        return torch.where(has_text[..., None], features, torch.zeros_like(features))
+
+
+class TaskParser(ParserHeads):
     def __init__(self, c: Config):
         super().__init__()
         self.config = c
@@ -74,53 +143,22 @@ class TaskParser(nn.Module):
         nn.init.zeros_(self.flags.weight)
         self.embed_norm = nn.LayerNorm(width, eps=1e-12)
         self.layers = nn.ModuleList(Layer(c) for _ in range(c.layers))
-        self.spans = nn.Linear(c.dim, len(TAG_NAMES))
-        self.tag_hidden = nn.Linear(c.dim, c.dim)
-        self.tag_out = nn.Linear(c.dim, 1)
-        # Static-embedding similarity between a tag's words and the text's
-        # words (max, mean of top 3), so unseen tag names still match by meaning.
-        self.tag_similarity = nn.Linear(2, c.dim)
+        self.init_heads(c.dim)
 
     def embed(self, batch):
         """Summed input embeddings of a batch of sequences."""
-        ids, specials = batch["ids"], batch["specials"]
-        x = torch.where((specials > 0)[..., None], self.specials(specials), self.words(ids.clamp(min=0)))
-        positions = torch.arange(ids.shape[1], device=ids.device)[None, :]
-        x = (
-            x
-            + self.shapes(batch["shapes"])
-            + self.segments(batch["segments"])
-            + self.flags(batch["spaced"] + 2 * batch["overlap"])
-            + self.positions(positions)
-        )
+        positions = torch.arange(batch["ids"].shape[1], device=batch["ids"].device)[None, :]
+        x = self.embed_features(batch) + self.positions(positions)
         return self.project(self.drop(self.embed_norm(x)))
 
     def forward(self, batch):
         x = self.embed(batch)
         for layer in self.layers:
             x = layer(x, batch["mask"])
-        span_logits = self.spans(x)
-        tag_states = x.gather(1, batch["tag_positions"].clamp(min=0)[..., None].expand(-1, -1, x.shape[-1]))
-        tag_states = tag_states + self.tag_similarity(self.similarity(batch))
-        tag_logits = self.tag_out(nn.functional.gelu(self.tag_hidden(tag_states), approximate="tanh")).squeeze(-1)
-        return span_logits, tag_logits
-
-    def similarity(self, batch):
-        """[batch, tags, 2]: max and top-3 mean cosine similarity of each tag's
-        mean word embedding to the text's word embeddings."""
-        static = nn.functional.normalize(self.words(batch["ids"].clamp(min=0)), dim=-1)
-        members = batch["tag_members"].float()  # [B, tags, N]
-        tag_vectors = nn.functional.normalize(members @ static, dim=-1)  # [B, tags, E]
-        sims = tag_vectors @ static.transpose(1, 2)  # [B, tags, N]
-        text = batch["text_words"][:, None, :]  # [B, 1, N]
-        sims = sims.masked_fill(~text, -1.0)
-        top = sims.topk(min(3, sims.shape[-1]), dim=-1).values
-        has_text = text.any(-1)  # [B, 1]
-        features = torch.stack([top[..., 0], top.mean(-1)], dim=-1)
-        return torch.where(has_text[..., None], features, torch.zeros_like(features))
+        return self.classify(x, batch)
 
 
-class HFTaskParser(nn.Module):
+class HFTaskParser(ParserHeads):
     """The same heads and input features as TaskParser on any pretrained
     Hugging Face encoder that accepts inputs_embeds (ModernBERT/Ettin, BERT,
     DeBERTa, ...). Used for teachers and for comparing bases."""
@@ -143,10 +181,7 @@ class HFTaskParser(nn.Module):
         self.flags = nn.Embedding(4, width)
         for table in (self.shapes, self.segments, self.flags):
             nn.init.zeros_(table.weight)
-        self.spans = nn.Linear(dim, len(TAG_NAMES))
-        self.tag_hidden = nn.Linear(dim, dim)
-        self.tag_out = nn.Linear(dim, 1)
-        self.tag_similarity = nn.Linear(2, dim)
+        self.init_heads(dim)
 
     @property
     def words(self):
@@ -164,15 +199,9 @@ class HFTaskParser(nn.Module):
                 self.specials.weight[index].copy_(weights[token] if token is not None else mean)
 
     def forward(self, batch):
-        ids, specials = batch["ids"], batch["specials"]
-        x = torch.where((specials > 0)[..., None], self.specials(specials), self.words(ids.clamp(min=0)))
-        x = x + self.shapes(batch["shapes"]) + self.segments(batch["segments"]) + self.flags(batch["spaced"] + 2 * batch["overlap"])
-        x = self.encoder(inputs_embeds=x, attention_mask=batch["mask"].long()).last_hidden_state
-        span_logits = self.spans(x)
-        tag_states = x.gather(1, batch["tag_positions"].clamp(min=0)[..., None].expand(-1, -1, x.shape[-1]))
-        tag_states = tag_states + self.tag_similarity(TaskParser.similarity(self, batch))
-        tag_logits = self.tag_out(nn.functional.gelu(self.tag_hidden(tag_states), approximate="tanh")).squeeze(-1)
-        return span_logits.float(), tag_logits.float()
+        x = self.encoder(inputs_embeds=self.embed_features(batch), attention_mask=batch["mask"].long()).last_hidden_state
+        spans, tags = self.classify(x, batch)
+        return spans.float(), tags.float()
 
 
 def build_model(c: Config, pretrained: bool = False) -> nn.Module:

@@ -143,11 +143,6 @@ function check(marked: string, tags: string[], tagList: string[]) {
 /** What a labelling means for the task's fields: tidied spans other than F, and tags. */
 export function meaning({ marked, tags }: { marked: string; tags: string[] }) {
   const { spans, text } = parseMarkup(marked);
-  return spanMeaning(spans, text, tags);
-}
-
-/** `meaning` of spans over `text` (UTF-16 offsets). */
-export function spanMeaning(spans: Span[], text: string, tags: string[]) {
   const kept = spans
     .filter((span) => span.label !== "F")
     .map((span) => tidy(span, text))

@@ -1,16 +1,8 @@
 /**
- * Test set, built independently of the training pipeline:
- *   compose   gpt-6.1-sol writes inputs from held-out tag lists and personas
- *   label A|B two blind labelling passes (neither sees the other)
- *   judge     a stronger pass settles span/tag disagreements
- *   fields    Sol computes expected task fields from the text and a
- *             reference time, without our resolver
- *   build     testset/test.jsonl for gen/evaluate.ts
- * Usage: bun gen/testset.ts <step> [arg] [concurrency=6]
- * Everything lives in data/test/. With TESTSET=test2, the second set:
- * gpt-6.2-sol throughout, the FOCUS_V2 mix with a length per input, in
- * data/test2/ → testset/test2.jsonl; inputs whose resolved dates disagree
- * with the field check go to data/test2/disputes.jsonl for review.
+ * Build test2 from held-out seeds, or relabel test1r from its archived inputs.
+ * Steps: compose, label A|B, judge, fields, build. The independent fields
+ * pass checks the resolver results; disagreements go to disputes.jsonl.
+ * Usage: TESTSET=test2 bun gen/testset.ts <step> [arg] [concurrency=6]
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
@@ -25,11 +17,11 @@ import {
   datedItems,
   dateMismatches,
   FOCUS_CALLS,
-  FOCUS_V2_CALLS,
   isMarkupOf,
   itemsSchema,
   LABELS_SCHEMA,
   LENGTH_HINTS,
+  labelGuide,
   pick,
   pickWriters,
   plainFields,
@@ -40,15 +32,16 @@ import {
   writeInputs,
   writeJsonl,
 } from "./common";
-import { EXAMPLES } from "./examples";
 import { tidy } from "./validate";
 
-const SET = process.env.TESTSET ?? "test";
-const V2 = SET !== "test";
-const MODEL = V2 ? "gpt-6.2-sol" : "gpt-6.1-sol";
+const SET = process.env.TESTSET ?? "test2";
+if (SET !== "test2" && SET !== "test1r") {
+  throw new Error("TESTSET must be test2 or test1r");
+}
 const DIR = `${ROOT}data/${SET}/`;
 await mkdir(DIR, { recursive: true });
 const spec = await readFile(`${ROOT}SPEC.md`, "utf8");
+const guide = labelGuide(spec);
 const [step = "compose", arg = "", concurrencyArg = "6"] =
   process.argv.slice(2);
 /** Sol is rate-limited per account; a few calls at a time keep it moving. */
@@ -84,6 +77,9 @@ const NOWS = [
 ];
 
 async function compose() {
+  if (SET === "test1r") {
+    throw new Error("Restore data/test1r/inputs.jsonl from the archive");
+  }
   const out = `${DIR}inputs.jsonl`;
   if (existsSync(out)) {
     console.log("inputs.jsonl exists; delete it to recompose");
@@ -93,11 +89,12 @@ async function compose() {
   const rows: TestInput[] = [];
   await pool(
     "compose",
-    (V2 ? FOCUS_V2_CALLS : FOCUS_CALLS).map((focus, call) => async () => {
-      const items = pickWriters(random, seeds).map((writer) =>
-        V2 ? { ...writer, length: pick(random, LENGTH_HINTS) } : writer
-      );
-      for (const { item, text } of await writeInputs(focus, items, MODEL)) {
+    FOCUS_CALLS.map((focus, call) => async () => {
+      const items = pickWriters(random, seeds).map((writer) => ({
+        ...writer,
+        length: pick(random, LENGTH_HINTS),
+      }));
+      for (const { item, text } of await writeInputs(focus, items)) {
         rows.push({
           focus: focus.split(":")[0] ?? focus,
           id: `${SET}/${call}/${item}`,
@@ -134,11 +131,7 @@ async function label(pass: string) {
   const jobs = chunks(order, 15).map((batch) => async () => {
     const prompt = `You label evaluation data for a task-parsing model. Do not run any commands; answer only with the JSON object.
 
-${spec}
-
-## Reference examples (correct)
-
-${EXAMPLES}
+${guide}
 
 ## Your job
 
@@ -150,7 +143,7 @@ Return one entry per item with "item" set to its number.
 ${batch.map((item, index) => `Item ${index + 1}\n  tags list: ${JSON.stringify(item.tagList)}\n  text: ${JSON.stringify(item.text)}`).join("\n\n")}`;
     const result = await codexJson<{
       items: { item: number; marked: string; tags: string[] }[];
-    }>({ effort: "high", model: MODEL, prompt, schema: LABELS_SCHEMA });
+    }>({ effort: "high", prompt, schema: LABELS_SCHEMA });
     for (const entry of result.items) {
       const input = batch[entry.item - 1];
       if (input) {
@@ -218,11 +211,7 @@ async function judge() {
   const jobs = chunks(disputes, 8).map((batch) => async () => {
     const prompt = `You are the final judge for evaluation labels of a task-parsing model. Do not run any commands; answer only with the JSON object.
 
-${spec}
-
-## Reference examples (correct)
-
-${EXAMPLES}
+${guide}
 
 ## Your job
 
@@ -243,7 +232,7 @@ ${batch
         reason: string;
         tags: string[];
       }[];
-    }>({ effort: "xhigh", model: MODEL, prompt, schema });
+    }>({ effort: "xhigh", prompt, schema });
     for (const entry of result.items) {
       const dispute = batch[entry.item - 1];
       if (!(dispute && isMarkupOf(entry.marked, dispute.input.text))) {
@@ -299,7 +288,6 @@ ${datedItems(batch)}`;
       items: (Record<string, unknown> & { item: number })[];
     }>({
       effort: "high",
-      model: MODEL,
       prompt,
       schema: DATE_FIELDS_SCHEMA,
     });
@@ -318,7 +306,7 @@ ${datedItems(batch)}`;
 // --- build -------------------------------------------------------------------
 
 /**
- * testset/test.jsonl for gen/evaluate.ts: gold labels with the fields our
+ * testset/<set>.jsonl for gen/evaluate.ts: gold labels with the fields our
  * resolvers give for them, so the set measures the model. Items where the
  * resolvers disagree with the independent field check (fields) are left out
  * until that is settled; the check reruns against the current resolvers.

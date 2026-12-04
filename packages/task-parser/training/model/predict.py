@@ -11,19 +11,8 @@ from pathlib import Path
 
 import torch
 
-from features import ROOT, Featurizer, decode_spans, viterbi
-from model import load_run
-from train import inputs
-
-
-def utf16_offsets(text: str):
-    """Code-point index → UTF-16 offset."""
-    offsets, unit = [], 0
-    for char in text:
-        offsets.append(unit)
-        unit += 2 if ord(char) > 0xFFFF else 1
-    offsets.append(unit)
-    return offsets
+from features import ROOT, Featurizer, decode_spans, read_jsonl, utf16_offsets, viterbi
+from model import inputs, load_run
 
 
 def cases():
@@ -32,34 +21,21 @@ def cases():
         hand = json.loads((ROOT / f"testset/{name}.json").read_text())
         for case in hand["cases"]:
             yield case["text"], case.get("tags", hand["defaultTags"])
-    for line in open(ROOT / "testset/test.jsonl"):
-        row = json.loads(line)
-        yield row["text"], row["tagList"]
-    for name in ("test1r", "test2"):
-        extra = ROOT / f"testset/{name}.jsonl"
-        if extra.exists():
-            for line in open(extra):
-                row = json.loads(line)
-                yield row["text"], row["tagList"]
-
+    for name in ("test", "test1r", "test2"):
+        for row in read_jsonl(ROOT / f"testset/{name}.jsonl"):
+            yield row["text"], row["tagList"]
 
 def main():
     run = Path(sys.argv[1])
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else run / "predictions.jsonl"
-    config = json.loads((run / "config.json").read_text())
-    featurizer = Featurizer(config.get("backbone", "electra"))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_run(run).to(device)
-    seen, rows = set(), []
-    todo = []
-    for text, tags in cases():
-        key = (text, tuple(tags))
-        if key not in seen:
-            seen.add(key)
-            todo.append((text, tags))
+    featurizer = Featurizer(model.config.backbone)
+    todo = list(dict.fromkeys((text, tuple(tags)) for text, tags in cases()))
+    rows = []
     for start in range(0, len(todo), 64):
         chunk = todo[start : start + 64]
-        encodeds = [featurizer.encode(text, tags) for text, tags in chunk]
+        encodeds = [featurizer.encode(text, list(tags)) for text, tags in chunk]
         batch = {k: v.to(device) for k, v in inputs(encodeds).items()}
         with torch.no_grad():
             span_logits, tag_logits = model(batch)

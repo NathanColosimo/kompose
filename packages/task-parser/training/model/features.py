@@ -6,9 +6,11 @@ Mirrored in TypeScript by src/model/features.ts; keep the two in lockstep
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from unicodedata import category
@@ -257,12 +259,21 @@ def decode_spans(encoded: Encoded, predictions: list[int], text: str) -> list[di
     return sorted(spans, key=lambda s: s["start"])
 
 
+def read_jsonl(path: str | Path) -> Iterator[dict]:
+    with open(path, encoding="utf-8") as file:
+        for line in file:
+            if line.strip():
+                yield json.loads(line)
+
+
+def utf16_offsets(text: str) -> list[int]:
+    """Map code-point indices to the UTF-16 offsets used by TypeScript."""
+    offsets = [0]
+    for char in text:
+        offsets.append(offsets[-1] + (2 if ord(char) > 0xFFFF else 1))
+    return offsets
+
+
 def utf16_to_codepoints(text: str, spans: list[dict]) -> list[dict]:
-    """Spans from the TypeScript side use UTF-16 offsets; Python uses code points."""
-    mapping = {}
-    unit = 0
-    for index, char in enumerate(text):
-        mapping[unit] = index
-        unit += 2 if ord(char) > 0xFFFF else 1
-    mapping[unit] = len(text)
+    mapping = {unit: index for index, unit in enumerate(utf16_offsets(text))}
     return [{**span, "start": mapping[span["start"]], "end": mapping[span["end"]]} for span in spans]

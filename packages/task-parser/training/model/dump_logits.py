@@ -6,21 +6,20 @@ uv run python model/dump_logits.py runs/<name> data/clean/<file>.jsonl [limit]
 """
 import json
 import sys
+from itertools import islice
 from pathlib import Path
 
 import torch
 
-from features import ROOT, Featurizer, viterbi
-from model import load_run
-from train import inputs
+from features import ROOT, Featurizer, read_jsonl, viterbi
+from model import inputs, load_run
 
 run = Path(sys.argv[1])
 model = load_run(run, "dequantized.safetensors")
 featurizer = Featurizer()
 limit = int(sys.argv[3]) if len(sys.argv) > 3 else 100
 cases = []
-for line in list(open(sys.argv[2]))[:limit]:
-    row = json.loads(line)
+for row in islice(read_jsonl(sys.argv[2]), limit):
     encoded = featurizer.encode(row["text"], row["tagList"])
     with torch.no_grad():
         spans, tags = model(inputs([encoded]))

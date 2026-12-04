@@ -9,8 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 interface CodexOptions {
-  effort?: "low" | "medium" | "high" | "xhigh";
-  model: string;
+  effort?: "low" | "high" | "xhigh";
   prompt: string;
   schema: object;
 }
@@ -63,7 +62,6 @@ const LEAN = [
 
 export async function codexJson<T>({
   effort = "low",
-  model,
   prompt,
   schema,
 }: CodexOptions): Promise<T> {
@@ -74,7 +72,7 @@ export async function codexJson<T>({
     const args = [
       "exec",
       "-m",
-      model,
+      "gpt-6.2-sol",
       "-c",
       `model_reasoning_effort="${effort}"`,
       ...LEAN,
@@ -125,9 +123,11 @@ export async function codexJson<T>({
 export async function pool<T>(
   name: string,
   tasks: (() => Promise<T>)[],
-  limit: number,
-  onDone?: (index: number, result: T | Error) => void
+  limit: number
 ) {
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error("Concurrency must be a positive integer");
+  }
   const results: (T | Error)[] = new Array(tasks.length);
   let next = 0;
   async function worker() {
@@ -147,7 +147,6 @@ export async function pool<T>(
         console.log(`${name} ${index} failed: ${result.message.slice(0, 200)}`);
       }
       results[index] = result;
-      onDone?.(index, result);
     }
   }
   await Promise.all(Array.from({ length: limit }, worker));

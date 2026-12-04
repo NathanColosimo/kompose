@@ -22,7 +22,7 @@ interface Case {
   text: string;
 }
 
-export const FIELDS = [
+const FIELDS = [
   "title",
   "description",
   "startDate",
