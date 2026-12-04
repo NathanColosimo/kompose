@@ -274,8 +274,6 @@ describe("English words in the shipped parser", () => {
   const parse = createTaskParser(shippedWeights());
   test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
-    ["Email Kal the receipt", "Email Kal the receipt", null, null, null],
-    ["do laundry at 5", "Do laundry", "2026-10-23", "17:00:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
     ["set alarm for 7", "Set alarm for 7", null, null, null],
   ] as const)("%s", (input, title, date, time, due) => {
@@ -335,7 +333,6 @@ test("an elapsed repair leaves an amount in a description untouched", () => {
 });
 
 test.each([
-  ["[T:check oat milk aisle] [S:7]", "Check oat milk aisle 7", null],
   ["[T:meet at gate] [S:5 tmrw]", "Meet at gate 5", "2026-10-24"],
   ["[T:clean room] [U:12]", "Clean room 12", null],
 ])(

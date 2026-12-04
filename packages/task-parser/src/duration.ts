@@ -56,20 +56,24 @@ function amountOf(token: string) {
     : (lookup(NUMBER_WORDS, token) ?? null);
 }
 
-function isQuarter(token: string | undefined) {
-  return token === "quarter" || token === "quarters";
+const isQuarter = (token: string | undefined) =>
+  token === "quarter" || token === "quarters";
+
+function quantity(token: string) {
+  return amountOf(token) ?? lookup(FRACTIONS, token) ?? null;
 }
 
-function isAmount(token: string) {
-  return (
-    amountOf(token) !== null ||
-    CLOCK.test(token) ||
-    token === "a" ||
-    token === "an" ||
-    token === "half" ||
-    isQuarter(token)
-  );
-}
+const FRACTIONS: Record<string, number> = {
+  half: 0.5,
+  quarter: 0.25,
+  quarters: 0.25,
+};
+
+const isAmount = (token: string) =>
+  quantity(token) !== null ||
+  token === "a" ||
+  token === "an" ||
+  CLOCK.test(token);
 
 function rangeSeparator(tokens: string[]) {
   const first = tokens.findIndex(isAmount);
@@ -118,25 +122,16 @@ function readDuration(tokens: string[]) {
       lastUnit = unit;
       continue;
     }
-    const amount = amountOf(token);
-    if (amount !== null && isQuarter(tokens[index + 1])) {
-      pending = (pending ?? 0) + amount / 4;
-      index += 1;
+    const number = amountOf(token);
+    const amount = number ?? lookup(FRACTIONS, token);
+    if (amount === undefined) {
       continue;
     }
-    const value = amount ?? fractionOf(token);
-    if (value !== null) {
-      pending = (pending ?? 0) + value;
-    }
+    const quarters = number !== null && isQuarter(tokens[index + 1]);
+    pending = (pending ?? 0) + (quarters ? amount / 4 : amount);
+    index += Number(quarters);
   }
   return { firstUnit, lastUnit, minutes, pending };
-}
-
-function fractionOf(token: string) {
-  if (token === "half") {
-    return 0.5;
-  }
-  return isQuarter(token) ? 0.25 : null;
 }
 
 function implicitUnit({ lastUnit, pending }: ReturnType<typeof readDuration>) {
@@ -167,12 +162,10 @@ function rangeMinutes(tokens: string[], separator: number) {
   );
   const upperFallback = sharedPrefix ? unit : lower.lastUnit;
   const high = minutesOf(upper, upper.lastUnit ? 0 : upperFallback);
-  if (low === null) {
-    return high;
+  if (low === null || high === null) {
+    return low ?? high;
   }
-  return high === null
-    ? low
-    : Math.min(low, high + (sharedPrefix ? lower.minutes : 0));
+  return Math.min(low, high + (sharedPrefix ? lower.minutes : 0));
 }
 
 /** Minutes in a duration phrase. Ranges take their lower bound. */
