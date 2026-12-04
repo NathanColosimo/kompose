@@ -93,13 +93,12 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         { endDate: "2027-01-02", startDate: "2026-11-01" },
         { endDate: "2026-11-31", startDate: "2026-11-01" },
       ].map((range) => outcome(call(daysRouter.list, range, owner)));
-      const refusedWrites = ["2026-10-31", "2026-12-01", "2026-11-31"].map(
-        (date) =>
-          outcome(
-            write(owner.context, november, [
-              { date, metric: "protein_g", value: 1 },
-            ])
-          )
+      const refusedWrites = ["2026-10-31", "2026-12-01"].map((date) =>
+        outcome(
+          write(owner.context, november, [
+            { date, metric: "protein_g", value: 1 },
+          ])
+        )
       );
       for (const refused of await Promise.all([
         ...refusedReads,
@@ -130,6 +129,16 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         providerAccountId: null,
         syncedAt: null,
       });
+
+      // A day that doesn't exist, written to a connection, is refused before
+      // it reaches the database.
+      expect(
+        await outcome(
+          write(owner.context, { ...november, endDate: "2026-12-01" }, [
+            { date: "2026-11-31", metric: "protein_g", value: 1 },
+          ])
+        )
+      ).toMatchObject({ code: "BAD_REQUEST" });
 
       await write(owner.context, november, [
         { date: "2026-11-27", metric: "protein_g", value: 140 },
