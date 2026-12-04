@@ -188,10 +188,6 @@ function toLink(text: string) {
   return SCHEME_PATTERN.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-// The shipped model can label these names as parts of a schedule.
-const RECIPIENT_NAME = /^(?:kal|dom)(?=\s|$)/iu;
-const RECIPIENT_LEAD =
-  /\b(?:meet|email|call|text|send|ask|tell|ping|message|with|for)\s*$/iu;
 const VERSION_LEAD =
   /\b(?:version|release|build|chapter|section|episode|(?:install|upgrade|downgrade) +[\w-]+)\s*$/iu;
 const SHORT_VERSION_LEAD = /\bv$/iu;
@@ -205,14 +201,11 @@ function titlePrefix(span: Span, before: string) {
   if (PLACE_NUMBER_LEAD.test(before)) {
     return PLAIN_TITLE_NUMBER.exec(span.text)?.[0];
   }
-  if (span.label === "S") {
-    const name = RECIPIENT_NAME.exec(span.text)?.[0];
-    if (name && RECIPIENT_LEAD.test(before)) {
-      return name;
-    }
-    if (SHORT_VERSION_LEAD.test(before) || VERSION_LEAD.test(before)) {
-      return DOTTED_TITLE_NUMBER.exec(span.text)?.[0];
-    }
+  if (
+    span.label === "S" &&
+    (SHORT_VERSION_LEAD.test(before) || VERSION_LEAD.test(before))
+  ) {
+    return DOTTED_TITLE_NUMBER.exec(span.text)?.[0];
   }
 }
 

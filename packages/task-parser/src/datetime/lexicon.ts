@@ -61,10 +61,7 @@ export const NUMBER_WORDS: Record<string, number> = {
   nine: 9,
   nineteen: 19,
   ninety: 90,
-  oito: 8,
   one: 1,
-  quatro: 4,
-  sete: 7,
   seven: 7,
   seventeen: 17,
   seventy: 70,
@@ -113,37 +110,26 @@ export const ORDINAL_WORDS: Record<string, number> = {
 export const TIME_UNITS = {
   minute: {
     aliases: ["m", "min", "mins", "mn"],
-    localized:
-      "minut(?:os?|i)|minuten?|мин(?:ута|уты|ут)?|मिनट|دقائق|دقيقة|د|分",
     minutes: 1,
   },
   hour: {
     aliases: ["h", "hr", "hrs"],
-    localized:
-      "heures?|horas?|stunden?|or[ae](?=\\s|$)|час(?:а|ов)?|घंट[ाे]|ghant[ae]|ساعات?|ساعة",
     minutes: 60,
   },
   day: {
     aliases: ["d"],
-    localized: "d[ií]as?|jours?|tage?n?|giorn[oi]|д(?:ень|ня|ней)|दिन|din|يوم",
     minutes: 1440,
   },
   week: {
     aliases: ["w", "wk", "wks"],
-    localized:
-      "semanas?|semaines?|wochen?|settiman[ae]|недел[яиюь]|सप्ताह|हफ़्त[ाे]|haft[ae]|أسبوع|اسبوع|أسابيع",
     minutes: 10_080,
   },
   month: {
     aliases: ["mo", "mos", "mth", "mths"],
-    localized:
-      "meses|mes|m[êe]s|mois|monate?n?|mes[ei]|месяц(?:а|ев)?|महीन[ाे]|mahin[ae]|شهر|شهور|أشهر",
     minutes: null,
   },
   year: {
     aliases: ["yr", "yrs"],
-    localized:
-      "a[ñn]os?|anos?|années?|ans|jahre?n?|ann[oi]|год(?:а|ов)?|лет|साल|वर्ष|سنة|سنوات",
     minutes: null,
   },
 } as const;
@@ -161,27 +147,6 @@ export const UNIT_WORDS: Readonly<Record<string, Unit>> = Object.fromEntries(
   )
 );
 export const UNIT_WORD_PATTERN = Object.keys(UNIT_WORDS).join("|");
-
-const LOCALIZED_UNITS = UNIT_ENTRIES.map(
-  ([unit, { localized }]) =>
-    [
-      new RegExp(`(?<![\\p{L}\\p{M}])(?:${localized})(?![\\p{L}\\p{M}])`, "gu"),
-      unit,
-    ] as const
-);
-
-export function normalizeTimeAmounts(text: string): string {
-  let normalized = normalizeRussianAmounts(text)
-    .replace(/\bun quart d['’]heure\b/gu, " quarter hour ")
-    .replace(/\b(?:une +)?demi[-‑ ]heure\b/gu, " half hour ")
-    .replace(/(?<![\p{L}\p{M}])ساعت(?:ين|ان)(?![\p{L}\p{M}])/gu, " 2 hours ");
-  for (const [pattern, unit] of LOCALIZED_UNITS) {
-    normalized = normalized.replace(pattern, ` ${unit} `);
-  }
-  return normalized.replace(LOCALIZED_AMOUNT, (word) =>
-    String(LOCALIZED_NUMBERS[word])
-  );
-}
 
 /** Shorthand and common misspellings, to their canonical word(s). */
 export const ALIASES: Record<string, string> = {
@@ -204,7 +169,6 @@ export const ALIASES: Record<string, string> = {
   "2night": "tonight",
   "2nyt": "tonight",
   aft: "afternoon",
-  afternoons: "afternoons",
   annually: "yearly",
   arvo: "afternoon",
   aftn: "afternoon",
@@ -216,7 +180,6 @@ export const ALIASES: Record<string, string> = {
   evry: "every",
   evng: "evening",
   eves: "evenings",
-  fortnightly: "fortnightly",
   mon: "monday",
   mons: "mondays",
   mornin: "morning",
@@ -258,6 +221,7 @@ export const ALIASES: Record<string, string> = {
   thr: "thursday",
   fri: "friday",
   frii: "friday",
+  fortnightly: "fortnightly",
   sat: "saturday",
   sun: "sunday",
   jan: "january",
@@ -287,7 +251,6 @@ export const ALIASES: Record<string, string> = {
   newyear: "new year",
   paddy: "patrick",
   paddys: "patrick",
-  weeknights: "weeknights",
   "o'clock": "oclock",
   othr: "other",
 };
@@ -328,159 +291,6 @@ export const CORRECTABLE = [
   "starting",
   "beginning",
 ];
-
-const RUSSIAN_AMOUNTS = [
-  ["один|одному|одна", "one"],
-  ["два|двум|две", "two"],
-  ["три|тр[её]м", "three"],
-  ["четыре|четыр[её]м", "four"],
-  ["пять|пяти", "five"],
-  ["шесть|шести", "six"],
-  ["семь|семи", "seven"],
-  ["восемь|восьми", "eight"],
-  ["девять|девяти", "nine"],
-  ["десять|десяти", "ten"],
-  ["одиннадцать|одиннадцати", "eleven"],
-  ["двенадцать|двенадцати", "twelve"],
-  ["полтор[аы]", "1.5"],
-  ["с половиной", "and a half"],
-].map(
-  ([forms, value]) =>
-    [
-      new RegExp(`(?<![\\p{L}\\p{M}])(?:${forms})(?![\\p{L}\\p{M}])`, "gu"),
-      ` ${value} `,
-    ] as const
-);
-
-export const CYRILLIC = /\p{Script=Cyrillic}/u;
-
-function normalizeRussianAmounts(text: string): string {
-  if (!CYRILLIC.test(text)) {
-    return text;
-  }
-  let normalized = text;
-  for (const [pattern, value] of RUSSIAN_AMOUNTS) {
-    normalized = normalized.replace(pattern, value);
-  }
-  return normalized;
-}
-
-// A short Latin weekday can also be a person's name or an English word.
-const AMBIGUOUS_WEEKDAYS: Record<string, string> = {
-  dom: "sunday",
-  lun: "monday",
-  sab: "saturday",
-  sáb: "saturday",
-  ven: "friday",
-  mar: "tuesday",
-  "do.": "thursday",
-};
-const AMBIGUOUS_WEEKDAY = Object.keys(AMBIGUOUS_WEEKDAYS)
-  .map((word) => word.replace(".", "\\."))
-  .join("|");
-const FOREIGN_WEEKDAY = new RegExp(
-  `(?<![\\p{L}\\p{M}])(${AMBIGUOUS_WEEKDAY})\\.?(?= +(?:a la[s]? |às |à |alle |um (?=\\d[^ ]* uhr)|\\d{1,2} *h(?:\\d{2})?\\b))`,
-  "gu"
-);
-const FOREIGN_WEEKDAY_LEAD = new RegExp(
-  `(?<![\\p{L}])(?:cada|tous les|ogni|el|este|ce|questo|prossimo|próximo) +(${AMBIGUOUS_WEEKDAY})(?![\\p{L}\\p{M}])`,
-  "gu"
-);
-
-const HINDI_CONTEXT =
-  /[\p{Script=Devanagari}]|\b(?:aaj|parso[n]?|subah|dopahar|shaam|raat|baje|bje|karna|karke|krna|hain|paas|mein|mila lena|kal\s+tak)\b/iu;
-const HINDI_RECIPIENT = /(?:^|\s)\S+ ko +(?:kal|call|phone)\b/u;
-const KAL = /(?<![\p{L}\p{M}])kal(?![\p{L}\p{M}])/giu;
-
-export function withHinglishContext(phrase: string, context = phrase): string {
-  return HINDI_CONTEXT.test(context) || HINDI_RECIPIENT.test(context)
-    ? phrase.replace(KAL, "tomorrow")
-    : phrase;
-}
-
-export function normalizeAmbiguousWeekdays(phrase: string): string {
-  const weekday = (word: string) => lookup(AMBIGUOUS_WEEKDAYS, word) ?? word;
-  return phrase
-    .replace(FOREIGN_WEEKDAY, (_match, word: string) => weekday(word))
-    .replace(
-      FOREIGN_WEEKDAY_LEAD,
-      (match, word: string) => match.slice(0, -word.length) + weekday(word)
-    );
-}
-
-// Number words used by duration normalization.
-const GERMAN_NUMBERS: Record<string, number> = {
-  acht: 8,
-  drei: 3,
-  eins: 1,
-  elf: 11,
-  fünf: 5,
-  neun: 9,
-  sechs: 6,
-  sieben: 7,
-  vier: 4,
-  zehn: 10,
-  zwei: 2,
-  zwölf: 12,
-};
-
-const ROMANCE_NUMBERS: Record<string, number> = {
-  cinco: 5,
-  cinq: 5,
-  cinque: 5,
-  cuatro: 4,
-  deux: 2,
-  diez: 10,
-  dez: 10,
-  dieci: 10,
-  dix: 10,
-  doce: 12,
-  dois: 2,
-  dos: 2,
-  due: 2,
-  duas: 2,
-  huit: 8,
-  nove: 9,
-  nueve: 9,
-  ocho: 8,
-  once: 11,
-  otto: 8,
-  quatre: 4,
-  quattro: 4,
-  seis: 6,
-  sei: 6,
-  siete: 7,
-  sette: 7,
-  sept: 7,
-  six: 6,
-  tre: 3,
-  tres: 3,
-  trois: 3,
-  três: 3,
-  una: 1,
-  uma: 1,
-  une: 1,
-  undici: 11,
-};
-
-/** Localized quantities are only numbers when they qualify a time unit. */
-const LOCALIZED_NUMBERS: Record<string, number> = {
-  ...GERMAN_NUMBERS,
-  ...ROMANCE_NUMBERS,
-  ein: 1,
-  eine: 1,
-  einem: 1,
-  einen: 1,
-  einer: 1,
-  un: 1,
-  um: 1,
-  uno: 1,
-  venti: 20,
-};
-const LOCALIZED_AMOUNT = new RegExp(
-  `(?<![\\p{L}\\p{M}])(?:${Object.keys(LOCALIZED_NUMBERS).join("|")})(?=\\s+(?:${UNIT_WORD_PATTERN})(?![\\p{L}\\p{M}\\d]))`,
-  "gu"
-);
 
 export const ZONES: Record<string, string> = {
   // People write "PST" in summer meaning Pacific time: abbreviations name
@@ -540,15 +350,6 @@ export const CITY_ZONES: Record<string, string> = {
 // Unicode vulgar fractions decompose into a numerator, fraction slash and
 // denominator. Keep the glyph during date tokenization to distinguish dates.
 export const VULGAR_FRACTION = "[¼½¾⅐-⅞]";
-
-/** Decimal digits that NFKC leaves in their original script. */
-export function normalizeDigits(text: string): string {
-  return text.replace(/[٠-٩۰-۹०-९]/gu, (digit) =>
-    String(
-      digit >= "०" ? digit.charCodeAt(0) - 0x9_66 : digit.charCodeAt(0) % 16
-    )
-  );
-}
 
 export function vulgarFractionValue(glyph: string): number {
   const [numerator, denominator] = glyph.normalize("NFKC").split("⁄");

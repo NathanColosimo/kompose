@@ -86,8 +86,6 @@ const DIGIT_ALIASES = new RegExp(
 const MERIDIEM = String.raw`\s*(a|p)\.?(?:m\b\.?)?(?![\p{L}])(?!\s+(?:day|week|month|year|time|few|couple|bit)\b)`;
 export const APPROXIMATE_CLOCK_CUE = "around|about";
 export const CLOCK_CUE = `at|${APPROXIMATE_CLOCK_CUE}|by|before|after|from|between|@`;
-export const LOCAL_CLOCK_CUE = "alle|à|um|a las|às|в";
-export const DOTTED_DATE_CUE = "il|le|am|den|el|o|a|on";
 const CLOCK_LEAD_BEFORE_DOT = new RegExp(
   `(?:^|[\\s,])(?:${CLOCK_CUE})\\s*$`,
   "u"
@@ -97,8 +95,6 @@ const CLOCK_AFTER_DOT =
   /^\s+(?:(?:at|around|about|after|before)\s+)?\d{1,2}(?::\d{2}|\s*[ap]m| *h(?:\d{2})?)(?![\p{L}\d])/u;
 const CUED_HOUR_AFTER_DOT = /^\s+at\s+\d{1,2}(?=\s|$)/u;
 export const OFFSET_LEAD = "in|within|after";
-export const LOCAL_OFFSET_LEAD =
-  "daqui a|dans|en|em|dentro de|da|tra|fra|через|بعد";
 export const OFFSET_SUFFIX = "later|(?:from|after) (?:now|today)";
 const AMOUNT_WORD = `(?:\\d+(?:[.,]\\d+)?${VULGAR_FRACTION}?|${VULGAR_FRACTION}|half|quarter|${Object.keys(NUMBER_WORDS).join("|")})`;
 const RANGE_SEPARATOR = " *(?:[-–—]| to ) *";

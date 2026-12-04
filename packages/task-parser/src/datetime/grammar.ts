@@ -645,9 +645,6 @@ function readRelative(tokens: Token[], i: number): Read<DaySpec> {
   if (wordsAt(tokens, i + the, "day", "after", "tomorrow")) {
     return { length: the + 3, value: { days: 2, type: "relative" } };
   }
-  if (is(tokens[i + the], "overmorrow")) {
-    return { length: the + 1, value: { days: 2, type: "relative" } };
-  }
   const days = lookup(RELATIVE_DAYS, word(tokens[i]));
   return days === undefined
     ? null
@@ -701,9 +698,6 @@ function readPeriod(tokens: Token[], i: number): Read<DaySpec> {
 
 function readPeriodEnd(tokens: Token[], i: number, at: number): Read<DaySpec> {
   const text = word(tokens[i]);
-  if (text === "midmonth") {
-    return { length: 1, value: { day: 15, months: null, type: "monthDay" } };
-  }
   const shorthand = lookup(PERIOD_SHORTHANDS, text);
   if (shorthand) {
     return { length: 1, value: shorthand };
@@ -1069,7 +1063,7 @@ function readTime(
   if (number.value > 24) {
     return null;
   }
-  // "by 3 november", "bis zum 3. November": a day, not 3 o'clock.
+  // "by 3 november": a day, not 3 o'clock.
   const dot = is(tokens[at + 1], ".") ? 1 : 0;
   if (monthOf(tokens[at + 1 + dot])) {
     return null;
@@ -1536,16 +1530,12 @@ function readOncePer(tokens: Token[], i: number): RepeatRead {
   return freq ? repeatOf(3, freq) : null;
 }
 
-/** "mondays", "on weekdays", "three consecutive Fridays", "[R:12 hours]". */
+/** "mondays", "on weekdays", "[R:12 hours]". */
 function readWeekdayRepeat(
   tokens: Token[],
   i: number,
   repeating: boolean
 ): RepeatRead {
-  const consecutive = readConsecutiveWeekdays(tokens, i);
-  if (consecutive) {
-    return consecutive;
-  }
   const lead = is(tokens[i], "on") ? 1 : 0;
   const at = i + lead;
   const text = word(tokens[at]) ?? "";
@@ -1564,24 +1554,6 @@ function readWeekdayRepeat(
   }
   const list = plural || repeating ? readWeekdayList(tokens, at) : null;
   return list && repeatOf(lead + list.length, "WEEKLY", { byDay: list.value });
-}
-
-function readConsecutiveWeekdays(tokens: Token[], i: number): RepeatRead {
-  const count = numberAt(tokens, i);
-  if (
-    !count ||
-    count.value <= 0 ||
-    !is(tokens[i + count.length], "consecutive")
-  ) {
-    return null;
-  }
-  const weekday = repeatWeekday(tokens[i + count.length + 1]);
-  return weekday === undefined
-    ? null
-    : repeatOf(count.length + 2, "WEEKLY", {
-        byDay: [weekday],
-        count: count.value,
-      });
 }
 
 function readSpanInterval(tokens: Token[]): RepeatRead {
@@ -1926,7 +1898,7 @@ function readMeal(tokens: Token[], phrase: Phrase, i: number) {
   return 2;
 }
 
-/** "starting", "until", "up to": where the next day goes. */
+/** "starting", "until": where the next day goes. */
 function readMarker(
   tokens: Token[],
   phrase: Phrase,
@@ -1947,9 +1919,6 @@ function readMarker(
   if (UNTIL_WORDS.has(text) && (phrase.repeat || repeating)) {
     const up = is(tokens[i + 1], "on", "to") ? 1 : 0;
     return { length: 1 + up, value: text === "through" ? "through" : "until" };
-  }
-  if (wordsAt(tokens, i, "up", ["to", "until"]) && phrase.repeat) {
-    return { length: 2, value: "until" };
   }
   return null;
 }
