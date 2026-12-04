@@ -15,31 +15,10 @@ const MAX_WORD_CHARS = 100;
 const COMBINING_MARK = /\p{Mn}/u;
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 const WHITESPACE = /\s/u;
-const PUNCTUATION = /\p{P}/u;
-
-function isPunctuation(char: string) {
-  const cp = char.codePointAt(0) ?? 0;
-  return (
-    (cp >= 33 && cp <= 47) ||
-    (cp >= 58 && cp <= 64) ||
-    (cp >= 91 && cp <= 96) ||
-    (cp >= 123 && cp <= 126) ||
-    PUNCTUATION.test(char)
-  );
-}
-
-function isChinese(cp: number) {
-  return (
-    (cp >= 0x4e_00 && cp <= 0x9f_ff) ||
-    (cp >= 0x34_00 && cp <= 0x4d_bf) ||
-    (cp >= 0x2_00_00 && cp <= 0x2_a6_df) ||
-    (cp >= 0x2_a7_00 && cp <= 0x2_b7_3f) ||
-    (cp >= 0x2_b7_40 && cp <= 0x2_b8_1f) ||
-    (cp >= 0x2_b8_20 && cp <= 0x2_ce_af) ||
-    (cp >= 0xf9_00 && cp <= 0xfa_ff) ||
-    (cp >= 0x2_f8_00 && cp <= 0x2_fa_1f)
-  );
-}
+// BertPreTokenizer includes ASCII symbols along with Unicode punctuation.
+const PUNCTUATION = /[!-/:-@[-`{-~\p{P}]/u;
+const CJK =
+  /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2f800}-\u{2fa1f}]/u;
 
 /** A normalized character and the UTF-16 range it came from. */
 interface Char {
@@ -85,13 +64,13 @@ function splitWords(text: string): Char[][] {
     }
     if (WHITESPACE.test(char)) {
       split();
-    } else if (isChinese(char.codePointAt(0) ?? 0)) {
+    } else if (CJK.test(char)) {
       split({ end: index, start, text: char });
     } else {
       // Lowercase, then strip accents (NFD without combining marks).
       for (const part of char.toLowerCase().normalize("NFD")) {
         const normalized = { end: index, start, text: part };
-        if (isPunctuation(part)) {
+        if (PUNCTUATION.test(part)) {
           split(normalized);
         } else if (!COMBINING_MARK.test(part)) {
           current.push(normalized);
@@ -124,20 +103,16 @@ export class WordPiece {
       return [{ end, id: this.#unk, start }];
     }
     const pieces: Piece[] = [];
-    let from = 0;
-    while (from < word.length) {
+    let remaining = word.map((char) => char.text).join("");
+    for (let from = 0; from < word.length; ) {
+      let candidate = remaining;
+      const prefix = from === 0 ? "" : "##";
       let to = word.length;
-      let id: number | undefined;
-      while (to > from) {
-        const text = word
-          .slice(from, to)
-          .map((char) => char.text)
-          .join("");
-        id = this.#vocab.get(from > 0 ? `##${text}` : text);
-        if (id !== undefined) {
-          break;
-        }
+      let id = this.#vocab.get(prefix + candidate);
+      while (id === undefined && to > from + 1) {
         to -= 1;
+        candidate = candidate.slice(0, -(word[to]?.text.length ?? 1));
+        id = this.#vocab.get(prefix + candidate);
       }
       if (id === undefined) {
         return [{ end, id: this.#unk, start }];
@@ -147,6 +122,7 @@ export class WordPiece {
         id,
         start: word[from]?.start ?? start,
       });
+      remaining = remaining.slice(candidate.length);
       from = to;
     }
     return pieces;

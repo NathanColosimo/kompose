@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Kernel } from "./kernel";
-import type { Matrix } from "./weights";
+import type { Int8Matrix } from "./weights";
 
 function random(seed: number) {
   let state = seed;
@@ -15,7 +15,7 @@ const n = 13;
 const rows = 18;
 const cols = 64;
 const x = Float32Array.from({ length: n * cols }, () => next() * 6 - 2);
-const weight: Matrix = {
+const weight: Int8Matrix = {
   cols,
   data: Int8Array.from({ length: rows * cols }, () =>
     Math.round(next() * 254 - 127)
@@ -47,8 +47,7 @@ function reference() {
 function kernelLinear(relaxed: boolean) {
   const kernel = new Kernel({ relaxed });
   const placed = { ...weight, data: weight.data.slice() };
-  kernel.place(placed, bias);
-  return Array.from(kernel.linear(x, n, placed));
+  return Array.from(kernel.linear(placed, bias)(x, n));
 }
 
 describe("int8 kernel", () => {
