@@ -56,6 +56,8 @@ import type {
   TaskSegment,
 } from "./day-items";
 import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
+import type { Span } from "./title-pin";
+import { clearSpans } from "./title-pin";
 
 export const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** All-day chips shown per day before "+N more". */
@@ -77,6 +79,9 @@ const SLEEP_COLOR = {
 };
 /** From this width a sleep's label has room for its times too. */
 const WIDE_SLEEP_LABEL_PT = 208;
+
+/** From this height a block keeps its title in view while its top is scrolled away. */
+const PINNED_TITLE_BLOCK_PT = 80;
 
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 function createGutterPt(visibleDays: number): number {
@@ -194,6 +199,7 @@ function TimedGoogleEventBlock({
   ...position
 }: {
   areaWidth: number;
+  clearSpans?: Span[];
   columnIndex?: number;
   columnSpan?: number;
   drag?: BlockDrag;
@@ -739,18 +745,43 @@ export const DayColumn = memo(function DayColumnInner({
     blocks.map(({ id, segment, type }) => collisionItem(segment, id, type)),
     { minDrawnMinutes: minDrawnMinutes(hourHeight) }
   );
+  // Each block's drawn top and bottom, in points from midnight.
+  const frames = blocks.map(({ id, segment }) => {
+    const top = blockTop(segment, hourHeight);
+    return {
+      bottom: top + blockHeight(segmentMinutes(segment), hourHeight),
+      id,
+      top,
+    };
+  });
   // A 15-minute block is 14pt tall: short blocks take touches a little
   // past their edges.
-  const slops = touchSlops(
-    blocks.map(({ id, segment }) => {
-      const top = blockTop(segment, hourHeight);
-      return {
-        bottom: top + blockHeight(segmentMinutes(segment), hourHeight),
-        id,
-        top,
-      };
-    })
-  );
+  const slops = touchSlops(frames);
+  /**
+   * A long block's stretches that no deeper block is drawn over, for its
+   * pinned title; undefined for a block too short to pin one in.
+   */
+  const clearSpansOf = (id: string) => {
+    const frame = frames.find((candidate) => candidate.id === id);
+    const depth = layouts.get(id)?.stackDepth ?? 0;
+    if (!frame || frame.bottom - frame.top < PINNED_TITLE_BLOCK_PT) {
+      return;
+    }
+    return clearSpans(
+      frame.bottom - frame.top,
+      frames
+        .filter(
+          (over) =>
+            (layouts.get(over.id)?.stackDepth ?? 0) > depth &&
+            over.top < frame.bottom &&
+            over.bottom > frame.top
+        )
+        .map((over) => ({
+          bottom: over.bottom - frame.top,
+          top: over.top - frame.top,
+        }))
+    );
+  };
   /** What a hold and drag on `segment`'s block does; `onDrop` saves the change. */
   const dragOf = (
     id: string,
@@ -829,6 +860,7 @@ export const DayColumn = memo(function DayColumnInner({
         {events.map((event) => (
           <TimedGoogleEventBlock
             areaWidth={areaWidth}
+            clearSpans={clearSpansOf(eventKey(event.source))}
             // An event that can't be edited (a birthday, a calendar the
             // user can only view) can't be picked up either.
             drag={
@@ -860,6 +892,7 @@ export const DayColumn = memo(function DayColumnInner({
           return (
             <EventBlock
               areaWidth={areaWidth}
+              clearSpans={clearSpansOf(`workout-${workout.id}`)}
               color={
                 isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light
               }
@@ -885,6 +918,7 @@ export const DayColumn = memo(function DayColumnInner({
           return (
             <TaskBlock
               areaWidth={areaWidth}
+              clearSpans={clearSpansOf(task.id)}
               color={taskTagSwatch(task.tags)}
               description={task.description}
               details={taskDetails(task)}
