@@ -119,7 +119,11 @@ Uses `expo-router/native-tabs` for platform-native tab bars:
 - iOS: Native UITabBar with SF Symbols, liquid glass on iOS 26+
 - Android: Material 3 bottom navigation
 
-Tab labels/icons use `NativeTabs.Trigger.Label` and `NativeTabs.Trigger.Icon`.
+The bar shows icons only. Each tab still has a `NativeTabs.Trigger.Label`,
+marked `hidden`, because a hidden label is what VoiceOver reads for the tab.
+Icons are SF Symbols, filled when selected, tinted with the theme's foreground
+colour rather than the system blue. On iOS 26 the bar shrinks while a list
+scrolls down (`minimizeBehavior="onScrollDown"`).
 
 Each tab is wrapped in a Stack for native headers. Header controls use `Stack.Screen` with `headerLeft`/`headerRight` options.
 

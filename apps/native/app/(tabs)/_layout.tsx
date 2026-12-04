@@ -1,25 +1,36 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useAppleHealthSync } from "@/hooks/use-apple-health-sync";
+import { useColor } from "@/hooks/use-color";
 
 export const unstable_settings = { initialRouteName: "(tasks)" };
 
 // Each tab uses a Stack for headers, which NativeTabs does not render.
 export default function TabLayout() {
   useAppleHealthSync();
+  const tintColor = useColor("foreground");
 
+  // Labels are hidden, not left out: a hidden label is still the tab's name
+  // for VoiceOver.
   return (
-    <NativeTabs>
+    <NativeTabs minimizeBehavior="onScrollDown" tintColor={tintColor}>
       <NativeTabs.Trigger name="(tasks)">
-        <NativeTabs.Trigger.Label>Tasks</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="checkmark.square" />
+        <NativeTabs.Trigger.Label hidden>Tasks</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{
+            default: "checkmark.circle",
+            selected: "checkmark.circle.fill",
+          }}
+        />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(calendar)">
-        <NativeTabs.Trigger.Label>Calendar</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Calendar</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(settings)">
-        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="gear" />
+        <NativeTabs.Trigger.Label hidden>Settings</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "gearshape", selected: "gearshape.fill" }}
+        />
       </NativeTabs.Trigger>
     </NativeTabs>
   );
