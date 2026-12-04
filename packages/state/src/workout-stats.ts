@@ -11,7 +11,7 @@ export type WorkoutStatKey =
   | "maxHeartRate"
   | "strain";
 
-export interface WorkoutStat {
+interface WorkoutStat {
   /** On the block, number first: "13.8 strain", "792 cal.". */
   blockLabel: string;
   key: WorkoutStatKey;
@@ -133,7 +133,7 @@ export function workoutBlockStats(details: WorkoutDetails): WorkoutStat[] {
   return workoutStats(details).filter((stat) => stat.key !== "maxHeartRate");
 }
 
-export interface HeartRateZone {
+interface HeartRateZone {
   /** The zone's part of the workout's recorded time, 0 to 1. */
   share: number;
   /** "12m". */
@@ -142,7 +142,17 @@ export interface HeartRateZone {
   zone: number;
 }
 
-/** Time in each heart rate zone, or null when WHOOP sent none. */
+/** "12m", or "<1m" for under a minute that still counts. */
+function zoneTime(minutes: number): string {
+  return minutes > 0 && minutes < 0.5
+    ? "<1m"
+    : formatDuration(Math.round(minutes));
+}
+
+/**
+ * Time in each heart rate zone, zone 5 first as WHOOP lists them, or null
+ * when WHOOP sent none.
+ */
 export function heartRateZones(
   details: WorkoutDetails
 ): HeartRateZone[] | null {
@@ -151,9 +161,11 @@ export function heartRateZones(
   if (!minutes || total === 0) {
     return null;
   }
-  return minutes.map((value, zone) => ({
-    share: value / total,
-    time: formatDuration(Math.round(value)),
-    zone,
-  }));
+  return minutes
+    .map((value, zone) => ({
+      share: value / total,
+      time: zoneTime(value),
+      zone,
+    }))
+    .reverse();
 }

@@ -46,17 +46,25 @@ describe("workoutStats", () => {
 });
 
 describe("heartRateZones", () => {
-  test("gives each zone's time and share", () => {
+  test("gives each zone's time and share, zone 5 first", () => {
     const zones = heartRateZones(details);
-    expect(zones?.map((zone) => zone.time)).toEqual([
-      "0m",
-      "10m",
-      "25m",
-      "20m",
-      "5m",
-      "0m",
+    expect(zones?.map(({ time, zone }) => `${zone}: ${time}`)).toEqual([
+      "5: 0m",
+      "4: 5m",
+      "3: 20m",
+      "2: 25m",
+      "1: 10m",
+      "0: 0m",
     ]);
-    expect(zones?.[2]?.share).toBeCloseTo(25 / 60);
+    expect(zones?.find((zone) => zone.zone === 2)?.share).toBeCloseTo(25 / 60);
+  });
+
+  test("shows a few seconds in a zone as under a minute", () => {
+    const zones = heartRateZones({
+      heartRateZoneMinutes: [10, 0, 0, 0, 0, 0.4],
+      strain: 5,
+    });
+    expect(zones?.[0]?.time).toBe("<1m");
   });
 
   test("is null without zone times", () => {

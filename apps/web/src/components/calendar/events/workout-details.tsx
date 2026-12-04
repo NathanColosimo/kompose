@@ -86,8 +86,7 @@ export function WorkoutDetails({
           <div className="flex flex-col gap-1 px-1 pb-1">
             <p className="text-muted-foreground text-xs">Heart rate zones</p>
             <ol className="flex flex-col gap-1">
-              {/* Zone 5 first, as WHOOP lists them. */}
-              {[...zones].reverse().map(({ share, time: zoneTime, zone }) => (
+              {zones.map(({ share, time: zoneTime, zone }) => (
                 <li className="flex h-5 items-center gap-2 text-xs" key={zone}>
                   <span className="text-muted-foreground w-11 shrink-0">
                     Zone {zone}

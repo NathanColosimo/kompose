@@ -100,7 +100,7 @@ What one WHOOP day becomes (`toRows` in `service.ts`):
 | The recovery's `recovery_score` | `day_metric` `recovery_score` |
 | The primary sleep's asleep time and `sleep_performance_percentage` | `day_metric` `sleep_duration_min` and `sleep_performance` |
 | Each sleep and nap | `activity` of kind `sleep`, with `asleepMinutes` and `nap` |
-| Each workout | `activity` of kind `workout`, titled with its `sport_name` as WHOOP's app shows it (`weightlifting_msk` is "Weightlifting", `functional_fitness` is "Functional fitness"). Its details: `strain`, `energyBurnedKcal` (its `kilojoule` in kilocalories), `averageHeartRate`, `maxHeartRate`, `distanceMeters`, `elevationGainMeters` (`altitude_gain_meter`) and `heartRateZoneMinutes` (minutes in zones 0 to 5). Any but strain is left out when WHOOP has none |
+| Each workout | `activity` of kind `workout`, titled with its `sport_name` as WHOOP's app shows it (`weightlifting_msk` is "Weightlifting", `functional_fitness` is "Functional Fitness"). Its details: `strain`, `energyBurnedKcal` (its `kilojoule` in kilocalories), `averageHeartRate`, `maxHeartRate`, `distanceMeters`, `elevationGainMeters` (`altitude_gain_meter`) and `heartRateZoneMinutes` (minutes in zones 0 to 5). Any but strain is left out when WHOOP has none |
 
 Every row's `date` is the display day from the grouping above. A number WHOOP hasn't scored yet has no row.
 

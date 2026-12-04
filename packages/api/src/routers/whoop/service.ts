@@ -165,16 +165,19 @@ const SPORT_TITLES: Record<string, string> = {
 };
 
 /**
- * A workout's title from WHOOP's sport name: "weightlifting_msk" becomes
- * "Weightlifting" and "functional_fitness" becomes "Functional fitness".
+ * A workout's title from WHOOP's sport name, capitalized as WHOOP's app shows
+ * it: "weightlifting_msk" becomes "Weightlifting" and "functional_fitness"
+ * becomes "Functional Fitness".
  */
 function sportTitle(sportName: string) {
-  const known = SPORT_TITLES[sportName];
-  if (known) {
-    return known;
-  }
-  const words = sportName.replaceAll("_", " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return (
+    SPORT_TITLES[sportName] ??
+    sportName
+      .split("_")
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ")
+  );
 }
 
 /** A WHOOP day as the rows Kompose stores. See documents/whoop.md. */

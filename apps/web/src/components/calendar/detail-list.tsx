@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export interface DetailListRow {
+interface DetailListRow {
   icon: ReactNode;
   key: string;
   label: string;

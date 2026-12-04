@@ -782,14 +782,11 @@ function WorkoutSheet({
               {name}: {value}
             </Text>
           ))}
-          {/* Zone 5 first, as WHOOP lists them. */}
-          {[...(heartRateZones(workout.details) ?? [])]
-            .reverse()
-            .map(({ time, zone }) => (
-              <Text className="text-muted-foreground" key={zone}>
-                Heart rate zone {zone}: {time}
-              </Text>
-            ))}
+          {heartRateZones(workout.details)?.map(({ time, zone }) => (
+            <Text className="text-muted-foreground" key={zone}>
+              Heart rate zone {zone}: {time}
+            </Text>
+          ))}
           <Text className="text-muted-foreground text-sm">
             From {workout.source}. Edit workouts in the {workout.source} app.
           </Text>
