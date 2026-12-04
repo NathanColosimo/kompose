@@ -3,6 +3,7 @@
  * "quarter to five", "9am PT".
  */
 import type { Temporal } from "temporal-polyfill";
+import type { Phrase } from "./datetime/grammar";
 import { isElapsedOffset, parsePhrase } from "./datetime/grammar";
 import { resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
@@ -13,7 +14,7 @@ import { tokenize } from "./datetime/tokens";
  * schedule ("mon wed fri").
  */
 export function resolveWhen(
-  text: string,
+  input: string | Phrase,
   {
     now,
     repeating = false,
@@ -26,15 +27,14 @@ export function resolveWhen(
   }
 ) {
   return resolvePhrase(
-    parsePhrase(tokenize(text), repeating),
+    typeof input === "string" ? readWhen(input, repeating) : input,
     now,
     repeatCutoff
   );
 }
 
 /** Whether a phrase gives only a time of day ("4pm", "17h", "half nine"). */
-export function isClockOnly(text: string): boolean {
-  const phrase = parsePhrase(tokenize(text));
+export function isClockOnly(phrase: Phrase): boolean {
   return (
     (phrase.time !== null || phrase.part !== null || phrase.noTime) &&
     phrase.day === null &&
@@ -43,9 +43,8 @@ export function isClockOnly(text: string): boolean {
   );
 }
 
-/** A day part such as "Thursday morning" supplies a default clock. */
-export function hasExplicitClock(text: string): boolean {
-  return parsePhrase(tokenize(text)).time !== null;
+export function readWhen(text: string, repeating = false) {
+  return parsePhrase(tokenize(text), repeating);
 }
 
 /** Whether a fragment is a complete elapsed offset ("in 15 min"). */

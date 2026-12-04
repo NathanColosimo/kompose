@@ -1,19 +1,19 @@
 import type { Temporal } from "temporal-polyfill";
+import type { Phrase } from "./datetime/grammar";
+import { hasWeekdayList, parsePhrase } from "./datetime/grammar";
+import type { Token } from "./datetime/tokens";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
+  isBareClockFragment,
   OFFSET_LEAD,
   OFFSET_SUFFIX,
+  tokenize,
 } from "./datetime/tokens";
 import { parseDuration } from "./duration";
 import type { TaskRecurrence } from "./recurrence";
 import type { Span } from "./spans";
-import {
-  hasExplicitClock,
-  isClockOnly,
-  isElapsedPhrase,
-  resolveWhen,
-} from "./when";
+import { isClockOnly, isElapsedPhrase, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
   description: string | null;
@@ -61,11 +61,7 @@ const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
-const BARE_CLOCK_PATTERN =
-  /^(?:at |around |about )?(?!0\d)\d{1,2}(?:[:.]\d{2})?$/iu;
-const MORNING_PATTERN = /\b(?:morning|a\.?m)\b/iu;
-const EVENING_PATTERN = /\b(?:tonight|evening|night|afternoon|p\.?m)\b/iu;
-
+const SEPARATE_MERIDIEM = /\b(?<letter>[ap])\.?m\b/iu;
 /** Restore a cue that sits just outside the labelled schedule. */
 function withScheduleContext(span: Span, text?: string) {
   const phrase = span.text.trim();
@@ -100,23 +96,25 @@ function scheduleJoiner(
   piece: string,
   now: Temporal.ZonedDateTime
 ) {
-  if (
-    (RANGE_JOINER_PATTERN.test(gap) ||
-      (BETWEEN_PATTERN.test(previous) && gap.trim().toLowerCase() === "and")) &&
-    hasExplicitClock(previous) &&
-    isClockOnly(piece)
-  ) {
-    return gap;
-  }
+  const range =
+    RANGE_JOINER_PATTERN.test(gap) ||
+    (BETWEEN_PATTERN.test(previous) && gap.trim().toLowerCase() === "and");
   const spoken =
     SPOKEN_SEPARATOR_PATTERN.test(gap) && OFFSET_LEAD_PATTERN.test(previous);
-  if (!(spoken || WHEN_JOINER_PATTERN.test(gap))) {
+  const plainJoin = WHEN_JOINER_PATTERN.test(gap) ? gap : null;
+  if (!(range || spoken || plainJoin !== null)) {
     return null;
   }
-  if (isClockOnly(piece) && resolveWhen(previous, { now })?.time) {
-    return null;
+  if (isClockOnly(readWhen(piece))) {
+    const before = readWhen(previous);
+    if (range && before.time) {
+      return gap;
+    }
+    if (resolveWhen(before, { now })?.time) {
+      return null;
+    }
   }
-  return spoken ? "" : gap;
+  return spoken ? "" : plainJoin;
 }
 
 interface Schedule {
@@ -124,59 +122,76 @@ interface Schedule {
   pieces: string[];
 }
 
+interface SchedulePiece {
+  phrase: Phrase;
+  text: string;
+  tokens: Token[];
+}
+
+function schedulePiece(text: string): SchedulePiece {
+  const tokens = tokenize(text);
+  return { text, tokens, phrase: parsePhrase(tokens) };
+}
+
 /** Across separate expressions, keep the first date and the last clock. */
-function selectSchedule({ first, pieces }: Schedule, correction: number) {
+function selectSchedule(
+  { first, pieces }: Schedule,
+  correction: number
+): SchedulePiece & { clock?: SchedulePiece; day?: SchedulePiece } {
   if (pieces.length <= 1) {
-    return { text: pieces[0] ?? "" };
+    const text = pieces[0] ?? "";
+    return schedulePiece(text);
   }
-  let day: string | undefined;
-  let clock: string | undefined;
+  let day: SchedulePiece | undefined;
+  let clock: SchedulePiece | undefined;
   const corrected = correction > (first?.start ?? 0);
-  for (const piece of pieces) {
-    if (isClockOnly(piece)) {
+  for (const text of pieces) {
+    const piece = schedulePiece(text);
+    if (isClockOnly(piece.phrase)) {
       clock = piece;
-    } else if (day === undefined || corrected) {
+    } else if (!day || corrected) {
       day = piece;
     }
   }
-  return {
-    clock,
-    day,
-    text: day && clock ? `${day} ${clock}` : day || clock || "",
-  };
+  if (day && clock) {
+    const text = `${day.text} ${clock.text}`;
+    return { ...schedulePiece(text), clock, day };
+  }
+  return day ?? clock ?? schedulePiece("");
 }
 
-/** "7:30" after "tomorrow morning" is 7:30am; "8" after "tonight" is 8pm. */
-function withMeridiemOf(day: string, clock: string) {
-  if (!BARE_CLOCK_PATTERN.test(clock)) {
-    return clock;
-  }
-  if (MORNING_PATTERN.test(day)) {
-    return `${clock}am`;
-  }
-  return EVENING_PATTERN.test(day) ? `${clock}pm` : clock;
-}
-
-/** A day piece read on its own, with the clock piece's time when there is one. */
+/** A later clock replaces the time on an earlier named day. */
 function resolvePieces(
-  schedule: ReturnType<typeof selectSchedule>,
+  { text, phrase, day, clock }: ReturnType<typeof selectSchedule>,
   now: Temporal.ZonedDateTime
 ) {
-  if (!(schedule.day && schedule.clock)) {
-    return schedule.text ? resolveWhen(schedule.text, { now }) : null;
+  if (!(day && clock)) {
+    return text ? resolveWhen(phrase, { now }) : null;
   }
-  const { day } = schedule;
-  const clock = withMeridiemOf(day, schedule.clock);
-  const date = resolveWhen(day, { now });
-  // "thanksgiving" + "3pm ET": read together, so the zone can move the day.
+  const date = resolveWhen(day.phrase, { now });
   if (!date?.time) {
-    return resolveWhen(`${day} ${clock}`, { now }) ?? date;
+    // Read together so a zone in the clock can move the day.
+    return resolveWhen(phrase, { now }) ?? date;
   }
-  // "tomorrow at 3 … no, 4": the later clock replaces the day's.
-  const time = resolveWhen(clock, {
+  let clockPhrase = clock.phrase;
+  const time = clockPhrase.time;
+  if (time?.meridiem === null && isBareClockFragment(clock.text)) {
+    const part = day.phrase.part;
+    const inferred = part === "morning" ? "am" : "pm";
+    const meridiem = part
+      ? inferred
+      : SEPARATE_MERIDIEM.exec(day.text)?.groups?.letter?.toLowerCase();
+    if (meridiem) {
+      clockPhrase = {
+        ...clockPhrase,
+        time: { ...time, meridiem: meridiem.startsWith("a") ? "am" : "pm" },
+      };
+    }
+  }
+  const later = resolveWhen(clockPhrase, {
     now: date.date.toZonedDateTime({ timeZone: now.timeZoneId }),
   });
-  return time?.time ? { ...date, end: time.end, time: time.time } : date;
+  return later?.time ? { ...date, end: later.end, time: later.time } : date;
 }
 
 function sentence(text: string) {
@@ -209,29 +224,39 @@ function titlePrefix(span: Span, before: string) {
   }
 }
 
-function repairTitleBoundaries(spans: Span[], text: string) {
-  return spans.flatMap((span, index) => {
-    if (spans[index - 1]?.label !== "T") {
-      return [span];
+function repairTitleBoundaries(spans: Span[], text?: string) {
+  if (!text) {
+    return;
+  }
+  for (let i = 1; i < spans.length; i += 1) {
+    const span = spans[i];
+    if (
+      !span ||
+      (span.label !== "S" && span.label !== "U") ||
+      spans[i - 1]?.label !== "T"
+    ) {
+      continue;
     }
-    const prefix =
-      span.label === "S" || span.label === "U"
-        ? titlePrefix(span, text.slice(0, span.start))
-        : undefined;
+    const prefix = titlePrefix(span, text.slice(0, span.start));
     if (!prefix) {
-      return [span];
+      continue;
     }
-    const title: Span = {
+    spans[i] = {
+      start: span.start,
       end: span.start + prefix.length,
       label: "T",
-      start: span.start,
       text: prefix,
     };
     const rest = span.text.slice(prefix.length).trimStart();
-    return rest
-      ? [title, { ...span, start: span.end - rest.length, text: rest }]
-      : [title];
-  });
+    if (rest) {
+      i += 1;
+      spans.splice(i, 0, {
+        ...span,
+        start: span.end - rest.length,
+        text: rest,
+      });
+    }
+  }
 }
 
 const ELAPSED_LEAD_PATTERN = new RegExp(
@@ -328,8 +353,8 @@ function assembleFields(
   now: Temporal.ZonedDateTime,
   text?: string
 ) {
-  const ordered = [...original].sort((a, b) => a.start - b.start);
-  const spans = text ? repairTitleBoundaries(ordered, text) : ordered;
+  const spans = [...original].sort((a, b) => a.start - b.start);
+  repairTitleBoundaries(spans, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
     text && ELAPSED_CUE.test(text.normalize("NFKC")) ? text : undefined;
@@ -340,9 +365,11 @@ function assembleFields(
   };
   let correction = -1;
   let previous: Span | undefined;
-  let index = 0;
-  let current = spans[index];
-  while (current) {
+  for (let index = 0; index < spans.length; index += 1) {
+    const current = spans[index];
+    if (!current) {
+      break;
+    }
     const offset = elapsed
       ? collectOffset(spans, index, elapsed, hasStart)
       : null;
@@ -374,13 +401,12 @@ function assembleFields(
         label satisfies never;
     }
     previous = span;
-    index = (offset?.lastIndex ?? index) + 1;
-    current = spans[index];
+    index = offset?.lastIndex ?? index;
   }
   return {
     description: sentence(cleanField(prose.D)) || null,
     duration: cleanField(prose.M),
-    links: (text ? ordered : original)
+    links: (text ? spans : original)
       .filter(({ label }) => label === "L")
       .map(({ text: link }) => toLink(link)),
     repeatText: cleanField(prose.R),
@@ -418,18 +444,18 @@ export function resolveFields({
   } = assembleFields(original, now, text);
   const startText = startPieces.text;
   const dueText = duePieces.text;
-  const clockDeadline = !!dueText && isClockOnly(dueText);
+  const clockDeadline = !!dueText && isClockOnly(duePieces.phrase);
 
   const repeat = repeatText
     ? resolveRepeat({
         clockDeadline,
-        dueText,
+        due: duePieces,
         now,
         repeatText,
         startText,
         endCue: repeatEndCue(dueSpan, text),
       })
-    : weekdayList(startText, now);
+    : weekdayList(startPieces, now);
   const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
@@ -439,9 +465,9 @@ export function resolveFields({
       ? anchor.date.toZonedDateTime({
           plainTime:
             anchor.time &&
-            hasExplicitClock(
-              repeat?.time ? `${repeatText} ${startText}` : startText
-            )
+            (repeat?.time
+              ? readWhen(`${repeatText} ${startText}`).time
+              : startPieces.phrase.time)
               ? anchor.time
               : undefined,
           timeZone: now.timeZoneId,
@@ -467,11 +493,17 @@ const ALTERNATIVE_PATTERN = /\b(?:or|either)\b/iu;
  * A start that lists several weekdays ("gym mon wed fri at 6am") repeats
  * weekly on them, unless they're alternatives ("mon or tue").
  */
-function weekdayList(startText: string, now: Temporal.ZonedDateTime) {
-  if (!startText || ALTERNATIVE_PATTERN.test(startText)) {
+function weekdayList(
+  { text, phrase, tokens }: SchedulePiece,
+  now: Temporal.ZonedDateTime
+) {
+  if (
+    !(phrase.repeat || hasWeekdayList(tokens)) ||
+    ALTERNATIVE_PATTERN.test(text)
+  ) {
     return null;
   }
-  const resolved = resolveWhen(startText, { now, repeating: true });
+  const resolved = resolveWhen(parsePhrase(tokens, true), { now });
   const recurrence = resolved?.recurrence;
   return recurrence?.freq === "WEEKLY" && recurrence.byDay.length >= 2
     ? resolved
@@ -512,23 +544,24 @@ function rangeMinutes(when: ReturnType<typeof resolveWhen>) {
  */
 function resolveRepeat({
   clockDeadline,
-  dueText,
+  due,
   endCue,
   now,
   repeatText,
   startText,
 }: {
   clockDeadline: boolean;
-  dueText: string;
+  due: SchedulePiece;
   endCue: "through" | "until" | null;
   now: Temporal.ZonedDateTime;
   repeatText: string;
   startText: string;
 }) {
+  const dueText = due.text;
   const base =
     endCue && dueText ? `${repeatText} ${endCue} ${dueText}` : repeatText;
   const repeatCutoff =
-    !endCue && clockDeadline ? resolveWhen(dueText, { now })?.time : null;
+    !endCue && clockDeadline ? resolveWhen(due.phrase, { now })?.time : null;
   const candidates = [
     startText && `${base} starting ${startText}`,
     !endCue && dueText && !clockDeadline && `${base} on ${dueText}`,
