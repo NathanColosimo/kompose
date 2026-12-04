@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { resolveFields } from "./fields";
+import { resolveFields, titleWithout } from "./fields";
 import { parseMarkup } from "./spans";
 
 const now = Temporal.ZonedDateTime.from(
@@ -218,5 +218,35 @@ describe("resolveFields", () => {
       "https://github.com/a/b/pull/1",
       "https://x.dev/y",
     ]);
+  });
+});
+
+describe("titleWithout", () => {
+  function title(marked: string) {
+    const { spans, text } = parseMarkup(marked);
+    return titleWithout(spans, ["S", "M"], text);
+  }
+
+  test("drops the fields named, their linking words and the filler", () => {
+    expect(
+      title(
+        "[F:remind me to] [T:have lunch with Ana] on [S:friday at 1pm] for [M:45m]"
+      )
+    ).toBe("Have lunch with Ana");
+  });
+
+  test("keeps everything else that was read, in the order typed", () => {
+    expect(
+      title(
+        "[T:dentist] [S:tomorrow 3-4pm] [D:high priority], [G:#health] by [U:friday]"
+      )
+    ).toBe("Dentist high priority, #health friday");
+    expect(title("[T:standup] [R:every monday] [M:15m]")).toBe(
+      "Standup every monday"
+    );
+  });
+
+  test("is empty when only the fields named were read", () => {
+    expect(title("[S:lunch]")).toBe("");
   });
 });

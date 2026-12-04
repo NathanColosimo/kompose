@@ -33,6 +33,7 @@ import {
   FormScroll,
   FormSection,
   FormTextArea,
+  FormTitleReading,
   FormWheel,
   VALUE_FILL,
 } from "@/components/form/form";
@@ -487,10 +488,6 @@ function TaskForm({
     ]);
   }
 
-  // A capital letter alone isn't worth a line.
-  const savesAs =
-    savedTitle !== "" &&
-    savedTitle.toLowerCase() !== draft.title.trim().toLowerCase();
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
     (tag) => readTagIds.includes(tag.id) && draft.tagIds.includes(tag.id)
@@ -571,30 +568,27 @@ function TaskForm({
                 submitBehavior="blurAndSubmit"
                 value={draft.title}
               />
-              {savesAs || readTags.length > 0 ? (
-                // What was read from the title: a tag that was read can be
-                // off the end of the row of tags on the keyboard, and the
-                // title itself isn't marked up.
-                <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
-                  {savesAs ? (
-                    <Text className="text-muted-foreground text-[13px]">
-                      {`Saves as “${savedTitle}”`}
-                    </Text>
-                  ) : null}
-                  {readTags.map((tag) => (
-                    <View className="flex-row items-center gap-1" key={tag.id}>
-                      <TagGlyph
-                        className="text-muted-foreground"
-                        size={13}
-                        tag={tag}
-                      />
-                      <Text className="text-muted-foreground text-[13px]">
-                        {tag.name}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
+              {/* The tags that were read too: one can be off the end of the
+                  row of tags on the keyboard. */}
+              <FormTitleReading saved={savedTitle} typed={draft.title}>
+                {readTags.length > 0
+                  ? readTags.map((tag) => (
+                      <View
+                        className="flex-row items-center gap-1"
+                        key={tag.id}
+                      >
+                        <TagGlyph
+                          className="text-muted-foreground"
+                          size={13}
+                          tag={tag}
+                        />
+                        <Text className="text-muted-foreground text-[13px]">
+                          {tag.name}
+                        </Text>
+                      </View>
+                    ))
+                  : null}
+              </FormTitleReading>
             </View>
           </FormItem>
         </FormSection>
