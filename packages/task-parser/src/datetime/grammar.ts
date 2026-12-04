@@ -7,6 +7,7 @@ import { HOLIDAYS } from "./holidays";
 import type { DayPart, Unit } from "./lexicon";
 import {
   CITY_ZONES,
+  FRACTION_WORDS,
   lookup,
   MONTHS,
   NUMBER_WORDS,
@@ -311,12 +312,12 @@ function fractionAt(tokens: Token[], i: number): Read<number> {
     i + (article ? 1 : (numerator?.length ?? 0)),
     "-"
   );
-  const half = !numerator && is(tokens[at], "half");
-  if (!(half || is(tokens[at], "quarter", "quarters"))) {
+  const fraction = lookup(FRACTION_WORDS, word(tokens[at]));
+  if (fraction === undefined || (numerator && fraction === 0.5)) {
     return null;
   }
   const end = skipOptional(tokens, at + 1, "-", "of", ["a", "an"], "-");
-  return read(half ? 0.5 : (numerator?.value ?? 1) / 4, end - i);
+  return read((numerator?.value ?? 1) * fraction, end - i);
 }
 
 function unitAt(tokens: Token[], i: number): Unit | "fortnight" | null {

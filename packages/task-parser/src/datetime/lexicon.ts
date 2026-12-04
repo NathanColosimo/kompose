@@ -30,17 +30,26 @@ const CARDINALS =
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
     " "
   );
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+
 export const NUMBER_WORDS: Record<string, number> = {
   ...Object.fromEntries(CARDINALS.map((word, index) => [word, index])),
-  ...Object.fromEntries(
-    "twenty thirty forty fifty sixty seventy eighty ninety"
-      .split(" ")
-      .map((word, index) => [word, (index + 2) * 10])
-  ),
+  ...Object.fromEntries(TENS.map((word, index) => [word, (index + 2) * 10])),
   a: 1,
   an: 1,
   couple: 2,
   few: 3,
+};
+
+export const HYPHENATED_CARDINAL = new RegExp(
+  `\\b(${TENS.join("|")})-(${CARDINALS.slice(1, 10).join("|")})\\b`,
+  "gu"
+);
+
+export const QUARTER_WORDS = ["quarter", "quarters"];
+export const FRACTION_WORDS: Record<string, number> = {
+  half: 0.5,
+  ...Object.fromEntries(QUARTER_WORDS.map((word) => [word, 0.25])),
 };
 
 const ORDINAL_LIST =

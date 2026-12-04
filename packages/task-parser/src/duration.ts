@@ -1,6 +1,9 @@
 import {
+  FRACTION_WORDS,
+  HYPHENATED_CARDINAL,
   lookup,
   NUMBER_WORDS,
+  QUARTER_WORDS,
   TIME_UNITS,
   UNIT_WORD_PATTERN,
   UNIT_WORDS,
@@ -19,6 +22,10 @@ const UNIT_HYPHEN = new RegExp(
   "gu"
 );
 const TOKEN_SEPARATOR = /[^a-z0-9.:-]+/u;
+const QUARTER_HYPHEN = new RegExp(
+  `(?<=\\p{L})-(?=(?:${QUARTER_WORDS.join("|")})\\b)`,
+  "gu"
+);
 const FILLER =
   /^(?:about|almost|approx|approximately|around|for|just|like|maybe|of|roughly|so|takes)?$/u;
 
@@ -36,11 +43,8 @@ function durationTokens(phrase: string) {
         : match
     )
     .replace(/(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/gu, " ")
-    .replace(
-      /\b(?<tens>twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(?<ones>one|two|three|four|five|six|seven|eight|nine)\b/gu,
-      "$1 $2"
-    )
-    .replace(/(?<=\p{L})-(?=quarters?\b)/gu, " ")
+    .replace(HYPHENATED_CARDINAL, "$1 $2")
+    .replace(QUARTER_HYPHEN, " ")
     .replace(UNIT_HYPHEN, " ")
     .replace(/[-–—]/gu, " - ")
     .split(TOKEN_SEPARATOR)
@@ -56,21 +60,8 @@ function amountOf(token: string) {
     : (lookup(NUMBER_WORDS, token) ?? null);
 }
 
-const isQuarter = (token: string | undefined) =>
-  token === "quarter" || token === "quarters";
-
-function quantity(token: string) {
-  return amountOf(token) ?? lookup(FRACTIONS, token) ?? null;
-}
-
-const FRACTIONS: Record<string, number> = {
-  half: 0.5,
-  quarter: 0.25,
-  quarters: 0.25,
-};
-
 const isAmount = (token: string) =>
-  quantity(token) !== null ||
+  (amountOf(token) ?? lookup(FRACTION_WORDS, token)) !== undefined ||
   token === "a" ||
   token === "an" ||
   CLOCK.test(token);
@@ -123,11 +114,12 @@ function readDuration(tokens: string[]) {
       continue;
     }
     const number = amountOf(token);
-    const amount = number ?? lookup(FRACTIONS, token);
+    const amount = number ?? lookup(FRACTION_WORDS, token);
     if (amount === undefined) {
       continue;
     }
-    const quarters = number !== null && isQuarter(tokens[index + 1]);
+    const quarters =
+      number !== null && lookup(FRACTION_WORDS, tokens[index + 1]) === 0.25;
     pending = (pending ?? 0) + (quarters ? amount / 4 : amount);
     index += Number(quarters);
   }
