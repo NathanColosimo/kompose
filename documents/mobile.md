@@ -230,7 +230,8 @@ with `bun run --cwd apps/native ios`.
 
 ## Environment variables
 
-- `apps/native/.env`
+- `apps/native/.env`: copy `apps/native/.env.example`, which already holds the
+  local value.
   - `EXPO_PUBLIC_SERVER_URL=https://local.kompose.dev`
   - A physical device needs a URL that is resolvable and trusted from that
     device; the Mac-only Portless hostname is intended for the simulator.
