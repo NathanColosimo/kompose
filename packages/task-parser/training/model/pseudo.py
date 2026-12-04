@@ -80,7 +80,7 @@ def main():
                     "tagList": list(tags[: len(encoded.tag_positions)]),
                     "tags": chosen,
                     # Code-point offsets; train.py's loader expects UTF-16, as the TS side writes.
-                    "spans": [{"label": s["label"], "start": s["start"], "end": s["end"], "text": s["text"]} for s in spans],
+                    "spans": spans,
                     "codepoints": True,
                     "confidence": round(min(confidence, margin), 4),
                 }, ensure_ascii=False) + "\n")
