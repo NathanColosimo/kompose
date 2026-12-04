@@ -38,34 +38,22 @@ const sessionSchema = z.object({
   sessionKey: z.string().min(1),
 });
 
-/** A day's diary. A food the user logged is a `Serving`. */
-const diarySchema = z.object({
-  diary: z.array(
-    z.object({
-      servingId: z.union([z.string(), z.number()]).optional(),
-      type: z.string(),
-    })
-  ),
-});
-
 /**
- * Totals for a set of servings, in groups. The "All Targets" group has every
- * nutrient the user tracks.
+ * A day's diary: what the user logged, a food as a `Serving`, and the totals
+ * of what they ate. `consumed` is in kilocalories and grams.
  */
-const nutritionScoresSchema = z.object({
-  scores: z.array(
-    z.object({
-      components: z
-        .array(
-          z.object({
-            amount: z.number().nullish(),
-            nutrientId: z.number().int(),
-          })
-        )
-        .catch([]),
-      title: z.string().catch(""),
+const diarySchema = z.object({
+  diary: z.array(z.object({ type: z.string() })),
+  summary: z
+    .object({
+      consumed: z.object({
+        carbs_g: z.number(),
+        fat_g: z.number(),
+        protein_g: z.number(),
+        total: z.number(),
+      }),
     })
-  ),
+    .optional(),
 });
 
 /** What signing in gives: the key every later request carries. */
@@ -74,15 +62,12 @@ export interface CronometerSession {
   userId: number;
 }
 
-/**
- * What the user ate in a day: kilocalories, and grams of the rest. A
- * nutrient the diary has no total for is absent.
- */
-interface CronometerDay {
-  carbohydrates?: number;
-  energy?: number;
-  fat?: number;
-  protein?: number;
+/** What the user ate in a day: kilocalories, and grams of the rest. */
+interface CronometerTotals {
+  carbohydrates: number;
+  energy: number;
+  fat: number;
+  protein: number;
 }
 
 /**
@@ -224,69 +209,45 @@ function postAs<T>(
 }
 
 /**
- * The totals of what the user logged on a day ("2026-12-01"), which takes
- * two requests: the day's diary, then the totals of its servings.
+ * The totals of what the user logged on a day ("2026-12-01"), or null when
+ * they logged no food.
  */
 export function readDay(
   session: CronometerSession,
   day: string
 ): Effect.Effect<
-  CronometerDay,
+  CronometerTotals | null,
   CronometerApiError | CronometerSessionExpiredError
 > {
   return Effect.gen(function* () {
     // Cronometer writes days without leading zeros: "2026-12-1".
     const [year, month, date] = day.split("-").map(Number);
-    const { diary } = yield* postAs(
+    const { diary, summary } = yield* postAs(
       session,
       "readDiary",
       "/api/v2/get_diary",
       { day: `${year}-${month}-${date}` },
       diarySchema
     );
-    const servingIds = diary.flatMap(({ servingId, type }) =>
-      type === "Serving" && servingId !== undefined ? [servingId] : []
-    );
-    if (servingIds.length === 0) {
-      return {};
+    if (!diary.some(({ type }) => type === "Serving")) {
+      return null;
     }
-
-    const { scores } = yield* postAs(
-      session,
-      "readNutritionScores",
-      "/api/v2/get_nutrition_scores",
-      // The app sends these dates when it asks about servings by ID.
-      {
-        endDay: "1900-1-1",
-        servingIds,
-        startDay: "1900-1-1",
-        supplements: "true",
-      },
-      nutritionScoresSchema
-    );
-    const amounts = new Map(
-      scores
-        .find(({ title }) => title === "All Targets")
-        ?.components.map(({ amount, nutrientId }) => [nutrientId, amount])
-    );
-    // Cronometer's IDs for the nutrients.
-    const total = (nutrientId: number) => amounts.get(nutrientId) ?? undefined;
-    const totals: CronometerDay = {
-      carbohydrates: total(205),
-      energy: total(208),
-      fat: total(204),
-      protein: total(203),
-    };
     // A day with food has totals. Read as none, its stored numbers would be
     // deleted.
-    if (Object.values(totals).every((value) => value === undefined)) {
+    if (!summary) {
       return yield* new CronometerApiError({
-        cause: scores.map(({ title }) => title),
-        message: "No totals during readNutritionScores",
-        operation: "readNutritionScores",
+        cause: null,
+        message: "No totals during readDiary",
+        operation: "readDiary",
         status: null,
       });
     }
-    return totals;
+    const { carbs_g, fat_g, protein_g, total } = summary.consumed;
+    return {
+      carbohydrates: carbs_g,
+      energy: total,
+      fat: fat_g,
+      protein: protein_g,
+    };
   });
 }

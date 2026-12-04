@@ -8,7 +8,6 @@ interface CronometerRequest {
   day?: string;
   email?: string;
   password?: string;
-  servingIds?: string[];
   timezone?: string | null;
 }
 
@@ -33,8 +32,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       ]),
       password: "correct horse",
       servings: new Map([
-        ["oats", { 203: 12, 204: 6, 205: 60, 208: 380 }],
-        ["pasta", { 203: 20, 204: 10, 205: 90, 208: 520 }],
+        ["oats", { carbs_g: 60, fat_g: 6, protein_g: 12, total: 380 }],
+        ["pasta", { carbs_g: 90, fat_g: 10, protein_g: 20, total: 520 }],
       ]),
       sessions: new Set<string>(),
     };
@@ -60,35 +59,29 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         return refused("Authentication Failed");
       }
       if (pathname === "/api/v2/get_diary") {
+        const servings = cronometer.diary.get(body.day ?? "") ?? [];
+        const total = (nutrient: "carbs_g" | "fat_g" | "protein_g" | "total") =>
+          servings.reduce(
+            (sum, id) => sum + (cronometer.servings.get(id)?.[nutrient] ?? 0),
+            0
+          );
         return Response.json({
           diary: [
             { name: "Morning walk", type: "Exercise" },
-            ...(cronometer.diary.get(body.day ?? "") ?? []).map(
-              (servingId) => ({
-                foodId: 1,
-                servingId,
-                type: "Serving",
-              })
-            ),
+            ...servings.map((servingId) => ({
+              foodId: 1,
+              servingId,
+              type: "Serving",
+            })),
           ],
-        });
-      }
-      if (pathname === "/api/v2/get_nutrition_scores") {
-        const total = (nutrientId: 203 | 204 | 205 | 208) => ({
-          amount: (body.servingIds ?? []).reduce(
-            (sum, id) => sum + (cronometer.servings.get(id)?.[nutrientId] ?? 0),
-            0
-          ),
-          nutrientId,
-        });
-        return Response.json({
-          scores: [
-            { components: [{ amount: 1, nutrientId: 208 }], title: "Vitamins" },
-            {
-              components: [total(203), total(204), total(205), total(208)],
-              title: "All Targets",
+          summary: {
+            consumed: {
+              carbs_g: total("carbs_g"),
+              fat_g: total("fat_g"),
+              protein_g: total("protein_g"),
+              total: total("total"),
             },
-          ],
+          },
         });
       }
       throw new Error(`Unexpected fetch: ${pathname}`);

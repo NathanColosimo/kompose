@@ -23,8 +23,8 @@ import { claimRecentSync, recentDays, syncMissingDays } from "../days/history";
 
 const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 /**
- * How many days of history a connection's first sync stores. Each day is two
- * requests to Cronometer, and the first read of the calendar waits for them.
+ * How many days of history a connection's first sync stores. Each day is a
+ * request to Cronometer, and the first read of the calendar waits for them.
  */
 const BACKFILL_DAYS = 30;
 /** How many days are read from Cronometer at a time. */
@@ -264,15 +264,20 @@ export class CronometerService extends Context.Service<CronometerService>()(
           )
         );
         const metrics = read.flatMap(({ date, totals }) => {
-          const row = (metric: DayMetric, value: number | undefined) =>
-            value === undefined
-              ? []
-              : [{ connectionId: connection.id, date, metric, value }];
+          if (!totals) {
+            return [];
+          }
+          const row = (metric: DayMetric, value: number) => ({
+            connectionId: connection.id,
+            date,
+            metric,
+            value,
+          });
           return [
-            ...row("carbohydrates_g", totals.carbohydrates),
-            ...row("energy_eaten_kcal", totals.energy),
-            ...row("fat_g", totals.fat),
-            ...row("protein_g", totals.protein),
+            row("carbohydrates_g", totals.carbohydrates),
+            row("energy_eaten_kcal", totals.energy),
+            row("fat_g", totals.fat),
+            row("protein_g", totals.protein),
           ];
         });
 
