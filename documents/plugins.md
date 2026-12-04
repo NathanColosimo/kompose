@@ -114,7 +114,7 @@ Better Auth doesn't store a linked account's name, email, or picture. `accountIn
 
 ## Settings
 
-Web (`plugin-connections-settings.tsx`) and native (`plugin-connections-section.tsx`) draw one section per plugin from the list, with the accounts linked to it. Both use `usePluginConnections` in `@kompose/state`.
+Web (`plugin-connections-settings.tsx`) draws one section per plugin from the list, with the accounts linked to it. Native lists the plugins under Connections and gives each its own page (`connections/[plugin].tsx`; see [mobile.md](./mobile.md#settings--theming)). Both use `usePluginConnections` in `@kompose/state`.
 
 - `plugins.connections` returns each connection with the account's name, email, and picture, read from the `connection` row in one query. See [Profiles](#profiles).
 - **Link account** calls `linkSocial` with the plugin's provider. A plugin that allows one account hides it once it has one.
