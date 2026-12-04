@@ -14,92 +14,39 @@ export function lookup<T>(
   return key != null && Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
-export const WEEKDAYS = [
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-  "sunday",
-] as const;
+export const WEEKDAYS =
+  "monday tuesday wednesday thursday friday saturday sunday".split(" ");
 
-export const MONTHS = [
-  "january",
-  "february",
-  "march",
-  "april",
-  "may",
-  "june",
-  "july",
-  "august",
-  "september",
-  "october",
-  "november",
-  "december",
-] as const;
+export const MONTHS =
+  "january february march april may june july august september october november december".split(
+    " "
+  );
 
 /** Day parts and the hour a task in them starts. */
 export const DAY_PARTS = { afternoon: 13, evening: 18, morning: 9, night: 20 };
 export type DayPart = keyof typeof DAY_PARTS;
 
+const CARDINALS =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " "
+  );
 export const NUMBER_WORDS: Record<string, number> = {
+  ...Object.fromEntries(CARDINALS.map((word, index) => [word, index])),
+  ...Object.fromEntries(
+    "twenty thirty forty fifty sixty seventy eighty ninety"
+      .split(" ")
+      .map((word, index) => [word, (index + 2) * 10])
+  ),
   a: 1,
   an: 1,
   couple: 2,
-  eight: 8,
-  eighteen: 18,
-  eleven: 11,
   few: 3,
-  fifteen: 15,
-  eighty: 80,
-  fifty: 50,
-  five: 5,
-  forty: 40,
-  four: 4,
-  fourteen: 14,
-  nine: 9,
-  nineteen: 19,
-  ninety: 90,
-  one: 1,
-  seven: 7,
-  seventeen: 17,
-  seventy: 70,
-  six: 6,
-  sixteen: 16,
-  sixty: 60,
-  ten: 10,
-  thirteen: 13,
-  thirty: 30,
-  three: 3,
-  twelve: 12,
-  twenty: 20,
-  two: 2,
-  zero: 0,
 };
 
-const ORDINAL_LIST = [
-  "first",
-  "second",
-  "third",
-  "fourth",
-  "fifth",
-  "sixth",
-  "seventh",
-  "eighth",
-  "ninth",
-  "tenth",
-  "eleventh",
-  "twelfth",
-  "thirteenth",
-  "fourteenth",
-  "fifteenth",
-  "sixteenth",
-  "seventeenth",
-  "eighteenth",
-  "nineteenth",
-  "twentieth",
-];
+const ORDINAL_LIST =
+  "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(
+    " "
+  );
 export const ORDINAL_WORDS: Record<string, number> = {
   ...Object.fromEntries(ORDINAL_LIST.map((word, index) => [word, index + 1])),
   last: -1,
@@ -108,30 +55,12 @@ export const ORDINAL_WORDS: Record<string, number> = {
 
 /** Calendar and elapsed units shared by date and duration readers. */
 export const TIME_UNITS = {
-  minute: {
-    aliases: ["m", "min", "mins", "mn"],
-    minutes: 1,
-  },
-  hour: {
-    aliases: ["h", "hr", "hrs"],
-    minutes: 60,
-  },
-  day: {
-    aliases: ["d"],
-    minutes: 1440,
-  },
-  week: {
-    aliases: ["w", "wk", "wks"],
-    minutes: 10_080,
-  },
-  month: {
-    aliases: ["mo", "mos", "mth", "mths"],
-    minutes: null,
-  },
-  year: {
-    aliases: ["yr", "yrs"],
-    minutes: null,
-  },
+  minute: { aliases: ["m", "min", "mins", "mn"], minutes: 1 },
+  hour: { aliases: ["h", "hr", "hrs"], minutes: 60 },
+  day: { aliases: ["d"], minutes: 1440 },
+  week: { aliases: ["w", "wk", "wks"], minutes: 10_080 },
+  month: { aliases: ["mo", "mos", "mth", "mths"], minutes: null },
+  year: { aliases: ["yr", "yrs"], minutes: null },
 } as const;
 
 export type Unit = keyof typeof TIME_UNITS;
@@ -148,6 +77,64 @@ export const UNIT_WORDS: Readonly<Record<string, Unit>> = Object.fromEntries(
 );
 export const UNIT_WORD_PATTERN = Object.keys(UNIT_WORDS).join("|");
 
+const SHORTHANDS = {
+  afternoon: "aft arvo aftn",
+  april: "apr",
+  august: "aug",
+  before: "b4",
+  birthday: "bday",
+  day: "dya",
+  december: "dec",
+  dinner: "dinnertime supper",
+  each: "ea",
+  eod: "cob",
+  evening: "evng",
+  evenings: "eves",
+  every: "ev evry",
+  "every day": "everyday",
+  "father day": "fathersday",
+  february: "feb",
+  fortnightly: "fortnightly",
+  friday: "fri frii",
+  january: "jan",
+  july: "jul",
+  june: "jun",
+  lunch: "lunchtime",
+  march: "mar",
+  monday: "mon",
+  mondays: "mons",
+  morning: "mornin morn mrng",
+  mornings: "morns",
+  "mother day": "mothersday",
+  "new year": "newyears newyear",
+  next: "nxt",
+  night: "nite",
+  nights: "nites",
+  noon: "noonish midday",
+  november: "nov",
+  oclock: "o'clock",
+  october: "oct",
+  other: "othr",
+  patrick: "paddy paddys",
+  saturday: "sat",
+  september: "sep sept",
+  sunday: "sun",
+  through: "thru",
+  thursday: "thu thur thurs thr",
+  today: "2day tdy",
+  tomorrow:
+    "2mrw 2mro 2mrow 2moro 2morow 2morro 2morrow tmr tmrrw tmrw tmw tmro tmrow tmoro tomo tomorow tomoz tom",
+  tonight: "2nite 2night 2nyt tonite tnite",
+  tuesday: "tues tue",
+  until: "til till untill",
+  valentine: "vday",
+  wednesday: "wed weds",
+  weekend: "wknd wkend",
+  weekends: "wkends wknds",
+  weekly: "wkly",
+  yearly: "annually",
+};
+
 /** Shorthand and common misspellings, to their canonical word(s). */
 export const ALIASES: Record<string, string> = {
   ...Object.fromEntries(
@@ -157,102 +144,11 @@ export const ALIASES: Record<string, string> = {
         .map((alias) => [alias, alias.endsWith("s") ? `${unit}s` : unit])
     )
   ),
-  "2day": "today",
-  "2mrw": "tomorrow",
-  "2mro": "tomorrow",
-  "2mrow": "tomorrow",
-  "2moro": "tomorrow",
-  "2morow": "tomorrow",
-  "2morro": "tomorrow",
-  "2morrow": "tomorrow",
-  "2nite": "tonight",
-  "2night": "tonight",
-  "2nyt": "tonight",
-  aft: "afternoon",
-  annually: "yearly",
-  arvo: "afternoon",
-  aftn: "afternoon",
-  b4: "before",
-  bday: "birthday",
-  cob: "eod",
-  ea: "each",
-  ev: "every",
-  evry: "every",
-  evng: "evening",
-  eves: "evenings",
-  mon: "monday",
-  mons: "mondays",
-  mornin: "morning",
-  morn: "morning",
-  morns: "mornings",
-  mrng: "morning",
-  nite: "night",
-  nites: "nights",
-  nxt: "next",
-  tdy: "today",
-  til: "until",
-  till: "until",
-  tmr: "tomorrow",
-  tmrrw: "tomorrow",
-  tmrw: "tomorrow",
-  tmw: "tomorrow",
-  tmro: "tomorrow",
-  tmrow: "tomorrow",
-  tmoro: "tomorrow",
-  tomo: "tomorrow",
-  tomorow: "tomorrow",
-  tomoz: "tomorrow",
-  tom: "tomorrow",
-  tonite: "tonight",
-  tnite: "tonight",
-  thru: "through",
-  tues: "tuesday",
-  tue: "tuesday",
-  wed: "wednesday",
-  weds: "wednesday",
-  wkly: "weekly",
-  wknd: "weekend",
-  wkend: "weekend",
-  wkends: "weekends",
-  wknds: "weekends",
-  thu: "thursday",
-  thur: "thursday",
-  thurs: "thursday",
-  thr: "thursday",
-  fri: "friday",
-  frii: "friday",
-  fortnightly: "fortnightly",
-  sat: "saturday",
-  sun: "sunday",
-  jan: "january",
-  feb: "february",
-  mar: "march",
-  apr: "april",
-  jun: "june",
-  jul: "july",
-  aug: "august",
-  sep: "september",
-  sept: "september",
-  oct: "october",
-  nov: "november",
-  dec: "december",
-  noonish: "noon",
-  midday: "noon",
-  lunchtime: "lunch",
-  dinnertime: "dinner",
-  supper: "dinner",
-  untill: "until",
-  everyday: "every day",
-  dya: "day",
-  vday: "valentine",
-  mothersday: "mother day",
-  fathersday: "father day",
-  newyears: "new year",
-  newyear: "new year",
-  paddy: "patrick",
-  paddys: "patrick",
-  "o'clock": "oclock",
-  othr: "other",
+  ...Object.fromEntries(
+    Object.entries(SHORTHANDS).flatMap(([word, aliases]) =>
+      aliases.split(" ").map((alias) => [alias, word])
+    )
+  ),
 };
 
 /** Words typos are corrected toward (edit distance, same first letter). */
@@ -292,41 +188,24 @@ export const CORRECTABLE = [
   "beginning",
 ];
 
-export const ZONES: Record<string, string> = {
-  // People write "PST" in summer meaning Pacific time: abbreviations name
-  // the region, with its daylight saving.
-  aedt: "Australia/Sydney",
-  aest: "Australia/Sydney",
-  akdt: "America/Anchorage",
-  akst: "America/Anchorage",
-  bst: "Europe/London",
-  cdt: "America/Chicago",
-  cest: "Europe/Paris",
-  cet: "Europe/Paris",
-  cst: "America/Chicago",
-  central: "America/Chicago",
-  ct: "America/Chicago",
-  eastern: "America/New_York",
-  edt: "America/New_York",
-  est: "America/New_York",
-  et: "America/New_York",
-  gmt: "UTC",
-  hst: "Pacific/Honolulu",
-  ist: "Asia/Kolkata",
-  jst: "Asia/Tokyo",
-  mdt: "America/Denver",
-  mountain: "America/Denver",
-  mst: "America/Denver",
-  mt: "America/Denver",
-  msk: "Europe/Moscow",
-  pacific: "America/Los_Angeles",
-  pdt: "America/Los_Angeles",
-  pst: "America/Los_Angeles",
-  pt: "America/Los_Angeles",
-  uk: "Europe/London",
-  utc: "UTC",
-  z: "UTC",
-};
+// Abbreviations name the region, including its daylight saving rules.
+export const ZONES: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    "America/Anchorage": "akdt akst",
+    "America/Chicago": "cdt cst central ct",
+    "America/Denver": "mdt mountain mst mt",
+    "America/Los_Angeles": "pacific pdt pst pt",
+    "America/New_York": "eastern edt est et",
+    "Asia/Kolkata": "ist",
+    "Asia/Tokyo": "jst",
+    "Australia/Sydney": "aedt aest",
+    "Europe/London": "bst uk",
+    "Europe/Moscow": "msk",
+    "Europe/Paris": "cest cet",
+    "Pacific/Honolulu": "hst",
+    UTC: "gmt utc z",
+  }).flatMap(([zone, names]) => names.split(" ").map((name) => [name, zone]))
+);
 
 /** City words people put after a time ("10am london time"). */
 export const CITY_ZONES: Record<string, string> = {

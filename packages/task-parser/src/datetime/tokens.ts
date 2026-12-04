@@ -7,6 +7,7 @@ import {
   ALIASES,
   CITY_ZONES,
   CORRECTABLE,
+  DAY_PARTS,
   lookup,
   MONTHS,
   NUMBER_WORDS,
@@ -111,29 +112,22 @@ const DECIMAL_QUANTITY = new RegExp(
 );
 const DOT_DATE_LEAD = /(?:^| )on +$/u;
 
-const DATE_CONTEXT_WORDS = new Set<string>([
+const DATE_CONTEXT_WORDS = new Set([
   ...MONTHS,
   ...WEEKDAYS,
+  ...Object.keys(DAY_PARTS),
   "today",
   "tomorrow",
   "yesterday",
   "tonight",
-  "morning",
-  "afternoon",
-  "evening",
-  "night",
   "noon",
   "midnight",
 ]);
+const DATE_CONTEXT_ALIASES = Object.keys(ALIASES).filter((alias) =>
+  DATE_CONTEXT_WORDS.has(ALIASES[alias] ?? "")
+);
 const DATE_CONTEXT = new RegExp(
-  `\\b(?:${[
-    ...DATE_CONTEXT_WORDS,
-    ...Object.keys(ALIASES).filter((alias) =>
-      DATE_CONTEXT_WORDS.has(ALIASES[alias] ?? "")
-    ),
-  ].join(
-    "|"
-  )})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}\\b`,
+  String.raw`\b(?:${[...DATE_CONTEXT_WORDS, ...DATE_CONTEXT_ALIASES].join("|")})\b|\b\d{1,2}/\d{1,2}\b|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b`,
   "u"
 );
 const DOTTED_CLOCK_ZONE = new RegExp(
@@ -196,21 +190,12 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
       (m) => {
         const year = Number(m[4]) + ((m[4] ?? "").length === 2 ? 2000 : 0);
         const [first, second] = [Number(m[1]), Number(m[3])];
-        // Dots are European, day first: "11.03.26" is 11 March.
-        return first > 12 || (m[2] === "." && second <= 12)
-          ? dateToken(first, second, year)
-          : dateToken(second, first, year);
+        return shortDate(first, second, year, m[2] === ".");
       },
     ],
-    // 11/3; "3/11" stays month first.
     [
       /(?<first>\d{1,2})\/(?<second>\d{1,2})(?![\d/])/uy,
-      (m) => {
-        const [first, second] = [Number(m[1]), Number(m[2])];
-        return first > 12
-          ? dateToken(first, second, null)
-          : dateToken(second, first, null);
-      },
+      (m) => shortDate(Number(m[1]), Number(m[2]), null),
     ],
     // A standalone zero-padded month-day heading ("03-12"). A range with
     // a clock cue or an explicit meridiem falls through to clock parsing.
@@ -237,26 +222,14 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
     ],
     // A unit-bearing decimal is an amount even when its digits fit a clock.
     [DECIMAL_QUANTITY, (m) => ({ kind: "fraction", value: Number(m[0]) })],
-    // 4.30pm, 6.20p
+    // 4pm, 4.30pm, 930am and shorthand such as 4p.
     [
-      new RegExp(String.raw`(\d{1,2})\.(\d{2})${MERIDIEM}`, "yu"),
-      (m) => timeToken(Number(m[1]), Number(m[2]), m[3]),
+      new RegExp(String.raw`(\d{1,2})(?:\.?(\d{2}))?${MERIDIEM}`, "yu"),
+      (m) => timeToken(Number(m[1]), Number(m[2] ?? 0), m[3]),
     ],
-    // 12.03, 3.11., and at 8.30.
     [
       /(?<day>\d{1,2})\.(?<month>\d{1,2})(?<closingDot>\.(?!\d))?(?![\d.])/uy,
       dottedDateOrClock,
-    ],
-    // 930am, 1130p
-    [
-      new RegExp(String.raw`(\d{1,2})(\d{2})${MERIDIEM}`, "yu"),
-      (m) =>
-        Number(m[2]) < 60 ? timeToken(Number(m[1]), Number(m[2]), m[3]) : null,
-    ],
-    // 4pm, 4 p.m., 4p
-    [
-      new RegExp(String.raw`(\d{1,2})${MERIDIEM}`, "yu"),
-      (m) => timeToken(Number(m[1]), 0, m[2]),
     ],
     // Compact 24-hour clock: "18 h 30", "7h45", "8h".
     [
@@ -269,24 +242,17 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
           : timeToken(Number(m[1]), Number(m[2] ?? 0), undefined, true);
       },
     ],
-    // 1st, 22nd, 3rd, 15th
     [
-      /(?<ordinal>\d{1,2})(?:st|nd|rd|th)(?![\p{L}])/uy,
-      (m) => ({
-        digits: m[1] ?? "",
-        kind: "number",
-        ordinal: true,
-        value: Number(m[1]),
-      }),
-    ],
-    [
-      /\d+/uy,
-      (m) => ({
-        digits: m[0],
-        kind: "number",
-        ordinal: false,
-        value: Number(m[0]),
-      }),
+      /(?<ordinal>\d{1,2})(?:st|nd|rd|th)(?![\p{L}])|\d+/uy,
+      ({ 0: text, groups }) => {
+        const digits = groups?.ordinal ?? text;
+        return {
+          kind: "number",
+          digits,
+          ordinal: groups?.ordinal !== undefined,
+          value: Number(digits),
+        };
+      },
     ],
     // "Dec18": split a known month from its day. Other words keep digits.
     [
@@ -306,6 +272,17 @@ const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
       (m) => ({ kind: "symbol", text: m[0] === "—" ? "–" : m[0] }),
     ],
   ];
+
+function shortDate(
+  first: number,
+  second: number,
+  year: number | null,
+  dotted = false
+) {
+  return first > 12 || (dotted && second <= 12)
+    ? dateToken(first, second, year)
+    : dateToken(second, first, year);
+}
 
 function dateToken(
   day: number,
@@ -455,3 +432,10 @@ export function tokenize(text: string): Token[] {
   }
   return tokens;
 }
+
+/** Bare numeric clock fragments can inherit a meridiem across span boundaries. */
+const BARE_CLOCK = new RegExp(
+  String.raw`^(?:(?:at|${APPROXIMATE_CLOCK_CUE}) )?(?!0\d)\d{1,2}(?:[:.]\d{2})?$`,
+  "iu"
+);
+export const isBareClockFragment = (text: string) => BARE_CLOCK.test(text);
