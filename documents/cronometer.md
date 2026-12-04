@@ -25,9 +25,10 @@ packages/api/src/routers/cronometer/     The connect route and the sync service
 | Function | Requests | Answers |
 | --- | --- | --- |
 | `signIn({ email, password })` | `POST /api/v2/login` | A session: the user's Cronometer ID and a session key |
-| `readDay(session, day)` | `POST /api/v2/get_diary` | The day's totals, or none when no food was logged |
+| `readDay(session, day)` | `POST /api/v2/get_diary` | The day's totals and targets, or none when no food was logged |
 
-- **Totals come from the diary's `summary.consumed`:** `total` (kilocalories), `protein_g`, `carbs_g` and `fat_g`. Checked against a real account, they equal the totals of the day's servings. `summary.macros` is not what was eaten. A day with food but no summary fails the read, so the day keeps its stored numbers.
+- **Totals come from the diary's `summary.consumed`:** `total` (kilocalories), `protein_g`, `carbs_g` and `fat_g`. Checked against a real account, they equal the totals of the day's servings. A day with food but no summary fails the read, so the day keeps its stored numbers.
+- **Targets come from the diary's `summary.macros`:** `energy`, `protein`, `carbs` and `fat`, the day's goals as Cronometer sets them. They are stored as the `_target` metrics, only for days with food, and the web's day popover shows each next to what was eaten.
 - **A refused request is HTTP 200** with `{"result":"FAIL","error":"…"}`. There are no error codes, so the client tells failures apart by that sentence: `Invalid email or password`, `TOTP_CODE_REQUIRED`, `Authentication Failed` (the session ended). Any other refusal is a `CronometerApiError`.
 - **`timezone` is null in the sign-in request on purpose.** A value there replaces the time zone on the user's Cronometer account.
 - **Each request gives up after 15 seconds,** so a sign-in that holds the connection's row (see below) can't hold it longer.
