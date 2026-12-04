@@ -76,6 +76,8 @@ describe("resolveWhen", () => {
     ["quarter to 5", "2026-10-27", "16:45"],
     ["half past 3", "2026-10-27", "15:30"],
     ["ten to midnight", "2026-10-27", "23:50"],
+    ["quarter to midnight tonight", "2026-10-27", "23:45"],
+    ["ten to midnight friday", "2026-10-30", "23:50"],
     ["nine forty five", "2026-10-28", "09:45"],
     ["at 1530", "2026-10-27", "15:30"],
     ["Mon 07:00", "2026-11-02", "07:00"],
@@ -92,9 +94,11 @@ describe("resolveWhen", () => {
     ["from nine to noon", "2026-10-28", "09:00", "12:00"],
     ["from eleven to midnight", "2026-10-27", "23:00", "00:00"],
     ["from eleven to one pm", "2026-10-28", "11:00", "13:00"],
-    // A common minute amount before a bare hour stays a relative clock.
+    // A common minute amount in words before a bare hour stays a relative
+    // clock; digits before a later hour are a range.
     ["five to six", "2026-10-27", "17:55"],
-    ["5 to 6", "2026-10-27", "17:55"],
+    ["5 to 6", "2026-10-27", "17:00", "18:00"],
+    ["10 to 4", "2026-10-27", "15:50"],
     ["five to six pm", "2026-10-27", "17:00", "18:00"],
     ["from five to six", "2026-10-27", "17:00", "18:00"],
     ["between 12 and 1:30", "2026-10-27", "12:00", "13:30"],

@@ -652,9 +652,13 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
     date = date.add({ days: 1 });
   }
   if (named && time && phrase.time?.minuteOffset && !phrase.end) {
-    // Undo the offset to see which day the clock wrapped from.
+    // Undo the offset to see which day the clock wrapped from ("Jan 1 at
+    // ten before 00:05" is Dec 31). Counting back from midnight stays on
+    // the named day, as "midnight friday" is the end of Friday.
     const baseMinutes = time.hour * 60 + time.minute - phrase.time.minuteOffset;
-    date = date.subtract({ days: Math.floor(baseMinutes / (24 * 60)) });
+    if (baseMinutes !== 24 * 60) {
+      date = date.subtract({ days: Math.floor(baseMinutes / (24 * 60)) });
+    }
   }
   // A time already past today, with no day named, is tomorrow's ("at 3"
   // at 5pm). "This afternoon" and "tonight" stay today.
