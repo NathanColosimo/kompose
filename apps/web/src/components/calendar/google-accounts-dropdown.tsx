@@ -12,6 +12,7 @@ import {
   googleAccountsDataAtom,
   googleAccountsLoadedAtom,
   googleCalendarsDataAtom,
+  googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
@@ -49,6 +50,7 @@ export function GoogleAccountsDropdown() {
   );
 
   const accountsLoaded = useAtomValue(googleAccountsLoadedAtom);
+  const isLoading = useAtomValue(googleCalendarsLoadingAtom);
 
   const calendarsByAccount = useMemo(() => {
     const grouped = new Map<string, CalendarWithSource[]>();
@@ -64,6 +66,9 @@ export function GoogleAccountsDropdown() {
     return grouped;
   }, [googleAccounts, googleCalendars]);
 
+  // With nothing saved every calendar shows, and the first toggle saves every
+  // calendar but that one. The items are disabled until every account's list
+  // has loaded, so that list is never the part loaded so far.
   const toggleCalendar = useCallback(
     (accountId: string, calendarId: string) => {
       setVisibleCalendars((prev) =>
@@ -121,6 +126,7 @@ export function GoogleAccountsDropdown() {
             calendars={calendarsByAccount.get(account.accountId) ?? []}
             isCalendarVisible={isResolvedCalendarVisible}
             isLastAccount={accountIndex === googleAccounts.length - 1}
+            isLoading={isLoading}
             key={account.accountId}
             toggleCalendar={toggleCalendar}
           />
@@ -135,6 +141,8 @@ interface AccountCalendarsSectionProps {
   calendars: CalendarWithSource[];
   isCalendarVisible: (accountId: string, calendarId: string) => boolean;
   isLastAccount: boolean;
+  /** Some account's calendar list hasn't loaded yet. */
+  isLoading: boolean;
   toggleCalendar: (accountId: string, calendarId: string) => void;
 }
 
@@ -142,6 +150,7 @@ function AccountCalendarsSection({
   account,
   calendars,
   isCalendarVisible,
+  isLoading,
   toggleCalendar,
   isLastAccount,
 }: AccountCalendarsSectionProps) {
@@ -167,6 +176,7 @@ function AccountCalendarsSection({
           <DropdownMenuCheckboxItem
             checked={isCalendarVisible(account.accountId, calendar.calendar.id)}
             className="cursor-pointer"
+            disabled={isLoading}
             key={`${account.accountId}-${calendar.calendar.id}`}
             onCheckedChange={() =>
               toggleCalendar(account.accountId, calendar.calendar.id)
@@ -185,6 +195,7 @@ function AccountCalendarsSection({
       account.accountId,
       calendars,
       isCalendarVisible,
+      isLoading,
       toggleCalendar,
       normalizedPalette,
     ]
@@ -204,7 +215,7 @@ function AccountCalendarsSection({
         {calendarItems}
         {calendars.length === 0 && (
           <span className="text-muted-foreground px-2 py-1.5 text-xs">
-            No calendars found
+            {isLoading ? "Loading calendars…" : "No calendars found"}
           </span>
         )}
       </div>
