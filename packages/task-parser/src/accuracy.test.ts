@@ -18,7 +18,8 @@ const FLOORS: Record<string, { all: number; usable: number }> = {
   handwritten: { all: 33, usable: 33 },
   holidays: { all: 40, usable: 40 },
   test1r: { all: 919, usable: 1096 },
-  test2: { all: 1732, usable: 1848 },
+  // Removing localized schedule and duration rules costs 16 rows on both scores.
+  test2: { all: 1716, usable: 1832 },
 };
 
 const parse = createTaskParser(shippedWeights());
