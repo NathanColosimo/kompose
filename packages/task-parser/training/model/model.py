@@ -10,7 +10,7 @@ import torch
 from safetensors.torch import load_file
 from torch import nn
 
-from features import ELECTRA, SHAPES, SPECIALS, TAG_NAMES
+from features import ELECTRA, SHAPES, SPECIALS, TAG_NAMES, backbone_dir
 
 
 class Config:
@@ -24,6 +24,9 @@ class Config:
         self.max_positions = 256
         self.embedding_dim = 128
         self.vocab = 30522
+        # "electra" (the shipped runtime's network), or a Hugging Face encoder
+        # under data/embeddings/<backbone> (HFTaskParser, Python only for now).
+        self.backbone = "electra"
         self.__dict__.update(kwargs)
 
 
@@ -117,9 +120,68 @@ class TaskParser(nn.Module):
         return torch.where(has_text[..., None], features, torch.zeros_like(features))
 
 
-def load_run(run: Path, weights: str = "model.safetensors") -> TaskParser:
+class HFTaskParser(nn.Module):
+    """The same heads and input features as TaskParser on any pretrained
+    Hugging Face encoder that accepts inputs_embeds (ModernBERT/Ettin, BERT,
+    DeBERTa, ...). Used for teachers and for comparing bases."""
+
+    def __init__(self, c: Config, pretrained: bool = False):
+        super().__init__()
+        from transformers import AutoConfig, AutoModel
+
+        self.config = c
+        source = backbone_dir(c.backbone)
+        if pretrained:
+            self.encoder = AutoModel.from_pretrained(str(source), attn_implementation="sdpa")
+        else:
+            self.encoder = AutoModel.from_config(AutoConfig.from_pretrained(str(source)), attn_implementation="sdpa")
+        width = self.encoder.get_input_embeddings().weight.shape[1]
+        dim = self.encoder.config.hidden_size
+        self.specials = nn.Embedding(len(SPECIALS), width)
+        self.shapes = nn.Embedding(len(SHAPES), width)
+        self.segments = nn.Embedding(2, width)
+        self.flags = nn.Embedding(4, width)
+        for table in (self.shapes, self.segments, self.flags):
+            nn.init.zeros_(table.weight)
+        self.spans = nn.Linear(dim, len(TAG_NAMES))
+        self.tag_hidden = nn.Linear(dim, dim)
+        self.tag_out = nn.Linear(dim, 1)
+        self.tag_similarity = nn.Linear(2, dim)
+
+    @property
+    def words(self):
+        return self.encoder.get_input_embeddings()
+
+    def init_specials(self, vocab: dict[str, int]):
+        """[PAD] [CLS] [SEP] from the tokenizer's own tokens where it has them;
+        [URL] and [TAG] from the mean word embedding."""
+        weights = self.words.weight.detach()
+        mean = weights.mean(0)
+        names = [("[PAD]", "<pad>"), ("[CLS]", "<s>"), ("[SEP]", "</s>"), (), ()]
+        with torch.no_grad():
+            for index, aliases in enumerate(names):
+                token = next((vocab[a] for a in aliases if a in vocab), None)
+                self.specials.weight[index].copy_(weights[token] if token is not None else mean)
+
+    def forward(self, batch):
+        ids, specials = batch["ids"], batch["specials"]
+        x = torch.where((specials > 0)[..., None], self.specials(specials), self.words(ids.clamp(min=0)))
+        x = x + self.shapes(batch["shapes"]) + self.segments(batch["segments"]) + self.flags(batch["spaced"] + 2 * batch["overlap"])
+        x = self.encoder(inputs_embeds=x, attention_mask=batch["mask"].long()).last_hidden_state
+        span_logits = self.spans(x)
+        tag_states = x.gather(1, batch["tag_positions"].clamp(min=0)[..., None].expand(-1, -1, x.shape[-1]))
+        tag_states = tag_states + self.tag_similarity(TaskParser.similarity(self, batch))
+        tag_logits = self.tag_out(nn.functional.gelu(self.tag_hidden(tag_states), approximate="tanh")).squeeze(-1)
+        return span_logits.float(), tag_logits.float()
+
+
+def build_model(c: Config, pretrained: bool = False) -> nn.Module:
+    return TaskParser(c) if c.backbone == "electra" else HFTaskParser(c, pretrained)
+
+
+def load_run(run: Path, weights: str = "model.safetensors") -> nn.Module:
     """A trained run (runs/<name>) in eval mode."""
-    model = TaskParser(Config(**json.loads((run / "config.json").read_text())))
+    model = build_model(Config(**json.loads((run / "config.json").read_text())))
     model.load_state_dict(load_file(str(run / weights)))
     return model.eval()
 

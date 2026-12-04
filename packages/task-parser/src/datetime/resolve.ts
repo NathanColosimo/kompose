@@ -14,10 +14,10 @@ import type {
   Phrase,
   RepeatSpec,
   TimeSpec,
-  Unit,
 } from "./grammar";
 import { holidayDate, nthWeekday } from "./holidays";
-import { DAY_PARTS } from "./lexicon";
+import type { Unit } from "./lexicon";
+import { DAY_PARTS, TIME_UNITS } from "./lexicon";
 
 interface When {
   date: Temporal.PlainDate;
@@ -74,8 +74,9 @@ function monthOf(
     const first = today.with({ day: 1 }).add({ months: ref.months });
     return [first.year, first.month, ref.months > 0];
   }
-  const year = ref.month < today.month ? today.year + 1 : today.year;
-  return [year, ref.month, false];
+  const year =
+    ref.year ?? (ref.month < today.month ? today.year + 1 : today.year);
+  return [year, ref.month, ref.year !== null];
 }
 
 /** Earliest day on or after `from`, or the month's first match if all are past. */
@@ -170,19 +171,24 @@ function resolveWeekday(spec: SpecOf<"weekday">, today: Temporal.PlainDate) {
     days = 7;
   }
   if (spec.after) {
-    days += days === 0 ? 14 : 7;
+    days += 7;
   }
   return today.add({ days });
 }
 
 function resolveMonthDay(spec: SpecOf<"monthDay">, today: Temporal.PlainDate) {
-  const base = today.with({ day: 1 }).add({ months: spec.months });
-  const date = dateIn(base.year, base.month, spec.day);
-  if (before(date, today)) {
-    const next = base.add({ months: 1 });
-    return dateIn(next.year, next.month, spec.day);
+  let month = today.with({ day: 1 });
+  if (spec.months !== null) {
+    month = month.add({ months: spec.months });
+    return spec.day <= month.daysInMonth ? month.with({ day: spec.day }) : null;
   }
-  return date;
+  while (
+    spec.day > month.daysInMonth ||
+    before(month.with({ day: spec.day }), today)
+  ) {
+    month = month.add({ months: 1 });
+  }
+  return month.with({ day: spec.day });
 }
 
 function resolveMonth(spec: SpecOf<"month">, today: Temporal.PlainDate) {
@@ -201,6 +207,12 @@ function resolveMonth(spec: SpecOf<"month">, today: Temporal.PlainDate) {
 }
 
 function resolveWeek(spec: SpecOf<"week">, today: Temporal.PlainDate) {
+  if (spec.part === "workweekEnd") {
+    return weekStart(today, spec.weeks).add({ days: 4 });
+  }
+  if (spec.part === "weekendEnd") {
+    return weekStart(today, spec.weeks).add({ days: 6 });
+  }
   if (spec.part === "weekend") {
     const saturday = today.add({ days: (6 - today.dayOfWeek + 7) % 7 });
     if (spec.weeks === 0) {
@@ -226,6 +238,31 @@ function resolveYearOf(spec: SpecOf<"yearOf">, today: Temporal.PlainDate) {
   return before(date, today) ? today : date;
 }
 
+/** Move by weekdays, excluding the anchor and skipping Saturday and Sunday. */
+function addBusinessDays(anchor: Temporal.PlainDate, days: number) {
+  const direction = Math.sign(days);
+  let remaining = Math.abs(days);
+  if (remaining === 0) {
+    return anchor;
+  }
+  let date = anchor;
+  // Normalize a weekend anchor before jumping over complete workweeks.
+  if (date.dayOfWeek > 5) {
+    const weekday = direction > 0 ? 5 : 8;
+    date = date.add({ days: weekday - date.dayOfWeek });
+  }
+  const weeks = Math.floor(remaining / 5);
+  date = date.add({ weeks: direction * weeks });
+  remaining %= 5;
+  while (remaining > 0) {
+    date = date.add({ days: direction });
+    if (date.dayOfWeek <= 5) {
+      remaining -= 1;
+    }
+  }
+  return date;
+}
+
 function resolveDay(
   spec: DaySpec,
   today: Temporal.PlainDate
@@ -235,6 +272,8 @@ function resolveDay(
       return resolveDate(spec, today);
     case "relative":
       return today.add({ days: spec.days });
+    case "endOfDay":
+      return today;
     case "weekday":
       return resolveWeekday(spec, today);
     case "monthDay":
@@ -242,6 +281,9 @@ function resolveDay(
     case "month":
       return resolveMonth(spec, today);
     case "offset":
+      if (spec.unit === "businessDay") {
+        return addBusinessDays(today, spec.amount);
+      }
       return spec.unit === "hour" || spec.unit === "minute"
         ? null
         : today.add({ [`${spec.unit}s`]: spec.amount });
@@ -252,12 +294,18 @@ function resolveDay(
     case "yearOf":
       return resolveYearOf(spec, today);
     case "quarterEnd": {
-      const quarter = spec.quarter ?? Math.ceil(today.month / 3);
-      const end = dateIn(today.year, quarter * 3, 31);
+      if ("quarters" in spec) {
+        const month = Math.ceil(today.month / 3) * 3;
+        const lastMonth = today
+          .with({ day: 1, month })
+          .add({ months: 3 * spec.quarters });
+        return lastMonth.with({ day: lastMonth.daysInMonth });
+      }
+      const end = dateIn(today.year, spec.quarter * 3, 31);
       return before(end, today) ? end.add({ years: 1 }) : end;
     }
     case "holiday":
-      return holidayDate(spec.name, spec.eve, spec.year, today);
+      return holidayDate(spec.name, spec.eve, spec.year, today, spec.weekday);
     case "nthWeekday":
     case "nthDay":
       return monthRuleDate(spec, today);
@@ -284,7 +332,10 @@ function clockOf(time: TimeSpec, part: Phrase["part"]): Temporal.PlainTime {
       hour = time.hour + 12;
     }
   }
-  return Temporal.PlainTime.from({ hour, minute: time.minute });
+  const clock = Temporal.PlainTime.from({ hour, minute: time.minute });
+  return time.minuteOffset === undefined
+    ? clock
+    : clock.add({ minutes: time.minuteOffset });
 }
 
 /**
@@ -295,6 +346,13 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   let startTime = clockOf(start, part);
   let endTime = clockOf(end, part);
   if (
+    start.meridiem === null &&
+    start.hour < 12 &&
+    end.meridiem === "24" &&
+    end.hour === 0
+  ) {
+    startTime = clockOf({ ...start, meridiem: "pm" }, part);
+  } else if (
     start.meridiem === null &&
     (end.meridiem === "am" || end.meridiem === "pm")
   ) {
@@ -363,11 +421,7 @@ function toRecurrence(
 }
 
 /** Whether `date` is an occurrence of the rule (ignoring the interval). */
-function matches(
-  repeat: RepeatSpec,
-  date: Temporal.PlainDate,
-  yearly: Temporal.PlainDate | null
-) {
+function matches(repeat: RepeatSpec, date: Temporal.PlainDate) {
   switch (repeat.freq) {
     case "WEEKLY":
       return repeat.byDay.length === 0 || repeat.byDay.includes(date.dayOfWeek);
@@ -375,10 +429,6 @@ function matches(
       return (
         repeat.byMonthDay === null ||
         date.day === Math.min(repeat.byMonthDay, date.daysInMonth)
-      );
-    case "YEARLY":
-      return (
-        !yearly || (date.month === yearly.month && date.day === yearly.day)
       );
     default:
       return true;
@@ -408,7 +458,7 @@ function countIn(
   };
   let date = first;
   for (let guard = 0; before(date, end) && guard < 3660; guard += 1) {
-    if (matches(rule, date, null) && onInterval(rule, first, date)) {
+    if (matches(rule, date) && onInterval(rule, first, date)) {
       count += 1;
     }
     date = date.add({ days: 1 });
@@ -463,6 +513,18 @@ function timesOf({ end, noTime, part, time }: Phrase) {
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */
 function clockOffset(phrase: Phrase, now: Temporal.ZonedDateTime): When | null {
   const day = phrase.day;
+  if (day?.type === "clockOffsetRange") {
+    const milliseconds = TIME_UNITS[day.unit].minutes * 60_000;
+    const dateAt = (amount: number) =>
+      now
+        .add({ milliseconds: Math.round(amount * milliseconds) })
+        .toPlainDate();
+    const first = dateAt(day.first);
+    const last = dateAt(day.last);
+    return first.equals(last)
+      ? { date: first, end: null, recurrence: null, time: null }
+      : null;
+  }
   if (
     day?.type !== "offset" ||
     (day.unit !== "hour" && day.unit !== "minute")
@@ -494,14 +556,17 @@ function shiftedDay(phrase: Phrase, today: Temporal.PlainDate) {
   if (date && phrase.shift) {
     date = date.add({ days: phrase.shift });
   }
-  return date;
+  return date && addBusinessDays(date, phrase.businessShift);
 }
 
 /** "midnight" alone or tonight is the one at the end of today. */
 function isMidnightAhead(phrase: Phrase) {
   return (
-    !(phrase.day && phrase.day.type !== "relative") &&
+    (!phrase.day ||
+      phrase.day.type === "relative" ||
+      phrase.day.type === "endOfDay") &&
     phrase.time?.hour === 0 &&
+    phrase.time.minuteOffset === undefined &&
     phrase.time.minute === 0 &&
     phrase.time.meridiem === "24"
   );
@@ -526,7 +591,8 @@ function rangeEndAt(
 /** Reads a phrase against `now` (in the user's zone). */
 export function resolvePhrase(
   phrase: Phrase,
-  now: Temporal.ZonedDateTime
+  now: Temporal.ZonedDateTime,
+  repeatCutoff?: Temporal.PlainTime | null
 ): When | null {
   // A named day is the user's ("noon ET tomorrow"); a bare zoned time
   // ("3pm ET") is the next one there.
@@ -556,7 +622,7 @@ export function resolvePhrase(
   const start = phrase.start ? resolveDay(phrase.start, today) : null;
   const context: Context = { date, end, local, start, time, today };
   const when = repeat
-    ? resolveRepeat(phrase, repeat, context)
+    ? resolveRepeat(phrase, repeat, context, repeatCutoff)
     : resolveOnce(phrase, context);
   return when && finish(when, phrase, now);
 }
@@ -584,6 +650,15 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   let date = named ?? context.today;
   if (isMidnightAhead(phrase)) {
     date = date.add({ days: 1 });
+  }
+  if (named && time && phrase.time?.minuteOffset && !phrase.end) {
+    // Undo the offset to see which day the clock wrapped from ("Jan 1 at
+    // ten before 00:05" is Dec 31). Counting back from midnight stays on
+    // the named day, as "midnight friday" is the end of Friday.
+    const baseMinutes = time.hour * 60 + time.minute - phrase.time.minuteOffset;
+    if (baseMinutes !== 24 * 60) {
+      date = date.subtract({ days: Math.floor(baseMinutes / (24 * 60)) });
+    }
   }
   // A time already past today, with no day named, is tomorrow's ("at 3"
   // at 5pm). "This afternoon" and "tonight" stay today.
@@ -656,9 +731,21 @@ function firstOccurrence(
       ? monthRuleDate(rule.monthRule, first.add({ days: 1 }))
       : first;
   }
+  if (yearly) {
+    const anchor: SpecOf<"date"> = {
+      day: yearly.day,
+      month: yearly.month,
+      type: "date",
+      year: null,
+    };
+    const first = resolveDate(anchor, before(from, yearly) ? yearly : from);
+    return first && past(first)
+      ? resolveDate(anchor, first.add({ days: 1 }))
+      : first;
+  }
   let candidate = from;
   for (let guard = 0; guard < 800; guard += 1) {
-    if (matches(rule, candidate, yearly) && !past(candidate)) {
+    if (matches(rule, candidate) && !past(candidate)) {
       return candidate;
     }
     candidate = candidate.add({ days: 1 });
@@ -669,7 +756,8 @@ function firstOccurrence(
 function resolveRepeat(
   phrase: Phrase,
   repeat: RepeatSpec,
-  context: Context
+  context: Context,
+  repeatCutoff?: Temporal.PlainTime | null
 ): When | null {
   const { local, start, time, today } = context;
   const rule: RepeatSpec = { ...repeat, byDay: [...repeat.byDay] };
@@ -687,10 +775,11 @@ function resolveRepeat(
   }
   // The first occurrence on or after `from` (and after now when it's today).
   const nowTime = local.toPlainTime();
+  const occurrenceTime = time ?? repeatCutoff;
   const past = (candidate: Temporal.PlainDate) =>
     candidate.equals(today) &&
-    time !== null &&
-    Temporal.PlainTime.compare(time, nowTime) < 0;
+    occurrenceTime != null &&
+    Temporal.PlainTime.compare(occurrenceTime, nowTime) < 0;
   const first = firstOccurrence(rule, anchor.from, yearly, past);
   if (!first) {
     return null;

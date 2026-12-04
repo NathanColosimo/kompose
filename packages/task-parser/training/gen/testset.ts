@@ -7,7 +7,10 @@
  *             reference time, without our resolver
  *   build     testset/test.jsonl for gen/evaluate.ts
  * Usage: bun gen/testset.ts <step> [arg] [concurrency=6]
- * Everything lives in data/test/.
+ * Everything lives in data/test/. With TESTSET=test2, the second set:
+ * gpt-6.2-sol throughout, the FOCUS_V2 mix with a length per input, in
+ * data/test2/ → testset/test2.jsonl; inputs whose resolved dates disagree
+ * with the field check go to data/test2/disputes.jsonl for review.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
@@ -22,9 +25,11 @@ import {
   datedItems,
   dateMismatches,
   FOCUS_CALLS,
+  FOCUS_V2_CALLS,
   isMarkupOf,
   itemsSchema,
   LABELS_SCHEMA,
+  LENGTH_HINTS,
   pick,
   pickWriters,
   plainFields,
@@ -38,7 +43,10 @@ import {
 import { EXAMPLES } from "./examples";
 import { tidy } from "./validate";
 
-const DIR = `${ROOT}data/test/`;
+const SET = process.env.TESTSET ?? "test";
+const V2 = SET !== "test";
+const MODEL = V2 ? "gpt-6.2-sol" : "gpt-6.1-sol";
+const DIR = `${ROOT}data/${SET}/`;
 await mkdir(DIR, { recursive: true });
 const spec = await readFile(`${ROOT}SPEC.md`, "utf8");
 const [step = "compose", arg = "", concurrencyArg = "6"] =
@@ -85,12 +93,14 @@ async function compose() {
   const rows: TestInput[] = [];
   await pool(
     "compose",
-    FOCUS_CALLS.map((focus, call) => async () => {
-      const items = pickWriters(random, seeds);
-      for (const { item, text } of await writeInputs(focus, items)) {
+    (V2 ? FOCUS_V2_CALLS : FOCUS_CALLS).map((focus, call) => async () => {
+      const items = pickWriters(random, seeds).map((writer) =>
+        V2 ? { ...writer, length: pick(random, LENGTH_HINTS) } : writer
+      );
+      for (const { item, text } of await writeInputs(focus, items, MODEL)) {
         rows.push({
           focus: focus.split(":")[0] ?? focus,
-          id: `test/${call}/${item}`,
+          id: `${SET}/${call}/${item}`,
           now: pick(random, NOWS),
           tagList: items[item - 1]?.tagList ?? [],
           text,
@@ -140,7 +150,7 @@ Return one entry per item with "item" set to its number.
 ${batch.map((item, index) => `Item ${index + 1}\n  tags list: ${JSON.stringify(item.tagList)}\n  text: ${JSON.stringify(item.text)}`).join("\n\n")}`;
     const result = await codexJson<{
       items: { item: number; marked: string; tags: string[] }[];
-    }>({ effort: "high", model: "gpt-6.1-sol", prompt, schema: LABELS_SCHEMA });
+    }>({ effort: "high", model: MODEL, prompt, schema: LABELS_SCHEMA });
     for (const entry of result.items) {
       const input = batch[entry.item - 1];
       if (input) {
@@ -233,7 +243,7 @@ ${batch
         reason: string;
         tags: string[];
       }[];
-    }>({ effort: "xhigh", model: "gpt-6.1-sol", prompt, schema });
+    }>({ effort: "xhigh", model: MODEL, prompt, schema });
     for (const entry of result.items) {
       const dispute = batch[entry.item - 1];
       if (!(dispute && isMarkupOf(entry.marked, dispute.input.text))) {
@@ -289,7 +299,7 @@ ${datedItems(batch)}`;
       items: (Record<string, unknown> & { item: number })[];
     }>({
       effort: "high",
-      model: "gpt-6.1-sol",
+      model: MODEL,
       prompt,
       schema: DATE_FIELDS_SCHEMA,
     });
@@ -322,6 +332,13 @@ async function build() {
     ).map((row) => [row.id, row.independent])
   );
   const rows: object[] = [];
+  const disputes: object[] = [];
+  // Disputes reviewed and settled in the resolvers' favour (data/<set>/accepted.jsonl).
+  const accepted = new Set(
+    (await readJsonl<{ id: string }>(`${DIR}accepted.jsonl`)).map(
+      (row) => row.id
+    )
+  );
   let excluded = 0;
   for (const row of await readJsonl<Gold>(`${DIR}gold.jsonl`)) {
     const independent = checked.get(row.id);
@@ -335,13 +352,16 @@ async function build() {
       text,
     });
     const expected = plainFields(resolved, row.tags);
-    if (dateMismatches(independent, expected).length > 0) {
+    const mismatches = dateMismatches(independent, expected);
+    if (mismatches.length > 0 && !accepted.has(row.id)) {
       excluded += 1;
+      disputes.push({ ...row, expected, independent, mismatches });
       continue;
     }
     rows.push({ ...row, fields: expected });
   }
-  await writeJsonl(`${ROOT}testset/test.jsonl`, rows);
+  await writeJsonl(`${ROOT}testset/${SET}.jsonl`, rows);
+  await writeJsonl(`${DIR}disputes.jsonl`, disputes);
   console.log(
     `${rows.length} test rows (${excluded} left out: resolver and field check disagree)`
   );

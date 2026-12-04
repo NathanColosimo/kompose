@@ -97,15 +97,29 @@ export async function readSeeds(split: "test" | "train") {
   return { personas, tagSets };
 }
 
-/** Ten writers for one writeInputs call, each a persona and a shuffled tag list. */
+/**
+ * Ten writers for one writeInputs call, each a persona and a shuffled tag
+ * list. With `ownTags` (gen/persona-tags.ts), a persona usually gets its own
+ * fitting list, sometimes with an unrelated tag or two mixed in.
+ */
 export function pickWriters(
   random: () => number,
-  { personas, tagSets }: { personas: Persona[]; tagSets: string[][] }
+  { personas, tagSets }: { personas: Persona[]; tagSets: string[][] },
+  ownTags?: Record<string, string[]>
 ) {
-  return Array.from({ length: 10 }, () => ({
-    persona: pick(random, personas),
-    tagList: [...pick(random, tagSets)].sort(() => random() - 0.5),
-  }));
+  return Array.from({ length: 10 }, () => {
+    const persona = pick(random, personas);
+    const own = ownTags?.[persona.description];
+    let tags = pick(random, tagSets);
+    if (own && random() < 0.65) {
+      tags =
+        random() < 0.3 ? [...own, ...pick(random, tagSets).slice(0, 2)] : own;
+    }
+    return {
+      persona,
+      tagList: [...new Set(tags)].sort(() => random() - 0.5),
+    };
+  });
 }
 
 /** A Codex answer schema: `{[key]: [{...properties}]}`, all required. */
@@ -194,24 +208,100 @@ export const FOCUS_CALLS = FOCUS.flatMap(([focus, count]) =>
   Array.from({ length: count }, () => focus)
 );
 
+/**
+ * The second generation's mix: the original foci plus the failure patterns
+ * that QA of v21q found (training/README.md, "Second generation").
+ */
+const FOCUS_V2: [string, number][] = [
+  ...FOCUS,
+  [
+    "phone shorthand: lowercase SMS style with 2moro, 2nite, tmr, tmrw, nxt wk, b4, w/, wknd, thurs, eod, eow, cob, asap, and dropped words",
+    10,
+  ],
+  [
+    "self-corrections: the person changes a date, time, duration or detail mid-sentence ('thursday no wait friday', 'at 3 actually make it 4', 'not 30 mins, 45')",
+    6,
+  ],
+  [
+    "decoy dates: the text mentions dates or times of OTHER things (past events, someone else's appointment, options offered to someone, when a store opens) besides or instead of when the task happens",
+    10,
+  ],
+  [
+    "names and works: titles of films, songs, books, shows, products, people named April/May/June/August, places, streets and teams containing date, time, number or holiday words",
+    8,
+  ],
+  [
+    "identifiers: tasks that start with a person, assignee, client, account number, ticket id, filename, site or project prefix that must stay in the title",
+    8,
+  ],
+  [
+    "tag homonyms: the user's tags include everyday words, and the task uses that word in a different sense (or the same sense); also abbreviations and translations of tag names",
+    10,
+  ],
+  [
+    "implied tags: tasks whose category is obvious from the activity (gym, PR review, groceries, dentist, rent) with a tag list that has (or lacks) a fitting tag",
+    8,
+  ],
+  [
+    "time zones and holidays: meetings in another city's or zone's time ('3pm PT', '9am london time', 'central time'), and tasks on or around holidays (xmas eve, new years, memorial day, thanksgiving, diwali, lunar new year)",
+    6,
+  ],
+  [
+    "ranges and approximations: time ranges (2-3pm, from 10 to 11:30), duration ranges (10-15 min, an hour or two), 'around 5', '5ish', 'quarter of an hour', 'half past 3', 'ten to eight'",
+    6,
+  ],
+  [
+    "other languages: the whole task or parts of it in Spanish, French, German, Portuguese, Korean, Russian, Japanese, Chinese or Hindi, often mixed with English dates or tags",
+    6,
+  ],
+  [
+    "links in odd places: URLs in parentheses, at the very start, with trailing punctuation, two links, links with only 'read this' or 'look at' as the task",
+    4,
+  ],
+  [
+    "phrasal verbs and prepositions before times: 'turn the oven on at 4', 'drop off at 5', 'log in at 9', 'sign up by friday', 'check in on mom tomorrow'",
+    4,
+  ],
+  [
+    "unusual recurrence: every other week, every 3 months, each quarter, annually on a date, every single day, weekdays only, until a date, for N times, every 2nd tuesday",
+    6,
+  ],
+];
+export const FOCUS_V2_CALLS = FOCUS_V2.flatMap(([focus, count]) =>
+  Array.from({ length: count }, () => focus)
+);
+
+/** How long each written input should be, so short everyday inputs dominate. */
+const LENGTHS: [string, number][] = [
+  ["very short (1-4 words)", 2],
+  ["short (5-10 words)", 4],
+  ["medium (11-20 words)", 3],
+  ["long (21-45 words)", 1],
+];
+export const LENGTH_HINTS = LENGTHS.flatMap(([hint, count]) =>
+  Array.from({ length: count }, () => hint)
+);
+
 const BRACKET = /[[\]]/u;
 
 /** gpt-6.1-sol writes one input per item in that person's voice. */
 export async function writeInputs(
   focus: string,
-  items: { persona: Persona; tagList: string[] }[]
+  items: { length?: string; persona: Persona; tagList: string[] }[],
+  model = "gpt-6.1-sol",
+  english = false
 ) {
   const prompt = `You write realistic inputs for a quick-add box that turns free text into a task. Do not run any commands; answer only with the JSON object.
 
 Each input is what one specific person would type or dictate to create ONE task. They also have a list of tags in their task manager; inputs may refer to those tags or to things a tag covers, but often don't.
 Focus for this batch: ${focus}
 
-Write one input per item, in that person's voice. Vary length, structure and vocabulary; avoid formulaic openings. Never use square brackets. The fields such a box can capture are: title, description/notes, start date/time, due date, duration, repeat schedule, links, and the person's tags.
+Write one input per item, in that person's voice. Vary length, structure and vocabulary; avoid formulaic openings. Never use square brackets.${english ? " Write every input in English (names and the odd borrowed word may come from anywhere)." : ""} The fields such a box can capture are: title, description/notes, start date/time, due date, duration, repeat schedule, links, and the person's tags.
 
-${items.map((item, index) => `Item ${index + 1}\n  person: ${item.persona.description} ${item.persona.writingHabits}\n  their tags: ${JSON.stringify(item.tagList)}`).join("\n\n")}`;
+${items.map((item, index) => `Item ${index + 1}\n  person: ${item.persona.description} ${item.persona.writingHabits}\n  their tags: ${JSON.stringify(item.tagList)}${item.length ? `\n  length: ${item.length}` : ""}`).join("\n\n")}`;
   const result = await codexJson<{ items: { item: number; text: string }[] }>({
     effort: "high",
-    model: "gpt-6.1-sol",
+    model,
     prompt,
     schema: itemsSchema({ text: { type: "string" } }),
   });
