@@ -6,24 +6,15 @@ uv run python model/predict.py runs/<name> [out.jsonl]
 """
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import torch
 
-from features import ROOT, Featurizer, decode_spans, read_jsonl, utf16_offsets, viterbi
+from features import ROOT, Featurizer, decode_spans, utf16_offsets, viterbi
 from model import inputs, load_run
 
-
-def cases():
-    """(text, tag list) of every case in testset/: hand sets and test.jsonl."""
-    for name in ("handwritten", "holidays"):
-        hand = json.loads((ROOT / f"testset/{name}.json").read_text())
-        for case in hand["cases"]:
-            yield case["text"], case.get("tags", hand["defaultTags"])
-    for name in ("test", "test1r", "test2"):
-        for row in read_jsonl(ROOT / f"testset/{name}.jsonl"):
-            yield row["text"], row["tagList"]
 
 def main():
     run = Path(sys.argv[1])
@@ -31,7 +22,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_run(run).to(device)
     featurizer = Featurizer(model.config.backbone)
-    todo = list(dict.fromkeys((text, tuple(tags)) for text, tags in cases()))
+    cases = json.loads(subprocess.check_output(["bun", ROOT / "gen/evaluate.ts", "--cases"]))
+    todo = list(dict.fromkeys((text, tuple(tags)) for text, tags in cases))
     rows = []
     for start in range(0, len(todo), 64):
         chunk = todo[start : start + 64]
