@@ -4,8 +4,9 @@
 set -e
 export TESTSET=${TESTSET:-test2}
 bun gen/testset.ts label A 6 &
+a=$!
 bun gen/testset.ts label B 6
-wait
+wait "$a"
 bun gen/testset.ts judge "" 6
 bun gen/testset.ts fields "" 6
 bun gen/testset.ts build

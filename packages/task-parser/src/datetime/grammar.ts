@@ -1148,13 +1148,17 @@ function relativeClock(
   const start = clockNumberAt(tokens, i);
   const end = tokens[separator + 1];
   const endHour = clockNumberAt(tokens, separator + 1);
-  // "five to six" is a relative clock. An explicit range cue or a following
-  // clock such as "6pm" wins, while "ten to eight pm" keeps its spoken reading.
+  // "five to six" is a relative clock. Digits before a later hour ("5 to
+  // 6"), an explicit range cue or a following clock such as "6pm" make a
+  // range, while "ten to eight pm" keeps its spoken reading.
   if (
     is(tokens[separator], "to") &&
     start &&
     start.value <= 24 &&
     (explicitRange ||
+      (tokens[i]?.kind === "number" &&
+        endHour !== null &&
+        start.value < endHour.value) ||
       (start.value <= 12 && end?.kind === "time") ||
       (endHour &&
         start.value < endHour.value &&
