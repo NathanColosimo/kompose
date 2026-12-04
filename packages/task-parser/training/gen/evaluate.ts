@@ -170,7 +170,7 @@ export async function loadCases(
   return sets;
 }
 
-export interface Score {
+interface Score {
   /** Cases with every field right. */
   all: number;
   /** Per-field counts of right cases. */

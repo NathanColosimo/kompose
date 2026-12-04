@@ -69,9 +69,7 @@ type Period = { type: "period" } & (
   | { unit: "namedMonth"; month: number; year: number | null; part: Part }
 );
 /** A month relative to now ("months" from this one) or by name. */
-export type MonthRef =
-  | { months: number }
-  | { month: number; year: number | null };
+type MonthRef = { months: number } | { month: number; year: number | null };
 
 export interface TimeSpec {
   hour: number;
