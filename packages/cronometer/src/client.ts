@@ -39,8 +39,9 @@ const sessionSchema = z.object({
 });
 
 /**
- * A day's diary: what the user logged, a food as a `Serving`, and the totals
- * of what they ate. `consumed` is in kilocalories and grams.
+ * A day's diary: what the user logged, a food as a `Serving`, the totals of
+ * what they ate (`consumed`), and the user's daily targets (`macros`), in
+ * kilocalories and grams.
  */
 const diarySchema = z.object({
   diary: z.array(z.object({ type: z.string() })),
@@ -52,6 +53,14 @@ const diarySchema = z.object({
         protein_g: z.number(),
         total: z.number(),
       }),
+      macros: z
+        .object({
+          carbs: z.number(),
+          energy: z.number(),
+          fat: z.number(),
+          protein: z.number(),
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -62,12 +71,19 @@ export interface CronometerSession {
   userId: number;
 }
 
-/** What the user ate in a day: kilocalories, and grams of the rest. */
-interface CronometerTotals {
+/** Kilocalories, and grams of the rest. */
+export interface CronometerNutrition {
   carbohydrates: number;
   energy: number;
   fat: number;
   protein: number;
+}
+
+/** What the user ate in a day, and what they aimed to eat. */
+interface CronometerDay {
+  eaten: CronometerNutrition;
+  /** Null when the diary has no targets. */
+  target: CronometerNutrition | null;
 }
 
 /**
@@ -209,14 +225,14 @@ function postAs<T>(
 }
 
 /**
- * The totals of what the user logged on a day ("2026-12-01"), or null when
- * they logged no food.
+ * What the user logged on a day ("2026-12-01") and their targets for it, or
+ * null when they logged no food.
  */
 export function readDay(
   session: CronometerSession,
   day: string
 ): Effect.Effect<
-  CronometerTotals | null,
+  CronometerDay | null,
   CronometerApiError | CronometerSessionExpiredError
 > {
   return Effect.gen(function* () {
@@ -242,12 +258,22 @@ export function readDay(
         status: null,
       });
     }
-    const { carbs_g, fat_g, protein_g, total } = summary.consumed;
+    const { consumed, macros } = summary;
     return {
-      carbohydrates: carbs_g,
-      energy: total,
-      fat: fat_g,
-      protein: protein_g,
+      eaten: {
+        carbohydrates: consumed.carbs_g,
+        energy: consumed.total,
+        fat: consumed.fat_g,
+        protein: consumed.protein_g,
+      },
+      target: macros
+        ? {
+            carbohydrates: macros.carbs,
+            energy: macros.energy,
+            fat: macros.fat,
+            protein: macros.protein,
+          }
+        : null,
     };
   });
 }

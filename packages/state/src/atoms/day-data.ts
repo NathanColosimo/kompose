@@ -138,16 +138,25 @@ const formatWholeNumber = (value: number) => Math.round(value).toLocaleString();
 export function describeDayMetrics(metrics: DayMetrics): string[] {
   const {
     carbohydrates_g: carbohydrates,
+    carbohydrates_target_g: carbohydratesTarget,
     energy_burned_kcal: burned,
     energy_eaten_kcal: eaten,
+    energy_target_kcal: energyTarget,
     fat_g: fat,
+    fat_target_g: fatTarget,
     protein_g: protein,
+    protein_target_g: proteinTarget,
     recovery_score: recovery,
     sleep_duration_min: slept,
     sleep_performance: sleepPerformance,
     steps,
     strain,
   } = metrics;
+  /** "1,850", or "1,850 of 2,000" when the day has a target. */
+  const ofTarget = (value: number, target: number | undefined) =>
+    target === undefined
+      ? formatWholeNumber(value)
+      : `${formatWholeNumber(value)} of ${formatWholeNumber(target)}`;
   const sleepNeed =
     sleepPerformance === undefined ? "" : ` (${sleepPerformance}% of need)`;
   return [
@@ -157,12 +166,16 @@ export function describeDayMetrics(metrics: DayMetrics): string[] {
     burned === undefined
       ? null
       : `Burned ${formatWholeNumber(burned)} calories`,
-    eaten === undefined ? null : `Ate ${formatWholeNumber(eaten)} calories`,
+    eaten === undefined
+      ? null
+      : `Ate ${ofTarget(eaten, energyTarget)} calories`,
     steps === undefined ? null : `${formatWholeNumber(steps)} steps`,
-    protein === undefined ? null : `${formatWholeNumber(protein)}g protein`,
+    protein === undefined
+      ? null
+      : `${ofTarget(protein, proteinTarget)}g protein`,
     carbohydrates === undefined
       ? null
-      : `${formatWholeNumber(carbohydrates)}g carbs`,
-    fat === undefined ? null : `${formatWholeNumber(fat)}g fat`,
+      : `${ofTarget(carbohydrates, carbohydratesTarget)}g carbs`,
+    fat === undefined ? null : `${ofTarget(fat, fatTarget)}g fat`,
   ].filter((part) => part !== null);
 }
