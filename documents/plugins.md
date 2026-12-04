@@ -1,6 +1,6 @@
 # Plugins
 
-A **plugin** is an outside service a user connects. Today that is Google Calendar, WHOOP and Apple Health; later Outlook, Linear, Notion, Zoom.
+A **plugin** is an outside service a user connects. Today that is Google Calendar, WHOOP, Cronometer and Apple Health; later Outlook, Linear, Notion, Zoom.
 
 Every plugin is built into the app. Nothing is loaded at runtime.
 
@@ -9,7 +9,7 @@ The plugin system is only the part every such service needs:
 | Shared part | What it does |
 | --- | --- |
 | The list | Names each plugin and how it connects |
-| Connections | One row per linked account, with its status, or one per user for a plugin the phone feeds |
+| Connections | One row per linked account, with its status, or one per user for a plugin the phone feeds or one that signs in with a password |
 | Tokens | Encrypts each account's tokens and refreshes them safely |
 | Webhooks | One route that receives calls from outside services |
 | Disconnecting | One procedure for every connection, and one hook that runs a plugin's cleanup at its provider |
@@ -50,18 +50,19 @@ The columns stay text on purpose: a new plugin needs no migration. Postgres itse
 
 Better Auth types an account's `providerId` as a plain string. To ask whether an account belongs to a plugin, use `getPluginForProvider(account.providerId)?.id === "google-calendar"`, which the compiler checks.
 
-`link` is one of two today, and the rest of an entry depends on it:
+`link` is one of three, and the rest of an entry depends on it:
 
 | `link` | Plugins | The entry also has |
 | --- | --- | --- |
 | `oauth` | Google Calendar, WHOOP | `provider` (the Better Auth provider whose accounts link it), `multipleAccounts`, `canSignIn` |
 | `device` | Apple Health | Nothing. See [Plugins the phone feeds](#plugins-the-phone-feeds) |
+| `password` | Cronometer | Nothing. See [Plugins that sign in with a password](#plugins-that-sign-in-with-a-password) |
 
-The IDs of `device` plugins are also listed in `devicePluginIds`, which types the routes only they may call. An entry whose `id` and `link` disagree does not compile. [One more way to connect](#later-connecting-with-a-password-or-key) is planned.
+The IDs of `device` plugins are also listed in `devicePluginIds`, which types the routes only they may call. An entry whose `id` and `link` disagree does not compile.
 
 ## Connections
 
-One `connection` table for every plugin: `id`, `userId`, `pluginId`, `accountId` (the Better Auth `account` row; unique, cascades on unlink; null for a [plugin the phone feeds](#plugins-the-phone-feeds)), `status` (`active` or `needs-reauth`), the account's profile (`email`, `name`, `image`, `profile_updated_at`), and how far its stored data goes (`synced_from`, `synced_at`; see [Keeping the rows current](#keeping-the-rows-current)).
+One `connection` table for every plugin: `id`, `userId`, `pluginId`, `accountId` (the Better Auth `account` row; unique, cascades on unlink; null for a [plugin the phone feeds](#plugins-the-phone-feeds) or [one that signs in with a password](#plugins-that-sign-in-with-a-password)), `credential` (what a password plugin signs in with, encrypted; null for every other plugin), `status` (`active` or `needs-reauth`), the account's profile (`email`, `name`, `image`, `profile_updated_at`), and how far its stored data goes (`synced_from`, `synced_at`; see [Keeping the rows current](#keeping-the-rows-current)).
 
 - **Linking:** `connectLinkedAccount` in `packages/auth/src/connections.ts` is a Better Auth `account.create.after` hook. It adds a row whenever an account from a plugin's provider is linked.
 - **Disconnecting:** the apps call `plugins.disconnect` with the connection's ID, whatever the plugin. For a connection with an account, the server unlinks the account through Better Auth (`auth.api.unlinkAccount`, as the request's session), which deletes the account row, and the connection with it; the plugin's [unlink cleanup](#unlinking) runs first. For a [plugin the phone feeds](#plugins-the-phone-feeds) it deletes the connection row. Either way the rows the plugin stored go with the connection, and the `days` realtime event tells the user's other clients. A connection that isn't the user's, or is already gone, changes nothing.
@@ -213,6 +214,7 @@ Work today:
 | --- | --- |
 | `google-calendar` | Renews the user's watch channels that are missing or close to expiry, so Google keeps calling for their calendars. Calls Google only then |
 | `whoop` | Fetches the user's last few WHOOP days again, because WHOOP sends no webhook for cycle strain, energy, or steps |
+| `cronometer` | Reads the user's last few days again, because Cronometer sends nothing when the diary changes |
 
 ## Plugins the phone feeds
 
@@ -235,6 +237,17 @@ The reader is `apps/native/lib/apple-health.ts`, over a small Swift module (`app
 - **When:** when the app opens and each time it returns to the foreground (`useAppleHealthSync`). Nothing runs in the background, so the web shows what the phone sent the last time Kompose was open on it.
 - **How much:** a connection that has never received data gets everything HealthKit holds, in one write, so a failed first sync stores nothing and the next one sends it all again. After that every sync sends the last 30 days again, which picks up a late or edited entry. To send older days again, unlink and connect again.
 - **An empty read deletes nothing.** HealthKit also reads as empty when the user refused access, and doesn't say which. When all four quantities read as empty, nothing is sent. When one does, `days.write` leaves that metric's stored days alone.
+
+## Plugins that sign in with a password
+
+Some services have no API a user can grant access to. Kompose then signs in as the user, with the email and password they type into Settings. Such a plugin has `link: "password"` in the list. Cronometer is the one today, and its code is ordinary code of its own (`packages/api/src/routers/cronometer/`); see [`cronometer.md`](./cronometer.md).
+
+- **No Better Auth account, webhooks or unlink cleanup.** One connection per user, with a null `account_id`, like a plugin the phone feeds. `plugins.disconnect` deletes it, and the rows it wrote go with it.
+- **The plugin's own `connect` route signs in first,** so a wrong password connects nothing. Connecting again updates the same connection, which is how Settings reconnects one.
+- **`connection.credential` holds what it signs in with,** encrypted. No route returns it: the connection contract picks its fields.
+- **The key is Better Auth's.** `symmetricEncrypt` and `symmetricDecrypt` from `better-auth/crypto`, with `auth.$context`'s `secretConfig`, are what Better Auth encrypts OAuth tokens with. The ciphertext names the version of the key that wrote it (`$ba$2$…`), so rotating `secrets` in `packages/auth/src/index.ts` covers this column too: a new first entry encrypts new writes, and older entries still decrypt.
+- **Retiring an old key:** a credential is rewritten, under the current key, each time the plugin signs in again. One still under a retired key can't be read; its connection becomes `needs-reauth`, and reconnecting stores it again.
+- **`needs-reauth`** is also what a connection becomes when the service refuses the stored password. Nothing signs in for it again until the user reconnects.
 
 ## Adding a plugin
 
@@ -278,20 +291,20 @@ The schemas are `packages/db/src/schema/day-metric.ts` and `activity.ts`.
 
 Metrics:
 
-| `metric` | Unit | From WHOOP | From Apple Health |
-| --- | --- | --- | --- |
-| `carbohydrates_g` | Grams eaten | None | `dietaryCarbohydrates` |
-| `energy_burned_kcal` | Kilocalories used over the whole day, resting and active | The cycle's `kilojoule` | Not sent |
-| `energy_eaten_kcal` | Kilocalories eaten | None | `dietaryEnergyConsumed` |
-| `fat_g` | Grams eaten | None | `dietaryFatTotal` |
-| `protein_g` | Grams eaten | None | `dietaryProtein` |
-| `recovery_score` | 0 to 100 | The recovery's `recovery_score` | None |
-| `sleep_duration_min` | Minutes asleep in the day's main sleep | Light, slow-wave and REM time of the main sleep | Not sent |
-| `sleep_performance` | 0 to 100: sleep against the sleep needed | The main sleep's `sleep_performance_percentage` | None |
-| `steps` | Step count | The cycle's `step_count` | Not sent |
-| `strain` | WHOOP's 0 to 21 scale | The cycle's `strain` | None |
+| `metric` | Unit | From WHOOP | From Cronometer | From Apple Health |
+| --- | --- | --- | --- | --- |
+| `carbohydrates_g` | Grams eaten | None | The day's total carbohydrates | `dietaryCarbohydrates` |
+| `energy_burned_kcal` | Kilocalories used over the whole day, resting and active | The cycle's `kilojoule` | None | Not sent |
+| `energy_eaten_kcal` | Kilocalories eaten | None | The day's energy | `dietaryEnergyConsumed` |
+| `fat_g` | Grams eaten | None | The day's fat | `dietaryFatTotal` |
+| `protein_g` | Grams eaten | None | The day's protein | `dietaryProtein` |
+| `recovery_score` | 0 to 100 | The recovery's `recovery_score` | None | None |
+| `sleep_duration_min` | Minutes asleep in the day's main sleep | Light, slow-wave and REM time of the main sleep | None | Not sent |
+| `sleep_performance` | 0 to 100: sleep against the sleep needed | The main sleep's `sleep_performance_percentage` | None | None |
+| `steps` | Step count | The cycle's `step_count` | None | Not sent |
+| `strain` | WHOOP's 0 to 21 scale | The cycle's `strain` | None | None |
 
-Apple Health sends only what WHOOP doesn't report: what the user ate, which apps such as Cronometer write into it. WHOOP also writes its sleep and workouts into Apple Health, so reading those from both would store each twice. If heart rate variability is added, it needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
+Apple Health sends only what WHOOP doesn't report: what the user ate, which apps such as Cronometer write into it. With both Cronometer and Apple Health connected, a day's nutrition is stored twice, and [a read answers with Cronometer's](#two-plugins-that-report-the-same-thing). WHOOP also writes its sleep and workouts into Apple Health, so reading those from both would store each twice. If heart rate variability is added, it needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
 
 Activity kinds:
 
@@ -325,7 +338,7 @@ A plugin that fetches its data writes rows at three moments. There is no cron.
 - **After a webhook or a connect fetch,** the plugin publishes its realtime event, and the user's open clients read the tables again.
 - **The rules above are shared code** (`packages/api/src/routers/days/history.ts`): `syncMissingDays` for a read, and `claimRecentSync` with `recentDays` for a connect. A plugin brings only its own `sync`, which fetches a range of days and stores it.
 
-WHOOP is the one plugin that does this today; see [`whoop.md`](./whoop.md#storage-and-sync).
+WHOOP and Cronometer do this today; see [`whoop.md`](./whoop.md#storage-and-sync) and [`cronometer.md`](./cronometer.md). Cronometer has no webhook, so it writes at the other two moments only.
 
 ### Two plugins that report the same thing
 
@@ -352,6 +365,6 @@ The sketch below records what was already decided. Check it against the real sec
 - **Edits** go to the provider first, and the row is updated from the provider's answer.
 - **Syncs** run on webhooks, when the app connects, and when a screen reads a range that is missing or stale. There is no cron.
 
-## Later: connecting with a password or key
+## Later: connecting with an app password
 
-Not built. iCloud calendar connects with an app password the user pastes. It would be a third `link` in the list, with an encrypted credential on the connection, and a form in Settings in place of a sign-in redirect.
+Not built. iCloud calendar connects with an app password the user pastes. It is a `password` plugin whose form asks for that password.

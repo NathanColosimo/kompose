@@ -87,6 +87,7 @@
         "packages/api/src/routers/tag/errors.ts",
         "packages/api/src/routers/task/errors.ts",
         "packages/api/src/webhooks/errors.ts",
+        "packages/cronometer/src/errors.ts",
         "packages/google-cal/src/client.ts",
         "packages/whoop/src/errors.ts"
       ],
@@ -104,6 +105,7 @@
         "packages/api/src/routers/tag/errors.ts",
         "packages/api/src/routers/task/errors.ts",
         "packages/api/src/services/link-parser/types.ts",
+        "packages/cronometer/src/errors.ts",
         "packages/google-cal/src/client.ts",
         "packages/whoop/src/errors.ts"
       ],
