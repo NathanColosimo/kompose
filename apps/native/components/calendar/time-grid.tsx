@@ -7,7 +7,7 @@ import type {
 } from "react-native";
 import { View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
-import type { AnimatedRef } from "react-native-reanimated";
+import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
   useAnimatedStyle,
   useScrollOffset,
@@ -46,6 +46,7 @@ export function TimeGrid({
   refreshControl,
   scrollEnabled,
   scrollRef,
+  viewportHeight,
 }: {
   /** The grid, 24 hours tall. */
   children: ReactNode;
@@ -58,6 +59,8 @@ export function TimeGrid({
   refreshControl: ReactElement<RefreshControlProps>;
   scrollEnabled: boolean;
   scrollRef: AnimatedRef<Animated.ScrollView>;
+  /** Set to the height of the grid's part on screen. */
+  viewportHeight: SharedValue<number>;
 }) {
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState({ x: 0, y: initialScrollTop });
@@ -65,7 +68,6 @@ export function TimeGrid({
     scrollRef,
     useSharedValue(initialScrollTop)
   );
-  const viewportHeight = useSharedValue(0);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
