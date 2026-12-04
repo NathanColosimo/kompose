@@ -20,11 +20,15 @@ function read(text: string, at = now) {
     : null;
 }
 
-type Case = [text: string, date: string, time: string | null, end?: string];
-const rows = (cases: Case[]) =>
-  cases.map(
-    ([text, date, time, end]) => [text, date, time, end ?? null] as const
-  );
+type Case = [
+  text: string,
+  date: string,
+  time: string | null,
+  end?: string | null,
+  reference?: Temporal.ZonedDateTime,
+];
+const casesAt = (reference: Temporal.ZonedDateTime, cases: Case[]): Case[] =>
+  cases.map(([text, date, time, end]) => [text, date, time, end, reference]);
 
 describe("resolveWhen", () => {
   const cases: Case[] = [
@@ -129,116 +133,136 @@ describe("resolveWhen", () => {
     // The next leap day.
     ["leap day 2028", "2028-02-29", null],
     ["feb 29", "2028-02-29", null],
-  ];
-  test.each(rows(cases))("%p", (text, date, time, end) => {
-    expect(read(text)).toEqual([date, time, end]);
-  });
-
-  // Friday 23 Oct, 10:00.
-  const fridayCases: Case[] = [
-    ["tomorrow", "2026-10-24", null],
-    ["tomorrow at 4am", "2026-10-24", "04:00"],
-    ["in two business days", "2026-10-27", null],
-    ["two business days after friday", "2026-10-27", null],
-    ["in 45 minutes", "2026-10-23", "10:45"],
-    ["nov 1", "2026-11-01", null],
-    ["thu 10/29", "2026-10-29", null],
-    ["nov 3 2026", "2026-11-03", null],
-    ["Nov 2, 10:00", "2026-11-02", "10:00"],
-    ["saturday morning, nov 1", "2026-11-01", "09:00"],
-    ["thurs a.m.", "2026-10-29", "09:00"],
-    ["friday nights at 9", "2026-10-23", "21:00"],
-    ["tomorrow at lunch", "2026-10-24", "12:00"],
-    ["tuesday's 11am appointment", "2026-10-27", "11:00"],
-    // Clock times
-    ["9h30 tomorrow", "2026-10-24", "09:30"],
-    ["tomorrow half nine", "2026-10-24", "09:30"],
-    ["11/3 0630", "2026-11-03", "06:30"],
-    ["at 2130", "2026-10-23", "21:30"],
-    ["tonight about eight", "2026-10-23", "20:00"],
-    ["tmrw 4ish", "2026-10-24", "16:00"],
-    // A bare hour 1-7 is in the afternoon; 8-11 in the morning.
-    ["4:30", "2026-10-23", "16:30"],
-    ["in 2 days at 4", "2026-10-25", "16:00"],
-    // Ranges
-    ["3pm-5pm thursday", "2026-10-29", "15:00", "17:00"],
-    ["tue 2-4", "2026-10-27", "14:00", "16:00"],
-    ["12–2 tomorrow", "2026-10-24", "12:00", "14:00"],
-    ["from 3 to 5", "2026-10-23", "15:00", "17:00"],
-    // Zones
-    ["14:00 UTC", "2026-10-23", "10:00"],
-    // Shorthand and typos
-    ["tomorow", "2026-10-24", null],
-    ["thrusday morning", "2026-10-29", "09:00"],
-    ["3p", "2026-10-23", "15:00"],
-    ["next_tue", "2026-10-27", null],
-    // Offsets and periods
-    ["2 days after friday", "2026-10-25", null],
-    ["day after tomorrow", "2026-10-25", null],
-    ["eoq", "2026-12-31", null],
-    ["eoy", "2026-12-31", null],
-    ["november", "2026-11-01", null],
-    ["this summer", "2027-06-21", null],
-    ["this week", "2026-10-23", null],
-    ["tomorrow through friday", "2026-10-24", null],
-    ["by the twenty-first", "2026-11-21", null],
-    ["the fifth of next month", "2026-11-05", null],
-    // Holidays
-    ["new year's", "2027-01-01", null],
-    ["new years eve", "2026-12-31", null],
-    ["memorial day", "2027-05-31", null],
-    ["easter", "2027-03-28", null],
-    ["halloween", "2026-10-31", null],
-    // Circumstances around the date are dropped.
-    ["saturday's bridal trial", "2026-10-24", null],
-    ["monday once the kiln's cool", "2026-10-26", null],
-  ];
-  test.each(rows(fridayCases))("%p on a Friday", (text, date, time, end) => {
-    expect(read(text, friday)).toEqual([date, time, end]);
-  });
-
-  test.each([
-    // "In 1 hour" is elapsed time across a daylight saving change.
-    [
-      "2026-03-08T01:30:00-05:00[America/New_York]",
-      "in 1 hour",
-      "2026-03-08",
-      "03:30",
-    ],
-    [
-      "2026-11-01T01:30:00-04:00[America/New_York]",
-      "in 1 hour",
-      "2026-11-01",
-      "01:30",
-    ],
-    [
-      "2026-11-30T10:00:00-05:00[America/New_York]",
-      "the 31st",
-      "2026-12-31",
-      null,
-    ],
+    ...casesAt(friday, [
+      ["tomorrow", "2026-10-24", null],
+      ["tomorrow at 4am", "2026-10-24", "04:00"],
+      ["in two business days", "2026-10-27", null],
+      ["two business days after friday", "2026-10-27", null],
+      ["in 45 minutes", "2026-10-23", "10:45"],
+      ["nov 1", "2026-11-01", null],
+      ["thu 10/29", "2026-10-29", null],
+      ["nov 3 2026", "2026-11-03", null],
+      ["Nov 2, 10:00", "2026-11-02", "10:00"],
+      ["saturday morning, nov 1", "2026-11-01", "09:00"],
+      ["thurs a.m.", "2026-10-29", "09:00"],
+      ["friday nights at 9", "2026-10-23", "21:00"],
+      ["tomorrow at lunch", "2026-10-24", "12:00"],
+      ["tuesday's 11am appointment", "2026-10-27", "11:00"],
+      // Clock times
+      ["9h30 tomorrow", "2026-10-24", "09:30"],
+      ["tomorrow half nine", "2026-10-24", "09:30"],
+      ["11/3 0630", "2026-11-03", "06:30"],
+      ["at 2130", "2026-10-23", "21:30"],
+      ["tonight about eight", "2026-10-23", "20:00"],
+      ["tmrw 4ish", "2026-10-24", "16:00"],
+      // A bare hour 1-7 is in the afternoon; 8-11 in the morning.
+      ["4:30", "2026-10-23", "16:30"],
+      ["in 2 days at 4", "2026-10-25", "16:00"],
+      // Ranges
+      ["3pm-5pm thursday", "2026-10-29", "15:00", "17:00"],
+      ["tue 2-4", "2026-10-27", "14:00", "16:00"],
+      ["12–2 tomorrow", "2026-10-24", "12:00", "14:00"],
+      ["from 3 to 5", "2026-10-23", "15:00", "17:00"],
+      // Zones
+      ["14:00 UTC", "2026-10-23", "10:00"],
+      // Shorthand and typos
+      ["tomorow", "2026-10-24", null],
+      ["thrusday morning", "2026-10-29", "09:00"],
+      ["3p", "2026-10-23", "15:00"],
+      ["next_tue", "2026-10-27", null],
+      // Offsets and periods
+      ["2 days after friday", "2026-10-25", null],
+      ["day after tomorrow", "2026-10-25", null],
+      ["eoq", "2026-12-31", null],
+      ["eoy", "2026-12-31", null],
+      ["november", "2026-11-01", null],
+      ["this summer", "2027-06-21", null],
+      ["this week", "2026-10-23", null],
+      ["tomorrow through friday", "2026-10-24", null],
+      ["by the twenty-first", "2026-11-21", null],
+      ["the fifth of next month", "2026-11-05", null],
+      // Holidays
+      ["new year's", "2027-01-01", null],
+      ["new years eve", "2026-12-31", null],
+      ["memorial day", "2027-05-31", null],
+      ["easter", "2027-03-28", null],
+      ["halloween", "2026-10-31", null],
+      // Circumstances around the date are dropped.
+      ["saturday's bridal trial", "2026-10-24", null],
+      ["monday once the kiln's cool", "2026-10-26", null],
+    ]),
+    // Elapsed time across daylight saving changes.
+    ...casesAt(zoned("2026-03-08T01:30:00-05:00[America/New_York]"), [
+      ["in 1 hour", "2026-03-08", "03:30"],
+    ]),
+    ...casesAt(zoned("2026-11-01T01:30:00-04:00[America/New_York]"), [
+      ["in 1 hour", "2026-11-01", "01:30"],
+    ]),
+    ...casesAt(zoned("2026-11-30T10:00:00-05:00[America/New_York]"), [
+      ["the 31st", "2026-12-31", null],
+      ["November 30 at eight in Los Angeles", "2026-11-30", "11:00"],
+      ["Jan 1 at ten before 00:05", "2026-12-31", "23:55"],
+      ["Dec 31 at ten past 23:55", "2027-01-01", "00:05"],
+    ]),
     // After February in a leap year, the next leap day is 4 years on.
-    ["2028-03-05T10:00:00+01:00[Europe/Berlin]", "feb 29", "2032-02-29", null],
-    [
-      "2026-11-30T10:00:00-05:00[America/New_York]",
-      "November 30 at eight in Los Angeles",
-      "2026-11-30",
-      "11:00",
-    ],
-    [
-      "2026-11-30T10:00:00-05:00[America/New_York]",
-      "Jan 1 at ten before 00:05",
-      "2026-12-31",
-      "23:55",
-    ],
-    [
-      "2026-11-30T10:00:00-05:00[America/New_York]",
-      "Dec 31 at ten past 23:55",
-      "2027-01-01",
-      "00:05",
-    ],
-  ])("at %p, %p", (at, text, date, time) => {
-    expect(read(text, zoned(at))).toEqual([date, time, null]);
+    ...casesAt(zoned("2028-03-05T10:00:00+01:00[Europe/Berlin]"), [
+      ["feb 29", "2032-02-29", null],
+    ]),
+    // Calendar and clock formats across zones.
+    ...casesAt(zoned("2026-12-31T16:45:00-08:00[America/Los_Angeles]"), [
+      ["nine am central", "2027-01-01", "07:00"],
+      ["730", "2026-12-31", "19:30"],
+      ["0730", "2027-01-01", "07:30"],
+    ]),
+    ...casesAt(zoned("2027-02-28T21:00:00-06:00[America/Chicago]"), [
+      ["Tuesday at 9 Eastern", "2027-03-02", "08:00"],
+      ["4:30pm india time the thursday before diwali", "2027-10-28", "06:00"],
+    ]),
+    ...casesAt(friday, [
+      ["15:00Z", "2026-10-23", "11:00"],
+      ["december oh five", "2026-12-05", null],
+    ]),
+    ...casesAt(zoned("2027-04-30T18:10:00+09:00[Asia/Tokyo]"), [
+      [
+        "7am mountain time the Tuesday after Memorial Day",
+        "2027-06-01",
+        "22:00",
+      ],
+    ]),
+    ...casesAt(zoned("2027-06-15T12:00:00+10:00[Australia/Sydney]"), [
+      ["4pm on Lunar New Year’s Eve", "2028-01-25", "16:00"],
+      ["11 on Thursday", "2027-06-17", "11:00"],
+    ]),
+    ...casesAt(zoned("2026-10-31T23:30:00-04:00[America/New_York]"), [
+      ["03-12", "2027-03-12", null],
+    ]),
+    ...casesAt(zoned("2026-12-31T10:00:00-05:00[America/New_York]"), [
+      ["the Monday before New Year's Day", "2027-12-27", null],
+    ]),
+    // Elapsed clock offsets.
+    ["in a quarter of a fortnight", "2026-10-30", "23:30"],
+    ["in 1½ to 2 hours", "2026-10-27", null],
+    ["in 3.5 hrs", "2026-10-27", "15:00"],
+    ["2h from now", "2026-10-27", "13:30"],
+    // Dotted numbers in clock and date contexts.
+    ["from 9.05 to 9.10", "2026-10-28", "09:05", "09:10"],
+    ["tomorrow morning 7.05", "2026-10-28", "07:05"],
+    ["tomorrow 7.05", "2026-10-28", "19:05"],
+    ["Friday 9.05 at 10:00", "2026-10-30", "09:05"],
+    ["9.05 ET", "2026-10-28", "09:05"],
+    ["06.05", "2026-10-28", "06:05"],
+    ["27.11", "2026-11-27", null],
+    ["12.03.", "2027-03-12", null],
+    ["on 12.03", "2027-03-12", null],
+    ["02.12 at 7pm", "2026-12-02", "19:00"],
+    ["tomorrow v1.2", "2026-10-28", null],
+  ];
+  const rows = cases.map(
+    ([text, date, time, end, reference]) =>
+      [text, date, time, end ?? null, reference ?? now] as const
+  );
+  test.each(rows)("%p", (text, date, time, end, reference) => {
+    expect(read(text, reference)).toEqual([date, time, end]);
   });
 
   test.each([
@@ -251,6 +275,10 @@ describe("resolveWhen", () => {
     "feb 30",
     "feb 29 2027",
     "the 31st of next month",
+    "in 1.5 months",
+    "3.5 hrs",
+    "at 9.60",
+    "32.03",
   ])("%p names no date", (text) => {
     expect(read(text)).toBeNull();
   });
@@ -344,138 +372,4 @@ test.each([
   ["tomorrow 4pm", false],
 ])("%p is a clock-only phrase: %p", (text, clockOnly) => {
   expect(isClockOnly(readWhen(text).phrase)).toBe(clockOnly);
-});
-
-describe("disputed calendar and clock formats", () => {
-  test.each([
-    [
-      "2026-12-31T16:45:00-08:00[America/Los_Angeles]",
-      "nine am central",
-      "2027-01-01",
-      "07:00",
-    ],
-    [
-      "2027-02-28T21:00:00-06:00[America/Chicago]",
-      "Tuesday at 9 Eastern",
-      "2027-03-02",
-      "08:00",
-    ],
-    [
-      "2026-10-23T10:00:00-04:00[America/New_York]",
-      "15:00Z",
-      "2026-10-23",
-      "11:00",
-    ],
-    [
-      "2027-04-30T18:10:00+09:00[Asia/Tokyo]",
-      "7am mountain time the Tuesday after Memorial Day",
-      "2027-06-01",
-      "22:00",
-    ],
-    [
-      "2027-02-28T21:00:00-06:00[America/Chicago]",
-      "4:30pm india time the thursday before diwali",
-      "2027-10-28",
-      "06:00",
-    ],
-    [
-      "2027-06-15T12:00:00+10:00[Australia/Sydney]",
-      "4pm on Lunar New Year’s Eve",
-      "2028-01-25",
-      "16:00",
-    ],
-    [
-      "2026-10-31T23:30:00-04:00[America/New_York]",
-      "03-12",
-      "2027-03-12",
-      null,
-    ],
-    [
-      "2026-12-31T16:45:00-08:00[America/Los_Angeles]",
-      "730",
-      "2026-12-31",
-      "19:30",
-    ],
-    [
-      "2026-12-31T16:45:00-08:00[America/Los_Angeles]",
-      "0730",
-      "2027-01-01",
-      "07:30",
-    ],
-    [
-      "2027-06-15T12:00:00+10:00[Australia/Sydney]",
-      "11 on Thursday",
-      "2027-06-17",
-      "11:00",
-    ],
-    [
-      "2026-10-23T10:00:00-04:00[America/New_York]",
-      "december oh five",
-      "2026-12-05",
-      null,
-    ],
-  ] as const)("%s %s", (reference, phrase, date, time) => {
-    expect(read(phrase, zoned(reference))).toEqual([date, time, null]);
-  });
-});
-
-describe("elapsed clock offsets", () => {
-  test("a quarter of a fortnight is 84 hours from now", () => {
-    expect(read("in a quarter of a fortnight")).toEqual([
-      "2026-10-30",
-      "23:30",
-      null,
-    ]);
-  });
-
-  test("a fractional month does not throw or resolve a date", () => {
-    expect(read("in 1.5 months")).toBeNull();
-  });
-
-  test.each([
-    ["in 1½ to 2 hours", "2026-10-27", null],
-    ["in 3.5 hrs", "2026-10-27", "15:00"],
-    ["2h from now", "2026-10-27", "13:30"],
-  ] as const)("%s", (phrase, date, time) => {
-    expect(read(phrase)).toEqual([date, time, null]);
-  });
-});
-
-describe("dotted numbers prefer clocks with clock context and dates with date context", () => {
-  test.each(
-    rows([
-      ["from 9.05 to 9.10", "2026-10-28", "09:05", "09:10"],
-      ["tomorrow morning 7.05", "2026-10-28", "07:05"],
-      ["tomorrow 7.05", "2026-10-28", "19:05"],
-      ["Friday 9.05 at 10:00", "2026-10-30", "09:05"],
-      ["9.05 ET", "2026-10-28", "09:05"],
-      ["06.05", "2026-10-28", "06:05"],
-      ["27.11", "2026-11-27", null],
-      ["12.03.", "2027-03-12", null],
-      ["on 12.03", "2027-03-12", null],
-      ["02.12 at 7pm", "2026-12-02", "19:00"],
-    ])
-  )("%s", (phrase, date, time, end) => {
-    expect(read(phrase)).toEqual([date, time, end]);
-  });
-
-  test("a version number cannot supply a clock for a named day", () => {
-    expect(read("tomorrow v1.2")).toEqual(["2026-10-28", null, null]);
-  });
-
-  test.each(["3.5 hrs", "at 9.60", "32.03"])(
-    "%s supplies no date or clock",
-    (phrase) => {
-      expect(read(phrase)).toBeNull();
-    }
-  );
-});
-
-test("an upcoming weekday before New Year can belong to the second holiday year", () => {
-  const december = zoned("2026-12-31T10:00:00-05:00[America/New_York]");
-  expect(read("the Monday before New Year's Day", december)).toEqual([
-    "2027-12-27",
-    null,
-    null,
-  ]);
 });

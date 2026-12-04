@@ -1,11 +1,14 @@
 /**
- * The date benchmark (training/testset/dates.jsonl) as `bun training/gen/datebench.ts
- * score` runs it: labelled spans through resolveFields, per category. Fails
- * when a category gets fewer items right than it does now.
+ * Score labelled spans from training/testset/dates.jsonl through resolveFields.
+ * Each category must meet its accuracy floor.
  */
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { dateMismatches, readJsonl } from "../../training/gen/common";
+import {
+  dateMismatches,
+  plainFields,
+  readJsonl,
+} from "../../training/gen/common";
 import { resolveFields } from "../fields";
 import { parseMarkup } from "../spans";
 
@@ -43,14 +46,8 @@ test("date benchmark", async () => {
       spans,
       text,
     });
-    const actual = {
-      dueDate: fields.dueDate?.toString() ?? null,
-      durationMinutes: fields.durationMinutes,
-      recurrence: fields.recurrence,
-      startDate: fields.startDate?.toString() ?? null,
-      startTime: fields.startTime?.toString() ?? null,
-    };
-    const wrong = dateMismatches(row.expect, actual).length > 0;
+    const wrong =
+      dateMismatches(row.expect, plainFields(fields, [])).length > 0;
     right[row.category] = (right[row.category] ?? 0) + (wrong ? 0 : 1);
   }
   const dropped = Object.entries(RIGHT)
