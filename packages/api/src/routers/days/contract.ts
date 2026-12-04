@@ -2,12 +2,11 @@ import { activitySelectSchemas } from "@kompose/db/schema/activity";
 import { dayMetricSelectSchema } from "@kompose/db/schema/day-metric";
 import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
+import { Temporal } from "temporal-polyfill";
 import z from "zod";
+import { plainDateCodec } from "../../lib/temporal-codecs";
 
 const MAX_RANGE_DAYS = 62;
-const MS_PER_DAY = 86_400_000;
-
-const plainDateSchema = z.iso.date();
 
 /** The apps get the plugin that recorded a row in place of its connection. */
 const fromPlugin = { pluginId: pluginIdSchema };
@@ -41,10 +40,9 @@ export const daysContract = {
    */
   list: oc
     .input(
-      z.object({ endDate: plainDateSchema, startDate: plainDateSchema }).refine(
+      z.object({ endDate: plainDateCodec, startDate: plainDateCodec }).refine(
         ({ endDate, startDate }) => {
-          const days =
-            (Date.parse(endDate) - Date.parse(startDate)) / MS_PER_DAY;
+          const { days } = startDate.until(endDate);
           return days >= 0 && days < MAX_RANGE_DAYS;
         },
         { error: `The range must be 1 to ${MAX_RANGE_DAYS} days` }
@@ -62,15 +60,23 @@ export const daysContract = {
     .input(
       z
         .object({
-          endDate: plainDateSchema,
-          metrics: z.array(dayMetricSelectSchema.omit({ connectionId: true })),
+          endDate: plainDateCodec,
+          metrics: z.array(
+            dayMetricSelectSchema
+              .omit({ connectionId: true })
+              .extend({ date: plainDateCodec })
+          ),
           pluginId: devicePluginIdSchema,
-          startDate: plainDateSchema,
+          startDate: plainDateCodec,
         })
         .refine(
           ({ endDate, metrics, startDate }) =>
-            startDate <= endDate &&
-            metrics.every(({ date }) => date >= startDate && date <= endDate),
+            Temporal.PlainDate.compare(startDate, endDate) <= 0 &&
+            metrics.every(
+              ({ date }) =>
+                Temporal.PlainDate.compare(date, startDate) >= 0 &&
+                Temporal.PlainDate.compare(date, endDate) <= 0
+            ),
           {
             error:
               "The range can't end before it starts, and every metric's date must be inside it",

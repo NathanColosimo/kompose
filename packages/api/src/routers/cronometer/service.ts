@@ -18,11 +18,17 @@ import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import type { SQL } from "drizzle-orm";
 import { and, between, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { publishToUser } from "../../realtime/sync";
-import { claimRecentSync, recentDays, syncMissingDays } from "../days/history";
+import type { SyncedConnection } from "../days/history";
+import {
+  claimRecentSync,
+  parseSyncedFrom,
+  recentDays,
+  syncMissingDays,
+} from "../days/history";
 
 const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 /**
@@ -65,10 +71,8 @@ const credentialSchema = z.object({
 });
 
 /** A Cronometer connection's row, as a sync reads it. */
-type CronometerConnection = Pick<
-  typeof connectionTable.$inferSelect,
-  "credential" | "email" | "id" | "syncedFrom"
->;
+type CronometerConnection = SyncedConnection &
+  Pick<typeof connectionTable.$inferSelect, "credential" | "email">;
 
 /**
  * Encrypts with the key Better Auth encrypts OAuth tokens with, so rotating
@@ -103,7 +107,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
       const findConnections = Effect.fn("CronometerService.findConnections")(
         function* (where: SQL) {
           const db = yield* Database;
-          return yield* db
+          const rows = yield* db
             .select({
               credential: connectionTable.credential,
               email: connectionTable.email,
@@ -122,6 +126,12 @@ export class CronometerService extends Context.Service<CronometerService>()(
               )
             )
             .pipe(Effect.orDie);
+          return rows.map(
+            (row): CronometerConnection => ({
+              ...row,
+              syncedFrom: parseSyncedFrom(row.syncedFrom),
+            })
+          );
         }
       );
 
@@ -264,17 +274,16 @@ export class CronometerService extends Context.Service<CronometerService>()(
        */
       const sync = Effect.fn("CronometerService.sync")(function* (
         connection: CronometerConnection,
-        startDate: string,
-        endDate: string
+        startDate: Temporal.PlainDate,
+        endDate: Temporal.PlainDate
       ) {
         yield* Effect.annotateCurrentSpan("connectionId", connection.id);
-        yield* Effect.annotateCurrentSpan("startDate", startDate);
-        yield* Effect.annotateCurrentSpan("endDate", endDate);
+        yield* Effect.annotateCurrentSpan("startDate", startDate.toString());
+        yield* Effect.annotateCurrentSpan("endDate", endDate.toString());
 
-        const first = Temporal.PlainDate.from(startDate);
         const days = Array.from(
-          { length: first.until(endDate).days + 1 },
-          (_, index) => first.add({ days: index }).toString()
+          { length: startDate.until(endDate).days + 1 },
+          (_, index) => startDate.add({ days: index })
         );
         const read = yield* withSession(connection, (session) =>
           Effect.forEach(
@@ -290,7 +299,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
           }
           const row = (metric: DayMetric, value: number) => ({
             connectionId: connection.id,
-            date,
+            date: date.toString(),
             metric,
             value,
           });
@@ -309,7 +318,11 @@ export class CronometerService extends Context.Service<CronometerService>()(
                 .where(
                   and(
                     eq(dayMetricTable.connectionId, connection.id),
-                    between(dayMetricTable.date, startDate, endDate)
+                    between(
+                      dayMetricTable.date,
+                      startDate.toString(),
+                      endDate.toString()
+                    )
                   )
                 );
               // A read and a client connecting can sync the same days at
@@ -335,8 +348,8 @@ export class CronometerService extends Context.Service<CronometerService>()(
       /** Stores the days of a read that the user's connection never synced. */
       const syncMissing = Effect.fn("CronometerService.syncMissing")(function* (
         userId: string,
-        startDate: string,
-        endDate: string
+        startDate: Temporal.PlainDate,
+        endDate: Temporal.PlainDate
       ) {
         const connections = yield* findConnections(
           eq(connectionTable.userId, userId)

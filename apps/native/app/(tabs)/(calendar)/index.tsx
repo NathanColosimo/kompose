@@ -1602,15 +1602,15 @@ export default function CalendarTab() {
     (draft: EditEventDraft): EventSaveChanges => {
       const occurrence = draft.sourceEvent;
       const recurrence = recurrenceToSend(draft, masterRecurrence);
-      const originalDay =
-        occurrence.start.date ??
-        (occurrence.start.dateTime
-          ? Temporal.Instant.from(occurrence.start.dateTime)
-              .toZonedDateTimeISO(timeZone)
-              .toPlainDate()
-              .toString()
-          : undefined);
-      const dateMoved = draft.startDate.toString() !== originalDay;
+      let originalDay: Temporal.PlainDate | undefined;
+      if (occurrence.start.date) {
+        originalDay = Temporal.PlainDate.from(occurrence.start.date);
+      } else if (occurrence.start.dateTime) {
+        originalDay = Temporal.Instant.from(occurrence.start.dateTime)
+          .toZonedDateTimeISO(timeZone)
+          .toPlainDate();
+      }
+      const dateMoved = !originalDay?.equals(draft.startDate);
       return {
         calendarMoved:
           draft.calendar.calendarId !== draft.sourceCalendar.calendarId,
