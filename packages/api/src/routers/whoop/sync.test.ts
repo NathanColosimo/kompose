@@ -76,8 +76,23 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           ...record,
           end: `${day}T18:00:00Z`,
           id: workoutId,
-          score: { kilojoule: 2092, strain: 8.2 },
-          sport_name: "running",
+          score: {
+            altitude_gain_meter: 41.2,
+            average_heart_rate: 142,
+            distance_meter: 5210,
+            kilojoule: 2092,
+            max_heart_rate: 171,
+            strain: 8.2,
+            zone_durations: {
+              zone_five_milli: 0,
+              zone_four_milli: 300_000,
+              zone_one_milli: 600_000,
+              zone_three_milli: 1_200_000,
+              zone_two_milli: 1_500_000,
+              zone_zero_milli: 0,
+            },
+          },
+          sport_name: "weightlifting_msk",
           start: `${day}T17:00:00Z`,
         },
       ],
@@ -222,11 +237,20 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         },
         {
           ...activity,
-          details: { energyBurnedKcal: expect.closeTo(500, 0), strain: 8.2 },
+          details: {
+            averageHeartRate: 142,
+            distanceMeters: 5210,
+            elevationGainMeters: 41.2,
+            energyBurnedKcal: expect.closeTo(500, 0),
+            heartRateZoneMinutes: [0, 10, 25, 20, 5, 0],
+            maxHeartRate: 171,
+            strain: 8.2,
+          },
           endAt: `${day}T18:00:00.000Z`,
           kind: "workout",
           startAt: `${day}T17:00:00.000Z`,
-          title: "running",
+          // WHOOP's "weightlifting_msk", as its own app names it.
+          title: "Weightlifting",
         },
       ]);
       expect(
@@ -285,7 +309,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         },
       ]);
       expect(await workoutDetails()).toEqual([
-        { energyBurnedKcal: 0, strain: 9.9 },
+        expect.objectContaining({ energyBurnedKcal: 0, strain: 9.9 }),
       ]);
 
       // WHOOP sends a sleep's and its recovery's webhooks together, so two

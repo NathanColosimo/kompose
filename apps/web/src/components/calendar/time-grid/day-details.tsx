@@ -16,6 +16,7 @@ import { Fragment } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { DetailList } from "../detail-list";
 
 /** Recovery score color: green (67-100), yellow (34-66), red (0-33) */
 export function recoveryColor(score: number): string {
@@ -145,35 +146,23 @@ export function DayDetails({
       {groups.map((group, index) => (
         <Fragment key={group[0]?.metric}>
           {index > 0 ? <Separator /> : null}
-          <dl className="flex flex-col gap-0.5">
-            {group.map(({ amount, icon: Icon, label, metric, unit, value }) => (
-              <div className="flex h-7 items-center gap-2 px-1" key={metric}>
-                <dt className="text-muted-foreground flex flex-1 items-center gap-2">
-                  <span className="flex size-3.5 shrink-0 items-center justify-center">
-                    {Icon ? (
-                      <Icon className="size-3.5" />
-                    ) : (
-                      <span
-                        className={cn(
-                          "size-2 rounded-full",
-                          recoveryColor(amount)
-                        )}
-                      />
-                    )}
-                  </span>
-                  {label}
-                </dt>
-                <dd className="font-medium tabular-nums">
-                  {value(amount)}
-                  {unit ? (
-                    <span className="text-muted-foreground font-normal">
-                      {unit}
-                    </span>
-                  ) : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <DetailList
+            rows={group.map(
+              ({ amount, icon: Icon, label, metric, unit, value }) => ({
+                icon: Icon ? (
+                  <Icon className="size-3.5" />
+                ) : (
+                  <span
+                    className={cn("size-2 rounded-full", recoveryColor(amount))}
+                  />
+                ),
+                key: metric,
+                label,
+                unit,
+                value: value(amount),
+              })
+            )}
+          />
         </Fragment>
       ))}
     </div>

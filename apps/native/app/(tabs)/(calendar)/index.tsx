@@ -83,9 +83,16 @@ import {
   nearestSlotMinutes,
   todayPlainDate,
 } from "@kompose/state/temporal-utils";
+import type { WorkoutStatKey } from "@kompose/state/workout-stats";
+import {
+  heartRateZones,
+  workoutBlockStats,
+  workoutStats,
+} from "@kompose/state/workout-stats";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import type { LucideIcon } from "lucide-react-native";
 import {
   Activity,
   CalendarDays,
@@ -93,7 +100,11 @@ import {
   ChevronRight,
   Eye,
   Flame,
+  Heart,
+  HeartPulse,
   Moon,
+  Mountain,
+  Route,
   Utensils,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -727,29 +738,23 @@ function AllDayListSheet({
   );
 }
 
-/** A workout's strain and calories burned, as block details. */
-function workoutDetails({
-  energyBurnedKcal,
-  strain,
-}: WorkoutActivity["details"]): BlockDetail[] {
-  const calories =
-    energyBurnedKcal === undefined ? null : Math.round(energyBurnedKcal);
-  return [
-    strain === null
-      ? null
-      : {
-          icon: Activity,
-          label: `Strain ${strain.toFixed(1)}`,
-          short: strain.toFixed(1),
-        },
-    calories === null
-      ? null
-      : {
-          icon: Flame,
-          label: `${calories.toLocaleString()} calories`,
-          short: String(calories),
-        },
-  ].filter((detail) => detail !== null);
+/** Each workout number's icon, matching the web's. */
+const WORKOUT_STAT_ICONS: Record<WorkoutStatKey, LucideIcon> = {
+  averageHeartRate: Heart,
+  distance: Route,
+  elevationGain: Mountain,
+  energyBurned: Flame,
+  maxHeartRate: HeartPulse,
+  strain: Activity,
+};
+
+/** A workout's numbers as block details: "13.8 strain", "792 cal.". */
+function workoutDetails(details: WorkoutActivity["details"]): BlockDetail[] {
+  return workoutBlockStats(details).map((stat) => ({
+    icon: WORKOUT_STAT_ICONS[stat.key],
+    label: stat.blockLabel,
+    short: stat.short,
+  }));
 }
 
 /** A workout's details; workouts are read-only in Kompose. */
@@ -764,7 +769,7 @@ function WorkoutSheet({
     <BottomSheet
       isVisible={workout !== null}
       onClose={onClose}
-      snapPoints={[0.3]}
+      snapPoints={[0.5, 0.8]}
       title={workout?.title || "Workout"}
     >
       {workout ? (
@@ -772,11 +777,19 @@ function WorkoutSheet({
           <Text className="text-foreground">
             {formatTimeRange(workout.start, workout.end)}
           </Text>
-          {workoutDetails(workout.details).map(({ label }) => (
-            <Text className="text-foreground" key={label}>
-              {label}
+          {workoutStats(workout.details).map(({ key, name, value }) => (
+            <Text className="text-foreground" key={key}>
+              {name}: {value}
             </Text>
           ))}
+          {/* Zone 5 first, as WHOOP lists them. */}
+          {[...(heartRateZones(workout.details) ?? [])]
+            .reverse()
+            .map(({ time, zone }) => (
+              <Text className="text-muted-foreground" key={zone}>
+                Heart rate zone {zone}: {time}
+              </Text>
+            ))}
           <Text className="text-muted-foreground text-sm">
             From {workout.source}. Edit workouts in the {workout.source} app.
           </Text>
