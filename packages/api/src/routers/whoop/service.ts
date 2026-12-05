@@ -13,31 +13,24 @@ import type {
   WhoopWorkout,
 } from "@kompose/whoop/schema";
 import type { SQL } from "drizzle-orm";
-import {
-  and,
-  between,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, between, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import type { LinkedAccount } from "../../lib/linked-account";
 import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
+import {
+  addDays,
+  claimRecentSync,
+  recentDays,
+  syncMissingDays,
+} from "../days/history";
 
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
 /** How many days of history a connection's first sync stores. */
 const BACKFILL_DAYS = 90;
-/** The least time between two fetches of a connection's recent days. */
-const RECENT_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 const KILOCALORIES_PER_KILOJOULE = 0.239_006;
 
 /** One WHOOP webhook: a record of a WHOOP user was updated or deleted. */
@@ -85,10 +78,6 @@ function dateFromOffset(dateTime: string, offset: string): string {
     .toZonedDateTimeISO(offset)
     .toPlainDate()
     .toString();
-}
-
-function addDays(date: string, days: number): string {
-  return Temporal.PlainDate.from(date).add({ days }).toString();
 }
 
 function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
@@ -539,53 +528,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
           .pipe(Effect.orDie);
       });
 
-      /**
-       * Stores the days of a read that a connection has never synced.
-       *
-       * A connection's first read stores the last 90 days. After that, a
-       * read that starts before `syncedFrom` fetches its own days, and never
-       * the whole gap up to `syncedFrom`: a jump years back would otherwise
-       * fetch years of records in one request. `syncedFrom` moves back only
-       * when the read's days reach it, so days that were jumped to are
-       * fetched on each read until the history reaches them.
-       */
-      const syncMissingDays = Effect.fn("WhoopService.syncMissingDays")(
-        function* (
-          connection: WhoopConnection,
-          startDate: string,
-          endDate: string
-        ) {
-          const db = yield* Database;
-          const setSyncedFrom = (day: string) =>
-            db
-              .update(connectionTable)
-              .set({ syncedFrom: day })
-              .where(eq(connectionTable.id, connection.id))
-              .pipe(Effect.orDie);
-
-          let { syncedFrom } = connection;
-          if (syncedFrom === null) {
-            const today = Temporal.Now.plainDateISO("UTC").toString();
-            syncedFrom = addDays(today, -BACKFILL_DAYS);
-            // Tomorrow in UTC, because east of UTC it can already be today.
-            yield* sync(connection, syncedFrom, addDays(today, 1));
-            yield* setSyncedFrom(syncedFrom);
-          }
-          if (startDate >= syncedFrom) {
-            return;
-          }
-          const reachesHistory = endDate >= addDays(syncedFrom, -1);
-          yield* sync(
-            connection,
-            startDate,
-            reachesHistory ? syncedFrom : endDate
-          );
-          if (reachesHistory) {
-            yield* setSyncedFrom(startDate);
-          }
-        }
-      );
-
       /** `syncMissingDays` for each of a user's WHOOP connections. */
       const syncMissing = Effect.fn("WhoopService.syncMissing")(function* (
         userId: string,
@@ -597,7 +539,14 @@ export class WhoopService extends Context.Service<WhoopService>()(
         );
         yield* Effect.forEach(
           connections,
-          (connection) => syncMissingDays(connection, startDate, endDate),
+          (connection) =>
+            syncMissingDays({
+              backfillDays: BACKFILL_DAYS,
+              connection,
+              endDate,
+              startDate,
+              sync: (start, end) => sync(connection, start, end),
+            }),
           { discard: true }
         );
       });
@@ -613,44 +562,18 @@ export class WhoopService extends Context.Service<WhoopService>()(
         userId: string
       ) {
         yield* Effect.annotateCurrentSpan("userId", userId);
-        const db = yield* Database;
-        // Claim the sync first, so clients that connect together fetch once.
-        const claimed = yield* db
-          .update(connectionTable)
-          .set({ syncedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(connectionTable.userId, userId),
-              eq(connectionTable.pluginId, WHOOP_PLUGIN),
-              eq(connectionTable.status, "active"),
-              // The first read stores a connection's history.
-              isNotNull(connectionTable.syncedFrom),
-              or(
-                isNull(connectionTable.syncedAt),
-                lt(
-                  connectionTable.syncedAt,
-                  new Date(Date.now() - RECENT_SYNC_INTERVAL_MS).toISOString()
-                )
-              )
-            )
-          )
-          .returning({ id: connectionTable.id })
-          .pipe(Effect.orDie);
+        const claimed = yield* claimRecentSync(userId, WHOOP_PLUGIN);
         if (claimed.length === 0) {
           return;
         }
 
         const connections = yield* findConnections(
-          inArray(
-            connectionTable.id,
-            claimed.map(({ id }) => id)
-          )
+          inArray(connectionTable.id, claimed)
         );
-        const today = Temporal.Now.plainDateISO("UTC").toString();
+        const { endDate, startDate } = recentDays();
         yield* Effect.forEach(
           connections,
-          (connection) =>
-            sync(connection, addDays(today, -2), addDays(today, 1)),
+          (connection) => sync(connection, startDate, endDate),
           { discard: true }
         );
         yield* publishToUser(userId, { payload: {}, type: "days" });

@@ -323,6 +323,7 @@ A plugin that fetches its data writes rows at three moments. There is no cron.
 - **`connection.synced_from` is the day the stored history starts,** and null before the first sync. A read that starts before it fetches its own days first, and moves `synced_from` back when those days reach it.
 - **`connection.synced_at` is when the recent days were last fetched.** It is what limits the fetch on connect.
 - **After a webhook or a connect fetch,** the plugin publishes its realtime event, and the user's open clients read the tables again.
+- **The rules above are shared code** (`packages/api/src/routers/days/history.ts`): `syncMissingDays` for a read, and `claimRecentSync` with `recentDays` for a connect. A plugin brings only its own `sync`, which fetches a range of days and stores it.
 
 WHOOP is the one plugin that does this today; see [`whoop.md`](./whoop.md#storage-and-sync).
 
