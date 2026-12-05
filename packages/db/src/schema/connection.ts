@@ -22,7 +22,8 @@ export const connectionStatusEnum = pgEnum("connection_status", [
 /**
  * A user's connection to a plugin (see documents/plugins.md). An OAuth plugin
  * has one per linked Better Auth account; the account holds the tokens. A
- * plugin the phone feeds has one per user and no account.
+ * plugin the phone feeds, or one that signs in with a password, has one per
+ * user and no account.
  */
 export const connectionTable = pgTable(
   "connection",
@@ -33,6 +34,12 @@ export const connectionTable = pgTable(
     createdAt: timestamp("created_at", { mode: "string" })
       .notNull()
       .defaultNow(),
+    /**
+     * What a plugin that signs in with a password signs in with, encrypted
+     * with Better Auth's key. Null for every other plugin. Never sent to a
+     * client. See documents/plugins.md.
+     */
+    credential: text("credential"),
     /**
      * `email`, `image` and `name` are the provider account's profile, copied
      * here so listing connections asks no provider. See documents/plugins.md.

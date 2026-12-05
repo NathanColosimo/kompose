@@ -5,7 +5,12 @@ import { z } from "zod";
  * plugin, and `pluginIdSchema` to check a string that comes from outside.
  * `connection.plugin_id` in the database is typed from this list.
  */
-export const pluginIds = ["google-calendar", "whoop", "apple-health"] as const;
+export const pluginIds = [
+  "google-calendar",
+  "whoop",
+  "cronometer",
+  "apple-health",
+] as const;
 export const pluginIdSchema = z.enum(pluginIds);
 export type PluginId = z.infer<typeof pluginIdSchema>;
 
@@ -16,6 +21,12 @@ export type PluginId = z.infer<typeof pluginIdSchema>;
 const devicePluginIds = ["apple-health"] as const satisfies readonly PluginId[];
 export const devicePluginIdSchema = z.enum(devicePluginIds);
 type DevicePluginId = z.infer<typeof devicePluginIdSchema>;
+
+/**
+ * The plugins the user connects with the service's own email and password.
+ * See "Plugins that sign in with a password" in documents/plugins.md.
+ */
+type PasswordPluginId = Extract<PluginId, "cronometer">;
 
 /**
  * Every Better Auth provider whose accounts link a plugin, declared once.
@@ -44,7 +55,7 @@ export interface OAuthPlugin extends PluginBase {
    */
   canSignIn: boolean;
   /** Stored in `connection.plugin_id`, and the last part of the webhook URL. */
-  id: Exclude<PluginId, DevicePluginId>;
+  id: Exclude<PluginId, DevicePluginId | PasswordPluginId>;
   link: "oauth";
   /** One user may link several accounts, or only one (WHOOP). */
   multipleAccounts: boolean;
@@ -62,8 +73,19 @@ interface DevicePlugin extends PluginBase {
   link: "device";
 }
 
+/**
+ * The user types the service's email and password into Kompose, which signs
+ * in as them: there is no Better Auth account, and one connection per user.
+ * See "Plugins that sign in with a password" in documents/plugins.md.
+ */
+interface PasswordPlugin extends PluginBase {
+  /** Stored in `connection.plugin_id`. */
+  id: PasswordPluginId;
+  link: "password";
+}
+
 /** An outside service a user connects. See documents/plugins.md. */
-export type Plugin = OAuthPlugin | DevicePlugin;
+export type Plugin = OAuthPlugin | DevicePlugin | PasswordPlugin;
 
 /** Every plugin, in the order Settings lists them. */
 export const plugins: readonly Plugin[] = [
@@ -87,6 +109,14 @@ export const plugins: readonly Plugin[] = [
     multipleAccounts: false,
     name: "WHOOP",
     provider: "whoop",
+  },
+  {
+    dayData: true,
+    description:
+      "Calories, protein, carbs, and fat you log in Cronometer show on your calendar.",
+    id: "cronometer",
+    link: "password",
+    name: "Cronometer",
   },
   {
     dayData: true,
