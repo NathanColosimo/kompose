@@ -216,16 +216,21 @@ def load_run(run: Path, weights: str = "model.safetensors") -> nn.Module:
 
 
 def predict_batches(run: Path, cases, batch_size: int, *, autocast: bool = False):
+    """Loads the run now (so a bad checkpoint fails before callers open outputs), then yields batches."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = load_run(run).to(device)
     featurizer = Featurizer(model.config.backbone)
-    for start in range(0, len(cases), batch_size):
-        chunk = cases[start : start + batch_size]
-        encodeds = [featurizer.encode(text, list(tags)) for text, tags in chunk]
-        batch = {k: v.to(device) for k, v in inputs(encodeds).items()}
-        with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast and device.type == "cuda"):
-            span_logits, tag_logits = model(batch)
-        yield chunk, encodeds, span_logits.float().log_softmax(-1).cpu(), tag_logits.float()
+
+    def batches():
+        for start in range(0, len(cases), batch_size):
+            chunk = cases[start : start + batch_size]
+            encodeds = [featurizer.encode(text, list(tags)) for text, tags in chunk]
+            batch = {k: v.to(device) for k, v in inputs(encodeds).items()}
+            with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast and device.type == "cuda"):
+                span_logits, tag_logits = model(batch)
+            yield chunk, encodeds, span_logits.float().log_softmax(-1).cpu(), tag_logits.float()
+
+    return batches()
 
 
 def load_electra(model: TaskParser, vocab: dict[str, int]):

@@ -33,9 +33,10 @@ def main():
         for path in args.inputs
         for row in read_jsonl(path)
     ))
+    batches = predict_batches(run, todo, 128, autocast=True)
     kept = dropped = 0
     with open(args.out, "w") as out:
-        for batch, (chunk, encodeds, log_probs, tag_logits) in enumerate(predict_batches(run, todo, 128, autocast=True)):
+        for batch, (chunk, encodeds, log_probs, tag_logits) in enumerate(batches):
             tag_probs = torch.sigmoid(tag_logits).cpu()
             for index, ((text, tags), encoded) in enumerate(zip(chunk, encodeds)):
                 scores = log_probs[index, : len(encoded.ids)]
