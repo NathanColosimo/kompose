@@ -3,40 +3,115 @@
  * "a couple hours", "forty-five minutes", "1.5 hrs", "2-3 hours". Returns
  * null when the phrase has no duration. Ranges take their lower bound.
  */
-import { lookup, NUMBER_WORDS } from "./datetime/lexicon";
+import {
+  lookup,
+  NUMBER_WORDS,
+  normalizeDigits,
+  normalizeTimeAmounts,
+  TIME_UNITS,
+  UNIT_WORD_PATTERN,
+  UNIT_WORDS,
+  VULGAR_FRACTION,
+  vulgarFractionValue,
+} from "./datetime/lexicon";
 
 export function parseDuration(phrase: string): number | null {
-  const words = normalize(phrase);
-  if (!words) {
-    return null;
+  const tokens = durationTokens(phrase);
+  const firstAmount = tokens.findIndex(isDurationAmount);
+  const lastAmount = tokens.findLastIndex(isDurationAmount);
+  const separator = tokens.findIndex((token, index) => {
+    if (index <= firstAmount || index >= lastAmount) {
+      return false;
+    }
+    if (token === "to" || token === "or") {
+      return true;
+    }
+    const left = tokens[index - 1] ?? "";
+    const right = tokens[index + 1] ?? "";
+    return (
+      token === "-" &&
+      left !== "a" &&
+      left !== "an" &&
+      (isDurationAmount(left) || lookup(UNIT_WORDS, left) !== undefined) &&
+      isDurationAmount(right)
+    );
+  });
+  if (separator !== -1) {
+    const lower = readDuration(tokens.slice(0, separator));
+    const upper = readDuration(tokens.slice(separator + 1));
+    const unit = upper.firstUnit ?? implicitUnit(lower);
+    // "1 day 3 to 4 hours": both alternatives share the day.
+    const sharedPrefix =
+      lower.pending !== null &&
+      lower.lastUnit !== null &&
+      lower.lastUnit > unit;
+    const upperFallback = sharedPrefix ? unit : (lower.lastUnit ?? undefined);
+    const lowerFallback =
+      sharedPrefix || lower.lastUnit === null
+        ? (upper.firstUnit ?? undefined)
+        : undefined;
+    const upperMinutes = minutesOf(
+      upper,
+      upper.lastUnit === null ? upperFallback : undefined
+    );
+    const bounds = [
+      minutesOf(lower, lowerFallback),
+      sharedPrefix && upperMinutes !== null
+        ? upperMinutes + lower.minutes
+        : upperMinutes,
+    ].filter((bound) => bound !== null);
+    return bounds.length ? toMinutes(Math.min(...bounds)) : null;
   }
-  const clock = CLOCK_PATTERN.exec(words);
-  if (clock) {
-    return toMinutes(Number(clock[1]) * 60 + Number(clock[2] ?? "0"));
-  }
+  const minutes = minutesOf(readDuration(tokens));
+  return minutes === null ? null : toMinutes(minutes);
+}
+
+function readDuration(tokens: string[]) {
   const state: State = {
-    found: false,
+    firstUnit: null,
     lastUnit: null,
     minutes: 0,
     pending: null,
   };
-  const tokens = words.split(" ");
+  const clock =
+    tokens.length === 1 ? CLOCK_PATTERN.exec(tokens[0] ?? "") : null;
+  if (clock) {
+    return {
+      ...state,
+      firstUnit: HOUR,
+      lastUnit: 1,
+      minutes: Number(clock[1]) * HOUR + Number(clock[2]),
+    };
+  }
   for (let index = 0; index < tokens.length; index += 1) {
     index = step(state, tokens, index);
   }
-  // "1h 30": a trailing bare amount takes the next smaller unit.
-  if (state.pending !== null && state.lastUnit === HOUR) {
-    state.minutes += state.pending;
-  } else if (state.pending !== null && !state.found) {
-    // A bare number in a duration span is minutes ("45").
-    state.minutes += state.pending;
-    state.found = true;
+  return state;
+}
+
+function implicitUnit({ lastUnit, pending }: State) {
+  return pending !== null && !Number.isInteger(pending) ? (lastUnit ?? 1) : 1;
+}
+
+function minutesOf(state: State, sharedUnit?: number) {
+  const { lastUnit, minutes, pending } = state;
+  if (pending === null) {
+    return lastUnit === null ? null : minutes;
   }
-  return state.found ? toMinutes(state.minutes) : null;
+  // "1h 30": a trailing bare amount takes the next smaller unit.
+  if (
+    sharedUnit ||
+    lastUnit === null ||
+    lastUnit === HOUR ||
+    !Number.isInteger(pending)
+  ) {
+    return minutes + pending * (sharedUnit ?? implicitUnit(state));
+  }
+  return minutes;
 }
 
 interface State {
-  found: boolean;
+  firstUnit: number | null;
   lastUnit: number | null;
   minutes: number;
   /** Most recent bare amount, waiting for its unit. */
@@ -46,81 +121,67 @@ interface State {
 /** Reads the token at `index`; returns the index of the last token used. */
 function step(state: State, tokens: string[], index: number): number {
   const token = tokens[index] ?? "";
-  const unit = lookup(UNITS, token);
+  const name = lookup(UNIT_WORDS, token);
+  const unit = name ? TIME_UNITS[name].minutes : null;
   if (unit) {
     state.minutes += (state.pending ?? 1) * unit;
-    state.found = true;
     state.pending = null;
+    state.firstUnit ??= unit;
     state.lastUnit = unit;
     return index;
   }
-  if (token === "half" || token === "quarter") {
-    return fraction(state, tokens, index, token === "half" ? 0.5 : 0.25);
-  }
   const amount = amountOf(token);
+  if (amount !== null && isQuarter(tokens[index + 1])) {
+    state.pending = (state.pending ?? 0) + amount / 4;
+    return index + 1;
+  }
+  if (token === "half" || isQuarter(token)) {
+    state.pending = (state.pending ?? 0) + (token === "half" ? 0.5 : 0.25);
+    return index;
+  }
   if (amount === null) {
     return index;
   }
   state.pending = (state.pending ?? 0) + amount;
-  // Skip the upper bound of a range ("2-3 hours", "2 to 3 hours").
-  const rangeEnd = amountOf(tokens[index + 2] ?? "");
-  return tokens[index + 1] === "to" && rangeEnd !== null ? index + 2 : index;
+  return index;
 }
 
-function fraction(
-  state: State,
-  tokens: string[],
-  index: number,
-  value: number
-) {
-  // "half an hour": skip the article; the unit follows.
-  const next = ARTICLES.has(tokens[index + 1] ?? "") ? index + 1 : index;
-  if (lookup(UNITS, tokens[next + 1])) {
-    // "half hour", "1 and a half hours"
-    state.pending = (state.pending ?? 0) + value;
-  } else if (state.lastUnit) {
-    // "an hour and a half": the fraction is of the previous unit.
-    state.minutes += value * state.lastUnit;
-    state.found = true;
-  }
-  return next;
-}
+const isQuarter = (token: string | undefined) =>
+  token === "quarter" || token === "quarters";
 
-const HOUR = 60;
-const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
+const HOUR = TIME_UNITS.hour.minutes;
 
-const UNITS: Record<string, number> = {
-  d: DAY,
-  day: DAY,
-  days: DAY,
-  h: HOUR,
-  hour: HOUR,
-  hours: HOUR,
-  hr: HOUR,
-  hrs: HOUR,
-  m: 1,
-  min: 1,
-  mins: 1,
-  minute: 1,
-  minutes: 1,
-  mn: 1,
-  w: WEEK,
-  week: WEEK,
-  weeks: WEEK,
-  wk: WEEK,
-  wks: WEEK,
-};
-
+const WHITESPACE_RUN = /\s+/gu;
 const WHITESPACE_PATTERN = /\s+/u;
 /** "2 1/2", "3/4": a whole number and a half, third or quarter. */
 const FRACTION =
   /(?:(?<![\d/.])(?<whole>\d+)\s+)?(?<![\d/.])(?<numerator>[1-3])\/(?<denominator>[2-4])(?![\d/])/gu;
-const ARTICLES = new Set(["a", "an"]);
 const CLOCK_PATTERN = /^(?<hours>\d{1,2}):(?<minutes>\d{2})$/u;
-const NUMBER_PATTERN = /^\d+(?:\.\d+)?$/u;
+const NUMBER_PATTERN = /^(?:\d+|\d*\.\d+)$/u;
+const MIXED_FRACTION = new RegExp(`(\\d*)(${VULGAR_FRACTION})`, "gu");
+const UNIT_FIRST = new RegExp(
+  `\\b(${UNIT_WORD_PATTERN}) +на +([\\s\\S]+)`,
+  "u"
+);
+const UNIT_HYPHEN = new RegExp(
+  ` *[-‑–—] *(?=(?:${UNIT_WORD_PATTERN})\\b)`,
+  "gu"
+);
+function isDurationAmount(token: string): boolean {
+  return (
+    amountOf(token) !== null ||
+    CLOCK_PATTERN.test(token) ||
+    token === "a" ||
+    token === "an" ||
+    token === "half" ||
+    isQuarter(token)
+  );
+}
 
 function amountOf(token: string): number | null {
+  if (token === "a" || token === "an") {
+    return null;
+  }
   if (NUMBER_PATTERN.test(token)) {
     return Number(token);
   }
@@ -132,27 +193,27 @@ function amountOf(token: string): number | null {
  * words, and turn "½", fractions and hyphenated number words into plain
  * tokens.
  */
-function normalize(phrase: string) {
-  return phrase
-    .toLowerCase()
-    .replaceAll("½", " half ")
+function durationTokens(phrase: string) {
+  return normalizeTimeAmounts(normalizeDigits(phrase).toLowerCase())
+    .replace(WHITESPACE_RUN, " ")
+    .replace(UNIT_FIRST, "$2 $1")
+    .replace(/\bor\s+so\b/gu, " ")
+    .replace(MIXED_FRACTION, (_match, whole: string, glyph: string) =>
+      String(Number(whole) + vulgarFractionValue(glyph))
+    )
     .replace(FRACTION, decimal)
     .replace(/(?<digit>\d)(?<letter>[a-z])/gu, "$1 $2")
     .replace(/(?<letter>[a-z])(?<digit>\d)/gu, "$1 $2")
-    .replace(/(?<lower>\d)\s*[-–]\s*(?<upper>\d)/gu, "$1 to $2")
-    .replace(/[-–]/gu, " ")
-    .replace(/[^a-z0-9.: ]/gu, " ")
-    .split(WHITESPACE_PATTERN)
-    .filter((word) => word && !FILLER.has(word))
-    .filter(
-      (word, index, words) =>
-        !ARTICLES.has(word) ||
-        lookup(UNITS, words[index + 1]) !== undefined ||
-        words[index - 1] === "half" ||
-        words[index - 1] === "quarter"
+    .replace(
+      /\b(?<tens>twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(?<unit>one|two|three|four|five|six|seven|eight|nine)\b/gu,
+      "$1 $2"
     )
-    .join(" ")
-    .trim();
+    .replace(/(?<=\p{L})-(?=quarters?\b)/gu, " ")
+    .replace(UNIT_HYPHEN, " ")
+    .replace(/[-–—〜～]/gu, " - ")
+    .replace(/[^a-z0-9. :\s-]/gu, " ")
+    .split(WHITESPACE_PATTERN)
+    .filter((word) => word && !FILLER.has(word));
 }
 
 /** A fraction as a decimal: "2 1/2" → "2.5". */
@@ -170,7 +231,6 @@ function decimal(
 const FILLER = new Set([
   "about",
   "almost",
-  "and",
   "approx",
   "approximately",
   "around",
@@ -179,7 +239,6 @@ const FILLER = new Set([
   "like",
   "maybe",
   "of",
-  "or",
   "roughly",
   "so",
   "takes",

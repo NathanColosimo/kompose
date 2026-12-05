@@ -9,7 +9,7 @@ import type { Persona } from "./common";
 import { listSchema, ROOT } from "./common";
 
 const OUT = `${ROOT}data/seeds/`;
-const MODEL = "gpt-6-luna";
+const MODEL = "gpt-6.2-sol";
 
 const TAG_THEMES = [
   "software engineers and startup founders",
@@ -42,6 +42,10 @@ const TAG_THEMES = [
   "remote workers across time zones with team and meeting tags",
   "people learning languages, instruments or skills",
   "people with tags in a mix of English and another language",
+  "people whose tags are in Spanish, French, German, Portuguese, Japanese, Chinese, Korean or Russian",
+  "people with tag names that are also everyday words in tasks (Reels, Library, Grant, Batteries, Daycare, Supplier A)",
+  "people who name tags after places (office, gym, cabin, mom's house) or devices (phone, laptop)",
+  "people with tags made of codes and numbers (Q4, P1, 2026 goals, ENG-4, Unit 2C)",
 ];
 
 const PERSONA_THEMES = [
@@ -53,6 +57,10 @@ const PERSONA_THEMES = [
   "creatives, freelancers, founders and small business owners",
   "older adults, retirees, volunteers and hobbyists",
   "people with ADHD or who brain-dump everything as it comes",
+  "people who mostly type on a phone: short, lowercase, SMS shorthand (2moro, tmr, nxt wk, b4, w/)",
+  "people who write in or mix in another language (Spanish, French, German, Portuguese, Hindi, Korean, Russian, Japanese, Chinese)",
+  "managers and assistants who capture tasks for other people (names, assignees, delegations)",
+  "people in technical trades and back offices whose tasks carry codes, account numbers, filenames and measurements",
 ];
 
 const tagSetSchema = listSchema("sets", {

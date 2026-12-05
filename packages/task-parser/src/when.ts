@@ -4,7 +4,7 @@
  * synchronous.
  */
 import type { Temporal } from "temporal-polyfill";
-import { parsePhrase } from "./datetime/grammar";
+import { isElapsedOffset, parsePhrase } from "./datetime/grammar";
 import { resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
 
@@ -18,9 +18,19 @@ export function resolveWhen(
   {
     now,
     repeating = false,
-  }: { now: Temporal.ZonedDateTime; repeating?: boolean }
+    repeatCutoff,
+  }: {
+    now: Temporal.ZonedDateTime;
+    repeating?: boolean;
+    /** A per-occurrence deadline can expire an otherwise untimed occurrence. */
+    repeatCutoff?: Temporal.PlainTime | null;
+  }
 ) {
-  return resolvePhrase(parsePhrase(tokenize(text), repeating), now);
+  return resolvePhrase(
+    parsePhrase(tokenize(text), repeating),
+    now,
+    repeatCutoff
+  );
 }
 
 /** Whether a phrase gives only a time of day ("4pm", "17h", "half nine"). */
@@ -32,4 +42,14 @@ export function isClockOnly(text: string): boolean {
     phrase.repeat === null &&
     phrase.start === null
   );
+}
+
+/** A day part such as "Thursday morning" supplies a default clock. */
+export function hasExplicitClock(text: string): boolean {
+  return parsePhrase(tokenize(text)).time !== null;
+}
+
+/** Whether a fragment is a complete elapsed offset ("in 15 min"). */
+export function isElapsedPhrase(text: string): boolean {
+  return isElapsedOffset(tokenize(text));
 }

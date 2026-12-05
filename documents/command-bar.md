@@ -48,6 +48,13 @@ A small model (`packages/task-parser`) reads the title, description, start
 and due dates, time, duration, repeat, links and tags, and a preview of the
 fields updates as you type. Typing `#` suggests your tags.
 
+Words that matter stay in the task: names, account or ticket numbers,
+conditions like "on the way home", and a named event a deadline hangs on
+("before the fitting"). Dates and times also resolve in Spanish,
+Portuguese, French, German, Italian, Russian, Hindi/Hinglish and Arabic
+weekday names, and in European day.month form ("12.03"). How the model was
+trained and evaluated is in `packages/task-parser/training/README.md`.
+
 - The desktop popup starts loading the model on mount
   (`usePreloadTaskParser`), so it's ready by the time the command bar opens.
   The dashboard waits until its tasks and tags have loaded and no other query
