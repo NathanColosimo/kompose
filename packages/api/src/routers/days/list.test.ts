@@ -3,7 +3,7 @@ import { Layer, ManagedRuntime } from "effect";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
 describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
-  test("returns the user's own stored days, with the plugin of each row", async () => {
+  test("returns the user's own stored days, with one plugin's row for each number", async () => {
     mock.module("@kompose/redis", () => ({
       createSubscriber: () => {
         throw new Error("Unexpected subscription");
@@ -80,6 +80,27 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
     };
     const reader = await addUser(8.2);
     const other = await addUser(15);
+    // The reader's phone reports the same number as WHOOP, and one of its own.
+    const phoneConnectionId = crypto.randomUUID();
+    await db.insert(connectionTable).values({
+      id: phoneConnectionId,
+      pluginId: "apple-health",
+      userId: reader.id,
+    });
+    await db.insert(dayMetricTable).values([
+      {
+        connectionId: phoneConnectionId,
+        date: "2026-11-05",
+        metric: "strain",
+        value: 3,
+      },
+      {
+        connectionId: phoneConnectionId,
+        date: "2026-11-05",
+        metric: "protein_g",
+        value: 120,
+      },
+    ]);
 
     try {
       // This procedure consumes only the services supplied by this runtime.
@@ -87,13 +108,13 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
         "effect/context": await runtime.context(),
         user: reader,
       } as import("../../context").Context;
-      expect(
-        await call(
-          daysRouter.list,
-          { endDate: "2026-11-30", startDate: "2026-11-01" },
-          { context }
-        )
-      ).toEqual({
+      const days = await call(
+        daysRouter.list,
+        { endDate: "2026-11-30", startDate: "2026-11-01" },
+        { context }
+      );
+      days.metrics.sort((a, b) => a.metric.localeCompare(b.metric));
+      expect(days).toEqual({
         activities: [
           {
             date: "2026-11-05",
@@ -107,6 +128,13 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
           },
         ],
         metrics: [
+          {
+            date: "2026-11-05",
+            metric: "protein_g",
+            pluginId: "apple-health",
+            value: 120,
+          },
+          // WHOOP comes before Apple Health in the plugin list.
           {
             date: "2026-11-05",
             metric: "strain",
