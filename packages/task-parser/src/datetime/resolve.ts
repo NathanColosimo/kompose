@@ -8,9 +8,7 @@ import { Temporal } from "temporal-polyfill";
 import type { TaskRecurrence } from "../recurrence";
 import type {
   DaySpec,
-  MonthRef,
   MonthRule,
-  Part,
   Phrase,
   RepeatSpec,
   TimeSpec,
@@ -32,131 +30,96 @@ type Weekday = Extract<TaskRecurrence, { freq: "WEEKLY" }>["byDay"][number];
 type SpecOf<T extends DaySpec["type"]> = Extract<DaySpec, { type: T }>;
 const CODES: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
-function lastDay(year: number, month: number) {
-  return Temporal.PlainDate.from({ day: 1, month, year }).daysInMonth;
-}
-
 function dateIn(year: number, month: number, day: number) {
-  return Temporal.PlainDate.from({
-    day: Math.min(day, lastDay(year, month)),
-    month,
-    year,
-  });
+  return Temporal.PlainDate.from({ day, month, year });
 }
 
 const before = (a: Temporal.PlainDate, b: Temporal.PlainDate) =>
   Temporal.PlainDate.compare(a, b) < 0;
 
-function nthDayOf(year: number, month: number, nth: number, business: boolean) {
-  if (!business) {
-    return dateIn(year, month, nth > 0 ? nth : 31);
-  }
-  let day = dateIn(year, month, nth > 0 ? 1 : 31);
-  let found = 0;
-  const step = nth > 0 ? 1 : -1;
-  while (true) {
-    if (day.dayOfWeek <= 5) {
-      found += 1;
-      if (found === Math.abs(nth)) {
-        return day;
-      }
-    }
-    day = day.add({ days: step });
-  }
-}
-
-/** The month a MonthRef means: [year, month], and whether it's fixed. */
-function monthOf(
-  ref: MonthRef,
-  today: Temporal.PlainDate
-): [number, number, boolean] {
-  if ("months" in ref) {
-    const first = today.with({ day: 1 }).add({ months: ref.months });
-    return [first.year, first.month, ref.months > 0];
-  }
-  const year =
-    ref.year ?? (ref.month < today.month ? today.year + 1 : today.year);
-  return [year, ref.month, ref.year !== null];
-}
-
-/** Earliest day on or after `from`, or the month's first match if all are past. */
-function ruleDayIn(
-  spec: MonthRule,
-  year: number,
-  month: number,
-  from: Temporal.PlainDate
-) {
-  const dates = spec.nths.map((nth) =>
-    spec.type === "nthWeekday"
-      ? nthWeekday(year, month, spec.weekday, nth)
-      : nthDayOf(year, month, nth, spec.business)
-  );
-  const upcoming = dates
-    .filter((candidate) => !before(candidate, from))
-    .sort(Temporal.PlainDate.compare);
-  return (
-    upcoming[0] ??
-    (dates.sort(Temporal.PlainDate.compare)[0] as Temporal.PlainDate)
-  );
-}
-
-/** A rule over months (nth weekday/day) on or after `from`. */
+/** A rule over months, searched forward unless its month is fixed. */
 function monthRuleDate(spec: MonthRule, from: Temporal.PlainDate) {
-  let [year, month, fixed] = monthOf(spec.month, from);
-  let date = ruleDayIn(spec, year, month, from);
-  for (let tries = 0; !fixed && before(date, from) && tries < 24; tries += 1) {
-    // A named month rolls a year; "the month" rolls a month.
-    const next =
-      "month" in spec.month
-        ? Temporal.PlainDate.from({ day: 1, month, year: year + 1 })
-        : Temporal.PlainDate.from({ day: 1, month, year }).add({ months: 1 });
-    [year, month] = [next.year, next.month];
-    date = ruleDayIn(spec, year, month, from);
+  const ref = spec.month;
+  const named = "month" in ref;
+  const fixed = named ? ref.year !== null : ref.months > 0;
+  let month = named
+    ? dateIn(
+        ref.year ?? from.year + Number(ref.month < from.month),
+        ref.month,
+        1
+      )
+    : from.with({ day: 1 }).add({ months: ref.months });
+  const step = named ? { years: 1 } : { months: 1 };
+  for (let tries = 0; ; tries += 1) {
+    const current = month;
+    const days = spec.nths
+      .map((nth) => occurrenceInMonth(current, nth, spec.day))
+      .sort(Temporal.PlainDate.compare);
+    const upcoming = days.find((date) => !before(date, from));
+    if (upcoming) {
+      return upcoming;
+    }
+    if (fixed || tries === 24) {
+      // The grammar only produces rules with at least one ordinal.
+      return days[0] as Temporal.PlainDate;
+    }
+    month = month.add(step);
   }
-  return date;
+}
+
+function occurrenceInMonth(
+  month: Temporal.PlainDate,
+  nth: number,
+  kind: MonthRule["day"]
+) {
+  if (typeof kind === "number") {
+    return nthWeekday(month.year, month.month, kind, nth);
+  }
+  if (kind === "calendar") {
+    return month.with({ day: nth > 0 ? nth : month.daysInMonth });
+  }
+  const outside =
+    nth > 0 ? month.subtract({ days: 1 }) : month.add({ months: 1 });
+  return addBusinessDays(outside, nth);
 }
 
 function weekStart(today: Temporal.PlainDate, weeks: number) {
   return today.subtract({ days: today.dayOfWeek - 1 }).add({ weeks });
 }
 
-/**
- * Where a part of a period starts: days into a week, the day of a month,
- * and the [month, day] of a year ("mid" is Wednesday, the 15th, July 1st).
- */
-const PART_STARTS: Record<
-  Part,
-  { week: number; month: number; year: [number, number] }
-> = {
-  early: { month: 1, week: 0, year: [1, 1] },
-  end: { month: 31, week: 6, year: [12, 31] },
-  late: { month: 31, week: 4, year: [12, 31] },
-  mid: { month: 15, week: 2, year: [7, 1] },
-  start: { month: 1, week: 0, year: [1, 1] },
-  whole: { month: 1, week: 0, year: [1, 1] },
-};
-
-/**
- * "nov 3": the next one on or after today; "feb 29" the next leap day. A
- * day the month never has ("feb 30"), or not in the year given, is null.
- */
-function resolveDate(spec: SpecOf<"date">, today: Temporal.PlainDate) {
-  const { day, month } = spec;
-  const inYear = (year: number) =>
-    day <= lastDay(year, month)
-      ? Temporal.PlainDate.from({ day, month, year })
-      : null;
-  if (spec.year !== null) {
-    return inYear(spec.year);
-  }
-  // Leap years are at most 8 years apart (2096 → 2104).
-  for (let year = today.year; year <= today.year + 8; year += 1) {
-    const date = inYear(year);
-    if (date && !before(date, today)) {
-      return date;
+/** Look forward for a valid date, including Feb 29 across century years. */
+function searchDate(
+  firstMonth: Temporal.PlainDate,
+  day: number,
+  today: Temporal.PlainDate,
+  step: "years" | "months",
+  tries: number
+) {
+  let month = firstMonth;
+  for (let i = 0; i < tries; i += 1) {
+    if (day <= month.daysInMonth) {
+      const date = month.with({ day });
+      if (!before(date, today)) {
+        return date;
+      }
     }
+    month = month.add({ [step]: 1 });
   }
   return null;
+}
+
+function resolveDate(
+  { year, month, day }: SpecOf<"date">,
+  today: Temporal.PlainDate
+) {
+  const first = dateIn(year ?? today.year, month, 1);
+  return year === null
+    ? searchDate(first, day, today, "years", 9)
+    : fixedDay(first, day);
+}
+
+function fixedDay(month: Temporal.PlainDate, day: number) {
+  return day <= month.daysInMonth ? month.with({ day }) : null;
 }
 
 function resolveWeekday(spec: SpecOf<"weekday">, today: Temporal.PlainDate) {
@@ -176,91 +139,94 @@ function resolveWeekday(spec: SpecOf<"weekday">, today: Temporal.PlainDate) {
   return today.add({ days });
 }
 
-function resolveMonthDay(spec: SpecOf<"monthDay">, today: Temporal.PlainDate) {
-  let month = today.with({ day: 1 });
-  if (spec.months !== null) {
-    month = month.add({ months: spec.months });
-    return spec.day <= month.daysInMonth ? month.with({ day: spec.day }) : null;
-  }
-  while (
-    spec.day > month.daysInMonth ||
-    before(month.with({ day: spec.day }), today)
-  ) {
-    month = month.add({ months: 1 });
-  }
-  return month.with({ day: spec.day });
+function resolveMonthDay(
+  { day, months }: SpecOf<"monthDay">,
+  today: Temporal.PlainDate
+) {
+  const first = today.with({ day: 1 });
+  return months === null
+    ? searchDate(first, day, today, "months", 12)
+    : fixedDay(first.add({ months }), day);
 }
 
-function resolveMonth(spec: SpecOf<"month">, today: Temporal.PlainDate) {
-  const year =
-    spec.year ?? (spec.month < today.month ? today.year + 1 : today.year);
-  const day = PART_STARTS[spec.part].month;
-  const date = dateIn(year, spec.month, day);
-  if (!before(date, today) || spec.year !== null) {
+const WEEK_OFFSETS = { end: 6, late: 4, mid: 2, start: 0, whole: 0 };
+const MONTH_DAYS = { end: 31, late: 31, mid: 15, start: 1, whole: 1 };
+
+const YEAR_DAYS = {
+  end: [12, 31],
+  late: [12, 31],
+  mid: [7, 1],
+  start: [1, 1],
+  whole: [1, 1],
+} as const;
+
+function resolveNamedMonth(
+  spec: Extract<SpecOf<"period">, { unit: "namedMonth" }>,
+  today: Temporal.PlainDate
+) {
+  const { month, part } = spec;
+  const year = spec.year ?? today.year + Number(month < today.month);
+  const day = MONTH_DAYS[part];
+  const date = dateIn(year, month, day);
+  if (spec.year !== null || !before(date, today)) {
     return date;
   }
-  // "in november" during November is now.
-  const thisMonth =
-    spec.month === today.month &&
-    (spec.part === "whole" || spec.part === "start" || spec.part === "early");
-  return thisMonth ? today : dateIn(year + 1, spec.month, day);
+  // A whole named month during that month starts today.
+  return month === today.month && day === 1
+    ? today
+    : dateIn(year + 1, month, day);
 }
 
-function resolveWeek(spec: SpecOf<"week">, today: Temporal.PlainDate) {
-  if (spec.part === "workweekEnd") {
-    return weekStart(today, spec.weeks).add({ days: 4 });
+function resolvePeriod(spec: SpecOf<"period">, today: Temporal.PlainDate) {
+  const { unit, part } = spec;
+  if (unit === "namedMonth") {
+    return resolveNamedMonth(spec, today);
   }
-  if (spec.part === "weekendEnd") {
-    return weekStart(today, spec.weeks).add({ days: 6 });
-  }
-  if (spec.part === "weekend") {
-    const saturday = today.add({ days: (6 - today.dayOfWeek + 7) % 7 });
-    if (spec.weeks === 0) {
-      return saturday;
+
+  const { offset } = spec;
+  let date: Temporal.PlainDate;
+  if (unit === "week") {
+    const monday = weekStart(today, offset);
+    if (part === "workweekEnd" || part === "weekendEnd") {
+      return monday.add({ days: part === "workweekEnd" ? 4 : 6 });
     }
-    return today.dayOfWeek === 6 ? saturday.add({ weeks: 1 }) : saturday;
+    if (part === "weekend") {
+      const days = (6 - today.dayOfWeek + 7) % 7;
+      return today.add({ days: days || (offset ? 7 : 0) });
+    }
+    date = monday.add({ days: WEEK_OFFSETS[part] });
+  } else if (unit === "quarter") {
+    const month = Math.ceil(today.month / 3) * 3;
+    const endMonth = today.with({ day: 1, month }).add({ months: 3 * offset });
+    return endMonth.with({ day: endMonth.daysInMonth });
+  } else if (unit === "month") {
+    date = today
+      .with({ day: 1 })
+      .add({ months: offset })
+      .with({ day: MONTH_DAYS[part] });
+  } else {
+    const [month, day] = YEAR_DAYS[part];
+    date = dateIn(today.year + offset, month, day);
   }
-  const date = weekStart(today, spec.weeks).add({
-    days: PART_STARTS[spec.part].week,
-  });
-  return before(date, today) ? today : date;
-}
-
-function resolveMonthOf(spec: SpecOf<"monthOf">, today: Temporal.PlainDate) {
-  const first = today.with({ day: 1 }).add({ months: spec.months });
-  const date = dateIn(first.year, first.month, PART_STARTS[spec.part].month);
-  return before(date, today) ? today : date;
-}
-
-function resolveYearOf(spec: SpecOf<"yearOf">, today: Temporal.PlainDate) {
-  const [month, day] = PART_STARTS[spec.part].year;
-  const date = dateIn(today.year + spec.years, month, day);
   return before(date, today) ? today : date;
 }
 
 /** Move by weekdays, excluding the anchor and skipping Saturday and Sunday. */
 function addBusinessDays(anchor: Temporal.PlainDate, days: number) {
-  const direction = Math.sign(days);
-  let remaining = Math.abs(days);
-  if (remaining === 0) {
+  if (days === 0) {
     return anchor;
   }
-  let date = anchor;
-  // Normalize a weekend anchor before jumping over complete workweeks.
-  if (date.dayOfWeek > 5) {
-    const weekday = direction > 0 ? 5 : 8;
-    date = date.add({ days: weekday - date.dayOfWeek });
-  }
-  const weeks = Math.floor(remaining / 5);
-  date = date.add({ weeks: direction * weeks });
-  remaining %= 5;
-  while (remaining > 0) {
-    date = date.add({ days: direction });
-    if (date.dayOfWeek <= 5) {
-      remaining -= 1;
-    }
-  }
-  return date;
+  const { dayOfWeek } = anchor;
+  const forward = days > 0;
+  const weekend = dayOfWeek > 5;
+  const edge = forward ? 5 : 8;
+  const align = weekend ? edge - dayOfWeek : 0;
+  // A weekend anchor sits just beyond the fifth weekday in either direction.
+  const weekdayPosition = forward ? dayOfWeek - 1 : 5 - dayOfWeek;
+  const position = weekend ? 4 : weekdayPosition;
+  const count = Math.abs(days);
+  const weekends = Math.floor((position + count) / 5);
+  return anchor.add({ days: align + Math.sign(days) * (count + 2 * weekends) });
 }
 
 function resolveDay(
@@ -278,8 +244,6 @@ function resolveDay(
       return resolveWeekday(spec, today);
     case "monthDay":
       return resolveMonthDay(spec, today);
-    case "month":
-      return resolveMonth(spec, today);
     case "offset":
       if (spec.unit === "businessDay") {
         return addBusinessDays(today, spec.amount);
@@ -287,49 +251,29 @@ function resolveDay(
       return spec.unit === "hour" || spec.unit === "minute"
         ? null
         : today.add({ [`${spec.unit}s`]: spec.amount });
-    case "week":
-      return resolveWeek(spec, today);
-    case "monthOf":
-      return resolveMonthOf(spec, today);
-    case "yearOf":
-      return resolveYearOf(spec, today);
-    case "quarterEnd": {
-      if ("quarters" in spec) {
-        const month = Math.ceil(today.month / 3) * 3;
-        const lastMonth = today
-          .with({ day: 1, month })
-          .add({ months: 3 * spec.quarters });
-        return lastMonth.with({ day: lastMonth.daysInMonth });
-      }
-      const end = dateIn(today.year, spec.quarter * 3, 31);
-      return before(end, today) ? end.add({ years: 1 }) : end;
-    }
+    case "period":
+      return resolvePeriod(spec, today);
     case "holiday":
       return holidayDate(spec.name, spec.eve, spec.year, today, spec.weekday);
-    case "nthWeekday":
-    case "nthDay":
+    case "monthRule":
       return monthRuleDate(spec, today);
     default:
+      spec satisfies never;
       return null;
   }
 }
 
 /** A clock time, with am/pm inferred from the day part or the 1-7 pm rule. */
 function clockOf(time: TimeSpec, part: Phrase["part"]): Temporal.PlainTime {
+  const { meridiem } = time;
   let hour = time.hour % 24;
-  if (time.meridiem === "am") {
-    hour = time.hour % 12;
-  } else if (time.meridiem === "pm") {
-    hour = (time.hour % 12) + 12;
-  } else if (time.meridiem === null) {
-    if (part === "morning") {
-      hour = time.hour % 12;
-    } else if (part === "night" && time.hour <= 4) {
-      hour = time.hour % 12;
-    } else if (part) {
-      hour = (time.hour % 12) + 12;
-    } else if (time.hour >= 1 && time.hour <= 7) {
-      hour = time.hour + 12;
+  if (meridiem !== "24") {
+    const morning = part === "morning" || (part === "night" && hour <= 4);
+    const afternoon = part ? !morning : hour >= 1 && hour <= 7;
+    if (meridiem || part || afternoon) {
+      hour =
+        (hour % 12) +
+        (meridiem === "pm" || (meridiem === null && afternoon) ? 12 : 0);
     }
   }
   const clock = Temporal.PlainTime.from({ hour, minute: time.minute });
@@ -374,50 +318,34 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   return { end: endTime, time: startTime };
 }
 
-/** How a recurrence ends: after a count, on a date, or never. */
-function recurrenceEnd(until: Temporal.PlainDate | null, count: number | null) {
-  if (count !== null) {
-    return { count };
-  }
-  return until ? { until: until.toString() } : {};
-}
-
 function toRecurrence(
   repeat: RepeatSpec,
-  first: Temporal.PlainDate,
-  until: Temporal.PlainDate | null,
-  count: number | null
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate
 ): TaskRecurrence | null {
   if (repeat.unsupported || repeat.monthRule) {
     return null;
   }
-  const end = recurrenceEnd(until, count);
-  switch (repeat.freq) {
-    case "DAILY":
-      return { ...end, freq: "DAILY", interval: repeat.interval };
-    case "WEEKLY": {
-      const days = repeat.byDay.length > 0 ? repeat.byDay : [first.dayOfWeek];
-      return {
-        ...end,
-        byDay: [...days]
-          .sort((a, b) => a - b)
-          .map((day) => CODES[day - 1] as Weekday),
-        freq: "WEEKLY",
-        interval: repeat.interval,
-      };
-    }
-    case "MONTHLY":
-      return {
-        ...end,
-        byMonthDay: repeat.byMonthDay ?? first.day,
-        freq: "MONTHLY",
-        interval: repeat.interval,
-      };
-    case "YEARLY":
-      return { ...end, freq: "YEARLY", interval: repeat.interval };
-    default:
-      return null;
+  const count =
+    repeat.count ?? (repeat.span ? countIn(repeat, date, repeat.span) : null);
+  const until = repeat.until && resolveDay(repeat.until, today)?.toString();
+  const end: { count?: number; until?: string } = {};
+  if (count !== null) {
+    end.count = count;
+  } else if (until) {
+    end.until = until;
   }
+  const { freq, interval } = repeat;
+  if (freq === "WEEKLY") {
+    const days = repeat.byDay.length ? repeat.byDay : [date.dayOfWeek];
+    const byDay = [...days]
+      .sort((a, b) => a - b)
+      .map((day) => CODES[day - 1] as Weekday);
+    return { ...end, byDay, freq, interval };
+  }
+  return freq === "MONTHLY"
+    ? { ...end, byMonthDay: repeat.byMonthDay ?? date.day, freq, interval }
+    : { ...end, freq, interval };
 }
 
 /** Whether `date` is an occurrence of the rule (ignoring the interval). */
@@ -513,23 +441,22 @@ function timesOf({ end, noTime, part, time }: Phrase) {
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */
 function clockOffset(phrase: Phrase, now: Temporal.ZonedDateTime): When | null {
   const day = phrase.day;
-  if (day?.type === "clockOffsetRange") {
-    const milliseconds = TIME_UNITS[day.unit].minutes * 60_000;
-    const dateAt = (amount: number) =>
-      now
-        .add({ milliseconds: Math.round(amount * milliseconds) })
-        .toPlainDate();
-    const first = dateAt(day.first);
-    const last = dateAt(day.last);
-    return first.equals(last)
-      ? { date: first, end: null, recurrence: null, time: null }
-      : null;
-  }
   if (
     day?.type !== "offset" ||
     (day.unit !== "hour" && day.unit !== "minute")
   ) {
     return null;
+  }
+  if (day.upper !== undefined) {
+    const milliseconds = TIME_UNITS[day.unit].minutes * 60_000;
+    const dateAt = (amount: number) =>
+      now
+        .add({ milliseconds: Math.round(amount * milliseconds) })
+        .toPlainDate();
+    const date = dateAt(day.amount);
+    return date.equals(dateAt(day.upper))
+      ? { date, end: null, recurrence: null, time: null }
+      : null;
   }
   const at = now
     .add({ [`${day.unit}s`]: day.amount })
@@ -600,12 +527,7 @@ export function resolvePhrase(
     phrase.zone && !phrase.day ? now.withTimeZone(phrase.zone) : now;
   const today = local.toPlainDate();
   const repeat = phrase.repeat;
-  if (
-    (phrase.vague || phrase.relative) &&
-    !phrase.day &&
-    !phrase.start &&
-    !repeat
-  ) {
+  if (phrase.needsDate && !phrase.day && !phrase.start && !repeat) {
     return null;
   }
 
@@ -699,10 +621,7 @@ function applyDayToRule(
     rule.byMonthDay === null
   ) {
     rule.byMonthDay = day.day;
-  } else if (
-    rule.freq === "MONTHLY" &&
-    (day.type === "nthWeekday" || day.type === "nthDay")
-  ) {
+  } else if (rule.freq === "MONTHLY" && day.type === "monthRule") {
     rule.monthRule = day;
   } else if (rule.freq === "YEARLY" && date) {
     yearly = date;
@@ -784,10 +703,7 @@ function resolveRepeat(
   if (!first) {
     return null;
   }
-  const until = rule.until ? resolveDay(rule.until, today) : null;
-  const count =
-    rule.count ?? (rule.span ? countIn(rule, first, rule.span) : null);
-  const recurrence = toRecurrence(rule, first, until, count);
+  const recurrence = toRecurrence(rule, first, today);
   return { date: first, end: null, recurrence, time };
 }
 

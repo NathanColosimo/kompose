@@ -4,22 +4,29 @@
  * F, or tags), a third xhigh call sees both and decides.
  * Usage: bun gen/label.ts <name> [concurrency]
  * Reads data/raw/<name>/*.json (gen/solwrite.ts), writes data/final/<name>/
- * for gen/validate.ts, following the writer until it's done.
+ * for gen/validate.ts. Reruns skip completed batches.
  */
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { codexJson, pool } from "./codex";
 import type { RawBatch } from "./common";
-import { isMarkupOf, jsonFiles, LABELS_SCHEMA, ROOT } from "./common";
-import { EXAMPLES } from "./examples";
+import {
+  isMarkupOf,
+  jsonFiles,
+  LABELS_SCHEMA,
+  labelGuide,
+  ROOT,
+} from "./common";
 import { meaning } from "./validate";
 
-const MODEL = "gpt-6.2-sol";
-const [name = "train", concurrencyArg = "16"] = process.argv.slice(2);
+const [name, concurrencyArg = "16"] = process.argv.slice(2);
+if (!name) {
+  throw new Error("Usage: bun gen/label.ts <name> [concurrency]");
+}
 const rawDir = `${ROOT}data/raw/${name}/`;
 const outDir = `${ROOT}data/final/${name}/`;
 await mkdir(outDir, { recursive: true });
-const spec = await readFile(`${ROOT}SPEC.md`, "utf8");
+const guide = labelGuide(await readFile(`${ROOT}SPEC.md`, "utf8"));
 
 interface Item {
   tagList: string[];
@@ -49,11 +56,7 @@ async function labelOnce(items: Item[], order: number[]) {
   const ordered = order.map((index) => items[index] as Item);
   const prompt = `You label training data for a task-parsing model. Do not run any commands; answer only with the JSON object.
 
-${spec}
-
-## Reference examples (correct)
-
-${EXAMPLES}
+${guide}
 
 ## Your job
 
@@ -63,7 +66,6 @@ ${RULES}
 ${itemList(ordered)}`;
   const result = await codexJson<{ items: (Labelled & { item: number })[] }>({
     effort: "high",
-    model: MODEL,
     prompt,
     schema: LABELS_SCHEMA,
   });
@@ -85,11 +87,7 @@ async function adjudicate(
 ): Promise<(Labelled | undefined)[]> {
   const prompt = `You are the final judge for training labels of a task-parsing model. Do not run any commands; answer only with the JSON object.
 
-${spec}
-
-## Reference examples (correct)
-
-${EXAMPLES}
+${guide}
 
 ## Your job
 
@@ -99,7 +97,6 @@ ${RULES}
 ${itemList(items, (index) => `\n  A: ${a[index]?.marked} → tags ${JSON.stringify(a[index]?.tags)}\n  B: ${b[index]?.marked} → tags ${JSON.stringify(b[index]?.tags)}`)}`;
   const result = await codexJson<{ items: (Labelled & { item: number })[] }>({
     effort: "xhigh",
-    model: MODEL,
     prompt,
     schema: LABELS_SCHEMA,
   });
@@ -171,36 +168,15 @@ async function label(file: string) {
   );
 }
 
-// Follow the writer: keep picking up new raw batches until it's done and
-// nothing is left (the writer writes data/raw/<name>.done when finished).
-const failed = new Set<string>();
-while (true) {
-  const writerDone = existsSync(`${ROOT}data/raw/${name}.done`);
-  const files = existsSync(rawDir) ? await jsonFiles(rawDir) : [];
-  const todo = files.filter(
-    (file) => !(existsSync(outDir + file) || failed.has(file))
-  );
-  if (todo.length === 0) {
-    if (writerDone) {
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20_000));
-    continue;
-  }
-  const started = Date.now();
-  await pool(
-    "label",
-    todo.map((file) => () => label(file)),
-    Number(concurrencyArg),
-    (index, result) => {
-      if (result instanceof Error) {
-        failed.add(todo[index] ?? "");
-      }
-    }
-  );
-  const total = (await readdir(outDir)).length;
-  console.log(
-    `labelled ${todo.length} batches in ${((Date.now() - started) / 60_000).toFixed(1)} min (${total} total)`
-  );
+const todo = (await jsonFiles(rawDir)).filter(
+  (file) => !existsSync(outDir + file)
+);
+const results = await pool(
+  "label",
+  todo.map((file) => () => label(file)),
+  Number(concurrencyArg)
+);
+if (results.some((result) => result instanceof Error)) {
+  throw new Error("Labelling failed. Rerun with the same name to resume.");
 }
-console.log("label done");
+console.log(`Labelled ${todo.length} batches`);

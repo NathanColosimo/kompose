@@ -11,7 +11,7 @@ import { serializer } from "./worker-contract";
 /** The shipped weights; the bundler gives the file a content-hashed URL. */
 const WEIGHTS_URL = new URL("../task-parser.bin", import.meta.url).href;
 
-export type TaskParserClient = ContractRouterClient<typeof workerContract>;
+type TaskParserClient = ContractRouterClient<typeof workerContract>;
 
 /** A client for the parser behind `port`, once it has loaded the weights at `url`. */
 export async function connectTaskParser(

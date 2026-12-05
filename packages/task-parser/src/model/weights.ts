@@ -6,13 +6,23 @@ interface ModelConfig {
   layers: number;
 }
 
-/** A row-major matrix; int8 matrices carry one scale per row. */
-export interface Matrix {
+interface Dimensions {
   cols: number;
-  data: Float32Array | Int8Array;
   rows: number;
-  scales: Float32Array | null;
 }
+
+export type Int8Matrix = Dimensions & {
+  data: Int8Array;
+  scales: Float32Array;
+};
+
+/** A row-major matrix; int8 matrices carry one scale per row. */
+export type Matrix =
+  | Int8Matrix
+  | (Dimensions & {
+      data: Float32Array;
+      scales: null;
+    });
 
 export interface Weights {
   config: ModelConfig;
@@ -32,12 +42,13 @@ const MAGIC = "KTP1";
 
 export function readWeights(buffer: ArrayBuffer): Weights {
   const bytes = new Uint8Array(buffer);
-  if (new TextDecoder().decode(bytes.subarray(0, 4)) !== MAGIC) {
+  const decoder = new TextDecoder();
+  if (decoder.decode(bytes.subarray(0, 4)) !== MAGIC) {
     throw new Error("Not a task parser weight file");
   }
   const headerLength = new DataView(buffer).getUint32(4, true);
   const header = JSON.parse(
-    new TextDecoder().decode(bytes.subarray(8, 8 + headerLength))
+    decoder.decode(bytes.subarray(8, 8 + headerLength))
   ) as { config: ModelConfig; tensors: TensorEntry[]; vocab: string[] };
   const base = 8 + headerLength;
   const tensors = new Map<string, Matrix>();
@@ -45,24 +56,28 @@ export function readWeights(buffer: ArrayBuffer): Weights {
     const rows = entry.shape.length === 2 ? (entry.shape[0] ?? 1) : 1;
     const cols = entry.shape.at(-1) ?? 1;
     const at = base + entry.offset;
-    // Dense int8 layers stay views of the file: the kernel copies them into
-    // its own memory and releases them (createNetwork), so the file can be
-    // freed. Everything else is copied out now.
-    let data: Float32Array | Int8Array;
+    const size = rows * cols;
     if (entry.dtype === "f32") {
-      data = new Float32Array(buffer.slice(at, at + rows * cols * 4));
-    } else if (entry.name === "words.weight") {
-      data = new Int8Array(buffer.slice(at, at + rows * cols));
-    } else {
-      data = new Int8Array(buffer, at, rows * cols);
+      tensors.set(entry.name, {
+        cols,
+        data: new Float32Array(buffer.slice(at, at + size * 4)),
+        rows,
+        scales: null,
+      });
+      continue;
     }
-    const scales =
-      entry.scales === undefined
-        ? null
-        : new Float32Array(
-            buffer.slice(base + entry.scales, base + entry.scales + rows * 4)
-          );
-    tensors.set(entry.name, { cols, data, rows, scales });
+    if (entry.scales === undefined) {
+      throw new Error(`Missing scales for ${entry.name}`);
+    }
+    // The kernel copies dense layers out of the file when placed.
+    const data = new Int8Array(buffer, at, size);
+    const start = base + entry.scales;
+    tensors.set(entry.name, {
+      cols,
+      data: entry.name === "words.weight" ? data.slice() : data,
+      rows,
+      scales: new Float32Array(buffer.slice(start, start + rows * 4)),
+    });
   }
   return { config: header.config, tensors, vocab: header.vocab };
 }

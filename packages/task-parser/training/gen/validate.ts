@@ -13,13 +13,13 @@ import { resolveWhen } from "../../src/when";
 import { jsonFiles, REFERENCE_NOW as now, ROOT, writeJsonl } from "./common";
 
 const LEADING_CUE =
-  /^(?:by|due|due on|due by|before|for|on|at|starting|from|until|takes|about|around)\s+/iu;
+  /^(?:by|due|before|for|on|at|starting|from|until|takes|about|around)\s+/iu;
 const TRAILING_PUNCT = /[\s.,;:!?]+$/u;
 const DETACHED_MARK = /[#@]\s?$/u;
 const LEADING_JUNK = /^[\s\-–—:;,.>•*)]+/u;
 const MERIDIEM = /^\s?(?:a\.m\.|p\.m\.|am|pm)\b/iu;
 const CONNECTORS = new Set(
-  "a an the and or but so to for of on at in by with from due before after until till about around also then just maybe probably when if is it i me my we our you your this that this next please pls thx thanks ok okay hey um uh like".split(
+  "a an the and or but so to for of on at in by with from due before after until till about around also then just maybe probably when if is it i me my we our you your this that next please pls thx thanks ok okay hey um uh like".split(
     " "
   )
 );
@@ -143,11 +143,6 @@ function check(marked: string, tags: string[], tagList: string[]) {
 /** What a labelling means for the task's fields: tidied spans other than F, and tags. */
 export function meaning({ marked, tags }: { marked: string; tags: string[] }) {
   const { spans, text } = parseMarkup(marked);
-  return spanMeaning(spans, text, tags);
-}
-
-/** `meaning` of spans over `text` (UTF-16 offsets). */
-export function spanMeaning(spans: Span[], text: string, tags: string[]) {
   const kept = spans
     .filter((span) => span.label !== "F")
     .map((span) => tidy(span, text))

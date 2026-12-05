@@ -1,91 +1,32 @@
-/**
- * Forward pass of training/model/model.py: an ELECTRA-small encoder with a
- * span head and a tag head. Activations are row-major Float32Arrays of shape
- * [tokens, width]; the encoder runs in the WebAssembly kernel (kernel.ts).
- */
 import type { Encoded } from "./features";
 import { Kernel } from "./kernel";
 import type { Matrix, Weights } from "./weights";
 
 const EPSILON = 1e-12;
 const GELU_C = Math.sqrt(2 / Math.PI);
-const WEIGHT_SUFFIX = /weight$/u;
 
-interface Logits {
-  /** [tokens, TAG_NAMES.length] */
-  spans: Float32Array;
-  /** One logit per tag in the list. */
-  tags: Float32Array;
-}
-
-interface Model {
-  kernel: Kernel;
-  weights: Weights;
-}
-
-function tensor({ weights }: Model, name: string): Matrix {
-  const found = weights.tensors.get(name);
-  if (!found) {
+function tensor({ tensors }: Weights, name: string) {
+  const matrix = tensors.get(name);
+  if (!matrix) {
     throw new Error(`Missing weight ${name}`);
   }
-  return found;
+  return matrix;
 }
 
-function dot(
-  x: Float32Array,
-  xo: number,
-  w: Float32Array,
-  wo: number,
-  cols: number
-) {
+function floats(weights: Weights, name: string) {
+  const matrix = tensor(weights, name);
+  if (matrix.scales !== null) {
+    throw new Error(`Expected float weights for ${name}`);
+  }
+  return matrix.data;
+}
+
+function dot(x: Float32Array, w: Float32Array, at = 0) {
   let sum = 0;
-  for (let c = 0; c < cols; c += 1) {
-    sum += (x[xo + c] as number) * (w[wo + c] as number);
+  for (let i = 0; i < x.length; i += 1) {
+    sum += (x[i] as number) * (w[at + i] as number);
   }
   return sum;
-}
-
-/**
- * out[n, rows] = x[n, cols] · Wᵀ + b for the layer `name`: int8 layers in
- * the kernel (with exact GELU if `gelu`), the small float32 heads here.
- */
-function linear(
-  model: Model,
-  x: Float32Array,
-  n: number,
-  name: string,
-  gelu = false
-) {
-  const weight = tensor(model, `${name}.weight`);
-  if (weight.scales) {
-    return model.kernel.linear(x, n, weight, gelu);
-  }
-  const { cols, rows } = weight;
-  const w = weight.data as Float32Array;
-  const b = tensor(model, `${name}.bias`).data;
-  const out = new Float32Array(n * rows);
-  for (let t = 0; t < n; t += 1) {
-    for (let r = 0; r < rows; r += 1) {
-      out[t * rows + r] =
-        dot(x, t * cols, w, r * cols, cols) + (b[r] as number);
-    }
-  }
-  return out;
-}
-
-function layerNorm(model: Model, x: Float32Array, n: number, name: string) {
-  const gain = tensor(model, `${name}.weight`).data as Float32Array;
-  const bias = tensor(model, `${name}.bias`).data as Float32Array;
-  return model.kernel.layerNorm(x, n, gain, bias, EPSILON);
-}
-
-/** GELU, tanh approximation (the tag head's), in place. */
-function tanhGelu(x: Float32Array) {
-  for (let i = 0; i < x.length; i += 1) {
-    const v = x[i] as number;
-    x[i] = 0.5 * v * (1 + Math.tanh(GELU_C * (v + 0.044_715 * v * v * v)));
-  }
-  return x;
 }
 
 function addInPlace(target: Float32Array, source: Float32Array) {
@@ -94,152 +35,169 @@ function addInPlace(target: Float32Array, source: Float32Array) {
   }
 }
 
-/** Row `index` of a matrix, dequantized. */
 function row(matrix: Matrix, index: number) {
-  const scale = matrix.scales ? (matrix.scales[index] as number) : 1;
   const start = index * matrix.cols;
-  return Float32Array.from(
-    matrix.data.subarray(start, start + matrix.cols),
-    (value) => value * scale
-  );
+  const values = matrix.data.subarray(start, start + matrix.cols);
+  if (values instanceof Float32Array) {
+    return values;
+  }
+  const scale = matrix.scales?.[index] as number;
+  return Float32Array.from(values, (value) => value * scale);
 }
 
 function normalize(vector: Float32Array) {
-  let norm = 0;
-  for (const value of vector) {
-    norm += value * value;
-  }
-  const scale = 1 / Math.max(Math.sqrt(norm), 1e-12);
+  const scale = 1 / Math.max(Math.sqrt(dot(vector, vector)), EPSILON);
   for (let i = 0; i < vector.length; i += 1) {
     vector[i] = (vector[i] as number) * scale;
   }
   return vector;
 }
 
-/**
- * Per tag: max and top-3 mean cosine similarity between the tag's summed
- * word embedding and each text word's embedding (model.py `similarity`).
- * Non-text tokens count as -1, as in training.
- */
-function tagSimilarity(model: Model, encoded: Encoded) {
-  const words = tensor(model, "words.weight");
-  const n = encoded.ids.length;
-  const unit = (id: number) => normalize(row(words, id));
-  const text: Float32Array[] = [];
-  for (let t = 0; t < n; t += 1) {
-    if (!encoded.specials[t] && encoded.segments[t] === 0) {
-      text.push(unit(encoded.ids[t] ?? 0));
-    }
+/** Max and top-3 mean cosine similarity of each tag to the text words. */
+function tagSimilarity(words: Matrix, input: Encoded) {
+  const { ids, tagPositions } = input;
+  const scores = new Float32Array(2 * tagPositions.length);
+  const unit = (id: number) => {
+    const values = row(words, id);
+    return normalize(words.scales === null ? values.slice() : values);
+  };
+  const text = ids.flatMap((id, i) =>
+    input.specials[i] || input.segments[i] ? [] : [unit(id)]
+  );
+  if (text.length === 0) {
+    return scores;
   }
-  return encoded.tagPositions.flatMap((position, index) => {
-    if (text.length === 0) {
-      return [0, 0];
-    }
-    // The tag's word pieces, after its [TAG] marker.
-    const end = encoded.tagPositions[index + 1] ?? n;
+  tagPositions.forEach((position, index) => {
+    const end = tagPositions[index + 1] ?? ids.length;
     const tag = new Float32Array(words.cols);
-    for (const id of encoded.ids.slice(position + 1, end)) {
-      addInPlace(tag, unit(id));
+    for (let t = position + 1; t < end; t += 1) {
+      addInPlace(tag, unit(ids[t] as number));
     }
     normalize(tag);
-    const top = [-1, -1, -1];
+    // Training masks non-text positions to -1, which fill any empty slots.
+    let first = -1;
+    let second = -1;
+    let third = -1;
     for (const word of text) {
-      const cosine = dot(tag, 0, word, 0, tag.length);
-      if (cosine > (top[2] as number)) {
-        top[2] = cosine;
-        top.sort((a, b) => b - a);
-      }
+      const score = dot(tag, word);
+      third = Math.max(third, Math.min(second, score));
+      second = Math.max(second, Math.min(first, score));
+      first = Math.max(first, score);
     }
-    // With fewer than 3 text words, masked tokens (-1) fill the top 3.
-    return [top[0] as number, top.reduce((a, b) => a + b, 0) / 3];
+    scores[2 * index] = first;
+    scores[2 * index + 1] = (first + second + third) / 3;
   });
+  return scores;
 }
 
-/**
- * Token inputs: the word (or special) embedding plus shape, segment, flag
- * and position embeddings, summed at embedding width, normalized and
- * projected to model width.
- */
-function embed(model: Model, encoded: Encoded) {
-  const n = encoded.ids.length;
-  const words = tensor(model, "words.weight");
-  const specials = tensor(model, "specials.weight");
-  const shapes = tensor(model, "shapes.weight");
-  const segments = tensor(model, "segments.weight");
-  const flags = tensor(model, "flags.weight");
-  const positions = tensor(model, "positions.weight");
-  const width = words.cols;
-  const x = new Float32Array(n * width);
-  for (let t = 0; t < n; t += 1) {
-    const special = encoded.specials[t] ?? 0;
-    const parts = [
-      special > 0 ? row(specials, special) : row(words, encoded.ids[t] ?? 0),
-      row(shapes, encoded.shapes[t] ?? 0),
-      row(segments, encoded.segments[t] ?? 0),
-      row(flags, (encoded.spaced[t] ?? 0) + 2 * (encoded.overlap[t] ?? 0)),
-      row(positions, t),
-    ];
-    for (let i = 0; i < width; i += 1) {
-      let value = 0;
-      for (const part of parts) {
-        value += part[i] as number;
+function embedding(weights: Weights) {
+  const words = tensor(weights, "words.weight");
+  const specials = tensor(weights, "specials.weight");
+  const shapes = tensor(weights, "shapes.weight");
+  const segments = tensor(weights, "segments.weight");
+  const flags = tensor(weights, "flags.weight");
+  const positions = tensor(weights, "positions.weight");
+  return (input: Encoded) => {
+    const { cols: width } = words;
+    const x = new Float32Array(input.ids.length * width);
+    input.ids.forEach((id, t) => {
+      const special = input.specials[t] ?? 0;
+      const word = special > 0 ? row(specials, special) : row(words, id);
+      const shape = row(shapes, input.shapes[t] ?? 0);
+      const segment = row(segments, input.segments[t] ?? 0);
+      const flag = row(
+        flags,
+        (input.spaced[t] ?? 0) + 2 * (input.overlap[t] ?? 0)
+      );
+      const position = row(positions, t);
+      for (let i = 0; i < width; i += 1) {
+        x[t * width + i] =
+          (word[i] as number) +
+          (shape[i] as number) +
+          (segment[i] as number) +
+          (flag[i] as number) +
+          (position[i] as number);
       }
-      x[t * width + i] = value;
-    }
-  }
-  return linear(model, layerNorm(model, x, n, "embed_norm"), n, "project");
+    });
+    return x;
+  };
 }
 
-/** Post-norm BERT/ELECTRA layer with exact GELU. */
-function layer(model: Model, p: string, x: Float32Array, n: number) {
-  const { dim, heads } = model.weights.config;
-  const qkv = linear(model, x, n, `${p}.qkv`);
-  const mixed = model.kernel.attention(qkv, n, dim, heads);
-  addInPlace(x, linear(model, mixed, n, `${p}.out`));
-  const h = layerNorm(model, x, n, `${p}.norm1`);
-  const up = linear(model, h, n, `${p}.up`, true);
-  addInPlace(h, linear(model, up, n, `${p}.down`));
-  return layerNorm(model, h, n, `${p}.norm2`);
-}
-
-function forward(model: Model, encoded: Encoded): Logits {
-  const { dim, layers } = model.weights.config;
-  const n = encoded.ids.length;
-  let x = embed(model, encoded);
-  for (let l = 0; l < layers; l += 1) {
-    x = layer(model, `layers.${l}`, x, n);
-  }
-  const spans = linear(model, x, n, "spans");
-  // The tag head runs on every tag's [TAG] state at once.
-  const count = encoded.tagPositions.length;
-  const states = new Float32Array(count * dim);
-  encoded.tagPositions.forEach((position, index) => {
-    states.set(x.subarray(position * dim, (position + 1) * dim), index * dim);
-  });
-  addInPlace(
-    states,
-    linear(
-      model,
-      Float32Array.from(tagSimilarity(model, encoded)),
-      count,
-      "tag_similarity"
-    )
-  );
-  const hidden = tanhGelu(linear(model, states, count, "tag_hidden"));
-  return { spans, tags: linear(model, hidden, count, "tag_out") };
-}
-
-/**
- * The model over `weights`. Its int8 layers move into a new WebAssembly
- * kernel up front, so the weight file needn't be kept.
- */
+/** Prepare the ELECTRA encoder and the span and tag heads once per model. */
 export function createNetwork(weights: Weights) {
-  const model = { kernel: new Kernel(), weights };
-  for (const [name, matrix] of weights.tensors) {
-    if (name !== "words.weight" && matrix.scales) {
-      const bias = tensor(model, name.replace(WEIGHT_SUFFIX, "bias"));
-      model.kernel.place(matrix, bias.data as Float32Array);
+  const kernel = new Kernel();
+  const { dim, heads, layers } = weights.config;
+  const embed = embedding(weights);
+  const words = tensor(weights, "words.weight");
+
+  const linear = (name: string, gelu = false) => {
+    const weight = tensor(weights, `${name}.weight`);
+    const bias = floats(weights, `${name}.bias`);
+    if (weight.scales !== null) {
+      return kernel.linear(weight, bias, gelu);
     }
-  }
-  return (encoded: Encoded) => forward(model, encoded);
+    const { cols, rows, data } = weight;
+    return (x: Float32Array, n: number) => {
+      const out = new Float32Array(n * rows);
+      for (let t = 0; t < n; t += 1) {
+        const token = x.subarray(t * cols, (t + 1) * cols);
+        for (let r = 0; r < rows; r += 1) {
+          out[t * rows + r] = dot(token, data, r * cols) + (bias[r] as number);
+        }
+      }
+      return out;
+    };
+  };
+  const norm = (name: string) => {
+    const gain = floats(weights, `${name}.weight`);
+    const bias = floats(weights, `${name}.bias`);
+    return kernel.norm(gain, bias, EPSILON);
+  };
+  const embedNorm = norm("embed_norm");
+  const project = linear("project");
+  const blocks = Array.from({ length: layers }, (_, i) => {
+    const name = `layers.${i}`;
+    const qkv = linear(`${name}.qkv`);
+    const out = linear(`${name}.out`);
+    const up = linear(`${name}.up`, true);
+    const down = linear(`${name}.down`);
+    const norm1 = norm(`${name}.norm1`);
+    const norm2 = norm(`${name}.norm2`);
+    return (x: Float32Array, n: number) => {
+      const mixed = kernel.attention(qkv(x, n), n, dim, heads);
+      addInPlace(x, out(mixed, n));
+      const h = norm1(x, n);
+      addInPlace(h, down(up(h, n), n));
+      return norm2(h, n);
+    };
+  });
+  const spanHead = linear("spans");
+  const tagFeatures = linear("tag_similarity");
+  const tagHidden = linear("tag_hidden");
+  const tagOut = linear("tag_out");
+
+  return (input: Encoded) => {
+    const n = input.ids.length;
+    let x = project(embedNorm(embed(input), n), n);
+    for (const block of blocks) {
+      x = block(x, n);
+    }
+    const spans = spanHead(x, n);
+    const count = input.tagPositions.length;
+    if (count === 0) {
+      return { spans, tags: new Float32Array(0) };
+    }
+    const states = new Float32Array(count * dim);
+    input.tagPositions.forEach((position, index) => {
+      states.set(x.subarray(position * dim, (position + 1) * dim), index * dim);
+    });
+    addInPlace(states, tagFeatures(tagSimilarity(words, input), count));
+    const hidden = tagHidden(states, count);
+    for (let i = 0; i < hidden.length; i += 1) {
+      const v = hidden[i] as number;
+      hidden[i] =
+        0.5 * v * (1 + Math.tanh(GELU_C * (v + 0.044_715 * v * v * v)));
+    }
+    return { spans, tags: tagOut(hidden, count) };
+  };
 }

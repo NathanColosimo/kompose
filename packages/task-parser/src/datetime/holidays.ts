@@ -10,16 +10,11 @@ export function nthWeekday(
   weekday: number,
   nth: number
 ) {
-  if (nth > 0) {
-    const first = Temporal.PlainDate.from({ day: 1, month, year });
-    return first.add({
-      days: ((weekday - first.dayOfWeek + 7) % 7) + (nth - 1) * 7,
-    });
-  }
-  const last = Temporal.PlainDate.from({ day: 1, month, year })
-    .add({ months: 1 })
-    .subtract({ days: 1 });
-  return last.subtract({ days: (last.dayOfWeek - weekday + 7) % 7 });
+  const first = Temporal.PlainDate.from({ day: 1, month, year });
+  const edge = nth > 0 ? first : first.with({ day: first.daysInMonth });
+  const direction = nth > 0 ? 1 : -1;
+  const days = (direction * (weekday - edge.dayOfWeek) + 7) % 7;
+  return edge.add({ days: direction * days + Math.max(0, nth - 1) * 7 });
 }
 
 /** Western Easter (anonymous Gregorian algorithm). */
@@ -111,10 +106,13 @@ export const HOLIDAYS: Record<string, DateRule> = {
   "black friday": (year) => thanksgiving(year).add({ days: 1 }),
   "boxing day": fixed(12, 26),
   "canada day": fixed(7, 1),
+  "chinese new year": lunarNewYear,
   christmas: fixed(12, 25),
-  "cinco de may": fixed(5, 5),
+  "cinco de mayo": fixed(5, 5),
   "columbus day": (year) => nthWeekday(year, 10, 1, 2),
   "cyber monday": (year) => thanksgiving(year).add({ days: 4 }),
+  deepavali: diwali,
+  deepawali: diwali,
   diwali,
   "earth day": fixed(4, 22),
   easter,
@@ -163,28 +161,23 @@ export function holidayDate(
   if (!rule) {
     return null;
   }
-  const on = (inYear: number) => {
-    const holiday = rule(inYear);
-    if (!holiday) {
-      return null;
+  // A nearby weekday can cross the year boundary in either direction.
+  const first = year ?? today.year - Number(weekday !== undefined);
+  const last = year ?? today.year + (weekday?.direction === -1 ? 2 : 1);
+  for (let candidate = first; candidate <= last; candidate += 1) {
+    let date = rule(candidate);
+    if (!date) {
+      continue;
     }
-    const date = eve ? holiday.subtract({ days: 1 }) : holiday;
-    if (!weekday) {
-      return date;
+    if (eve) {
+      date = date.subtract({ days: 1 });
     }
-    const { day, direction } = weekday;
-    const distance = (direction * (day - date.dayOfWeek) + 7) % 7 || 7;
-    return date.add({ days: direction * distance });
-  };
-  if (year !== null) {
-    return on(year);
-  }
-  // A nearby weekday can cross New Year's, unlike the calendar holiday.
-  const firstYear = weekday ? today.year - 1 : today.year;
-  const lastYear = today.year + (weekday?.direction === -1 ? 2 : 1);
-  for (let candidate = firstYear; candidate <= lastYear; candidate += 1) {
-    const date = on(candidate);
-    if (date && Temporal.PlainDate.compare(date, today) >= 0) {
+    if (weekday) {
+      const { day, direction } = weekday;
+      const distance = (direction * (day - date.dayOfWeek) + 7) % 7 || 7;
+      date = date.add({ days: direction * distance });
+    }
+    if (year !== null || Temporal.PlainDate.compare(date, today) >= 0) {
       return date;
     }
   }

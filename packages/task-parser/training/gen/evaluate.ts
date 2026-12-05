@@ -22,7 +22,7 @@ interface Case {
   text: string;
 }
 
-export const FIELDS = [
+const FIELDS = [
   "title",
   "description",
   "startDate",
@@ -124,7 +124,8 @@ const HAND_SETS = ["handwritten", "holidays"];
 
 /** The evaluation sets by name; the test sets are also split by focus ("test:voice"). */
 export async function loadCases(
-  which = "both"
+  which = "both",
+  byFocus = true
 ): Promise<Record<string, Case[]>> {
   const sets: Record<string, Case[]> = {};
   for (const name of HAND_SETS) {
@@ -160,7 +161,7 @@ export async function loadCases(
     }>(`${ROOT}testset/${set}.jsonl`);
     for (const row of rows) {
       const c = { ...row, expect: row.fields, tags: row.tagList };
-      for (const key of [set, `${set}:${row.focus}`]) {
+      for (const key of byFocus ? [set, `${set}:${row.focus}`] : [set]) {
         sets[key] ??= [];
         sets[key].push(c);
       }
@@ -169,7 +170,7 @@ export async function loadCases(
   return sets;
 }
 
-export interface Score {
+interface Score {
   /** Cases with every field right. */
   all: number;
   /** Per-field counts of right cases. */
@@ -239,11 +240,17 @@ export function score(parse: TaskParser, cases: Case[], show = 0): Score {
 
 if (import.meta.main) {
   const [run = "", which = "both"] = process.argv.slice(2);
+  const sets = await loadCases(which, run !== "--cases");
+  if (run === "--cases") {
+    const cases = Object.values(sets).flat();
+    console.log(JSON.stringify(cases.map(({ text, tags }) => [text, tags])));
+    process.exit(0);
+  }
   const show = Number(process.env.SHOW ?? 15);
   const parse = createTaskParser(
     new Uint8Array(await readFile(`${run}/task-parser.bin`)).buffer
   );
-  for (const [name, cases] of Object.entries(await loadCases(which))) {
+  for (const [name, cases] of Object.entries(sets)) {
     const { all, correct, elapsed, failures, usable } = score(
       parse,
       cases,

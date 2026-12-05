@@ -7,6 +7,7 @@ import { HOLIDAYS } from "./holidays";
 import type { DayPart, Unit } from "./lexicon";
 import {
   CITY_ZONES,
+  FRACTION_WORDS,
   lookup,
   MONTHS,
   NUMBER_WORDS,
@@ -33,22 +34,8 @@ export type DaySpec =
     }
   /** "the 15th": search ahead unless an explicit month offset was given. */
   | { type: "monthDay"; day: number; months: number | null }
-  | { type: "month"; month: number; year: number | null; part: Part }
-  | { type: "offset"; amount: number; unit: Unit | "businessDay" }
-  | {
-      type: "clockOffsetRange";
-      first: number;
-      last: number;
-      unit: "hour" | "minute";
-    }
-  | {
-      type: "week";
-      weeks: number;
-      part: Part | "weekend" | "weekendEnd" | "workweekEnd";
-    }
-  | { type: "monthOf"; months: number; part: Part }
-  | { type: "yearOf"; years: number; part: Part }
-  | ({ type: "quarterEnd" } & ({ quarter: number } | { quarters: number }))
+  | Offset
+  | Period
   /** `eve`: the day before ("christmas eve"). */
   | {
       type: "holiday";
@@ -57,29 +44,32 @@ export type DaySpec =
       year: number | null;
       weekday?: { day: number; direction: -1 | 1 };
     }
-  /** nth weekdays of a month ("first monday of next month"); -1 = last. */
-  | {
-      type: "nthWeekday";
-      nths: number[];
-      weekday: number;
-      month: MonthRef;
-      repeats: boolean;
-    }
-  /** nth business or calendar days of a month (-1 = last). `repeats`: "of each month". */
-  | {
-      type: "nthDay";
-      nths: number[];
-      business: boolean;
-      month: MonthRef;
-      repeats: boolean;
-    };
+  | MonthRule;
 
-export type MonthRule = Extract<DaySpec, { type: "nthWeekday" | "nthDay" }>;
-export type Part = "start" | "early" | "mid" | "late" | "end" | "whole";
+type Offset = { type: "offset"; amount: number } & (
+  | { unit: "hour" | "minute"; upper?: number }
+  | { unit: "day" | "week" | "month" | "year" | "businessDay" }
+);
+
+export interface MonthRule {
+  day: "calendar" | "business" | number;
+  month: MonthRef;
+  /** Days of the month or weekday occurrences, with -1 for last. */
+  nths: number[];
+  /** "of each month" */
+  repeats: boolean;
+  type: "monthRule";
+}
+
+type Part = "start" | "mid" | "late" | "end" | "whole";
+type WeekPart = Part | "weekend" | "weekendEnd" | "workweekEnd";
+type Period = { type: "period" } & (
+  | { unit: "week"; offset: number; part: WeekPart }
+  | { unit: "month" | "year" | "quarter"; offset: number; part: Part }
+  | { unit: "namedMonth"; month: number; year: number | null; part: Part }
+);
 /** A month relative to now ("months" from this one) or by name. */
-export type MonthRef =
-  | { months: number }
-  | { month: number; year: number | null };
+type MonthRef = { months: number } | { month: number; year: number | null };
 
 export interface TimeSpec {
   hour: number;
@@ -108,11 +98,11 @@ export interface Phrase {
   businessShift: number;
   day: DaySpec | null;
   end: TimeSpec | null;
+  /** "later this week", "after lunch" alone, "2 weeks after I finish". */
+  needsDate: boolean;
   /** "eod": the day, explicitly with no time. */
   noTime: boolean;
   part: DayPart | null;
-  /** Repeats counted from completion ("2 weeks after I finish"). */
-  relative: boolean;
   repeat: RepeatSpec | null;
   /** Days added to `day` ("a week from friday", "the day before"). */
   shift: number;
@@ -121,8 +111,6 @@ export interface Phrase {
   time: TimeSpec | null;
   /** "this afternoon": today even once it's over. */
   today: boolean;
-  /** "later this week", "after lunch" alone: no concrete date. */
-  vague: boolean;
   /** "labor day weekend": the Saturday of that day's weekend. */
   weekendOf: boolean;
   zone: string | null;
@@ -142,6 +130,17 @@ const weekdayOf = (token: Token | undefined) =>
   WEEKDAY_INDEX.get(word(token) ?? "");
 const monthOf = (token: Token | undefined) =>
   MONTH_INDEX.get(word(token) ?? "");
+export function hasWeekdayList(tokens: Token[]) {
+  let count = 0;
+  for (const token of tokens) {
+    count += Number(weekdayOf(token) !== undefined);
+    if (count === 2) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Minutes after an hour word ("nine forty five"). */
 const MINUTE_WORDS: Record<string, number> = {
   fifteen: 15,
@@ -186,46 +185,22 @@ const CLINICAL_REPEAT = /^q(?<interval>\d+)(?<unit>d|w|wk|m)?$/u;
 /** "x10": a repeat count. */
 const TIMES_SHORTHAND = /^x(?<count>\d+)$/u;
 const RANGE_WORDS = new Set(["to", "until", "through", "-", "–", "and"]);
-const START_WORDS = new Set([
-  "starting",
-  "start",
-  "beginning",
-  "begin",
-  "begins",
-  "from",
-  "effective",
-  "commencing",
-]);
+const START_WORDS = new Set(
+  "starting start beginning begin begins from effective commencing".split(" ")
+);
 const UNTIL_WORDS = new Set(["until", "through", "ending", "ends"]);
-const TIME_LEADS = new Set([
-  "at",
-  "@",
-  "around",
-  "about",
-  "by",
-  "before",
-  "after",
-  "from",
-  "until",
-  "to",
-  "between",
-  "and",
-  "~",
-  "approx",
-  "approximately",
-]);
+const TIME_LEADS = new Set(
+  "at @ around about by before after from until to between and ~ approx approximately".split(
+    " "
+  )
+);
 
 /** Words after a bare hour that make it a clock time ("4 pm", "4ish"). */
 const CLOCK_MARKS = new Set(["am", "pm", "oclock", "ish", "sharp"]);
 const NAMED_HOURS: Record<string, number> = { midnight: 0, noon: 12 };
 
-interface Reader {
-  /** The phrase is a repeat span: bare weekdays mean "every". */
-  repeating: boolean;
-  tokens: Token[];
-}
-
 type Read<T> = { value: T; length: number } | null;
+const read = <T>(value: T, length = 1) => ({ value, length });
 
 /** An ordinal: "3rd" or "third" (and "last" as -1 when allowed). */
 function ordinalAt(token: Token | undefined, last = false): number | null {
@@ -250,8 +225,12 @@ const is = (token: Token | undefined, ...words: string[]) => {
 /** A word to expect; a list allows any of its words. */
 type Expected = string | string[];
 
-const isExpected = (token: Token | undefined, expected: Expected) =>
-  typeof expected === "string" ? is(token, expected) : is(token, ...expected);
+function isExpected(token: Token | undefined, expected: Expected) {
+  const text = word(token);
+  return typeof expected === "string"
+    ? text === expected
+    : text !== null && expected.includes(text);
+}
 
 /** Whether the tokens from `i` read `words` in order. */
 function wordsAt(tokens: Token[], i: number, ...words: Expected[]) {
@@ -273,7 +252,7 @@ function skipOptional(tokens: Token[], i: number, ...words: Expected[]) {
 function numberAt(tokens: Token[], i: number): Read<number> {
   const token = tokens[i];
   if (token?.kind === "number" && !token.ordinal) {
-    return { length: 1, value: token.value };
+    return read(token.value);
   }
   // "a", "a couple", "a few" are amounts (amountAt), not numbers.
   const value = lookup(NUMBER_WORDS, word(token));
@@ -285,10 +264,10 @@ function numberAt(tokens: Token[], i: number): Read<number> {
     const hyphen = is(tokens[i + 1], "-") ? 1 : 0;
     const unit = lookup(NUMBER_WORDS, word(tokens[i + 1 + hyphen]));
     if (unit !== undefined && unit >= 1 && unit <= 9) {
-      return { length: 2 + hyphen, value: value + unit };
+      return read(value + unit, 2 + hyphen);
     }
   }
-  return { length: 1, value };
+  return read(value);
 }
 
 /** An amount for an offset: a number, "a", "an", "a couple (of)", "a few", "half an". */
@@ -303,29 +282,16 @@ function amountAt(tokens: Token[], i: number): Read<number> {
   }
   if (is(tokens[at], "couple", "few")) {
     const of = is(tokens[at + 1], "of") ? 1 : 0;
-    return { length: at - i + 1 + of, value: is(tokens[at], "couple") ? 2 : 3 };
+    return read(is(tokens[at], "couple") ? 2 : 3, at - i + 1 + of);
   }
-  const number = is(tokens[at], "a", "an")
-    ? { length: 1, value: 1 }
-    : numberAt(tokens, at);
+  const number = is(tokens[at], "a", "an") ? read(1) : numberAt(tokens, at);
   if (!number) {
     return null;
   }
   const next = at + number.length;
   const mixed = is(tokens[next], "and") ? fractionAt(tokens, next + 1) : null;
   if (mixed) {
-    return {
-      length: next + 1 + mixed.length - i,
-      value: number.value + mixed.value,
-    };
-  }
-  // "1.5 hours"
-  const decimal = tokens[next + 1];
-  if (is(tokens[next], ".") && decimal?.kind === "number" && !decimal.ordinal) {
-    return {
-      length: number.length + 2,
-      value: Number(`${number.value}.${decimal.digits}`),
-    };
+    return read(number.value + mixed.value, next + 1 + mixed.length - i);
   }
   return number;
 }
@@ -335,7 +301,7 @@ function fractionAt(tokens: Token[], i: number): Read<number> {
   const first = tokens[i];
   if (first?.kind === "fraction") {
     const end = skipOptional(tokens, i + 1, "of", ["a", "an"]);
-    return { length: end - i, value: first.value };
+    return read(first.value, end - i);
   }
   const article = is(first, "a", "an");
   const numerator = article ? null : numberAt(tokens, i);
@@ -344,12 +310,12 @@ function fractionAt(tokens: Token[], i: number): Read<number> {
     i + (article ? 1 : (numerator?.length ?? 0)),
     "-"
   );
-  const half = !numerator && is(tokens[at], "half");
-  if (!(half || is(tokens[at], "quarter", "quarters"))) {
+  const fraction = lookup(FRACTION_WORDS, word(tokens[at]));
+  if (fraction === undefined || (numerator && fraction === 0.5)) {
     return null;
   }
   const end = skipOptional(tokens, at + 1, "-", "of", ["a", "an"], "-");
-  return { length: end - i, value: half ? 0.5 : (numerator?.value ?? 1) / 4 };
+  return read((numerator?.value ?? 1) * fraction, end - i);
 }
 
 function unitAt(tokens: Token[], i: number): Unit | "fortnight" | null {
@@ -369,14 +335,26 @@ export function isElapsedOffset(tokens: Token[]): boolean {
 }
 
 /** "in 2 weeks", "3 days from now", "in an hour and a half", "a fortnight". */
-function readOffset(tokens: Token[], i: number): Read<DaySpec> {
+function readOffset(tokens: Token[], i: number): Read<Offset> {
   const lead = is(tokens[i], "in", "within", "after") ? 1 : 0;
   const amount = amountAt(tokens, i + lead);
   let at = i + lead + (amount?.length ?? 0);
-  const range =
-    lead && amount && readClockOffsetRange(tokens, at, amount.value);
-  if (range) {
-    return { ...range, length: at - i + range.length };
+  const upper =
+    lead &&
+    amount &&
+    is(tokens[at], "to", "-", "–") &&
+    amountAt(tokens, at + 1);
+  const rangeUnit = upper && unitAt(tokens, at + 1 + upper.length);
+  if (amount && upper && (rangeUnit === "hour" || rangeUnit === "minute")) {
+    return read(
+      {
+        amount: amount.value,
+        type: "offset",
+        unit: rangeUnit,
+        upper: upper.value,
+      },
+      at - i + upper.length + 2
+    );
   }
   const unit = businessDaysAt(tokens, at) ? "businessDay" : unitAt(tokens, at);
   if (!(unit && (amount || lead))) {
@@ -398,33 +376,13 @@ function readOffset(tokens: Token[], i: number): Read<DaySpec> {
     return null;
   }
   const spec = toOffset(value, unit);
-  return spec && { length: at - i, value: spec };
-}
-
-/** "in ten to fifteen minutes": both bounds share the unit. */
-function readClockOffsetRange(
-  tokens: Token[],
-  i: number,
-  first: number
-): Read<DaySpec> {
-  if (!is(tokens[i], "to", "-", "–")) {
-    return null;
-  }
-  const upper = amountAt(tokens, i + 1);
-  const unit = upper && unitAt(tokens, i + 1 + upper.length);
-  if (!upper || (unit !== "hour" && unit !== "minute")) {
-    return null;
-  }
-  return {
-    length: upper.length + 2,
-    value: { first, last: upper.value, type: "clockOffsetRange", unit },
-  };
+  return spec && read(spec, at - i);
 }
 
 function toOffset(
   amount: number,
   unit: Unit | "fortnight" | "businessDay"
-): DaySpec | null {
+): Offset | null {
   if (unit === "fortnight") {
     return toOffset(amount * 14, "day");
   }
@@ -452,7 +410,7 @@ function toOffset(
 function monthAt(tokens: Token[], i: number): Read<number> {
   const of = is(tokens[i], "of") ? 1 : 0;
   const month = monthOf(tokens[i + of]);
-  return month ? { length: of + 1, value: month } : null;
+  return month ? read(month, of + 1) : null;
 }
 
 function yearAt(tokens: Token[], i: number): Read<number> {
@@ -465,7 +423,7 @@ function yearAt(tokens: Token[], i: number): Read<number> {
     token.value >= 2000 &&
     token.value < 2100
   ) {
-    return { length: comma + 1, value: token.value };
+    return read(token.value, comma + 1);
   }
   return null;
 }
@@ -475,19 +433,17 @@ function dayNumberAt(tokens: Token[], i: number): Read<number> {
   const token = tokens[i + the];
   if (token?.kind === "number" && token.value >= 1 && token.value <= 31) {
     // A bare number is a day only if it's short ("3", "03"), not "930".
-    return token.digits.length <= 2
-      ? { length: the + 1, value: token.value }
-      : null;
+    return token.digits.length <= 2 ? read(token.value, the + 1) : null;
   }
   // "november third"
   const ordinal = token?.kind === "word" ? ordinalAt(token) : null;
   if (ordinal !== null && ordinal >= 1) {
-    return { length: the + 1, value: ordinal };
+    return read(ordinal, the + 1);
   }
   const oh = is(token, "oh", "o") ? 1 : 0;
   const cardinal = numberAt(tokens, i + the + oh);
   return cardinal && cardinal.value >= 1 && cardinal.value <= (oh ? 9 : 31)
-    ? { length: the + oh + cardinal.length, value: cardinal.value }
+    ? read(cardinal.value, the + oh + cardinal.length)
     : null;
 }
 
@@ -495,15 +451,12 @@ function dayNumberAt(tokens: Token[], i: number): Read<number> {
 function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
   const token = tokens[i];
   if (token?.kind === "date") {
-    return {
-      length: 1,
-      value: {
-        day: token.day,
-        month: token.month,
-        type: "date",
-        year: token.year,
-      },
-    };
+    return read({
+      day: token.day,
+      month: token.month,
+      type: "date",
+      year: token.year,
+    });
   }
   const month = monthOf(token);
   if (month) {
@@ -520,10 +473,9 @@ function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
   if (!day) {
     return null;
   }
-  // German "28. Oktober", "26-Oct-2026"
+  // "28. October", "26-Oct-2026"
   const dot =
-    is(tokens[i + day.length], ".", "-", "de") &&
-    monthAt(tokens, i + day.length + 1)
+    is(tokens[i + day.length], ".", "-") && monthAt(tokens, i + day.length + 1)
       ? 1
       : 0;
   const named = monthAt(tokens, i + day.length + dot);
@@ -543,27 +495,16 @@ function dateWithYear(
   month: number
 ): Read<DaySpec> {
   const year = yearAt(tokens, end);
-  return {
-    length: end - i + (year?.length ?? 0),
-    value: { day, month, type: "date", year: year?.value ?? null },
-  };
+  return read(
+    { day, month, type: "date", year: year?.value ?? null },
+    end - i + (year?.length ?? 0)
+  );
 }
 
 /** Words after an ordinal word that make it a day ("the first of", "third at 4"). */
-const MONTH_DAY_FOLLOWERS = new Set([
-  "of",
-  "next",
-  "at",
-  "by",
-  "on",
-  "and",
-  "am",
-  "pm",
-  "in",
-  "this",
-  "every",
-  "each",
-]);
+const MONTH_DAY_FOLLOWERS = new Set(
+  "of next at by on and am pm in this every each".split(" ")
+);
 
 /** "the 15th", "on the 3rd", "the 5th of next month", "15th". */
 function readMonthDay(tokens: Token[], i: number): Read<DaySpec> {
@@ -586,20 +527,17 @@ function readMonthDay(tokens: Token[], i: number): Read<DaySpec> {
     return null;
   }
   let length = the + 1;
+  const of = is(tokens[i + length], "of") ? 1 : 0;
+  const month = i + length + of;
   let months: number | null = null;
-  if (wordsAt(tokens, i + length, "of", "next", "month")) {
+  if (wordsAt(tokens, month, "next", "month")) {
     months = 1;
-    length += 3;
-  } else if (wordsAt(tokens, i + length, "next", "month")) {
-    months = 1;
-    length += 2;
-  } else if (wordsAt(tokens, i + length, "of", ["this", "the"], "month")) {
-    if (is(tokens[i + length + 1], "this")) {
-      months = 0;
-    }
+    length += of + 2;
+  } else if (of && wordsAt(tokens, month, ["this", "the"], "month")) {
+    months = is(tokens[month], "this") ? 0 : null;
     length += 3;
   }
-  return { length, value: { day: value, months, type: "monthDay" } };
+  return read({ day: value, months, type: "monthDay" }, length);
 }
 
 /** "friday", "this fri", "next tuesday", "the friday after next". */
@@ -624,10 +562,10 @@ function readWeekday(tokens: Token[], i: number): Read<DaySpec> {
   at += 1;
   const week = skipOptional(tokens, at, "of", "the");
   if (wordsAt(tokens, week, "week", "after", "next")) {
-    return {
-      length: week + 3 - i,
-      value: { after, next, type: "weekday", weekday, weeks: 2 },
-    };
+    return read(
+      { after, next, type: "weekday", weekday, weeks: 2 },
+      week + 3 - i
+    );
   }
   if (wordsAt(tokens, at, "after", "next")) {
     after = true;
@@ -646,12 +584,9 @@ function readWeekday(tokens: Token[], i: number): Read<DaySpec> {
   } else if (wordsAt(tokens, at, ["next", "this"], "week")) {
     // "tuesday next week", "friday this week"
     const weeks = is(tokens[at], "next") ? 1 : 0;
-    return {
-      length: at - i + 2,
-      value: { after, next, type: "weekday", weekday, weeks },
-    };
+    return read({ after, next, type: "weekday", weekday, weeks }, at - i + 2);
   }
-  return { length: at - i, value: { after, next, type: "weekday", weekday } };
+  return read({ after, next, type: "weekday", weekday }, at - i);
 }
 
 const RELATIVE_DAYS: Record<string, number> = {
@@ -666,20 +601,15 @@ const RELATIVE_DAYS: Record<string, number> = {
 function readRelative(tokens: Token[], i: number): Read<DaySpec> {
   const the = is(tokens[i], "the") ? 1 : 0;
   if (wordsAt(tokens, i + the, "day", "after", "tomorrow")) {
-    return { length: the + 3, value: { days: 2, type: "relative" } };
-  }
-  if (is(tokens[i + the], "overmorrow")) {
-    return { length: the + 1, value: { days: 2, type: "relative" } };
+    return read({ days: 2, type: "relative" }, the + 3);
   }
   const days = lookup(RELATIVE_DAYS, word(tokens[i]));
-  return days === undefined
-    ? null
-    : { length: 1, value: { days, type: "relative" } };
+  return days === undefined ? null : read({ days, type: "relative" });
 }
 
 const PART_WORDS: Record<string, Part> = {
   beginning: "start",
-  early: "early",
+  early: "start",
   end: "end",
   late: "late",
   mid: "mid",
@@ -687,54 +617,78 @@ const PART_WORDS: Record<string, Part> = {
   start: "start",
 };
 
-const MONTH_END: DaySpec = { months: 0, part: "end", type: "monthOf" };
-const QUARTER_END: DaySpec = { quarters: 0, type: "quarterEnd" };
-const WEEK_END: DaySpec = { part: "end", type: "week", weeks: 0 };
-const YEAR_END: DaySpec = { part: "end", type: "yearOf", years: 0 };
-/** Period ends by unit ("month end") and by shorthand ("eom"). */
-const PERIOD_ENDS: Record<string, DaySpec> = {
-  eom: MONTH_END,
-  eoq: QUARTER_END,
-  eow: WEEK_END,
-  eoy: YEAR_END,
-  month: MONTH_END,
-  qtr: QUARTER_END,
-  quarter: QUARTER_END,
-  week: WEEK_END,
-  year: YEAR_END,
-};
+const period = <U extends "month" | "year" | "quarter">(
+  unit: U,
+  part: Part,
+  offset = 0
+): Period => ({ type: "period", unit, part, offset });
+const week = (part: WeekPart, offset = 0): Period => ({
+  type: "period",
+  unit: "week",
+  part,
+  offset,
+});
 
-/** Shorthand ends: "eom", "eoq", "q3 end", "month end", "the year end". */
-function readPeriodEnd(tokens: Token[], i: number): Read<DaySpec> {
-  const text = word(tokens[i]) ?? "";
-  if (text === "midmonth") {
-    return { length: 1, value: { day: 15, months: null, type: "monthDay" } };
-  }
-  // "eom", "eoq"; a bare "month" is no end.
-  const shorthand = text.startsWith("eo")
-    ? lookup(PERIOD_ENDS, text)
-    : undefined;
-  if (shorthand) {
-    return { length: 1, value: shorthand };
-  }
-  // q1..q4 end, end of q3
-  const quarter = quarterAt(tokens, i);
-  if (quarter && is(tokens[i + 1], "end")) {
-    return { length: 2, value: { quarter, type: "quarterEnd" } };
-  }
-  // "month end", "quarter end", "year end"
-  const lead = is(tokens[i], "the") ? 1 : 0;
-  if (!is(tokens[i + lead + 1], "end")) {
-    return null;
-  }
-  const end = lookup(PERIOD_ENDS, word(tokens[i + lead]));
-  return end ? { length: lead + 2, value: end } : null;
+const PERIOD_ENDS = {
+  month: period("month", "end"),
+  quarter: period("quarter", "end"),
+  week: week("end"),
+  year: period("year", "end"),
+};
+const PERIOD_SHORTHANDS = {
+  eom: PERIOD_ENDS.month,
+  eoq: PERIOD_ENDS.quarter,
+  eow: PERIOD_ENDS.week,
+  eoy: PERIOD_ENDS.year,
+};
+/** "eom", "q3 end", "early next week", "end of the month", "this weekend". */
+function readPeriod(tokens: Token[], i: number): Read<DaySpec> {
+  const at = skipOptional(tokens, i, "the");
+  const end = readPeriodEnd(tokens, i, at);
+  return end ?? readPeriodPart(tokens, i, at);
 }
 
-/** "early next week", "end of the month", "this weekend", "mid november". */
-function readPeriodPart(tokens: Token[], i: number): Read<DaySpec> {
-  let at = is(tokens[i], "the") ? i + 1 : i;
-  // "the end of", "mid-", "early"
+function readPeriodEnd(tokens: Token[], i: number, at: number): Read<DaySpec> {
+  const text = word(tokens[i]);
+  const shorthand = lookup(PERIOD_SHORTHANDS, text);
+  if (shorthand) {
+    return read(shorthand);
+  }
+  if (!is(tokens[at + 1], "end")) {
+    return null;
+  }
+  const unit = word(tokens[at]);
+  const end =
+    lookup(PERIOD_ENDS, unit === "qtr" ? "quarter" : unit) ??
+    lookup(PERIOD_SHORTHANDS, unit);
+  if (end) {
+    return read(end, at - i + 2);
+  }
+  return at === i ? quarterEnd(unit, 2) : null;
+}
+
+function quarterEnd(text: string | null, length: number): Read<DaySpec> {
+  const quarter = QUARTER.exec(text ?? "");
+  return quarter
+    ? read(
+        {
+          month: Number(quarter[1]) * 3,
+          part: "end",
+          type: "period",
+          unit: "namedMonth",
+          year: null,
+        },
+        length
+      )
+    : null;
+}
+
+function readPeriodPart(
+  tokens: Token[],
+  i: number,
+  lead: number
+): Read<DaySpec> {
+  let at = lead;
   const lastDay = wordsAt(tokens, at, "last", "day", "of");
   const part = lastDay
     ? "end"
@@ -742,94 +696,62 @@ function readPeriodPart(tokens: Token[], i: number): Read<DaySpec> {
   if (part !== "whole") {
     at = skipOptional(tokens, at + (lastDay ? 2 : 1), "-", "of", "the");
   }
-  const endQuarter = part === "end" ? quarterAt(tokens, at) : null;
-  if (endQuarter) {
-    return {
-      length: at - i + 1,
-      value: { quarter: endQuarter, type: "quarterEnd" },
-    };
+  const quarter =
+    part === "end" ? quarterEnd(word(tokens[at]), at - i + 1) : null;
+  if (quarter) {
+    return quarter;
   }
   const offset = is(tokens[at], "next", "following", "coming") ? 1 : 0;
   const named = offset === 1 || is(tokens[at], "this", "current");
-  if (named) {
-    at += 1;
-  }
-  // "recital week", "the month": not a date on their own.
-  if (!(part !== "whole" || named || is(tokens[at], "weekend"))) {
+  at += Number(named);
+  const length = at - i + 1;
+  const unit = word(tokens[at]);
+  if (part === "whole" && !named && unit !== "weekend") {
     return null;
   }
-  const period = periodOf(tokens, at, part, offset, named);
-  return period && { length: at - i + period.length, value: period.value };
+  const relative = relativePeriod(unit, part, offset, named);
+  if (relative) {
+    return read(relative, length);
+  }
+  return part === "whole" ? null : namedMonth(tokens, i, at, part);
 }
 
-/** The period named by the unit word at `at`, `offset` periods ahead. */
-function periodOf(
-  tokens: Token[],
-  at: number,
+function relativePeriod(
+  unit: string | null,
   part: Part,
   offset: number,
   named: boolean
-): Read<DaySpec> {
-  const unit = word(tokens[at]);
-  if (unit === "weekend" || unit === "weekends") {
-    return {
-      length: 1,
-      value: {
-        part: part === "end" ? "weekendEnd" : "weekend",
-        type: "week",
-        weeks: offset,
-      },
-    };
+): DaySpec | null {
+  switch (unit) {
+    case "weekend":
+    case "weekends":
+      return week(part === "end" ? "weekendEnd" : "weekend", offset);
+    case "week":
+      return week(part, offset);
+    case "workweek":
+      if (part !== "end") {
+        return null;
+      }
+      return named
+        ? week("workweekEnd", offset)
+        : {
+            after: false,
+            next: false,
+            type: "weekday",
+            weekday: 5,
+            weeks: offset,
+          };
+    case "quarter":
+    case "qtr":
+      return part === "end" ? period("quarter", part, offset) : null;
+    case "month":
+    case "year":
+      return period(unit, part, offset);
+    case "day":
+      return part === "end" ? { days: 0, type: "relative" } : null;
+    default:
+      return null;
   }
-  if (unit === "week") {
-    return { length: 1, value: { part, type: "week", weeks: offset } };
-  }
-  if (unit === "workweek" && part === "end") {
-    if (named) {
-      return {
-        length: 1,
-        value: { part: "workweekEnd", type: "week", weeks: offset },
-      };
-    }
-    return {
-      length: 1,
-      value: {
-        after: false,
-        next: false,
-        type: "weekday",
-        weekday: 5,
-        weeks: offset,
-      },
-    };
-  }
-  if ((unit === "quarter" || unit === "qtr") && part === "end") {
-    return { length: 1, value: { quarters: offset, type: "quarterEnd" } };
-  }
-  if (unit === "month") {
-    return { length: 1, value: { months: offset, part, type: "monthOf" } };
-  }
-  if (unit === "year") {
-    return { length: 1, value: { part, type: "yearOf", years: offset } };
-  }
-  if (unit === "day" && part === "end") {
-    return { length: 1, value: { days: 0, type: "relative" } };
-  }
-  const month = monthOf(tokens[at]);
-  // "mid november", "end of october", "early dec" (a bare month is handled in readMonth).
-  if (month && part !== "whole") {
-    const year = yearAt(tokens, at + 1);
-    return {
-      length: 1 + (year?.length ?? 0),
-      value: { month, part, type: "month", year: year?.value ?? null },
-    };
-  }
-  return null;
-}
-
-function quarterAt(tokens: Token[], i: number) {
-  const text = word(tokens[i]) ?? "";
-  const match = QUARTER.exec(text);
-  return match ? Number(match[1]) : null;
 }
 
 /** A named month as a period: "november", "in november", "nov 2027". */
@@ -838,17 +760,36 @@ function readMonth(
   i: number,
   explicit = false
 ): Read<DaySpec> {
-  const lead = is(tokens[i], "in", "this", "next") ? 1 : 0;
-  const month = monthOf(tokens[i + lead]);
-  // "may" alone is too often the verb or a name.
-  if (!month || (month === 5 && !explicit && !lead && !yearAt(tokens, i + 1))) {
+  const at = skipOptional(tokens, i, ["in", "this", "next"]);
+  return namedMonth(tokens, i, at, "whole", explicit || at > i);
+}
+
+function namedMonth(
+  tokens: Token[],
+  i: number,
+  at: number,
+  part: Part,
+  allowBareMay = false
+): Read<DaySpec> {
+  const month = monthOf(tokens[at]);
+  if (!month) {
     return null;
   }
-  const year = yearAt(tokens, i + lead + 1);
-  return {
-    length: lead + 1 + (year?.length ?? 0),
-    value: { month, part: "whole", type: "month", year: year?.value ?? null },
-  };
+  const year = yearAt(tokens, at + 1);
+  // "may" alone is too often the verb or a name.
+  if (part === "whole" && month === 5 && !year && !allowBareMay) {
+    return null;
+  }
+  return read(
+    {
+      month,
+      part,
+      type: "period",
+      unit: "namedMonth",
+      year: year?.value ?? null,
+    },
+    at - i + 1 + (year?.length ?? 0)
+  );
 }
 
 /** "1st and 3rd", "last", "2nd & final": the ordinals of a month rule. */
@@ -871,31 +812,21 @@ function ordinalListAt(tokens: Token[], i: number): Read<number[]> {
     }
     at += 1;
   }
-  return nths.length > 0 ? { length: at - i, value: nths } : null;
+  return nths.length > 0 ? read(nths, at - i) : null;
 }
 
-/** What kind of day follows the ordinals: a weekday, business day, weekend, "day", or nothing (length 0). */
-function nthKindAt(
-  tokens: Token[],
-  i: number
-): { business: boolean; length: number; weekday: number | null } {
-  const weekday = weekdayOf(tokens[i]);
-  if (weekday) {
-    return { business: false, length: 1, weekday };
-  }
+const ORDINAL_DAYS: Record<string, MonthRule["day"]> = {
+  day: "calendar",
+  weekday: "business",
+  weekend: 6,
+};
+
+function nthKindAt(tokens: Token[], i: number): Read<MonthRule["day"]> {
   if (wordsAt(tokens, i, ["business", "work", "working"], "day")) {
-    return { business: true, length: 2, weekday: null };
+    return read("business", 2);
   }
-  if (is(tokens[i], "weekday")) {
-    return { business: true, length: 1, weekday: null };
-  }
-  if (is(tokens[i], "weekend")) {
-    return { business: false, length: 1, weekday: 6 };
-  }
-  if (is(tokens[i], "day")) {
-    return { business: false, length: 1, weekday: null };
-  }
-  return { business: false, length: 0, weekday: null };
+  const day = weekdayOf(tokens[i]) ?? lookup(ORDINAL_DAYS, word(tokens[i]));
+  return day === undefined ? null : read(day);
 }
 
 /**
@@ -955,26 +886,24 @@ function readNthOfMonth(
   }
   const nths = ordinals.value;
   at += ordinals.length;
-  const { business, length: kindLength, weekday } = nthKindAt(tokens, at);
-  at += kindLength;
-  const rule = (month: MonthRef, repeats: boolean): MonthRule =>
-    weekday
-      ? { month, nths, repeats, type: "nthWeekday", weekday }
-      : { business, month, nths, repeats, type: "nthDay" };
-  // "first saturday each month", "1st sat ea mo"
-  if (wordsAt(tokens, at, ["each", "every", "a"], "month")) {
-    return { length: at + 2 - i, value: rule({ months: 0 }, true) };
-  }
-  const of = nthMonthAt(tokens, at);
-  if (requireMonth && of.length === 0) {
-    return null;
-  }
+  const kind = nthKindAt(tokens, at);
+  at += kind?.length ?? 0;
+  const day = kind?.value ?? "calendar";
+  const implicit = wordsAt(tokens, at, ["each", "every", "a"], "month");
+  const { length, month, repeats } = implicit
+    ? { length: 2, month: { months: 0 }, repeats: true }
+    : nthMonthAt(tokens, at);
   // A single bare ordinal is a plain day ("the 15th"), read elsewhere.
-  const bare = kindLength === 0;
-  if (bare && (nths.length === 1 || nths.some((nth) => nth < 1))) {
+  if (
+    (requireMonth && length === 0) ||
+    (!(implicit || kind) && (nths.length === 1 || nths.some((nth) => nth < 1)))
+  ) {
     return null;
   }
-  return { length: at + of.length - i, value: rule(of.month, of.repeats) };
+  return read(
+    { day, month, nths, repeats, type: "monthRule" },
+    at + length - i
+  );
 }
 
 /** Holidays by name; "christmas eve", "the day after thanksgiving". */
@@ -983,9 +912,14 @@ function readHoliday(
   i: number
 ): Read<Extract<DaySpec, { type: "holiday" }>> {
   const at = skipOptional(tokens, i, ["on", "the"]);
-  for (const [name, words] of HOLIDAY_WORDS) {
-    if (words.every((text, k) => is(tokens[at + k], text, `${text}s`))) {
-      let length = at - i + words.length;
+  const text = word(tokens[at]) ?? "";
+  const entries = HOLIDAY_WORDS.get(text);
+  if (!entries) {
+    return null;
+  }
+  for (const { name, rest } of entries) {
+    if (rest.every((expected, k) => isExpected(tokens[at + k + 1], expected))) {
+      let length = at - i + rest.length + 1;
       if (name === "winter" && is(tokens[i + length], "break")) {
         return null;
       }
@@ -997,18 +931,28 @@ function readHoliday(
         length += 1;
       }
       const year = yearAt(tokens, i + length);
-      return {
-        length: length + (year?.length ?? 0),
-        value: { eve, name, type: "holiday", year: year?.value ?? null },
-      };
+      return read(
+        { eve, name, type: "holiday", year: year?.value ?? null },
+        length + (year?.length ?? 0)
+      );
     }
   }
   return null;
 }
 
-const HOLIDAY_WORDS: [string, string[]][] = Object.keys(HOLIDAYS)
-  .map((name): [string, string[]] => [name, name.split(" ")])
-  .sort((a, b) => b[1].length - a[1].length);
+const HOLIDAY_WORDS = new Map<string, { name: string; rest: string[][] }[]>();
+for (const name of Object.keys(HOLIDAYS)) {
+  const [first = "", ...words] = name.split(" ");
+  const rest = words.map((text) => [text, `${text}s`]);
+  for (const key of [first, `${first}s`]) {
+    const entries = HOLIDAY_WORDS.get(key) ?? [];
+    entries.push({ name, rest });
+    HOLIDAY_WORDS.set(key, entries);
+  }
+}
+for (const entries of HOLIDAY_WORDS.values()) {
+  entries.sort((a, b) => b.rest.length - a.rest.length);
+}
 
 /** "The Tuesday after Memorial Day": the closest matching weekday. */
 function readHolidayWeekday(tokens: Token[], i: number): Read<DaySpec> {
@@ -1021,16 +965,16 @@ function readHolidayWeekday(tokens: Token[], i: number): Read<DaySpec> {
   if (!holiday) {
     return null;
   }
-  return {
-    length: at + 2 + holiday.length - i,
-    value: {
+  return read(
+    {
       ...holiday.value,
       weekday: {
         day: weekday,
         direction: is(tokens[at + 1], "after") ? 1 : -1,
       },
     },
-  };
+    at + 2 + holiday.length - i
+  );
 }
 
 /**
@@ -1045,25 +989,17 @@ function readTime(
   const lead = TIME_LEADS.has(word(tokens[i]) ?? "") ? 1 : 0;
   const at = i + lead;
   const first = tokens[at];
-  if (first?.kind === "time") {
-    return withMeridiemWord(tokens, i, lead + 1, {
-      hour: first.hour,
-      meridiem: first.meridiem,
-      minute: first.minute,
-    });
-  }
-  const named = lookup(NAMED_HOURS, word(first));
-  if (named !== undefined) {
-    return {
-      length: lead + 1,
-      value: { hour: named, meridiem: "24", minute: 0 },
-    };
+  const literal = literalClock(first);
+  if (literal) {
+    return first?.kind === "time"
+      ? withMeridiemWord(tokens, i, lead + 1, literal)
+      : read(literal, lead + 1);
   }
   const relative = relativeClock(tokens, at, is(tokens[i], "from", "between"));
   if (relative) {
-    return { length: lead + relative.length, value: relative.value };
+    return read(relative.value, lead + relative.length);
   }
-  const number = clockNumberAt(tokens, at);
+  const number = clockNumber(tokens[at]);
   if (!number) {
     return null;
   }
@@ -1074,7 +1010,7 @@ function readTime(
   if (number.value > 24) {
     return null;
   }
-  // "by 3 november", "bis zum 3. November": a day, not 3 o'clock.
+  // "by 3 november": a day, not 3 o'clock.
   const dot = is(tokens[at + 1], ".") ? 1 : 0;
   if (monthOf(tokens[at + 1 + dot])) {
     return null;
@@ -1082,11 +1018,11 @@ function readTime(
   // "nine forty five", "four thirty", "6 30"
   const minutes = minuteWordsAt(tokens, at + 1);
   const length = lead + 1 + (minutes?.length ?? 0);
-  const spec: TimeSpec = {
-    hour: number.value,
-    meridiem: number.value > 12 ? "24" : null,
-    minute: minutes?.value ?? 0,
-  };
+  const spec = clock(
+    number.value,
+    minutes?.value,
+    number.value > 12 ? "24" : null
+  );
   const marked = CLOCK_MARKS.has(word(tokens[i + length]) ?? "");
   // A bare number is a time after a clock lead ("at 4"), a day ("tmrw 3"),
   // with minutes ("4 30"), with am/pm, at the start of a range ("2-3pm",
@@ -1118,7 +1054,7 @@ function militaryTime(number: ClockNumber, lead: boolean): TimeSpec | null {
     (lead || number.digits.startsWith("0") || hour < 20)
   ) {
     const bare = number.digits.length === 3 && hour >= 1 && hour <= 12;
-    return { hour, meridiem: bare ? null : "24", minute };
+    return clock(hour, minute, bare ? null : "24");
   }
   return null;
 }
@@ -1145,9 +1081,9 @@ function relativeClock(
   }
   const { length, value: minutes } = amount;
   const separator = i + length;
-  const start = clockNumberAt(tokens, i);
+  const start = clockNumber(tokens[i]);
   const end = tokens[separator + 1];
-  const endHour = clockNumberAt(tokens, separator + 1);
+  const endHour = clockNumber(end);
   // "five to six" is a relative clock. Digits before a later hour ("5 to
   // 6"), an explicit range cue or a following clock such as "6pm" make a
   // range, while "ten to eight pm" keeps its spoken reading.
@@ -1175,38 +1111,26 @@ function relativeClock(
   }
   const hourAt = i + length + (toward || past ? 1 : 0);
   const token = tokens[hourAt];
-  const named = lookup(NAMED_HOURS, word(token));
-  let time: TimeSpec;
-  if (token?.kind === "time") {
-    time = token;
-  } else if (named === undefined) {
-    const hour = clockNumberAt(tokens, hourAt);
-    if (!hour || hour.military || hour.value < 1 || hour.value > 12) {
-      return null;
-    }
-    time = { hour: hour.value, meridiem: null, minute: 0 };
-  } else {
-    time = { hour: named, meridiem: "24", minute: 0 };
-  }
-  const { hour, meridiem, minute } = time;
-  return withMeridiemWord(tokens, i, hourAt + 1 - i, {
-    hour,
-    meridiem,
-    minute,
-    minuteOffset: toward ? -minutes : minutes,
-  });
+  const time = literalClock(token) ?? bareHour(token);
+  return (
+    time &&
+    withMeridiemWord(tokens, i, hourAt + 1 - i, {
+      ...time,
+      minuteOffset: toward ? -minutes : minutes,
+    })
+  );
 }
 
 /** The minutes before an hour: "half", "quarter", "a quarter", "10 past", "twenty to". */
 function clockMinutesAt(tokens: Token[], i: number): Read<number> {
   if (is(tokens[i], "half")) {
-    return { length: 1, value: 30 };
+    return read(30);
   }
   if (is(tokens[i], "quarter")) {
-    return { length: 1, value: 15 };
+    return read(15);
   }
   if (wordsAt(tokens, i, "a", "quarter")) {
-    return { length: 2, value: 15 };
+    return read(15, 2);
   }
   const number = numberAt(tokens, i);
   if (
@@ -1219,6 +1143,29 @@ function clockMinutesAt(tokens: Token[], i: number): Read<number> {
   return null;
 }
 
+function clock(
+  hour: number,
+  minute = 0,
+  meridiem: TimeSpec["meridiem"] = null
+): TimeSpec {
+  return { hour, minute, meridiem };
+}
+
+function literalClock(token: Token | undefined): TimeSpec | null {
+  if (token?.kind === "time") {
+    return clock(token.hour, token.minute, token.meridiem);
+  }
+  const hour = lookup(NAMED_HOURS, word(token));
+  return hour === undefined ? null : clock(hour, 0, "24");
+}
+
+function bareHour(token: Token | undefined): TimeSpec | null {
+  const hour = clockNumber(token);
+  return hour && !hour.military && hour.value >= 1 && hour.value <= 12
+    ? clock(hour.value)
+    : null;
+}
+
 interface ClockNumber {
   digits: string;
   military: boolean;
@@ -1226,8 +1173,7 @@ interface ClockNumber {
 }
 
 /** An hour number: digits or words; 3-4 digits are military times. */
-function clockNumberAt(tokens: Token[], i: number): ClockNumber | null {
-  const token = tokens[i];
+function clockNumber(token: Token | undefined): ClockNumber | null {
   if (token?.kind === "number" && !token.ordinal) {
     return {
       digits: token.digits,
@@ -1258,12 +1204,12 @@ function minuteWordsAt(tokens: Token[], i: number): Read<number> {
     token.digits.length === 2 &&
     token.value < 60
   ) {
-    return { length: 1, value: token.value };
+    return read(token.value);
   }
   if (is(token, "oh", "o")) {
     const digit = numberAt(tokens, i + 1);
     return digit && digit.value < 10
-      ? { length: 1 + digit.length, value: digit.value }
+      ? read(digit.value, 1 + digit.length)
       : null;
   }
   const text = word(token);
@@ -1276,10 +1222,10 @@ function minuteWordsAt(tokens: Token[], i: number): Read<number> {
     `${text} ${word(tokens[i + 1 + hyphen]) ?? ""}`
   );
   if (pair !== undefined) {
-    return { length: 2 + hyphen, value: pair };
+    return read(pair, 2 + hyphen);
   }
   const value = lookup(MINUTE_WORDS, text);
-  return value === undefined ? null : { length: 1, value };
+  return value === undefined ? null : read(value);
 }
 
 function isPartAfter(tokens: Token[], i: number) {
@@ -1305,7 +1251,7 @@ function withMeridiemWord(
     if (
       !(CLOCK_MARKS.has(text) || (text === "hours" && value.meridiem === "24"))
     ) {
-      return { length: total, value };
+      return read(value, total);
     }
     if ((text === "am" || text === "pm") && value.meridiem !== "24") {
       if (value.hour < 1 || value.hour > 12) {
@@ -1322,23 +1268,21 @@ function readZone(tokens: Token[], i: number): Read<string> {
   const at = is(tokens[i], "in") ? i + 1 : i;
   const zone = lookup(ZONES, word(tokens[at]));
   if (zone) {
-    return {
-      length: at - i + (is(tokens[at + 1], "time") ? 2 : 1),
-      value: zone,
-    };
+    return read(zone, at - i + (is(tokens[at + 1], "time") ? 2 : 1));
   }
-  for (const [name, value] of CITY_ZONE_NAMES) {
-    const time = is(tokens[at + name.length], "time") ? 1 : 0;
-    if ((time || at > i) && wordsAt(tokens, at, ...name)) {
-      return { length: at - i + name.length + time, value };
+  for (const length of [2, 1]) {
+    const time = is(tokens[at + length], "time") ? 1 : 0;
+    if (time || at > i) {
+      const first = word(tokens[at]);
+      const name = length === 1 ? first : `${first} ${word(tokens[at + 1])}`;
+      const city = lookup(CITY_ZONES, name);
+      if (city) {
+        return read(city, at - i + length + time);
+      }
     }
   }
   return null;
 }
-
-const CITY_ZONE_NAMES = Object.entries(CITY_ZONES).map(
-  ([name, zone]) => [name.split(" "), zone] as const
-);
 
 function newRepeat(
   freq: RepeatSpec["freq"],
@@ -1358,14 +1302,16 @@ function newRepeat(
   };
 }
 
+const repeatWeekday = (token: Token | undefined) =>
+  weekdayOf(token) ?? PLURAL_WEEKDAYS.get(word(token) ?? "");
+
 /** A list of weekdays: "mon, wed and fri", "tues + thurs", "mon-fri". */
 function readWeekdayList(tokens: Token[], i: number): Read<number[]> {
   const days: number[] = [];
   let at = i;
   let last = i;
   while (at < tokens.length) {
-    const text = word(tokens[at]) ?? "";
-    const day = WEEKDAY_INDEX.get(text) ?? PLURAL_WEEKDAYS.get(text);
+    const day = repeatWeekday(tokens[at]);
     if (day) {
       // "mon-fri", "monday through friday": a span of days.
       const previous = days.at(-1);
@@ -1390,9 +1336,7 @@ function readWeekdayList(tokens: Token[], i: number): Read<number[]> {
     }
     break;
   }
-  return days.length > 0
-    ? { length: last - i, value: [...new Set(days)] }
-    : null;
+  return days.length > 0 ? read([...new Set(days)], last - i) : null;
 }
 
 const DAY_SETS: Record<string, number[]> = {
@@ -1420,7 +1364,7 @@ const DAY_LETTERS: Record<string, number> = {
 function readDaySet(tokens: Token[], i: number): Read<number[]> {
   const set = lookup(DAY_SETS, word(tokens[i]));
   if (set) {
-    return { length: 1, value: set };
+    return read(set);
   }
   if (
     wordsAt(
@@ -1430,12 +1374,11 @@ function readDaySet(tokens: Token[], i: number): Read<number[]> {
       ["days", "day", "nights"]
     )
   ) {
-    return { length: 2, value: WORKDAYS };
+    return read(WORKDAYS, 2);
   }
-  // m/w/f, t/th, m-f
   const days: number[] = [];
   let at = i;
-  while (true) {
+  for (; at < tokens.length; at += 2) {
     const day = lookup(DAY_LETTERS, word(tokens[at]));
     if (day === undefined) {
       break;
@@ -1445,26 +1388,22 @@ function readDaySet(tokens: Token[], i: number): Read<number[]> {
       at += 1;
       break;
     }
-    at += 2;
   }
   if (days.length < 2) {
     return null;
   }
-  const mondayToFriday = days.length === 2 && days[0] === 1 && days[1] === 5;
-  return { length: at - i, value: mondayToFriday ? WORKDAYS : days };
+  const workweek = days.length === 2 && days[0] === 1 && days[1] === 5;
+  return read(workweek ? WORKDAYS : days, at - i);
 }
 
 type RepeatRead = Read<{ repeat: RepeatSpec; time?: DayPart }>;
 
-/** A repeat read over `length` tokens; `time` is a day part it implies ("nightly"). */
-function repeatOf(
+const repeatOf = (
   length: number,
   freq: RepeatSpec["freq"],
   fields: Partial<RepeatSpec> = {},
   time?: DayPart
-): RepeatRead {
-  return { length, value: { repeat: newRepeat(freq, fields), time } };
-}
+): RepeatRead => read({ repeat: newRepeat(freq, fields), time }, length);
 
 const UNIT_FREQUENCIES: Partial<Record<Unit, RepeatSpec["freq"]>> = {
   day: "DAILY",
@@ -1492,10 +1431,8 @@ function readRepeat(
   return (
     readFrequencyWord(tokens, i) ??
     readClinicalRepeat(tokens, i) ??
-    readOncePer(tokens, i) ??
     readEvery(tokens, i) ??
-    readWeekdayRepeat(tokens, i) ??
-    readSpanRepeat(tokens, i, repeating) ??
+    readWeekdayRepeat(tokens, i, repeating) ??
     readMonthlyOrdinal(tokens, i)
   );
 }
@@ -1503,6 +1440,13 @@ function readRepeat(
 /** "daily", "biweekly", "nightly" (which also says when). */
 function readFrequencyWord(tokens: Token[], i: number): RepeatRead {
   const text = word(tokens[i]);
+  if (text === "once" && is(tokens[i + 1], "a", "per", "every", "each")) {
+    const freq = lookup(
+      UNIT_FREQUENCIES,
+      lookup(UNIT_WORDS, word(tokens[i + 2]))
+    );
+    return freq ? repeatOf(3, freq) : null;
+  }
   const frequency = lookup(FREQUENCY_WORDS, text);
   if (!frequency) {
     return null;
@@ -1528,71 +1472,46 @@ function readClinicalRepeat(tokens: Token[], i: number): RepeatRead {
   });
 }
 
-/** "once a week", "once per month" */
-function readOncePer(tokens: Token[], i: number): RepeatRead {
-  if (!wordsAt(tokens, i, "once", ["a", "per", "every", "each"])) {
-    return null;
-  }
-  const freq = lookup(
-    UNIT_FREQUENCIES,
-    lookup(UNIT_WORDS, word(tokens[i + 2]))
-  );
-  return freq ? repeatOf(3, freq) : null;
-}
-
-/** "mondays", "tuesdays and thursdays", "on weekdays", "weekday mornings" */
-function readWeekdayRepeat(tokens: Token[], i: number): RepeatRead {
-  const before = is(tokens[i], "consecutive");
-  const count = numberAt(tokens, i + (before ? 1 : 0));
-  const at = i + (before ? 1 : 0) + (count?.length ?? 0);
-  const after = !before && is(tokens[at], "consecutive");
-  const weekday =
-    weekdayOf(tokens[at + (after ? 1 : 0)]) ??
-    PLURAL_WEEKDAYS.get(word(tokens[at + (after ? 1 : 0)]) ?? "");
-  if (count && count.value > 0 && weekday && (before || after)) {
-    return repeatOf(at - i + (after ? 2 : 1), "WEEKLY", {
-      byDay: [weekday],
-      count: count.value,
-    });
-  }
-  const lead = is(tokens[i], "on") ? 1 : 0;
-  const plural = PLURAL_WEEKDAYS.has(word(tokens[i + lead]) ?? "");
-  const list = plural
-    ? readWeekdayList(tokens, i + lead)
-    : readDaySet(tokens, i + lead);
-  if (!list) {
-    return null;
-  }
-  const nights = is(tokens[i + lead], "weeknights", "weeknight");
-  const time = nights ? "night" : undefined;
-  return repeatOf(lead + list.length, "WEEKLY", { byDay: list.value }, time);
-}
-
-/** Inside a repeat span (after an "every" outside it): "[R:12 hours]", "[R:mon, wed]". */
-function readSpanRepeat(
+/** "mondays", "on weekdays", "[R:12 hours]". */
+function readWeekdayRepeat(
   tokens: Token[],
   i: number,
   repeating: boolean
 ): RepeatRead {
-  if (!repeating) {
-    return null;
+  const lead = is(tokens[i], "on") ? 1 : 0;
+  const at = i + lead;
+  const text = word(tokens[at]) ?? "";
+  const plural = PLURAL_WEEKDAYS.has(text);
+  const set = plural ? null : readDaySet(tokens, at);
+  if (set) {
+    const time =
+      text === "weeknights" || text === "weeknight" ? "night" : undefined;
+    return repeatOf(lead + set.length, "WEEKLY", { byDay: set.value }, time);
   }
-  if (i === 0) {
-    const amount = amountAt(tokens, i);
-    const unit = amount
-      ? lookup(UNIT_WORDS, word(tokens[i + amount.length]))
-      : undefined;
-    if (amount && unit && Number.isInteger(amount.value)) {
-      const freq = lookup(UNIT_FREQUENCIES, unit);
-      return repeatOf(amount.length + 1, freq ?? "DAILY", {
-        interval: amount.value,
-        unsupported: freq === undefined,
-      });
+  if (repeating && i === 0 && !plural) {
+    const amount = readSpanInterval(tokens);
+    if (amount) {
+      return amount;
     }
   }
-  const lead = is(tokens[i], "on") ? 1 : 0;
-  const list = readWeekdayList(tokens, i + lead);
+  const list = plural || repeating ? readWeekdayList(tokens, at) : null;
   return list && repeatOf(lead + list.length, "WEEKLY", { byDay: list.value });
+}
+
+function readSpanInterval(tokens: Token[]): RepeatRead {
+  const amount = amountAt(tokens, 0);
+  if (!(amount && Number.isInteger(amount.value))) {
+    return null;
+  }
+  const unit = lookup(UNIT_WORDS, word(tokens[amount.length]));
+  if (!unit) {
+    return null;
+  }
+  const freq = lookup(UNIT_FREQUENCIES, unit);
+  return repeatOf(amount.length + 1, freq ?? "DAILY", {
+    interval: amount.value,
+    unsupported: freq === undefined,
+  });
 }
 
 /** "the 1st of every month", "15th of each month" */
@@ -1635,20 +1554,6 @@ function everyIntervalAt(
   return { interval: 1, length: 0 };
 }
 
-/** "every 3rd thursday", "every 1st and 15th", "every 15th": monthly rules after "every" at `i`. */
-function readEveryOrdinal(tokens: Token[], i: number): RepeatRead {
-  const day = ordinalAt(tokens[i + 1], true);
-  if (day === null) {
-    return null;
-  }
-  const rule = readNthOfMonth(tokens, i + 1, false);
-  if (rule) {
-    return repeatOf(1 + rule.length, "MONTHLY", { monthRule: rule.value });
-  }
-  // "every 15th": monthly on that day.
-  return day > 0 ? repeatOf(2, "MONTHLY", { byMonthDay: day }) : null;
-}
-
 /** "every"/"each"/"all", then the interval and what repeats. */
 function readEvery(tokens: Token[], i: number): RepeatRead {
   if (!is(tokens[i], "every", "each", "all")) {
@@ -1668,9 +1573,7 @@ function readEvery(tokens: Token[], i: number): RepeatRead {
     }
   }
   const { interval, length } = everyIntervalAt(tokens, at);
-  const ordinal =
-    at === i + 1 && length === 0 ? readEveryOrdinal(tokens, i) : null;
-  return ordinal ?? readEveryUnit(tokens, i, at + length, interval);
+  return readEveryUnit(tokens, i, at + length, interval);
 }
 
 /** What repeats after "every [interval]": a unit, day part, day set or date. */
@@ -1680,12 +1583,16 @@ function readEveryUnit(
   at: number,
   interval: number
 ): RepeatRead {
-  // "every last friday of the month", "each first business day of the month"
-  const nth = readNthOfMonth(tokens, at);
+  // "every 3rd Thursday", "every last Friday of the month", "every 15th".
+  const day = at === i + 1 ? ordinalAt(tokens[at], true) : null;
+  const nth = readNthOfMonth(tokens, at, day === null);
   if (nth) {
     return repeatOf(at - i + nth.length, "MONTHLY", { monthRule: nth.value });
   }
   const length = at - i + 1;
+  if (day !== null && day > 0) {
+    return repeatOf(length, "MONTHLY", { byMonthDay: day });
+  }
   const text = word(tokens[at]) ?? "";
   const unit = lookup(UNIT_WORDS, text);
   if (unit === "hour" || unit === "minute") {
@@ -1708,26 +1615,37 @@ function readEveryUnit(
   }
   const set =
     text === "weekend"
-      ? { length: 1, value: [6, 7] }
+      ? read([6, 7])
       : (readDaySet(tokens, at) ?? readWeekdayList(tokens, at));
   if (set) {
     const after = at + set.length;
     const on = is(tokens[after], "on")
       ? readWeekdayList(tokens, after + 1)
       : null;
-    if (on?.value.every((day) => set.value.includes(day))) {
-      return repeatOf(after - i + 1 + on.length, "WEEKLY", {
-        byDay: on.value,
-        interval,
-      });
+    if (on?.value.every((weekday) => set.value.includes(weekday))) {
+      return weekdayRepeat(i, after + 1, on, interval);
     }
-    return repeatOf(after - i, "WEEKLY", { byDay: set.value, interval });
+    return weekdayRepeat(i, at, set, interval);
   }
   // Leave the calendar date for the day reader so it anchors the repeat.
   return (
     readCalendarDate(tokens, at) && repeatOf(at - i, "YEARLY", { interval })
   );
 }
+
+function weekdayRepeat(
+  i: number,
+  at: number,
+  days: NonNullable<Read<number[]>>,
+  interval: number
+) {
+  return repeatOf(at + days.length - i, "WEEKLY", {
+    byDay: days.value,
+    interval,
+  });
+}
+
+type Marker = "start" | "until" | "through" | "range" | null;
 
 export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   const phrase: Phrase = {
@@ -1737,38 +1655,36 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
     noTime: false,
     part: null,
     today: false,
-    vague: false,
     weekendOf: false,
-    relative: false,
+    needsDate: false,
     repeat: null,
     shift: 0,
     start: null,
     time: null,
     zone: null,
   };
-  const reader: Reader = { repeating, tokens };
   let marker: Marker = null;
-  let i = 0;
-  while (i < tokens.length) {
-    // The first reader that knows the expression at `i` wins.
-    let consumed: Consumed | null = null;
-    for (const read of STEPS) {
-      consumed = read(reader, phrase, i, marker);
-      if (consumed) {
-        break;
-      }
+  for (let i = 0; i < tokens.length; ) {
+    const leading: Read<Marker> =
+      readIdiom(tokens, phrase, i, marker) ??
+      readMarker(tokens, phrase, i, repeating);
+    if (leading) {
+      i += leading.length;
+      marker = leading.value;
+      continue;
     }
-    if (consumed && consumed.length > 0) {
-      marker = consumed.marker;
-      i += consumed.length;
+    const clause = readClause(tokens, phrase, i, marker, repeating);
+    if (clause) {
+      marker = clause.value;
+      i += clause.length;
     } else {
-      // Punctuation keeps a pending marker, and "until"/"starting" reach
-      // past other words ("until my exam on december 8").
+      // Date markers reach past prose ("until my exam on Dec 8").
+      const token = tokens[i];
       if (
-        tokens[i]?.kind !== "symbol" &&
-        marker !== "until" &&
-        marker !== "through" &&
-        marker !== "start"
+        is(token, "before", "after") ||
+        (marker === "range" &&
+          token?.kind !== "symbol" &&
+          !FILLER_WORDS.has(word(token) ?? ""))
       ) {
         marker = null;
       }
@@ -1778,132 +1694,121 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   return phrase;
 }
 
-type Marker = "start" | "until" | "through" | "range" | null;
+/** What can come after "7 days after": completion, not a date. */
+const COMPLETION_WORDS =
+  "i completion completing finishing done it each every last the my".split(" ");
+const MEAL_WORDS = "lunch dinner breakfast work school bed class".split(" ");
+/** Words that join date expressions without saying anything themselves. */
+const FILLER_WORDS = new Set(
+  "this on at the in of by due around about and next every".split(" ")
+);
 
-/** How many tokens an expression used, and the marker it leaves for the next. */
-interface Consumed {
-  length: number;
-  marker: Marker;
-}
-
-/** Reads one kind of expression at `i`, updating `phrase`; null when it isn't there. */
-type Step = (
-  reader: Reader,
+function readIdiom(
+  tokens: Token[],
   phrase: Phrase,
   i: number,
   marker: Marker
-) => Consumed | null;
+): Read<null> {
+  const first = tokens[i];
+  const the = is(first, "the") ? 1 : 0;
+  if (wordsAt(tokens, i + the, "week", "after", "next")) {
+    placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
+    return read(null, the + 3);
+  }
+  if (wordsAt(tokens, i, "later", "this", ["week", "month"])) {
+    if (phrase.repeat) {
+      phrase.repeat.until ??= is(tokens[i + 2], "week")
+        ? PERIOD_ENDS.week
+        : PERIOD_ENDS.month;
+    } else {
+      phrase.needsDate = true;
+    }
+    return read(null, 3);
+  }
+  if (wordsAt(tokens, i, ["after", "before"], MEAL_WORDS)) {
+    if (is(tokens[i + 1], "lunch")) {
+      if (is(first, "after")) {
+        phrase.time ??= clock(13, 0, "24");
+        phrase.needsDate ||=
+          phrase.day === null && i === 0 && tokens.length === 2;
+      } else {
+        phrase.noTime = true;
+      }
+    }
+    return read(null, 2);
+  }
+  return readCompletionGap(tokens, phrase, i);
+}
 
-/** What can come after "7 days after": completion, not a date. */
-const COMPLETION_WORDS = [
-  "i",
-  "completion",
-  "completing",
-  "finishing",
-  "done",
-  "it",
-  "each",
-  "every",
-  "last",
-  "the",
-  "my",
-];
-const MEAL_WORDS = [
-  "lunch",
-  "dinner",
-  "breakfast",
-  "work",
-  "school",
-  "bed",
-  "class",
-];
-/** Words that join date expressions without saying anything themselves. */
-const FILLER_WORDS = new Set([
-  "this",
-  "on",
-  "at",
-  "the",
-  "in",
-  "of",
-  "by",
-  "due",
-  "before",
-  "after",
-  "around",
-  "about",
-  "and",
-  "next",
-  "every",
-]);
-
-/**
- * "7 days after i finish", "3 wks after I mark it done": counted from
- * completion, which the schema can't hold.
- */
-const readCompletionGap: Step = ({ tokens }, phrase, i) => {
+function readCompletionGap(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number
+): Read<null> {
+  // Completion-based repeats ("7 days after I finish") have no calendar anchor.
   const gap = amountAt(tokens, i);
   if (
-    !(
-      gap &&
-      lookup(UNIT_WORDS, word(tokens[i + gap.length])) &&
-      wordsAt(tokens, i + gap.length + 1, ["after", "from"], COMPLETION_WORDS)
-    )
+    gap &&
+    lookup(UNIT_WORDS, word(tokens[i + gap.length])) &&
+    wordsAt(tokens, i + gap.length + 1, ["after", "from"], COMPLETION_WORDS)
   ) {
-    return null;
+    phrase.needsDate = true;
+    let end = i + 1;
+    while (end < tokens.length && !START_WORDS.has(word(tokens[end]) ?? "")) {
+      end += 1;
+    }
+    return read(null, end - i);
   }
-  phrase.relative = true;
-  let end = i;
-  while (end < tokens.length && !START_WORDS.has(word(tokens[end]) ?? "")) {
-    end += 1;
-  }
-  return { length: end - i, marker: null };
-};
+  return null;
+}
 
-/** "the week after next": two weeks out. */
-const readWeekAfterNext: Step = ({ tokens }, phrase, i, marker) => {
-  const the = is(tokens[i], "the") ? 1 : 0;
-  if (!wordsAt(tokens, i + the, "week", "after", "next")) {
-    return null;
+function readClause(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number,
+  marker: Marker,
+  repeating: boolean
+): Read<Marker> {
+  const consumed =
+    readRepeatLength(tokens, phrase, i) ||
+    readRepeatRule(tokens, phrase, i, marker, repeating);
+  if (consumed) {
+    return read(null, consumed);
   }
-  placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
-  return { length: the + 3, marker: null };
-};
+  const shift = readShift(tokens, i);
+  if (shift) {
+    phrase.shift += shift.value.days;
+    phrase.businessShift += shift.value.businessDays;
+    return read(null, shift.length);
+  }
+  const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
+  if (afterTime) {
+    return read(null, afterTime);
+  }
+  const time =
+    !(is(tokens[i], "after") && readOffset(tokens, i)) &&
+    readTime(tokens, i, phrase.day !== null || marker === "start");
+  if (time) {
+    if (!phrase.time) {
+      phrase.time = time.value;
+    } else if (!phrase.end && marker === "range") {
+      phrase.end = time.value;
+    }
+    const range = !phrase.end && is(tokens[i], "from", "between");
+    return read(range ? "range" : null, time.length);
+  }
+  const length =
+    readDayStep(tokens, phrase, i, marker) || readDayTail(tokens, phrase, i);
+  return length ? read(null, length) : null;
+}
 
-/** "later this week": no day to put it on (a repeat runs until then). */
-const readLaterThis: Step = ({ tokens }, phrase, i) => {
-  if (!wordsAt(tokens, i, "later", "this", ["week", "month"])) {
-    return null;
-  }
-  if (phrase.repeat) {
-    phrase.repeat.until ??= is(tokens[i + 2], "week")
-      ? { part: "end", type: "week", weeks: 0 }
-      : { months: 0, part: "end", type: "monthOf" };
-  } else {
-    phrase.vague = true;
-  }
-  return { length: 3, marker: null };
-};
-
-/** "after lunch" is 13:00; "before lunch", "after dinner" say no time. */
-const readMeal: Step = ({ tokens }, phrase, i) => {
-  if (!wordsAt(tokens, i, ["after", "before"], MEAL_WORDS)) {
-    return null;
-  }
-  const lunch = is(tokens[i + 1], "lunch");
-  if (lunch && is(tokens[i], "after")) {
-    phrase.time ??= { hour: 13, meridiem: "24", minute: 0 };
-    // Alone, it says when in a day, not which day.
-    phrase.vague =
-      phrase.vague || (phrase.day === null && i === 0 && tokens.length === 2);
-  } else if (lunch) {
-    phrase.noTime = true;
-  }
-  return { length: 2, marker: null };
-};
-
-/** "starting", "until", "up to": where the next day goes. */
-const readMarker: Step = (reader, phrase, i) => {
-  const { tokens } = reader;
+/** "starting", "until": where the next day goes. */
+function readMarker(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number,
+  repeating: boolean
+): Read<Marker> {
   const text = word(tokens[i]) ?? "";
   if (
     START_WORDS.has(text) &&
@@ -1913,89 +1818,92 @@ const readMarker: Step = (reader, phrase, i) => {
       readTime(tokens, i + 1, true) !== null
     )
   ) {
-    return { length: 1, marker: "start" };
+    return read("start");
   }
-  if (UNTIL_WORDS.has(text) && (phrase.repeat || reader.repeating)) {
+  if (UNTIL_WORDS.has(text) && (phrase.repeat || repeating)) {
     const up = is(tokens[i + 1], "on", "to") ? 1 : 0;
-    return { length: 1 + up, marker: text === "through" ? "through" : "until" };
-  }
-  if (wordsAt(tokens, i, "up", ["to", "until"]) && phrase.repeat) {
-    return { length: 2, marker: "until" };
+    return read(text === "through" ? "through" : "until", 1 + up);
   }
   return null;
-};
+}
 
 /** How long a repeat runs: "for 2 weeks", "for 6 sessions", "10 times", "x10". */
-const readRepeatLength: Step = ({ tokens }, phrase, i) => {
-  if (!phrase.repeat) {
+const COUNT_WORDS = "times sessions occurrences".split(" ");
+const SESSION_WORDS = [...COUNT_WORDS, "rounds", "classes", "lessons", "calls"];
+
+function readRepeatLength(tokens: Token[], phrase: Phrase, i: number) {
+  const { repeat } = phrase;
+  if (!repeat) {
     return null;
   }
-  let lead = is(tokens[i], "for", "x") ? 1 : 0;
-  if (wordsAt(tokens, i, ["stop", "end"], "after")) {
-    lead = 2;
-  }
-  const span = lead ? readSpan(tokens, i + lead) : null;
-  if (span) {
-    const { amount, unit } = span.value;
-    if (unit === "times") {
-      phrase.repeat.count = amount;
-    } else {
-      phrase.repeat.span = { amount, unit };
-    }
-    return { length: lead + span.length, marker: null };
-  }
-  const times = readTimes(tokens, i);
+  const times = TIMES_SHORTHAND.exec(word(tokens[i]) ?? "");
   if (times) {
-    phrase.repeat.count = times.value;
-    return { length: times.length, marker: null };
+    repeat.count = Number(times[1]);
+    return 1;
+  }
+  let at = skipOptional(tokens, i, ["for", "x"]);
+  if (wordsAt(tokens, i, ["stop", "end"], "after")) {
+    at = i + 2;
+  }
+  const led = at > i;
+  if (led) {
+    at = skipOptional(tokens, at, "the", "next");
+  }
+  const amount = led ? amountAt(tokens, at) : numberAt(tokens, at);
+  if (!amount) {
+    return null;
+  }
+  at += amount.length;
+  if (is(tokens[at], ...(led ? SESSION_WORDS : COUNT_WORDS))) {
+    repeat.count = amount.value;
+    return at + 1 - i;
+  }
+  const unit = led && unitAt(tokens, at);
+  if (unit && unit !== "hour" && unit !== "minute") {
+    repeat.span =
+      unit === "fortnight"
+        ? { amount: amount.value * 2, unit: "week" }
+        : { amount: amount.value, unit };
+    return at + 1 - i;
   }
   return null;
-};
+}
 
 /** A repeat rule, or (in a monthly repeat) "on the last day", "2nd and 4th wed". */
-const readRepeatRule: Step = (reader, phrase, i, marker) => {
+function readRepeatRule(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number,
+  marker: Marker,
+  repeating: boolean
+) {
   if (marker === "until" || marker === "through") {
     return null;
   }
-  const { tokens } = reader;
-  const repeat = readRepeat(tokens, i, reader.repeating);
+  const repeat = readRepeat(tokens, i, repeating);
   if (repeat) {
     mergeRepeat(phrase, repeat.value.repeat);
     if (repeat.value.time && !phrase.part) {
       phrase.part = repeat.value.time;
     }
-    return { length: repeat.length, marker: null };
+    return repeat.length;
   }
   if (phrase.repeat?.freq === "MONTHLY" && !phrase.repeat.monthRule) {
     const rule = readNthOfMonth(tokens, i, false);
     if (rule) {
       phrase.repeat.monthRule = rule.value;
-      return { length: rule.length, marker: null };
+      return rule.length;
     }
   }
   return null;
-};
-
-/** "a week from tuesday", "3 days after christmas", "the day before" */
-const readDayShift: Step = ({ tokens }, phrase, i) => {
-  const shift = readShift(tokens, i);
-  if (!shift) {
-    return null;
-  }
-  phrase.shift += shift.value.days;
-  phrase.businessShift += shift.value.businessDays;
-  return { length: shift.length, marker: null };
-};
+}
 
 /** After a time: its zone ("3pm ET") or a range end ("2-4pm", "10 till noon"). */
-const readAfterTime: Step = ({ tokens }, phrase, i) => {
-  if (!phrase.time) {
-    return null;
-  }
+function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
   const zone = readZone(tokens, i);
   if (zone) {
     phrase.zone = zone.value;
-    return { length: zone.length, marker: null };
+    return zone.length;
   }
   const text = word(tokens[i]) ?? "";
   if (phrase.end || !RANGE_WORDS.has(text)) {
@@ -2006,29 +1914,16 @@ const readAfterTime: Step = ({ tokens }, phrase, i) => {
     return null;
   }
   phrase.end = end.value;
-  return { length: 1 + end.length, marker: null };
-};
-
-/** A clock time; the second one after "from"/"between" ends a range. */
-const readClock: Step = ({ tokens }, phrase, i, marker) => {
-  if (is(tokens[i], "after") && readOffset(tokens, i)) {
-    return null;
-  }
-  const time = readTime(tokens, i, phrase.day !== null || marker === "start");
-  if (!time) {
-    return null;
-  }
-  if (!phrase.time) {
-    phrase.time = time.value;
-  } else if (!phrase.end && marker === "range") {
-    phrase.end = time.value;
-  }
-  const range = is(tokens[i], "from", "between") && !phrase.end;
-  return { length: time.length, marker: range ? "range" : null };
-};
+  return 1 + end.length;
+}
 
 /** A day, placed by the marker before it. */
-const readDayStep: Step = ({ tokens }, phrase, i, marker) => {
+function readDayStep(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number,
+  marker: Marker
+) {
   const day =
     readDay(tokens, i) ??
     (marker === "through" ? readMonth(tokens, i, true) : null);
@@ -2036,7 +1931,7 @@ const readDayStep: Step = ({ tokens }, phrase, i, marker) => {
     return null;
   }
   if (
-    (day.value.type === "nthWeekday" || day.value.type === "nthDay") &&
+    day.value.type === "monthRule" &&
     day.value.repeats &&
     marker !== "until" &&
     marker !== "through" &&
@@ -2044,66 +1939,53 @@ const readDayStep: Step = ({ tokens }, phrase, i, marker) => {
   ) {
     // "the first tuesday of each month": a monthly rule the schema can't hold.
     mergeRepeat(phrase, newRepeat("MONTHLY", { monthRule: day.value }));
-    return { length: day.length, marker: null };
+    return day.length;
   }
   placeDay(phrase, day.value, marker);
   // "labor day weekend", "july 4th weekend"
-  if (is(tokens[i + day.length], "weekend") && day.value.type !== "week") {
+  if (
+    is(tokens[i + day.length], "weekend") &&
+    !(day.value.type === "period" && day.value.unit === "week")
+  ) {
     phrase.weekendOf = true;
-    return { length: day.length + 1, marker: null };
+    return day.length + 1;
   }
   if (word(tokens[i + day.length - 1]) === "tonight") {
     phrase.part ??= "night";
   }
-  return { length: day.length, marker: null };
-};
+  return day.length;
+}
 
-/** Day parts: "morning", "in the evening", "tonight" (also a day). */
-const readDayPart: Step = ({ tokens }, phrase, i) => {
+function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
   const part = readPart(tokens, i);
-  if (!part) {
-    return null;
+  if (part) {
+    phrase.part = part.value;
+    phrase.today ||= is(tokens[i], "this");
+    if (is(tokens[i + part.length - 1], "tonight")) {
+      phrase.day ??= { days: 0, type: "relative" };
+    }
+    return part.length;
   }
-  phrase.part = part.value;
-  if (is(tokens[i], "this")) {
-    phrase.today = true;
-  }
-  if (word(tokens[i + part.length - 1]) === "tonight" && !phrase.day) {
-    phrase.day = { days: 0, type: "relative" };
-  }
-  return { length: part.length, marker: null };
-};
-
-/** "eod", "first thing", "lunch", "dinner". */
-const readDayWord: Step = ({ tokens }, phrase, i) => {
   const text = word(tokens[i]);
   if (text === "eod" || text === "eob") {
     phrase.day ??= { type: "endOfDay" };
     phrase.noTime = true;
-    return { length: 1, marker: null };
+    return 1;
   }
   if (wordsAt(tokens, i, "first", "thing")) {
     phrase.part = "morning";
-    const length =
-      is(tokens[i + 2], "in") && is(tokens[i + 4], "morning") ? 5 : 2;
-    return { length, marker: null };
+    return 2;
   }
   if (text === "lunch") {
-    phrase.time ??= { hour: 12, meridiem: "24", minute: 0 };
-    return { length: 1, marker: null };
+    phrase.time ??= clock(12, 0, "24");
+    return 1;
   }
   if (text === "dinner" || text === "breakfast") {
-    return { length: 1, marker: null };
+    return 1;
   }
-  return null;
-};
-
-/** A phrase that is just a number: a day ("antes del 30") or an hour ("[S:6]"). */
-const readLoneNumber: Step = ({ tokens }, phrase, i) => {
   if (tokens.length > 2) {
     return null;
   }
-  // A lone day number: "by the 30th" is caught above; "antes del 30".
   const lone = tokens[i];
   if (
     lone?.kind === "number" &&
@@ -2113,98 +1995,14 @@ const readLoneNumber: Step = ({ tokens }, phrase, i) => {
     lone.digits.length === 2
   ) {
     phrase.day = { day: lone.value, months: null, type: "monthDay" };
-    return { length: 1, marker: null };
+    return 1;
   }
   // A lone hour: "[U:five]", "[S:6]".
   if (phrase.time) {
     return null;
   }
-  const hour = clockNumberAt(tokens, i);
-  if (hour && !hour.military && hour.value >= 1 && hour.value <= 12) {
-    phrase.time = { hour: hour.value, meridiem: null, minute: 0 };
-    return { length: 1, marker: null };
-  }
-  return null;
-};
-
-/** Filler words: "before"/"after" end a pending marker, others pass it on. */
-const readFiller: Step = ({ tokens }, _phrase, i, marker) => {
-  const text = word(tokens[i]);
-  if (text === null || !FILLER_WORDS.has(text)) {
-    return null;
-  }
-  return {
-    length: 1,
-    marker: text === "before" || text === "after" ? null : marker,
-  };
-};
-
-/** The readers `parsePhrase` tries at each token, in order. */
-const STEPS: Step[] = [
-  readCompletionGap,
-  readWeekAfterNext,
-  readLaterThis,
-  readMeal,
-  readMarker,
-  readRepeatLength,
-  readRepeatRule,
-  readDayShift,
-  readAfterTime,
-  readClock,
-  readDayStep,
-  readDayPart,
-  readDayWord,
-  readLoneNumber,
-  readFiller,
-];
-
-/** "for 2 weeks", "for the next 4 weeks", "for 10 days", "for 6 sessions". */
-function readSpan(
-  tokens: Token[],
-  i: number
-): Read<{ amount: number; unit: Unit | "times" }> {
-  let at = skipOptional(tokens, i, "the", "next");
-  const amount = amountAt(tokens, at);
-  if (!amount) {
-    return null;
-  }
-  at += amount.length;
-  const length = at - i + 1;
-  if (
-    is(
-      tokens[at],
-      "times",
-      "sessions",
-      "occurrences",
-      "rounds",
-      "classes",
-      "lessons",
-      "calls"
-    )
-  ) {
-    return { length, value: { amount: amount.value, unit: "times" } };
-  }
-  const unit = unitAt(tokens, at);
-  if (unit === "fortnight") {
-    return { length, value: { amount: amount.value * 2, unit: "week" } };
-  }
-  if (unit && unit !== "hour" && unit !== "minute") {
-    return { length, value: { amount: amount.value, unit } };
-  }
-  return null;
-}
-
-function readTimes(tokens: Token[], i: number): Read<number> {
-  const amount = numberAt(tokens, i);
-  if (
-    amount &&
-    is(tokens[i + amount.length], "times", "sessions", "occurrences")
-  ) {
-    return { length: amount.length + 1, value: amount.value };
-  }
-  const text = word(tokens[i]) ?? "";
-  const match = TIMES_SHORTHAND.exec(text);
-  return match ? { length: 1, value: Number(match[1]) } : null;
+  phrase.time = bareHour(lone);
+  return phrase.time ? 1 : null;
 }
 
 const SHIFT_DAYS: Partial<Record<Unit, number>> = { day: 1, week: 7 };
@@ -2239,10 +2037,10 @@ function readShift(
   }
   const sign = is(tokens[at], "before") ? -1 : 1;
   const shift = sign * count * days;
-  return {
-    length: at - i + 1,
-    value: { businessDays: business ? shift : 0, days: business ? 0 : shift },
-  };
+  return read(
+    { businessDays: business ? shift : 0, days: business ? 0 : shift },
+    at - i + 1
+  );
 }
 
 function readPart(tokens: Token[], i: number): Read<DayPart> {
@@ -2252,14 +2050,14 @@ function readPart(tokens: Token[], i: number): Read<DayPart> {
   ]);
   const part = lookup(DAY_PART_ALIASES, word(tokens[at]));
   if (part) {
-    return { length: at - i + 1, value: part };
+    return read(part, at - i + 1);
   }
   // "sat am", "tomorrow pm"
   if (is(tokens[at], "am") && at === i) {
-    return { length: 1, value: "morning" };
+    return read("morning");
   }
   if (is(tokens[at], "pm") && at === i) {
-    return { length: 1, value: "afternoon" };
+    return read("afternoon");
   }
   return null;
 }
@@ -2274,8 +2072,7 @@ function readDay(tokens: Token[], i: number): Read<DaySpec> {
     readRelative(tokens, i) ??
     readWeekdayWithDate(tokens, i) ??
     readWeekday(tokens, i) ??
-    readPeriodEnd(tokens, i) ??
-    readPeriodPart(tokens, i) ??
+    readPeriod(tokens, i) ??
     readMonthDay(tokens, i) ??
     readMonth(tokens, i)
   );
@@ -2283,22 +2080,22 @@ function readDay(tokens: Token[], i: number): Read<DaySpec> {
 
 /** "wed 28 oct", "wednesday the 28th", "fri 10/30": the date wins. */
 function readWeekdayWithDate(tokens: Token[], i: number): Read<DaySpec> {
-  const weekday = weekdayOf(tokens[i]);
-  if (!weekday) {
+  if (!weekdayOf(tokens[i])) {
     return null;
   }
-  const comma = is(tokens[i + 1], ",") ? 1 : 0;
-  const date =
-    readCalendarDate(tokens, i + 1 + comma) ??
-    readMonthDay(tokens, i + 1 + comma);
-  return date ? { length: 1 + comma + date.length, value: date.value } : null;
+  const at = skipOptional(tokens, i + 1, ",");
+  const date = readCalendarDate(tokens, at) ?? readMonthDay(tokens, at);
+  return date ? read(date.value, at - i + date.length) : null;
 }
 
 function placeDay(phrase: Phrase, day: DaySpec, marker: Marker) {
   if (marker === "until" || marker === "through") {
     if (phrase.repeat) {
       phrase.repeat.until ??=
-        marker === "through" && day.type === "month" && day.part === "whole"
+        marker === "through" &&
+        day.type === "period" &&
+        day.unit === "namedMonth" &&
+        day.part === "whole"
           ? { ...day, part: "end" }
           : day;
     }
@@ -2309,21 +2106,27 @@ function placeDay(phrase: Phrase, day: DaySpec, marker: Marker) {
     return;
   }
   // "every evening this week": a repeat until the week is out.
-  if (phrase.repeat && day.type === "week" && day.part === "whole") {
-    phrase.repeat.until ??= { part: "end", type: "week", weeks: day.weeks };
+  if (
+    phrase.repeat &&
+    day.type === "period" &&
+    day.unit === "week" &&
+    day.part === "whole"
+  ) {
+    phrase.repeat.until ??= week("end", day.offset);
     return;
   }
   if (!phrase.day || phrase.day.type === "endOfDay") {
     phrase.day = day;
     return;
   }
-  // "next week tuesday", "来週の火曜日": that weekday in that week.
+  // "next week tuesday": that weekday in that week.
   if (
-    phrase.day.type === "week" &&
+    phrase.day.type === "period" &&
+    phrase.day.unit === "week" &&
     phrase.day.part === "whole" &&
     day.type === "weekday"
   ) {
-    phrase.day = { ...day, weeks: phrase.day.weeks };
+    phrase.day = { ...day, weeks: phrase.day.offset };
     return;
   }
   // A weekday followed by a more exact date ("monday, nov 9").

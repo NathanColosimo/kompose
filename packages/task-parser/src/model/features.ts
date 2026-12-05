@@ -6,24 +6,16 @@ import type { Span } from "../spans";
 import type { WordPiece } from "./tokenizer";
 
 const LABELS = ["T", "D", "S", "U", "R", "M", "G", "F"] as const;
-const TAG_NAMES = [
-  "O",
-  ...LABELS.flatMap((label) => [`B-${label}`, `I-${label}`]),
-];
+// BIO numbering from training: O = 0, then consecutive B/I pairs.
+const TAG_COUNT = 1 + 2 * LABELS.length;
 /** Special token ids: [PAD] 0, [CLS] 1, [SEP] 2, [URL] 3, [TAG] 4. */
 const CLS = 1;
 const SEP = 2;
 const URL = 3;
 const TAG = 4;
-const SHAPES = [
-  "special",
-  "lower",
-  "title",
-  "upper",
-  "digit",
-  "mixed",
-  "punct",
-  "other",
+// Shape ids are in training/model/features.py order.
+const [SPECIAL, LOWER, TITLE, UPPER, DIGIT, MIXED, PUNCT, OTHER] = [
+  0, 1, 2, 3, 4, 5, 6, 7,
 ] as const;
 
 const MAX_TEXT_TOKENS = 128;
@@ -39,10 +31,11 @@ const LINK_PATTERN = new RegExp(
 );
 const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
 const WHITESPACE = /^\s$/u;
-const DIGIT = /^\p{Nd}$/u;
-const LETTER = /^\p{L}$/u;
-const UPPER = /^\p{Lu}$/u;
-const PUNCT_OR_SYMBOL = /^[\p{P}\p{S}]$/u;
+const HAS_DIGIT = /\p{Nd}/u;
+const ALL_DIGITS = /^\p{Nd}+$/u;
+const LETTER = /\p{L}/gu;
+const UPPERCASE = /^\p{Lu}+$/u;
+const PUNCT_OR_SYMBOL = /^[\p{P}\p{S}]+$/u;
 const WORD = /[\p{L}\p{N}_]{2,}/gu;
 
 export interface Encoded {
@@ -72,25 +65,17 @@ function findLinks(text: string): [number, number][] {
 }
 
 function shape(word: string): number {
-  const chars = [...word];
-  if (chars.length === 0) {
-    return SHAPES.indexOf("other");
+  if (HAS_DIGIT.test(word)) {
+    return ALL_DIGITS.test(word) ? DIGIT : MIXED;
   }
-  if (chars.some((char) => DIGIT.test(char))) {
-    return SHAPES.indexOf(
-      chars.every((char) => DIGIT.test(char)) ? "digit" : "mixed"
-    );
+  const letters = word.match(LETTER);
+  if (!letters) {
+    return PUNCT_OR_SYMBOL.test(word) ? PUNCT : OTHER;
   }
-  const letters = chars.filter((char) => LETTER.test(char));
-  if (letters.length === 0) {
-    return SHAPES.indexOf(
-      chars.every((char) => PUNCT_OR_SYMBOL.test(char)) ? "punct" : "other"
-    );
+  if (UPPERCASE.test(letters.join(""))) {
+    return letters.length > 1 ? UPPER : TITLE;
   }
-  if (letters.every((char) => UPPER.test(char))) {
-    return SHAPES.indexOf(letters.length > 1 ? "upper" : "title");
-  }
-  return SHAPES.indexOf(UPPER.test(letters[0] ?? "") ? "title" : "lower");
+  return UPPERCASE.test(letters[0] ?? "") ? TITLE : LOWER;
 }
 
 /** Lowercased words of 2+ characters (letters, numbers, underscore). */
@@ -133,7 +118,7 @@ export function encode(
     const word = start >= 0 ? source.slice(start, end) : "";
     out.ids.push(id);
     out.specials.push(special);
-    out.shapes.push(special ? SHAPES.indexOf("special") : shape(word));
+    out.shapes.push(special ? SPECIAL : shape(word));
     out.segments.push(segment);
     out.spaced.push(
       start > 0 && WHITESPACE.test(source[start - 1] ?? "") ? 1 : 0
@@ -152,14 +137,18 @@ export function encode(
     [text.length, text.length] as [number, number],
   ]) {
     for (const piece of tokenizer.encode(text.slice(cursor, linkStart))) {
-      if (count < MAX_TEXT_TOKENS) {
-        add(piece.id, 0, piece.start + cursor, piece.end + cursor, 0, text);
-        count += 1;
+      if (count >= MAX_TEXT_TOKENS) {
+        break;
       }
+      add(piece.id, 0, piece.start + cursor, piece.end + cursor, 0, text);
+      count += 1;
     }
     if (linkStart < linkEnd && count < MAX_TEXT_TOKENS) {
       add(-1, URL, linkStart, linkEnd, 0, text);
       count += 1;
+    }
+    if (count === MAX_TEXT_TOKENS) {
+      break;
     }
     cursor = linkEnd;
   }
@@ -181,63 +170,47 @@ export function encode(
   return out;
 }
 
-/** BIO: an I-X tag only continues a B-X or I-X. */
-function allowed(previous: number, current: number) {
-  const name = TAG_NAMES[current] ?? "O";
-  return (
-    !name.startsWith("I-") ||
-    (previous > 0 && TAG_NAMES[previous]?.slice(2) === name.slice(2))
-  );
-}
-
-/**
- * The best valid BIO sequence over the text tokens, from per-token logits
- * ([tokens, TAG_NAMES.length]). Specials, links and tag tokens come back O.
- * Mirrors `viterbi` in training/model/features.py.
- */
+/** Best valid BIO sequence, with specials, links and tag tokens left at O. */
 export function viterbi(encoded: Encoded, logits: Float32Array): number[] {
-  const count = TAG_NAMES.length;
   const result = encoded.ids.map(() => 0);
-  const positions = encoded.offsets.flatMap(([start], index) =>
-    start >= 0 && encoded.specials[index] !== URL ? [index] : []
-  );
-  const logProbs = (token: number) => {
-    const row = logits.subarray(token * count, (token + 1) * count);
+  const positions: number[] = [];
+  const back = new Uint8Array(encoded.ids.length * TAG_COUNT);
+  let best = new Float64Array(TAG_COUNT).fill(Number.NEGATIVE_INFINITY);
+  let next = new Float64Array(TAG_COUNT);
+  let last = 0; // Virtual O before the first text token.
+  best[last] = 0;
+  encoded.offsets.forEach(([start], position) => {
+    if (start < 0 || encoded.specials[position] === URL) {
+      return;
+    }
+    positions.push(position);
+    const offset = position * TAG_COUNT;
+    const row = logits.subarray(offset, offset + TAG_COUNT);
     const max = Math.max(...row);
     let total = 0;
-    for (const value of row) {
-      total += Math.exp(value - max);
+    for (const score of row) {
+      total += Math.exp(score - max);
     }
     const log = max + Math.log(total);
-    return Array.from(row, (value) => value - log);
-  };
-  // From a virtual O before the first token.
-  let best = TAG_NAMES.map((_, tag) =>
-    tag === 0 ? 0 : Number.NEGATIVE_INFINITY
-  );
-  const back: number[][] = [];
-  for (const position of positions) {
-    const row = logProbs(position);
-    const pointers: number[] = [];
-    const previousScores = best;
-    best = row.map((score, tag) => {
-      let choice = 0;
-      let value = Number.NEGATIVE_INFINITY;
-      previousScores.forEach((previous, from) => {
-        if (previous > value && allowed(from, tag)) {
-          choice = from;
-          value = previous;
-        }
-      });
-      pointers.push(choice);
-      return value + score;
-    });
-    back.push(pointers);
-  }
-  let last = best.indexOf(Math.max(...best));
-  for (let index = positions.length - 1; index >= 0; index -= 1) {
-    result[positions[index] as number] = last;
-    last = back[index]?.[last] ?? 0;
+    for (let tag = 0; tag < TAG_COUNT; tag += 1) {
+      // I-X can only follow the previous B-X or I-X. O and B-X can follow any tag.
+      let from = last;
+      if (tag > 0 && tag % 2 === 0) {
+        from =
+          (best[tag] as number) > (best[tag - 1] as number) ? tag : tag - 1;
+      }
+      back[offset + tag] = from;
+      next[tag] = (best[from] as number) + ((row[tag] as number) - log);
+    }
+    const previous = best;
+    best = next;
+    next = previous;
+    last = best.indexOf(Math.max(...best));
+  });
+  for (let i = positions.length - 1; i >= 0; i -= 1) {
+    const position = positions[i] as number;
+    result[position] = last;
+    last = back[position * TAG_COUNT + last] as number;
   }
   return result;
 }
@@ -255,16 +228,16 @@ export function decodeSpans(
     if (start < 0 || encoded.specials[index] === URL || tag === 0) {
       return;
     }
-    const [prefix, label] = (TAG_NAMES[tag] ?? "O").split("-") as [
-      string,
-      Span["label"],
-    ];
+    const label = LABELS[Math.floor((tag - 1) / 2)];
+    if (!label) {
+      return;
+    }
     const last = spans.at(-1);
     const continuing =
       last !== undefined &&
       last.label === label &&
       lastToken === index - 1 &&
-      (prefix === "I" || (start === last.end && !encoded.spaced[index]));
+      (tag % 2 === 0 || (start === last.end && !encoded.spaced[index]));
     if (continuing) {
       last.end = end;
       last.text = text.slice(last.start, end);

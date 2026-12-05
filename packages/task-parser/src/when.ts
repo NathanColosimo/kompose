@@ -1,10 +1,10 @@
 /**
  * Date phrases → dates: "tmrw 3", "every other mon starting nov 3",
- * "mañana a las 5", "quarter to five", "9am PT". Deterministic and
- * synchronous.
+ * "quarter to five", "9am PT".
  */
 import type { Temporal } from "temporal-polyfill";
-import { isElapsedOffset, parsePhrase } from "./datetime/grammar";
+import type { Phrase } from "./datetime/grammar";
+import { parsePhrase } from "./datetime/grammar";
 import { resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
 
@@ -14,7 +14,7 @@ import { tokenize } from "./datetime/tokens";
  * schedule ("mon wed fri").
  */
 export function resolveWhen(
-  text: string,
+  input: string | Phrase,
   {
     now,
     repeating = false,
@@ -27,15 +27,14 @@ export function resolveWhen(
   }
 ) {
   return resolvePhrase(
-    parsePhrase(tokenize(text), repeating),
+    typeof input === "string" ? parsePhrase(tokenize(input), repeating) : input,
     now,
     repeatCutoff
   );
 }
 
 /** Whether a phrase gives only a time of day ("4pm", "17h", "half nine"). */
-export function isClockOnly(text: string): boolean {
-  const phrase = parsePhrase(tokenize(text));
+export function isClockOnly(phrase: Phrase): boolean {
   return (
     (phrase.time !== null || phrase.part !== null || phrase.noTime) &&
     phrase.day === null &&
@@ -44,12 +43,7 @@ export function isClockOnly(text: string): boolean {
   );
 }
 
-/** A day part such as "Thursday morning" supplies a default clock. */
-export function hasExplicitClock(text: string): boolean {
-  return parsePhrase(tokenize(text)).time !== null;
-}
-
-/** Whether a fragment is a complete elapsed offset ("in 15 min"). */
-export function isElapsedPhrase(text: string): boolean {
-  return isElapsedOffset(tokenize(text));
+export function readWhen(text: string) {
+  const tokens = tokenize(text);
+  return { text, tokens, phrase: parsePhrase(tokens) };
 }

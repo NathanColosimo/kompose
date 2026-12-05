@@ -10,7 +10,6 @@ import bisect
 import hashlib
 import json
 import math
-import os
 import random
 import time
 from pathlib import Path
@@ -20,25 +19,17 @@ from safetensors.torch import load_file, save_file
 from torch import nn
 
 from augment import build_pools, compose, holiday_in_title, holiday_pools, swap_holiday, swap_phrases, typo
-from features import IGNORE, LABELS, ROOT, TAG_NAMES, Encoded, Featurizer, bio_targets, decode_spans, utf16_to_codepoints, viterbi, words_of
-from model import Config, build_model, load_electra, load_run
-
-
-def read_jsonl(path) -> list[dict]:
-    return [json.loads(line) for line in open(path) if line.strip()]
+from features import IGNORE, LABELS, ROOT, TAG_NAMES, Encoded, Featurizer, bio_targets, decode_spans, read_jsonl, utf16_to_codepoints, viterbi, words_of
+from model import Config, build_model, inputs, load_electra, load_run, pad
 
 
 def load(paths: list[str]) -> list[dict]:
-    """Rows from clean jsonl files, with reviewed labels (data/overrides.jsonl) applied."""
-    # Reviewed relabels, then (with REVISED=1) gen/revise.ts's update of old
-    # rows to the current spec and gen/audit.ts's fixes of noisy labels.
+    """Load labelled rows and apply the frozen relabels in order."""
     overrides = {}
-    names = ("overrides.jsonl", "overrides-v2.jsonl", "overrides-v3.jsonl") if os.environ.get("REVISED") == "1" else ("overrides.jsonl",)
-    # OVERRIDES=a.jsonl,b.jsonl (in data/) picks the files instead, e.g. a frozen copy for a fair comparison.
-    names = os.environ["OVERRIDES"].split(",") if os.environ.get("OVERRIDES") else names
-    for name in names:
-        if (ROOT / "data" / name).exists():
-            overrides.update({row["text"]: row for row in read_jsonl(ROOT / "data" / name)})
+    for name in ("overrides.jsonl", "overrides-v2.jsonl", "overrides-v3.jsonl"):
+        path = ROOT / "data" / name
+        if path.exists():
+            overrides.update({row["text"]: row for row in read_jsonl(path)})
     rows = []
     for path in paths:
         for row in read_jsonl(path):
@@ -96,29 +87,27 @@ class Examples(torch.utils.data.Dataset):
         row = self.rows[index]
         text = row["text"]
         spans = row["spans"]
-        transfer = row.get("transfer", False)
-        if self.augment and not transfer:
+        if self.augment:
             composed = compose(row, self.pools) if random.random() < 0.2 else None
             if composed:
                 text, spans = composed
             else:
                 text, spans = swap_phrases(text, spans, self.pools)
-        # The teachers miss most holidays and never saw misspelled dates, so
+        # The teacher misses most holidays and never saw misspelled dates, so
         # examples given those are learned from their labels alone.
         teach = True
         if self.augment:
             text, spans, typed = typo(text, spans)
             teach = typed in (None, "T", "D")
-            if not transfer:
-                roll = random.random()
-                changed = None
-                if roll < 0.06:
-                    changed = swap_holiday(text, spans, self.holidays)
-                elif roll < 0.09:
-                    changed = holiday_in_title(text, spans)
-                if changed:
-                    text, spans = changed
-                    teach = False
+            roll = random.random()
+            changed = None
+            if roll < 0.06:
+                changed = swap_holiday(text, spans, self.holidays)
+            elif roll < 0.09:
+                changed = holiday_in_title(text, spans)
+            if changed:
+                text, spans = changed
+                teach = False
             roll = random.random()
             changed = text
             if roll < 0.15:
@@ -139,11 +128,10 @@ class Examples(torch.utils.data.Dataset):
         return {
             **teacher,
             "encoded": encoded,
-            "targets": [IGNORE] * len(targets) if transfer else targets,
-            # The teacher covers every text token; transfer rows (unlabelled) only have it.
+            "targets": targets,
             "distill": [teach and t != IGNORE for t in targets],
             "spans": spans,
-            "tag_targets": [-1.0] * tag_count if transfer else [1.0 if tag in gold else 0.0 for tag in tags[:tag_count]],
+            "tag_targets": [1.0 if tag in gold else 0.0 for tag in tags[:tag_count]],
             "text": text,
             "tags": tags[:tag_count],
             "gold": gold,
@@ -168,40 +156,6 @@ def align(text: str, student: Encoded, teacher: Encoded) -> list[tuple[int, bool
         result.append((index, index >= 0 and index == previous))
         previous = index
     return result
-
-
-def pad(values, size, fill):
-    return values + [fill] * (size - len(values))
-
-
-def inputs(encodeds) -> dict[str, torch.Tensor]:
-    """The model inputs of a batch of encoded texts."""
-    n = max(len(e.ids) for e in encodeds)
-    t = max(1, max(len(e.tag_positions) for e in encodeds))
-    batch = {
-        "ids": torch.tensor([pad(e.ids, n, 0) for e in encodeds]),
-        "specials": torch.tensor([pad(e.specials, n, 0) for e in encodeds]),
-        "shapes": torch.tensor([pad(e.shapes, n, 0) for e in encodeds]),
-        "segments": torch.tensor([pad(e.segments, n, 0) for e in encodeds]),
-        "spaced": torch.tensor([pad(e.spaced, n, 0) for e in encodeds]),
-        "overlap": torch.tensor([pad(e.overlap, n, 0) for e in encodeds]),
-        "mask": torch.tensor([pad([True] * len(e.ids), n, False) for e in encodeds]),
-        "tag_positions": torch.tensor([pad(e.tag_positions, t, -1) for e in encodeds]),
-        "tag_valid": torch.tensor([pad([True] * len(e.tag_positions), t, False) for e in encodeds]),
-    }
-    # Which tokens are each tag's words, and which are text words (for similarity).
-    members = torch.zeros(len(encodeds), t, n, dtype=torch.bool)
-    text_words = torch.zeros(len(encodeds), n, dtype=torch.bool)
-    for b, e in enumerate(encodeds):
-        for k, start in enumerate(e.tag_positions):
-            end = e.tag_positions[k + 1] if k + 1 < len(e.tag_positions) else len(e.ids)
-            members[b, k, start + 1:end] = True
-        for i, special in enumerate(e.specials):
-            if special == 0 and e.segments[i] == 0:
-                text_words[b, i] = True
-    batch["tag_members"] = members
-    batch["text_words"] = text_words
-    return batch
 
 
 def collate(items):
@@ -290,7 +244,7 @@ class QuantizedLinear(nn.Linear):
 def quantize_aware(model: nn.Module):
     """Linear layers that export.py stores as int8 run through the runtime's
     rounding (export.py: 2-D weights with at least 4096 values). The class is
-    swapped, not the method, so EMA's deep copy keeps it."""
+    swapped so EMA's deep copy keeps it."""
     count = 0
     for module in model.modules():
         if type(module) is nn.Linear and module.weight.numel() >= 4096:
@@ -303,24 +257,17 @@ def quantize_aware(model: nn.Module):
 INSIDE = torch.tensor([TAG_NAMES.index(f"I-{name[2:]}") if name.startswith("B-") else index for index, name in enumerate(TAG_NAMES)])
 
 
-def teacher_targets(teachers, tensors, autocast):
-    """The teachers' averaged span logits and tag logits on the student's
-    tokens and tags, and which tokens and tags they cover. A teacher with
-    another tokenizer reads its own encoding ("teacher.*"); each student
-    token takes the softened distribution of the teacher token holding its
-    first character, as probabilities."""
-    t = DISTILL_TEMPERATURE
+def teacher_targets(teacher, tensors, autocast):
+    """Soft targets from the teacher token holding each student's first letter or digit."""
     tokens, tag_mask = tensors["distill"], tensors["tag_valid"]
     with torch.no_grad(), autocast:
         if "align" not in tensors:
-            outputs = [teacher(tensors) for teacher in teachers]
-            spans = torch.stack([o[0] for o in outputs]).float().mean(0)
-            tags = torch.stack([o[1] for o in outputs]).float().mean(0)
-            return spans.div(t).softmax(-1), tags, tokens, tag_mask
-        own = {key[len("teacher."):]: value for key, value in tensors.items() if key.startswith("teacher.")}
-        outputs = [teacher(own) for teacher in teachers]
-        spans = torch.stack([o[0] for o in outputs]).float().mean(0).div(t).softmax(-1)
-        tags = torch.stack([o[1] for o in outputs]).float().mean(0)
+            spans, tags = teacher(tensors)
+            return spans.float().div(DISTILL_TEMPERATURE).softmax(-1), tags.float(), tokens, tag_mask
+        own = {key.removeprefix("teacher."): value for key, value in tensors.items() if key.startswith("teacher.")}
+        spans, tags = teacher(own)
+        spans = spans.float().div(DISTILL_TEMPERATURE).softmax(-1)
+        tags = tags.float()
     index = tensors["align"]
     probs = spans.gather(1, index.clamp_min(0).unsqueeze(-1).expand(-1, -1, spans.shape[-1]))
     inside = torch.zeros_like(probs).index_add_(-1, INSIDE.to(probs.device), probs)
@@ -353,9 +300,8 @@ def main():
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--embedding-lr", type=float, default=2e-4)
     parser.add_argument("--pretrained-lr", type=float, default=1e-4)
-    parser.add_argument("--teacher", nargs="*", default=[], help="runs/<name>...: distill their averaged span and tag predictions")
-    parser.add_argument("--distill-weight", type=float, default=0.5, help="share of the loss that comes from the teachers")
-    parser.add_argument("--transfer", nargs="*", default=[], help="data/transfer/*.jsonl: unlabelled rows learned only from the teacher")
+    parser.add_argument("--teacher", type=Path, help="runs/<name>: distill its span and tag predictions")
+    parser.add_argument("--distill-weight", type=float, default=0.5, help="share of the loss that comes from the teacher")
     parser.add_argument("--qat", action="store_true", help="train through the runtime's int8 rounding: int8 weights and 7-bit activations (kernel.ts)")
     parser.add_argument("--init-from", default="", help="runs/<name>: start from a trained run's weights (same shape)")
     parser.add_argument("--backbone", default="electra", help="electra, or a data/embeddings/<name> Hugging Face encoder (model/fetch.py)")
@@ -375,18 +321,7 @@ def main():
     rows = load(args.data)
     train_rows = [r for r in rows if not is_dev(r)]
     dev_rows = [r for r in rows if is_dev(r)]
-    if args.transfer:
-        if not args.teacher:
-            raise SystemExit("--transfer rows are only learned through --teacher")
-        transfer_rows = [row for path in args.transfer for row in read_jsonl(path)]
-        print(f"{len(transfer_rows)} transfer rows (teacher-labelled)", flush=True)
-        train_rows = train_rows + transfer_rows
-    tag_pool = sorted({tag for r in train_rows for tag in r["tagList"]})
-    teacher_backbones = {json.loads((Path(run) / "config.json").read_text()).get("backbone", "electra") for run in args.teacher}
-    if len(teacher_backbones) > 1:
-        raise SystemExit("--teacher runs must share a backbone")
-    teacher_backbone = next(iter(teacher_backbones), args.backbone)
-    teacher_featurizer = Featurizer(teacher_backbone) if teacher_backbone != args.backbone else None
+    tag_pool = sorted({tag for row in train_rows for tag in row["tagList"]})
     print(f"{len(train_rows)} train, {len(dev_rows)} dev, {len(tag_pool)} distinct tags", flush=True)
 
     model = build_model(Config(backbone=args.backbone), pretrained=not args.init_from)
@@ -399,6 +334,10 @@ def main():
     model = model.to(device)
     if args.qat:
         quantize_aware(model)
+
+    teacher = load_run(args.teacher).to(device) if args.teacher else None
+    teacher_backbone = teacher.config.backbone if teacher is not None else args.backbone
+    teacher_featurizer = Featurizer(teacher_backbone) if teacher_backbone != args.backbone else None
 
     train_loader = torch.utils.data.DataLoader(
         Examples(train_rows, featurizer, tag_pool, augment=True, teacher_featurizer=teacher_featurizer), batch_size=args.batch_size, shuffle=True, collate_fn=collate, num_workers=4, persistent_workers=True
@@ -430,7 +369,6 @@ def main():
         optimizer, lambda s: min(1.0, (s + 1) / warmup) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / steps)))
     )
     span_loss = nn.CrossEntropyLoss(ignore_index=IGNORE)
-    teachers = [load_run(Path(run)).to(device) for run in args.teacher]
     teacher_autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda" and teacher_backbone != "electra")
     # An exponential moving average of the weights is usually a little better
     # than the last step; it is what gets evaluated and saved.
@@ -448,15 +386,15 @@ def main():
             targets = tensors["targets"]
             if (targets != IGNORE).any():
                 loss = span_loss(span_logits.reshape(-1, span_logits.shape[-1]), targets.reshape(-1))
-            else:  # only transfer rows
+            else:  # no text tokens in the batch
                 loss = span_logits.sum() * 0.0
             tag_mask = tensors["tag_targets"] >= 0
             if tag_mask.any():
                 loss = loss + nn.functional.binary_cross_entropy_with_logits(
                     tag_logits[tag_mask], tensors["tag_targets"][tag_mask], pos_weight=torch.tensor(2.0, device=device)
                 )
-            if teachers:
-                taught = teacher_targets(teachers, tensors, teacher_autocast)
+            if teacher is not None:
+                taught = teacher_targets(teacher, tensors, teacher_autocast)
                 loss = (1 - args.distill_weight) * loss + args.distill_weight * distill_loss(span_logits, tag_logits, *taught)
             optimizer.zero_grad()
             loss.backward()
