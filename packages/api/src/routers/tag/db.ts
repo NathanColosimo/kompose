@@ -12,7 +12,8 @@ export const dbSelectTags = Effect.fn("TagDB.selectTags")(function* (
     .select()
     .from(tagTable)
     .where(eq(tagTable.userId, userId))
-    .orderBy(asc(tagTable.name));
+    .orderBy(asc(tagTable.name))
+    .pipe(Effect.orDie);
 });
 
 export const dbSelectTagByName = Effect.fn("TagDB.selectTagByName")(function* (
@@ -23,7 +24,8 @@ export const dbSelectTagByName = Effect.fn("TagDB.selectTagByName")(function* (
   return yield* db
     .select()
     .from(tagTable)
-    .where(and(eq(tagTable.userId, userId), eq(tagTable.name, name)));
+    .where(and(eq(tagTable.userId, userId), eq(tagTable.name, name)))
+    .pipe(Effect.orDie);
 });
 
 export const dbSelectTagById = Effect.fn("TagDB.selectTagById")(function* (
@@ -34,14 +36,19 @@ export const dbSelectTagById = Effect.fn("TagDB.selectTagById")(function* (
   return yield* db
     .select()
     .from(tagTable)
-    .where(and(eq(tagTable.userId, userId), eq(tagTable.id, tagId)));
+    .where(and(eq(tagTable.userId, userId), eq(tagTable.id, tagId)))
+    .pipe(Effect.orDie);
 });
 
 export const dbInsertTag = Effect.fn("TagDB.insertTag")(function* (
   values: TagInsertRow[]
 ) {
   const db = yield* Database;
-  return yield* db.insert(tagTable).values(values).returning();
+  return yield* db
+    .insert(tagTable)
+    .values(values)
+    .returning()
+    .pipe(Effect.orDie);
 });
 
 export const dbUpdateTag = Effect.fn("TagDB.updateTag")(function* (
@@ -54,7 +61,8 @@ export const dbUpdateTag = Effect.fn("TagDB.updateTag")(function* (
     .update(tagTable)
     .set(values)
     .where(and(eq(tagTable.id, tagId), eq(tagTable.userId, userId)))
-    .returning();
+    .returning()
+    .pipe(Effect.orDie);
 });
 
 export const dbDeleteTag = Effect.fn("TagDB.deleteTag")(function* (
@@ -65,5 +73,6 @@ export const dbDeleteTag = Effect.fn("TagDB.deleteTag")(function* (
   return yield* db
     .delete(tagTable)
     .where(and(eq(tagTable.id, tagId), eq(tagTable.userId, userId)))
-    .returning({ id: tagTable.id });
+    .returning({ id: tagTable.id })
+    .pipe(Effect.orDie);
 });

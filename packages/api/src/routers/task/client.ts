@@ -48,30 +48,32 @@ const dbSelect = (userId: string, params: TaskListParams) =>
   Effect.gen(function* () {
     const db = yield* Database;
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
-    return yield* db.query.taskTable.findMany({
-      limit: params.limit ?? undefined,
-      orderBy: { createdAt: "desc", id: "asc" },
-      where: {
-        dueDate: {
-          gte: params.dueDateMin ?? EmptyFilter,
-          lte: params.dueDateMax ?? EmptyFilter,
+    return yield* db.query.taskTable
+      .findMany({
+        limit: params.limit ?? undefined,
+        orderBy: { createdAt: "desc", id: "asc" },
+        where: {
+          dueDate: {
+            gte: params.dueDateMin ?? EmptyFilter,
+            lte: params.dueDateMax ?? EmptyFilter,
+          },
+          OR: text
+            ? [{ title: { ilike: text } }, { description: { ilike: text } }]
+            : EmptyFilter,
+          startDate: {
+            gte: params.startDateMin ?? EmptyFilter,
+            lte: params.startDateMax ?? EmptyFilter,
+          },
+          status: params.status?.length ? { in: params.status } : EmptyFilter,
+          // Tasks with any of the given tags
+          tags: params.tagIds?.length
+            ? { id: { in: params.tagIds } }
+            : EmptyFilter,
+          userId,
         },
-        OR: text
-          ? [{ title: { ilike: text } }, { description: { ilike: text } }]
-          : EmptyFilter,
-        startDate: {
-          gte: params.startDateMin ?? EmptyFilter,
-          lte: params.startDateMax ?? EmptyFilter,
-        },
-        status: params.status?.length ? { in: params.status } : EmptyFilter,
-        // Tasks with any of the given tags
-        tags: params.tagIds?.length
-          ? { id: { in: params.tagIds } }
-          : EmptyFilter,
-        userId,
-      },
-      with: { tags: true },
-    });
+        with: { tags: true },
+      })
+      .pipe(Effect.orDie);
   });
 
 const dbSelectById = (userId: string, taskId: string) =>
@@ -80,7 +82,8 @@ const dbSelectById = (userId: string, taskId: string) =>
     return yield* db
       .select()
       .from(taskTable)
-      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)));
+      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+      .pipe(Effect.orDie);
   });
 
 const dbSelectBySeriesFrom = (
@@ -100,7 +103,8 @@ const dbSelectBySeriesFrom = (
           gte(taskTable.startDate, fromDate)
         )
       )
-      .orderBy(asc(taskTable.startDate));
+      .orderBy(asc(taskTable.startDate))
+      .pipe(Effect.orDie);
   });
 
 const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
@@ -109,16 +113,22 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
       return [];
     }
     const db = yield* Database;
-    return yield* db.query.taskTable.findMany({
-      where: { id: { in: taskIds }, userId },
-      with: { tags: true },
-    });
+    return yield* db.query.taskTable
+      .findMany({
+        where: { id: { in: taskIds }, userId },
+        with: { tags: true },
+      })
+      .pipe(Effect.orDie);
   });
 
 const dbInsert = (values: TaskInsertRow[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db.insert(taskTable).values(values).returning();
+    return yield* db
+      .insert(taskTable)
+      .values(values)
+      .returning()
+      .pipe(Effect.orDie);
   });
 
 const dbUpdate = (
@@ -132,7 +142,8 @@ const dbUpdate = (
       .update(taskTable)
       .set(input)
       .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
-      .returning();
+      .returning()
+      .pipe(Effect.orDie);
   });
 
 const dbDelete = (userId: string, taskId: string) =>
@@ -140,7 +151,8 @@ const dbDelete = (userId: string, taskId: string) =>
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
-      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)));
+      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+      .pipe(Effect.orDie);
   });
 
 const dbDeleteBySeriesFrom = (
@@ -158,7 +170,8 @@ const dbDeleteBySeriesFrom = (
           eq(taskTable.userId, userId),
           gte(taskTable.startDate, fromDate)
         )
-      );
+      )
+      .pipe(Effect.orDie);
   });
 
 const dbDeleteNonExceptionsBySeriesFrom = (
@@ -177,13 +190,18 @@ const dbDeleteNonExceptionsBySeriesFrom = (
           gte(taskTable.startDate, fromDate),
           eq(taskTable.isException, false)
         )
-      );
+      )
+      .pipe(Effect.orDie);
   });
 
 const dbInsertTaskTags = (values: TaskTagInsert[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db.insert(taskTagTable).values(values).returning();
+    return yield* db
+      .insert(taskTagTable)
+      .values(values)
+      .returning()
+      .pipe(Effect.orDie);
   });
 
 const dbDeleteTaskTagsForTasks = (taskIds: string[]) =>
@@ -191,7 +209,8 @@ const dbDeleteTaskTagsForTasks = (taskIds: string[]) =>
     const db = yield* Database;
     return yield* db
       .delete(taskTagTable)
-      .where(inArray(taskTagTable.taskId, taskIds));
+      .where(inArray(taskTagTable.taskId, taskIds))
+      .pipe(Effect.orDie);
   });
 
 const dbSelectTagIdsForUser = (userId: string, tagIds: string[]) =>
@@ -200,7 +219,8 @@ const dbSelectTagIdsForUser = (userId: string, tagIds: string[]) =>
     return yield* db
       .select({ id: tagTable.id })
       .from(tagTable)
-      .where(and(eq(tagTable.userId, userId), inArray(tagTable.id, tagIds)));
+      .where(and(eq(tagTable.userId, userId), inArray(tagTable.id, tagIds)))
+      .pipe(Effect.orDie);
   });
 
 function normalizeTagIds(tagIds: string[]): string[] {

@@ -53,9 +53,14 @@ const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
         })
         .where(thisConnection)
         .returning()
+        .pipe(Effect.orDie)
     : // A lookup that finds the grant revoked marks the connection
       // `needs-reauth`; read it so Settings offers Reconnect right away.
-      yield* db.select().from(connectionTable).where(thisConnection);
+      yield* db
+        .select()
+        .from(connectionTable)
+        .where(thisConnection)
+        .pipe(Effect.orDie);
   return row ?? connection;
 });
 
@@ -75,7 +80,8 @@ export const pluginsRouter = os.router({
         pluginId: input.pluginId,
         userId: context.user.id,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .pipe(Effect.orDie);
     yield* publishToUser(context.user.id, { payload: {}, type: "days" });
     return null;
   }),
@@ -90,7 +96,8 @@ export const pluginsRouter = os.router({
       .from(connectionTable)
       .leftJoin(account, eq(account.id, connectionTable.accountId))
       .where(eq(connectionTable.userId, context.user.id))
-      .orderBy(asc(connectionTable.createdAt));
+      .orderBy(asc(connectionTable.createdAt))
+      .pipe(Effect.orDie);
 
     // A connection listed for the first time has no profile yet. Fetch it
     // now, once; every later read answers from the row. Only an `active`
@@ -176,7 +183,8 @@ export const pluginsRouter = os.router({
     const [connection] = yield* db
       .select({ accountId: connectionTable.accountId })
       .from(connectionTable)
-      .where(thisConnection);
+      .where(thisConnection)
+      .pipe(Effect.orDie);
     const accountId = connection?.accountId;
     // The connection, and the rows the plugin wrote, go with it (cascade).
     if (accountId) {
@@ -199,7 +207,10 @@ export const pluginsRouter = os.router({
         )
       );
     } else {
-      yield* db.delete(connectionTable).where(thisConnection);
+      yield* db
+        .delete(connectionTable)
+        .where(thisConnection)
+        .pipe(Effect.orDie);
     }
     yield* publishToUser(userId, { payload: {}, type: "days" });
     return null;
