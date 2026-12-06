@@ -81,8 +81,10 @@ test("a change of day count drops neighbours drawn at the old width", () => {
 
 test("the day of a dragged block stays drawn however far the drag pages", () => {
   const far = restingStrip(4);
-  expect(stripSlots(far, far, TODAY)).not.toContain(4);
-  expect(stripSlots(far, far, TODAY, day("2026-12-06"))).toContain(4);
+  expect(stripSlots(far, far, TODAY).slice(0, 4)).toEqual([0, 1, 2, 6]);
+  // Its whole page, for a bar that runs over several of the page's days.
+  const kept = stripSlots(far, far, TODAY, day("2026-12-06"));
+  expect(kept.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 5]);
 });
 
 test("a slow release goes to the nearest page", () => {

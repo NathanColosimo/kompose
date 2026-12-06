@@ -169,3 +169,17 @@ export function edgePageDirection({
   }
   return x > right - EDGE_PAGE_ZONE_PT ? 1 : 0;
 }
+
+/** A finger is headed to an edge once it has moved this far toward it. */
+const TOWARD_EDGE_PT = 12;
+
+/**
+ * Whether a finger that has moved `travel` points since it took a block is
+ * headed the way of `direction` (negative for up or left). A block taken
+ * near an edge and held still doesn't scroll the grid or turn the page: it
+ * has to be dragged toward the edge first.
+ */
+export function isHeadedTo(direction: number, travel: number): boolean {
+  "worklet";
+  return direction !== 0 && travel * Math.sign(direction) >= TOWARD_EDGE_PT;
+}

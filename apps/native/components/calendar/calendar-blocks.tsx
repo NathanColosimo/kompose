@@ -869,7 +869,7 @@ const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
  * growing. A black shadow can't be seen on the dark page, so there the
  * card also has a light rim.
  */
-function LiftedCard({
+export function LiftedCard({
   children,
   lifted,
   pointerEvents,
@@ -907,7 +907,7 @@ function LiftedCard({
 }
 
 /** How long a press on a block waits before it picks the block up to drag. */
-const DRAG_HOLD_MS = 400;
+export const DRAG_HOLD_MS = 400;
 /** A lifted block is drawn over every other block in its day. */
 const LIFTED_Z_INDEX = 1000;
 /** A lifted block's time tag sits this far above it. */

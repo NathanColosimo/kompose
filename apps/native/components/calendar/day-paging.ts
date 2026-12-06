@@ -45,8 +45,9 @@ export function jumpedStrip(
  * has nothing to draw from however far away. `settled` trails `strip` (it is
  * the deferred copy), so a jump draws the page in view at once, keeps the
  * days already drawn, and its own neighbours follow. `kept` is the day of a
- * block being dragged, which is drawn in its day's column however far the
- * drag has paged from it.
+ * block being dragged, which is drawn in its own day however far the drag
+ * has paged from it; its whole page is kept, so a bar over several of the
+ * page's days stays as it is.
  */
 export function stripSlots(
   strip: DayStrip,
@@ -65,7 +66,11 @@ export function stripSlots(
   add(strip.center, strip.count);
   add(today, strip.count);
   if (kept) {
-    add(kept, 1);
+    const first = strip.origin.until(strip.date).days;
+    const pages = Math.floor(
+      (strip.origin.until(kept).days - first) / strip.count
+    );
+    add(strip.date.add({ days: pages * strip.count }), strip.count);
   }
   // Neighbours drawn at another day count are the wrong width; they are
   // dropped rather than redrawn before the page in view.
