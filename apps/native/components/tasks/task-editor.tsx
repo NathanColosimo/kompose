@@ -28,6 +28,7 @@ import {
   FormChip,
   FormDatePicker,
   FormDestructiveButton,
+  FormDrawer,
   FormItem,
   FormRow,
   FormScroll,
@@ -250,36 +251,34 @@ function TaskScheduleRows({
           </>
         }
       >
-        {openPicker === "startDate" && draft.startDate ? (
-          <>
-            <FormDatePicker
-              mode="date"
-              onChange={(date) =>
+        <FormDrawer open={openPicker === "startDate"}>
+          <FormDatePicker
+            mode="date"
+            onChange={(date) =>
+              updateDraft((current) => ({
+                ...current,
+                startDate: dateToPlainDate(date),
+              }))
+            }
+            value={plainDateToDate(draft.startDate ?? today)}
+          />
+          {/* A repeat counts from the start, so it stays while one is set. */}
+          {draft.recurrence ? null : (
+            <ClearButton
+              label="Remove start date"
+              onPress={() => {
+                closePicker();
                 updateDraft((current) => ({
                   ...current,
-                  startDate: dateToPlainDate(date),
-                }))
-              }
-              value={plainDateToDate(draft.startDate)}
+                  startDate: null,
+                  startTime: null,
+                }));
+              }}
             />
-            {/* A repeat counts from the start, so it stays while one is set. */}
-            {draft.recurrence ? null : (
-              <ClearButton
-                label="Remove start date"
-                onPress={() => {
-                  closePicker();
-                  updateDraft((current) => ({
-                    ...current,
-                    startDate: null,
-                    startTime: null,
-                  }));
-                }}
-              />
-            )}
-          </>
-        ) : null}
-        {openPicker === "startTime" && draft.startTime ? (
-          <>
+          )}
+        </FormDrawer>
+        {draft.startDate ? (
+          <FormDrawer open={openPicker === "startTime"}>
             <FormDatePicker
               mode="time"
               onChange={(date) =>
@@ -288,7 +287,7 @@ function TaskScheduleRows({
                   startTime: dateToPlainTime(date),
                 }))
               }
-              value={plainTimeToDate(draft.startTime)}
+              value={plainTimeToDate(draft.startTime ?? nextHalfHour())}
             />
             <ClearButton
               label="Remove time"
@@ -297,7 +296,7 @@ function TaskScheduleRows({
                 updateDraft((current) => ({ ...current, startTime: null }));
               }}
             />
-          </>
+          </FormDrawer>
         ) : null}
       </FormRow>
       <FormRow
@@ -319,27 +318,25 @@ function TaskScheduleRows({
           </FormChip>
         }
       >
-        {openPicker === "dueDate" && draft.dueDate ? (
-          <>
-            <FormDatePicker
-              mode="date"
-              onChange={(date) =>
-                updateDraft((current) => ({
-                  ...current,
-                  dueDate: dateToPlainDate(date),
-                }))
-              }
-              value={plainDateToDate(draft.dueDate)}
-            />
-            <ClearButton
-              label="Remove due date"
-              onPress={() => {
-                closePicker();
-                updateDraft((current) => ({ ...current, dueDate: null }));
-              }}
-            />
-          </>
-        ) : null}
+        <FormDrawer open={openPicker === "dueDate"}>
+          <FormDatePicker
+            mode="date"
+            onChange={(date) =>
+              updateDraft((current) => ({
+                ...current,
+                dueDate: dateToPlainDate(date),
+              }))
+            }
+            value={plainDateToDate(draft.dueDate ?? today)}
+          />
+          <ClearButton
+            label="Remove due date"
+            onPress={() => {
+              closePicker();
+              updateDraft((current) => ({ ...current, dueDate: null }));
+            }}
+          />
+        </FormDrawer>
       </FormRow>
       <FormRow
         label="Duration"
@@ -353,7 +350,7 @@ function TaskScheduleRows({
           </FormChip>
         }
       >
-        {openPicker === "duration" ? (
+        <FormDrawer open={openPicker === "duration"}>
           <FormWheel
             onChange={(minutes) =>
               updateDraft((current) => ({
@@ -364,7 +361,7 @@ function TaskScheduleRows({
             options={durationOptionsFor(draft.durationMinutes)}
             value={String(draft.durationMinutes)}
           />
-        ) : null}
+        </FormDrawer>
       </FormRow>
     </>
   );

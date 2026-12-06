@@ -10,6 +10,7 @@ import {
   animateFormLayout,
   FormChip,
   FormDatePicker,
+  FormDrawer,
   FormRow,
 } from "@/components/form/form";
 import { useColor } from "@/hooks/use-color";
@@ -109,19 +110,21 @@ export function EventTimeRows({
           </>
         }
       >
-        {openPicker === "startDate" ? (
+        <FormDrawer open={openPicker === "startDate"}>
           <FormDatePicker
             mode="date"
             onChange={(date) => moveStart({ date: dateToPlainDate(date) })}
             value={plainDateToDate(draft.startDate)}
           />
-        ) : null}
-        {openPicker === "startTime" && startTime ? (
-          <FormDatePicker
-            mode="time"
-            onChange={(date) => moveStart({ time: dateToPlainTime(date) })}
-            value={plainTimeToDate(startTime)}
-          />
+        </FormDrawer>
+        {startTime ? (
+          <FormDrawer open={openPicker === "startTime"}>
+            <FormDatePicker
+              mode="time"
+              onChange={(date) => moveStart({ time: dateToPlainTime(date) })}
+              value={plainTimeToDate(startTime)}
+            />
+          </FormDrawer>
         ) : null}
       </FormRow>
       <FormRow
@@ -148,7 +151,7 @@ export function EventTimeRows({
         }
       >
         {/* Neither picker offers an end before the start. */}
-        {openPicker === "endDate" ? (
+        <FormDrawer open={openPicker === "endDate"}>
           <FormDatePicker
             minimumDate={plainDateToDate(draft.startDate)}
             mode="date"
@@ -160,23 +163,25 @@ export function EventTimeRows({
             }
             value={plainDateToDate(draft.endDate)}
           />
-        ) : null}
-        {openPicker === "endTime" && endTime ? (
-          <FormDatePicker
-            minimumDate={
-              startTime && draft.endDate.equals(draft.startDate)
-                ? plainTimeToDate(startTime)
-                : undefined
-            }
-            mode="time"
-            onChange={(date) =>
-              updateDraft((current) => ({
-                ...current,
-                endTime: dateToPlainTime(date),
-              }))
-            }
-            value={plainTimeToDate(endTime)}
-          />
+        </FormDrawer>
+        {endTime ? (
+          <FormDrawer open={openPicker === "endTime"}>
+            <FormDatePicker
+              minimumDate={
+                startTime && draft.endDate.equals(draft.startDate)
+                  ? plainTimeToDate(startTime)
+                  : undefined
+              }
+              mode="time"
+              onChange={(date) =>
+                updateDraft((current) => ({
+                  ...current,
+                  endTime: dateToPlainTime(date),
+                }))
+              }
+              value={plainTimeToDate(endTime)}
+            />
+          </FormDrawer>
         ) : null}
       </FormRow>
     </>

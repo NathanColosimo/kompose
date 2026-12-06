@@ -17,6 +17,7 @@ import {
   animateFormLayout,
   FormChip,
   FormDatePicker,
+  FormDrawer,
   FormMenu,
   FormRow,
   FormStepper,
@@ -160,22 +161,26 @@ function RepeatEndsRow({
         </>
       }
     >
-      {openPicker === "until" && untilDay ? (
-        <FormDatePicker
-          minimumDate={plainDateToDate(endFrom)}
-          mode="date"
-          onChange={(date) => setUntil(dateToPlainDate(date))}
-          value={plainDateToDate(untilDay)}
-        />
+      {untilDay ? (
+        <FormDrawer open={openPicker === "until"}>
+          <FormDatePicker
+            minimumDate={plainDateToDate(endFrom)}
+            mode="date"
+            onChange={(date) => setUntil(dateToPlainDate(date))}
+            value={plainDateToDate(untilDay)}
+          />
+        </FormDrawer>
       ) : null}
-      {openPicker === "count" && end.type === "count" ? (
-        <FormWheel
-          onChange={(count) =>
-            repeat.update({ end: { count: Number(count), type: "count" } })
-          }
-          options={COUNT_OPTIONS}
-          value={String(end.count)}
-        />
+      {end.type === "count" ? (
+        <FormDrawer open={openPicker === "count"}>
+          <FormWheel
+            onChange={(count) =>
+              repeat.update({ end: { count: Number(count), type: "count" } })
+            }
+            options={COUNT_OPTIONS}
+            value={String(end.count)}
+          />
+        </FormDrawer>
       ) : null}
     </FormRow>
   );

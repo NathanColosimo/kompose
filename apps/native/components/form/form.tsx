@@ -12,7 +12,6 @@ import type {
   ScrollViewInstance,
   TextInputInstance,
   TextInputProps,
-  ViewStyle,
 } from "react-native";
 import {
   LayoutAnimation,
@@ -52,6 +51,65 @@ const RevealContext = React.createContext<(row: HostInstance) => void>(
   () => undefined
 );
 
+/** Between building one closed picker and the next. */
+const BUILD_GAP_MS = 120;
+
+/**
+ * Asks the form to build a closed picker ahead of its first use. Returns
+ * the way to take the request back.
+ */
+const BuildQueueContext = React.createContext<
+  (build: () => void) => () => void
+>(() => () => undefined);
+
+/**
+ * Builds a form's closed pickers one at a time, once its sheet has come to
+ * rest. iOS takes 45 to 65 ms to build a calendar or a wheel and the app
+ * stands still meanwhile, so they are built apart, each a pause too short
+ * to feel, and none while the sheet is still rising.
+ */
+function useBuildQueue() {
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const waiting = React.useRef<(() => void)[]>([]);
+  const isAtRest = React.useRef(false);
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const buildNext = React.useCallback(() => {
+    timer.current = undefined;
+    const build = waiting.current.shift();
+    if (build) {
+      build();
+      timer.current = setTimeout(buildNext, BUILD_GAP_MS);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    // Once: the event comes again when a swipe down is let go of.
+    const unsubscribe = navigation.addListener("transitionEnd", () => {
+      unsubscribe();
+      isAtRest.current = true;
+      buildNext();
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer.current);
+    };
+  }, [navigation, buildNext]);
+
+  return React.useCallback(
+    (build: () => void) => {
+      waiting.current.push(build);
+      if (isAtRest.current && timer.current === undefined) {
+        timer.current = setTimeout(buildNext, BUILD_GAP_MS);
+      }
+      return () => {
+        waiting.current = waiting.current.filter((each) => each !== build);
+      };
+    },
+    [buildNext]
+  );
+}
+
 /**
  * The scroll view of an editor sheet. It moves with the keyboard, and when
  * a row opens a picker that reaches below the screen, it scrolls the picker
@@ -80,7 +138,9 @@ export function FormScroll({ children }: { children: React.ReactNode }) {
       keyboardShouldPersistTaps="handled"
       ref={scroll}
     >
-      <RevealContext value={reveal}>{children}</RevealContext>
+      <BuildQueueContext value={useBuildQueue()}>
+        <RevealContext value={reveal}>{children}</RevealContext>
+      </BuildQueueContext>
     </ScrollView>
   );
 }
@@ -273,7 +333,8 @@ export function FormTitleReading({
 
 /**
  * A label on the left and its controls on the right. `children` go under
- * the row, inside it: the place for a picker the row opens.
+ * the row, inside it: the place for the `FormDrawer` of each picker the row
+ * opens.
  */
 export function FormRow({
   children,
@@ -308,6 +369,40 @@ export function FormRow({
         </View>
       </View>
     </FormItem>
+  );
+}
+
+/**
+ * A picker's place under its row, with whatever goes with the picker. Its
+ * content is built while it is closed and kept, clipped to no height, so
+ * opening it only uncovers what is there: built with its row, a calendar or
+ * a wheel held the app still for 45 to 65 ms just as the row began to open,
+ * and the row then showed most of the way open in one step. A drawer opened
+ * before the form has built it is built then.
+ */
+export function FormDrawer({
+  children,
+  open,
+}: {
+  children: React.ReactNode;
+  open: boolean;
+}) {
+  const enqueue = React.useContext(BuildQueueContext);
+  const [isBuilt, setIsBuilt] = React.useState(open);
+  if (open && !isBuilt) {
+    setIsBuilt(true);
+  }
+  React.useEffect(() => enqueue(() => setIsBuilt(true)), [enqueue]);
+  return (
+    <View
+      accessibilityElementsHidden={!open}
+      className="overflow-hidden"
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      pointerEvents={open ? "auto" : "none"}
+      style={open ? undefined : { height: 0 }}
+    >
+      {isBuilt ? children : null}
+    </View>
   );
 }
 
@@ -580,34 +675,14 @@ const WHEEL_SLOT = { alignSelf: "center", height: 216, width: 300 } as const;
 /**
  * What iOS asks for a month of five weeks. It keeps the height a calendar
  * opened with while the months are paged, six weeks drawn closer together
- * in it, so this is every month's height.
+ * in it, so this is every month's height. A size from code, because a
+ * closed drawer's picker has to have its size before iOS has reported one.
  */
 const CALENDAR_SLOT = { height: 348, marginHorizontal: 8 } as const;
 
 /**
- * A picker's place in its row. The place has the picker's size from the
- * frame its row opens in, and the picker is mounted in the next one. iOS
- * builds a calendar or a wheel in 45 to 65 ms and draws nothing meanwhile;
- * mounted with its row, the picker held the row's answer to the tap back by
- * that long. The size is fixed because iOS reports a picker's own only once
- * it is built, and for a calendar not always the same one.
+ * The iOS calendar (for a date) or wheels (for a time), in a row's drawer.
  */
-function PickerSlot({
-  children,
-  style,
-}: {
-  children: React.ReactNode;
-  style: ViewStyle;
-}) {
-  const [isRowDrawn, setIsRowDrawn] = React.useState(false);
-  React.useEffect(() => {
-    const frame = requestAnimationFrame(() => setIsRowDrawn(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  return <View style={style}>{isRowDrawn ? children : null}</View>;
-}
-
-/** The iOS calendar (for a date) or wheels (for a time), inside a row. */
 export function FormDatePicker({
   minimumDate,
   mode,
@@ -623,7 +698,7 @@ export function FormDatePicker({
   const accentColor = useColor("foreground");
   const isCalendar = mode === "date";
   return (
-    <PickerSlot style={isCalendar ? CALENDAR_SLOT : WHEEL_SLOT}>
+    <View style={isCalendar ? CALENDAR_SLOT : WHEEL_SLOT}>
       <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
         <DatePicker
           displayedComponents={[isCalendar ? "date" : "hourAndMinute"]}
@@ -636,11 +711,11 @@ export function FormDatePicker({
           selection={value}
         />
       </Host>
-    </PickerSlot>
+    </View>
   );
 }
 
-/** A wheel of choices, inside a row. */
+/** A wheel of choices, in a row's drawer. */
 export function FormWheel<TValue extends string>({
   onChange,
   options,
@@ -651,7 +726,7 @@ export function FormWheel<TValue extends string>({
   value: TValue;
 }) {
   return (
-    <PickerSlot style={WHEEL_SLOT}>
+    <View style={WHEEL_SLOT}>
       <Picker onValueChange={onChange} selectedValue={value}>
         {options.map((option) => (
           <Picker.Item
@@ -661,6 +736,6 @@ export function FormWheel<TValue extends string>({
           />
         ))}
       </Picker>
-    </PickerSlot>
+    </View>
   );
 }

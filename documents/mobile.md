@@ -675,8 +675,8 @@ from, so every editor has the same sizes and behaviour:
   task, Delete event, Delete tag and the Account page's Sign out are all
   this one.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
-  Its children render under the row: the place for a picker the row opens.
-  The row is clipped, so a picker is uncovered as its row grows.
+  Its children render under the row: a `FormDrawer` for each picker the row
+  opens. The row is clipped, so a picker is uncovered as its row grows.
 - `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
   a chip that opens a native menu; an option with a `color` shows it as a dot.
   `FormStepper` is a whole number with minus and plus. `FormWeekdays` is the
@@ -686,25 +686,34 @@ from, so every editor has the same sizes and behaviour:
 - `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
   colour and icon, an event's colour), seven to a row. A circle is as wide
   as it takes for the seven to reach both edges of the card.
-- `FormDatePicker` (the iOS calendar or time wheels) and `FormWheel` (a wheel
-  of choices) render inside a row. Call `animateFormLayout()` before the state
-  change that opens or closes one: the rows below slide to their new place
-  in 200 ms, and the picker shows or goes at once. Nothing fades. A fading
-  picker stayed in sight under the rows sliding over it and under a picker
-  opening in its place, and the chips in a fading row were empty for a
-  frame.
+- `FormDrawer`: a picker's place under its row, with whatever goes with the
+  picker (a "Remove" chip). `FormDatePicker` (the iOS calendar or time
+  wheels) and `FormWheel` (a wheel of choices) go in one. Call
+  `animateFormLayout()` before the state change that opens or closes a
+  drawer: the drawer and the rows below slide to their new place in 200 ms.
+  Nothing fades.
+  - A drawer's content is built while the drawer is closed, and kept. A
+    closed drawer is clipped to no height and hidden from VoiceOver, so
+    opening it only uncovers what is already there, and closing one as
+    another opens moves both at once with their pickers in them.
+  - iOS takes 45 to 65 ms to build a calendar or a wheel, and the app stands
+    still meanwhile. Built as its row opened, a picker held the row's first
+    frames back: the row stood still for about 100 ms after the finger
+    lifted (with the old picker's place empty, when one was open) and then
+    showed most of the way open in one step. Now the row moves in the frame
+    after the finger lifts, 65 to 100 ms sooner (release build, iPhone 18
+    Pro simulator).
+  - `FormScroll` builds its drawers one at a time, 120 ms apart, once the
+    screen has finished arriving (`transitionEnd`), so no pause is long
+    enough to feel and none falls in the arrival. A drawer opened before
+    its turn is built then, as before.
   - A picker's height is set in code, 348pt for the calendar and 216pt for
-    wheels, and the control is mounted one frame after its row opens. iOS
-    builds a calendar or a wheel in 45 to 65 ms, draws nothing meanwhile,
-    and reports the control's height only once it is built. Mounted with
-    its row and sized by iOS, a picker held the row's answer to the tap
-    back by that long.
-  - A row starts to open 35 to 70 ms after a tab switch would answer the
-    same tap, where it took 75 to 125 ms (release build, iPhone 18 Pro
-    simulator). Most is left when one picker closes as another opens.
-  - 348pt is what iOS asks for a month of five weeks. Every month gets it,
-    as iOS itself keeps a calendar's height while its months are paged: six
-    weeks are drawn closer together.
+    wheels: a closed drawer's picker needs its size before iOS has reported
+    one. 348pt is what iOS asks for a month of five weeks. Every month gets
+    it, as iOS itself keeps a calendar's height while its months are paged:
+    six weeks are drawn closer together.
+  - So a picker always has a value to show. A chip with nothing set sets
+    one as it opens (see [mobile-task-editor.md](./mobile-task-editor.md)).
 - `FormTextArea`: a text field that grows with its text. A hidden copy of
   the text sets its height, because the iOS text view sized by its own
   measure drops its last line. Give it a font and a size, and no line height.

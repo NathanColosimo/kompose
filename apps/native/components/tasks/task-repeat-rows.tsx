@@ -14,6 +14,7 @@ import type { Temporal } from "temporal-polyfill";
 import {
   FormChip,
   FormDatePicker,
+  FormDrawer,
   FormItem,
   FormMenu,
   FormRow,
@@ -186,13 +187,15 @@ export function TaskRepeatRows({
           </>
         }
       >
-        {isUntilOpen && state.endType === "until" && state.until ? (
-          <FormDatePicker
-            minimumDate={plainDateToDate(earliestEnd)}
-            mode="date"
-            onChange={(date) => update({ until: dateToPlainDate(date) })}
-            value={plainDateToDate(state.until)}
-          />
+        {state.endType === "until" && state.until ? (
+          <FormDrawer open={isUntilOpen}>
+            <FormDatePicker
+              minimumDate={plainDateToDate(earliestEnd)}
+              mode="date"
+              onChange={(date) => update({ until: dateToPlainDate(date) })}
+              value={plainDateToDate(state.until)}
+            />
+          </FormDrawer>
         ) : null}
       </FormRow>
     </>
