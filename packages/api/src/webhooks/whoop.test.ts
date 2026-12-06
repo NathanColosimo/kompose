@@ -13,6 +13,9 @@ mock.module("./webhook-service", () => ({ WebhookService: {} }));
 mock.module("../routers/whoop/service", () => ({
   WhoopService: { use: () => Effect.void },
 }));
+mock.module("../routers/cronometer/service", () => ({
+  CronometerService: {},
+}));
 const { receiveWebhook } = await import("./receive");
 
 /** A call signed the way WHOOP signs: the timestamp, then the exact body. */

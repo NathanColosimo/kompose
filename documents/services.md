@@ -227,7 +227,7 @@ Single `search` endpoint — Google Places autocomplete. No Effect services; use
 ### How it works
 
 1. Client opens SSE connection via `sync.events` endpoint
-2. Router fires-and-forgets each plugin's connect work (`connectWork`; see [`plugins.md`](./plugins.md#when-a-client-connects)): `WebhookService.renewDueWatches` to keep Google push notifications active, and `WhoopService.syncRecent`
+2. Router fires-and-forgets each plugin's connect work (`onClientConnect` in `pluginServers`; see [`plugins.md`](./plugins.md#when-a-client-connects)): `WebhookService.renewDueWatches` to keep Google push notifications active, and `WhoopService.syncRecent`
 3. `createUserSyncEventIterator` subscribes to the Redis channel `user:{userId}` and yields events as they arrive. Each stream opens its own subscriber connection (`createSubscriber()` in `@kompose/redis`), since a subscribed connection can't run other commands; if that connection drops, the stream ends so the client reconnects instead of silently missing events
 4. After 11 minutes, a `reconnect` event is pushed and the iterator closes (prevents stale connections)
 5. Mutations across other routers (task create/update/delete, calendar CRUD) call `publishToUser` to push events to the channel
