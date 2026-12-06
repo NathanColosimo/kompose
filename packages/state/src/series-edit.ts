@@ -8,6 +8,7 @@ interface EditedFields {
   description?: string;
   end: EventTime;
   location?: string;
+  reminders?: GoogleEvent["reminders"];
   start: EventTime;
   summary: string;
 }
@@ -35,6 +36,10 @@ export function seriesEditFields(params: {
     description: textChange(edited.description, occurrence.description),
     end: edited.end,
     location: textChange(edited.location, occurrence.location),
+    reminders:
+      JSON.stringify(edited.reminders) === JSON.stringify(occurrence.reminders)
+        ? undefined
+        : edited.reminders,
     start: edited.start,
     summary: textChange(edited.summary, occurrence.summary),
   };

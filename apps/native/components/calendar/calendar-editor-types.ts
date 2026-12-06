@@ -27,6 +27,8 @@ interface EventDraftBase {
    * an occurrence's pattern may load after the editor opened.
    */
   recurrenceEdited?: boolean;
+  /** The event's alerts, as Google keeps them; unset is the calendar's default. */
+  reminders?: GoogleEvent["reminders"];
   startDate: Temporal.PlainDate;
   startTime: Temporal.PlainTime | null;
   summary: string;

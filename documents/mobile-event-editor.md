@@ -55,7 +55,8 @@ bottom:
    **Going?** under it (see "Invitations").
 2. **Schedule**, a card (`FormSection`), as is each group below. All day (a
    switch), Starts and Ends (a date chip, and a time
-   chip unless all-day), then Repeat. A chip opens its picker inside the row:
+   chip unless all-day), then Repeat and, after its rows, Alert. A chip
+   opens its picker inside the row:
    the iOS calendar for a date, wheels for a time. One picker is open at a
    time. Moving the start keeps the event's length. The end pickers don't
    offer a time before the start, and a start moved past the end takes the
@@ -66,10 +67,21 @@ bottom:
    1 to 730 times, as in Google Calendar). A rule the rows can't shape
    (hourly, say) shows as "Custom" with the rule in words under it, and is
    kept as it is.
+   **Alert** (`event-alert-row.tsx`) is a native menu of when Google
+   Calendar reminds of the event: "Calendar default (10 minutes before)",
+   naming the event's calendar's own default, None, at the time of the
+   event, 5, 10, 15 or 30 minutes, 1 hour or 1 day before. An all-day event
+   offers 9:00 AM one, two or seven days before instead. The choice is saved
+   to Google as the event's `popup` reminder (`reminders.overrides`, or
+   `useDefault`), so Google Calendar reminds the same way everywhere; email
+   reminders set in Google Calendar are kept. A reminder set there that
+   isn't one of these shows as its own choice, and several show as
+   "2 alerts", kept until another choice is made. Whether this phone alerts
+   is Settings → Notifications (see "Reminders" in mobile.md).
 4. **Location, Calendar, Color and Video call.** The location wraps, so a
-   whole address is in sight. While it has focus, places that match what's typed show as rows under it; tapping one
-   fills the field. A pin beside a location opens it in Maps. Calendar is a
-   native menu of the
+   whole address is in sight. While it has focus, places that match what's
+   typed show as rows under it; tapping one fills the field. A pin beside a
+   location opens it in Maps. Calendar is a native menu of the
    calendars the user can write to, each with its colour; an existing event
    stays within its Google account. Color opens the account's event colours
    under the row, the calendar's own first ("Default"). Video call is "Join
@@ -333,6 +345,8 @@ page.
   leaves. ✓ is off until something changes.
 - An occurrence opened before its series loads shows "Loading…" on Repeat
   and still saves its other fields.
+- Alert shows the calendar's default for an event that uses it; another
+  choice saves, and reads the same in Google Calendar and on reopening.
 - A birthday or view-only event opens as details with the reason at the end.
 - The Calendar menu shows colour dots and, for an existing event, the same
   account's calendars only.

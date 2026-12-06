@@ -1394,7 +1394,7 @@ fetch.
   soonest first, at most 64 (what iOS keeps pending). Each has a stable id
   (`task:<id>`, or `event:<account>:<calendar>:<event>:<minutes>`), so the
   same data gives the same list. `event-alerts.ts` beside it reads Google's
-  reminders.
+  reminders and words the event page's Alert menu.
 - **When it shows:** at the start of its minute. The plan drops any seconds
   a stored time has, and iOS gets that moment as the trigger's date, not a
   poll. Measured in the simulator on the release build, with the app open:
