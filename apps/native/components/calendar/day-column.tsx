@@ -605,8 +605,6 @@ export const DayHeader = memo(function DayHeaderInner({
 export const DayColumn = memo(function DayColumnInner({
   dayKey,
   dayWidth,
-  dragScrollTop,
-  dragSpan,
   events,
   hourHeight,
   isToday,
@@ -629,13 +627,6 @@ export const DayColumn = memo(function DayColumnInner({
   /** YYYY-MM-DD. */
   dayKey: string;
   dayWidth: number;
-  /** How far the grid was scrolled when a block of this day was picked up. */
-  dragScrollTop: number | null;
-  /** The days in view before and after `day`, as far as a block can be dragged. */
-  dragSpan: (day: Temporal.PlainDate) => {
-    daysAfter: number;
-    daysBefore: number;
-  };
   events: PositionedGoogleEvent[];
   /** An hour's height in points. */
   hourHeight: number;
@@ -845,7 +836,6 @@ export const DayColumn = memo(function DayColumnInner({
     onDrop: (change: BlockChange, putBack: () => void) => void,
     event?: GoogleEventSource
   ): BlockDrag => ({
-    dayWidth,
     // An overnight item's start is dragged on the day it starts, and its
     // end on the day it ends.
     edges: [
@@ -861,8 +851,6 @@ export const DayColumn = memo(function DayColumnInner({
       }
     },
     onHold: () => onBlockHeld(day, id, event),
-    scrollTop: dragScrollTop ?? 0,
-    span: () => dragSpan(day),
     startMinutes: minutesFromMidnight(segment.segmentStart),
   });
 

@@ -44,12 +44,15 @@ export function jumpedStrip(
  * pages around the last one that came to rest, and today's page, so Today
  * has nothing to draw from however far away. `settled` trails `strip` (it is
  * the deferred copy), so a jump draws the page in view at once, keeps the
- * days already drawn, and its own neighbours follow.
+ * days already drawn, and its own neighbours follow. `kept` is the day of a
+ * block being dragged, which is drawn in its day's column however far the
+ * drag has paged from it.
  */
 export function stripSlots(
   strip: DayStrip,
   settled: DayStrip | null,
-  today: Temporal.PlainDate
+  today: Temporal.PlainDate,
+  kept?: Temporal.PlainDate
 ): number[] {
   const slots = new Set<number>();
   const add = (from: Temporal.PlainDate, days: number) => {
@@ -61,6 +64,9 @@ export function stripSlots(
   add(strip.date, strip.count);
   add(strip.center, strip.count);
   add(today, strip.count);
+  if (kept) {
+    add(kept, 1);
+  }
   // Neighbours drawn at another day count are the wrong width; they are
   // dropped rather than redrawn before the page in view.
   if (settled?.count === strip.count) {
