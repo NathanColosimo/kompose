@@ -6,6 +6,8 @@ import { dayItemsInOrder, eventKey } from "./day-items";
 export const MONTH_WEEKS = 6;
 /** The most bars a day shows before "+N". */
 const MAX_DAY_BARS = 3;
+/** The most dots a day shows while its week is drawn small. */
+const MAX_DAY_DOTS = 3;
 /**
  * Months kept drawn on each side of the one in view. Two, so a second swipe
  * that starts before the first has settled still finds its month drawn.
@@ -114,7 +116,7 @@ export function monthsToLoad(month: Temporal.PlainYearMonth) {
 }
 
 /** An event or a scheduled task on the month grid. */
-type MonthBar = Exclude<DayItem, { type: "workout" }>;
+export type MonthBar = Exclude<DayItem, { type: "workout" }>;
 
 /** A bar of a week's row: an item over the days of the row it is drawn on. */
 export interface WeekBar {
@@ -137,6 +139,11 @@ export interface WeekBar {
 /** A day of a week's row: how much is on it, and what its "+N" says. */
 interface WeekDay {
   count: number;
+  /**
+   * Its first items, in the agenda's order: a dot each, for the day while
+   * the weeks are drawn small over a day's list.
+   */
+  dots: MonthBar[];
   /** How many of them have no bar on this day. */
   more: number;
   /** The line the "+N" is on, under the day's last bar. */
@@ -145,7 +152,7 @@ interface WeekDay {
   shownLines: number;
 }
 
-function barKey(bar: MonthBar): string {
+export function barKey(bar: MonthBar): string {
   return bar.type === "task" ? bar.item.task.id : eventKey(bar.item.source);
 }
 
@@ -250,6 +257,7 @@ export function weekBars(
     );
     return {
       count: 0,
+      dots: [...(byColumn[column]?.values() ?? [])].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
       shownLines: lineCount <= room ? room : Math.min(room, lines - 1),

@@ -104,16 +104,31 @@
       item begins, and a square end where it runs on. Lines fill from the
       top: what starts first and runs longest first, then all-day events,
       then by start time.
-    - A tap on a day opens it in the day view last used (1, 2 or 3 days).
-      The day lights up as the finger lifts (or after a tenth of a second
-      of holding, so a swipe that starts on it doesn't light it), and the
-      month then fades out while it grows about that day, with the day
-      view under it.
+    - A tap on a day picks it, as in Apple Calendar's list mode. The day
+      is marked as the finger lifts (or after a tenth of a second of
+      holding, so a swipe that starts on it doesn't mark it), and its
+      events, tasks and workouts are listed under the grid as the agenda
+      lists them. The grid gives up the height: its six weeks stay, each
+      40pt tall, and a day shows up to three dots in its items' colours
+      where its bars were. The list's heading is the day ("Today Sun,
+      Dec 6", "Wed, Mar 10") with a + that offers a new event or task on
+      it. A row opens its editor, and a task's circle marks it done. A day
+      with nothing on it says "Nothing planned".
+    - A tap on the picked day, or on the list's heading, opens the day in
+      the day view last used (1, 2 or 3 days): the month fades out while
+      it grows about that day, with the day view under it.
+    - A drag down on the list's heading closes the list under the finger,
+      the weeks growing back as it goes; so does a pull past the list's
+      top. The whole grid with its bars is then back, and a tap on a day
+      lists it again.
+    - The list is open on today when the Month view opens on this month,
+      and on the day Today or "Go to date…" goes to. The header's + makes
+      its event on the picked day.
     - A swipe sideways moves to the next or previous month and follows the
-      finger. Today shows this month, and "Go to date…" the picked day's.
-      Choosing a day view in the menu then shows the day the calendar is
-      on: today in this month, the 1st of a month swiped to, or the picked
-      day.
+      finger. It closes the list: another month has the whole grid.
+      Choosing a day view in the menu shows the day the calendar is on:
+      the picked day, or the 1st of a month swiped to (today in this
+      month).
     - The view is kept until the app is closed, as the day count is.
     - Not built: pull to refresh, a sliding Today, and the region's first
       day of the week (Hermes has no `Intl.Locale`, so weeks start on
@@ -997,20 +1012,43 @@ an editor and in Settings.
     `currentDateAtom`'s month, so the header's title, Today and "Go to
     date…" need nothing of their own; a turn sets the date to today or the
     month's 1st (`monthDate`).
-    Opening a day: the grid has one tap gesture, which finds the day from
-    where the touch is, and the lit day is an animated view moved to it,
-    so the day lights up on the UI thread while React is still drawing
-    the day view. The day view's grid stays built under the Month view
-    (`calendar.tsx`), with no day columns (`useDayPager`'s `drawn`), so a
-    tap draws three columns and not the whole grid, and the grid keeps its
-    scroll. The month leaves with a custom `exiting` animation
+    Picking a day: the grid has one tap gesture, which finds the day from
+    where the touch is. The picked day's mark is an animated view moved to
+    it, and how far the list is open is one shared value (`open`, 0 to 1)
+    that the tap starts on the UI thread, so the day is marked and the
+    list starts to open while React is still drawing the list. The picked
+    day is `currentDateAtom`'s date, and the Month view keeps only whether
+    its list is open. Nothing is laid out again as the list opens: each
+    week's row moves up over the lower part of the one before it (a
+    transform), its bars fade out and its dots fade in, and the list
+    (`month-day-list.tsx`) follows the last row's bottom edge. So the same
+    value follows a finger dragging the list's heading down. A week's row
+    is drawn again only when it gains or loses the picked day (for
+    VoiceOver's "selected"). The list's rows are the agenda's
+    (`DayItemRow` in `agenda.tsx`).
+    A row keeps its whole height in the layout while it is drawn small, so
+    what VoiceOver has for a day (`DayFrame`: its label, "selected", and
+    the double tap that picks it) is a layer of its own in the row, scaled
+    with `open` to the height the week is drawn at. Laid out with the row,
+    a day's frame was a whole week tall over weeks drawn 40pt apart, and
+    its middle, where a double tap or a test's press lands, was in a day a
+    week or two later. `agent-device snapshot -i --json` shows the frames.
+    Opening a day: the day view's grid stays built under the Month view
+    (`calendar.tsx`), with no day columns (`useDayPager`'s `drawn`), so
+    opening one draws three columns and not the whole grid, and the grid
+    keeps its scroll. The month leaves with a custom `exiting` animation
     (`zoomIntoDay`), which Reanimated runs when React removes it, in the
-    commit that draws the columns. Measured on the iPhone 17e simulator
-    with release JavaScript, a native tab switch reading 371 to 432 ms:
-    the day lights up at 381 to 433 ms, and the day view starts to show at
-    516 to 600 ms, where it was a cut at 570 to 608 ms with nothing before
-    it. React commits the columns about 50 ms after the tap; the rest is
-    iOS building their views.
+    commit that draws the columns. The tap that opens the picked day
+    darkens it on the UI thread, since its mark is there already and
+    nothing else would change until the columns are drawn. Measured on
+    the iPhone 17 Pro simulator with release JavaScript, a native tab
+    switch reading 391 to 480 ms: a day picked with the list open shows
+    its list at 539 to 574 ms, and from the whole grid the weeks start to
+    move at 491 ms and the list is open by 691 ms. The second tap darkens
+    the day at 374 to 459 ms and the day view starts to show at 508 to
+    648 ms, where one tap went from the month to the day view at 592 to
+    668 ms before there was a list. React commits the columns about 50 ms
+    after the tap; the rest is iOS building their views.
     In this view `useGoogleEvents` takes five
     months of windows (`useMonthWindows`): one request per shown calendar
     and month, of which the day view has usually loaded one or two, and

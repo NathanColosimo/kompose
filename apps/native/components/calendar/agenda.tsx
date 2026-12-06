@@ -314,6 +314,84 @@ export function EventRow({
   );
 }
 
+/**
+ * A day's event, task or workout as a row of a list: the agenda's, and the
+ * one under the Month view. It opens what its block on the grid opens.
+ */
+export function DayItemRow({
+  onOpenEvent,
+  onOpenTask,
+  onOpenWorkout,
+  onToggleTask,
+  row,
+}: {
+  onOpenEvent: (source: GoogleEventSource) => void;
+  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenWorkout: (workout: PositionedWorkout) => void;
+  onToggleTask: (task: TaskSelectDecoded) => void;
+  row: DayItem;
+}) {
+  const { isDarkColorScheme } = useColorScheme();
+  if (row.type === "task") {
+    const { task } = row.item;
+    const details = taskDetails(task);
+    const isDone = task.status === "done";
+    return (
+      <ItemRow
+        accessibilityLabel={describeBlock(
+          task.title,
+          row.item.start,
+          row.item.end,
+          details
+        )}
+        details={details}
+        // Over the row, not inside it, so the row and the circle are
+        // each one thing to VoiceOver.
+        mark={
+          <Checkbox
+            accessibilityLabel={`Done: ${task.title}`}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: isDone }}
+            checked={isDone}
+            // 26 by 34pt. The slop makes the target 44pt.
+            hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
+            onCheckedChange={() => onToggleTask(task)}
+            style={{
+              left: ROW_MARGIN_PT + TIME_WIDTH_PT + ROW_GAP_PT,
+              position: "absolute",
+              top: 2,
+            }}
+          />
+        }
+        onPress={() => onOpenTask(task)}
+        struck={isDone}
+        times={segmentTimes(row.item)}
+        title={task.title}
+      />
+    );
+  }
+  if (row.type === "workout") {
+    const details = workoutDetails(row.item.details);
+    const title = row.item.title || "Workout";
+    return (
+      <ItemRow
+        accessibilityLabel={describeBlock(
+          title,
+          row.item.start,
+          row.item.end,
+          details
+        )}
+        color={isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light}
+        details={details}
+        onPress={() => onOpenWorkout(row.item)}
+        times={segmentTimes(row.item)}
+        title={title}
+      />
+    );
+  }
+  return <EventRow onOpen={onOpenEvent} row={row} />;
+}
+
 /** How far the agenda is scrolled, for its sticky headings. */
 const AgendaScrollContext = createContext<SharedValue<number> | null>(null);
 
@@ -413,7 +491,6 @@ export function Agenda({
   start,
   today,
 }: AgendaProps) {
-  const { isDarkColorScheme } = useColorScheme();
   const { bottom: bottomInset } = useSafeAreaInsets();
   const rows = useMemo(
     () => agendaRows({ earlier, items, later, start, today }),
@@ -461,64 +538,15 @@ export function Agenda({
     if (row.type === "gap") {
       return <DayHeading day={row.day} isEmpty last={row.last} today={today} />;
     }
-    if (row.type === "task") {
-      const { task } = row.item;
-      const details = taskDetails(task);
-      const isDone = task.status === "done";
-      return (
-        <ItemRow
-          accessibilityLabel={describeBlock(
-            task.title,
-            row.item.start,
-            row.item.end,
-            details
-          )}
-          details={details}
-          // Over the row, not inside it, so the row and the circle are
-          // each one thing to VoiceOver.
-          mark={
-            <Checkbox
-              accessibilityLabel={`Done: ${task.title}`}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: isDone }}
-              checked={isDone}
-              // 26 by 34pt. The slop makes the target 44pt.
-              hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-              onCheckedChange={() => onToggleTask(task)}
-              style={{
-                left: ROW_MARGIN_PT + TIME_WIDTH_PT + ROW_GAP_PT,
-                position: "absolute",
-                top: 2,
-              }}
-            />
-          }
-          onPress={() => onOpenTask(task)}
-          struck={isDone}
-          times={segmentTimes(row.item)}
-          title={task.title}
-        />
-      );
-    }
-    if (row.type === "workout") {
-      const details = workoutDetails(row.item.details);
-      const title = row.item.title || "Workout";
-      return (
-        <ItemRow
-          accessibilityLabel={describeBlock(
-            title,
-            row.item.start,
-            row.item.end,
-            details
-          )}
-          color={isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light}
-          details={details}
-          onPress={() => onOpenWorkout(row.item)}
-          times={segmentTimes(row.item)}
-          title={title}
-        />
-      );
-    }
-    return <EventRow onOpen={onOpenEvent} row={row} />;
+    return (
+      <DayItemRow
+        onOpenEvent={onOpenEvent}
+        onOpenTask={onOpenTask}
+        onOpenWorkout={onOpenWorkout}
+        onToggleTask={onToggleTask}
+        row={row}
+      />
+    );
   };
 
   return (

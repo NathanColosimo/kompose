@@ -117,12 +117,8 @@ function allDay(id: string, start: string, end = start) {
   };
 }
 
-/**
- * What a week's row of December 2026 shows: each bar as its id, the
- * weekdays it covers and its line, with "<" or ">" where the item runs on
- * past the bar, and each day's "+N".
- */
-function row(
+/** The week of December 2026 from `weekOf`, and what its row shows. */
+function weekShown(
   weekOf: string,
   lines: number,
   events: ReturnType<typeof allDay>[],
@@ -130,8 +126,6 @@ function row(
 ) {
   const first = Temporal.PlainDate.from(weekOf);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const weekday = (column: number) =>
-    week[column]?.toLocaleString("en-US", { weekday: "short" });
   const shown = weekBars(
     week,
     {
@@ -146,6 +140,18 @@ function row(
     lines,
     month("2026-12")
   );
+  return { shown, week };
+}
+
+/**
+ * What a week's row of December 2026 shows: each bar as its id, the
+ * weekdays it covers and its line, with "<" or ">" where the item runs on
+ * past the bar, and each day's "+N".
+ */
+function row(...of: Parameters<typeof weekShown>) {
+  const { shown, week } = weekShown(...of);
+  const weekday = (column: number) =>
+    week[column]?.toLocaleString("en-US", { weekday: "short" });
   return [
     ...shown.bars.map((bar) => {
       const id =
@@ -256,4 +262,20 @@ test("a short cell gives its last line to the count, on that day only", () => {
     "+3 Wed line 2",
   ]);
   expect(row("2026-12-06", 1, [], morning(2))).toEqual(["+2 Wed line 0"]);
+});
+
+test("a day's dots are its first three items, the all-day ones first", () => {
+  const { shown } = weekShown(
+    "2026-12-06",
+    3,
+    [allDay("trip", "2026-12-08", "2026-12-09")],
+    morning(3)
+  );
+  const dots = shown.days.map((day) =>
+    day.dots.map((dot) =>
+      dot.type === "task" ? dot.item.task.id : dot.item.source.event.id
+    )
+  );
+  // Sunday to Saturday; the tasks are on Wednesday the 9th.
+  expect(dots).toEqual([[], [], ["trip"], ["trip", "t1", "t2"], [], [], []]);
 });

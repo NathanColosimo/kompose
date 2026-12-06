@@ -10,7 +10,8 @@ export type AgendaRow = { day: Temporal.PlainDate; key: string } & (
   | DayItem
 );
 
-function itemKey(row: DayItem): string {
+/** A key for a day's item, the same one in every list of it. */
+export function itemKey(row: DayItem): string {
   if (row.type === "task") {
     return row.item.task.id;
   }

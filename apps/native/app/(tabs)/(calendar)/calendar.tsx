@@ -760,12 +760,14 @@ export default function CalendarTab() {
   );
 
   // The header's +: a new event at the next half hour, on today when today
-  // is on screen and otherwise on the first day shown. Where an event can't
-  // be made, the chooser says why and offers a task.
+  // is on screen and otherwise on the first day shown; in the Month view,
+  // on the day that is picked. Where an event can't be made, the chooser
+  // says why and offers a task.
   const createFromHeader = () => {
+    const shownDays = view === "month" ? 1 : pager.count;
     const shown = isAgenda
       ? agendaShownDaysRef.current
-      : { first: pager.date, last: pager.date.add({ days: pager.count - 1 }) };
+      : { first: pager.date, last: pager.date.add({ days: shownDays - 1 }) };
     const isTodayShown =
       Temporal.PlainDate.compare(shown.first, today) <= 0 &&
       Temporal.PlainDate.compare(today, shown.last) <= 0;
@@ -838,6 +840,12 @@ export default function CalendarTab() {
               isOn={view === "month"}
               onPress={() => {
                 setChosenSlot(null);
+                // This month opens on today, with its list.
+                if (
+                  pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())
+                ) {
+                  setCurrentDate(today);
+                }
                 setView("month");
               }}
             >
@@ -1056,7 +1064,16 @@ export default function CalendarTab() {
         </GestureDetector>
       )}
       {view === "month" ? (
-        <MonthView items={itemsByDay} onOpenDay={openDay} today={today} />
+        <MonthView
+          items={itemsByDay}
+          onCreate={openCreateChooserForDay}
+          onOpenDay={openDay}
+          onOpenEvent={openEvent}
+          onOpenTask={openTask}
+          onOpenWorkout={openWorkout}
+          onToggleTask={toggleTaskDone}
+          today={today}
+        />
       ) : null}
       <TodayButton
         day={today.day}
