@@ -38,13 +38,11 @@ Top to bottom, each group a card (`FormSection`):
 2. **Schedule.** Start (a date chip, then a time chip once there is a date),
    Due, Duration, Repeat. A chip opens its picker inside the row: the iOS
    calendar for a date, wheels for a time or a duration. One picker is open at
-   a time. Under an open date or time is a chip that removes the value. A
-   start date can't be removed while the task repeats. Opening the calendar
-   of a date that isn't set sets nothing: Today and Tomorrow sit above it,
-   and one of them or a day in the calendar sets the date. Until then the
-   calendar is drawn in grey (`unset` on `FormDatePicker`), because iOS
-   always draws one day as chosen and in the app's dark accent today looked
-   picked while the chip said None.
+   a time. A chip with nothing set ("None", "Add time") sets its value as
+   it opens: today for a date, the next half hour for a time. iOS can't draw
+   a calendar or a wheel with nothing chosen, so an open picker always shows
+   what its chip says. Under an open date or time is a chip that removes the
+   value. A start date can't be removed while the task repeats.
 3. **Repeat rows**, shown once Repeat isn't "Never": Every (a stepper),
    the weekdays for a weekly repeat, the day for a monthly one, and Ends
    (never, on a date, or after a number of times). Choosing a repeat for a

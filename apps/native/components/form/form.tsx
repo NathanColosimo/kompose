@@ -607,34 +607,20 @@ function PickerSlot({
   return <View style={style}>{isRowDrawn ? children : null}</View>;
 }
 
-/**
- * The calendar's accent while no day is chosen. The calendar can't be drawn
- * without a chosen day, so it shows today as one; in this grey, today's
- * disc reads as a mark like the one iOS draws under today, not as a choice.
- * The number on it is white: 3.2:1 on the light grey, 5.6:1 on the dark.
- */
-const UNSET_ACCENT = { dark: "#6B6761", light: "#958F83" };
-
-/**
- * The iOS calendar (for a date) or wheels (for a time), inside a row. With
- * `unset`, `value` is only the day the calendar opens on.
- */
+/** The iOS calendar (for a date) or wheels (for a time), inside a row. */
 export function FormDatePicker({
   minimumDate,
   mode,
   onChange,
-  unset = false,
   value,
 }: {
   minimumDate?: Date;
   mode: "date" | "time";
   onChange: (value: Date) => void;
-  unset?: boolean;
   value: Date;
 }) {
   const { colorScheme } = useColorScheme();
-  const foreground = useColor("foreground");
-  const accentColor = unset ? UNSET_ACCENT[colorScheme] : foreground;
+  const accentColor = useColor("foreground");
   const isCalendar = mode === "date";
   return (
     <PickerSlot style={isCalendar ? CALENDAR_SLOT : WHEEL_SLOT}>
