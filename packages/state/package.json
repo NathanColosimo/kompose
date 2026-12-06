@@ -30,7 +30,7 @@
     "jotai-family": "catalog:",
     "jotai-tanstack-query": "catalog:",
     "react": "catalog:",
-    "rrule-temporal": "2.3.0",
+    "rrule-temporal": "2.3.1",
     "temporal-polyfill": "catalog:",
     "uuidv7": "catalog:"
   },
