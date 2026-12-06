@@ -2,7 +2,7 @@ import type {
   DeleteScope,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
-import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import type { RecurrenceScope, SendUpdates } from "@kompose/google-cal/schema";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
@@ -43,6 +43,30 @@ export function askScope<TScope extends string>({
     })),
     { style: "cancel", text: "Cancel" },
   ]);
+}
+
+/**
+ * Asks, as Google Calendar does when a save changes who is invited, whether
+ * to email the guests. `onPick` gets Google's `sendUpdates`, or nothing at
+ * once when the guests didn't change; Cancel goes back to the editor.
+ */
+export function askGuestInvitations(
+  changed: boolean,
+  onPick: (sendUpdates: SendUpdates | undefined) => void
+) {
+  if (!changed) {
+    onPick(undefined);
+    return;
+  }
+  Alert.alert(
+    "Send invitations?",
+    "Google Calendar can email the guests about this change.",
+    [
+      { onPress: () => onPick("all"), text: "Send" },
+      { onPress: () => onPick("none"), text: "Don't send" },
+      { style: "cancel", text: "Cancel" },
+    ]
+  );
 }
 
 /**

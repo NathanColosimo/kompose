@@ -1,11 +1,13 @@
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
+  SendUpdates,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { guestsChanged } from "@kompose/state/google-event-guests";
 import type { EventRecurrencePattern } from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
@@ -45,7 +47,11 @@ import { readEventTitle } from "@/components/calendar/event-reading";
 import { draftTimes } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
-import { askEventSaveScope, askScope } from "@/lib/scope-alert";
+import {
+  askEventSaveScope,
+  askGuestInvitations,
+  askScope,
+} from "@/lib/scope-alert";
 
 /**
  * The draft the event page opens on. An event has no address of its own
@@ -68,6 +74,7 @@ export function newEventDraft(
   const end = day.toPlainDateTime(startTime).add({ minutes: 30 });
   return {
     allDay: false,
+    attendees: [],
     calendar,
     colorId: null,
     conferenceData: null,
@@ -90,6 +97,7 @@ export function draftFromEvent(
 ): EditEventDraft {
   const calendar = { accountId, calendarId };
   const fields = {
+    attendees: event.attendees ?? [],
     calendar,
     colorId: event.colorId ?? null,
     conferenceData: event.conferenceData ?? null,
@@ -307,6 +315,7 @@ export function useEventEditor({
   function payloadOf(from: EventDraft, summary: string) {
     const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
     return {
+      attendees: from.attendees,
       colorId: from.colorId ?? undefined,
       conferenceData: from.conferenceData ?? undefined,
       description: from.description.trim() || undefined,
@@ -318,12 +327,15 @@ export function useEventEditor({
     };
   }
 
-  function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
+  function commitUpdate(
+    current: EditEventDraft,
+    scope: RecurrenceScope,
+    sendUpdates: SendUpdates | undefined
+  ) {
     const { accountId, calendarId } = current.sourceCalendar;
     const payload = payloadOf(current, current.summary.trim());
     // For the series, only what the user changed: a rescheduled
-    // occurrence's own title doesn't spread to it, and a field the editor
-    // never showed (guests, say) can't carry an old copy onto the series.
+    // occurrence's own title or guests don't spread to it.
     const event =
       scope === "this"
         ? { ...current.sourceEvent, ...payload }
@@ -333,6 +345,12 @@ export function useEventEditor({
               edited: payload,
               occurrence: current.sourceEvent,
             }),
+            attendees: guestsChanged(
+              current.sourceEvent.attendees,
+              current.attendees
+            )
+              ? current.attendees
+              : undefined,
             recurrence: payload.recurrence,
           };
     const destinationCalendarId =
@@ -351,6 +369,7 @@ export function useEventEditor({
         eventId: current.eventId,
         failureMessage: SAVE_FAILED,
         recurrenceScope: scope,
+        sendUpdates,
       })
       // A new calendar is a second write, with the ID the first returned.
       .then((saved) =>
@@ -414,6 +433,14 @@ export function useEventEditor({
     if (!canSave) {
       return;
     }
+    // Changed guests are emailed, or not, as the user says.
+    askGuestInvitations(
+      guestsChanged(initialDraft.attendees, draft.attendees),
+      commit
+    );
+  }
+
+  function commit(sendUpdates: SendUpdates | undefined) {
     if (draft.mode === "create") {
       const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(
@@ -428,6 +455,7 @@ export function useEventEditor({
           calendarId: event.calendar.calendarId,
           event: payloadOf(event, final.title ?? typedTitle),
           failureMessage: CREATE_FAILED,
+          sendUpdates,
         });
       };
       onClose();
@@ -440,12 +468,12 @@ export function useEventEditor({
       return;
     }
     if (!repeats(draft)) {
-      commitUpdate(draft, "this");
+      commitUpdate(draft, "this", sendUpdates);
       return;
     }
     askEventSaveScope(
       saveChanges(draft),
-      (scope) => commitUpdate(draft, scope),
+      (scope) => commitUpdate(draft, scope, sendUpdates),
       series.retry
     );
   }

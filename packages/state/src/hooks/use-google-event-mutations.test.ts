@@ -16,6 +16,7 @@ import type { UpdateGoogleEventVariables } from "./use-google-event-mutations";
 import {
   createGoogleEventMutationOptions,
   deleteGoogleEventMutationOptions,
+  respondToGoogleEventMutationOptions,
   updateGoogleEventMutationOptions,
 } from "./use-google-event-mutations";
 
@@ -30,7 +31,7 @@ const standup: Event = {
   summary: "Standup",
 };
 
-type Route = "create" | "delete" | "update";
+type Route = "create" | "delete" | "respond" | "update";
 
 /**
  * A client whose one route answers with `answer`, after `meanwhile` (the
@@ -207,6 +208,18 @@ test("an update sends its scope and event, not the editor's options", async () =
   expect(plain).toEqual([
     { ...calendar, event: planning, eventId: "event", scope: "this" },
   ]);
+});
+
+test("an update sends the event's guests, and who Google should email", async () => {
+  const attendees = [
+    { email: "me@example.com", organizer: true, self: true },
+    { email: "guest@example.com", responseStatus: "accepted" },
+  ];
+  const { sent } = await update({
+    answer: failed,
+    variables: { event: { ...standup, attendees }, sendUpdates: "none" },
+  });
+  expect(sent).toMatchObject([{ event: { attendees }, sendUpdates: "none" }]);
 });
 
 test("a failed update says what failed, in the editor's words", async () => {
@@ -390,6 +403,16 @@ test("every write marks the calendar's events and series stale, saved or failed"
         queryClient,
         deleteGoogleEventMutationOptions(queryClient, config(orpc))
       ).mutate(removal),
+    respond: (queryClient, orpc) =>
+      new MutationObserver(
+        queryClient,
+        respondToGoogleEventMutationOptions(queryClient, config(orpc))
+      ).mutate({
+        ...calendar,
+        eventId: "event",
+        response: "accepted",
+        scope: "this",
+      }),
     update: (queryClient, orpc) =>
       new MutationObserver(
         queryClient,
@@ -397,7 +420,7 @@ test("every write marks the calendar's events and series stale, saved or failed"
       ).mutate({ ...calendar, event: standup, eventId: "event" }),
   };
   const answers = [() => Promise.resolve(standup), failed];
-  const routes: Route[] = ["create", "delete", "update"];
+  const routes: Route[] = ["create", "delete", "respond", "update"];
   const runs = routes.flatMap((route) =>
     answers.map(async (answer) => {
       const queryClient = new QueryClient();
@@ -412,7 +435,7 @@ test("every write marks the calendar's events and series stale, saved or failed"
     })
   );
   expect(await Promise.all(runs)).toEqual(
-    Array.from({ length: 6 }, () => [true, true])
+    Array.from({ length: 8 }, () => [true, true])
   );
 });
 
@@ -512,4 +535,128 @@ test("an update made all day keeps its end day and other recurrence lines", asyn
   expect(sent).toMatchObject([
     { event: { recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261120", skipped] } },
   ]);
+});
+
+// --- respond ---
+
+const me = {
+  email: "me@example.com",
+  responseStatus: "needsAction",
+  self: true,
+};
+const host = { email: "host@example.com", organizer: true };
+/** A weekly invitation's first two occurrences, and one that isn't its. */
+const retros: Event[] = ["retro_1", "retro_2"].map((id) => ({
+  ...standup,
+  attendees: [host, me],
+  id,
+  recurringEventId: "retro",
+}));
+const invited: Event = { ...standup, attendees: [host, me], id: "review" };
+
+/**
+ * An answer to an invitation in November's list, which the server answers
+ * with `answer`; and what it was sent, what the app was told, and each
+ * event's answer in the list while it was sent and after.
+ */
+async function respond(params: {
+  answer: () => Promise<unknown>;
+  eventId: string;
+  meanwhile?: (queryClient: QueryClient) => void;
+  scope: "all" | "this";
+}) {
+  const told: Error[] = [];
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(november, [...retros, invited, standup]);
+  const server = stubbedServer(queryClient, "respond", params.answer, () =>
+    params.meanwhile?.(queryClient)
+  );
+  const observer = new MutationObserver(
+    queryClient,
+    respondToGoogleEventMutationOptions(queryClient, {
+      notifyError: (error) => told.push(error),
+      orpc: server.orpc,
+    })
+  );
+  const variables = {
+    ...calendar,
+    eventId: params.eventId,
+    response: "declined" as const,
+    scope: params.scope,
+  };
+  await observer
+    .mutate({ ...variables, failureMessage: "Couldn't answer." })
+    .catch(() => undefined);
+  const answers = (events: unknown) =>
+    (events as Event[]).map(
+      (event) => event.attendees?.find((guest) => guest.self)?.responseStatus
+    );
+  return {
+    after: answers(queryClient.getQueryData(november)),
+    sent: server.sent,
+    told,
+    variables,
+    whileSent: answers(server.whileSent[0]),
+  };
+}
+
+test("an answer shows on the event at once, and is sent without the editor's options", async () => {
+  const { after, sent, variables, whileSent } = await respond({
+    answer: () => Promise.resolve(invited),
+    eventId: "review",
+    scope: "this",
+  });
+  expect(sent).toEqual([variables]);
+  expect(whileSent).toEqual([
+    "needsAction",
+    "needsAction",
+    "declined",
+    undefined,
+  ]);
+  expect(after).toEqual(whileSent);
+});
+
+test("an answer for one occurrence leaves the series' others", async () => {
+  const { whileSent } = await respond({
+    answer: failed,
+    eventId: "retro_1",
+    scope: "this",
+  });
+  expect(whileSent).toEqual([
+    "declined",
+    "needsAction",
+    "needsAction",
+    undefined,
+  ]);
+});
+
+test("an answer for a whole series shows on each occurrence, and goes back on failure", async () => {
+  const { after, told, whileSent } = await respond({
+    answer: failed,
+    eventId: "retro_2",
+    scope: "all",
+  });
+  expect(whileSent).toEqual(["declined", "declined", "needsAction", undefined]);
+  expect(after).toEqual([
+    "needsAction",
+    "needsAction",
+    "needsAction",
+    undefined,
+  ]);
+  expect(told.map((error) => error.message)).toEqual(["Couldn't answer."]);
+});
+
+test("a failed answer keeps a newer one from another device", async () => {
+  const accepted = {
+    ...invited,
+    attendees: [host, { ...me, responseStatus: "accepted" }],
+  };
+  const { after } = await respond({
+    answer: failed,
+    eventId: "review",
+    meanwhile: (queryClient) =>
+      queryClient.setQueryData(november, [...retros, accepted, standup]),
+    scope: "this",
+  });
+  expect(after[2]).toBe("accepted");
 });

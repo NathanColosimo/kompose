@@ -168,6 +168,10 @@
       bars show; a day with more has "+N more" under them, which lists
       every all-day event that day. VoiceOver reads it as "3 more all-day
       events".
+    - **Invitations** the user hasn't said Yes to are hollow, in their
+      colour's outline: dashed for Maybe, and faint with the title struck
+      through for No (mobile-event-editor.md, "Invitations"). The agenda
+      and the month strike through and fade a declined one.
     - **Workouts and sleep** from a connected plugin (WHOOP, Apple Health),
       as on the web. A workout is a block. A sleep is a violet band behind
       the day's blocks (`SleepBand` in `day-column.tsx`), which takes no

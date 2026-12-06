@@ -1,4 +1,5 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { EventReply } from "@kompose/state/google-event-guests";
 import { extractMeetingLink } from "@kompose/state/meeting";
 import {
   formatClockRange,
@@ -783,15 +784,32 @@ function PinnedTextView({
   );
 }
 
-/** Surface colors for an event: a tint of its color, with the full color as a bar. */
-export function useEventSurface(color: string | undefined) {
+/**
+ * Surface colors for an event: a tint of its color, with the full color as
+ * a bar. An invitation the user hasn't said yes to is drawn as Google
+ * Calendar draws it, by `reply`: hollow with an outline until it is
+ * answered, the outline dashed for "maybe", and hollow, faint and struck
+ * through once declined.
+ */
+export function useEventSurface(
+  color: string | undefined,
+  reply?: EventReply | null
+) {
   const { isDarkColorScheme } = useColorScheme();
   const theme = isDarkColorScheme ? THEME.dark : THEME.light;
   const base = color ?? theme.foreground;
+  const hollow = reply != null && reply !== "accepted";
+  const declined = reply === "declined";
   return {
     bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.8),
-    border: mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
-    fill: mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
+    border: hollow
+      ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
+      : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
+    dashed: reply === "tentative",
+    declined,
+    fill: hollow
+      ? theme.background
+      : mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
   };
 }
 
@@ -836,10 +854,11 @@ function Surface({
       style={{
         backgroundColor: surface.fill,
         borderColor: surface.border,
+        borderStyle: surface.dashed ? "dashed" : "solid",
         borderWidth: 1,
       }}
     >
-      {continuesBefore ? null : (
+      {continuesBefore || surface.declined ? null : (
         <View style={{ backgroundColor: surface.bar, width: 3 }} />
       )}
       <View
@@ -1095,6 +1114,8 @@ interface EventBlockProps
   drag?: BlockDrag;
   /** Opens the editor. Without it, taps still don't fall through to the grid. */
   onPress?: () => void;
+  /** The user's answer, when the event is one they were invited to. */
+  reply?: EventReply | null;
 }
 
 /** A timed Google event, or a workout, on the grid. */
@@ -1105,11 +1126,12 @@ export function EventBlock({
   end,
   minutes,
   onPress,
+  reply,
   start,
   title,
   ...position
 }: EventBlockProps) {
-  const surface = useEventSurface(color);
+  const surface = useEventSurface(color, reply);
   const placement = positionStyle(position);
   const widths = blockWidths(placement.width);
   const dragged = useBlockDrag(drag, placement, position);
@@ -1146,7 +1168,7 @@ export function EventBlock({
             tight={isTight(textMinutes)}
           >
             <PinnedText
-              className="min-w-0 flex-1"
+              className={`min-w-0 flex-1 ${surface.declined ? "opacity-60" : ""}`}
               spans={position.clearSpans}
               top={position.top + dragged.movedPt}
             >
@@ -1156,6 +1178,7 @@ export function EventBlock({
                 minutes={textMinutes}
                 room={textRoom(textMinutes, drawn, dragged.height)}
                 start={shown.start}
+                struck={surface.declined}
                 tight={isTight(textMinutes)}
                 title={title}
                 width={placement.width}
@@ -1464,6 +1487,7 @@ export function AllDayBlock({
   continuesAfter,
   continuesBefore,
   onPress,
+  reply,
   title,
 }: {
   color: string | undefined;
@@ -1471,9 +1495,11 @@ export function AllDayBlock({
   continuesAfter: boolean;
   continuesBefore: boolean;
   onPress: () => void;
+  /** The user's answer, when the event is one they were invited to. */
+  reply: EventReply | null;
   title: string;
 }) {
-  const surface = useEventSurface(color);
+  const surface = useEventSurface(color, reply);
   const scale = useCalendarTextScale();
   return (
     <Pressable
@@ -1490,7 +1516,7 @@ export function AllDayBlock({
         surface={surface}
       >
         <Text
-          className="font-sans-medium text-foreground text-[10px] leading-[13px]"
+          className={`font-sans-medium text-foreground text-[10px] leading-[13px] ${surface.declined ? "line-through opacity-60" : ""}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           numberOfLines={1}
         >

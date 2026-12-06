@@ -1,5 +1,6 @@
 import { MenuView } from "@expo/ui/community/menu";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { eventReply } from "@kompose/state/google-event-guests";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { memo, useEffect, useRef, useState } from "react";
@@ -49,6 +50,7 @@ const AllDayEventBar = memo(function AllDayEventBarInner({
       continuesAfter={continuesAfter}
       continuesBefore={continuesBefore}
       onPress={() => onOpen(item.source)}
+      reply={eventReply(item.source.event)}
       title={item.source.event.summary || "(No title)"}
     />
   );

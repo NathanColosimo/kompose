@@ -24,6 +24,10 @@ native too; they and the empty slot's chooser are at the end of this page.
 - Shared recurrence logic: `packages/state/src/google-event-recurrence.ts`,
   `packages/state/src/series-edit.ts` and
   `packages/state/src/recurrence-scope-options.ts`.
+- Guests and answers: `packages/state/src/google-event-guests.ts` (who is
+  invited, the user's own answer, which addresses can be added) and
+  `respondToGoogleEventMutationOptions` in
+  `packages/state/src/hooks/use-google-event-mutations.ts`.
 
 ## Opening it
 
@@ -47,7 +51,8 @@ bottom:
 
 1. **Title**, the page's heading: 26pt, in the serif, written in place, with
    no card around it. A new event opens with the title focused, and reads
-   it as it's typed (see "Typing a whole event").
+   it as it's typed (see "Typing a whole event"). An invitation has
+   **Going?** under it (see "Invitations").
 2. **Schedule**, a card (`FormSection`), as is each group below. All day (a
    switch), Starts and Ends (a date chip, and a time
    chip unless all-day), then Repeat. A chip opens its picker inside the row:
@@ -70,8 +75,8 @@ bottom:
    under the row, the calendar's own first ("Default"). Video call is "Join
    …" when the event has a link, else a chip that adds a Google Meet link
    when the event saves.
-5. **Guests**, when the event has any: each name and what they answered.
-   Read-only; guests are changed in Google Calendar.
+5. **Guests** (see "Guests"): each name and what they answered, and a row
+   that adds one by email.
 6. **Notes.** Last, in a card that takes the height the page has left
    (`FormNotes`): two lines tall on a page longer than the screen, until
    notes grow it.
@@ -96,7 +101,60 @@ Locked, Gmail and birthday events, and those on a calendar the user can only
 view, open as details instead of a form: the title as the heading with the
 time and the repeat in words under it (`FormHeading`), then the calendar, a
 Join chip, the place (opens Maps), the notes, the guests, and why it can't
-be edited. The bar has the system's back button only.
+be edited. The bar has the system's back button only. An invitation among them still has Going?, above the notes: an answer is the
+guest's own to change.
+
+## Invitations
+
+An invitation is an event someone else organises that the user is a guest of
+(`isInvitation`: the user is among `attendees`, and `organizer.self` is
+false).
+
+- **Going?** has Yes, Maybe and No, the current answer lit, and "Invited by
+  …" under the card. A tap saves at once, without ✓: the chip lights, the
+  event's block changes, and a failed save puts both back and shows the
+  app's error alert ("Couldn't save your answer to the invitation.").
+- An occurrence of a repeating invitation asks first, in the save's alert
+  (`askScope`): Only this occurrence, or Entire series. There is no "this
+  and following": Google has no such answer.
+- The answer is its own write, `events.respond`. The server reads the event
+  again and sends it back to Google with only the user's `responseStatus`
+  changed, so an old copy on the phone can't undo what the organiser changed
+  meanwhile; for Entire series it does this to the series' master. It sends
+  `sendUpdates: "all"`, so Google tells the organiser as its own apps do.
+- The page's draft takes the answer too, so a ✓ after it doesn't send the
+  old one.
+- On the calendar, an invitation that isn't a plain Yes is hollow, in its
+  colour's outline: unanswered with a solid outline, Maybe with a dashed
+  one, and No faint, with its title struck through and no colour bar
+  (`useEventSurface` in `calendar-blocks.tsx`). The agenda and the month
+  strike through and fade a declined one.
+
+## Guests
+
+- On an event the user can change, the Guests card lists each person (rooms
+  are left out), with the address under a name and what they answered:
+  Organizer, Going, Maybe, Not going or Invited. A long name wraps to a
+  second line and a long address is cut in its middle, so the name and the
+  domain both stay. A new event has the card too, with only the row that
+  adds.
+- **Add a guest by email**: the email keyboard, with no capitals or
+  autocorrect. Add (and Return) is off until what's typed is a whole address
+  that isn't on the list (`newGuestEmail`), so a bad address can't be added.
+  Return keeps the keyboard for the next address, and the form scrolls to
+  keep the row above the keyboard as the list grows (`useFormReveal`).
+- **Remove**: swipe a guest left for Remove; VoiceOver has it as the row's
+  delete action. The organiser has none.
+- An invitation's guests are read-only: they are its organiser's to change.
+- A save that added or removed someone asks "Send invitations?" first: Send
+  (`sendUpdates: "all"`), Don't send (`"none"`), or Cancel, which goes back
+  to the editor. A save that changed no one doesn't ask and sends no
+  `sendUpdates`, which Google takes as "none".
+- A save for a whole series sends the guests only when they changed, like
+  its other fields; the server keeps the series' own otherwise.
+- The web app has no guests UI. Its saves send an event's guests back as
+  they were, or leave them out of a series save, so neither drops them
+  (tests in `drop-handlers.test.ts` and `packages/google-cal/client.test.ts`).
 
 ## Typing a whole event
 
@@ -153,6 +211,8 @@ to weekly on Monday to Friday.
   (they look the same): iOS starts the slide back at the touch, where a
   button handled in JavaScript started it two or three frames later.
 - **••• → Delete event** asks first, with the scope for a repeating event.
+- A save that changed who is invited asks whether to email the guests first
+  (see "Guests"), before any question about a repeating event's scope.
 - A new calendar is a second write after the save, with the ID the save
   returned. If the edits save and the move doesn't, the alert says so.
 - Timed saves send `start.timeZone` and `end.timeZone`. `draftTimes` keeps an
@@ -252,6 +312,12 @@ page.
 - "Yoga every Tue and Thu 6pm" sets Repeat to Weekly on Tuesday and
   Thursday, says so under the title, and saves as "Yoga".
 - Each picker opens in its row and closes when another opens.
+- An invitation shows Going?; a tap lights the answer and changes the
+  event's block without ✓. A repeating one asks "Only this occurrence" or
+  "Entire series".
+- "name@example" can't be added as a guest; "name@example.com" can, and the
+  row stays above the keyboard. A swipe left on a guest removes them. ✓ then
+  asks "Send invitations?".
 - The end can't be set before the start; moving the start keeps the length.
 - ✓ closes at once and the calendar shows the change.
 - Saving a repeating event asks for scope; Cancel keeps the edits. Moving an

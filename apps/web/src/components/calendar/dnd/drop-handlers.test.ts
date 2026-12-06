@@ -49,6 +49,37 @@ describe("buildGoogleMoveUpdate", () => {
   });
 });
 
+test("a moved or resized event is sent with its guests", () => {
+  // The web has no guests UI: a save that left them out would uninvite them.
+  const attendees = [
+    { email: "me@example.com", organizer: true, self: true },
+    { email: "guest@example.com", responseStatus: "accepted" },
+  ];
+  const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
+  const dragged = {
+    accountId: "acct",
+    calendarId: "cal",
+    end: start.add({ hours: 1 }),
+    event: {
+      attendees,
+      end: { dateTime: "2026-11-10T10:00:00-05:00" },
+      id: "review",
+      start: { dateTime: "2026-11-10T09:00:00-05:00" },
+    },
+    start,
+  };
+  const moved = buildGoogleMoveUpdate(
+    { ...dragged, type: "google-event" },
+    start.add({ hours: 2 })
+  );
+  const resized = buildGoogleResizeUpdate({
+    data: { ...dragged, direction: "end", type: "google-event-resize" },
+    targetDateTime: start.add({ hours: 3 }),
+  });
+  expect(moved?.event.attendees).toEqual(attendees);
+  expect(resized?.event.attendees).toEqual(attendees);
+});
+
 describe("drops back where they started", () => {
   const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
   const event = {
