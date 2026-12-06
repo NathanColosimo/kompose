@@ -39,12 +39,24 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
+import type {
+  NavigationProp,
+  NavigationState,
+  ParamListBase,
+} from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -107,6 +119,8 @@ import { useEventDrag } from "@/components/calendar/event-drag";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import { TimeGrid } from "@/components/calendar/time-grid";
+import type { TodayWay } from "@/components/calendar/today-button";
+import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
@@ -174,6 +188,48 @@ function plainDateFromLink(date: string): Temporal.PlainDate | null {
   }
 }
 
+/**
+ * Which way today is from the `count` days from `first`, or from their
+ * month in the Month view. Null while today is among them.
+ */
+function wayToToday({
+  count,
+  first,
+  isMonth,
+  today,
+}: {
+  count: number;
+  first: Temporal.PlainDate;
+  isMonth: boolean;
+  today: Temporal.PlainDate;
+}): TodayWay | null {
+  if (isMonth) {
+    const months = Temporal.PlainYearMonth.compare(
+      today.toPlainYearMonth(),
+      first.toPlainYearMonth()
+    );
+    if (months === 0) {
+      return null;
+    }
+    return months < 0 ? "left" : "right";
+  }
+  const days = first.until(today).days;
+  if (days < 0) {
+    return "left";
+  }
+  return days >= count ? "right" : null;
+}
+
+/** The tabs' navigator, which says when a tab is tapped. */
+type TabsNavigation = NavigationProp<
+  ParamListBase,
+  string,
+  undefined,
+  NavigationState,
+  object,
+  { tabPress: { data: unknown } }
+>;
+
 export default function CalendarTab() {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
   const textColor = useColor("text");
@@ -190,9 +246,24 @@ export default function CalendarTab() {
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
-  // The first and last days with a row on screen; the agenda keeps it.
-  const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
   const store = useStore();
+  // The first and last days with a row on screen in the agenda, and which
+  // way today is from them.
+  const agendaShownDaysRef = useRef({ first: currentDate, last: currentDate });
+  const [agendaTodayWay, setAgendaTodayWay] = useState<TodayWay | null>(null);
+  const showAgendaDays = useCallback(
+    (first: Temporal.PlainDate, last: Temporal.PlainDate) => {
+      agendaShownDaysRef.current = { first, last };
+      const { compare } = Temporal.PlainDate;
+      const now = todayPlainDate(store.get(timezoneAtom));
+      if (compare(now, first) < 0) {
+        setAgendaTodayWay("up");
+      } else {
+        setAgendaTodayWay(compare(now, last) > 0 ? "down" : null);
+      }
+    },
+    [store]
+  );
 
   // Tasks: use the same query source as mutations to avoid stale editor state.
   // The mutation object is new on every render and `mutate` is not; the day
@@ -662,6 +733,32 @@ export default function CalendarTab() {
     }
   };
 
+  // Which way today is while it is out of view, for the Today button.
+  const todayWay = isAgenda
+    ? agendaTodayWay
+    : wayToToday({
+        count: pager.count,
+        first: pager.date,
+        isMonth: view === "month",
+        today,
+      });
+
+  // A tap on the Calendar tab while the calendar is showing goes to today,
+  // as a tab's second tap goes to the top of a list.
+  const navigation = useNavigation();
+  const onTabPress = useEffectEvent(() => {
+    if (navigation.isFocused()) {
+      goToToday();
+    }
+  });
+  useEffect(
+    () =>
+      navigation
+        .getParent<TabsNavigation | undefined>()
+        ?.addListener("tabPress", onTabPress),
+    [navigation]
+  );
+
   // The header's +: a new event at the next half hour, on today when today
   // is on screen and otherwise on the first day shown. Where an event can't
   // be made, the chooser says why and offers a task.
@@ -709,12 +806,10 @@ export default function CalendarTab() {
       )}
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
-          accessibilityLabel="Go to today"
-          onPress={goToToday}
-          style={{ fontFamily: "Sentient-Medium" }}
-        >
-          Today
-        </Stack.Toolbar.Button>
+          accessibilityLabel="Search"
+          icon="magnifyingglass"
+          onPress={() => router.push("/search")}
+        />
         <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
           <Stack.Toolbar.Menu inline>
             {[1, 2, 3].map((days) => (
@@ -755,12 +850,6 @@ export default function CalendarTab() {
           >
             Go to date…
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
-            icon="magnifyingglass"
-            onPress={() => router.push("/search")}
-          >
-            Search events
-          </Stack.Toolbar.MenuAction>
           {calendarsMenu}
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
@@ -780,9 +869,9 @@ export default function CalendarTab() {
           onOpenEvent={openEvent}
           onOpenTask={openTask}
           onOpenWorkout={openWorkout}
+          onShownDays={showAgendaDays}
           onToggleTask={toggleTaskDone}
           refreshControl={refreshControl(agendaDays.loadEarlier)}
-          shownDaysRef={agendaShownDaysRef}
           start={currentDate}
           today={today}
         />
@@ -969,6 +1058,12 @@ export default function CalendarTab() {
       {view === "month" ? (
         <MonthView items={itemsByDay} onOpenDay={openDay} today={today} />
       ) : null}
+      <TodayButton
+        day={today.day}
+        onPress={goToToday}
+        // Not over a block that is held, or the chooser on a slot.
+        way={lifted || chosenSlot ? null : todayWay}
+      />
     </View>
   );
 }

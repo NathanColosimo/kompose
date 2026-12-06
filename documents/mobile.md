@@ -19,13 +19,36 @@
 
 - **Calendar tab**
   - 1–3 day time grid. Swipe sideways to page through the days.
-  - Native header: the months in view as the title, Today (in the title's
-    typeface), a ⋯ menu and +. The menu has the view (1, 2 or 3 days,
-    Agenda or Month), "Go to date…", which opens the iOS calendar in a small
-    sheet, "Search events", and "Calendars", a submenu that shows
-    and hides calendars.
-    The title is at the bar's left, as on Tasks and Settings, and shrinks
-    before it would push a button off a narrow phone's bar.
+  - Native header: the months in view as the title, then search, a ⋯ menu
+    and +, the same three buttons in the same order as on Tasks. The menu
+    has the view (1, 2 or 3 days, Agenda or Month), "Go to date…", which
+    opens the iOS calendar in a small sheet, and "Calendars", a submenu
+    that shows and hides calendars.
+    The title is at the bar's left, as on Tasks and Settings, and is the
+    same size whatever it says: days across two months are "Nov – Dec
+    2026", and across a new year "Dec – Jan 2027".
+  - Today is a round glass button in the tab bar's row, to the bar's
+    right, where iOS puts a search button beside a tab bar. It is on
+    screen only while today is out of view: another page of days, another
+    month, or an agenda scrolled past today's rows. It shows today's date
+    in a calendar (the `6.calendar` symbol), and a chevron on the side
+    today is on says which way the calendar will go: left or right of the
+    date for a page of days, over or under it in the agenda. It fades and
+    grows in over 180 ms and out over 120 ms, and is hidden while a block
+    is held or the Event / Task chooser is on a slot
+    (`components/calendar/today-button.tsx`).
+    - It was a pill that said "Today", centred just over the tab bar. As a
+      second layer over the calendar it sat on the titles of the blocks
+      and agenda rows under it. In the bar's row it covers nothing the
+      bar's row doesn't, and it stays where it is when the agenda's scroll
+      shrinks the tab bar to one button at the left.
+    - The button is 48pt, and smaller on a phone with less room beside the
+      tab bar: it keeps 6pt from the bar and from the screen's edge (46pt
+      on a 390pt phone, with the same symbols).
+    - Today was a header button. A fourth button there made iOS fold the +
+      into a menu on a 402pt phone, and search needs the room.
+    - A tap on the Calendar tab while the calendar is showing goes to
+      today too, as a tab's second tap goes to the top of a list.
   - + opens a new event at the next half hour, in every view: on today when
     today is on screen, otherwise on the first day shown (in the agenda, the
     day of the first row on screen). When no event can be made (no Google
@@ -95,9 +118,9 @@
     - Not built: pull to refresh, a sliding Today, and the region's first
       day of the week (Hermes has no `Intl.Locale`, so weeks start on
       Sunday).
-  - Search events: the calendar fades to the search, with the field and
-    its ✕ in the header in place of the title and buttons, and the
-    keyboard rising as it does. It finds the events on the shown calendars
+  - Search events, from the header's magnifying glass: the calendar fades
+    to the search, with the field and its ✕ in the header in place of the
+    title and buttons, and the keyboard rising as it does. It finds the events on the shown calendars
     whose title, place or notes contain the text, from 12 months before
     this month to 12 months after.
     - The results are the Agenda's rows under the day each event starts
@@ -481,8 +504,10 @@ of its own under the buttons.
 - The title has no glass of its own, so these three screens have an opaque
   bar in the page's colour (`useTabRootScreenOptions`) and nothing scrolls
   behind it.
-- A title too wide for the room beside the calendar's buttons shrinks to fit
-  ("Dec 2026 – Jan 2027"). Left wider, iOS folds the buttons into a menu.
+- A title too wide for the room beside the buttons shrinks to fit: left
+  wider, iOS folds the buttons into a menu. No title is that wide at the
+  default text size (the longest, "September 2026", is 157pt and a
+  375pt phone has 175pt), so only a large system text size shrinks one.
 - Pages and sheets opened from a tab keep the native centred title.
 
 The tab bar shrinks only when the screen's scroll view is its first child, so
@@ -832,9 +857,9 @@ an editor and in Settings.
     Switched with the view, they brought a second render straight after
     the first, about 30 ms in which a day picked in Month could not show.
 - Header: the title is the months of the days in view (`visible-months.ts`:
-  "December 2026", "Nov – Dec 2026"). There are no previous and next buttons;
-  a swipe pages, and VoiceOver pages from a day header. Today slides when
-  today is the next page and jumps otherwise. `go-to-date.tsx` is a form
+  "December 2026", "Nov – Dec 2026", "Dec – Jan 2027"). There are no previous and next buttons;
+  a swipe pages, and VoiceOver pages from a day header. The Today button slides
+  the strip when today is the next page and jumps otherwise. `go-to-date.tsx` is a form
   sheet in the calendar's own stack that fits the iOS calendar; picking a day
   sets `currentDateAtom` and closes it. `day-numbers.tsx` is a short
   sheet in the same stack. There the sheet's content starts under its
@@ -1013,6 +1038,11 @@ an editor and in Settings.
       and the field and its ✕ are drawn by 989 to 1151 ms, where the open
       field was drawn by 1244 to 1665. The bar's glass goes on settling
       round the new items for about 300 ms more.
+    - From the header's button, on the iPhone 17 Pro simulator (a tab
+      switch reads 438 to 480 ms and has settled by 812 to 847): the
+      search starts to fade in at 619 to 625 ms and has settled with the
+      keyboard up by 1019 to 1186 ms. From the ⋯ menu it had settled 1223
+      to 1515 ms after the menu's row was tapped, itself a second tap.
   - The calendar stack names `calendar` as its first screen
     (`unstable_settings`). Without that the tab opens on the screen whose
     file name is shortest.

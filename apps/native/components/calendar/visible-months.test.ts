@@ -16,6 +16,6 @@ test("days across two months show both, short", () => {
   expect(title("2026-11-29", 3)).toBe("Nov – Dec 2026");
 });
 
-test("days across a new year show each month's year", () => {
-  expect(title("2026-12-31", 2)).toBe("Dec 2026 – Jan 2027");
+test("days across a new year show the new year once", () => {
+  expect(title("2026-12-31", 2)).toBe("Dec – Jan 2027");
 });

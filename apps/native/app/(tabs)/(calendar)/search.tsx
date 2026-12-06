@@ -30,10 +30,12 @@ import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
 
-// The bar outside the field: its margins, the close button and the gap
-// between the two, as in the Tasks tab's search. iOS folds both into a menu
-// when the field leaves the button less.
-const AROUND_FIELD_PT = 96;
+// The bar outside the field: the close button and the gap between the two,
+// as in the Tasks tab's search, and the bar's two margins. iOS folds field
+// and button into a ••• menu when the field leaves the button less.
+const BESIDE_FIELD_PT = 64;
+/** The bar's margin: 20pt on the widest phones, 16pt on the others. */
+const barMargin = (width: number) => (width >= 414 ? 20 : 16);
 
 /**
  * What a found event's row says under its title: its usual details, and
@@ -136,7 +138,7 @@ export default function EventSearchScreen() {
         <Stack.Toolbar.View>
           <View
             className="h-11 flex-row items-center gap-2 pr-2 pl-3"
-            style={{ width: width - AROUND_FIELD_PT }}
+            style={{ width: width - BESIDE_FIELD_PT - 2 * barMargin(width) }}
           >
             <Icon as={Search} size={18} strokeWidth={2.5} />
             {/* Set as the Tasks tab's search field is: the system's font,
