@@ -31,8 +31,10 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
+import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -157,6 +159,84 @@ function Detail({
   );
 }
 
+/** A row's second line: how long, when, when due, its tags. */
+function TaskDetails({
+  isPastDue,
+  scheduled,
+  search,
+  tags,
+  task,
+  today,
+}: {
+  isPastDue: boolean;
+  /** When the task starts, if it has a day and a time. */
+  scheduled: Temporal.ZonedDateTime | null;
+  search: string;
+  /** The task's tags, without the one its list is for. */
+  tags: TaskSelectDecoded["tags"];
+  task: TaskSelectDecoded;
+  today: Temporal.PlainDate;
+}) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+      <Detail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+        {formatDuration(task.durationMinutes)}
+      </Detail>
+      {scheduled ? (
+        <Detail icon={CalendarClock}>
+          {formatScheduledAt(scheduled, today)}
+        </Detail>
+      ) : null}
+      {task.dueDate ? (
+        <Detail danger={isPastDue} icon={CalendarDays}>
+          {`Due ${formatShortDate(task.dueDate)}`}
+        </Detail>
+      ) : null}
+      {task.seriesMasterId ? (
+        <Icon
+          accessibilityLabel="Repeats"
+          as={Repeat}
+          className="text-muted-foreground"
+          size={13}
+        />
+      ) : null}
+      {tags.map((tag) => (
+        <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
+          <TagGlyph className="text-muted-foreground" size={13} tag={tag} />
+          <Text
+            className="text-muted-foreground shrink text-[13px]"
+            numberOfLines={1}
+          >
+            <MatchText search={search} text={tag.name} />
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * In a search's results, the line of a task's notes the search matched,
+ * when its title doesn't say why it was found.
+ */
+function MatchedNotes({
+  search,
+  task,
+}: {
+  search: string;
+  task: TaskSelectDecoded;
+}) {
+  if (!search || matchedNotes(task.title, search)) {
+    return null;
+  }
+  const notes = matchedNotes(task.description, search);
+  return notes ? (
+    <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
+      <MatchText search={search} text={notes} />
+    </Text>
+  ) : null;
+}
+
 /**
  * A task in a list. Tap opens it, the circle marks it done, a swipe right
  * does the same, a swipe left offers a day and Delete, and a long press
@@ -171,6 +251,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hiddenTagId,
   onShowButtons,
+  search,
   selected,
   task,
   timeZone,
@@ -183,6 +264,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   hiddenTagId: string | null;
   /** Called when a swipe left has uncovered this row's buttons. */
   onShowButtons: (row: SwipeableMethods) => void;
+  /** What is being searched for, tinted where the row has it. Or "". */
+  search: string;
   /** While tasks are being selected, whether this is one. Otherwise null. */
   selected: boolean | null;
   task: TaskSelectDecoded;
@@ -296,52 +379,17 @@ export const TaskRow = React.memo(function TaskRowInner({
                 )}
                 numberOfLines={2}
               >
-                {task.title}
+                <MatchText search={search} text={task.title} />
               </Text>
-              <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-                <Detail
-                  icon={Clock}
-                  label={spokenDuration(task.durationMinutes)}
-                >
-                  {formatDuration(task.durationMinutes)}
-                </Detail>
-                {scheduled ? (
-                  <Detail icon={CalendarClock}>
-                    {formatScheduledAt(scheduled, today)}
-                  </Detail>
-                ) : null}
-                {task.dueDate ? (
-                  <Detail danger={isPastDue} icon={CalendarDays}>
-                    {`Due ${formatShortDate(task.dueDate)}`}
-                  </Detail>
-                ) : null}
-                {task.seriesMasterId ? (
-                  <Icon
-                    accessibilityLabel="Repeats"
-                    as={Repeat}
-                    className="text-muted-foreground"
-                    size={13}
-                  />
-                ) : null}
-                {tags.map((tag) => (
-                  <View
-                    className="max-w-full flex-row items-center gap-1"
-                    key={tag.id}
-                  >
-                    <TagGlyph
-                      className="text-muted-foreground"
-                      size={13}
-                      tag={tag}
-                    />
-                    <Text
-                      className="text-muted-foreground shrink text-[13px]"
-                      numberOfLines={1}
-                    >
-                      {tag.name}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              <MatchedNotes search={search} task={task} />
+              <TaskDetails
+                isPastDue={isPastDue}
+                scheduled={scheduled}
+                search={search}
+                tags={tags}
+                task={task}
+                today={today}
+              />
             </Pressable>
           </Link.Trigger>
           <Link.Menu>

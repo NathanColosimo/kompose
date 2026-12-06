@@ -1,17 +1,14 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { fold, matchParts } from "@/lib/match-parts";
 
 type SearchableTask = Pick<
   TaskSelectDecoded,
   "description" | "status" | "title"
 > & { tags: readonly { name: string }[] };
 
-/** The marks NFD splits off a letter: the accent of "é", the cedilla of "ç". */
-const COMBINING_MARKS = /[\u0300-\u036f]/gu;
-
-/** Lower case and without accents, so "Café" and "cafe" are the same text. */
-function fold(text: string): string {
-  return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
-}
+/** How much of the notes a result's row shows before what matched. */
+const NOTES_LEAD = 24;
+const WHITE_SPACE = /\s+/gu;
 
 /**
  * The tasks whose title, notes or a tag's name contain `text`, whatever
@@ -38,4 +35,26 @@ export function searchTasks<Task extends SearchableTask>(
     }
   }
   return found;
+}
+
+/**
+ * What a result's row shows of a task's notes when the search matched
+ * them: the notes as one line, starting a few words before the match so
+ * that it is on screen. Null when they hold no match.
+ */
+export function matchedNotes(
+  description: string | null,
+  text: string
+): string | null {
+  const line = (description ?? "").replace(WHITE_SPACE, " ").trim();
+  const parts = matchParts(line, text);
+  if (!parts.some((part) => part.isMatch)) {
+    return null;
+  }
+  const before = parts[0]?.isMatch ? "" : (parts[0]?.text ?? "");
+  if (before.length <= NOTES_LEAD) {
+    return line;
+  }
+  const lead = before.slice(-NOTES_LEAD);
+  return `…${lead.slice(lead.indexOf(" ") + 1)}${line.slice(before.length)}`;
 }

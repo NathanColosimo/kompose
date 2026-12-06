@@ -228,6 +228,7 @@ function TaskRows({
   items,
   limit,
   onShowButtons,
+  search,
   selected,
   today,
 }: {
@@ -240,6 +241,8 @@ function TaskRows({
   /** How many of `items` to draw. */
   limit: number;
   onShowButtons: (row: SwipeableMethods) => void;
+  /** What is being searched for, or "": rows tint where they have it. */
+  search: string;
   selected: ReadonlySet<string> | null;
   today: Temporal.PlainDate;
 }) {
@@ -284,6 +287,7 @@ function TaskRows({
               completing={completing.has(item.task.id)}
               hiddenTagId={hiddenTagId}
               onShowButtons={onShowButtons}
+              search={search}
               selected={selected ? selected.has(item.task.id) : null}
               task={item.task}
               timeZone={timeZone}
@@ -410,6 +414,7 @@ function TaskList({
           items={source}
           limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
           onShowButtons={onShowButtons}
+          search={search}
           selected={isShown ? selected : laterSelected}
           today={today}
         />

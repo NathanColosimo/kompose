@@ -23,6 +23,7 @@ import { Temporal } from "temporal-polyfill";
 import { TabTitle } from "@/components/tab-title";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
+import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
@@ -183,6 +184,7 @@ function ItemRow({
   details,
   mark,
   onPress,
+  search = "",
   struck = false,
   times,
   title,
@@ -193,6 +195,8 @@ function ItemRow({
   details: BlockDetail[];
   mark?: ReactNode;
   onPress: () => void;
+  /** The search the row was found by, whose words are tinted in it. */
+  search?: string;
   /** A done task's title. */
   struck?: boolean;
   /** The start and, under it, the end; or "All day". */
@@ -234,7 +238,7 @@ function ItemRow({
             className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
           >
-            {title}
+            <MatchText search={search} text={title} />
           </Text>
           {details.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -252,7 +256,7 @@ function ItemRow({
                     className="text-muted-foreground shrink text-[13px]"
                     numberOfLines={1}
                   >
-                    {detail.label}
+                    <MatchText search={search} text={detail.label} />
                   </Text>
                 </View>
               ))}
@@ -273,16 +277,22 @@ function segmentTimes({ segmentEnd, segmentStart }: DaySegment): string[] {
 }
 
 export function EventRow({
+  details: found,
   onOpen,
   row,
+  search,
 }: {
+  /** In place of the event's usual details: what a search found it by. */
+  details?: BlockDetail[];
   onOpen: (source: GoogleEventSource) => void;
   row: Extract<DayItem, { type: "allDay" | "event" }>;
+  /** The search the row was found by, whose words are tinted in it. */
+  search?: string;
 }) {
   const { source } = row.item;
   const { background } = useGoogleEventColors(source);
   const title = source.event.summary || "(No title)";
-  const details = eventDetails(source.event);
+  const details = found ?? eventDetails(source.event);
   return (
     <ItemRow
       accessibilityLabel={
@@ -295,6 +305,7 @@ export function EventRow({
       color={background}
       details={details}
       onPress={() => onOpen(source)}
+      search={search}
       times={row.type === "event" ? segmentTimes(row.item) : ["All day"]}
       title={title}
     />

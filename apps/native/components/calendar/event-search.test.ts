@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { searchRows } from "./event-search";
+import { foundBy, searchRows } from "./event-search";
 
 const TIME_ZONE = "America/New_York";
 const today = Temporal.PlainDate.from("2026-12-02");
@@ -98,4 +98,39 @@ test("an event still under way is not Earlier", () => {
     "2026-11-30",
     "over",
   ]);
+});
+
+const summit = {
+  description:
+    "Agenda and pre-reads are in the shared folder.\n\nBring a laptop. Lunch is on the 7th floor.",
+  location: " Grand Ballroom C, 1535 Broadway ",
+  summary: "Strategy summit",
+};
+
+test("text only in the notes brings their line, from a few words before it", () => {
+  expect(foundBy(summit, "laptop")).toEqual({
+    notes: "…shared folder. Bring a laptop. Lunch is on the 7th floor.",
+    place: null,
+  });
+  // Near the start, the notes begin the line.
+  expect(foundBy(summit, "pre-reads").notes).toBe(
+    "Agenda and pre-reads are in the shared folder. Bring a laptop. Lunch is on the 7th floor."
+  );
+});
+
+test("text the title lacks brings the place it is in, from a few words before it", () => {
+  expect(foundBy(summit, "ballroom")).toEqual({
+    notes: null,
+    place: "Grand Ballroom C, 1535 Broadway",
+  });
+  const hotel = "New York Marriott Marquis, Grand Ballroom C, 1535 Broadway";
+  expect(foundBy({ ...summit, location: hotel }, "room").place).toBe(
+    "…Marquis, Grand Ballroom C, 1535 Broadway"
+  );
+});
+
+test("text the title has brings nothing more, wherever else it is", () => {
+  const found = foundBy({ ...summit, location: "Summit room" }, "summit");
+  expect(found).toEqual({ notes: null, place: null });
+  expect(foundBy({}, "summit")).toEqual({ notes: null, place: null });
 });

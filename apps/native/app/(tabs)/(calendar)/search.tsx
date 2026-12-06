@@ -6,7 +6,7 @@ import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Search } from "lucide-react-native";
+import { MapPin, Search, TextAlignStart } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import {
@@ -17,7 +17,10 @@ import {
   View,
 } from "react-native";
 import { DayHeading, EventRow } from "@/components/calendar/agenda";
+import type { BlockDetail } from "@/components/calendar/calendar-blocks";
+import { eventDetails } from "@/components/calendar/calendar-blocks";
 import type { SearchRow } from "@/components/calendar/event-search";
+import { foundBy } from "@/components/calendar/event-search";
 import { useEventSearch } from "@/components/calendar/use-event-search";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -29,6 +32,29 @@ import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
 // between the two, as in the Tasks tab's search. iOS folds both into a menu
 // when the field leaves the button less.
 const AROUND_FIELD_PT = 96;
+
+/**
+ * What a found event's row says under its title: its usual details, and
+ * the place or the notes when that is where the search found it
+ * (`foundBy`), so the row shows why it is there. The usual details name a
+ * video call in the place's stead, and a place from its start.
+ */
+function foundDetails(
+  event: Parameters<typeof eventDetails>[0],
+  query: string
+): BlockDetail[] {
+  const { notes, place } = foundBy(event, query);
+  const details = eventDetails(event).filter(
+    (detail) => !(place && detail.icon === MapPin)
+  );
+  if (place) {
+    details.push({ icon: MapPin, label: place });
+  }
+  if (notes) {
+    details.push({ icon: TextAlignStart, label: notes });
+  }
+  return details;
+}
 
 /**
  * Find an event by words in its title, place or notes. The results are the
@@ -76,11 +102,13 @@ export default function EventSearchScreen() {
     }
     return (
       <EventRow
+        details={foundDetails(row.item.source.event, query)}
         onOpen={(source) => {
           setEventEditorDraft(draftFromEvent(source, timeZone));
           router.push("/event");
         }}
         row={row}
+        search={query}
       />
     );
   };

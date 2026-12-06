@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { searchTasks } from "./task-search";
+import { matchedNotes, searchTasks } from "./task-search";
 
 const task = (
   title: string,
@@ -58,4 +58,28 @@ test("matches part of a word, and the whole text rather than each word", () => {
 test("blank text and text nothing contains find nothing", () => {
   expect(titles("   ")).toEqual({ done: [], todo: [] });
   expect(titles("zebra")).toEqual({ done: [], todo: [] });
+});
+
+test("shows the notes from a few words before what matched", () => {
+  expect(matchedNotes("Ask about the late checkout", "late")).toBe(
+    "Ask about the late checkout"
+  );
+  expect(
+    matchedNotes(
+      "The landlord said the deposit comes back within a month of the keys.",
+      "month"
+    )
+  ).toBe("…comes back within a month of the keys.");
+});
+
+test("shows the notes as one line", () => {
+  expect(matchedNotes("In March.\n\nBook the\n  flights first.", "book")).toBe(
+    "In March. Book the flights first."
+  );
+});
+
+test("notes that don't hold the text show nothing", () => {
+  expect(matchedNotes("In March.", "april")).toBeNull();
+  expect(matchedNotes(null, "april")).toBeNull();
+  expect(matchedNotes("In March.", " ")).toBeNull();
 });

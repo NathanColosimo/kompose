@@ -104,14 +104,22 @@
       on: what is to come or under way first, soonest first, then
       "Earlier" and what is over, the latest first. A repeating event has
       a row for each time it happens. A row opens its event.
+    - A row shows why it was found: the typed text is tinted where it is
+      in the title or the place (`MatchText`, as in task search). When the title doesn't
+      have it, the row has the line that does (`foundBy` in
+      `event-search.ts`): the place, also where a video call's name
+      stands in for it, or else the notes. That line starts a few words
+      before the text, so the text is in sight where the row cuts it. The
+      server looks for the typed text as a whole, so two words find only
+      events with those two words together.
     - Results come as the text is typed. The last results stay until the
       next arrive. A search that finds nothing shows the Tasks tab's "No
       results".
     - A search that fails says why under the field, with "Try again", and
       leaves the last results below it.
     - The field's ✕ goes back to the calendar.
-    - Not built: tasks in the results (the Tasks tab searches those),
-      events outside those two years, and matched words in bold.
+    - Not built: tasks in the results (the Tasks tab searches those) and
+      events outside those two years.
   - Shows:
     - **Scheduled tasks** (tasks with `startDate` + `startTime`).
     - **Google Calendar timed events.** All-day events are in a row above
@@ -555,7 +563,12 @@ calendar bare for about 400 ms before the editor rose.
   task whose title, notes or a tag's name contains the text, under "To do"
   and "Done", done tasks included. Case and accents don't matter. It filters
   what `useTasks` already has, with no request; the rule is `searchTasks` in
-  `apps/native/components/tasks/task-search.ts`. Closing the search shows the
+  `apps/native/components/tasks/task-search.ts`. A result shows what matched,
+  on a tint: in its title, in a tag's name, and, when the title holds no
+  match, in a line of its notes under the title that starts a few words
+  before the match (`matchedNotes`). The tint is `MatchText`
+  (`components/ui/match-text.tsx`) over `matchParts` (`lib/match-parts.ts`),
+  which any other search can use. Closing the search shows the
   list that was on screen before. A search that finds nothing shows a
   magnifying glass over "No results", centred between the header and the
   keyboard, or the tab bar once the keyboard is down (`NoResults`, in
