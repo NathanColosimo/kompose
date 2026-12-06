@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { readChecklist } from "@/components/tasks/checklist";
 import { fold, matchParts } from "@/lib/match-parts";
 
 type SearchableTask = Pick<
@@ -39,14 +40,18 @@ export function searchTasks<Task extends SearchableTask>(
 
 /**
  * What a result's row shows of a task's notes when the search matched
- * them: the notes as one line, starting a few words before the match so
- * that it is on screen. Null when they hold no match.
+ * them: the notes and checklist items as one line, starting a few words
+ * before the match so that it is on screen. Null when they hold no match.
  */
 export function matchedNotes(
   description: string | null,
   text: string
 ): string | null {
-  const line = (description ?? "").replace(WHITE_SPACE, " ").trim();
+  const { items, notes } = readChecklist(description ?? "");
+  const line = [...items.map((item) => item.text), notes]
+    .join(" ")
+    .replace(WHITE_SPACE, " ")
+    .trim();
   const parts = matchParts(line, text);
   if (!parts.some((part) => part.isMatch)) {
     return null;

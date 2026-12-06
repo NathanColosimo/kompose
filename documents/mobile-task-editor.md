@@ -9,7 +9,8 @@ the tabs from the Tasks tab, the Calendar tab, or a link.
   `apps/native/app/task/[id].tsx` (`/task/<id>`). Both are registered in the
   root stack with `usePageScreenOptions` from `apps/native/lib/stack-options.ts`.
 - Editor UI: `apps/native/components/tasks/task-editor.tsx`, with the repeat
-  rows in `task-repeat-rows.tsx` and the links in `task-link-rows.tsx`.
+  rows in `task-repeat-rows.tsx`, the links in `task-link-rows.tsx` and the
+  checklist in `task-checklist.tsx` (its text format in `checklist.ts`).
 - Draft and actions: `apps/native/hooks/use-task-editor.ts`.
 - Form pieces shared with other editors: `apps/native/components/form/form.tsx`.
 - Scope question for repeating tasks: `apps/native/lib/scope-alert.ts`.
@@ -54,7 +55,9 @@ bottom:
    (never, on a date, or after a number of times). Choosing a repeat for a
    task with no start date sets the start to today. A repeat can't end before
    the task starts; moving the start past the end moves the end too.
-4. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
+4. **Checklist.** A row for each item, with a circle that ticks it and its
+   text to edit, then an "Add item" row. See "Checklist" below.
+5. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
    title has the keyboard, the chips sit in one scrolling row on top of the
    keyboard instead (`KeyboardRow` in `task-editor.tsx`) and the form has
    no Tags card, so the tags show once. The row moves with the keyboard
@@ -66,15 +69,16 @@ bottom:
    the editor was a modal screen: opened with its field focused it never
    showed, and the field couldn't be focused again. It hasn't been tried
    on the page.
-5. **Links.** Rows that open the link, each with a remove button, and a field
+6. **Links.** Rows that open the link, each with a remove button, and a field
    that adds a link when a web address is entered. The link appears at once;
    `tasks.parseLink` fills in its title when it answers. The first link fills
    an empty title and sets the duration when the link has one.
-6. **Notes.** Last, in a card that takes the height the page has left
+7. **Notes.** Last, in a card that takes the height the page has left
    (`FormNotes`), so a task with little set ends in room to write. On a
-   page longer than the screen it is two lines tall until notes grow it.
+   page longer than the screen it is two lines tall until notes grow it. The field shows the notes
+   without the checklist's lines.
 
-A new section (a checklist, say) goes between the links and the notes.
+A new section goes between the links and the notes.
 
 Numbers are steppers and choices are native menus, so a value that can't be
 saved can't be entered.
@@ -103,6 +107,59 @@ at 4 for 45m #health" sets the start to tomorrow at 4:00 PM, the duration to
   page has already closed.
 - **Editing an existing task reads nothing** and doesn't load the model
   (`TaskEditor` and `NewTaskEditor` in `task-editor.tsx`).
+
+## Checklist
+
+A task can hold a list of smaller things to tick off. There is no table or
+column for it: the items are the Markdown task items the task's notes
+(`description`) start with, which the web app shows as they are.
+
+```
+- [x] Renew passport
+- [ ] Book flights
+
+Budget is in the shared sheet.
+```
+
+- **`checklist.ts`** reads and writes that text. `readChecklist` gives the
+  items (the task-item lines the text starts with) and the notes
+  (everything under them); `writeChecklist` puts the items first, a line
+  each, then a blank line, then the notes. A line counts as an item when it
+  starts with `- [ ] ` or `- [x] ` (also `*`, `X`, and leading spaces) and
+  has text. Items and notes read back exactly as they were written, which
+  is what lets a field edit them letter by letter.
+- **A task item under other notes is notes.** Only the lines the text
+  starts with are the checklist, so no line ever moves: "- [ ] Pack" typed
+  in the Notes field stays in Notes while it is typed, and a list written
+  on the web under a line of text shows on the phone as text. Notes that
+  start with a task item when there is no checklist are written under a
+  blank line while the page is open, to stay notes while they are typed;
+  saving trims it, so they are the checklist the next time the task opens.
+- **The card** (`task-checklist.tsx`) is under the schedule, so a task's
+  items show when its page opens. Its heading counts them ("Checklist ·
+  2/5"). A task with no items has the "Add checklist item" row alone, with
+  no heading.
+- **Adding.** Type in the "Add item" row and press Return: the item joins
+  the list and the row is empty for the next one, with the keyboard still
+  up. Return on the empty row puts the keyboard away. What is typed there
+  is already part of the notes text, so ✓ saves it without Return.
+- **Ticking** an item strikes it through, with a light haptic tap. It stays
+  where it is. On a saved task the tick is saved at once, on this occurrence
+  of a repeating task (`tickChecklist`): ticking is doing the task, not
+  editing it, so Back leaves without asking. A tick over notes or items that
+  aren't saved yet waits for ✓ with them, as does one on a new task.
+- **Removing.** Clear an item's text: the item is gone from what ✓ saves at
+  once, and its row goes when the field is left. There is no swipe.
+- **In a list,** a task with a checklist shows its progress among its
+  details ("2/5", `checklistProgress`).
+- The card keeps its rows in its own state so that a row whose text has
+  been cleared can stay while its field has the keyboard, and so that each
+  row keeps its key while rows above it come and go. It takes the rows from
+  the notes text again whenever that text holds other items than the card
+  wrote (the task changed on another device).
+- Not built: reordering items, an item of several lines (pasted line breaks
+  become spaces), a swipe to delete, and showing the checklist on the web
+  as anything but text.
 
 ## Closing and saving
 
@@ -154,3 +211,8 @@ function.
 - With the title focused, the tags ride on the keyboard and the form shows
   no Tags card; a tap turns one on and the keyboard stays up. The card
   comes back, with that tag on, when the keyboard goes.
+- Add two checklist items with Return between them, tick one, clear the
+  other and tap ✓ at once: the notes text has the ticked item only, above
+  the notes. Opening a task with a checklist and closing it asks nothing.
+- Open a saved task with a checklist, tick an item and go back: nothing is
+  asked, and the list shows the new count.

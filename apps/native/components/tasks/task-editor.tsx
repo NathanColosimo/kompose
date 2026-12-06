@@ -39,6 +39,8 @@ import {
   VALUE_FILL,
 } from "@/components/form/form";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { readChecklist, withNotes } from "@/components/tasks/checklist";
+import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -449,6 +451,7 @@ function TaskForm({
     requestDelete,
     save,
     savedTitle,
+    tickChecklist,
     toggleDone,
     updateDraft,
   } = useTaskEditor({
@@ -584,6 +587,14 @@ function TaskForm({
           />
         </FormSection>
 
+        <TaskChecklist
+          description={draft.description}
+          onChange={(description) =>
+            updateDraft((current) => ({ ...current, description }))
+          }
+          onTick={tickChecklist}
+        />
+
         {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">
             <FormItem className="flex-row flex-wrap gap-2 p-3">
@@ -596,10 +607,13 @@ function TaskForm({
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes
-          onChangeText={(description) =>
-            updateDraft((current) => ({ ...current, description }))
+          onChangeText={(notes) =>
+            updateDraft((current) => ({
+              ...current,
+              description: withNotes(current.description, notes),
+            }))
           }
-          value={draft.description}
+          value={readChecklist(draft.description).notes}
         />
       </FormScroll>
       {tags.length > 0 ? (

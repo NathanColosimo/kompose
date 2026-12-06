@@ -7,7 +7,8 @@
 - **Tasks tab**
   - Inbox, Today, Upcoming, and one list per tag, picked from a row of chips
     under the title.
-  - Create / edit / delete tasks.
+  - Create / edit / delete tasks. A task can hold a checklist; its row shows
+    how much is ticked ("2/5").
   - Mark done / mark todo with the row's circle or a swipe right; a
     completion can be undone from a notice above the tab bar.
   - Swipe a row left for "Today" (or "Tomorrow") and Delete; hold it for the

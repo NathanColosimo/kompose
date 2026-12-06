@@ -1,0 +1,87 @@
+/// <reference types="bun" />
+
+import { expect, test } from "bun:test";
+import { checklistProgress, readChecklist, writeChecklist } from "./checklist";
+
+const flights = { done: false, text: "Book flights" };
+const passport = { done: true, text: "Renew passport" };
+
+test("reads the task items the text starts with as the checklist", () => {
+  expect(
+    readChecklist(
+      "- [ ] Book flights\n- [x] Renew passport\n\nLisbon in March.\nAsk Sam about hotels."
+    )
+  ).toEqual({
+    items: [flights, passport],
+    notes: "Lisbon in March.\nAsk Sam about hotels.",
+  });
+});
+
+test("notes with no task items are all notes", () => {
+  const notes = "Lisbon in March.\n\n- bring an adapter\n[ ] not an item";
+  expect(readChecklist(notes)).toEqual({ items: [], notes });
+  expect(writeChecklist([], notes)).toBe(notes);
+});
+
+test("writes the items first, then a blank line, then the notes", () => {
+  expect(writeChecklist([flights, passport], "Lisbon in March.")).toBe(
+    "- [ ] Book flights\n- [x] Renew passport\n\nLisbon in March."
+  );
+  expect(writeChecklist([flights], "")).toBe("- [ ] Book flights");
+});
+
+test("items and notes read back as they were written", () => {
+  const cases = [
+    { items: [flights, passport], notes: "" },
+    { items: [flights], notes: "One line" },
+    // What a notes field holds while a new line is being typed.
+    { items: [flights], notes: "One line\n" },
+    { items: [flights], notes: "\nStarts with a blank line" },
+    { items: [flights], notes: "\n" },
+    // What an item's field holds while a word is being typed.
+    { items: [{ done: false, text: "Book " }], notes: "" },
+    { items: [{ done: true, text: " leading space" }], notes: "x" },
+    { items: [], notes: "" },
+    { items: [], notes: "\nStarts with a blank line" },
+    // A task item typed in the notes is the notes', letter by letter.
+    { items: [flights], notes: "- [ ] P" },
+    { items: [flights], notes: "Pack:\n- [ ] Socks" },
+    { items: [], notes: "- [ ] P" },
+    { items: [], notes: "\n- [x] Socks\nand shoes" },
+  ];
+  for (const { items, notes } of cases) {
+    expect(readChecklist(writeChecklist(items, notes))).toEqual({
+      items,
+      notes,
+    });
+  }
+});
+
+test("reads items from the web marked with * or X, or set in", () => {
+  expect(
+    readChecklist("* [X] Renew passport\n  - [ ] Book flights\nBefore March.")
+  ).toEqual({ items: [passport, flights], notes: "Before March." });
+});
+
+test("a task item under other notes is part of the notes", () => {
+  const notes = "Before the trip:\n- [ ] Book flights";
+  expect(readChecklist(notes)).toEqual({ items: [], notes });
+  expect(readChecklist(`- [x] Renew passport\n\n${notes}`)).toEqual({
+    items: [passport],
+    notes,
+  });
+});
+
+test("a box with no text, or with no space after it, stays in the notes", () => {
+  const notes = "- [ ] \n- [ ]\n-[ ] Book flights\n- [y] Book flights";
+  expect(readChecklist(notes)).toEqual({ items: [], notes });
+});
+
+test("progress counts the ticked items, and is null with no checklist", () => {
+  expect(checklistProgress("- [ ] a\n- [x] b\n- [x] c\n\nnotes")).toEqual({
+    done: 2,
+    total: 3,
+  });
+  expect(checklistProgress("Just notes")).toBeNull();
+  expect(checklistProgress(null)).toBeNull();
+});

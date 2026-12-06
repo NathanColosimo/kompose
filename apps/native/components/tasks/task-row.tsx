@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Check,
   Clock,
+  ListChecks,
   Repeat,
   Sun,
   Sunrise,
@@ -31,6 +32,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { checklistProgress } from "@/components/tasks/checklist";
 import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -159,7 +161,7 @@ function Detail({
   );
 }
 
-/** A row's second line: how long, when, when due, its tags. */
+/** A row's second line: how long, when, when due, its checklist, its tags. */
 function TaskDetails({
   isPastDue,
   scheduled,
@@ -177,6 +179,7 @@ function TaskDetails({
   task: TaskSelectDecoded;
   today: Temporal.PlainDate;
 }) {
+  const checklist = checklistProgress(task.description);
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
       <Detail icon={Clock} label={spokenDuration(task.durationMinutes)}>
@@ -190,6 +193,14 @@ function TaskDetails({
       {task.dueDate ? (
         <Detail danger={isPastDue} icon={CalendarDays}>
           {`Due ${formatShortDate(task.dueDate)}`}
+        </Detail>
+      ) : null}
+      {checklist ? (
+        <Detail
+          icon={ListChecks}
+          label={`${checklist.done} of ${checklist.total} checklist items done`}
+        >
+          {`${checklist.done}/${checklist.total}`}
         </Detail>
       ) : null}
       {task.seriesMasterId ? (

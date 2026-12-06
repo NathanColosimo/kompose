@@ -72,10 +72,13 @@ test("shows the notes from a few words before what matched", () => {
   ).toBe("…comes back within a month of the keys.");
 });
 
-test("shows the notes as one line", () => {
-  expect(matchedNotes("In March.\n\nBook the\n  flights first.", "book")).toBe(
-    "In March. Book the flights first."
-  );
+test("shows the notes as one line, with checklist items as their text", () => {
+  expect(
+    matchedNotes(
+      "- [x] Renew passport\n- [ ] Book flights\n\nIn March.",
+      "book"
+    )
+  ).toBe("Renew passport Book flights In March.");
 });
 
 test("notes that don't hold the text show nothing", () => {
