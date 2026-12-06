@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { CalendarPlus, CircleCheck } from "lucide-react-native";
+import { CalendarPlus, CircleCheck, Inbox } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -19,11 +19,14 @@ import { chooserBarPlace } from "./slot-placement";
 
 /** A new event's length, which the ghost block shows. */
 const GHOST_MINUTES = 30;
-/** The bar with "Event" and "Task" written out; a narrower one shows icons only. */
-const BAR_WIDTH_PT = 196;
+/** The bar with "Event", "Task" and "Existing" in a row. */
+const BAR_WIDTH_PT = 296;
+/** The part for a task there already, whose word is the longest. */
+const EXISTING_WIDTH_PT = 112;
 const BAR_HEIGHT_PT = 44;
-/** Inside a slot the bar is as tall as the slot, but no less than a block's touch target. */
-const MIN_BAR_HEIGHT_PT = 32;
+/** A row of the column the three take, one under another, in one day's width. */
+const COLUMN_ROW_PT = 36;
+const COLUMN_HEIGHT_PT = 3 * COLUMN_ROW_PT;
 const BAR_GAP_PT = 6;
 /** The bar and the ghost block keep this far from the edges of the days' area. */
 const SCREEN_MARGIN_PT = 16;
@@ -44,54 +47,64 @@ const DISMISSED = FadeOut.duration(100);
  */
 const CHOSEN = FadeOut.delay(300).duration(100);
 
-type Choice = "event" | "task";
+type Choice = "event" | "existing" | "task";
 
-/** One half of the bar. Without a `label` its icon stands alone. */
-function BarHalf({
+/**
+ * One part of the bar: its icon and its word, side by side, as a share of
+ * the bar's row or as a row of the column (`inColumn`).
+ */
+function BarPart({
   accessibilityHint,
   accessibilityLabel,
   className,
   icon,
+  inColumn,
   isLit,
   label,
   onPress,
+  width,
 }: {
   accessibilityHint?: string;
   accessibilityLabel: string;
   className: string;
   icon: LucideIcon;
-  /** The half that was chosen stays lit. */
+  inColumn: boolean;
+  /** The part that was chosen stays lit. */
   isLit: boolean;
-  label: string | null;
+  label: string;
   onPress: () => void;
+  /** Its width where it isn't a share of the bar. */
+  width?: number;
 }) {
   return (
     <Pressable
       accessibilityHint={accessibilityHint}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      className={`active:bg-background/25 flex-1 flex-row items-center justify-center gap-1.5 ${isLit ? "bg-background/25" : ""} ${className}`}
+      className={`active:bg-background/25 flex-row items-center gap-1.5 ${inColumn ? "px-2.5" : "justify-center"} ${isLit ? "bg-background/25" : ""} ${className}`}
       onPress={onPress}
+      style={inColumn ? { height: COLUMN_ROW_PT } : { width }}
     >
-      <Icon as={icon} className="text-background" size={label ? 16 : 18} />
-      {label ? (
-        <Text
-          className="font-sans-medium text-background text-[15px]"
-          maxFontSizeMultiplier={1.2}
-        >
-          {label}
-        </Text>
-      ) : null}
+      <Icon as={icon} className="text-background" size={inColumn ? 15 : 16} />
+      <Text
+        className={`font-sans-medium text-background ${inColumn ? "text-[13px]" : "text-[15px]"}`}
+        // A day's width holds "Existing" at this size, and no larger.
+        maxFontSizeMultiplier={inColumn ? 1 : 1.2}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 /**
  * What a tap on an empty slot shows: an outline of the new block at that
- * slot, and a bar with "Event" and "Task". The bar floats above or below
- * the slot where that covers no block, as narrow as the slot's own day
- * (icons only) when a wider one would cover a neighbour's, and otherwise
- * sits inside the slot (`chooserBarPlace`). It is drawn over the grid's
+ * slot, and a bar with "Event", "Task" and "Existing", which opens the
+ * tasks with no time, to put one of them there. The bar floats above or
+ * below the slot where that covers no block; when it would cover a
+ * neighbour's, the three are a column in the slot's own day
+ * (`chooserBarPlace`). It is drawn over the grid's
  * scrolling content, so it needs no modal and no backdrop; the screen
  * removes it on the next touch anywhere else.
  */
@@ -102,6 +115,7 @@ export function SlotChooser({
   hourHeight,
   minutes,
   onEvent,
+  onExisting,
   onTask,
   scrollTop,
   segments,
@@ -119,6 +133,8 @@ export function SlotChooser({
   /** The slot's start, in minutes from midnight. */
   minutes: number;
   onEvent: () => void;
+  /** Opens the list of tasks that have no time, to put one at the slot. */
+  onExisting: () => void;
   onTask: () => void;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: number;
@@ -154,10 +170,14 @@ export function SlotChooser({
     ),
     width: BAR_WIDTH_PT,
   };
-  const narrowWidth = Math.min(slotWidth, BAR_WIDTH_PT);
+  // The column is as wide as the slot's day, whose blocks it is kept off;
+  // the last day's stops short of the screen's edge, as its slot does.
   const narrow = {
-    left: slotLeft + (slotWidth - narrowWidth) / 2,
-    width: narrowWidth,
+    left: slotLeft,
+    width: Math.min(
+      column < segments.length - 1 ? dayWidth - 3 : slotWidth,
+      BAR_WIDTH_PT
+    ),
   };
   const dayAt = (x: number) =>
     Math.floor((x - TIME_GUTTER_WIDTH_PT) / dayWidth);
@@ -170,27 +190,31 @@ export function SlotChooser({
         top: (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight,
       }));
   const place = chooserBarPlace({
-    barHeight: BAR_HEIGHT_PT + BAR_GAP_PT,
-    forms: [blocksUnder(wide), blocksUnder(narrow)],
+    forms: [
+      { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT },
+      { blocks: blocksUnder(narrow), height: COLUMN_HEIGHT_PT + BAR_GAP_PT },
+    ],
     slot: { bottom: top + height, top },
     visible: {
       bottom: scrollTop + viewportHeight - tabBarHeight,
       top: scrollTop,
     },
   });
-  const bar = place?.form === 0 ? wide : narrow;
-  const barHeight = place
-    ? BAR_HEIGHT_PT
-    : Math.min(Math.max(height, MIN_BAR_HEIGHT_PT), BAR_HEIGHT_PT);
-  const barPosition = () => {
-    if (!place) {
-      return { top: top + (height - barHeight) / 2, transformOrigin: "center" };
-    }
-    return place.side === "above"
+  const inColumn = place.form === 1;
+  const bar = inColumn ? narrow : wide;
+  const barHeight = inColumn ? COLUMN_HEIGHT_PT : BAR_HEIGHT_PT;
+  const barPosition =
+    place.side === "above"
       ? { top: top - BAR_GAP_PT - barHeight, transformOrigin: "bottom" }
       : { top: top + height + BAR_GAP_PT, transformOrigin: "top" };
-  };
-  const hasLabels = bar.width >= BAR_WIDTH_PT;
+  const divider = inColumn ? (
+    <View className="bg-background/25 mx-2.5 h-px" />
+  ) : (
+    <View
+      className="bg-background/25 w-px"
+      style={{ marginVertical: barHeight / 4 }}
+    />
+  );
   const choose = (choice: Choice, open: () => void) => {
     setChosen(choice);
     open();
@@ -202,59 +226,65 @@ export function SlotChooser({
       exiting={chosen ? CHOSEN : DISMISSED}
       pointerEvents="box-none"
     >
-      {/* Not under a bar that covers it whole, which its corners would
-          show around. */}
-      {place || bar.width < slotWidth ? (
-        <Animated.View
-          className="border-foreground bg-foreground/5 absolute rounded-[5px] border-[1.5px] px-1.5"
-          entering={FadeIn.duration(ENTER_MS)}
-          pointerEvents="none"
-          style={{ height: height - 1, left: slotLeft, top, width: slotWidth }}
+      <Animated.View
+        className="border-foreground bg-foreground/5 absolute rounded-[5px] border-[1.5px] px-1.5"
+        entering={FadeIn.duration(ENTER_MS)}
+        pointerEvents="none"
+        style={{ height: height - 1, left: slotLeft, top, width: slotWidth }}
+      >
+        <Text
+          className="font-sans-medium text-foreground text-[11px] leading-[14px]"
+          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          numberOfLines={1}
         >
-          <Text
-            className="font-sans-medium text-foreground text-[11px] leading-[14px]"
-            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-            numberOfLines={1}
-          >
-            {timeLabel}
-          </Text>
-        </Animated.View>
-      ) : null}
+          {timeLabel}
+        </Text>
+      </Animated.View>
 
       <Animated.View
-        className="bg-foreground absolute flex-row overflow-hidden rounded-full"
+        className={`bg-foreground absolute overflow-hidden ${inColumn ? "rounded-[14px]" : "flex-row rounded-full"}`}
         entering={BAR_ENTERING}
         // A touch on the bar isn't a touch elsewhere, which removes it.
         onTouchStart={(event) => event.stopPropagation()}
         style={[
           { height: barHeight, left: bar.left, width: bar.width },
-          barPosition(),
+          barPosition,
         ]}
       >
-        <BarHalf
+        <BarPart
           accessibilityHint={eventBlockedReason ?? undefined}
           accessibilityLabel={`New event, ${slotLabel}`}
-          className={`pl-1 ${eventBlockedReason ? "opacity-40" : ""}`}
+          className={`${inColumn ? "" : "flex-1 pl-1"} ${eventBlockedReason ? "opacity-40" : ""}`}
           icon={CalendarPlus}
+          inColumn={inColumn}
           isLit={chosen === "event"}
-          label={hasLabels ? "Event" : null}
+          label="Event"
           onPress={() =>
             eventBlockedReason
               ? Alert.alert("Can't make an event", eventBlockedReason)
               : choose("event", onEvent)
           }
         />
-        <View
-          className="bg-background/25 w-px"
-          style={{ marginVertical: barHeight / 4 }}
-        />
-        <BarHalf
+        {divider}
+        <BarPart
           accessibilityLabel={`New task, ${slotLabel}`}
-          className="pr-1"
+          className={inColumn ? "" : "flex-1"}
           icon={CircleCheck}
+          inColumn={inColumn}
           isLit={chosen === "task"}
-          label={hasLabels ? "Task" : null}
+          label="Task"
           onPress={() => choose("task", onTask)}
+        />
+        {divider}
+        <BarPart
+          accessibilityLabel={`Schedule an existing task, ${slotLabel}`}
+          className={inColumn ? "" : "pr-1"}
+          icon={Inbox}
+          inColumn={inColumn}
+          isLit={chosen === "existing"}
+          label="Existing"
+          onPress={() => choose("existing", onExisting)}
+          width={EXISTING_WIDTH_PT}
         />
       </Animated.View>
     </Animated.View>

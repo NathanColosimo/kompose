@@ -25,7 +25,10 @@ export function useTabStackOptions(): ComponentProps<
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerTransparent: true,
     scrollEdgeEffects: {
-      bottom: "automatic",
+      // What scrolls fades under the tab bar and the bar for selected
+      // tasks. Left to iOS, a row's words showed sharp under the tab bar on
+      // "Schedule a task" and between the select bar's buttons.
+      bottom: "soft",
       left: "automatic",
       right: "automatic",
       top: "hidden",

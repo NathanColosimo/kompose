@@ -201,7 +201,7 @@ change sends only the new start and end.
 - **Empty slot** (`apps/native/components/calendar/slot-chooser.tsx`).
   Tapping an empty slot draws an outline of a 30-minute block at the
   15-minute slot under the finger, labelled with its start time, and a bar
-  with two buttons, Event and Task, beside it, placed where it covers no
+  with Event, Task and Existing (a task there already) beside it, placed where it covers no
   block ([mobile.md](./mobile.md) has the rule). Event opens `/event` with
   a 30-minute draft on the first writable visible calendar; with none, it
   is dimmed and a tap on it says why. Task opens

@@ -34,6 +34,10 @@ export default function CalendarLayout() {
         name="day-numbers"
         options={{ ...useShortSheetScreenOptions(), headerTransparent: false }}
       />
+      <Stack.Screen
+        name="schedule-task"
+        options={{ title: "Schedule a task" }}
+      />
       {/* Fades in over the calendar with its field already in the bar, so
           the search opens in place. The field is the screen's own bar item
           (see the screen), not a native search bar: that one can't take the

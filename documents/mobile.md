@@ -191,18 +191,39 @@
       has one of them, so a page of days with no numbers is 16pt shorter.
       The date stays at the top of the row either way.
   - Calendar visibility picker (per-account calendars, persisted).
-  - A tap on an empty slot outlines the new block there, with "Event" and
-    "Task" buttons in a bar beside it. The bar never covers a block
+  - A tap on an empty slot outlines the new block there, with "Event",
+    "Task" and "Existing" in a bar beside it, each with its icon. The bar never covers a block
     (`slot-placement.ts`). It goes above the slot, or below it, wherever it
-    is in view and covers nothing. When the bar with its words (196pt) would
-    cover a block of the day beside the slot's, it is as narrow as the
-    slot's own day and shows the two icons alone. When the slot's own day
-    has a block on both sides, the bar sits inside the slot, as tall as the
-    slot (32pt at least). The bar and the outline keep 16pt from the
-    screen's edge. It grows out of the slot over 130 ms and fades over
+    is in view and covers nothing. When the bar with its words in a row
+    (296pt) would cover a block of the day beside the slot's, the three
+    are a column as wide as the slot's own day, each word at 13pt beside
+    its icon: a word under its icon was cut short in a day's width, and
+    three icons alone didn't say what they did. When the slot's own day
+    has a block both above and below, the column goes above the slot all
+    the same and covers that block until the next touch. The bar and the
+    outline keep 16pt from the screen's edge. It grows out of the slot over 130 ms and fades over
     100 ms when a touch elsewhere dismisses it. The half that is touched
-    lights up at once and stays lit while the editor's page slides over it.
+    lights up at once and stays lit while the page slides over it.
     When no event can be made, "Event" is dimmed and a tap on it says why.
+  - "Existing" schedules a task there already. It pushes "Schedule a task"
+    (`schedule-task.tsx`) on the calendar's stack, a full page with a
+    native search field: the slot's day and time, then every task still to
+    do that has no start time (`slot-tasks.ts`), under "Overdue and today"
+    (dated or due today or before, the longest waiting first), "Inbox" (no
+    date, the last changed first) and "Later". A row shows the title,
+    length, due date and tags. A tap gives the task the slot's day and
+    time, keeping its length, and goes back to the calendar, where the
+    block is drawn at once; a failed save takes it away again and shows the
+    error alert. A repeating task asks first whether to move this one or
+    more, as its drag on the calendar does. Back changes nothing. Typed
+    text lists the matching tasks without headings. With no such task the
+    page says so.
+    - The bar with three words in a row is 296pt of the 384pt the days
+      have on an iPhone 17 Pro Max, so with three days in view it would
+      cover a block of a neighbouring day nearly always. The narrow bar is
+      what shows then, and it has the words too.
+    - It is a page and not a sheet: a scrolling list in a sheet takes the
+      swipe that should close the sheet.
   - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
