@@ -1,20 +1,13 @@
 import type { PluginId } from "@kompose/plugins";
-import { implement } from "@orpc/server";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
-import { globalRateLimit } from "../../ratelimit";
+import { authed } from "../..";
 import { createUserSyncEventIterator } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
 import { WebhookService } from "../../webhooks/webhook-service";
 import { CronometerService } from "../cronometer/service";
 import { WhoopService } from "../whoop/service";
-import { syncContract } from "./contract";
 
-const os = implement(syncContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.sync;
 
 /**
  * What a plugin does for a user when one of their clients connects. A new
@@ -37,7 +30,7 @@ const connectWork = new Map<
   ["whoop", (userId) => WhoopService.use((whoop) => whoop.syncRecent(userId))],
 ]);
 
-export const syncRouter = os.router({
+export const syncRouter = {
   events: os.events.handler(({ context, signal }) => {
     const userId = context.user.id;
     // Fire-and-forget: the stream shouldn't wait on any plugin.
@@ -57,4 +50,4 @@ export const syncRouter = os.router({
 
     return createUserSyncEventIterator(userId, signal);
   }),
-});
+};

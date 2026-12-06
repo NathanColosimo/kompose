@@ -1,19 +1,13 @@
-import { implement } from "@orpc/server";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
+import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
-import { globalRateLimit } from "../../ratelimit";
 import { TagService } from "./client";
 import type { TagSelect } from "./contract";
-import { tagContract, tagSelectSchemaWithIcon } from "./contract";
+import { tagSelectSchemaWithIcon } from "./contract";
 
-const os = implement(tagContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.tags;
 
-export const tagRouter = os.router({
+export const tagRouter = {
   create: os.create.effect(function* ({ input, context, errors }) {
     const tag = yield* TagService.use((service) =>
       service.createTag(context.user.id, {
@@ -62,4 +56,4 @@ export const tagRouter = os.router({
     const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
     return parsedTag;
   }),
-});
+};

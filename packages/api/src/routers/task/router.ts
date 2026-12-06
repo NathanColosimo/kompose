@@ -1,15 +1,11 @@
 import type { LinkMeta } from "@kompose/db/schema/link";
-import { implement } from "@orpc/server";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
+import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
-import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "./client";
-import { taskContract } from "./contract";
 
 /** Deduplicate links by URL — later entries win when URLs collide */
 function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
@@ -23,10 +19,7 @@ function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
   return [...map.values()];
 }
 
-const os = implement(taskContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.tasks;
 
 const normalizeTaskTags = <T extends { tags: Array<{ icon: string }> }>(
   task: T
@@ -42,7 +35,7 @@ function publishTasksEvent(userId: string) {
   });
 }
 
-export const taskRouter = os.router({
+export const taskRouter = {
   create: os.create.effect(function* ({ input, context, errors }) {
     const tasks = yield* TaskService.use((service) =>
       service.createTask(context.user.id, {
@@ -102,4 +95,4 @@ export const taskRouter = os.router({
     yield* publishTasksEvent(context.user.id);
     return tasks.map(normalizeTaskTags);
   }),
-});
+};

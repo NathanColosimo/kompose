@@ -1,12 +1,9 @@
 import { env } from "@kompose/env";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { implement } from "@orpc/server";
 import { z } from "zod";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
-import { globalRateLimit, mapsRateLimit } from "../../ratelimit";
+import { authed } from "../..";
+import { mapsRateLimit } from "../../ratelimit";
 import type { LocationSuggestion } from "./contract";
-import { mapsContract } from "./contract";
 import { GoogleMapsError } from "./errors";
 
 const tracer = trace.getTracer("kompose-api");
@@ -135,13 +132,9 @@ function fetchAutocomplete(query: string) {
   });
 }
 
-const os = implement(mapsContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit)
-  .use(mapsRateLimit);
+const os = authed.maps.use(mapsRateLimit);
 
-export const mapsRouter = os.router({
+export const mapsRouter = {
   search: os.search.handler(async ({ errors, input }) => {
     const query = input.query.trim();
     if (query.length < MIN_QUERY_LENGTH) {
@@ -156,4 +149,4 @@ export const mapsRouter = os.router({
         : cause;
     }
   }),
-});
+};

@@ -25,7 +25,7 @@ packages/api/src/
 ├── ratelimit.ts      — Redis-backed rate limiters
 ├── telemetry.ts      — OpenTelemetry + Effect tracing setup
 ├── context.ts        — oRPC context (session/user from Better Auth)
-└── index.ts          — base middleware (requireAuth)
+└── index.ts          — `authed`, where every router starts (requireAuth, global rate limit)
 ```
 
 ---
@@ -67,10 +67,7 @@ Task completion is per occurrence: a `following` update applies other edits to t
 Handlers are Effect generators (`.effect(function* ...)` from `@orpc/effect`). Services come from the shared `appRuntime` through the oRPC context, so handlers never provide layers. A handler maps each failure it can have to an error its contract declares (see [Client errors](#client-errors)). Mutating operations publish a realtime `tasks` event. See [Effect ↔ oRPC bridge](#effect--orpc-bridge).
 
 ```ts
-const os = implement(taskContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.tasks;
 
 list: os.list.effect(function* ({ context }) {
   const tasks = yield* TaskService.use((service) => service.listTasks(context.user.id));
@@ -487,7 +484,7 @@ Better Auth reads through the Drizzle relations-v2 adapter with `advanced.databa
 
 - `createContext` adds `effect/context` (from `appRuntime.context()`) to the oRPC context. `@orpc/effect` runs every `.effect(...)` handler with that context and the request's abort signal, so a cancelled request interrupts its fiber.
 - A handler's effect can only fail with errors its contract declares; anything else is a compile error. `@orpc/effect` throws the failure, or a defect, as-is, so middleware sees Effect failures and thrown errors alike.
-- Routers start from `implement(contract).$context<Context>()` so the Effect services in the context are typed.
+- `packages/api/src/index.ts` implements the whole contract once, with the request context, so the Effect services in it are typed. Every router starts from its part of `authed` (`authed.tags`), which adds `requireAuth` and the global rate limit; a router can't leave them out. A router is a plain object of procedures; `appRouter` hangs each one on `app`, the same contract without the middleware, which checks it against the contract. Wrapping a router in `os.router(...)` would add the middleware a second time.
 
 ### Client errors
 

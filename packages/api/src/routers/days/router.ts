@@ -7,25 +7,18 @@ import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { pluginIds } from "@kompose/plugins";
-import { implement } from "@orpc/server";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
 import type { Temporal } from "temporal-polyfill";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
-import { globalRateLimit } from "../../ratelimit";
+import { authed } from "../..";
 import { publishToUser } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
 import { CronometerService } from "../cronometer/service";
 import { WhoopService } from "../whoop/service";
-import { daysContract } from "./contract";
 
 const INSERT_ROWS = 5000;
 
-const os = implement(daysContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.days;
 
 /**
  * A plugin that fetches its data stores the days of a read that it never
@@ -57,7 +50,7 @@ const readSyncs = new Map<
   ],
 ]);
 
-export const daysRouter = os.router({
+export const daysRouter = {
   list: os.list.effect(function* ({ context, input }) {
     const db = yield* Database;
     const userId = context.user.id;
@@ -224,4 +217,4 @@ export const daysRouter = os.router({
     yield* publishToUser(userId, { payload: {}, type: "days" });
     return null;
   }),
-});
+};
