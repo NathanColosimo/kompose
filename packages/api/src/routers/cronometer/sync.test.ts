@@ -169,7 +169,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       // A password Cronometer refuses connects nothing.
       expect(
         await connect("wrong").catch((error: unknown) => error)
-      ).toMatchObject({ publicError: { code: "BAD_REQUEST" } });
+      ).toMatchObject({
+        code: "BAD_REQUEST",
+        message: "Cronometer didn't accept that email and password.",
+      });
       expect(await stored()).toBeUndefined();
 
       // The right one stores the connection, with the password encrypted

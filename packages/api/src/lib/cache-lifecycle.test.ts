@@ -88,7 +88,7 @@ describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
       const readsBeforeUnlink = cacheReads;
       await db.delete(account).where(eq(account.id, accountId));
       await expect(read()).rejects.toMatchObject({
-        _tag: "LinkedAccountError",
+        code: "PRECONDITION_FAILED",
       });
       expect(cacheReads).toBe(readsBeforeUnlink);
       await insertAccount(`${accountId}-relinked`);

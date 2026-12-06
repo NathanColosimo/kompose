@@ -1,6 +1,8 @@
 import { implement } from "@orpc/server";
+import { Effect } from "effect";
 import { requireAuth } from "../..";
 import type { Context } from "../../context";
+import { sendAs, sendMessageAs } from "../../errors";
 import { globalRateLimit } from "../../ratelimit";
 import { TagService } from "./client";
 import type { TagSelect } from "./contract";
@@ -12,21 +14,26 @@ const os = implement(tagContract)
   .use(globalRateLimit);
 
 export const tagRouter = os.router({
-  create: os.create.effect(function* ({ input, context }) {
+  create: os.create.effect(function* ({ input, context, errors }) {
     const tag = yield* TagService.use((service) =>
       service.createTag(context.user.id, {
         ...input,
         userId: context.user.id,
+      })
+    ).pipe(
+      Effect.catchTags({
+        InvalidTagError: sendMessageAs(errors.BAD_REQUEST),
+        TagConflictError: sendMessageAs(errors.CONFLICT),
       })
     );
     const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
     return parsedTag;
   }),
 
-  delete: os.delete.effect(function* ({ input, context }) {
+  delete: os.delete.effect(function* ({ input, context, errors }) {
     yield* TagService.use((service) =>
       service.deleteTag(context.user.id, input.id)
-    );
+    ).pipe(Effect.catchTag("TagNotFoundError", sendAs(errors.NOT_FOUND)));
     return null;
   }),
 
@@ -38,12 +45,18 @@ export const tagRouter = os.router({
     return parsedTags;
   }),
 
-  update: os.update.effect(function* ({ input, context }) {
+  update: os.update.effect(function* ({ input, context, errors }) {
     const tag = yield* TagService.use((service) =>
       service.updateTag(context.user.id, input.id, {
         color: input.color,
         icon: input.icon,
         name: input.name,
+      })
+    ).pipe(
+      Effect.catchTags({
+        InvalidTagError: sendMessageAs(errors.BAD_REQUEST),
+        TagConflictError: sendMessageAs(errors.CONFLICT),
+        TagNotFoundError: sendAs(errors.NOT_FOUND),
       })
     );
     const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);

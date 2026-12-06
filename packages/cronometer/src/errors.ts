@@ -9,32 +9,21 @@ export class CronometerApiError extends Schema.TaggedError<CronometerApiError>()
     operation: Schema.String,
     status: Schema.NullOr(Schema.Number),
   }
-) {
-  /** What the API sends the client; the other fields stay on the server. */
-  get publicError() {
-    return {
-      code: "BAD_GATEWAY",
-      message: "Cronometer request failed. Try again.",
-    } as const;
-  }
-}
+) {}
 
 /**
  * Cronometer refused the email and password. `two-factor` is an account with
  * two-factor authentication, which a stored password can't sign in to.
+ * `message` is shown to the user.
  */
 export class CronometerSignInError extends Schema.TaggedError<CronometerSignInError>()(
   "CronometerSignInError",
   { reason: Schema.Literals(["invalid-credentials", "two-factor"]) }
 ) {
-  get publicError() {
-    return {
-      code: "BAD_REQUEST",
-      message:
-        this.reason === "two-factor"
-          ? "This Cronometer account uses two-factor authentication, which Kompose can't sign in with yet."
-          : "Cronometer didn't accept that email and password.",
-    } as const;
+  override get message() {
+    return this.reason === "two-factor"
+      ? "This Cronometer account uses two-factor authentication, which Kompose can't sign in with yet."
+      : "Cronometer didn't accept that email and password.";
   }
 }
 

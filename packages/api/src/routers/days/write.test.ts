@@ -81,7 +81,8 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         (error: unknown) => error
       );
       expect(notConnected).toMatchObject({
-        publicError: { code: "NOT_FOUND" },
+        code: "NOT_FOUND",
+        message: "The apple-health plugin isn't connected.",
       });
 
       // A range that ends before it starts or runs past 62 days, a day that

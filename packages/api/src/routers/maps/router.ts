@@ -142,13 +142,18 @@ const os = implement(mapsContract)
   .use(mapsRateLimit);
 
 export const mapsRouter = os.router({
-  search: os.search.handler(async ({ input }) => {
+  search: os.search.handler(async ({ errors, input }) => {
     const query = input.query.trim();
     if (query.length < MIN_QUERY_LENGTH) {
       return [];
     }
 
-    const data = await fetchAutocomplete(query);
-    return mapSuggestions(data);
+    try {
+      return mapSuggestions(await fetchAutocomplete(query));
+    } catch (cause) {
+      throw cause instanceof GoogleMapsError
+        ? errors.BAD_GATEWAY({ cause })
+        : cause;
+    }
   }),
 });

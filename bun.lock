@@ -398,15 +398,15 @@
     "@opentelemetry/instrumentation": "^0.302.0",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
-    "@orpc/client": "2.0.0-beta.54",
-    "@orpc/contract": "2.0.0-beta.54",
-    "@orpc/effect": "2.0.0-beta.54",
-    "@orpc/mcp": "2.0.0-beta.54",
-    "@orpc/openapi": "2.0.0-beta.54",
-    "@orpc/opentelemetry": "2.0.0-beta.54",
-    "@orpc/ratelimit": "2.0.0-beta.54",
-    "@orpc/server": "2.0.0-beta.54",
-    "@orpc/zod": "2.0.0-beta.54",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.0-beta.55",
+    "@orpc/effect": "2.0.0-beta.55",
+    "@orpc/mcp": "2.0.0-beta.55",
+    "@orpc/openapi": "2.0.0-beta.55",
+    "@orpc/opentelemetry": "2.0.0-beta.55",
+    "@orpc/ratelimit": "2.0.0-beta.55",
+    "@orpc/server": "2.0.0-beta.55",
+    "@orpc/zod": "2.0.0-beta.55",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@tanstack/query-core": "^5.108.6",
     "@tanstack/react-query": "^5.108.6",
@@ -1045,27 +1045,27 @@
 
     "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.45.0", "", {}, "sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw=="],
 
-    "@orpc/client": ["@orpc/client@2.0.0-beta.54", "", { "dependencies": { "@orpc/shared": "2.0.0-beta.54", "@standard-server/core": "~0.16.0", "@standard-server/fetch": "~0.16.0", "@standard-server/peer": "~0.16.0" } }, "sha512-SRf5jLlKWhMZZynNk8W4EDHu5g3vyjI3FcOl5ffRHHV39cpbuF63xHHQwssnS6Wcw5n297EcaFKHHIcC4EbpNQ=="],
+    "@orpc/client": ["@orpc/client@2.0.0-beta.55", "", { "dependencies": { "@orpc/shared": "2.0.0-beta.55", "@standard-server/core": "~0.16.0", "@standard-server/fetch": "~0.16.0", "@standard-server/peer": "~0.16.0" } }, "sha512-N7cCqfA7B6JntDiu35H/Z948gPXAw/dTENgCE28qDHnbtQM8qicIf0lDLKD/CeP/+tIulhKKj1Xym3foP55xQQ=="],
 
-    "@orpc/contract": ["@orpc/contract@2.0.0-beta.54", "", { "dependencies": { "@orpc/client": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-schema/spec": "^1.1.0" } }, "sha512-PKYQZk14AcSNhBJ9jD5yHKxDdMptdKrmJV8vap1k3QywzQK+gZKdk159hDLz58IKdklUikM0H+IvprTRHb5p7A=="],
+    "@orpc/contract": ["@orpc/contract@2.0.0-beta.55", "", { "dependencies": { "@orpc/client": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-schema/spec": "^1.1.0" } }, "sha512-94P7NoggJnyGeSlVoBdhleUikdvRKc0EqHmAJJY+mjVtgxOnVhARoYY6iyBJ80N+4S3dZUfwsT5xg+ef4Dejtg=="],
 
-    "@orpc/effect": ["@orpc/effect@2.0.0-beta.54", "", { "dependencies": { "@orpc/client": "2.0.0-beta.54", "@orpc/contract": "2.0.0-beta.54", "@orpc/json-schema": "2.0.0-beta.54", "@orpc/server": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54" }, "peerDependencies": { "effect": ">=4.0.0" } }, "sha512-kJAioRND6kTS1oS4v86rFhi0aoc67oHAV92qY5UXAl9tCbHavj/VNrP05rBzfr9v4ZhZA/ahs7H/D+xf7VXEtA=="],
+    "@orpc/effect": ["@orpc/effect@2.0.0-beta.55", "", { "dependencies": { "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/json-schema": "2.0.0-beta.55", "@orpc/server": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55" }, "peerDependencies": { "effect": ">=4.0.0" } }, "sha512-uk2HrlqPoxD29qXZduaFCjUNnykC5eQVs9b1t0mQifkiGopytfKLeewYyR0nhaoNbwYZEDFMMCULLvM2KIi2Kg=="],
 
-    "@orpc/json-schema": ["@orpc/json-schema@2.0.0-beta.54", "", { "dependencies": { "@openapi-spec/types": "~0.11.0", "@orpc/client": "2.0.0-beta.54", "@orpc/contract": "2.0.0-beta.54", "@orpc/server": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-schema/spec": "^1.1.0" } }, "sha512-3gmTblOz48gvPS+d2AXDUEENaWwWNY4asQybHHpV4Lshqo+5yFe7DsyVytJRsB+RPGkcQKnNYiXLsM3OzlLk2A=="],
+    "@orpc/json-schema": ["@orpc/json-schema@2.0.0-beta.55", "", { "dependencies": { "@openapi-spec/types": "~0.11.0", "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/server": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-schema/spec": "^1.1.0" } }, "sha512-TtYRfrPOdtm5mLdVpFkCcGo2TEqPIxNYfHPZBg2lC60/SU9gFLmjIOTdXsWIYXW2t8/B6DDSBkR3NvnNBCEKEg=="],
 
-    "@orpc/mcp": ["@orpc/mcp@2.0.0-beta.54", "", { "dependencies": { "@orpc/client": "2.0.0-beta.54", "@orpc/contract": "2.0.0-beta.54", "@orpc/json-schema": "2.0.0-beta.54", "@orpc/openapi": "2.0.0-beta.54", "@orpc/server": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-server/core": "~0.16.0" }, "peerDependencies": { "@modelcontextprotocol/server": ">=2.0.0" } }, "sha512-6ylkcrLbig9mCQD3lW1hnxY47RWWoW27vvIOtE4Wjc3gAp5TN5zIjZLDhK39cKOC4XVJ6cSa4d/HL4shTFupFg=="],
+    "@orpc/mcp": ["@orpc/mcp@2.0.0-beta.55", "", { "dependencies": { "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/json-schema": "2.0.0-beta.55", "@orpc/openapi": "2.0.0-beta.55", "@orpc/server": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-server/core": "~0.16.0" }, "peerDependencies": { "@modelcontextprotocol/server": ">=2.0.0" } }, "sha512-OtaBp+Vqsx83wpUITERg8Ww8JrnR1YTqtnnUJsWwPEX/eutIyVi7JQchQDMLNCXuLOcm4/0HTqa1Xh1usQy9fA=="],
 
-    "@orpc/openapi": ["@orpc/openapi@2.0.0-beta.54", "", { "dependencies": { "@openapi-spec/downgrader": "~0.11.0", "@openapi-spec/router": "~0.11.0", "@openapi-spec/types": "~0.11.0", "@orpc/client": "2.0.0-beta.54", "@orpc/contract": "2.0.0-beta.54", "@orpc/json-schema": "2.0.0-beta.54", "@orpc/server": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-server/core": "~0.16.0", "@standard-server/fetch": "~0.16.0" }, "peerDependencies": { "@scalar/api-reference": ">=1.57.2", "@types/swagger-ui": ">=5.32.0", "swagger-ui": ">=5.32.6" }, "optionalPeers": ["@scalar/api-reference", "@types/swagger-ui", "swagger-ui"] }, "sha512-lkiVqvJh6ljy8HjB72r1u9Zo4qFIyU7h1tDwXiIJUxRGp+kn4dkkhzoU9aIqvu3xub90JtthmQ0kgHyBmisYkQ=="],
+    "@orpc/openapi": ["@orpc/openapi@2.0.0-beta.55", "", { "dependencies": { "@openapi-spec/downgrader": "~0.11.0", "@openapi-spec/router": "~0.11.0", "@openapi-spec/types": "~0.11.0", "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/json-schema": "2.0.0-beta.55", "@orpc/server": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-server/core": "~0.16.0", "@standard-server/fetch": "~0.16.0" }, "peerDependencies": { "@scalar/api-reference": ">=1.57.2", "@types/swagger-ui": ">=5.32.0", "swagger-ui": ">=5.32.6" }, "optionalPeers": ["@scalar/api-reference", "@types/swagger-ui", "swagger-ui"] }, "sha512-ElHkkAFa+iSiukpVqxqElafR2q6YnfaQ3/qgVDCzoHw5OMwlTjKrkeJfn4GI7+6ZDKVKQGEDSpzUrt6rrJAowA=="],
 
-    "@orpc/opentelemetry": ["@orpc/opentelemetry@2.0.0-beta.54", "", { "dependencies": { "@orpc/shared": "2.0.0-beta.54" }, "peerDependencies": { "@opentelemetry/api": ">=1.9.0", "@opentelemetry/instrumentation": ">=0.203.0" } }, "sha512-Um5qQWHyG2oZZFbuN3YLVusxZ0oFA+B1FoK6gYKP7smwTHjeBrtnb4rUOhQIL+Nk6FQo8F34MMclnx1Zgk0x1g=="],
+    "@orpc/opentelemetry": ["@orpc/opentelemetry@2.0.0-beta.55", "", { "dependencies": { "@orpc/shared": "2.0.0-beta.55" }, "peerDependencies": { "@opentelemetry/api": ">=1.10.0", "@opentelemetry/instrumentation": ">=0.302.0" } }, "sha512-MBbXezn+UcjWqDZ32GyVLAShRZiaCPqQYbmCY/LmrdK/8m4MO9ZLiavYFJwyWzJjk9pFfWjjawZOTBoqRZeOrA=="],
 
-    "@orpc/ratelimit": ["@orpc/ratelimit@2.0.0-beta.54", "", { "dependencies": { "@orpc/server": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-server/core": "~0.16.0" }, "peerDependencies": { "@upstash/redis": ">=1.35.6", "redis": ">=6.0.0" }, "optionalPeers": ["@upstash/redis", "redis"] }, "sha512-HCaGPhi7PD+1wtOKI0CSSC9REP8hR929obmR7J1Z8esSxHlAP1lNGwlGnAjGQlrxWxI41WPCmGuMxSFgbhWLYw=="],
+    "@orpc/ratelimit": ["@orpc/ratelimit@2.0.0-beta.55", "", { "dependencies": { "@orpc/server": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-server/core": "~0.16.0" }, "peerDependencies": { "@upstash/redis": ">=1.35.6", "redis": ">=6.0.0" }, "optionalPeers": ["@upstash/redis", "redis"] }, "sha512-Q7U+NX6Ia0/jvMZHDniBtXe3XcUd9MaqjIGJo/oHfmC5o00TOkVdvpsYnLU43b7egwkTcwiXXzBMPRvk4XN1oQ=="],
 
-    "@orpc/server": ["@orpc/server@2.0.0-beta.54", "", { "dependencies": { "@orpc/client": "2.0.0-beta.54", "@orpc/contract": "2.0.0-beta.54", "@orpc/shared": "2.0.0-beta.54", "@standard-server/aws-lambda": "~0.16.0", "@standard-server/core": "~0.16.0", "@standard-server/fastify": "~0.16.0", "@standard-server/fetch": "~0.16.0", "@standard-server/node": "~0.16.0", "@standard-server/peer": "~0.16.0", "cookie": "^2.0.1" }, "peerDependencies": { "crossws": ">=0.3.4", "fastify": ">=5.6.1" }, "optionalPeers": ["crossws", "fastify"] }, "sha512-7tk+0TT4J0zgw4/BWp+9dl/eoegmDnEG77zWziaDsQriM3YeQAwMfXHhKmyZ+8dZaTTDzXPn0gmLE+dcMG/Tow=="],
+    "@orpc/server": ["@orpc/server@2.0.0-beta.55", "", { "dependencies": { "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-server/aws-lambda": "~0.16.0", "@standard-server/core": "~0.16.0", "@standard-server/fastify": "~0.16.0", "@standard-server/fetch": "~0.16.0", "@standard-server/node": "~0.16.0", "@standard-server/peer": "~0.16.0", "cookie": "^2.0.1" }, "peerDependencies": { "crossws": ">=0.3.4", "fastify": ">=5.6.1" }, "optionalPeers": ["crossws", "fastify"] }, "sha512-9bkUW7czuO8r9mNvEUBM8hNE7a875n0xYGuPejUX5r4u5OKAUf8f08skZ2pGJknr/rMy1NIembTHu2o6qgjeoQ=="],
 
-    "@orpc/shared": ["@orpc/shared@2.0.0-beta.54", "", { "dependencies": { "@standard-server/shared": "~0.16.0", "type-fest": "^5.10.0" } }, "sha512-L8mfbWRFbWEMID8e3XfFcUkK3612VTFWmt0tCuYRsAfMRSxIaTIFiLQZW2gVAodRxnzTgflw6qysiHWM/Rk/VA=="],
+    "@orpc/shared": ["@orpc/shared@2.0.0-beta.55", "", { "dependencies": { "@standard-server/shared": "~0.16.0", "type-fest": "^5.10.0" } }, "sha512-lVLkr2lWjTT6McS0Wkip5Kj8PXyDpeJrOnIVBpkFFxKrOQYWj0qazz6jQRY0+WLEN1kDSO6RpwZPcV/w583uhw=="],
 
-    "@orpc/zod": ["@orpc/zod@2.0.0-beta.54", "", { "dependencies": { "@orpc/json-schema": "2.0.0-beta.54" }, "peerDependencies": { "zod": ">=4.5.0" } }, "sha512-gsIqA1/OdGtRJcNkcK5e/C6Olrvc1X7H/ecBjrbo402rVN6ir24Z11BuGUqDnmjuytoIiz9O8znVHpBSou0G0g=="],
+    "@orpc/zod": ["@orpc/zod@2.0.0-beta.55", "", { "dependencies": { "@orpc/json-schema": "2.0.0-beta.55" }, "peerDependencies": { "zod": ">=4.5.0" } }, "sha512-lNrIQiZ2T2XLOcdvRA1wCEAPgfU7bTPl/Vhhdku/7tuJpUofUaHx7uLV7+AOjpT0dwUQJgk7fSKiXbP8sKkbnA=="],
 
     "@oxc-parser/binding-android-arm-eabi": ["@oxc-parser/binding-android-arm-eabi@0.161.0", "", { "os": "android", "cpu": "arm" }, "sha512-7rZxHs0ZndC5wp8OAooueAJp+qMjycAvhGerKMg8Kc3y2x7pdvqJ6m9YxIwZ/cao0/w9R5/HL63zRMWrL7+PYQ=="],
 

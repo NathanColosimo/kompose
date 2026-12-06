@@ -57,6 +57,7 @@ export const daysContract = {
    * deleted. A metric that isn't in `metrics` at all is left alone.
    */
   write: oc
+    .errors({ NOT_FOUND: {} })
     .input(
       z
         .object({

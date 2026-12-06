@@ -15,6 +15,7 @@ export const SearchPlacesInputSchema = z.object({
 });
 
 export const searchPlaces = oc
+  .errors({ BAD_GATEWAY: { message: "Place search failed. Try again." } })
   .input(SearchPlacesInputSchema)
   .output(z.array(LocationSuggestionSchema));
 

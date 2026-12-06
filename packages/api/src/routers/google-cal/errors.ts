@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import type { PublicError } from "../../errors";
 
+/** `message` is shown to the user. */
 export class NonEditableGoogleEventError extends Schema.TaggedError<NonEditableGoogleEventError>()(
   "NonEditableGoogleEventError",
   {
@@ -8,8 +8,4 @@ export class NonEditableGoogleEventError extends Schema.TaggedError<NonEditableG
     eventType: Schema.optional(Schema.String),
     message: Schema.String,
   }
-) {
-  get publicError(): PublicError {
-    return { code: "BAD_REQUEST", message: this.message };
-  }
-}
+) {}

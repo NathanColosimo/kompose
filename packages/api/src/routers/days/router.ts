@@ -19,7 +19,6 @@ import type { AppServices } from "../../runtime";
 import { CronometerService } from "../cronometer/service";
 import { WhoopService } from "../whoop/service";
 import { daysContract } from "./contract";
-import { PluginNotConnectedError } from "./errors";
 
 const INSERT_ROWS = 5000;
 
@@ -155,7 +154,7 @@ export const daysRouter = os.router({
     };
   }),
 
-  write: os.write.effect(function* ({ context, input }) {
+  write: os.write.effect(function* ({ context, errors, input }) {
     const db = yield* Database;
     const userId = context.user.id;
     const { endDate, metrics, pluginId, startDate } = input;
@@ -175,7 +174,13 @@ export const daysRouter = os.router({
             )
             .returning({ id: connectionTable.id });
           if (!connection) {
-            return yield* new PluginNotConnectedError({ pluginId });
+            // The phone sent data for a plugin the user never connected, or
+            // has disconnected.
+            return yield* Effect.fail(
+              errors.NOT_FOUND({
+                message: `The ${pluginId} plugin isn't connected.`,
+              })
+            );
           }
           // A metric with no number in the request keeps what is stored: the
           // phone reads one as empty when the user has refused access to it.

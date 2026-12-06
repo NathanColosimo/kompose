@@ -1,52 +1,26 @@
-import { COMMON_ERROR_STATUSES, ORPCError, os } from "@orpc/server";
-
-type PublicErrorCode = keyof typeof COMMON_ERROR_STATUSES;
+import { Effect } from "effect";
 
 /**
- * The part of an error the client sees. An error class opts in by defining a
- * `publicError` getter; `message` is shown to users as written.
+ * One of a handler's `errors` constructors, for an error its contract declares
+ * without data. `cause` keeps the caught error in traces; it isn't sent.
  */
-export interface PublicError {
-  readonly code: PublicErrorCode;
-  readonly message: string;
-}
-
-function isPublicError(value: unknown): value is PublicError {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const { code, message } = value as Record<string, unknown>;
-  return (
-    typeof code === "string" &&
-    Object.hasOwn(COMMON_ERROR_STATUSES, code) &&
-    typeof message === "string"
-  );
-}
-
-function publicErrorOf(error: unknown): PublicError | undefined {
-  if (error instanceof Error && "publicError" in error) {
-    const { publicError } = error;
-    return isPublicError(publicError) ? publicError : undefined;
-  }
-  return undefined;
-}
+type MakeClientError<E> = (options: { cause: unknown; message?: string }) => E;
 
 /**
- * Expose only an error's explicit public message. Other errors pass through:
- * oRPC preserves ORPCErrors and hides unexpected errors behind a generic 500.
- * See documents/services.md for the client error policy.
+ * For `Effect.catchTags` in a handler: fails with an error the contract
+ * declares, with the contract's message. Use it for an error whose own
+ * `message` is for logs, such as a provider's failure.
  */
-export const sendPublicErrors = os.middleware(async ({ next }) => {
-  try {
-    return await next();
-  } catch (error) {
-    const publicError = publicErrorOf(error);
-    if (publicError) {
-      throw new ORPCError(publicError.code, {
-        cause: error,
-        message: publicError.message,
-      });
-    }
-    throw error;
-  }
-});
+export const sendAs =
+  <E>(makeClientError: MakeClientError<E>) =>
+  (cause: unknown) =>
+    Effect.fail(makeClientError({ cause }));
+
+/**
+ * Like `sendAs`, but the client gets the caught error's own message. Only for
+ * an error class whose `message` is written for the user.
+ */
+export const sendMessageAs =
+  <E>(makeClientError: MakeClientError<E>) =>
+  (cause: { readonly message: string }) =>
+    Effect.fail(makeClientError({ cause, message: cause.message }));

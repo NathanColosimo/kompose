@@ -37,7 +37,10 @@ export const pluginsContract = {
    * account unlinks that account, after the plugin's unlink cleanup. Refused
    * with `BAD_REQUEST` for the last account the user can sign in with.
    */
-  disconnect: oc.input(z.object({ connectionId: z.uuid() })).output(z.null()),
+  disconnect: oc
+    .errors({ BAD_REQUEST: {} })
+    .input(z.object({ connectionId: z.uuid() }))
+    .output(z.null()),
 };
 
 export type PluginConnection = z.infer<typeof pluginConnectionSchema>;

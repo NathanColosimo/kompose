@@ -64,7 +64,7 @@ Task completion is per occurrence: a `following` update applies other edits to t
 
 ### Router pattern
 
-Handlers are Effect generators (`.effect(function* ...)` from `@orpc/effect`). Services come from the shared `appRuntime` through the oRPC context, so handlers never provide layers. Handlers don't map errors: a failure reaches the client through its class's `publicError` (see [Client errors](#client-errors)). Mutating operations publish a realtime `tasks` event. See [Effect ↔ oRPC bridge](#effect--orpc-bridge).
+Handlers are Effect generators (`.effect(function* ...)` from `@orpc/effect`). Services come from the shared `appRuntime` through the oRPC context, so handlers never provide layers. A handler maps each failure it can have to an error its contract declares (see [Client errors](#client-errors)). Mutating operations publish a realtime `tasks` event. See [Effect ↔ oRPC bridge](#effect--orpc-bridge).
 
 ```ts
 const os = implement(taskContract)
@@ -486,39 +486,50 @@ Better Auth reads through the Drizzle relations-v2 adapter with `advanced.databa
 ### Effect ↔ oRPC bridge
 
 - `createContext` adds `effect/context` (from `appRuntime.context()`) to the oRPC context. `@orpc/effect` runs every `.effect(...)` handler with that context and the request's abort signal, so a cancelled request interrupts its fiber.
-- `@orpc/effect` throws a failed handler's error as-is, so middleware sees Effect failures and thrown errors alike.
+- A handler's effect can only fail with errors its contract declares; anything else is a compile error. `@orpc/effect` throws the failure, or a defect, as-is, so middleware sees Effect failures and thrown errors alike.
 - Routers start from `implement(contract).$context<Context>()` so the Effect services in the context are typed.
 
 ### Client errors
 
-An error reaches the client only if its class says how, with a `publicError` getter: one of oRPC's standard codes (which sets the HTTP status) and a message written for users.
+A client only gets the errors a procedure's contract declares with `.errors`: one of oRPC's standard codes (which sets the HTTP status) and a message written for users. oRPC marks an error `defined` when its code is one the contract declares. That includes its own `BAD_REQUEST` for input that fails validation, on a procedure that declares `BAD_REQUEST`.
 
 ```ts
-export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
-  "TagConflictError",
-  { name: Schema.String }
-) {
-  get publicError(): PublicError {
-    return { code: "CONFLICT", message: `A tag named "${this.name}" already exists.` };
-  }
-}
+// contract.ts
+const tagNotFound = { NOT_FOUND: { message: "Tag not found." } };
+export const updateTag = oc
+  .errors({ BAD_REQUEST: {}, CONFLICT: {}, ...tagNotFound })
+  .input(...)
+
+// router.ts
+update: os.update.effect(function* ({ context, errors, input }) {
+  return yield* TagService.use((service) => service.updateTag(...)).pipe(
+    Effect.catchTags({
+      InvalidTagError: sendMessageAs(errors.BAD_REQUEST),
+      TagConflictError: sendMessageAs(errors.CONFLICT),
+      TagNotFoundError: sendAs(errors.NOT_FOUND),
+    })
+  );
+}),
 ```
 
-- `sendPublicErrors` (`errors.ts`) runs once at the root of `appRouter`. It turns an error with a `publicError` into that `ORPCError` and passes everything else through. oRPC sends those as a generic 500 and keeps the details on the server and in traces.
-- Put details for logs and traces in the other fields (`message`, `cause`), never in `publicError`. Errors whose `message` is internal, such as `LinkParseError` and `GoogleApiError`, return a fixed public message.
-- An `ORPCError` thrown directly (such as `UNAUTHORIZED` from `requireAuth`) is sent unchanged.
-- `@kompose/google-cal` and `@kompose/whoop` can't import `PublicError`, so their codes aren't type-checked. An unknown code is ignored and the error is sent as a 500.
+- The handler's effect may only fail with those errors, so a service error nobody mapped is a compile error. Map each one with `Effect.catchTags` and the helpers in `errors.ts`:
+  - `sendAs(errors.X)` sends the contract's message. Use it when the error's own `message` is for logs, as with `LinkParseError` and `GoogleApiError`.
+  - `sendMessageAs(errors.X)` sends the error's own `message`. Only for a class whose `message` is written for the user; its doc comment says so. A class with fixed copy overrides `get message()` (`TagConflictError`, `LinkedAccountError`, `CronometerSignInError`).
+- The caught error is kept as the `cause`, so it is in traces and never sent.
+- A failure the handler raises itself is the declared error directly: `Effect.fail(errors.NOT_FOUND({ message }))`.
+- Anything that should be a generic 500 is a defect: `Effect.orDie` on a database query, `Effect.die` for a response from a provider that doesn't parse. oRPC sends a defect as `INTERNAL_SERVER_ERROR` and keeps the details on the server and in traces.
+- An `ORPCError` thrown by middleware (such as `UNAUTHORIZED` from `requireAuth`) is sent unchanged.
+- The Google Calendar procedures share their errors: the contract builds them from one `oc.errors(...)` base, and the router maps them with `sendGoogleErrors`.
 - Clients show `errorMessage(error)` from `@kompose/state/errors`: the API's message, a generic one for 500s, or a connection message when the request never reached the API. Shared mutation hooks report failures through the host app's `notifyError` (a toast on web, an alert on native) and roll back optimistic updates.
 
-| Error | Code |
+| Failure | Code |
 |-------|------|
-| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError` | `BAD_REQUEST` |
-| `TagNotFoundError`, `TaskNotFoundError` | `NOT_FOUND` |
+| `InvalidTagError`, `InvalidTaskError`, `NonEditableGoogleEventError`, `CronometerSignInError`, Better Auth refusing to unlink an account | `BAD_REQUEST` |
+| `TagNotFoundError`, `TaskNotFoundError`, data for a plugin that isn't connected | `NOT_FOUND` |
 | `TagConflictError` | `CONFLICT` |
 | `LinkedAccountError` | `PRECONDITION_FAILED` |
 | `LinkParseError` | `UNPROCESSABLE_CONTENT` |
-| `GoogleApiError`, `WhoopApiError`, `GoogleMapsError` | `BAD_GATEWAY` |
-| Everything else (database, parse, and cache errors, defects) | Generic `INTERNAL_SERVER_ERROR` |
+| `GoogleApiError`, `CronometerApiError`, `GoogleMapsError` | `BAD_GATEWAY` |
 
 ---
 

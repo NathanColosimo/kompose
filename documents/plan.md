@@ -256,7 +256,7 @@ separate `Kompose Dev` profile.
     2.  Builds the Google Calendar client for the user's access token (`makeGoogleCalendarService`).
     3.  Constructs an Effect program that calls it.
     4.  Runs the effect and returns the result.
-  - **Error Handling**: Errors that define `publicError` (such as `LinkedAccountError` and `GoogleApiError`) reach the client with a standard code and a message for users; the rest become a generic 500.
+  - **Error Handling**: Each procedure's contract declares the errors a client can get. The handler maps failures such as `LinkedAccountError` and `GoogleApiError` to them; anything else becomes a generic 500.
 
 ### 6.3 UI & Layout Implementation
 - **shadcn/ui Sidebar**: Integrated the new `shadcn/ui` sidebar components (`Sidebar`, `SidebarContent`, etc.).
@@ -350,7 +350,7 @@ separate `Kompose Dev` profile.
 ### 6.9 Effect-TS Service Architecture
 - **Pattern**: All backend services use `Effect.Service` with `accessors: true` and `Effect.fn("Service.method")` for automatic OTel tracing spans.
 - **Errors**: Each domain uses `Schema.TaggedError` for typed, compile-time-checked error channels. Callers handle errors with `Effect.catchTags`.
-- **Layer composition**: All service layers are merged into `AppLayer` (`packages/api/src/runtime.ts`) and built once by a `ManagedRuntime`. oRPC handlers are Effect generators (`@orpc/effect`) that get services from that runtime through the request context. Errors reach the client through their class's `publicError` (see `services.md`, "Client errors").
+- **Layer composition**: All service layers are merged into `AppLayer` (`packages/api/src/runtime.ts`) and built once by a `ManagedRuntime`. oRPC handlers are Effect generators (`@orpc/effect`) that get services from that runtime through the request context. A handler can only fail with the errors its contract declares (see `services.md`, "Client errors").
 - **Services implemented**: `TaskService`, `TagService`, `GoogleCalendarCacheService`, `WebhookService`, `GoogleCalendarWebhookService`, `WebhookRepositoryService`.
 - See [`services.md`](./services.md) for full method/error tables.
 
