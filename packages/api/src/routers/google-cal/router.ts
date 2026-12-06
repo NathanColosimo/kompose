@@ -23,7 +23,7 @@ const getGoogleCalendar = Effect.fn("getGoogleCalendar")(function* (
   return makeGoogleCalendarService(accessToken);
 });
 
-export const os = implement(googleCalContract)
+const os = implement(googleCalContract)
   .$context<Context>()
   .use(requireAuth)
   .use(globalRateLimit);
