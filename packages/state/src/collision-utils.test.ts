@@ -215,10 +215,21 @@ describe("calculateCollisionLayout", () => {
     expect(layout.get("a")?.totalColumns).toBe(2);
   });
 
+  test("numbers the groups, so a renderer knows which items share a width", () => {
+    const layout = calculateCollisionLayout([
+      item("a", at(9), at(10)),
+      item("b", at(9), at(10)),
+      item("later", at(13), at(14)),
+    ]);
+    expect(layout.get("a")?.group).toBe(layout.get("b")?.group);
+    expect(layout.get("later")?.group).not.toBe(layout.get("a")?.group);
+  });
+
   test("leaves lone items flat", () => {
     expect(calculateCollisionLayout([item("a", 0, 30)]).get("a")).toEqual({
       columnIndex: 0,
       columnSpan: 1,
+      group: 0,
       stackDepth: 0,
       totalColumns: 1,
       uncoveredMinutes: 30,

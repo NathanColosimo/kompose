@@ -162,3 +162,41 @@ export function minBlockHeight({
   const next = Math.min(...tops.filter((other) => other > top));
   return Math.min(SHORT_BLOCK_PT, next - top - gap);
 }
+
+/**
+ * What a narrow block has beside its title: its ring, border and colour bar,
+ * and its padding.
+ */
+const NARROW_CHROME_PT = 11;
+/**
+ * A title that can be read: seven letters of a narrow block's 10pt type, so
+ * "Dentist" is whole and a longer word shows five letters and an ellipsis.
+ * Two side by side in a 3-day column have this on a 375pt phone.
+ */
+const READABLE_TITLE_PT = 35;
+/** The width of the "+N" tile that stands for the columns left out. */
+export const MORE_TILE_PT = 28;
+
+/**
+ * How many of a group's side-by-side `columns` are drawn in `width` points.
+ * All of them, while each is wide enough for a title to be read (`scale` is
+ * the text scale). Otherwise as many as are, in the width left beside the
+ * "+N" tile that lists the rest: one at least, and one fewer than the group
+ * has, so the tile always stands for something.
+ */
+export function shownColumns({
+  columns,
+  scale,
+  width,
+}: {
+  columns: number;
+  scale: number;
+  width: number;
+}): number {
+  const readable = NARROW_CHROME_PT + READABLE_TITLE_PT * scale;
+  if (columns <= 1 || width / columns >= readable) {
+    return columns;
+  }
+  const fit = Math.floor((width - MORE_TILE_PT) / readable);
+  return Math.max(1, Math.min(columns - 1, fit));
+}

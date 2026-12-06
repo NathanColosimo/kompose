@@ -42,6 +42,11 @@ export interface ItemLayout {
   /** Consecutive group columns the item spans (1 = its own column). */
   columnSpan: number;
   /**
+   * Which group the item is in, counted from the day's first. Its members
+   * share the group's width, so a renderer can treat them as one cluster.
+   */
+  group: number;
+  /**
    * Indent level: how many groups run underneath this one. Renderers indent
    * by this much, then split the rest of the width into `totalColumns`.
    */
@@ -192,6 +197,7 @@ function uncoveredMinutes(
 /** First-fit columns within a group, then widen each item into free columns. */
 function layoutGroup(
   group: Group,
+  groupIndex: number,
   later: Group[],
   zIndexOf: Map<string, number>,
   result: Map<string, ItemLayout>
@@ -222,6 +228,7 @@ function layoutGroup(
     result.set(member.id, {
       columnIndex,
       columnSpan,
+      group: groupIndex,
       stackDepth: group.depth,
       totalColumns: columns.length,
       uncoveredMinutes: uncoveredMinutes(member, group, later),
@@ -256,7 +263,7 @@ export function calculateCollisionLayout(
   const result = new Map<string, ItemLayout>();
   const groups = groupItems(sorted);
   for (const [index, group] of groups.entries()) {
-    layoutGroup(group, groups.slice(index + 1), zIndexOf, result);
+    layoutGroup(group, index, groups.slice(index + 1), zIndexOf, result);
   }
   return result;
 }

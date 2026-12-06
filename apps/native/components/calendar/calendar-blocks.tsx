@@ -193,6 +193,11 @@ const STACK_INDENT_PT = 8;
 /** Deeper levels stop indenting, so a block never gets too narrow to read. */
 const MAX_STACK_INDENT_LEVELS = 3;
 
+/** How far a block at `stackDepth` is indented, in points. */
+export function stackIndent(stackDepth: number): number {
+  return Math.min(stackDepth, MAX_STACK_INDENT_LEVELS) * STACK_INDENT_PT;
+}
+
 /**
  * Shared collision layout (packages/state/src/collision-utils.ts) in points:
  * indent by the level, then split the rest into the group's columns.
@@ -207,8 +212,7 @@ function positionStyle({
   totalColumns = 1,
   zIndex = 1,
 }: BlockPosition) {
-  const indent =
-    Math.min(stackDepth, MAX_STACK_INDENT_LEVELS) * STACK_INDENT_PT;
+  const indent = stackIndent(stackDepth);
   const rest = Math.max(areaWidth - indent, 0);
   return {
     height,
@@ -291,13 +295,6 @@ const NARROW_BLOCK_PT = 72;
 const CLOCK_TIME_BLOCK_PT = 120;
 
 /**
- * Narrower than this (four side by side in a 3-day column), a block is its
- * colour alone: it holds one letter and an ellipsis, which says nothing,
- * and no time fits either.
- */
-const BARE_BLOCK_PT = 32;
-
-/**
  * A block at least this wide (one with the 1-day view's column to itself)
  * sets its text larger: the default sizes are for a 3-day column, and read
  * small in a block three times as wide.
@@ -313,7 +310,6 @@ const WIDE_TYPE_SCALE = 1.15;
 /** The widths that set how a block's text is laid out. */
 function blockWidths(width: number) {
   return {
-    bare: width < BARE_BLOCK_PT,
     clockTime: width < CLOCK_TIME_BLOCK_PT,
     narrow: width < NARROW_BLOCK_PT,
     wide: width >= WIDE_BLOCK_PT,
@@ -1134,24 +1130,22 @@ export function EventBlock({
             surface={surface}
             tight={isTight(textMinutes)}
           >
-            {widths.bare ? null : (
-              <PinnedText
-                className="min-w-0 flex-1"
-                spans={position.clearSpans}
-                top={position.top + dragged.movedPt}
-              >
-                <BlockText
-                  details={details}
-                  end={shown.end}
-                  minutes={textMinutes}
-                  room={textRoom(textMinutes, drawn, dragged.height)}
-                  start={shown.start}
-                  tight={isTight(textMinutes)}
-                  title={title}
-                  width={placement.width}
-                />
-              </PinnedText>
-            )}
+            <PinnedText
+              className="min-w-0 flex-1"
+              spans={position.clearSpans}
+              top={position.top + dragged.movedPt}
+            >
+              <BlockText
+                details={details}
+                end={shown.end}
+                minutes={textMinutes}
+                room={textRoom(textMinutes, drawn, dragged.height)}
+                start={shown.start}
+                tight={isTight(textMinutes)}
+                title={title}
+                width={placement.width}
+              />
+            </PinnedText>
           </Surface>
         </LiftedCard>
         {dragged.lifted && drag ? (
@@ -1241,7 +1235,7 @@ export function TaskBlock({
   const isCovered = textMinutes < drawn;
   const tight = isTight(textMinutes);
   const surface = useEventSurface(color);
-  const { bare, narrow } = blockWidths(placement.width);
+  const { narrow } = blockWidths(placement.width);
   // While dragged, the block sits and reads as it would drop.
   const shown = dragged.change
     ? changedTimes(start, end, dragged.change)
@@ -1303,22 +1297,20 @@ export function TaskBlock({
                   onPress();
                 }}
               >
-                {bare ? null : (
-                  <View className="min-w-0 flex-1" pointerEvents="none">
-                    <BlockText
-                      description={description}
-                      details={details}
-                      end={shown.end}
-                      minutes={textMinutes}
-                      room={textRoom(textMinutes, drawn, dragged.height)}
-                      start={shown.start}
-                      struck={done}
-                      tight={tight}
-                      title={title}
-                      width={placement.width}
-                    />
-                  </View>
-                )}
+                <View className="min-w-0 flex-1" pointerEvents="none">
+                  <BlockText
+                    description={description}
+                    details={details}
+                    end={shown.end}
+                    minutes={textMinutes}
+                    room={textRoom(textMinutes, drawn, dragged.height)}
+                    start={shown.start}
+                    struck={done}
+                    tight={tight}
+                    title={title}
+                    width={placement.width}
+                  />
+                </View>
               </Pressable>
             </PinnedText>
           </View>

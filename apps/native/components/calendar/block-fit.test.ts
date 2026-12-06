@@ -6,6 +6,7 @@ import {
   fitBlockRest,
   lineBottoms,
   minBlockHeight,
+  shownColumns,
   wholeLinesHeight,
   wholeWordsThatFit,
 } from "./block-fit";
@@ -113,4 +114,41 @@ test("a cut title ends after a word, not a dash", () => {
   expect(cutTitle(words, 4)).toBe("Design review — mobile…");
   expect(cutTitle(words, 3)).toBe("Design review…");
   expect(cutTitle(words, 0)).toBe("Design…");
+});
+
+// A 3-day column's block area is 104pt on a 402pt phone and 95pt on a
+// 375pt one; a 2-day column's is 156pt and a 1-day column's 329pt.
+test("two events side by side in a 3-day column both show", () => {
+  expect(shownColumns({ columns: 2, scale: 1, width: 104 })).toBe(2);
+  expect(shownColumns({ columns: 2, scale: 1, width: 95 })).toBe(2);
+});
+
+test("three or more in a 3-day column show one, beside the tile", () => {
+  expect(shownColumns({ columns: 3, scale: 1, width: 104 })).toBe(1);
+  expect(shownColumns({ columns: 6, scale: 1, width: 104 })).toBe(1);
+});
+
+test("a 2-day column shows three side by side, and two of four", () => {
+  expect(shownColumns({ columns: 3, scale: 1, width: 156 })).toBe(3);
+  expect(shownColumns({ columns: 4, scale: 1, width: 156 })).toBe(2);
+});
+
+test("a 1-day column shows seven side by side, and six of eight", () => {
+  expect(shownColumns({ columns: 7, scale: 1, width: 329 })).toBe(7);
+  expect(shownColumns({ columns: 8, scale: 1, width: 329 })).toBe(6);
+});
+
+test("larger text needs wider columns", () => {
+  expect(shownColumns({ columns: 2, scale: 1.5, width: 104 })).toBe(1);
+  expect(shownColumns({ columns: 3, scale: 1.5, width: 156 })).toBe(2);
+});
+
+test("one column is always drawn, and a lone block has no tile", () => {
+  expect(shownColumns({ columns: 4, scale: 1, width: 40 })).toBe(1);
+  expect(shownColumns({ columns: 1, scale: 1, width: 20 })).toBe(1);
+});
+
+test("the tile never stands for nothing", () => {
+  // Two columns of 44pt are too narrow; one of them goes behind the tile.
+  expect(shownColumns({ columns: 2, scale: 1, width: 88 })).toBe(1);
 });

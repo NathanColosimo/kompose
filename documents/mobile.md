@@ -905,13 +905,26 @@ an editor and in Settings.
   A block narrower than 72pt (side by side in the 3-day view) drops the time
   and takes a 10pt title and 2pt side padding, so short words ("Lunch",
   "Dentist") fit a line. Two side by side in a 3-day column are about 52pt
-  each on an iPhone 17, which holds six or seven letters a line. Three
-  side by side are about 35pt, which holds two letters and the ellipsis
-  ("Lu…"): a start time is no shorter, and says what the block's place
-  already does. A block under 32pt (four side by side) is its colour alone,
-  with no text; VoiceOver still reads it, and a tap opens it. Not built: one
-  target that lists the events of such a group. It would have to hide
-  events behind a count to make room for itself.
+  each on an iPhone 17, which holds six or seven letters a line.
+  A group of side-by-side blocks draws only the columns a title can be read
+  in (`shownColumns` in `block-fit.ts`): 46pt each at the default text size,
+  which is seven letters of the 10pt title, and what two side by side have
+  on a 375pt phone. Three side by side in a 3-day column would be 35pt
+  each, which holds two letters and an ellipsis ("Lu…"). So a group with
+  more columns than fit draws the ones that do, and a 28pt "+N" tile at
+  its right for the rest (`more-blocks.tsx`): three or more at once in a
+  3-day column are one block and "+2", four in a 2-day column are two and
+  "+2", and the 1-day view fits seven. The tile covers the hours of the
+  blocks it stands for, in the grey of a control (`muted`) with the count
+  in its middle, 11pt in the text colour. As a white card with a small
+  count in its corner it read as an event with no title. A tap
+  opens a native menu, under the hours the group covers, of every event
+  and task of the group (the drawn ones too, since their titles are cut):
+  a dot in its colour, its whole title and its times. Picking one opens
+  it. VoiceOver reads the tile as "2 more events, 9 – 10 AM". A block left
+  out can't be dragged from the grid; its editor moves it. The groups come
+  from the shared collision layout (`ItemLayout.group`). The phone has no
+  7-day view, so there is no width where no title fits.
   Text beside a one-line title shares its line height, so a 15-minute block
   cuts none of it off.
   A done task is the whole block at 75% opacity with its title struck
