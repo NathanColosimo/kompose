@@ -16,10 +16,14 @@ import { connectionTable } from "./connection";
  */
 export const dayMetrics = [
   "carbohydrates_g",
+  "carbohydrates_target_g",
   "energy_burned_kcal",
   "energy_eaten_kcal",
+  "energy_target_kcal",
   "fat_g",
+  "fat_target_g",
   "protein_g",
+  "protein_target_g",
   "recovery_score",
   "sleep_duration_min",
   "sleep_performance",

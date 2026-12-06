@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 interface DetailListRow {
+  /** Muted after the value, such as the day's target: "1,850 / 2,000". */
+  goal?: string;
   icon: ReactNode;
   key: string;
   label: string;
@@ -13,7 +15,7 @@ interface DetailListRow {
 export function DetailList({ rows }: { rows: DetailListRow[] }) {
   return (
     <dl className="flex flex-col gap-0.5">
-      {rows.map(({ icon, key, label, unit, value }) => (
+      {rows.map(({ goal, icon, key, label, unit, value }) => (
         <div className="flex h-7 items-center gap-2 px-1" key={key}>
           <dt className="text-muted-foreground flex flex-1 items-center gap-2">
             <span className="flex size-3.5 shrink-0 items-center justify-center">
@@ -23,6 +25,12 @@ export function DetailList({ rows }: { rows: DetailListRow[] }) {
           </dt>
           <dd className="font-medium tabular-nums">
             {value}
+            {goal === undefined ? null : (
+              <span className="text-muted-foreground font-normal">
+                {" / "}
+                {goal}
+              </span>
+            )}
             {unit ? (
               <span className="text-muted-foreground font-normal">{unit}</span>
             ) : null}

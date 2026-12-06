@@ -36,6 +36,8 @@ interface DetailRow {
   icon: LucideIcon | null;
   label: string;
   metric: keyof DayMetrics;
+  /** The day's target for the metric, shown after it: "1,850 / 2,000". */
+  target?: keyof DayMetrics;
   unit?: string;
   value: (value: number) => string;
 }
@@ -82,6 +84,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Utensils,
       label: "Calories eaten",
       metric: "energy_eaten_kcal",
+      target: "energy_target_kcal",
       value: wholeNumber,
     },
     {
@@ -96,6 +99,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Beef,
       label: "Protein",
       metric: "protein_g",
+      target: "protein_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -103,6 +107,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Wheat,
       label: "Carbs",
       metric: "carbohydrates_g",
+      target: "carbohydrates_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -110,6 +115,7 @@ const DETAIL_GROUPS: DetailRow[][] = [
       icon: Droplet,
       label: "Fat",
       metric: "fat_g",
+      target: "fat_target_g",
       unit: "g",
       value: wholeNumber,
     },
@@ -130,7 +136,15 @@ export function DayDetails({
   const groups = DETAIL_GROUPS.map((group) =>
     group.flatMap((row) => {
       const value = metrics[row.metric];
-      return value === undefined ? [] : [{ ...row, amount: value }];
+      return value === undefined
+        ? []
+        : [
+            {
+              ...row,
+              amount: value,
+              goal: row.target ? metrics[row.target] : undefined,
+            },
+          ];
     })
   ).filter((group) => group.length > 0);
 
@@ -148,7 +162,7 @@ export function DayDetails({
           {index > 0 ? <Separator /> : null}
           <DetailList
             rows={group.map(
-              ({ amount, icon: Icon, label, metric, unit, value }) => ({
+              ({ amount, goal, icon: Icon, label, metric, unit, value }) => ({
                 icon: Icon ? (
                   <Icon className="size-3.5" />
                 ) : (
@@ -156,6 +170,7 @@ export function DayDetails({
                     className={cn("size-2 rounded-full", recoveryColor(amount))}
                   />
                 ),
+                goal: goal === undefined ? undefined : value(goal),
                 key: metric,
                 label,
                 unit,

@@ -36,6 +36,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         ["pasta", { carbs_g: 90, fat_g: 10, protein_g: 20, total: 520 }],
       ]),
       sessions: new Set<string>(),
+      targets: { carbs: 250, energy: 2000, fat: 70, protein: 150 },
     };
     const email = `cronometer-${crypto.randomUUID()}@example.com`;
     const requests: string[] = [];
@@ -81,6 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
               protein_g: total("protein_g"),
               total: total("total"),
             },
+            macros: cronometer.targets,
           },
         });
       }
@@ -205,9 +207,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       // connection signed in with.
       expect(await numbers(day)).toEqual({
         carbohydrates_g: 150,
+        carbohydrates_target_g: 250,
         energy_eaten_kcal: 900,
+        energy_target_kcal: 2000,
         fat_g: 16,
+        fat_target_g: 70,
         protein_g: 32,
+        protein_target_g: 150,
       });
       expect((await stored())?.syncedFrom).toBe(daysAgo(30));
       expect(signIns()).toBe(2);

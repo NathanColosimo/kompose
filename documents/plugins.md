@@ -294,10 +294,14 @@ Metrics:
 | `metric` | Unit | From WHOOP | From Cronometer | From Apple Health |
 | --- | --- | --- | --- | --- |
 | `carbohydrates_g` | Grams eaten | None | The day's total carbohydrates | `dietaryCarbohydrates` |
+| `carbohydrates_target_g` | Grams the user aims to eat | None | The day's carbohydrate target | None |
 | `energy_burned_kcal` | Kilocalories used over the whole day, resting and active | The cycle's `kilojoule` | None | Not sent |
 | `energy_eaten_kcal` | Kilocalories eaten | None | The day's energy | `dietaryEnergyConsumed` |
+| `energy_target_kcal` | Kilocalories the user aims to eat | None | The day's energy target | None |
 | `fat_g` | Grams eaten | None | The day's fat | `dietaryFatTotal` |
+| `fat_target_g` | Grams the user aims to eat | None | The day's fat target | None |
 | `protein_g` | Grams eaten | None | The day's protein | `dietaryProtein` |
+| `protein_target_g` | Grams the user aims to eat | None | The day's protein target | None |
 | `recovery_score` | 0 to 100 | The recovery's `recovery_score` | None | None |
 | `sleep_duration_min` | Minutes asleep in the day's main sleep | Light, slow-wave and REM time of the main sleep | None | Not sent |
 | `sleep_performance` | 0 to 100: sleep against the sleep needed | The main sleep's `sleep_performance_percentage` | None | None |
