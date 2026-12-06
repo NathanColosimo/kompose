@@ -158,6 +158,7 @@
         "@better-auth/core": "catalog:",
         "@better-auth/mcp": "catalog:",
         "@kompose/auth": "workspace:*",
+        "@kompose/cronometer": "workspace:*",
         "@kompose/db": "workspace:*",
         "@kompose/env": "workspace:*",
         "@kompose/google-cal": "workspace:*",
@@ -226,6 +227,18 @@
     "packages/config": {
       "name": "@kompose/config",
       "version": "0.0.0",
+    },
+    "packages/cronometer": {
+      "name": "@kompose/cronometer",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@kompose/config": "workspace:*",
+        "@types/node": "catalog:",
+      },
     },
     "packages/db": {
       "name": "@kompose/db",
@@ -893,6 +906,8 @@
     "@kompose/auth": ["@kompose/auth@workspace:packages/auth"],
 
     "@kompose/config": ["@kompose/config@workspace:packages/config"],
+
+    "@kompose/cronometer": ["@kompose/cronometer@workspace:packages/cronometer"],
 
     "@kompose/db": ["@kompose/db@workspace:packages/db"],
 

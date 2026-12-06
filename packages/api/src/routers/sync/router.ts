@@ -7,6 +7,7 @@ import { globalRateLimit } from "../../ratelimit";
 import { createUserSyncEventIterator } from "../../realtime/sync";
 import type { AppServices } from "../../runtime";
 import { WebhookService } from "../../webhooks/webhook-service";
+import { CronometerService } from "../cronometer/service";
 import { WhoopService } from "../whoop/service";
 import { syncContract } from "./contract";
 
@@ -23,6 +24,11 @@ const connectWork = new Map<
   PluginId,
   (userId: string) => Effect.Effect<void, unknown, AppServices>
 >([
+  [
+    "cronometer",
+    (userId) =>
+      CronometerService.use((cronometer) => cronometer.syncRecent(userId)),
+  ],
   [
     "google-calendar",
     (userId) =>

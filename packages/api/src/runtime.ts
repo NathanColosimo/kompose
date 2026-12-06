@@ -1,5 +1,6 @@
 import { DatabaseLive, runtimeMemoMap, TelemetryLive } from "@kompose/db";
 import { Layer, ManagedRuntime } from "effect";
+import { CronometerService } from "./routers/cronometer/service";
 import { GoogleCalendarCacheService } from "./routers/google-cal/cache";
 import { TagService } from "./routers/tag/client";
 import { TaskService } from "./routers/task/client";
@@ -15,6 +16,7 @@ import { WebhookService } from "./webhooks/webhook-service";
  * other runtimes in the process.
  */
 const AppLayer = Layer.mergeAll(
+  CronometerService.layer,
   DatabaseLive,
   GoogleCalendarCacheService.layer,
   LinkParserService.layer,
