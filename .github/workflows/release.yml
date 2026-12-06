@@ -222,7 +222,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          bunx eas-cli@27.11.0 update --channel production --environment production --platform ios \
+          bunx eas-cli@28.2.0 update --channel production --environment production --platform ios \
             --message "$(git log -1 --format=%s)" --non-interactive
       # The Xcode that Expo's SDK 58 build image uses. App Store Connect
       # requires the iOS 27 SDK (Xcode 27) from April 2027.
@@ -263,7 +263,7 @@ jobs:
           EAS_BUILD_DISABLE_EXPO_DOCTOR_STEP: "1"
         run: |
           ccache --zero-stats
-          bunx eas-cli@27.11.0 build -p ios --profile production --local --non-interactive \
+          bunx eas-cli@28.2.0 build -p ios --profile production --local --non-interactive \
             --output "$RUNNER_TEMP/kompose.ipa"
           ccache --show-stats
       # Uploads from this runner: EAS Submit holds a build in its queue, for
