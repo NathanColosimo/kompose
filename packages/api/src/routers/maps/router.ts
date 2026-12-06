@@ -135,7 +135,7 @@ function fetchAutocomplete(query: string) {
   });
 }
 
-export const os = implement(mapsContract)
+const os = implement(mapsContract)
   .$context<Context>()
   .use(requireAuth)
   .use(globalRateLimit)
