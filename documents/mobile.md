@@ -324,6 +324,8 @@
     state on the right.
   - Account: name, email, and Sign out.
   - Appearance: Light / Dark / System.
+  - Notifications: task reminders and how long before a task's start they
+    come, and event alerts. Both start off.
   - Connections: a page per plugin (Google Calendar, WHOOP, Apple Health)
     to link, reconnect, and unlink accounts.
   - AI agents: the MCP connector URL and the apps connected through it.
@@ -413,6 +415,7 @@ app/
         index.tsx          <- Settings list (/settings)
         account.tsx        <- Name, email, Sign out
         appearance.tsx     <- Light / Dark / System
+        notifications.tsx  <- Task reminders and event alerts
         agents.tsx         <- AI agents
         connections/
           [plugin].tsx     <- One plugin's accounts
@@ -1207,13 +1210,16 @@ Settings is a list that pushes into pages, in one native stack
 (`apps/native/app/(tabs)/(settings)/`), so the back swipe and the title
 moving from large to inline are iOS's own.
 
-- **The list (`index.tsx`)** has the account at the top, then Appearance, a
-  Connections group with a row per plugin, and AI agents. Each row shows its
-  state on the right: the appearance, "2 accounts", "Connected", "Not
+- **The list (`index.tsx`)** has the account at the top, then Appearance and
+  Notifications, a Connections group with a row per plugin, and AI agents.
+  Each row shows its state on the right: the appearance, which reminders are
+  on ("Tasks, events", or "Not allowed" with a warning mark when one is on
+  and iOS hasn't allowed notifications), "2 accounts", "Connected", "Not
   connected", or how many AI apps are connected. A plugin row shows a warning
   mark with "Reconnect" when an account needs reconnecting, and with "Not
   syncing" when this phone's last sync sent nothing.
-- **Pages:** `account.tsx`, `appearance.tsx`, `agents.tsx`, and
+- **Pages:** `account.tsx`, `appearance.tsx`, `notifications.tsx` (see
+  "Reminders"), `agents.tsx`, and
   `connections/[plugin].tsx`, which draws any plugin from `@kompose/plugins`.
   Unlink and Sign out ask before they act.
 - **Every page is built from `components/settings/settings-list.tsx`**
@@ -1339,6 +1345,84 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 - **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health page then says to check both in the Health app, and its row in the Settings list shows a warning mark. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
+
+## Reminders
+
+The phone reminds of a task at its start and alerts for an event when Google
+Calendar says it does. Both are local notifications (`expo-notifications`):
+the app schedules them with iOS while it is open, and iOS shows them whether
+or not the app is running. There is no push, no server part and no background
+fetch.
+
+- **The limit: alerts reflect what the phone knew when the app was last
+  open.** A task or event that is added, moved or deleted on another device
+  changes this phone's alerts the next time Kompose is opened here. Settings
+  says so.
+- **Settings → Notifications** (`settings/notifications.tsx`) has a switch
+  for task reminders with how long before the start they come (at the start,
+  or 5, 10, 15 or 30 minutes before), and a switch for event alerts. Both
+  start off. iOS is asked for permission the first time a switch is turned
+  on, never at launch. The page's first row says what iOS allows, and when
+  that is "Off" a row under it opens the app's page in iOS Settings. The
+  choices are saved on the phone (`reminderSettingsAtom`, in the store the
+  other on-device settings use).
+- **Which tasks:** one that isn't done and has a start day and a start time.
+  A task with only a day, or only a due date, doesn't remind.
+- **Which events:** those on the calendars shown in the Calendar tab, except
+  cancelled ones and ones the user declined. An event alerts at each `popup`
+  reminder Google lists for it: its own (`reminders.overrides`), or its
+  calendar's (`defaultReminders`) when it uses the default. Email reminders
+  are Google's to send. An all-day event counts from midnight where the phone
+  is, so Google's "1 day before at 9:00 AM" is 9:00 the morning before; it
+  alerts only for its own reminders, because the calendar's default for
+  all-day events isn't in what the API returns.
+- **What a notification says:** the title is the task's or event's; under it
+  is the start time ("3:00 PM", with the day when it isn't that day) and for
+  an event its place ("3:00 PM · Room 4"). It also shows as a banner while
+  the app is open.
+- **A tap opens that task's or event's page**, from a cold launch too. A
+  task's opens over the tab that is showing; an event's opens over the
+  Calendar on the event's day. As with a link, a tap while an editor is open
+  leaves it alone.
+- **A task's reminder has two buttons** (pull the banner down, or hold it):
+  "Complete" marks the task done and "In 1 hour" moves its start to an hour
+  after it (or after now, when the start has passed), which reminds again
+  then. Neither opens the app.
+- **The plan is one pure function**, `plannedNotifications` in
+  `components/reminders/planned-notifications.ts`: tasks, events, calendars,
+  settings and the time in; the notifications of the next seven days out,
+  soonest first, at most 64 (what iOS keeps pending). Each has a stable id
+  (`task:<id>`, or `event:<account>:<calendar>:<event>:<minutes>`), so the
+  same data gives the same list. `event-alerts.ts` beside it reads Google's
+  reminders.
+- **When it shows:** at the start of its minute. The plan drops any seconds
+  a stored time has, and iOS gets that moment as the trigger's date, not a
+  poll. Measured in the simulator on the release build, with the app open:
+  iOS handed the app each of four notifications 41 to 117 ms after its
+  minute, with expo-notifications' date trigger (a
+  `UNTimeIntervalNotificationTrigger`) and with a calendar trigger alike,
+  and the banner started to slide in about a second after the minute. That
+  second is iOS presenting it. A capture at 2 frames a second, with the
+  simulator busy recording, once showed the banner 5 s after the minute.
+- **`ReminderSync`** (`components/reminders/reminder-sync.tsx`), mounted at
+  the root while signed in, makes iOS's pending notifications the planned
+  ones: whenever the tasks, events or settings change and whenever the app
+  comes to the front, it cancels what is no longer planned and schedules what
+  is new or changed. So completing a task or deleting an event here cancels
+  its alert at once. It changes nothing until the tasks (and, with event
+  alerts on, every shown calendar's events) have loaded, so a launch with no
+  network keeps the alerts the phone had. With the permission taken away, or
+  on sign-out, it cancels them all.
+- **`app.json`** lists the `expo-notifications` plugin with
+  `enableRemoteNotifications: false`. Left to its default the plugin adds the
+  `aps-environment` entitlement, which is the Push Notifications capability;
+  local notifications don't need it, so the app's entitlements stay as they
+  were (HealthKit only). The package is native code, so it changes the
+  fingerprint and ships in a new binary, with no step by hand at Apple.
+- **To test in the simulator:** give a task a start time two minutes ahead
+  and wait, in the app for the banner or on the Home Screen with the app
+  closed. Pull a banner down for the buttons. The simulator's Notification
+  Centre (swipe down from the top edge) keeps what was shown.
 
 ## Task parser
 

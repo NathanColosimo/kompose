@@ -4,6 +4,12 @@ const googleEventOpaqueObjectSchema = z.record(z.string(), z.unknown());
 const gmailGeneratedEventDescriptionMarker =
   "This event was created from an email you received in Gmail.";
 
+/** One reminder: a `popup` or `email`, so many minutes before the start. */
+const ReminderSchema = z.object({
+  method: z.string().optional(),
+  minutes: z.number().optional(),
+});
+
 export const CalendarSchema = z.object({
   id: z.string(),
   summary: z.string(),
@@ -17,6 +23,8 @@ export const CalendarSchema = z.object({
   selected: z.boolean().optional(),
   hidden: z.boolean().optional(),
   summaryOverride: z.string().optional(),
+  // What an event that uses the calendar's default reminders gets.
+  defaultReminders: z.array(ReminderSchema).optional(),
 });
 
 export type Calendar = z.infer<typeof CalendarSchema>;
@@ -66,6 +74,15 @@ export const EventSchema = z.object({
 
   recurrence: z.array(z.string()).optional(),
   recurringEventId: z.string().optional(),
+
+  // The user's own reminders for the event: the calendar's defaults, or
+  // these overrides (none listed means no reminder).
+  reminders: z
+    .object({
+      overrides: z.array(ReminderSchema).optional(),
+      useDefault: z.boolean().optional(),
+    })
+    .optional(),
 
   organizer: z
     .object({

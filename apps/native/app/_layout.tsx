@@ -10,6 +10,7 @@ import React from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { EditorWarmUp } from "@/components/form/warm-up";
+import { ReminderSync } from "@/components/reminders/reminder-sync";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -95,6 +96,7 @@ function RootLayoutContent() {
             <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
           </Stack>
           <EditorWarmUp />
+          <ReminderSync />
         </View>
       </ThemeProvider>
     );

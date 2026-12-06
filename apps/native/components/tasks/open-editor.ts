@@ -4,13 +4,18 @@ import React from "react";
 /** Where the editors of a task, a tag and an event open. */
 const EDITORS = ["task", "tag", "event"];
 
-let isEditorOpen = false;
+let editorOpen = false;
+
+/** Whether a task's or an event's page, or a tag's sheet, is open. */
+export function isEditorOpen() {
+  return editorOpen;
+}
 
 /** Keeps track of whether an editor is open, for `linkToFollow`. */
 export function useWatchEditors() {
   const pathname = usePathname();
   React.useEffect(() => {
-    isEditorOpen = EDITORS.includes(pathname.split("/")[1] ?? "");
+    editorOpen = EDITORS.includes(pathname.split("/")[1] ?? "");
   }, [pathname]);
 }
 
@@ -21,7 +26,7 @@ export function useWatchEditors() {
  * ignored and the editor stays.
  */
 export function linkToFollow(link: string) {
-  if (isEditorOpen) {
+  if (editorOpen) {
     return null;
   }
   // The widgets' day link names the Calendar tab's group, as the screen's
