@@ -1,6 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   formatDuration,
@@ -46,7 +45,7 @@ import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useMagicTask } from "@/hooks/use-magic-task";
+import { useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
   TaskEdits,
@@ -370,16 +369,6 @@ function TaskScheduleRows({
   );
 }
 
-/** `value`, once it has stayed the same for `delay` ms. */
-function useSettled(value: string, delay: number) {
-  const [settled, setSettled] = React.useState(value);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
-}
-
 /** The page for an existing task. See documents/mobile-task-editor.md. */
 export function TaskEditor({
   initialDraft,
@@ -392,6 +381,7 @@ export function TaskEditor({
     <TaskForm
       editsState={React.useState<TaskEdits>({})}
       initialDraft={initialDraft}
+      opensTyping={false}
       reading={null}
       task={task}
     />
@@ -400,27 +390,31 @@ export function TaskEditor({
 
 /**
  * The page for a new task. Its title is read as it's typed ("call mom
- * tomorrow at 4 for 30m #family") and fills in the fields below. Only this
- * page loads the model.
+ * tomorrow at 4 for 30m #family") and fills in the fields below. `title` is
+ * what the composer had typed, and `without` what was taken off its reading
+ * there (`readingWithout`).
  */
-export function NewTaskEditor({ initialDraft }: { initialDraft: TaskDraft }) {
-  const editsState = React.useState<TaskEdits>({});
-  const { tagsQuery } = useTags();
-  const magic = useMagicTask(
-    (editsState[0].title ?? "").trim(),
-    (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name }))
-  );
-  // Settled, so an address typed by hand isn't looked up letter by letter.
-  const addresses = useSettled(magic.parse.task?.links.join("\n") ?? "", 500);
-  const linkQueries = useLinkMetadata(addresses ? addresses.split("\n") : []);
-  const linkMeta = Object.fromEntries(
-    linkQueries.flatMap(({ data, url }) => (data ? [[url, data]] : []))
-  );
+export function NewTaskEditor({
+  initialDraft,
+  title,
+  without,
+}: {
+  initialDraft: TaskDraft;
+  title?: string;
+  without: ReadonlySet<string>;
+}) {
+  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const reading = useTitleReading({
+    title: editsState[0].title ?? "",
+    without,
+  });
   return (
     <TaskForm
       editsState={editsState}
       initialDraft={initialDraft}
-      reading={{ ...magic, linkMeta }}
+      // With the composer's title, the page is opened for the fields under it.
+      opensTyping={!title}
+      reading={reading}
       task={null}
     />
   );
@@ -430,11 +424,14 @@ export function NewTaskEditor({ initialDraft }: { initialDraft: TaskDraft }) {
 function TaskForm({
   editsState,
   initialDraft,
+  opensTyping,
   reading,
   task,
 }: {
   editsState: [TaskEdits, React.Dispatch<React.SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
+  /** The page opens with its title focused and the keyboard up. */
+  opensTyping: boolean;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -484,10 +481,9 @@ function TaskForm({
     />
   ));
 
-  // A new task opens with its title focused (`focusOnOpen` below). While the
-  // title has the keyboard the tags are on the keyboard's row, and the form
-  // has no Tags card to show behind it.
-  const [isTitleFocused, setIsTitleFocused] = React.useState(!task);
+  // While the title has the keyboard the tags are on the keyboard's row, and
+  // the form has no Tags card to show behind it.
+  const [isTitleFocused, setIsTitleFocused] = React.useState(opensTyping);
   function setTitleFocus(focused: boolean) {
     if (focused !== isTitleFocused) {
       animateFormLayout();
@@ -533,7 +529,7 @@ function TaskForm({
               <FormTextArea
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[26px]"
-                focusOnOpen={!task}
+                focusOnOpen={opensTyping}
                 onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
                   updateDraft((current) => ({ ...current, title }))

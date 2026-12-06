@@ -1,7 +1,9 @@
 # Mobile task editor
 
 A task is created and edited on one page, a route of its own, pushed over
-the tabs from the Tasks tab, the Calendar tab, or a link.
+the tabs from the Tasks tab, the Calendar tab, or a link. On the Tasks tab a
+new task is typed into the composer instead (see "The composer"), which
+opens the full New task page when asked.
 
 ## Where to find it
 
@@ -11,6 +13,8 @@ the tabs from the Tasks tab, the Calendar tab, or a link.
 - Editor UI: `apps/native/components/tasks/task-editor.tsx`, with the repeat
   rows in `task-repeat-rows.tsx`, the links in `task-link-rows.tsx` and the
   checklist in `task-checklist.tsx` (its text format in `checklist.ts`).
+- Composer: `apps/native/components/tasks/task-composer.tsx`, mounted by
+  the Tasks screen.
 - Draft and actions: `apps/native/hooks/use-task-editor.ts`.
 - Form pieces shared with other editors: `apps/native/components/form/form.tsx`.
 - Scope question for repeating tasks: `apps/native/lib/scope-alert.ts`.
@@ -23,11 +27,89 @@ the tabs from the Tasks tab, the Calendar tab, or a link.
 | --- | --- |
 | `/task/new` | A new inbox task: no start, no due date. |
 | `/task/new?startDate=2026-12-02&startTime=09:00&dueDate=2026-12-03` | A new task with those fields filled in. Each is optional; `startTime` needs `startDate`. |
+| `/task/new?title=call%20mom%20at%204&without=start` | A new task with that text in its title, read as if it had been typed. `without` lists what the reading leaves as words of the title, joined with commas: `start`, `due`, `duration`, `link`, `note`, or a tag's ID. The composer's expand button passes both. |
 | `/task/<id>` | That task. If the list hasn't loaded yet it waits; if the task is gone it says so. |
 
-The same paths work as `kompose://` links. The Tasks tab's + makes a task
-for the list on screen: no dates from Inbox, today as the start from Today,
-tomorrow from Upcoming, and the tag from a tag's list. The calendar passes the slot that was tapped.
+The same paths work as `kompose://` links. The calendar passes the slot that
+was tapped. The Tasks tab's + opens the composer, not this page.
+
+## The composer
+
+The Tasks header's + opens a card on top of the keyboard, over the list,
+which stays visible under a light dimming. It is `TaskComposer`, and it is
+the main way to add a task.
+
+- **One field, read as it's typed** by the same model as the full page (see
+  "Typing a whole task"). The field grows to three lines, then scrolls.
+- **What was read shows as chips** under the field, after "Saves as …":
+  the day and time, the repeat, the length, the due date, links, a note,
+  and tags. With nothing read there are no chips and no empty row.
+- **A tap on a chip takes it off**, and its words stay in the title:
+  "Book club tomorrow" with the day taken off saves as "Book club
+  tomorrow", with no date. `readingWithout`
+  (`components/tasks/reading-without.ts`) does it, by reading those words
+  as title again. A repeat goes with its start, because it counts from it.
+- **A new task belongs to the list on screen**: no dates from Inbox, today
+  as the start from Today, tomorrow from Upcoming, and the tag from a tag's
+  list (`newTaskForList` in `components/tasks/new-task-link.ts`). These
+  show as chips too and come off the same way.
+- **Add, or Return, saves** and leaves the composer and the keyboard up
+  with the field empty, for the next task. The save is optimistic, with the
+  app's error alert if it fails; the phone taps lightly, and VoiceOver says
+  what was added. The new row appears in the list behind with the list's
+  own animation, when the list on screen is where it belongs.
+- **A task that went to another list says so**, where the chips were: a
+  check mark and "Upcoming · Tomorrow 1:00 PM", read as "Added to …"
+  (`addedNotice` in
+  `components/tasks/added-notice.ts`), with **Undo** at the line's end. On
+  Inbox, "Call dentist tomorrow 3pm" cleared the field and nothing showed
+  in the list behind, because the task is in Upcoming. A tap on the line
+  puts that list on screen behind the composer, which stays open. Undo
+  deletes the task and puts its text, and the chips that were taken off,
+  back in the field. The line goes after 5 seconds, at the next key press,
+  or when the composer closes. On one line Undo keeps its width and the
+  place is cut short when both don't fit. A task that is in the list on
+  screen has no line: its row is the answer. No toast: the composer is
+  where the eyes are, and the tab bar's own notice is under the keyboard.
+- **The expand button** opens the full New task page with the same draft:
+  the text, the list's start and tag, and the chips taken off. The composer
+  empties, since the page has the draft now, and its card is hidden by
+  React state in the same render: Reanimated's values don't reach a screen
+  while another is pushed over it, and the emptied card stayed up as the
+  page slid in. The page opens with the keyboard down, for the fields under
+  the title. It doesn't focus its title again: taking the keyboard back
+  while the composer's was still leaving left the page scrolled, its title
+  under the header's buttons.
+- **Closing**: a tap on the list behind, a swipe down on the card, or
+  putting the keyboard away. The composer is open exactly as long as its
+  field has the keyboard, so there is one rule for all three. Text that
+  wasn't added stays for the next open, in memory only.
+- **VoiceOver**: the card is a modal region, the two-finger scrub closes
+  it, and each chip says what a tap does.
+
+How it opens fast:
+
+- It is mounted with the Tasks screen, off the screen, so opening builds
+  nothing. The model loads with the first open, not with the screen.
+- The card is shown by a shared value, in the frame after the touch, and
+  the field takes focus a frame after the card is drawn whole. iOS holds
+  the app's main thread while it sets a keyboard up, 150 to 650 ms for the
+  first keyboard of a launch, so a focus that came before the card's first
+  drawn frame left the screen without a card until that was done. Two
+  frames after the touch, counted on the JS thread, was sometimes before
+  it: about one open in ten showed nothing for 0.9 s.
+- The card doesn't ride the keyboard up. It goes straight to where the
+  keyboard will stop (the last keyboard's height, from `keyboardWillShow`)
+  and the keyboard rises under it. A card that followed the keyboard, with
+  Reanimated's `useAnimatedKeyboard` or with a spring started from the
+  keyboard's events, sat under the keyboard for the first frames of every
+  open, because nothing in the app can move while the keyboard is set up.
+  The first open of a launch has no height yet: the card shows on the tab
+  bar and moves up when the keyboard reports its height. Closing, the card
+  does follow the keyboard down.
+- Never give the card or its parents `pointerEvents="none"`: iOS won't
+  give the keyboard to a field inside a view that takes no touches, and
+  the composer closed as it opened.
 
 ## Layout
 
@@ -39,8 +121,9 @@ bottom:
 
 1. **Title**, the page's heading: 26pt, in the serif, written in place, with
    no card around it. An existing task has its done circle beside the
-   title. A new task opens with the title focused, and reads it as it's
-   typed (see "Typing a whole task").
+   title. A new task opens with the title focused, unless the composer
+   handed its title over, and reads it as it's typed (see "Typing a whole
+   task").
 2. **Schedule**, a card (`FormSection`), as is each group below. Start (a
    date chip, then a time chip once there is a date),
    Due, Duration, Repeat. A chip opens its picker inside the row: the iOS
@@ -195,8 +278,14 @@ function.
 
 ## Quick QA checklist
 
-- New task from the Tasks tab, and from an empty calendar slot with the
-  slot's day and time filled in.
+- New task from an empty calendar slot, with the slot's day and time filled
+  in.
+- The Tasks tab's + shows the composer on the keyboard. "Call mom tomorrow
+  3pm 30m #health" shows three chips; Return adds it and the composer
+  stays for the next one. A chip tapped off puts its words back in "Saves
+  as …". Expand opens the full page with the same text and chips.
+- The composer closes on a tap behind it, a swipe down, and when the
+  keyboard goes; the text is still there on the next open.
 - "call mom tomorrow at 4 for 45m #health" fills the rows and saves as
   "Call mom"; a start date removed by hand stays removed.
 - Each picker opens in its row and closes when another opens.

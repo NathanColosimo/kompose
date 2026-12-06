@@ -29,8 +29,13 @@ import {
   COMPLETED_NOTICE_HEIGHT,
   CompletedNotice,
 } from "@/components/tasks/completed-notice";
-import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
+import {
+  newTaskForList,
+  newTaskFromLink,
+} from "@/components/tasks/new-task-link";
 import { SelectionBar } from "@/components/tasks/selection-bar";
+import type { TaskComposerHandle } from "@/components/tasks/task-composer";
+import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
@@ -48,12 +53,6 @@ interface TaskSection {
   title: string;
   tone?: "overdue";
 }
-
-/** How many days from today a task added from a list starts, if it has a day. */
-const NEW_TASK_STARTS_IN_DAYS: Record<string, number | undefined> = {
-  today: 0,
-  upcoming: 1,
-};
 
 /**
  * How long a row stays, checked, after it is marked done: long enough for
@@ -465,6 +464,7 @@ export default function TasksScreen() {
   const [searchText, setSearchText] = React.useState("");
   const search = searchText.trim();
   const searchBar = React.useRef<SearchBarCommands>(null);
+  const composer = React.useRef<TaskComposerHandle>(null);
 
   // Links from the Home Screen widgets (documents/mobile.md). The params are
   // cleared once read, so the same link works a second time.
@@ -483,7 +483,6 @@ export default function TasksScreen() {
     if (!isLinkReady) {
       return;
     }
-    // Before a page opens: this clears the params of the route on top.
     router.setParams({
       compose: undefined,
       start: undefined,
@@ -495,13 +494,13 @@ export default function TasksScreen() {
       searchBar.current?.cancelSearch();
       setPicked("today");
     }
-    const params = newTaskParamsFromLink(
+    const linked = newTaskFromLink(
       { compose: link.compose, start: link.start, tag: link.tag },
       Temporal.Now.zonedDateTimeISO(timeZone),
       tagsQuery.data?.map((tag) => tag.id) ?? []
     );
-    if (params) {
-      router.push({ params: { ...params }, pathname: "/task/new" });
+    if (linked) {
+      composer.current?.open(linked);
     }
   }, [
     isLinkReady,
@@ -831,6 +830,14 @@ export default function TasksScreen() {
         ref={searchBar}
       />
 
+      {/* A new task belongs to the list it was added from. */}
+      <TaskComposer
+        given={newTaskForList(list, today)}
+        list={list}
+        onShowList={setPicked}
+        ref={composer}
+      />
+
       {completed ? (
         <CompletedNotice
           message={completed.message}
@@ -936,21 +943,7 @@ export default function TasksScreen() {
           <Stack.Toolbar.Button
             accessibilityLabel="New task"
             icon="plus"
-            onPress={() => {
-              // A new task belongs to the list it was added from.
-              const startsIn = NEW_TASK_STARTS_IN_DAYS[list];
-              router.push({
-                params: {
-                  ...(startsIn === undefined
-                    ? {}
-                    : { startDate: today.add({ days: startsIn }).toString() }),
-                  ...(tags.some((tag) => tag.id === list)
-                    ? { tagId: list }
-                    : {}),
-                },
-                pathname: "/task/new",
-              });
-            }}
+            onPress={() => composer.current?.open()}
           />
         </Stack.Toolbar>
       )}
