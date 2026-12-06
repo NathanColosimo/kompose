@@ -281,21 +281,22 @@ function normalizeText(value: string | null | undefined): string {
   return value?.trim() ?? "";
 }
 
-function normalizeTemporalLike(
-  value: { toString: () => string } | string | null | undefined
-): string | null {
-  if (!value) {
-    return null;
+function temporalChanged<T extends { equals: (other: T) => boolean }>(
+  previous: T | null,
+  next: T | null
+): boolean {
+  if (previous === null || next === null) {
+    return previous !== next;
   }
-  return typeof value === "string" ? value : value.toString();
+  return !previous.equals(next);
 }
 
 export interface TaskScopeComparableFields {
   description: string | null | undefined;
-  dueDate: { toString: () => string } | string | null | undefined;
+  dueDate: Temporal.PlainDate | null;
   durationMinutes: number | null | undefined;
-  startDate: { toString: () => string } | string | null | undefined;
-  startTime: { toString: () => string } | string | null | undefined;
+  startDate: Temporal.PlainDate | null;
+  startTime: Temporal.PlainTime | null;
   title: string | null | undefined;
 }
 
@@ -319,21 +320,11 @@ export function haveTaskCoreFieldsChanged(params: {
     return true;
   }
 
-  const previousStartDate = normalizeTemporalLike(params.previous.startDate);
-  const nextStartDate = normalizeTemporalLike(params.next.startDate);
-  if (previousStartDate !== nextStartDate) {
-    return true;
-  }
-
-  const previousStartTime = normalizeTemporalLike(params.previous.startTime);
-  const nextStartTime = normalizeTemporalLike(params.next.startTime);
-  if (previousStartTime !== nextStartTime) {
-    return true;
-  }
-
-  const previousDueDate = normalizeTemporalLike(params.previous.dueDate);
-  const nextDueDate = normalizeTemporalLike(params.next.dueDate);
-  return previousDueDate !== nextDueDate;
+  return (
+    temporalChanged(params.previous.startDate, params.next.startDate) ||
+    temporalChanged(params.previous.startTime, params.next.startTime) ||
+    temporalChanged(params.previous.dueDate, params.next.dueDate)
+  );
 }
 
 export type TaskUpdateScopeDecision =

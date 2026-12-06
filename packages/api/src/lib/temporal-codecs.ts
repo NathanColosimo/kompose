@@ -1,8 +1,9 @@
 import { Temporal } from "temporal-polyfill";
 import z from "zod";
 
+/** Zod runs `decode` after a failed check unless the check aborts. */
 export const plainDateCodec = z.codec(
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+  z.iso.date({ abort: true }),
   z.custom<Temporal.PlainDate>(),
   {
     decode: (str) => Temporal.PlainDate.from(str),
