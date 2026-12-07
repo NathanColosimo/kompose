@@ -20,6 +20,7 @@ const occurrence = (
   startDate: string,
   status: TaskSelect["status"]
 ): TaskSelect => ({
+  alert: "5",
   createdAt: "2026-11-10T00:00:00Z",
   description: null,
   dueDate: null,
@@ -159,6 +160,11 @@ test("Mark done with a new pattern completes only the selected replacement", asy
     "2026-11-14",
   ]);
   expect(rows.map((row) => row.status)).toEqual(["done", "todo", "todo"]);
+});
+
+test("A new pattern's occurrences keep the task's own alert", async () => {
+  const rows = await saveFollowing(true);
+  expect(rows.map((row) => row.alert)).toEqual(["5", "5", "5"]);
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {

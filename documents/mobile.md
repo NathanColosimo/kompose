@@ -1482,14 +1482,28 @@ fetch.
   says so.
 - **Settings → Notifications** (`settings/notifications.tsx`) has a switch
   for task reminders with how long before the start they come (at the start,
-  or 5, 10, 15 or 30 minutes before), and a switch for event alerts. Both
-  start off. iOS is asked for permission the first time a switch is turned
+  5, 10, 15 or 30 minutes before, or an hour before), and a switch for event
+  alerts. Both start off. iOS is asked for permission the first time a switch is turned
   on, never at launch. The page's first row says what iOS allows, and when
   that is "Off" a row under it opens the app's page in iOS Settings. The
   choices are saved on the phone (`reminderSettingsAtom`, in the store the
   other on-device settings use).
 - **Which tasks:** one that isn't done and has a start day and a start time.
   A task with only a day, or only a due date, doesn't remind.
+- **A task can have its own alert**, chosen in the Alert row of its page
+  (see [mobile-task-editor.md](./mobile-task-editor.md#layout)): None, at
+  the start, or 5 to 60 minutes before. It is the `alert` column of the
+  task (nullable text, one of `TASK_ALERTS` in
+  `packages/db/src/schema/task.ts`: `"none"` or the minutes as a string),
+  set through `tasks.create` and `tasks.update`, so it follows the task to
+  every phone. Null, which every task starts with, means the lead time in
+  this phone's Settings. `taskAlertMinutes` in
+  `components/reminders/task-alerts.ts` turns the two into minutes. The
+  switch in Settings still decides whether this phone reminds of tasks at
+  all. The web app has no control for it and keeps it: it saves only the
+  fields it edits. Occurrences of a repeating task each have the column;
+  a new series copies it to every occurrence, a "this and following" save
+  writes it to those, and a new repeat pattern's occurrences keep it.
 - **Which events:** those on the calendars shown in the Calendar tab, except
   cancelled ones and ones the user declined. An event alerts at each `popup`
   reminder Google lists for it: its own (`reminders.overrides`), or its

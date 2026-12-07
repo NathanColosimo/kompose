@@ -622,6 +622,8 @@ function buildOccurrenceRowsFromTask(params: {
   const baseDueDate = parsePlainDate(input.dueDate ?? task.dueDate);
 
   return params.occurrenceDates.map((date) => ({
+    // Null is a value here: the alert each device's settings give.
+    alert: input.alert === undefined ? task.alert : input.alert,
     description: input.description ?? task.description,
     dueDate: getDueDateForOccurrence({
       baseDueDate,

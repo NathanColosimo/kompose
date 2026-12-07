@@ -24,6 +24,7 @@ const task = (
   startTime: string | null,
   status: "done" | "in_progress" | "todo" = "todo"
 ) => ({
+  alert: null,
   id,
   startDate: startDate ? Temporal.PlainDate.from(startDate) : null,
   startTime: startTime ? Temporal.PlainTime.from(startTime) : null,
@@ -135,6 +136,24 @@ test("a reminder shows on the whole minute, whatever seconds the stored time has
     "task:b @ 2026-12-02T15:30",
     "event:acct:work:e:10 @ 2026-12-02T15:50",
     "event:acct:work:f:10 @ 2026-12-02T16:50",
+  ]);
+});
+
+test('a task\'s own alert comes before the lead time in Settings, and "none" silences it', () => {
+  const at = task("a", "2026-12-02", "15:00");
+  const planned = plan({
+    settings: { ...ALL_ON, taskLeadMinutes: 15 },
+    tasks: [
+      { ...at, alert: "60", id: "hour" },
+      { ...at, alert: "0", id: "start" },
+      { ...at, alert: "none", id: "silent" },
+      { ...at, id: "default" },
+    ],
+  });
+  expect(shown(planned)).toEqual([
+    "task:hour @ 2026-12-02T14:00",
+    "task:default @ 2026-12-02T14:45",
+    "task:start @ 2026-12-02T15:00",
   ]);
 });
 

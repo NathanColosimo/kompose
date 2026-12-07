@@ -11,8 +11,9 @@ opens the full New task page when asked.
   `apps/native/app/task/[id].tsx` (`/task/<id>`). Both are registered in the
   root stack with `usePageScreenOptions` from `apps/native/lib/stack-options.ts`.
 - Editor UI: `apps/native/components/tasks/task-editor.tsx`, with the repeat
-  rows in `task-repeat-rows.tsx`, the links in `task-link-rows.tsx` and the
-  checklist in `task-checklist.tsx` (its text format in `checklist.ts`).
+  rows in `task-repeat-rows.tsx`, the Alert row in `task-alert-row.tsx`, the
+  links in `task-link-rows.tsx` and the checklist in `task-checklist.tsx`
+  (its text format in `checklist.ts`).
 - Composer: `apps/native/components/tasks/task-composer.tsx`, mounted by
   the Tasks screen.
 - Draft and actions: `apps/native/hooks/use-task-editor.ts`.
@@ -126,7 +127,7 @@ bottom:
    task").
 2. **Schedule**, a card (`FormSection`), as is each group below. Start (a
    date chip, then a time chip once there is a date),
-   Due, Duration, Repeat. A chip opens its picker inside the row: the app's
+   Due, Duration, Repeat, Alert. A chip opens its picker inside the row: the app's
    month of days for a date (`DayPicker`, see
    [mobile.md](./mobile.md#picking-a-day)), iOS wheels for a time or a
    duration. One picker is open at a time.
@@ -149,9 +150,26 @@ bottom:
    (never, on a date, or after a number of times). Choosing a repeat for a
    task with no start date sets the start to today. A repeat can't end before
    the task starts; moving the start past the end moves the end too.
-4. **Checklist.** A row for each item, with a circle that ticks it, its
+4. **Alert**, the last row of the schedule, on a task with a start time
+   only: a day with no time has nothing to alert at, so the row comes with
+   "Add time" and goes with "Remove time". It is the event page's control
+   and words: a native menu of "Default (at start time)", None, At start
+   time, 5, 10, 15 and 30 minutes before, and 1 hour before.
+   - **Default** is the lead time in Settings → Notifications on the phone
+     in hand, and says what that is. On a phone that doesn't remind of
+     tasks (the switch is off, or iOS doesn't allow notifications) it reads
+     "Default (off)".
+   - **Any other choice is the task's own** and is saved with the task
+     (`task.alert`), so every phone reminds the same way. See "Reminders"
+     in [mobile.md](./mobile.md#reminders) for how it is stored.
+   - **Whether this phone alerts at all is still its switch in Settings.**
+     When the task has an alert of its own and this phone won't give it, a
+     line under the card says so and where to turn reminders on.
+   - On a repeating task the choice asks for the scope like any other
+     field: this occurrence, or this and the following ones.
+5. **Checklist.** A row for each item, with a circle that ticks it, its
    text to edit and a handle to drag it by, then an "Add item" row. See "Checklist" below.
-5. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
+6. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
    title has the keyboard, the chips sit in one scrolling row on top of the
    keyboard instead (`KeyboardRow` in `task-editor.tsx`) and the form has
    no Tags card, so the tags show once. The row moves with the keyboard
@@ -163,11 +181,11 @@ bottom:
    the editor was a modal screen: opened with its field focused it never
    showed, and the field couldn't be focused again. It hasn't been tried
    on the page.
-6. **Links.** Rows that open the link, each with a remove button, and a field
+7. **Links.** Rows that open the link, each with a remove button, and a field
    that adds a link when a web address is entered. The link appears at once;
    `tasks.parseLink` fills in its title when it answers. The first link fills
    an empty title and sets the duration when the link has one.
-7. **Notes.** Last, in a card that takes the height the page has left
+8. **Notes.** Last, in a card that takes the height the page has left
    (`FormNotes`), so a task with little set ends in room to write. On a
    page longer than the screen it is two lines tall until notes grow it. The field shows the notes
    without the checklist's lines.
@@ -317,8 +335,11 @@ function.
   asking. Tap a day: the chip shows it and the Remove chip appears.
 - "Add time" on a task that starts today gives the next half hour; on a
   task that starts another day, 9:00 AM. "Remove time" is one tap.
-- Editing a repeating task's fields, tags or repeat asks for scope; Cancel
-  keeps the edits.
+- A task with a start time has an Alert row under Repeat; "Remove time"
+  takes it away. Choose "5 minutes before", ✓, and open the task again: the
+  row shows it, and the reminder comes five minutes before the start.
+- Editing a repeating task's fields, alert, tags or repeat asks for scope;
+  Cancel keeps the edits.
 - Deleting a repeating task asks for scope; deleting another asks to confirm.
 - The done circle saves pending edits with the status.
 - With changes, the swipe back does nothing and Back asks; without, the swipe

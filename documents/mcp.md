@@ -55,7 +55,7 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 | `delete_task` | `tasks.delete` | Marked destructive so clients confirm first. Same `scope` as update. |
 | `list_tags` | `tags.list` | The user's tags, for filtering and `tagIds`. |
 
-Agents get the same task shape as the apps. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 34 KB.
+Agents get the same task shape as the apps. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). A task's `alert` (when the phone reminds of it) carries its own description in the shared schema. Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 34 KB.
 
 ## Task filters
 

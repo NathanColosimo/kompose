@@ -37,6 +37,7 @@ function makeTask(
   overrides: Partial<TaskSelectDecoded> = {}
 ): TaskSelectDecoded {
   return {
+    alert: null,
     createdAt: now.toInstant(),
     description: null,
     dueDate: null,

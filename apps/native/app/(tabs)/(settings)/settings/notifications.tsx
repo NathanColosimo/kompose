@@ -12,14 +12,15 @@ import {
   reminderSettingsAtom,
   TASK_LEAD_MINUTES,
 } from "@/components/reminders/reminder-settings";
+import { leadLabel } from "@/components/reminders/task-alerts";
 import { SettingsPage, SettingsRow } from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 
 const LEAD_OPTIONS = TASK_LEAD_MINUTES.map((minutes) => ({
-  label: minutes === 0 ? "At start time" : `${minutes} minutes before`,
-  value: `${minutes}` as const,
+  label: leadLabel(minutes),
+  value: `${minutes}`,
 }));
 
 /** What iOS allows, in the row's words; empty until iOS has answered. */
@@ -95,7 +96,7 @@ export default function NotificationsScreen() {
       </FormSection>
 
       <FormSection
-        footer="A task with a start time reminds you. A task with only a day doesn't."
+        footer="A task with a start time reminds you then, or when its own Alert says. A task with only a day doesn't."
         title="Tasks"
       >
         <SettingsRow
@@ -107,13 +108,7 @@ export default function NotificationsScreen() {
             action={
               <FormMenu
                 accessibilityLabel="Remind me"
-                onChange={(value) =>
-                  change({
-                    taskLeadMinutes: TASK_LEAD_MINUTES.find(
-                      (minutes) => `${minutes}` === value
-                    ),
-                  })
-                }
+                onChange={(value) => change({ taskLeadMinutes: Number(value) })}
                 options={LEAD_OPTIONS}
                 value={`${settings.taskLeadMinutes}`}
               />

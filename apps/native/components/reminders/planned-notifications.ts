@@ -5,6 +5,7 @@ import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
 import { eventAlertMinutes } from "@/components/reminders/event-alerts";
 import type { ReminderSettings } from "@/components/reminders/reminder-settings";
+import { taskAlertMinutes } from "@/components/reminders/task-alerts";
 import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
 
 /** iOS keeps this many pending local notifications and drops the rest. */
@@ -48,7 +49,7 @@ export interface PlannedNotification {
 /** The parts of a task its reminder is made from. */
 type ReminderTask = Pick<
   TaskSelectDecoded,
-  "id" | "startDate" | "startTime" | "status" | "title"
+  "alert" | "id" | "startDate" | "startTime" | "status" | "title"
 >;
 
 /** A calendar, as far as its events' alerts need it. */
@@ -86,14 +87,22 @@ function onTheMinute(moment: Temporal.ZonedDateTime) {
   return moment.round({ roundingMode: "floor", smallestUnit: "minute" });
 }
 
-/** A reminder for each task still to do that has a start time. */
+/**
+ * A reminder for each task still to do that has a start time, as long
+ * before it as the task's own alert says, or `defaultLeadMinutes`.
+ */
 function taskNotifications(
   tasks: ReminderTask[],
-  leadMinutes: number,
+  defaultLeadMinutes: number,
   timeZone: string
 ): PlannedNotification[] {
   return tasks.flatMap((task) => {
-    if (task.status === "done" || !(task.startDate && task.startTime)) {
+    const leadMinutes = taskAlertMinutes(task.alert, defaultLeadMinutes);
+    if (
+      task.status === "done" ||
+      leadMinutes === null ||
+      !(task.startDate && task.startTime)
+    ) {
       return [];
     }
     // A task's time is a time on the wall, wherever the phone is.

@@ -1,5 +1,6 @@
 import type {
   LinkMeta,
+  TaskAlert,
   TaskRecurrence,
   TaskSelectDecoded,
   UpdateScope,
@@ -26,6 +27,8 @@ import { Temporal } from "temporal-polyfill";
 import { askDeleteTask, askScope } from "@/lib/scope-alert";
 
 export interface TaskDraft {
+  /** The task's own alert; null for the one Settings gives. */
+  alert: TaskAlert | null;
   description: string;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number;
@@ -43,6 +46,7 @@ export function newTaskDraft(
 ): TaskDraft {
   return {
     ...given,
+    alert: null,
     description: "",
     durationMinutes: 30,
     links: [],
@@ -54,6 +58,7 @@ export function newTaskDraft(
 
 export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
   return {
+    alert: task.alert,
     description: task.description ?? "",
     dueDate: task.dueDate,
     durationMinutes: task.durationMinutes,
@@ -82,10 +87,9 @@ function resolvedTitle(draft: TaskDraft, read: ParsedTask | null): string {
 
 /** The scope decision for saving `draft` over `task`, and whether it changed. */
 function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
-  const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
-    next: draft,
-    previous: task,
-  });
+  const hasCoreFieldChanges =
+    draft.alert !== task.alert ||
+    haveTaskCoreFieldsChanged({ next: draft, previous: task });
   const previousTagIds = task.tags.map((tag) => tag.id);
   const hasChanges =
     hasCoreFieldChanges ||
@@ -257,6 +261,7 @@ export function useTaskEditor({
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
+        alert: nextDraft.alert,
         description: nextDraft.description.trim() || null,
         dueDate: nextDraft.dueDate,
         durationMinutes: nextDraft.durationMinutes,
@@ -292,6 +297,7 @@ export function useTaskEditor({
       ...edits,
     };
     const created = createTask.mutateAsync({
+      alert: final.alert,
       description: final.description.trim() || null,
       dueDate: final.dueDate,
       durationMinutes: final.durationMinutes,
