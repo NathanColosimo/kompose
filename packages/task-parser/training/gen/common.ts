@@ -29,16 +29,11 @@ export function pick<T>(random: () => number, items: readonly T[]) {
   return items[Math.floor(random() * items.length)] as T;
 }
 
-/** `items` in consecutive groups of `size`. */
-export function chunks<T>(items: T[], size: number) {
-  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
-    items.slice(index * size, (index + 1) * size)
-  );
-}
-
-/** Rows of a JSONL file; none if it doesn't exist yet. */
-export async function readJsonl<T>(file: string): Promise<T[]> {
-  if (!existsSync(file)) {
+export async function readJsonl<T>(
+  file: string,
+  { optional = false } = {}
+): Promise<T[]> {
+  if (optional && !existsSync(file)) {
     return [];
   }
   return (await readFile(file, "utf8"))
@@ -350,16 +345,6 @@ export function plainFields(fields: TaskFields, tags: string[]) {
   };
 }
 
-/** Labelled items and when each was typed, as the field prompts list them. */
-export function datedItems(rows: { marked: string; now: string }[]) {
-  return rows
-    .map(
-      (row, index) =>
-        `Item ${index + 1}\n  now: ${row.now} (${Temporal.ZonedDateTime.from(row.now).toLocaleString("en-US", { weekday: "long" })})\n  labelled: ${row.marked}`
-    )
-    .join("\n\n");
-}
-
 const WEEKDAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
 const DATE_FIELDS = [
@@ -369,46 +354,6 @@ const DATE_FIELDS = [
   "durationMinutes",
   "recurrence",
 ] as const;
-
-/** The date fields of a Codex answer, in the task schema's recurrence. */
-export const DATE_FIELDS_SCHEMA = itemsSchema({
-  dueDate: { type: ["string", "null"] },
-  durationMinutes: { type: ["integer", "null"] },
-  recurrence: {
-    anyOf: [
-      { type: "null" },
-      {
-        additionalProperties: false,
-        properties: {
-          byDay: {
-            items: { enum: WEEKDAY_CODES, type: "string" },
-            type: ["array", "null"],
-          },
-          byMonthDay: { type: ["integer", "null"] },
-          count: { type: ["integer", "null"] },
-          freq: {
-            enum: ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"],
-            type: "string",
-          },
-          interval: { type: "integer" },
-          until: { type: ["string", "null"] },
-        },
-        required: ["freq", "interval", "byDay", "byMonthDay", "count", "until"],
-        type: "object",
-      },
-    ],
-  },
-  startDate: { type: ["string", "null"] },
-  startTime: { type: ["string", "null"] },
-});
-
-/** Codex's answer for one item, with null recurrence keys dropped as the resolver does. */
-export function answeredFields({
-  item: _,
-  ...fields
-}: Record<string, unknown> & { item: number }) {
-  return { ...fields, recurrence: withoutNulls(fields.recurrence) };
-}
 
 function withoutNulls(value: unknown) {
   return value && typeof value === "object"

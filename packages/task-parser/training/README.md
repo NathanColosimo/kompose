@@ -83,18 +83,20 @@ exports to the TypeScript runtime.
 
 ## Rebuild evaluation sets
 
-Use `bun gen/testset.ts compose` to compose new English `test2` inputs from
-the held-out seeds, or restore `data/test2/inputs.jsonl` to rebuild from the
-existing inputs. Run `./testset-build.sh` for two blind label passes,
-adjudication, an independent date check and the final build. The build
-writes `testset/test2.jsonl`. Review date disagreements in
-`data/test2/disputes.jsonl` and record accepted resolver results in
-`data/test2/accepted.jsonl`.
+The committed `testset/test1r.jsonl` and `testset/test2.jsonl` are the
+reference fixtures. To rebuild an approximate set offline, restore its
+`data/<set>/gold.jsonl`, `fields.jsonl` and, if present, `accepted.jsonl`.
+Back up the reference files before running these commands.
 
-To rebuild from the archived first test inputs, restore
-`data/test1r/inputs.jsonl` and run `TESTSET=test1r ./testset-build.sh`.
-`test.jsonl` preserves the original test set. `dates.jsonl` is the frozen
-resolver benchmark. `handwritten.json` and `holidays.json` are hand-authored.
+```sh
+bun gen/testset.ts test1r
+bun gen/testset.ts test2
+```
+
+The builder resolves each gold label with the current date rules and writes
+`testset/<set>.jsonl`. It excludes unresolved disagreements with the archived
+independent check and records them in `data/<set>/disputes.jsonl`. Changes
+to the resolver can change both the included rows and their expected fields.
 
 ## Evaluate and ship
 
