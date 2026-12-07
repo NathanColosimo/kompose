@@ -376,32 +376,40 @@ test("no alert for a cancelled event or one the user declined", () => {
   expect(planned.map(({ id }) => id)).toEqual(["event:acct:work:accepted:10"]);
 });
 
-test("only the next seven days are planned, soonest first, and no more than iOS keeps", () => {
-  const hourly = Array.from({ length: 70 }, (_, hour) =>
-    event(`e${hour}`, {
-      dateTime: NOW.add({ hours: hour + 1 }).toString(),
-    })
+test("the next 64 of every kind together in four weeks are planned, soonest first", () => {
+  const hourly = Array.from({ length: 40 }, (_, hour) =>
+    event(`e${hour}`, { dateTime: NOW.add({ hours: hour + 1 }).toString() })
   );
-  const planned = plan({
-    events: [
-      event("next-week", { dateTime: "2026-12-09T14:10:00Z" }),
-      event("too-far", { dateTime: "2026-12-09T14:11:00Z" }),
-      ...hourly.reverse(),
-    ],
+  // One a day from tomorrow: its start at 8:00, and due the day after.
+  const daily = Array.from({ length: 40 }, (_, day) => {
+    const date = Temporal.PlainDate.from("2026-12-03").add({ days: day });
+    return {
+      ...task(`t${day}`, date.toString(), "08:00"),
+      dueDate: date.add({ days: 1 }),
+    };
   });
+  const planned = plan({ events: hourly.reverse(), tasks: daily });
   expect(planned).toHaveLength(64);
-  expect(planned[0]?.id).toBe("event:acct:work:e0:10");
-  expect(planned.at(-1)?.id).toBe("event:acct:work:e63:10");
+  const times = planned.map(({ fireAt }) => fireAt);
+  expect(times).toEqual(times.toSorted((a, b) => a - b));
+  // The 40 hours of events end on the second day; the other 24 are the
+  // tasks' starts and due days in turn, and stop mid-morning on the 15th.
+  expect(shown(planned).slice(-3)).toEqual([
+    "task:t11 @ 2026-12-14T08:00",
+    "due:t10 @ 2026-12-14T09:00",
+    "task:t12 @ 2026-12-15T08:00",
+  ]);
+  // Four weeks on from 9:00 on the 2nd is 9:00 on the 30th.
   expect(
     shown(
       plan({
-        events: [
-          event("next-week", { dateTime: "2026-12-09T14:10:00Z" }),
-          event("too-far", { dateTime: "2026-12-09T14:11:00Z" }),
+        tasks: [
+          task("in", "2026-12-30", "08:00"),
+          task("out", "2026-12-30", "09:30"),
         ],
       })
     )
-  ).toEqual(["event:acct:work:next-week:10 @ 2026-12-09T09:00"]);
+  ).toEqual(["task:in @ 2026-12-30T08:00"]);
 });
 
 test("in another time zone a task keeps its wall time and an event its moment", () => {

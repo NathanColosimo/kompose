@@ -27,6 +27,7 @@ import type {
 import {
   notificationChanges,
   notificationTargetSchema,
+  PLAN_DAYS,
   plannedNotifications,
 } from "@/components/reminders/planned-notifications";
 import { reminderSettingsAtom } from "@/components/reminders/reminder-settings";
@@ -136,8 +137,8 @@ export function ReminderSync() {
   const timeZone = useAtomValue(timezoneAtom);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
 
-  // When the app last came to the front, which the plan counts its seven
-  // days from.
+  // When the app last came to the front or a notification last showed: the
+  // plan is of what comes after.
   const [now, setNow] = React.useState(() => Temporal.Now.instant());
 
   const { tasksQuery, updateTask } = useTasks();
@@ -150,10 +151,10 @@ export function ReminderSync() {
   const shownCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const wantsEvents = allowed && settings.eventAlerts;
   const today = Temporal.Now.plainDateISO(timeZone).toString();
-  // The months the next seven days touch: the calendar's own queries.
+  // The months the planned weeks touch, read by the calendar's own queries.
   const windows = React.useMemo(() => {
     const start = Temporal.PlainDate.from(today);
-    return monthWindows(start, start.add({ days: 7 }), timeZone);
+    return monthWindows(start, start.add({ days: PLAN_DAYS }), timeZone);
   }, [today, timeZone]);
   const events = useGoogleEvents({
     visibleCalendars: wantsEvents ? shownCalendars : NO_CALENDARS,
@@ -286,6 +287,10 @@ export function ReminderSync() {
     }
     const responses =
       Notifications.addNotificationResponseReceivedListener(onResponse);
+    // One has shown while the app is open, so iOS has room for the next.
+    const shown = Notifications.addNotificationReceivedListener(() =>
+      setNow(Temporal.Now.instant())
+    );
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         setNow(Temporal.Now.instant());
@@ -295,6 +300,7 @@ export function ReminderSync() {
     });
     return () => {
       responses.remove();
+      shown.remove();
       appState.remove();
       // Signed out: this account's reminders go with it.
       scheduleInTurn([]);

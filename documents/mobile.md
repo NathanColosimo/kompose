@@ -1478,9 +1478,29 @@ or not the app is running. There is no push, no server part and no background
 fetch.
 
 - **The limit: alerts reflect what the phone knew when the app was last
-  open.** A task or event that is added, moved or deleted on another device
-  changes this phone's alerts the next time Kompose is opened here. Settings
-  says so.
+  open, and iOS keeps 64 of them.** A task or event that is added, moved or
+  deleted on another device changes this phone's alerts the next time
+  Kompose is opened here. iOS holds at most 64 pending local notifications
+  for an app, so the phone has the next 64 of every kind together in the
+  next four weeks: all of them for a light calendar, days for a full one.
+  Each time the app comes to the front it plans again, which brings in the
+  ones after those. Settings says both in its footnote.
+- **What reaching a closed app would need** (not built; push needs a
+  capability only the owner can add, and background refresh runs when iOS
+  chooses and not at all in a simulator):
+  1. The Push Notifications capability on the App ID
+     (`enableRemoteNotifications: true` in `app.json`, which adds
+     `aps-environment`) and an APNs key (.p8) as a server secret.
+  2. The phone sends its device token (`getDevicePushTokenAsync`), time
+     zone and reminder settings to the server, kept in a table per device.
+  3. `plannedNotifications` moves to a shared package, and a server job
+     each minute (a Vercel cron route) runs it over each user's tasks and
+     Google events, read with the account's stored tokens, for the minute
+     ahead.
+  4. The job sends what is due through APNs and records each id it sent,
+     so a retry or an overlapping run sends nothing twice.
+  5. The phone stops scheduling locally what the server now sends, or
+     keeps it for offline with the same id as `apns-collapse-id`.
 - **Settings → Notifications** (`settings/notifications.tsx`) has a switch
   for task reminders with how long before the start they come (at the start,
   5, 10, 15 or 30 minutes before, or an hour before), a "Due today" switch
@@ -1541,8 +1561,11 @@ fetch.
   alone.
 - **The plan is one pure function**, `plannedNotifications` in
   `components/reminders/planned-notifications.ts`: tasks, events, calendars,
-  settings and the time in; the notifications of the next seven days out,
-  soonest first, at most 64 (what iOS keeps pending). Each has a stable id
+  settings and the time in; the next notifications of every kind out,
+  soonest first, over the next four weeks (`PLAN_DAYS`), at most 64 (what
+  iOS keeps pending). Events are read for the months those weeks touch (the
+  calendar's own month queries), so a task further out never takes the
+  place of an event that wasn't read. Each has a stable id
   (`task:<id>`, `due:<task id>` or `due:<date>`, or
   `event:<account>:<calendar>:<event>:<minutes>`), so the
   same data gives the same list. `event-alerts.ts` beside it reads Google's

@@ -112,7 +112,7 @@ export default function NotificationsScreen() {
       </FormSection>
 
       <FormSection
-        footer="A task with a start time reminds you then, or when its own Alert says. A task that's due and not done is brought up once that morning, or at the time you choose."
+        footer="A task reminds you at its start time or its own Alert. One that's due comes up once that day."
         title="Tasks"
       >
         <SettingsRow
@@ -178,8 +178,8 @@ export default function NotificationsScreen() {
       </FormSection>
 
       <Text className="text-muted-foreground px-4 text-[13px] leading-snug">
-        Reminders are set while Kompose is open. A change made on another device
-        reaches this phone the next time you open the app.
+        iOS holds the next 64 notifications while Kompose is closed. Open it for
+        later ones, and for changes made on another device.
       </Text>
     </SettingsPage>
   );

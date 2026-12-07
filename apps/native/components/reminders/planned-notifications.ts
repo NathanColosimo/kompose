@@ -10,8 +10,11 @@ import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
 
 /** iOS keeps this many pending local notifications and drops the rest. */
 const MAX_PENDING = 64;
-/** How far ahead notifications are scheduled. */
-const DAYS_AHEAD = 7;
+/**
+ * How far ahead notifications are planned: as far as the events read for
+ * them reach, so a later task never takes the place of an earlier event.
+ */
+export const PLAN_DAYS = 28;
 
 /**
  * What a notification is about, and so what a tap on it opens. It is kept
@@ -241,9 +244,10 @@ function eventNotifications(
 }
 
 /**
- * The notifications the phone should have pending: those of the next seven
- * days, soonest first, as many as iOS keeps. Everything it depends on comes
- * in, so the same tasks, events and settings give the same list.
+ * The notifications the phone should have pending: the next ones of every
+ * kind together over the next four weeks, soonest first, as many as iOS
+ * keeps. Everything it depends on comes in, so the same tasks,
+ * events and settings give the same list.
  */
 export function plannedNotifications({
   calendars,
@@ -264,7 +268,7 @@ export function plannedNotifications({
   const from = now.epochMilliseconds;
   const until = now
     .toZonedDateTimeISO(timeZone)
-    .add({ days: DAYS_AHEAD }).epochMilliseconds;
+    .add({ days: PLAN_DAYS }).epochMilliseconds;
   return [
     ...(settings.taskReminders
       ? taskNotifications(tasks, settings.taskLeadMinutes, timeZone)
