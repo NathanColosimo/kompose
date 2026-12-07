@@ -2,6 +2,7 @@
 
 import { errorMessage } from "@kompose/state/errors";
 import type { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +17,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 
 /**
@@ -33,6 +40,7 @@ export function CronometerConnectDialog({
   trigger: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const id = useId();
   const action = email === undefined ? "Connect" : "Reconnect";
 
@@ -41,6 +49,7 @@ export function CronometerConnectDialog({
       onOpenChange={(next) => {
         // A refused password from the last time isn't this time's error.
         connect.reset();
+        setShowPassword(false);
         setOpen(next);
       }}
       open={open}
@@ -87,13 +96,26 @@ export function CronometerConnectDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-password`}>Cronometer password</Label>
-            <Input
-              autoComplete="current-password"
-              id={`${id}-password`}
-              name="password"
-              required
-              type="password"
-            />
+            <InputGroup>
+              <InputGroupInput
+                autoComplete="current-password"
+                id={`${id}-password`}
+                name="password"
+                required
+                type={showPassword ? "text" : "password"}
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
           </div>
           {connect.isError ? (
             <p className="text-destructive text-xs" role="alert">
