@@ -3,14 +3,14 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import React from "react";
-import { Alert, TextInput } from "react-native";
+import { Alert, ScrollView, TextInput } from "react-native";
 import {
   FormDestructiveButton,
   FormItem,
-  FormScroll,
   FormSection,
 } from "@/components/form/form";
 import { useColor } from "@/hooks/use-color";
+import { useShortSheetScrollProps } from "@/lib/stack-options";
 import { TagColorPicker } from "./tag-color-picker";
 import { TagGlyph } from "./tag-glyph";
 import { TagIconPicker } from "./tag-icon-picker";
@@ -75,7 +75,13 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
 
   return (
     <>
-      <FormScroll>
+      <ScrollView
+        contentContainerClassName="gap-5 px-4"
+        // The keyboard covers the end of a tall sheet; a drag puts it away.
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        {...useShortSheetScrollProps()}
+      >
         <FormSection>
           <FormItem className="flex-row items-center gap-3 px-4">
             <TagGlyph className="text-muted-foreground" size={20} tag={draft} />
@@ -121,7 +127,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
             onPress={() => requestDelete(tag)}
           />
         ) : null}
-      </FormScroll>
+      </ScrollView>
       <Stack.Screen
         options={{
           // With unsaved changes a swipe down doesn't close the sheet;

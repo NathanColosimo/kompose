@@ -41,9 +41,6 @@ export function useTabRootScreenOptions(): ComponentProps<
 /**
  * A sheet over the tabs, for an editor: the iOS page sheet, with a native
  * title bar and the page's own background. Swiping it down closes it.
- * `useShortSheetScreenOptions` is not for a sheet with a text field: in
- * react-native-screens 4.30 a form sheet slides its content up under the
- * title bar when the keyboard opens.
  */
 export function useSheetScreenOptions(): ComponentProps<
   typeof Stack.Screen
@@ -65,8 +62,9 @@ export function useSheetScreenOptions(): ComponentProps<
 const SHORT_SHEET_MAX_HEIGHT = 0.85;
 
 /**
- * A sheet for a short list with nothing to type: as tall as its content,
- * with a grabber. Spread `useShortSheetScrollProps()` onto its scroll view.
+ * A sheet for something small (a tag, a list to tick): as tall as its
+ * content, with a grabber. iOS lifts it over the keyboard. Spread
+ * `useShortSheetScrollProps()` onto its scroll view.
  */
 export function useShortSheetScreenOptions(): ComponentProps<
   typeof Stack.Screen

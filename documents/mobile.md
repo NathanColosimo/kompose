@@ -339,9 +339,7 @@ Editors are routes in the root stack, presented as sheets over the tabs with
 sheet, with a native title bar holding ✕ on the left and ✓ on the right
 (`Stack.Toolbar`). A route has an address, so the same sheet opens from a tap,
 from another tab, or from a `kompose://` link, and it keeps its own state
-instead of the screen underneath holding it. The presentation is `modal`, not
-`formSheet`: in react-native-screens 4.30 a form sheet slides its content up
-under the title bar when the keyboard opens.
+instead of the screen underneath holding it.
 
 The first editor sheet of a launch has more to do than the ones after it:
 the editors' code runs for the first time, and iOS builds its first text
@@ -355,7 +353,7 @@ presenting the sheet (release build, iPhone 18 Pro simulator). Nothing is
 prepared in the stack, so the first sheet still slides in. The file says
 what was tried and left out (the pickers and the keyboard) and why.
 
-A short sheet with nothing to type (a workout) uses
+Something small (a tag, a workout) uses
 `useShortSheetScreenOptions` instead: a form sheet as tall as its content
 (react-native-screens' `fitToContents` detent), with a grabber. iOS sizes it
 to the scroll view's content, which starts under the title bar, so the
@@ -363,8 +361,11 @@ screen spreads `useShortSheetScrollProps()` onto its scroll view: padding
 for the title bar, and a height limit of 85% of the screen, past which the
 sheet stops growing and the list scrolls. Under the content iOS leaves the
 height of the home indicator's strip, and that is the bottom margin: the
-screen adds none of its own. `fitToContents` can't be combined with the half
-and full detents.
+screen adds none of its own. iOS lifts the sheet over the keyboard, so the
+tag sheet's name field stays in view; its scroll view doesn't move for the
+keyboard as an editor's does (that slid the content up under the title bar),
+and a drag puts the keyboard away to reach what it covers. `fitToContents`
+can't be combined with the half and full detents.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
