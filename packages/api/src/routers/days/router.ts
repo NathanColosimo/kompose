@@ -124,7 +124,7 @@ export const daysRouter = os.router({
           .orderBy(activityTable.startAt),
       ],
       { concurrency: "unbounded" }
-    );
+    ).pipe(Effect.orDie);
 
     // Two plugins can report the same number for a day. The apps get one:
     // the row of the plugin that comes first in the list.
@@ -160,54 +160,62 @@ export const daysRouter = os.router({
     const userId = context.user.id;
     const { endDate, metrics, pluginId, startDate } = input;
 
-    yield* db.transaction((tx) =>
-      Effect.gen(function* () {
-        const [connection] = yield* tx
-          .update(connectionTable)
-          .set({ syncedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(connectionTable.userId, userId),
-              eq(connectionTable.pluginId, pluginId),
-              isNull(connectionTable.accountId)
+    yield* db
+      .transaction((tx) =>
+        Effect.gen(function* () {
+          const [connection] = yield* tx
+            .update(connectionTable)
+            .set({ syncedAt: new Date().toISOString() })
+            .where(
+              and(
+                eq(connectionTable.userId, userId),
+                eq(connectionTable.pluginId, pluginId),
+                isNull(connectionTable.accountId)
+              )
             )
-          )
-          .returning({ id: connectionTable.id });
-        if (!connection) {
-          return yield* new PluginNotConnectedError({ pluginId });
-        }
-        // A metric with no number in the request keeps what is stored: the
-        // phone reads one as empty when the user has refused access to it.
-        yield* tx
-          .delete(dayMetricTable)
-          .where(
-            and(
-              eq(dayMetricTable.connectionId, connection.id),
-              between(
-                dayMetricTable.date,
-                startDate.toString(),
-                endDate.toString()
+            .returning({ id: connectionTable.id });
+          if (!connection) {
+            return yield* new PluginNotConnectedError({ pluginId });
+          }
+          // A metric with no number in the request keeps what is stored: the
+          // phone reads one as empty when the user has refused access to it.
+          yield* tx
+            .delete(dayMetricTable)
+            .where(
+              and(
+                eq(dayMetricTable.connectionId, connection.id),
+                between(
+                  dayMetricTable.date,
+                  startDate.toString(),
+                  endDate.toString()
+                ),
+                inArray(dayMetricTable.metric, [
+                  ...new Set(metrics.map(({ metric }) => metric)),
+                ])
+              )
+            );
+          // Postgres takes 65,535 parameters in one statement.
+          yield* Effect.forEach(
+            Arr.chunksOf(metrics, INSERT_ROWS),
+            (rows) =>
+              tx.insert(dayMetricTable).values(
+                rows.map((metric) => ({
+                  ...metric,
+                  connectionId: connection.id,
+                  date: metric.date.toString(),
+                }))
               ),
-              inArray(dayMetricTable.metric, [
-                ...new Set(metrics.map(({ metric }) => metric)),
-              ])
-            )
+            { discard: true }
           );
-        // Postgres takes 65,535 parameters in one statement.
-        yield* Effect.forEach(
-          Arr.chunksOf(metrics, INSERT_ROWS),
-          (rows) =>
-            tx.insert(dayMetricTable).values(
-              rows.map((metric) => ({
-                ...metric,
-                connectionId: connection.id,
-                date: metric.date.toString(),
-              }))
-            ),
-          { discard: true }
-        );
-      })
-    );
+        })
+      )
+      // A failed query, or the transaction failing to begin or commit.
+      .pipe(
+        Effect.catchTags({
+          EffectDrizzleQueryError: Effect.die,
+          SqlError: Effect.die,
+        })
+      );
     yield* publishToUser(userId, { payload: {}, type: "days" });
     return null;
   }),

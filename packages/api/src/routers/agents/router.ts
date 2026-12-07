@@ -27,7 +27,8 @@ export const agentsRouter = os.router({
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
       .where(eq(oauthConsent.userId, context.user.id))
-      .orderBy(desc(oauthConsent.createdAt));
+      .orderBy(desc(oauthConsent.createdAt))
+      .pipe(Effect.orDie);
     return rows.map(({ client, consent }) => ({
       clientId: client.clientId,
       connectedAt: consent.createdAt.toISOString(),
@@ -43,34 +44,36 @@ export const agentsRouter = os.router({
   revoke: os.revoke.effect(function* ({ input, context }) {
     const db = yield* Database;
     const userId = context.user.id;
-    yield* db.transaction((tx) =>
-      Effect.gen(function* () {
-        yield* tx
-          .delete(oauthConsent)
-          .where(
-            and(
-              eq(oauthConsent.userId, userId),
-              eq(oauthConsent.clientId, input.clientId)
-            )
-          );
-        yield* tx
-          .delete(oauthRefreshToken)
-          .where(
-            and(
-              eq(oauthRefreshToken.userId, userId),
-              eq(oauthRefreshToken.clientId, input.clientId)
-            )
-          );
-        yield* tx
-          .delete(oauthAccessToken)
-          .where(
-            and(
-              eq(oauthAccessToken.userId, userId),
-              eq(oauthAccessToken.clientId, input.clientId)
-            )
-          );
-      })
-    );
+    yield* db
+      .transaction((tx) =>
+        Effect.gen(function* () {
+          yield* tx
+            .delete(oauthConsent)
+            .where(
+              and(
+                eq(oauthConsent.userId, userId),
+                eq(oauthConsent.clientId, input.clientId)
+              )
+            );
+          yield* tx
+            .delete(oauthRefreshToken)
+            .where(
+              and(
+                eq(oauthRefreshToken.userId, userId),
+                eq(oauthRefreshToken.clientId, input.clientId)
+              )
+            );
+          yield* tx
+            .delete(oauthAccessToken)
+            .where(
+              and(
+                eq(oauthAccessToken.userId, userId),
+                eq(oauthAccessToken.clientId, input.clientId)
+              )
+            );
+        })
+      )
+      .pipe(Effect.orDie);
     return null;
   }),
 });

@@ -59,7 +59,6 @@ Task completion is per occurrence: a `following` update applies other edits to t
 
 | Error | Meaning |
 |-------|---------|
-| `TaskRepositoryError` | DB query failed |
 | `TaskNotFoundError` | Task not found by ID |
 | `InvalidTaskError` | Invalid input (e.g. bad recurrence rule) |
 
@@ -435,7 +434,8 @@ Every method uses `Effect.fn("Service.method")` for automatic tracing spans.
 
 ### Error handling
 
-- Each DB/API call is wrapped individually in `Effect.tryPromise` with a typed `catch` that yields a `Schema.TaggedError`.
+- Each call to an outside API is wrapped individually in `Effect.tryPromise` with a typed `catch` that yields a `Schema.TaggedError`.
+- A failed database query is a defect, not a typed error: nothing recovers from one, and the request answers with a generic 500. End every query on a path an oRPC handler runs with `.pipe(Effect.orDie)`. A transaction whose body fails with typed errors keeps them by turning only the database errors into defects, once, where it ends: `Effect.catchTags({ EffectDrizzleQueryError: Effect.die, SqlError: Effect.die })`. `SqlError` is the transaction itself failing to begin or commit. The webhook services don't follow this yet: their work logs any failure, and `Effect.catch` there doesn't see defects.
 - Not-found cases yield errors (not null) so the result is always non-nullable.
 - Callers handle errors with `Effect.catchTags` which is compile-time checked — the tag strings must match the error channel.
 
