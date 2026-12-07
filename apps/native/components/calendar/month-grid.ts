@@ -159,12 +159,12 @@ interface WeekDay {
 }
 
 export function barKey(bar: MonthBar): string {
-  return bar.type === "task" ? bar.item.task.id : eventKey(bar.item.source);
+  return "task" in bar.item ? bar.item.task.id : eventKey(bar.item.source);
 }
 
 /** The day `bar`'s item starts on, as YYYY-MM-DD. */
-function firstDayKey({ item, type }: MonthBar): string {
-  return (type === "allDay" ? item.date : item.start.toPlainDate()).toString();
+function firstDayKey({ item }: MonthBar): string {
+  return ("date" in item ? item.date : item.start.toPlainDate()).toString();
 }
 
 /** A day's events and scheduled tasks by key, in the agenda's order. */

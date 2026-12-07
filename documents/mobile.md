@@ -60,8 +60,8 @@
     a native bar button has either an action or a menu.
   - Agenda: the days from today on as one list. Each day has a heading
     ("Today", "Tomorrow", then "Fri, Dec 4"), which stays at the top while
-    its items scroll, then its all-day events, and its events, tasks and
-    workouts in time order. A row has its start and end times on the left,
+    its items scroll, then its all-day events and its tasks with a day and
+    no time ("All day"), and its events, tasks and workouts in time order. A row has its start and end times on the left,
     its calendar's colour bar, its title, and its place or its tags and due
     date. A task has its done circle in place of the bar. A tap on a row
     opens what its block opens on the grid.
@@ -162,7 +162,11 @@
     - Not built: tasks in the results (the Tasks tab searches those) and
       events outside those two years.
   - Shows:
-    - **Scheduled tasks** (tasks with `startDate` + `startTime`).
+    - **Scheduled tasks** (tasks with `startDate` + `startTime`). A task
+      with a day and no time is a bar in the all-day row on that day,
+      after the day's events, with its done checkbox (`AllDayTaskBlock` in
+      `calendar-blocks.tsx`), and an "All day" row in the agenda and a bar
+      in the month.
     - **Google Calendar timed events.** All-day events are in a row above
       the grid. One over several days is one bar across the days it covers
       on the page, with its title once. A bar that goes on past the page
@@ -235,12 +239,12 @@
   - Create scheduled tasks directly from the calendar tab.
   - Tap-to-edit scheduled tasks (basic edit/delete from calendar).
   - Hold a scheduled task or a timed event, then drag it to a new time or
-    another visible day (`block-drag.ts`, `useBlockDrag` in
-    `calendar-blocks.tsx`). It snaps to 15 minutes and shows the new time
-    while it moves, and the grid's own scroll and swipe stop while a finger
-    is on it. The drop saves at once: the block stays where it was dropped
-    until the saved one is drawn there, and a failed save puts it back and
-    shows the error alert.
+    another visible day, or up into the all-day row (`block-drag.ts`,
+    `useCarryGesture` in `carry.ts`). It snaps to 15 minutes and shows the
+    new time while it moves, and the grid's own scroll and swipe stop
+    while a finger is on it. The drop saves at once: the block stays where
+    it was dropped until the saved one is drawn there, and a failed save
+    puts it back and shows the error alert.
     - A lifted block looks picked up: its card is 2% larger with a soft
       shadow, over the other blocks, eased in over 120 ms and back when it
       is put down, with no bounce (`LiftedCard` in `calendar-blocks.tsx`, a
@@ -252,9 +256,9 @@
     - One drag session on the UI thread follows the finger
       (`drag-session.ts`): the block's steps, the grid's scroll and the page
       turns are worklets, and the JS thread hears of each step only for the
-      tag's text and the tick. The grid has one session, whose animated
-      style the block being dragged takes, so the other blocks cost
-      nothing. `blockDraggingAtom` there says a drag is on, for what gets
+      tag's text and the tick. The calendar has one session, whose
+      animated styles place the carry layer's block and the block whose
+      handle is dragged, so the other blocks cost nothing. `blockDraggingAtom` there says a drag is on, for what gets
       out of its way.
     - Held within 64pt of the grid's top or bottom edge on screen (the
       bottom is the tab bar's top), a block or a handle scrolls the grid:
@@ -297,26 +301,53 @@
     - A touch on a handle is on the block too. The session gives the
       finger to whichever took it first, so a slow drag of a handle isn't
       taken over by the hold that moves the block.
-  - Hold an all-day event's bar, then drag it to another day (`BarPlace` in
-    `all-day-row.tsx`). It moves by whole days on the same drag session as
-    a timed block, with the same lifted look, ticks, edge paging, save and
-    question for a repeating event. An event over several days keeps its
-    length: the bar moves by the day the finger took it on. The whole page
-    the bar was on stays drawn while the drag pages away from it.
-    - While a bar is held, the row's other bars fade back to 35%. The held
-      bar is carried along the row's lanes, over the bars in them, and at
-      full strength the end of a longer bar under it read as part of it
-      ("Mom's birthday" followed by the "co" of "Trip to San Francisco").
-      Not built: carrying the bar in the lane it would land in. The lanes
-      are laid out again when the event is saved, and other bars can
-      change lanes then, so a preview would have to lay the whole row out
-      on every step of the drag.
-    - Not built: dragging between the all-day row and the grid, which would
-      turn a timed event into an all-day one or give an all-day one a time.
-      The row and the grid each clip what they draw, so a block can't be
-      drawn crossing from one to the other; and a task has no all-day form
-      on the calendar (web or phone), so a task dropped in the row would
-      vanish from it. The editor's "All day" switch does it for an event.
+  - Hold an all-day bar (an event, or a task with no time), then drag it
+    to another day, or down into the hours. It moves on the same drag
+    session as a timed block, with the same lifted look, ticks, edge
+    paging, save and question for a repeating event. An event over several
+    days keeps its length: the bar moves by the day the finger took it on.
+    The whole page the bar was on stays drawn while the drag pages away
+    from it.
+    - While something carried is over the row, the row's other bars fade
+      back to 35%. The carried bar is drawn in the row's first lane, over
+      the bars there, and at full strength the end of a longer bar under it
+      read as part of it ("Mom's birthday" followed by the "co" of "Trip to
+      San Francisco"). Not built: carrying the bar in the lane it would
+      land in. The lanes are laid out again when the item is saved, and
+      other bars can change lanes then, so a preview would have to lay the
+      whole row out on every step of the drag.
+  - What a finger carries by its body is one thing that can be over the
+    hours or the all-day row (`carry.ts`): the hold hides the block or bar
+    and the carry layer (`carry-layer.tsx`), over both areas, draws it
+    until the drop, and after a drop somewhere new until its save draws
+    it. The row and the grid each clip what they draw, so neither could
+    draw it crossing. Over the hours it is the block it would be, with its
+    new time in the tag; over the row (above the top of the hours, and a
+    finger already there stays until 6pt into them) it is the bar it would
+    be, across the days it would cover, with "All day" in the tag. It
+    changes shape between the two in 150 ms (at once with Reduce Motion),
+    with a light impact as it crosses; each 15-minute or day step ticks.
+    - Into the row, a timed event becomes all-day over the days it was on
+      (one ending at midnight isn't on the next day), moved by the days the
+      finger moved, and a task keeps the day under the finger and loses its
+      time (`drop-saves.ts`).
+    - Into the hours, a bar starts at the 15-minute slot under the finger,
+      on the day under it, so the finger is in its first quarter hour. An
+      event is an hour long: Google keeps no time for an all-day event, so
+      there is no earlier length to go back to. A task keeps its length.
+      An all-day event over several days becomes one hour on the day it is
+      dropped on.
+    - An event changes between timed and all-day with the times the event
+      editor's "All day" switch sends: dates, the end exclusive, or
+      instants in the event's own zone. Its guests and the user's reply
+      aren't sent apart from the event, so they stay as they were.
+    - Carried back to where it started, in the same area, it saves nothing.
+    - The grid scrolls under a former bar held near its bottom or top edge
+      and the page turns at a side, as for a block. Above the hours nothing
+      scrolls.
+    - A drop is told to the screen's latest save function, not the one of
+      the moment the hold began, so a repeating event's series, which
+      loads while it is held, is there for the question.
   - Pinch the time grid to change how tall an hour is, from 40 to 120
     points (60 to start with), around the hour under the fingers. The height
     is kept until the app is closed (`mobileHourHeightAtom`, not saved).

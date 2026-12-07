@@ -9,7 +9,7 @@ import {
   googleEventsByDay,
   segmentEndMinutes,
   sleepSegmentsByDay,
-  taskSegmentsByDay,
+  tasksByDay,
 } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
@@ -91,10 +91,10 @@ test("an all-day event is on each day up to its exclusive end", () => {
   expect(timed.size).toBe(0);
 });
 
-test("a task is at least fifteen minutes long, and unscheduled ones are left out", () => {
+test("a task is at least fifteen minutes long, one with a day and no time is all day, and an unscheduled one is left out", () => {
   const task = (fields: Partial<TaskSelectDecoded>) =>
-    fields as TaskSelectDecoded;
-  const byDay = taskSegmentsByDay(
+    ({ status: "todo", ...fields }) as TaskSelectDecoded;
+  const { allDay, timed } = tasksByDay(
     [
       task({
         durationMinutes: 5,
@@ -103,13 +103,27 @@ test("a task is at least fifteen minutes long, and unscheduled ones are left out
       }),
       task({
         durationMinutes: 30,
+        id: "done",
+        startDate: Temporal.PlainDate.from("2026-12-02"),
+        startTime: null,
+        status: "done",
+      }),
+      task({
+        durationMinutes: 30,
+        id: "open",
         startDate: Temporal.PlainDate.from("2026-12-02"),
         startTime: null,
       }),
+      task({ durationMinutes: 30, startDate: null, startTime: null }),
     ],
     TIME_ZONE
   );
-  expect(parts(byDay)).toEqual({ "2026-12-02": ["09:00–09:15"] });
+  expect(parts(timed)).toEqual({ "2026-12-02": ["09:00–09:15"] });
+  // The open ones first.
+  expect(
+    allDay.get("2026-12-02")?.map((item) => `${item.task.id} ${item.date}`)
+  ).toEqual(["open 2026-12-02", "done 2026-12-02"]);
+  expect(allDay.size).toBe(1);
 });
 
 test("a night's sleep is on both of its days, and a nap on one", () => {

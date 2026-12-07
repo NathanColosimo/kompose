@@ -47,6 +47,20 @@ export interface AllDayGoogleEvent {
   source: GoogleEventSource;
 }
 
+/** A task with a day and no time, which the all-day row shows that day. */
+export interface AllDayTask {
+  date: Temporal.PlainDate;
+  task: TaskSelectDecoded;
+}
+
+/** What the all-day row has a bar for. */
+export type AllDayItem = AllDayGoogleEvent | AllDayTask;
+
+/** An all-day item's key, the same one its timed block has. */
+export function allDayKey(item: AllDayItem): string {
+  return "task" in item ? item.task.id : eventKey(item.source);
+}
+
 export interface PositionedWorkout extends DaySegment {
   details: WorkoutActivity["details"];
   /** The whole workout's end, for its time text. */
@@ -76,6 +90,7 @@ export type ByDay<T> = Map<string, T[]>;
 /** One thing on a day, of any kind. */
 export type DayItem =
   | { item: AllDayGoogleEvent; type: "allDay" }
+  | { item: AllDayTask; type: "allDayTask" }
   | { item: PositionedGoogleEvent; type: "event" }
   | { item: TaskSegment; type: "task" }
   | { item: PositionedWorkout; type: "workout" };
@@ -83,6 +98,7 @@ export type DayItem =
 /** Everything loaded, by day. */
 export interface ItemsByDay {
   allDay: ByDay<AllDayGoogleEvent>;
+  allDayTasks: ByDay<AllDayTask>;
   tasks: ByDay<TaskSegment>;
   timed: ByDay<PositionedGoogleEvent>;
   workouts: ByDay<PositionedWorkout>;
@@ -236,28 +252,42 @@ export function googleEventsByDay(
   return { allDay, timed };
 }
 
-/** Each scheduled task under every day it is on. */
-export function taskSegmentsByDay(
+/** How long a task's block is: its length, and never under 15 minutes. */
+export function taskMinutes(task: TaskSelectDecoded): number {
+  return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
+}
+
+/**
+ * Each task with a time under every day it is on (`timed`), and each with
+ * a day and no time under that day (`allDay`), the open ones first.
+ */
+export function tasksByDay(
   tasks: TaskSelectDecoded[],
   timeZone: string
-): ByDay<TaskSegment> {
+): { allDay: ByDay<AllDayTask>; timed: ByDay<TaskSegment> } {
   const byDay: ByDay<TaskSegment> = new Map();
-  for (const task of tasks) {
-    if (!(task.startDate && task.startTime)) {
+  const allDay: ByDay<AllDayTask> = new Map();
+  const doneLast = [...tasks].sort(
+    (a, b) => Number(a.status === "done") - Number(b.status === "done")
+  );
+  for (const task of doneLast) {
+    if (!task.startDate) {
+      continue;
+    }
+    if (!task.startTime) {
+      addToDay(allDay, task.startDate, { date: task.startDate, task });
       continue;
     }
     const start = task.startDate.toZonedDateTime({
       plainTime: task.startTime,
       timeZone,
     });
-    const end = start.add({
-      minutes: Math.max(MIN_TASK_MINUTES, task.durationMinutes),
-    });
+    const end = start.add({ minutes: taskMinutes(task) });
     for (const [day, part] of daySegments({ end, start, task }, timeZone)) {
       addToDay(byDay, day, part);
     }
   }
-  return byDay;
+  return { allDay, timed: byDay };
 }
 
 /**
@@ -307,8 +337,9 @@ export function sleepSegmentsByDay(
 }
 
 /**
- * A day's items in the order a list shows them: the all-day ones, then the
- * rest by the time their part of the day starts, a shorter one first.
+ * A day's items in the order a list shows them: the all-day events, the
+ * tasks with no time, then the rest by the time their part of the day
+ * starts, a shorter one first.
  */
 export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
   const timed: Extract<DayItem, { item: DaySegment }>[] = [
@@ -330,6 +361,10 @@ export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
     ...(items.allDay.get(day) ?? []).map((item) => ({
       item,
       type: "allDay" as const,
+    })),
+    ...(items.allDayTasks.get(day) ?? []).map((item) => ({
+      item,
+      type: "allDayTask" as const,
     })),
     ...timed.sort(
       (a, b) =>

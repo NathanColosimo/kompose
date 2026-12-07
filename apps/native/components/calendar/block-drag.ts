@@ -1,19 +1,37 @@
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 
 /** A dragged block (a task or an event) snaps to this many minutes. */
 const SLOT_MINUTES = 15;
 
 /**
  * What a drag does to a block: its body moves it by whole days and minutes
- * within the day, and a handle on its top or bottom edge moves that edge.
- * The top edge is a move and a change of length at once: the start goes
- * down by `minutes` and `lengthen` takes them back off the end.
+ * within the day, or into the all-day row and out of it, and a handle on
+ * its top or bottom edge moves that edge. The top edge is a move and a
+ * change of length at once: the start goes down by `minutes` and `lengthen`
+ * takes them back off the end.
  */
 export interface BlockChange {
+  /** Whether it is in the all-day row, where it has its days and no time. */
+  allDay: boolean;
+  /** How many days later it starts. */
   days: number;
   /** Minutes its end moves on top of that; negative makes it shorter. */
   lengthen: number;
+  /**
+   * Minutes later it starts. For an all-day bar carried into the hours,
+   * which had no time, they count from midnight.
+   */
   minutes: number;
+}
+
+/** Whether a drag left the block it took as it was: `fromRow` if a bar. */
+export function isUnchanged(change: BlockChange, fromRow: boolean): boolean {
+  return (
+    change.allDay === fromRow &&
+    change.days === 0 &&
+    change.minutes === 0 &&
+    change.lengthen === 0
+  );
 }
 
 /** A block's top edge, which is its start, or its bottom, which is its end. */
@@ -74,6 +92,135 @@ export function snapBlockMove({
   return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES) - startMinutes;
 }
 
+/** A finger back in the hours has to come this far below the all-day row. */
+const BACK_IN_HOURS_PT = 6;
+
+/**
+ * Whether a finger at `y` has what it carries in the all-day row: above
+ * `gridTop`, the top of the hours on screen. One already in the row stays
+ * there a little way into the hours, so a finger resting on the line
+ * between them doesn't flip it back and forth.
+ */
+export function isOverAllDayRow(
+  y: number,
+  gridTop: number,
+  wasOver: boolean
+): boolean {
+  "worklet";
+  return y < gridTop + (wasOver ? BACK_IN_HOURS_PT : 0);
+}
+
+/**
+ * When a bar carried out of the all-day row starts: at the 15-minute slot
+ * under the finger, `minutes` from midnight, so the finger is in the
+ * block's first quarter hour.
+ */
+function slotUnder(minutes: number): number {
+  "worklet";
+  const slot = Math.floor(minutes / SLOT_MINUTES) * SLOT_MINUTES;
+  return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES);
+}
+
+/**
+ * What a block carried by its body would be dropped as, `days` days on
+ * from where the finger took it. In the all-day row it has only its days.
+ * In the hours a block from the grid moves as its top moved
+ * (`snapBlockMove`), and a bar from the row starts at the slot under the
+ * finger.
+ */
+export function carriedChange({
+  days,
+  fingerMinutes,
+  fromRow,
+  overRow,
+  startMinutes,
+  travelMinutes,
+}: {
+  days: number;
+  /** The time under the finger, in minutes from midnight. */
+  fingerMinutes: number;
+  /** Whether it was taken from the all-day row. */
+  fromRow: boolean;
+  /** Whether the finger has it in the all-day row. */
+  overRow: boolean;
+  startMinutes: number;
+  travelMinutes: number;
+}): BlockChange {
+  "worklet";
+  if (overRow) {
+    return { allDay: true, days, lengthen: 0, minutes: 0 };
+  }
+  return {
+    allDay: false,
+    days,
+    lengthen: 0,
+    minutes: fromRow
+      ? slotUnder(fingerMinutes)
+      : snapBlockMove({ startMinutes, travelMinutes }),
+  };
+}
+
+/**
+ * The days a timed item covers, as an all-day one has them: its first day,
+ * and the day after its last (Google's exclusive end). An item that ends at
+ * midnight isn't on the day that starts then.
+ */
+export function allDayDates(
+  start: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime
+): { end: Temporal.PlainDate; start: Temporal.PlainDate } {
+  const first = start.toPlainDate();
+  const endsAtMidnight = end.equals(end.startOfDay());
+  const last =
+    endsAtMidnight && !end.toPlainDate().equals(first)
+      ? end.toPlainDate().subtract({ days: 1 })
+      : end.toPlainDate();
+  return { end: last.add({ days: 1 }), start: first };
+}
+
+/**
+ * What a carried block or bar was before the drag: a block of the hours,
+ * with its times and its top (minutes from midnight on the day the finger
+ * took it on), or a bar of the all-day row, with the day the finger took it
+ * on and how many minutes long it is once it is given a time.
+ */
+export type CarriedFrom =
+  | {
+      end: Temporal.ZonedDateTime;
+      start: Temporal.ZonedDateTime;
+      top: number;
+    }
+  | { day: Temporal.PlainDate; length: number };
+
+/**
+ * An all-day event carried into the hours is this long: Google keeps no
+ * time for one, so there is no length from before to go back to.
+ */
+export const EVENT_FROM_ROW_MINUTES = 60;
+
+/**
+ * The times a carried block or bar has after `change` over the hours, in
+ * `timeZone`. A bar starts on the day under the finger, `change.minutes`
+ * after its midnight, and is `length` minutes long.
+ */
+export function carriedTimes(
+  from: CarriedFrom,
+  change: BlockChange,
+  timeZone: string
+): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
+  if ("start" in from) {
+    return changedTimes(from.start, from.end, change);
+  }
+  const start = from.day.add({ days: change.days }).toZonedDateTime({
+    plainTime: Temporal.PlainTime.from({
+      hour: Math.floor(change.minutes / 60),
+      minute: change.minutes % 60,
+    }),
+    timeZone,
+  });
+  return { end: start.add({ minutes: from.length }), start };
+}
+
 /**
  * Where a block's dragged top or bottom edge lands: the 15-minute slot
  * nearest it, which leaves the block at least one slot long and inside its
@@ -96,7 +243,7 @@ export function snapBlockResize({
 }): BlockChange {
   "worklet";
   if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
-    return { days: 0, lengthen: 0, minutes: 0 };
+    return { allDay: false, days: 0, lengthen: 0, minutes: 0 };
   }
   const from = edge === "start" ? startMinutes : endMinutes;
   const [earliest, latest] =
@@ -106,8 +253,8 @@ export function snapBlockResize({
   const slot = Math.round((from + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
   const to = Math.min(Math.max(slot, earliest), latest);
   return edge === "start"
-    ? { days: 0, lengthen: from - to, minutes: to - from }
-    : { days: 0, lengthen: to - from, minutes: 0 };
+    ? { allDay: false, days: 0, lengthen: from - to, minutes: to - from }
+    : { allDay: false, days: 0, lengthen: to - from, minutes: 0 };
 }
 
 /** A held block scrolls the grid from this near its top or bottom edge. */

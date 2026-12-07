@@ -45,7 +45,7 @@ function events(...list: [string, number, number][]) {
 function summary(layout: ReturnType<typeof allDayLayout>) {
   return layout.bars.map(
     ({ continuesAfter, continuesBefore, days, item, lane, slot }) =>
-      `${item.source.event.id}@${slot}+${days} lane ${lane}${continuesBefore ? " <" : ""}${continuesAfter ? " >" : ""}`
+      `${"task" in item ? item.task.id : item.source.event.id}@${slot}+${days} lane ${lane}${continuesBefore ? " <" : ""}${continuesAfter ? " >" : ""}`
   );
 }
 

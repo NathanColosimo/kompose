@@ -1,63 +1,26 @@
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import {
-  eventTimeZone,
-  isRecurringGoogleEvent,
-} from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useAtomValue } from "jotai";
 import { useCallback } from "react";
-import { Temporal } from "temporal-polyfill";
 import { askEventSaveScope } from "@/lib/scope-alert";
 import type { BlockChange } from "./block-drag";
-import { changedTimes } from "./block-drag";
 import type {
   AllDayGoogleEvent,
   GoogleEventSource,
   PositionedGoogleEvent,
 } from "./day-items";
-
-/** A dragged event's new start and end, as Google takes them. */
-function draggedTimes(
-  item: AllDayGoogleEvent | PositionedGoogleEvent,
-  by: BlockChange,
-  timeZone: string
-) {
-  const { event } = item.source;
-  if (!("start" in item)) {
-    // An all-day event moves by whole days and keeps how many it covers.
-    const moved = (date: string | undefined) => ({
-      date: Temporal.PlainDate.from(date ?? item.date)
-        .add({ days: by.days })
-        .toString(),
-    });
-    return {
-      dateMoved: true,
-      end: withEditedTime(event.end, moved(event.end.date)),
-      start: withEditedTime(event.start, moved(event.start.date)),
-    };
-  }
-  const dragged = changedTimes(item.start, item.end, by);
-  // An event keeps its own zone, which Google repeats a series in.
-  const zone = eventTimeZone(event, timeZone);
-  const at = (time: Temporal.ZonedDateTime) => ({
-    dateTime: time.toInstant().toString(),
-    timeZone: zone,
-  });
-  return {
-    dateMoved: !dragged.start.toPlainDate().equals(item.start.toPlainDate()),
-    end: withEditedTime(event.end, at(dragged.end)),
-    start: withEditedTime(event.start, at(dragged.start)),
-  };
-}
+import { eventDropTimes } from "./drop-saves";
 
 /**
  * Saves a timed event where a drag on the grid dropped it, or with the
  * start or end a handle was dragged to, and an all-day event on the days
- * its bar was dragged to. One event changes on screen at once and
- * goes back if the save fails. A repeating event first asks which events
+ * its bar was dragged to. A timed event carried into the all-day row
+ * becomes all-day, and an all-day one carried into the hours an hour long,
+ * as the event editor's "All day" switch makes them. One event changes on
+ * screen at once and goes back if the save fails. A repeating event first asks which events
  * change, with the question the event editor asks for a new time (see
  * documents/mobile-event-editor.md); its series loads while it is `held`,
  * since the question needs it.
@@ -81,7 +44,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
       putBack: () => void
     ) => {
       const { accountId, calendarId, event } = item.source;
-      const { dateMoved, ...times } = draggedTimes(item, by, timeZone);
+      const { dateMoved, ...times } = eventDropTimes(event, item, by, timeZone);
       const save = (scope: RecurrenceScope) =>
         mutate(
           {

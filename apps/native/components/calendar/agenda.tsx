@@ -334,18 +334,21 @@ export function DayItemRow({
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
-  if (row.type === "task") {
+  if (row.type === "task" || row.type === "allDayTask") {
     const { task } = row.item;
     const details = taskDetails(task);
     const isDone = task.status === "done";
     return (
       <ItemRow
-        accessibilityLabel={describeBlock(
-          task.title,
-          row.item.start,
-          row.item.end,
-          details
-        )}
+        accessibilityLabel={
+          row.type === "task"
+            ? describeBlock(task.title, row.item.start, row.item.end, details)
+            : [
+                task.title,
+                "all day",
+                ...details.map(({ label }) => label),
+              ].join(", ")
+        }
         details={details}
         // Over the row, not inside it, so the row and the circle are
         // each one thing to VoiceOver.
@@ -367,7 +370,7 @@ export function DayItemRow({
         }
         onPress={() => onOpenTask(task)}
         struck={isDone}
-        times={segmentTimes(row.item)}
+        times={row.type === "task" ? segmentTimes(row.item) : ["All day"]}
         title={task.title}
       />
     );

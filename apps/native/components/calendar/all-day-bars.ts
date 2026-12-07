@@ -1,12 +1,12 @@
 import type { Temporal } from "temporal-polyfill";
-import type { AllDayGoogleEvent, ByDay } from "./day-items";
-import { eventKey } from "./day-items";
+import type { AllDayItem, ByDay } from "./day-items";
+import { allDayKey } from "./day-items";
 
 /** All-day lanes shown before "+N more". */
 export const MAX_ALL_DAY_LANES = 2;
 /** An all-day bar's height, before the text scale. */
 export const ALL_DAY_BAR_PT = 20;
-export const ALL_DAY_GAP_PT = 4;
+const ALL_DAY_GAP_PT = 4;
 export const ALL_DAY_MORE_PT = 14;
 
 /**
@@ -24,15 +24,20 @@ export function allDayRowHeight(rows: number, scale: number): number {
   return Math.max(28, 2 * ALL_DAY_GAP_PT + lines + gaps);
 }
 
-/** An all-day event's part on one page: one bar over the days it covers there. */
-export interface AllDayBar {
+/** A bar's top in the row, in its `lane` (`scale` is the text scale). */
+export function allDayBarTop(lane: number, scale: number): number {
+  return ALL_DAY_GAP_PT + lane * (ALL_DAY_BAR_PT * scale + ALL_DAY_GAP_PT);
+}
+
+/** An all-day item's part on one page: one bar over the days it covers there. */
+interface AllDayBar {
   /** Whether the event goes on after this bar's last day. */
   continuesAfter: boolean;
   /** Whether the event began before this bar's first day. */
   continuesBefore: boolean;
   /** How many days it covers. */
   days: number;
-  item: AllDayGoogleEvent;
+  item: AllDayItem;
   /** Its row, from 0. Rows from `MAX_ALL_DAY_LANES` on are not drawn. */
   lane: number;
   /** The slot of its first day. */
@@ -54,18 +59,14 @@ interface StripDay {
   slot: number;
 }
 
-function isOn(
-  byDay: ByDay<AllDayGoogleEvent>,
-  day: Temporal.PlainDate,
-  key: string
-) {
+function isOn(byDay: ByDay<AllDayItem>, day: Temporal.PlainDate, key: string) {
   return (byDay.get(day.toString()) ?? []).some(
-    (item) => eventKey(item.source) === key
+    (item) => allDayKey(item) === key
   );
 }
 
 interface Strip {
-  byDay: ByDay<AllDayGoogleEvent>;
+  byDay: ByDay<AllDayItem>;
   /** Days on a page. */
   count: number;
   /** The drawn days, in slot order. */
@@ -74,7 +75,7 @@ interface Strip {
   firstSlot: number;
 }
 
-/** Each event's run of days on each page, as a bar in row 0. */
+/** Each item's run of days on each page, as a bar in row 0. */
 function pageBars({ byDay, count, days, firstSlot }: Strip): AllDayBar[] {
   const bars: AllDayBar[] = [];
   // The bar each event has on the page being read.
@@ -87,7 +88,7 @@ function pageBars({ byDay, count, days, firstSlot }: Strip): AllDayBar[] {
       openPage = page;
     }
     for (const item of byDay.get(day.key) ?? []) {
-      const key = eventKey(item.source);
+      const key = allDayKey(item);
       const continuesAfter = isOn(byDay, day.date.add({ days: 1 }), key);
       const bar = open.get(key);
       if (bar && bar.slot + bar.days === day.slot) {
@@ -111,12 +112,13 @@ function pageBars({ byDay, count, days, firstSlot }: Strip): AllDayBar[] {
 }
 
 /**
- * The all-day events of the drawn days as bars. An event over several days
- * is one bar on each page, across the days it covers there, so each page
- * shows its title once and a page is whole while the strip slides. Pages
- * are `count` slots, starting from `firstSlot`. On a page a bar takes the
- * first row free on all of its days, the earlier and then the longer event
- * first.
+ * The all-day events of the drawn days, and the tasks with no time, as
+ * bars. An event over several days is one bar on each page, across the
+ * days it covers there, so each page shows its title once and a page is
+ * whole while the strip slides. Pages are `count` slots, starting from
+ * `firstSlot`. On a page a bar takes the first row free on all of its
+ * days, the earlier and then the longer item first, and of those in the
+ * order a day lists them: its events before its tasks.
  */
 export function allDayLayout(strip: Strip): AllDayLayout {
   const taken = new Map<number, Set<number>>();
