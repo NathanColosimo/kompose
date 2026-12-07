@@ -7,8 +7,9 @@ import { useColor } from "@/hooks/use-color";
 
 /**
  * The header every tab's stack shares: the app's serif for titles, no
- * background of its own (content scrolls under it and iOS fades the edge),
- * and bar buttons in the text colour.
+ * background of its own, and bar buttons in the text colour. A page draws
+ * the bar's background itself once it has scrolled (`ScrolledBar`), so
+ * iOS's own fade at the top is off.
  */
 export function useTabStackOptions(): ComponentProps<
   typeof Stack
@@ -23,6 +24,12 @@ export function useTabStackOptions(): ComponentProps<
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerTransparent: true,
+    scrollEdgeEffects: {
+      bottom: "automatic",
+      left: "automatic",
+      right: "automatic",
+      top: "hidden",
+    },
   };
 }
 
@@ -39,10 +46,32 @@ export function useTabRootScreenOptions(): ComponentProps<
 }
 
 /**
- * A sheet over the tabs, for an editor: the iOS page sheet, with a native
- * title bar and the page's own background. Swiping it down closes it.
+ * A page pushed over the tabs, for a task or an event: the whole screen
+ * under a bar with no title and no background, so the page's own heading is
+ * the first thing in its content. The swipe back comes with it.
  */
-export function useSheetScreenOptions(): ComponentProps<
+export function usePageScreenOptions(): ComponentProps<
+  typeof Stack.Screen
+>["options"] {
+  return {
+    ...useTabStackOptions(),
+    // Held down, iOS's Back button would list the tabs under their route's
+    // name.
+    headerBackButtonMenuEnabled: false,
+    headerTitle: "",
+  };
+}
+
+/** A short sheet grows with its content up to this much of the screen. */
+const SHORT_SHEET_MAX_HEIGHT = 0.85;
+
+/**
+ * A sheet over the tabs, for something small (a tag, a list to tick): as
+ * tall as its content, with a grabber, a native title bar and the page's
+ * own background. Swiping it down closes it, and iOS lifts it over the
+ * keyboard. Spread `useShortSheetScrollProps()` onto its scroll view.
+ */
+export function useShortSheetScreenOptions(): ComponentProps<
   typeof Stack.Screen
 >["options"] {
   const textColor = useColor("text");
@@ -51,26 +80,9 @@ export function useSheetScreenOptions(): ComponentProps<
   return {
     contentStyle: { backgroundColor },
     headerShadowVisible: false,
+    headerStyle: { backgroundColor },
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
-    headerStyle: { backgroundColor },
-    presentation: "modal",
-  };
-}
-
-/** A short sheet grows with its content up to this much of the screen. */
-const SHORT_SHEET_MAX_HEIGHT = 0.85;
-
-/**
- * A sheet for something small (a tag, a list to tick): as tall as its
- * content, with a grabber. iOS lifts it over the keyboard. Spread
- * `useShortSheetScrollProps()` onto its scroll view.
- */
-export function useShortSheetScreenOptions(): ComponentProps<
-  typeof Stack.Screen
->["options"] {
-  return {
-    ...useSheetScreenOptions(),
     presentation: "formSheet",
     sheetAllowedDetents: "fitToContents",
     sheetGrabberVisible: true,

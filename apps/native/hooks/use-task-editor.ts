@@ -107,13 +107,13 @@ function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
 }
 
 /**
- * What the user has set by hand in the sheet. Every other field follows the
+ * What the user has set by hand in the editor. Every other field follows the
  * task, or for a new task what the model reads in its title.
  */
 export type TaskEdits = Partial<TaskDraft>;
 
 /**
- * The fields `next` changed in `shown`: what one change in a sheet touched.
+ * The fields `next` changed in `shown`: what one change in an editor touched.
  * Compared by value, because a change can rebuild what it leaves the same:
  * moving an event's day makes new objects for its unchanged times.
  */

@@ -7,7 +7,7 @@ import {
 import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
 
 /**
- * The event sheet, for a new event or an existing one. Whoever opens it
+ * The event page, for a new event or an existing one. Whoever opens it
  * sets `eventEditorDraftAtom` first; opened with nothing set (from a link,
  * say), it goes to the calendar.
  */
@@ -16,7 +16,7 @@ export default function EventScreen() {
   if (!draft) {
     return <Redirect href="/calendar" />;
   }
-  // Only a new event's title is read, so only its sheet loads the model.
+  // Only a new event's title is read, so only its page loads the model.
   return draft.mode === "create" ? (
     <NewEventEditor initialDraft={draft} />
   ) : (

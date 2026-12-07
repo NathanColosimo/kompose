@@ -1,14 +1,14 @@
 # Mobile event editor
 
-A Google Calendar event is created and edited in one sheet, a route of its
-own, opened from the Calendar tab. The calendar's other overlays (the
-visibility picker, a workout's details and the all-day list) are native too;
-they and the empty slot's chooser are at the end of this page.
+A Google Calendar event is created and edited on one page, a route of its
+own, pushed over the tabs from the Calendar tab. What else the calendar
+opens (the visibility picker, a workout's details and the all-day list) is
+native too; they and the empty slot's chooser are at the end of this page.
 
 ## Where to find it
 
 - Route: `apps/native/app/event.tsx` (`/event`), registered in the root stack
-  with the sheet options from `apps/native/lib/stack-options.ts`.
+  with `usePageScreenOptions` from `apps/native/lib/stack-options.ts`.
 - Editor UI: `apps/native/components/calendar/event-editor.tsx`, with the
   All day, Starts and Ends rows in `event-time-rows.tsx`, the repeat rows in
   `event-repeat-rows.tsx`, the guests in `event-guests.tsx`, and the view of
@@ -28,7 +28,7 @@ they and the empty slot's chooser are at the end of this page.
 ## Opening it
 
 An event has no address of its own: it comes from Google per calendar and
-time window, so `/event` can't load one from an ID. Whoever opens the sheet
+time window, so `/event` can't load one from an ID. Whoever opens the page
 sets `eventEditorDraftAtom` to the draft and then pushes `/event`:
 
 - `newEventDraft(calendar, day, minutes)` for a new 30-minute event.
@@ -39,14 +39,17 @@ sets `eventEditorDraftAtom` to the draft and then pushes `/event`:
 
 ## Layout
 
-Top to bottom, each group a card (`FormSection`):
+The page uses the whole screen
+([mobile.md](./mobile.md#app-structure--navigation) has the rules every
+page follows). The bar holds back at the left and, at the right, ✓ and
+before it a ••• menu with Delete event (an existing event only). Top to
+bottom:
 
-1. **Title and location.** A new event opens with the title focused, and
-   reads it as it's typed (see "Typing a whole event"). Both wrap, so a
-   long title or a whole address is in sight. While
-   the location has focus, places that match what's typed show as rows under
-   it; tapping one fills the field. A pin beside a location opens it in Maps.
-2. **Schedule.** All day (a switch), Starts and Ends (a date chip, and a time
+1. **Title**, the page's heading: 26pt, in the serif, written in place, with
+   no card around it. A new event opens with the title focused, and reads
+   it as it's typed (see "Typing a whole event").
+2. **Schedule**, a card (`FormSection`), as is each group below. All day (a
+   switch), Starts and Ends (a date chip, and a time
    chip unless all-day), then Repeat. A chip opens its picker inside the row:
    the iOS calendar for a date, wheels for a time. One picker is open at a
    time. Moving the start keeps the event's length. The end pickers don't
@@ -58,16 +61,22 @@ Top to bottom, each group a card (`FormSection`):
    1 to 730 times, as in Google Calendar). A rule the rows can't shape
    (hourly, say) shows as "Custom" with the rule in words under it, and is
    kept as it is.
-4. **Calendar, Color and Video call.** Calendar is a native menu of the
+4. **Location, Calendar, Color and Video call.** The location wraps, so a
+   whole address is in sight. While it has focus, places that match what's typed show as rows under it; tapping one
+   fills the field. A pin beside a location opens it in Maps. Calendar is a
+   native menu of the
    calendars the user can write to, each with its colour; an existing event
    stays within its Google account. Color opens the account's event colours
    under the row, the calendar's own first ("Default"). Video call is "Join
    …" when the event has a link, else a chip that adds a Google Meet link
    when the event saves.
-5. **Notes.**
-6. **Guests**, when the event has any: each name and what they answered.
+5. **Guests**, when the event has any: each name and what they answered.
    Read-only; guests are changed in Google Calendar.
-7. **Delete event**, for an existing event.
+6. **Notes.** Last, in a card that takes the height the page has left
+   (`FormNotes`): two lines tall on a page longer than the screen, until
+   notes grow it.
+
+A new section (an alert, say) goes before the notes.
 
 Numbers are steppers and choices are native menus, so a value that can't be
 saved can't be entered.
@@ -75,7 +84,7 @@ saved can't be entered.
 ### An occurrence's repeat
 
 An occurrence carries no rule of its own; the rule is its series', which can
-load after the sheet opens. Until it has, the Repeat row shows what is known
+load after the page opens. Until it has, the Repeat row shows what is known
 in words and a "Loading…" chip, and the repeat can't be changed (a change
 would be made to a rule that may be old). If the load fails, the row says
 "The repeat didn't load." (or "didn't refresh.") with a "Try again" chip.
@@ -84,9 +93,10 @@ The rest of the form works meanwhile.
 ### Events that can't be changed
 
 Locked, Gmail and birthday events, and those on a calendar the user can only
-view, open as details instead of a form: the title, the time, the repeat in
-words, the calendar, a Join chip, the place (opens Maps), the notes, the
-guests, and then why it can't be edited. The title bar has ✕ only.
+view, open as details instead of a form: the title as the heading with the
+time and the repeat in words under it (`FormHeading`), then the calendar, a
+Join chip, the place (opens Maps), the notes, the guests, and why it can't
+be edited. The bar has the system's back button only.
 
 ## Typing a whole event
 
@@ -98,7 +108,7 @@ to weekly on Monday to Friday.
 
 - **The day, the start time, the length and a repeat are read**, because
   those are the fields an event has for what the model reads. A day alone
-  keeps the time the sheet opened with, and a time alone keeps the length.
+  keeps the time the page opened with, and a time alone keeps the length.
   Tags, a due date and notes stay in the title as words: "Review Thursday
   2pm #work" saves as "Review #work" (`titleWithout` in
   `packages/task-parser/src/fields.ts`).
@@ -108,7 +118,7 @@ to weekly on Monday to Friday.
   Repeat rows show it and can change it, and the line under the title says
   it in words. A day that is the start's own isn't written into the rule,
   as the rows leave it out, so moving the start moves the series.
-- **A repeat counts from the day the sheet opened on**, not from today,
+- **A repeat counts from the day the page opened on**, not from today,
   unless the title gives it a start ("starting tomorrow"): "every 2 weeks"
   typed in Thursday's slot repeats on Thursdays from that one, and "every
   Monday" starts on the Monday after it.
@@ -118,7 +128,7 @@ to weekly on Monday to Friday.
   Mon".
 - **The title field keeps what was typed.** A line under it, "Saves as …",
   gives the title that will be saved when it differs (`FormTitleReading`,
-  which the new-task sheet shows too).
+  which the new-task page shows too).
 - **A title that would be empty isn't read.** The model takes "Lunch" alone
   as a time, noon. It is the title instead, and the event keeps the time of
   the slot that was tapped. The same goes for "Lunch Friday at 1", which
@@ -127,7 +137,7 @@ to weekly on Monday to Friday.
   changes (`EventEdits`) and lays them over the reading, as `useTaskEditor`
   does. An end time set by hand stays when "45m" is typed after it.
 - **✓ before the model has loaded** waits for the reading, then saves. The
-  sheet has already closed.
+  page has already closed.
 - **Editing an existing event reads nothing** and doesn't load the model
   (`EventEditor` and `NewEventEditor` in `event-editor.tsx`).
 
@@ -137,8 +147,12 @@ to weekly on Monday to Friday.
   back and shows the app's error alert, which says what didn't happen
   ("Couldn't save your changes to the event."). It is off until the event has
   a title and something has changed.
-- **✕** closes. With unsaved changes it asks "Discard changes?" first, and a
-  swipe down doesn't close the sheet. With none, one swipe down closes it.
+- **Back** leaves. With unsaved changes it asks "Discard changes?" first, and
+  the swipe back is off. With none, the swipe leaves too. Back is iOS's own
+  button until there is something to lose, and only then the page's own
+  (they look the same): iOS starts the slide back at the touch, where a
+  button handled in JavaScript started it two or three frames later.
+- **••• → Delete event** asks first, with the scope for a repeating event.
 - A new calendar is a second write after the save, with the ID the save
   returned. If the edits save and the move doesn't, the alert says so.
 - Timed saves send `start.timeZone` and `end.timeZone`. `draftTimes` keeps an
@@ -192,7 +206,7 @@ change sends only the new start and end.
   a 30-minute draft on the first writable visible calendar; with none, it
   is dimmed and a tap on it says why. Task opens
   `/task/new?startDate=…&startTime=…`. Both push their route in the press
-  handler, so the sheet starts rising at once, and the outline fades out
+  handler, so the page starts sliding in at once, and the outline fades out
   under it. A touch anywhere else removes it (the screen's `onTouchStart`
   clears it, which covers a scroll, a page swipe and a tap on another slot,
   which moves it there), and so does leaving the tab.
@@ -215,16 +229,18 @@ change sends only the new start and end.
     A submenu opens at the touch. The sheet's colour dots went with it: a
     menu item shows a tick or an icon, not both.
 - **Workout** (`apps/native/app/workout/[id].tsx`, `/workout/<id>`), from a
-  workout's block: when it was, strain and calories, and which app it came
-  from. Read-only.
+  workout's block, a page: its name as the heading with when it was, then
+  strain, calories and the rest of what its app recorded, the time in each
+  heart rate zone, and which app it came from. Read-only.
 - **All-day events.** A day with more all-day events than fit shows "+N
   more", a native menu that lists every all-day event of that day; picking
   one opens it.
 
-Calendars and Workout are short and have nothing to type, so they use
-`useShortSheetScreenOptions`: a form sheet as tall as its content, with a
-grabber, which one fling down closes. A list longer than 85% of the screen
-scrolls inside a sheet of that height.
+Calendars is short, so it uses `useShortSheetScreenOptions`: a form sheet as
+tall as its content, with a grabber, which one fling down closes. A list
+longer than 85% of the screen scrolls inside a sheet of that height. A
+workout with heart rate zones is longer than that, which is why it is a
+page.
 
 ## Quick QA checklist
 
@@ -247,8 +263,8 @@ scrolls inside a sheet of that height.
   edge; dragging the handle changes the end, with the same scope question.
 - Deleting a repeating event asks for scope; deleting another asks to
   confirm.
-- With changes, swipe down does nothing and ✕ asks; without, one swipe
-  closes.
+- With changes, the swipe back does nothing and Back asks; without, the swipe
+  leaves. ✓ is off until something changes.
 - An occurrence opened before its series loads shows "Loading…" on Repeat
   and still saves its other fields.
 - A birthday or view-only event opens as details with the reason at the end.

@@ -1,13 +1,13 @@
 # Mobile task editor
 
-A task is created and edited in one sheet, a route of its own, opened from
-the Tasks tab, the Calendar tab, or a link.
+A task is created and edited on one page, a route of its own, pushed over
+the tabs from the Tasks tab, the Calendar tab, or a link.
 
 ## Where to find it
 
 - Routes: `apps/native/app/task/new.tsx` (`/task/new`) and
   `apps/native/app/task/[id].tsx` (`/task/<id>`). Both are registered in the
-  root stack with the sheet options from `apps/native/lib/stack-options.ts`.
+  root stack with `usePageScreenOptions` from `apps/native/lib/stack-options.ts`.
 - Editor UI: `apps/native/components/tasks/task-editor.tsx`, with the repeat
   rows in `task-repeat-rows.tsx` and the links in `task-link-rows.tsx`.
 - Draft and actions: `apps/native/hooks/use-task-editor.ts`.
@@ -30,12 +30,18 @@ tomorrow from Upcoming, and the tag from a tag's list. The calendar passes the s
 
 ## Layout
 
-Top to bottom, each group a card (`FormSection`):
+The page uses the whole screen
+([mobile.md](./mobile.md#app-structure--navigation) has the rules every
+page follows). The bar holds back at the left and, at the right, ✓ and
+before it a ••• menu with Delete task (an existing task only). Top to
+bottom:
 
-1. **Title.** An existing task has its done circle beside the
+1. **Title**, the page's heading: 26pt, in the serif, written in place, with
+   no card around it. An existing task has its done circle beside the
    title. A new task opens with the title focused, and reads it as it's
    typed (see "Typing a whole task").
-2. **Schedule.** Start (a date chip, then a time chip once there is a date),
+2. **Schedule**, a card (`FormSection`), as is each group below. Start (a
+   date chip, then a time chip once there is a date),
    Due, Duration, Repeat. A chip opens its picker inside the row: the iOS
    calendar for a date, wheels for a time or a duration. One picker is open at
    a time. A chip with nothing set ("None", "Add time") sets its value as
@@ -54,17 +60,21 @@ Top to bottom, each group a card (`FormSection`):
    no Tags card, so the tags show once. The row moves with the keyboard
    frame by frame (Reanimated's `useAnimatedKeyboard`), a drag that pulls
    the keyboard down included, and fades out when the title loses the
-   keyboard, as the card comes back. It is solid, and so is the sheet
+   keyboard, as the card comes back. It is solid, and so is the page
    behind the keyboard under it: the keyboard is translucent, and the form
-   showed through. React Native's `InputAccessoryView` was tried first: in
-   a sheet that opens with its field focused it never showed, and the field
-   couldn't be focused again.
+   showed through. React Native's `InputAccessoryView` was tried first, when
+   the editor was a modal screen: opened with its field focused it never
+   showed, and the field couldn't be focused again. It hasn't been tried
+   on the page.
 5. **Links.** Rows that open the link, each with a remove button, and a field
    that adds a link when a web address is entered. The link appears at once;
    `tasks.parseLink` fills in its title when it answers. The first link fills
    an empty title and sets the duration when the link has one.
-6. **Notes.** Last, so long notes don't push the rows above off the screen.
-7. **Delete task**, for an existing task.
+6. **Notes.** Last, in a card that takes the height the page has left
+   (`FormNotes`), so a task with little set ends in room to write. On a
+   page longer than the screen it is two lines tall until notes grow it.
+
+A new section (a checklist, say) goes between the links and the notes.
 
 Numbers are steppers and choices are native menus, so a value that can't be
 saved can't be entered.
@@ -84,23 +94,29 @@ at 4 for 45m #health" sets the start to tomorrow at 4:00 PM, the duration to
   was read can be off the end of the row of tags on the keyboard.
 - **A field set by hand stays.** `useTaskEditor` keeps only the user's own
   changes (`TaskEdits`) and lays them over the reading, which is laid over
-  what the sheet opened with. Removing a start date the model read keeps it
+  what the page opened with. Removing a start date the model read keeps it
   removed.
 - **Links typed in the title** become link rows. Their titles are looked up
   once the text has been still for half a second; a title that is only a
   link saves as the link's title.
 - **✓ before the model has loaded** waits for the reading, then saves. The
-  sheet has already closed.
+  page has already closed.
 - **Editing an existing task reads nothing** and doesn't load the model
   (`TaskEditor` and `NewTaskEditor` in `task-editor.tsx`).
 
 ## Closing and saving
 
 - **✓** saves and closes at once. Writes are optimistic; a failed write rolls
-  back and shows the app's error alert. It is off until the draft can save: a
-  title or a link, and a start date when repeating.
-- **✕** closes. With unsaved changes it asks "Discard changes?" first, and a
-  swipe down doesn't close the sheet. With none, one swipe down closes it.
+  back and shows the app's error alert. It is off until the draft can save (a
+  title or a link, and a start date when repeating) and, for an existing
+  task, until something has changed.
+- **Back** leaves. With unsaved changes it asks "Discard changes?" first, and
+  the swipe back is off. With none, the swipe leaves too, and so does a new
+  task with nothing typed. Back is iOS's own button until there is something
+  to lose, and only then the page's own (they look the same): iOS starts the
+  slide back at the touch, where a button handled in JavaScript started it
+  two or three frames later.
+- **••• → Delete task** asks first (see "Repeating tasks").
 - **The done circle** marks the task done (or not done) and closes. Unsaved
   edits save with it, so they're never dropped.
 - A blank title falls back to the first link's title or host.
@@ -131,9 +147,10 @@ function.
   keeps the edits.
 - Deleting a repeating task asks for scope; deleting another asks to confirm.
 - The done circle saves pending edits with the status.
-- With changes, swipe down does nothing and ✕ asks; without, one swipe closes.
-- Focusing Notes or the link field with the keyboard up keeps the field in
-  view and doesn't move the title bar's content.
+- With changes, the swipe back does nothing and Back asks; without, the swipe
+  leaves.
+- Focusing Notes or the link field brings it above the keyboard, and the line
+  being typed stays above it as notes grow.
 - With the title focused, the tags ride on the keyboard and the form shows
   no Tags card; a tap turns one on and the keyboard stays up. The card
   comes back, with that tag on, when the keyboard goes.

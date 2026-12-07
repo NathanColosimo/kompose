@@ -48,9 +48,9 @@ import { changedFields } from "@/hooks/use-task-editor";
 import { askEventSaveScope, askScope } from "@/lib/scope-alert";
 
 /**
- * The draft the event sheet opens on. An event has no address of its own
+ * The draft the event page opens on. An event has no address of its own
  * (it comes from Google per calendar and time window), so whoever opens the
- * sheet sets this, then pushes `/event`.
+ * page sets this, then pushes `/event`.
  */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
 
@@ -159,7 +159,7 @@ function withEndAfterStart(draft: EventDraft): EventDraft {
 }
 
 /**
- * What the user has set by hand in the sheet. Every other field follows the
+ * What the user has set by hand in the editor. Every other field follows the
  * event, or for a new event what the model reads in its title.
  */
 export type EventEdits = Partial<Omit<CreateEventDraft, "mode">>;
@@ -186,7 +186,7 @@ function recurrenceToSend(
   return changed ? draft.recurrence : undefined;
 }
 
-// The sheet has closed by the time a write fails, so these say what didn't
+// The page has closed by the time a write fails, so these say what didn't
 // happen rather than what's still in the editor.
 const CREATE_FAILED = "Couldn't create the event.";
 const SAVE_FAILED = "Couldn't save your changes to the event.";
@@ -248,7 +248,7 @@ export function useEventEditor({
   });
   const seriesRecurrence = series.data?.recurrence ?? [];
   // An occurrence carries no rule of its own: until the user changes the
-  // repeat, the form's is its series', which can load after the sheet opens.
+  // repeat, the form's is its series', which can load after the page opens.
   const recurrence =
     sourceEvent?.recurringEventId &&
     !series.ruleUnavailable &&

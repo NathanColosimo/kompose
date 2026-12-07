@@ -18,7 +18,7 @@ import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
 import {
-  useSheetScreenOptions,
+  usePageScreenOptions,
   useShortSheetScreenOptions,
 } from "@/lib/stack-options";
 import { createSecureStoreAdapter } from "@/lib/state-storage";
@@ -73,7 +73,7 @@ function RootLayoutContent() {
   }, [colorScheme]);
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
-  const sheetOptions = useSheetScreenOptions();
+  const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
 
   // A session saved on the phone shows the app at once, while the check with
@@ -85,19 +85,13 @@ function RootLayoutContent() {
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <Stack
-            screenOptions={{
-              contentStyle: { backgroundColor: theme.colors.background },
-              headerStyle: { backgroundColor: theme.colors.background },
-              headerTintColor: theme.colors.text,
-            }}
-          >
+          <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="task/new" options={sheetOptions} />
-            <Stack.Screen name="task/[id]" options={sheetOptions} />
+            <Stack.Screen name="task/new" options={pageOptions} />
+            <Stack.Screen name="task/[id]" options={pageOptions} />
             <Stack.Screen name="tag/new" options={shortSheetOptions} />
             <Stack.Screen name="tag/[id]" options={shortSheetOptions} />
-            <Stack.Screen name="event" options={sheetOptions} />
+            <Stack.Screen name="event" options={pageOptions} />
             <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
           </Stack>
           <EditorWarmUp />

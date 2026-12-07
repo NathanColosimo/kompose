@@ -5,17 +5,18 @@ import {
   formatAllDayWhen,
   formatEventWhen,
 } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin } from "lucide-react-native";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventGuests } from "@/components/calendar/event-guests";
 import {
   FormChip,
+  FormHeading,
   FormItem,
   FormRow,
+  FormScroll,
   FormSection,
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
@@ -56,7 +57,6 @@ export function EventDetails({
   reason: string;
   repeat: EventRepeat;
 }) {
-  const router = useRouter();
   const timeZone = useAtomValue(timezoneAtom);
   const source = draft.mode === "edit" ? draft.sourceEvent : undefined;
   const repeats = describeEventRecurrence({
@@ -71,19 +71,19 @@ export function EventDetails({
 
   return (
     <>
-      <ScrollView contentContainerClassName="gap-5 px-4 pt-2 pb-10">
+      <FormScroll
+        heading={
+          <FormHeading
+            lines={[
+              describeWhen(draft, timeZone),
+              ...(repeats ? [repeats] : []),
+            ]}
+            title={draft.summary || "(No title)"}
+          />
+        }
+        title={draft.summary || "(No title)"}
+      >
         <FormSection>
-          <FormItem className="gap-1 px-4 py-3.5">
-            <Text className="font-sans-medium text-[19px]" selectable>
-              {draft.summary || "(No title)"}
-            </Text>
-            <Text className="text-muted-foreground text-base">
-              {describeWhen(draft, timeZone)}
-            </Text>
-            {repeats ? (
-              <Text className="text-muted-foreground text-base">{repeats}</Text>
-            ) : null}
-          </FormItem>
           {calendarName ? (
             <FormRow
               label="Calendar"
@@ -148,15 +148,8 @@ export function EventDetails({
           <Icon as={Lock} className="text-muted-foreground mt-0.5" size={14} />
           <Text className="text-muted-foreground flex-1 text-sm">{reason}</Text>
         </View>
-      </ScrollView>
+      </FormScroll>
       <Stack.Screen options={{ title: "Event" }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Close"
-          icon="xmark"
-          onPress={() => router.back()}
-        />
-      </Stack.Toolbar>
     </>
   );
 }

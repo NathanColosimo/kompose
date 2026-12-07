@@ -16,7 +16,7 @@ import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { MapPin } from "lucide-react-native";
 import React from "react";
-import { Alert, Keyboard, Linking, Pressable, View } from "react-native";
+import { Keyboard, Linking, Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CreateEventDraft,
@@ -30,12 +30,13 @@ import type { EventTimePicker } from "@/components/calendar/event-time-rows";
 import { EventTimeRows } from "@/components/calendar/event-time-rows";
 import {
   animateFormLayout,
+  DiscardChangesBack,
   FormChip,
   FormChoice,
   FormChoiceGrid,
-  FormDestructiveButton,
   FormItem,
   FormMenu,
+  FormNotes,
   FormRow,
   FormScroll,
   FormSection,
@@ -221,7 +222,7 @@ function EventColorRow({
 }
 
 /**
- * The sheet for an existing event. One that can't be changed shows as
+ * The page for an existing event. One that can't be changed shows as
  * details instead. See documents/mobile-event-editor.md.
  */
 export function EventEditor({
@@ -239,7 +240,7 @@ export function EventEditor({
 }
 
 /**
- * The sheet for a new event. Its title is read as it's typed ("Lunch with
+ * The page for a new event. Its title is read as it's typed ("Lunch with
  * Ana Friday 1pm 45m") and sets the day, the start, the length and the
  * repeat below, by the model a new task's title is read with.
  */
@@ -261,7 +262,7 @@ export function NewEventEditor({
   );
 }
 
-/** The whole content of the event sheet. */
+/** The whole content of the event page. */
 function EventForm({
   editsState,
   initialDraft,
@@ -331,25 +332,15 @@ function EventForm({
     );
   }
 
-  function cancel() {
-    if (!hasChanges) {
-      router.back();
-      return;
-    }
-    Alert.alert("Discard changes?", undefined, [
-      { style: "cancel", text: "Keep editing" },
-      { onPress: () => router.back(), style: "destructive", text: "Discard" },
-    ]);
-  }
-
   return (
     <>
-      <FormScroll>
-        <FormSection>
-          <FormItem className="px-4 py-4">
+      <FormScroll
+        // The page's heading: the title, written in place.
+        heading={
+          <View className="px-1">
             <FormTextArea
               accessibilityLabel="Title"
-              className="font-sans-medium text-[19px]"
+              className="font-sans-medium text-[26px]"
               focusOnOpen={draft.mode === "create"}
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
@@ -369,16 +360,10 @@ function EventForm({
                 </Text>
               ) : null}
             </FormTitleReading>
-          </FormItem>
-          <EventLocationRows
-            location={draft.location}
-            mapsUrl={mapsUrl}
-            onChange={(location) =>
-              updateDraft((current) => ({ ...current, location }))
-            }
-          />
-        </FormSection>
-
+          </View>
+        }
+        title={savedTitle}
+      >
         <FormSection>
           <EventTimeRows
             draft={draft}
@@ -409,6 +394,13 @@ function EventForm({
         </FormSection>
 
         <FormSection>
+          <EventLocationRows
+            location={draft.location}
+            mapsUrl={mapsUrl}
+            onChange={(location) =>
+              updateDraft((current) => ({ ...current, location }))
+            }
+          />
           <FormRow
             label="Calendar"
             trailing={
@@ -481,48 +473,47 @@ function EventForm({
           />
         </FormSection>
 
-        <FormSection>
-          <FormItem className="min-h-[96px] px-4 py-3">
-            <FormTextArea
-              accessibilityLabel="Notes"
-              className="font-sans text-[16px]"
-              onChangeText={(description) =>
-                updateDraft((current) => ({ ...current, description }))
-              }
-              placeholder="Notes"
-              value={draft.description}
-            />
-          </FormItem>
-        </FormSection>
-
         <EventGuests event={sourceEvent} />
 
-        {draft.mode === "edit" ? (
-          <FormDestructiveButton label="Delete event" onPress={requestDelete} />
-        ) : null}
+        {/* Last: it takes the height the page has left. */}
+        <FormNotes
+          onChangeText={(description) =>
+            updateDraft((current) => ({ ...current, description }))
+          }
+          value={draft.description}
+        />
       </FormScroll>
       <Stack.Screen
         options={{
-          // With unsaved changes a swipe down doesn't close the sheet;
-          // Cancel asks first.
+          // With unsaved changes the swipe back is off; Back asks first.
           gestureEnabled: !hasChanges,
-          title: draft.mode === "edit" ? "Edit event" : "New event",
+          title: draft.mode === "edit" ? "Event" : "New event",
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Cancel"
-          icon="xmark"
-          onPress={cancel}
-        />
-      </Stack.Toolbar>
+      <DiscardChangesBack hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
+        {draft.mode === "edit" ? (
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+            <Stack.Toolbar.MenuAction
+              destructive
+              icon="trash"
+              onPress={requestDelete}
+            >
+              Delete event
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        ) : null}
         <Stack.Toolbar.Button
-          accessibilityLabel="Save event"
+          accessibilityLabel={
+            draft.mode === "edit" ? "Save event" : "Add event"
+          }
           disabled={!canSave}
           icon="checkmark"
           onPress={save}
-          variant="prominent"
+          // A disc of its own in both states, so ••• doesn't change shape.
+          separateBackground
+          // Filled only when it can be pressed, as on a task's page.
+          variant={canSave ? "prominent" : "plain"}
         />
       </Stack.Toolbar>
     </>

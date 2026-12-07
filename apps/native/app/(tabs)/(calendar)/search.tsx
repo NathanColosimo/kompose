@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useAnimatedRef } from "react-native-reanimated";
 import { DayHeading, EventRow } from "@/components/calendar/agenda";
 import type { BlockDetail } from "@/components/calendar/calendar-blocks";
 import { eventDetails } from "@/components/calendar/calendar-blocks";
@@ -24,6 +25,7 @@ import { foundBy } from "@/components/calendar/event-search";
 import { useEventSearch } from "@/components/calendar/use-event-search";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
+import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
@@ -67,6 +69,7 @@ export default function EventSearchScreen() {
   const today = todayPlainDate(timeZone);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
   const [text, setText] = useState("");
+  const list = useAnimatedRef<FlatList>();
   const query = text.trim();
   const { error, isSearching, refetch, rows } = useEventSearch(query, today);
 
@@ -187,8 +190,10 @@ export default function EventSearchScreen() {
             </Pressable>
           ) : undefined
         }
+        ref={list}
         renderItem={renderRow}
       />
+      <ScrolledBar scrollRef={list} />
     </>
   );
 }

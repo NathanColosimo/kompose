@@ -11,19 +11,36 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useAnimatedRef } from "react-native-reanimated";
 import { Icon } from "@/components/ui/icon";
+import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 
-/** One Settings page: its groups, clear of the header and the tab bar. */
-export function SettingsPage({ children }: { children: ReactNode }) {
+/**
+ * One Settings page: its groups, clear of the header and the tab bar. A
+ * page pushed from the list scrolls under its bar (`ScrolledBar`); the
+ * list itself (`isList`) has the tab's opaque bar.
+ */
+export function SettingsPage({
+  children,
+  isList = false,
+}: {
+  children: ReactNode;
+  isList?: boolean;
+}) {
+  const scroll = useAnimatedRef<ScrollView>();
   return (
-    <ScrollView
-      className="bg-background flex-1"
-      contentContainerClassName="gap-7 px-4 pt-3 pb-8"
-      contentInsetAdjustmentBehavior="automatic"
-    >
-      {children}
-    </ScrollView>
+    <>
+      <ScrollView
+        className="bg-background flex-1"
+        contentContainerClassName="gap-7 px-4 pt-3 pb-8"
+        contentInsetAdjustmentBehavior="automatic"
+        ref={scroll}
+      >
+        {children}
+      </ScrollView>
+      {isList ? null : <ScrolledBar scrollRef={scroll} />}
+    </>
   );
 }
 

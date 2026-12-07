@@ -270,7 +270,7 @@ export default function CalendarTab() {
     router.setParams({ date: undefined });
   }, [linkedDate, router, setCurrentDate]);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
-  // The event sheet is a route of its own; it opens on this draft.
+  // The event page is a route of its own; it opens on this draft.
   const openEventEditor = useCallback(
     (draft: EventDraft) => {
       setEventEditorDraft(draft);
@@ -545,7 +545,7 @@ export default function CalendarTab() {
     },
     [gridViewportHeight]
   );
-  // Leaving the tab, or opening a sheet over it, removes the chooser too,
+  // Leaving the tab, or opening a page over it, removes the chooser too,
   // and puts a lifted block down.
   useFocusEffect(
     useCallback(

@@ -11,7 +11,6 @@ import { Stack } from "expo-router/stack";
 import { Check } from "lucide-react-native";
 import React from "react";
 import {
-  Alert,
   Keyboard,
   Pressable,
   ScrollView,
@@ -25,11 +24,12 @@ import Animated, {
 import { Temporal } from "temporal-polyfill";
 import {
   animateFormLayout,
+  DiscardChangesBack,
   FormChip,
   FormDatePicker,
-  FormDestructiveButton,
   FormDrawer,
   FormItem,
+  FormNotes,
   FormRow,
   FormScroll,
   FormSection,
@@ -143,8 +143,9 @@ function TagToggle({
  * frame by frame, a drag that pulls the keyboard down included. It stays
  * mounted and fades, so it goes down with a keyboard that is dismissed.
  * React Native's `InputAccessoryView` is the native way to do this, but in
- * a sheet that opens with its field focused the row never showed, and the
- * field couldn't take focus a second time.
+ * a modal screen that opened with its field focused the row never showed,
+ * and the field couldn't take focus a second time. It hasn't been tried
+ * again on a pushed page.
  */
 function KeyboardRow({
   children,
@@ -377,7 +378,7 @@ function useSettled(value: string, delay: number) {
   return settled;
 }
 
-/** The sheet for an existing task. See documents/mobile-task-editor.md. */
+/** The page for an existing task. See documents/mobile-task-editor.md. */
 export function TaskEditor({
   initialDraft,
   task,
@@ -396,9 +397,9 @@ export function TaskEditor({
 }
 
 /**
- * The sheet for a new task. Its title is read as it's typed ("call mom
+ * The page for a new task. Its title is read as it's typed ("call mom
  * tomorrow at 4 for 30m #family") and fills in the fields below. Only this
- * sheet loads the model.
+ * page loads the model.
  */
 export function NewTaskEditor({ initialDraft }: { initialDraft: TaskDraft }) {
   const editsState = React.useState<TaskEdits>({});
@@ -423,7 +424,7 @@ export function NewTaskEditor({ initialDraft }: { initialDraft: TaskDraft }) {
   );
 }
 
-/** The whole content of the task sheet. */
+/** The whole content of the task page. */
 function TaskForm({
   editsState,
   initialDraft,
@@ -457,17 +458,6 @@ function TaskForm({
     reading,
     task,
   });
-
-  function cancel() {
-    if (!hasChanges) {
-      router.back();
-      return;
-    }
-    Alert.alert("Discard changes?", undefined, [
-      { style: "cancel", text: "Keep editing" },
-      { onPress: () => router.back(), style: "destructive", text: "Discard" },
-    ]);
-  }
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
@@ -515,9 +505,10 @@ function TaskForm({
 
   return (
     <>
-      <FormScroll>
-        <FormSection>
-          <FormItem className="flex-row items-start gap-3 py-1.5 pr-4 pl-4">
+      <FormScroll
+        // The page's heading: the title, written in place.
+        heading={
+          <View className="flex-row items-start gap-3 px-1">
             {task ? (
               <Checkbox
                 accessibilityLabel="Done"
@@ -532,13 +523,13 @@ function TaskForm({
                 // padding and slop make the target 44pt.
                 hitSlop={{ bottom: 4, left: 12, right: 6, top: 4 }}
                 onCheckedChange={toggleDone}
-                style={{ paddingBottom: 5, paddingTop: 13 }}
+                style={{ paddingBottom: 5, paddingTop: 5 }}
               />
             ) : null}
-            <View className="flex-1 py-2.5">
+            <View className="flex-1">
               <FormTextArea
                 accessibilityLabel="Title"
-                className="font-sans-medium text-[19px]"
+                className="font-sans-medium text-[26px]"
                 focusOnOpen={!task}
                 onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
@@ -571,9 +562,10 @@ function TaskForm({
                   : null}
               </FormTitleReading>
             </View>
-          </FormItem>
-        </FormSection>
-
+          </View>
+        }
+        title={savedTitle || draft.title}
+      >
         <FormSection>
           <TaskScheduleRows
             closePicker={closePicker}
@@ -602,50 +594,48 @@ function TaskForm({
 
         <TaskLinkRows links={draft.links} updateDraft={updateDraft} />
 
-        {/* Last, so long notes don't push the rows above off the screen. */}
-        <FormSection>
-          <FormItem className="min-h-[72px] px-4 py-3">
-            <FormTextArea
-              accessibilityLabel="Notes"
-              className="font-sans text-[16px]"
-              onChangeText={(description) =>
-                updateDraft((current) => ({ ...current, description }))
-              }
-              placeholder="Notes"
-              value={draft.description}
-            />
-          </FormItem>
-        </FormSection>
-
-        {task ? (
-          <FormDestructiveButton label="Delete task" onPress={requestDelete} />
-        ) : null}
+        {/* Last: it takes the height the page has left. */}
+        <FormNotes
+          onChangeText={(description) =>
+            updateDraft((current) => ({ ...current, description }))
+          }
+          value={draft.description}
+        />
       </FormScroll>
       {tags.length > 0 ? (
         <KeyboardRow shown={isTitleFocused}>{tagToggles}</KeyboardRow>
       ) : null}
       <Stack.Screen
         options={{
-          // With unsaved changes a swipe down doesn't close the sheet;
-          // Cancel asks first.
+          // With unsaved changes the swipe back is off; Back asks first.
           gestureEnabled: !hasChanges,
-          title: task ? "Edit task" : "New task",
+          title: task ? "Task" : "New task",
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Cancel"
-          icon="xmark"
-          onPress={cancel}
-        />
-      </Stack.Toolbar>
+      <DiscardChangesBack hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
+        {task ? (
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+            <Stack.Toolbar.MenuAction
+              destructive
+              icon="trash"
+              onPress={requestDelete}
+            >
+              Delete task
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
+        ) : null}
         <Stack.Toolbar.Button
-          accessibilityLabel="Save task"
-          disabled={!canSave}
+          accessibilityLabel={task ? "Save task" : "Add task"}
+          // The done circle works with nothing changed; ✓ has nothing to save.
+          disabled={!(canSave && hasChanges)}
           icon="checkmark"
           onPress={save}
-          variant="prominent"
+          // A disc of its own in both states, so ••• doesn't change shape.
+          separateBackground
+          // Filled only when it can be pressed: a filled grey disc on a
+          // page with nothing to save read as a button held down.
+          variant={canSave && hasChanges ? "prominent" : "plain"}
         />
       </Stack.Toolbar>
     </>

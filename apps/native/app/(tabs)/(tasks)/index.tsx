@@ -358,7 +358,7 @@ function useListItems(list: string, search: string) {
  * is not displayed, and is brought up to date when React has nothing more
  * urgent to do.
  *
- * Not displayed, and not see-through: a sheet opened over the screen starts
+ * Not displayed, and not see-through: a page opened over the screen starts
  * its slide about 45 ms later when the hidden rows are laid out under it.
  */
 function TaskList({
@@ -483,7 +483,7 @@ export default function TasksScreen() {
     if (!isLinkReady) {
       return;
     }
-    // Before a sheet opens: this clears the params of the route on top.
+    // Before a page opens: this clears the params of the route on top.
     router.setParams({
       compose: undefined,
       start: undefined,

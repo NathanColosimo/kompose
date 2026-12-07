@@ -39,8 +39,8 @@ const BAR_ENTERING = new Keyframe({
 const DISMISSED = FadeOut.duration(100);
 /**
  * After a choice the chooser stays, the chosen half lit, while the editor's
- * sheet rises over it, so the calendar is never bare between the tap and
- * the sheet.
+ * page slides in over it, so the calendar is never bare between the tap and
+ * the page.
  */
 const CHOSEN = FadeOut.delay(300).duration(100);
 

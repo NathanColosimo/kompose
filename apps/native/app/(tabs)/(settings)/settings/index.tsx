@@ -68,7 +68,7 @@ export default function SettingsScreen() {
   const agents = useConnectedAgents().agentsQuery.data;
 
   return (
-    <SettingsPage>
+    <SettingsPage isList>
       <TabTitle>Settings</TabTitle>
       {user ? (
         <FormSection>

@@ -2,33 +2,39 @@ import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle, tint } from "@expo/ui/swift-ui/modifiers";
-import { useNavigation } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { Stack } from "expo-router/stack";
 import { ChevronsUpDown, Minus, Plus } from "lucide-react-native";
 import React from "react";
 import type {
   HostInstance,
-  ScrollViewInstance,
   TextInputInstance,
   TextInputProps,
 } from "react-native";
 import {
+  Alert,
   LayoutAnimation,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useAnimatedRef, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
+import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { cn } from "@/lib/utils";
 
 /**
- * The pieces every editor sheet is built from: sections of rows on a card,
+ * The pieces every editor is built from: sections of rows on a card,
  * value chips, and pickers that open inside their row. See
  * documents/mobile.md, "Forms".
  */
@@ -63,10 +69,10 @@ const BuildQueueContext = React.createContext<
 >(() => () => undefined);
 
 /**
- * Builds a form's closed pickers one at a time, once its sheet has come to
- * rest. iOS takes 45 to 65 ms to build a calendar or a wheel and the app
- * stands still meanwhile, so they are built apart, each a pause too short
- * to feel, and none while the sheet is still rising.
+ * Builds a form's closed pickers one at a time, once its page has arrived.
+ * iOS takes 45 to 65 ms to build a calendar or a wheel and the app stands
+ * still meanwhile, so they are built apart, each a pause too short to
+ * feel, and none while the page is still sliding in.
  */
 function useBuildQueue() {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -84,7 +90,7 @@ function useBuildQueue() {
   }, []);
 
   React.useEffect(() => {
-    // Once: the event comes again when a swipe down is let go of.
+    // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionEnd", () => {
       unsubscribe();
       isAtRest.current = true;
@@ -111,43 +117,101 @@ function useBuildQueue() {
 }
 
 /**
- * The scroll view of an editor sheet. It moves with the keyboard, and when
- * a row opens a picker that reaches below the screen, it scrolls the picker
- * into view.
+ * The scroll view of a page. `heading` is the page's own heading, first in
+ * its content: the title field of an editor, or a `FormHeading`. Once it has
+ * scrolled out, the bar shows `title` in its place (`ScrolledBar`). The
+ * content is at least as tall as the room between the bar and the bottom of
+ * the screen, so a last section that grows (`FormNotes`) reaches the
+ * bottom. The page moves with the keyboard, keeping the field being typed
+ * in above it, and when a row opens a picker that reaches below the screen,
+ * it scrolls the picker into view.
  */
-export function FormScroll({ children }: { children: React.ReactNode }) {
-  const scroll = React.useRef<ScrollViewInstance>(null);
-  const reveal = React.useCallback((row: HostInstance) => {
-    const view = scroll.current;
-    if (!view) {
-      return;
-    }
-    const frame = view.getBoundingClientRect();
-    const rect = row.getBoundingClientRect();
-    // A row taller than the screen shows from its top.
-    const by = Math.min(rect.top - frame.top, rect.bottom + 16 - frame.bottom);
-    if (by > 0) {
-      view.scrollTo({ animated: true, y: view.scrollTop + by });
-    }
-  }, []);
+export function FormScroll({
+  children,
+  heading,
+  title,
+}: {
+  children: React.ReactNode;
+  heading: React.ReactNode;
+  title: string;
+}) {
+  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const scroll = useAnimatedRef<ScrollView>();
+  const headingHeight = useSharedValue(0);
+  const reveal = React.useCallback(
+    (row: HostInstance) => {
+      const view = scroll.current;
+      if (!view) {
+        return;
+      }
+      const frame = view.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      // A row taller than the screen shows from its top, under the bar.
+      const by = Math.min(
+        rect.top - frame.top - headerHeight,
+        rect.bottom + 16 - frame.bottom
+      );
+      if (by > 0) {
+        view.scrollTo({ animated: true, y: view.scrollTop + by });
+      }
+    },
+    [scroll, headerHeight]
+  );
   return (
-    <ScrollView
-      automaticallyAdjustKeyboardInsets
-      contentContainerClassName="gap-5 px-4 pt-2 pb-10"
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      ref={scroll}
-    >
-      <BuildQueueContext value={useBuildQueue()}>
-        <RevealContext value={reveal}>{children}</RevealContext>
-      </BuildQueueContext>
-    </ScrollView>
+    <>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerClassName="gap-5 px-4 pt-1"
+        // The room between the bars: `grow` would make the content as tall
+        // as the screen, and it would always have the bars' height to scroll.
+        // The last card ends at the home indicator's strip, which is margin
+        // enough; a phone with no strip gets one.
+        contentContainerStyle={{
+          minHeight: height - headerHeight - insets.bottom,
+          paddingBottom: Math.max(16 - insets.bottom, 0),
+        }}
+        // The bars' heights are insets set here, not ones iOS adds
+        // ("automatic"). When the keyboard's frame changes, React Native
+        // scrolls a page back to where it was, and the least it lets that
+        // be is minus this inset. With iOS's own inset it was 0, so a page
+        // at its top went up under the bar, its title behind the buttons.
+        contentInset={{ bottom: insets.bottom, top: headerHeight }}
+        contentInsetAdjustmentBehavior="never"
+        contentOffset={{ x: 0, y: -headerHeight }}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        ref={scroll}
+        scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+      >
+        <BuildQueueContext value={useBuildQueue()}>
+          <RevealContext value={reveal}>
+            <View
+              onLayout={(event) =>
+                headingHeight.set(event.nativeEvent.layout.height)
+              }
+            >
+              {heading}
+            </View>
+            {children}
+          </RevealContext>
+        </BuildQueueContext>
+      </ScrollView>
+      <ScrolledBar
+        headingHeight={headingHeight}
+        scrollRef={scroll}
+        title={title}
+      />
+    </>
   );
 }
 
+const CARD = "bg-card overflow-hidden rounded-[20px]";
+
 /**
  * A card of items with a hairline between each, an optional heading above
- * and a note below. Editor sheets and Settings pages are both made of these.
+ * and a note below. Editors and Settings pages are both made of these.
  */
 export function FormSection({
   children,
@@ -168,10 +232,7 @@ export function FormSection({
           {title}
         </Text>
       ) : null}
-      <View
-        className="bg-card overflow-hidden rounded-[20px]"
-        style={{ borderCurve: "continuous" }}
-      >
+      <View className={CARD} style={{ borderCurve: "continuous" }}>
         {/* Every item draws a hairline above itself; the first one's is
             pulled out of the card and clipped. */}
         <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
@@ -235,26 +296,28 @@ export function FormDestructiveButton({
  * height, with room to spare: sized by its own measure, the iOS text view
  * comes out a few points short and drops its last line, because React
  * Native measures text without the font's leading and the text view draws
- * with it. Letting the field scroll instead would take the form's scroll
- * and the sheet's swipe. `className` sets the font and its size, and no
+ * with it. Letting the field scroll instead would take the form's scroll.
+ * `className` sets the font and its size, and no
  * line height: the copy's has to stay a little taller than the field's.
  * The placeholder is in the regular weight whatever the font, so in a
  * heavier field it doesn't read as text that was typed.
  *
- * `focusOnOpen` gives the field the keyboard as its sheet starts to rise.
- * `autoFocus` takes it while the field is being built, and iOS then brings
- * the keyboard up before it starts the slide: the sheet answered the tap
- * 70 to 100 ms later than one with no keyboard, and on the first keyboard
- * of a launch about 250 ms later, with most of its slide missing.
+ * `focusOnOpen` gives the field the keyboard as its page starts to slide
+ * in. `autoFocus` takes it while the field is being built, and iOS then
+ * brings the keyboard up before it starts the slide: a New task answered
+ * the tap 20 to 30 ms later, and the first of a launch about 100 ms later.
  */
 export function FormTextArea({
   className,
+  fill = false,
   focusOnOpen = false,
   ...props
 }: Omit<
   TextInputProps,
   "autoFocus" | "multiline" | "scrollEnabled" | "value"
 > & {
+  /** Takes the height its parent has left, and a tap anywhere in it. */
+  fill?: boolean;
   focusOnOpen?: boolean;
   value: string;
 }) {
@@ -267,7 +330,7 @@ export function FormTextArea({
     if (!focusOnOpen) {
       return;
     }
-    // Once: the event comes again when a swipe down is let go of.
+    // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionStart", () => {
       unsubscribe();
       field.current?.focus();
@@ -276,7 +339,7 @@ export function FormTextArea({
   }, [focusOnOpen, navigation]);
   return (
     // The spare room overlaps the padding under the field.
-    <View className="-mb-2">
+    <View className={cn("-mb-2", fill && "grow")}>
       <Text
         accessibilityElementsHidden
         className={cn(font, "pb-2 leading-[1.42] opacity-0")}
@@ -290,10 +353,76 @@ export function FormTextArea({
         multiline
         placeholderTextColor={placeholderColor}
         ref={field}
+        // A drag that starts on the field scrolls the page. By default the
+        // field keeps the touch, and takes the keyboard when a drag ends
+        // inside it, as most do in a title or notes as tall as the screen.
+        rejectResponderTermination={false}
         scrollEnabled={false}
         selectionColor={textColor}
         style={{ color: textColor }}
         {...props}
+      />
+    </View>
+  );
+}
+
+/**
+ * The heading of a page that only shows something: its title, large, and
+ * under it the lines that say when. A page that edits has its title field
+ * here instead.
+ */
+export function FormHeading({
+  lines,
+  title,
+}: {
+  lines: string[];
+  title: string;
+}) {
+  return (
+    <View className="gap-1 px-1">
+      <Text
+        accessibilityRole="header"
+        className="font-sans-medium text-[26px]"
+        selectable
+      >
+        {title}
+      </Text>
+      {lines.map((line) => (
+        <Text className="text-muted-foreground text-[17px]" key={line}>
+          {line}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The notes of a task or an event, last on its page. On a page shorter
+ * than the screen the card takes the height that is left, so the page ends
+ * in room to write and not in bare background. On a longer one it is as
+ * tall as its text, two lines at least: an empty card five lines tall at
+ * the end of a long page was space nothing used. All of the card is the
+ * field.
+ */
+export function FormNotes({
+  onChangeText,
+  value,
+}: {
+  onChangeText: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View
+      className={cn(CARD, "min-h-[72px] grow px-4 py-3")}
+      style={{ borderCurve: "continuous" }}
+    >
+      <FormTextArea
+        accessibilityLabel="Notes"
+        className="font-sans text-[16px]"
+        fill
+        onChangeText={onChangeText}
+        placeholder="Notes"
+        value={value}
       />
     </View>
   );
@@ -737,5 +866,35 @@ export function FormWheel<TValue extends string>({
         ))}
       </Picker>
     </View>
+  );
+}
+
+/**
+ * An editor page's Back while it has changes, which asks before they go.
+ * With nothing to lose the page keeps iOS's own Back button, which starts the
+ * slide back without waiting for JavaScript.
+ */
+export function DiscardChangesBack({ hasChanges }: { hasChanges: boolean }) {
+  const router = useRouter();
+  if (!hasChanges) {
+    return null;
+  }
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button
+        accessibilityLabel="Back"
+        icon="chevron.backward"
+        onPress={() =>
+          Alert.alert("Discard changes?", undefined, [
+            { style: "cancel", text: "Keep editing" },
+            {
+              onPress: () => router.back(),
+              style: "destructive",
+              text: "Discard",
+            },
+          ])
+        }
+      />
+    </Stack.Toolbar>
   );
 }

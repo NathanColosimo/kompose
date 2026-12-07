@@ -18,7 +18,7 @@ import { Alert } from "react-native";
 
 /**
  * Asks which occurrences of a repeating task or event an action applies to.
- * A native alert, so it shows over a sheet and takes no state of its own;
+ * A native alert, so it shows over a page and takes no state of its own;
  * Cancel calls nothing. An alert can't grey a button out, so pass only the
  * scopes the action can use and say in `message` why any are missing.
  */

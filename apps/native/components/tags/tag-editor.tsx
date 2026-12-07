@@ -149,7 +149,8 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
           disabled={!canSave}
           icon="checkmark"
           onPress={save}
-          variant="prominent"
+          // Filled only when it can be pressed, as on a task's page.
+          variant={canSave ? "prominent" : "plain"}
         />
       </Stack.Toolbar>
     </>

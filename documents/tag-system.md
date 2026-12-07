@@ -55,6 +55,6 @@ See [command-bar.md](./command-bar.md#create-task) for model-based tag parsing a
 - Tag editor sheet, color and icon pickers, icon map:
   `apps/native/components/tags/`.
 - Task editor: `apps/native/components/tasks/task-editor.tsx`, the `/task/new`
-  and `/task/<id>` sheets.
+  and `/task/<id>` pages.
 - Task lists: the chips on `apps/native/app/(tabs)/(tasks)/index.tsx` open a
   tag's list.

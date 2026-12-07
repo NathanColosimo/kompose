@@ -77,7 +77,7 @@ export function readEventTitle(
   if (!(read && initial.startTime && initial.endTime)) {
     return { draft: initial, title: null };
   }
-  // A repeat with no start of its own counts from the day the sheet opened
+  // A repeat with no start of its own counts from the day the page opened
   // on, not from today: "every 2 weeks" typed in Thursday's slot repeats on
   // Thursdays from that one.
   const labels = new Set(read.spans.map((span) => span.label));

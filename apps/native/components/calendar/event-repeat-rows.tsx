@@ -205,7 +205,7 @@ export function EventRepeatRows({
     timeZone,
   });
 
-  // An occurrence's repeat is its series', which loads after the sheet
+  // An occurrence's repeat is its series', which loads after the page
   // opens. Until it has (or when it couldn't), the repeat can't be edited:
   // a change would be made to a rule that may be old.
   if (repeat.unavailable) {

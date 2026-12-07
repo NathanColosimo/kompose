@@ -169,7 +169,7 @@ On web and desktop, clicking a day's header opens a popover with every number of
 
 ### Workout Blocks
 
-`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: the workout's title (its sport), time range, then as many of its numbers as fit, number first ("13.8 strain", "792 cal.", average heart rate, distance, elevation gain). `packages/state/src/workout-stats.ts` formats them for web and mobile, in miles and feet for a US locale. A click opens `WorkoutDetails`, a popover with every number, max heart rate included, the plugin that recorded it, and a bar per heart rate zone. On mobile a tap opens the same list in a sheet. Cross-midnight workouts render in both day columns (clamped).
+`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: the workout's title (its sport), time range, then as many of its numbers as fit, number first ("13.8 strain", "792 cal.", average heart rate, distance, elevation gain). `packages/state/src/workout-stats.ts` formats them for web and mobile, in miles and feet for a US locale. A click opens `WorkoutDetails`, a popover with every number, max heart rate included, the plugin that recorded it, and a bar per heart rate zone. On mobile a tap opens the same list on a page. Cross-midnight workouts render in both day columns (clamped).
 
 ### Cross-Day Rendering
 

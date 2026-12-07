@@ -163,7 +163,7 @@
     slot (32pt at least). The bar and the outline keep 16pt from the
     screen's edge. It grows out of the slot over 130 ms and fades over
     100 ms when a touch elsewhere dismisses it. The half that is touched
-    lights up at once and stays lit while the editor's sheet rises over it.
+    lights up at once and stays lit while the editor's page slides over it.
     When no event can be made, "Event" is dimmed and a tap on it says why.
   - Create / edit / delete **Google Calendar** events.
   - Create scheduled tasks directly from the calendar tab.
@@ -308,12 +308,12 @@ app/
         connections/
           [plugin].tsx     <- One plugin's accounts
   task/
-    new.tsx                <- New task sheet (/task/new)
-    [id].tsx               <- Edit task sheet (/task/<id>)
+    new.tsx                <- New task page (/task/new)
+    [id].tsx               <- Task page (/task/<id>)
   tag/
     new.tsx                <- New tag sheet (/tag/new)
     [id].tsx               <- Edit tag sheet (/tag/<id>)
-  event.tsx                <- Event sheet (/event)
+  event.tsx                <- Event page (/event)
   workout/
     [id].tsx               <- A workout's details (/workout/<id>)
   +native-intent.ts        <- Decides whether a link from outside is followed
@@ -334,38 +334,89 @@ screen takes the date before it paints, sets `currentDateAtom`, and clears the
 parameter so the same link works again; a `date` that isn't `YYYY-MM-DD` is
 ignored.
 
-Editors are routes in the root stack, presented as sheets over the tabs with
-`useSheetScreenOptions` (`apps/native/lib/stack-options.ts`): the iOS page
-sheet, with a native title bar holding ✕ on the left and ✓ on the right
-(`Stack.Toolbar`). A route has an address, so the same sheet opens from a tap,
-from another tab, or from a `kompose://` link, and it keeps its own state
-instead of the screen underneath holding it.
+A task and an event each open as a page pushed on the root stack,
+over the tabs, with `usePageScreenOptions` (`apps/native/lib/stack-options.ts`).
+A route has an address, so the same page opens from a tap, from another tab,
+or from a `kompose://` link, and it keeps its own state instead of the screen
+underneath holding it. Not a sheet: one that tall takes the whole screen
+without using it, and its swipe down fights the form's scroll.
 
-The first editor sheet of a launch has more to do than the ones after it:
-the editors' code runs for the first time, and iOS builds its first text
-view, text field and SwiftUI menu several times more slowly than the next.
+- The bar has no title and no background. The page's heading is the first
+  thing in its content, large, in the serif: the title field of a task or an
+  event, written in place, or `FormHeading` on a page that only shows
+  something (an event that can't be changed).
+- Once anything has scrolled under the bar, the bar takes the page's colour
+  down to the bottom of its buttons, with a hairline, and when the heading
+  has scrolled out the bar shows the title in small type, as a large title
+  does when it collapses. `ScrolledBar`
+  (`apps/native/components/ui/scrolled-bar.tsx`) draws both from the scroll
+  offset, so a page at its top, or sliding in, has a clear bar. Every page
+  with a bar of no background has one: these pages, the Settings pages, the
+  calendar's search and "Schedule a task". iOS's own edge effect is off for
+  them (`scrollEdgeEffects` `top: "hidden"`): its soft fade left a title's
+  words showing between the buttons and behind the clock, and its "hard"
+  one draws a band on a page that hasn't scrolled, lighter than the page.
+- Bar buttons are `Stack.Toolbar` items, in the tabs' glass: back at the left;
+  at the right ✓ (Save or Add), and before it a ••• menu with what is done
+  rarely, Delete among it. A page has no red button at its end. ✓ is filled
+  (`variant="prominent"`) only while it can be pressed. With nothing to
+  save it is plain glass like Back, its check in the secondary colour: a
+  filled grey disc read as a button held down. The tag sheet's ✓ follows
+  the same rule.
+- Notes are last (`FormNotes`) and take the height the page has left, so a
+  page with little on it ends in room to write, not in bare background.
+  On a page longer than the screen the card is as tall as its text, two
+  lines at least. The last card ends at the home indicator's strip: the
+  page has no margin of its own under it, which was 16pt of nothing more.
+- Leaving: the system's swipe back works from the left edge and, on iOS 26,
+  from anywhere on the page. An editor with unsaved changes turns the swipe
+  off (`gestureEnabled`) and its back button asks "Discard changes?" first;
+  for that it draws its own back button, the same chevron. A new task or
+  event with nothing typed just leaves. A page with nothing to lose keeps
+  the system's back button.
+
+A push and a sheet take the same time to appear. Recorded on the release
+build (iPhone 18 Pro simulator, 30 fps, so a frame is 33 ms; counted from the
+touch going down, where a tab switch reads 420 to 510 ms; the first of a
+launch aside): an existing task answers at 595 to 600 ms as a page, where
+its sheet took 570 to 600 ms; a new task at 565 to 570 ms (570 to 615 ms);
+an event at 605 to 620 ms (570 to 605 ms); a new event at 590 to 620 ms
+(600 to 630 ms). A page with no keyboard is at rest 20 to 40 ms sooner than
+its sheet was.
+
+The first editor of a launch has more to do than the ones after it: the
+editors' code runs for the first time, and iOS builds its first text view,
+text field and SwiftUI menu several times more slowly than the next.
 `EditorWarmUp` (`apps/native/components/form/warm-up.tsx`, mounted beside the
 stack in the root layout) does that work once the app is idle after launch:
 it loads the editors' code and mounts one of each control, out of sight.
-The first task sheet then starts its slide 145 to 190 ms after the touch
-instead of 255 ms; a later one takes 85 to 110 ms, nearly all of it iOS
-presenting the sheet (release build, iPhone 18 Pro simulator). Nothing is
-prepared in the stack, so the first sheet still slides in. The file says
-what was tried and left out (the pickers and the keyboard) and why.
+On pages that is worth a frame or two to the first New task of a launch
+(635 to 660 ms with it, 675 to 775 ms without) and a frame at most to the
+first task (600 to 650 ms, 665 to 690 ms) or new event (665 to 680 ms, 685
+to 710 ms). Nothing is prepared in the stack, so the first page still
+slides in. The file says what was tried and left out (the pickers and the
+keyboard) and why.
 
-Something small (a tag, a workout) uses
-`useShortSheetScreenOptions` instead: a form sheet as tall as its content
-(react-native-screens' `fitToContents` detent), with a grabber. iOS sizes it
-to the scroll view's content, which starts under the title bar, so the
-screen spreads `useShortSheetScrollProps()` onto its scroll view: padding
-for the title bar, and a height limit of 85% of the screen, past which the
-sheet stops growing and the list scrolls. Under the content iOS leaves the
-height of the home indicator's strip, and that is the bottom margin: the
-screen adds none of its own. iOS lifts the sheet over the keyboard, so the
-tag sheet's name field stays in view; its scroll view doesn't move for the
-keyboard as an editor's does (that slid the content up under the title bar),
-and a drag puts the keyboard away to reach what it covers. `fitToContents`
-can't be combined with the half and full detents.
+Something small with little in it (a tag, a day's numbers, a
+workout) is a sheet instead, with `useShortSheetScreenOptions`: a form sheet as tall
+as its content (react-native-screens' `fitToContents` detent), with a grabber
+and a native title bar holding ✕ on the left. iOS sizes it to the scroll
+view's content, which starts under the title bar, so the screen spreads
+`useShortSheetScrollProps()` onto its scroll view: padding for the title bar,
+and a height limit of 85% of the screen, past which the sheet stops growing
+and the list scrolls. Under the content iOS leaves the home indicator's
+strip, and that is the bottom margin. iOS lifts the sheet over the keyboard,
+so the tag sheet's name field stays in view; a drag puts the keyboard away
+to reach what it covers. `fitToContents` can't be combined with the half and
+full detents.
+
+A workout (`app/workout/[id].tsx`) is laid out to fit one: when it was, its
+length, and each number WHOOP gave as a tile, the number large over its
+name, three to a row; then the time in each heart rate zone as a bar. A
+workout with every number is about 580pt tall. As a page of one row per
+number, a workout with two numbers was a heading, two rows and 65% of the
+screen empty, and as a sheet of rows one with zones was taller than the
+sheet's limit and scrolled.
 
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
@@ -379,8 +430,8 @@ its route params and then clears, so the same link works a second time:
 | Link | Does |
 |------|------|
 | `kompose:///(tasks)?view=today` | Shows the Today list, closing a search |
-| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the new-task sheet for today. `tag` and `start` are optional |
-| `kompose:///(tasks)?compose=inbox` | Opens the new-task sheet with no date |
+| `kompose:///(tasks)?compose=task&tag=<id>&start=<instant>` | Opens the new-task page for today. `tag` and `start` are optional |
+| `kompose:///(tasks)?compose=inbox` | Opens the new-task page with no date |
 | `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
 
 - `newTaskParamsFromLink` (`components/tasks/new-task-link.ts`) turns a link
@@ -390,11 +441,12 @@ its route params and then clears, so the same link works a second time:
   becomes the next quarter hour. A link with a `tag` waits for the tags to
   load.
 - A link doesn't replace a task, tag or event that is being edited, and
-  doesn't open a second sheet over it. The router follows a link to a tab by
-  closing every sheet first, before the screen sees it, so the link has to be
+  doesn't open a second editor over it. The router follows a link to a tab by
+  closing everything over the tabs first, before the screen sees it, so the
+  link has to be
   stopped earlier: `app/+native-intent.ts` drops a link that arrives while
   an editor is open (`components/tasks/open-editor.ts`), the calendar's
-  `?date=` link too. A sheet with
+  `?date=` link too. A sheet or page with
   nothing to lose (a workout) closes and the link is
   followed.
 - The Tasks screen reads the link in an effect, not a layout effect as the
@@ -415,8 +467,8 @@ scrolls down (`minimizeBehavior="onScrollDown"`).
 
 Each tab is wrapped in a Stack for native headers, and all three take their
 `screenOptions` from `useTabStackOptions` (`apps/native/lib/stack-options.ts`):
-titles in the app's serif, no bar background (content scrolls under the bar and
-iOS fades the edge), buttons in the text colour. Bar buttons are native items,
+titles in the app's serif, no bar background (a page that scrolls under the
+bar draws it one, see `ScrolledBar` below), buttons in the text colour. Bar buttons are native items,
 declared with `Stack.Toolbar`.
 
 A tab's first screen has its title at the left of the bar and its buttons at
@@ -438,15 +490,16 @@ a screen returns its list first and its toolbar after it.
 
 ### Overlays
 
-Nothing on the Calendar tab draws its own modal. An editor or a list is a
-route presented as a sheet, a short choice is a native menu (`MenuView` from
+Nothing on the Calendar tab draws its own modal. An editor is a route
+pushed as a page, a short list is a route presented as a sheet, a short
+choice is a native menu (`MenuView` from
 `@expo/ui`), and a question is a native `Alert` (`askScope` for which events
-of a series). iOS owns the animation and the swipe that closes each one.
+of a series). iOS owns the animation and the swipe that leaves each one.
 
 The one choice the tab draws itself is on an empty slot (`slot-chooser.tsx`),
 and it is not a modal: it sits on the grid with no backdrop. iOS runs an
 action sheet's choice only after the sheet has closed, which left the
-calendar bare for about 400 ms before the editor rose.
+calendar bare for about 400 ms before the editor came.
 
 ### Tasks implementation
 
@@ -657,24 +710,39 @@ calendar bare for about 400 ms before the editor rose.
     field: the count and Done are back when it closes, and the toolbar
     works throughout.
 - Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
-- Editor: the `/task/new` and `/task/<id>` sheets, opened from both the Tasks
+- Editor: the `/task/new` and `/task/<id>` pages, opened from both the Tasks
   and Calendar tabs with `router.push`. See
   [mobile-task-editor.md](./mobile-task-editor.md).
 
 ### Forms
 
-`apps/native/components/form/form.tsx` holds what an editor sheet is built
+`apps/native/components/form/form.tsx` holds what an editor page is built
 from, so every editor has the same sizes and behaviour:
 
-- `FormScroll`: the sheet's scroll view. It moves with the keyboard, and
-  scrolls a picker into view when a row opens one that reaches below the
-  screen.
+- `FormScroll`: the page's scroll view. It takes the page's `heading` and
+  the `title` the bar shows once the heading has scrolled out
+  (`ScrolledBar`). Its content is at least as tall as
+  the room between the bar and the bottom of the screen, so a last section
+  that grows reaches the bottom. It moves with the keyboard, keeping the
+  field being typed in above it, and scrolls a picker into view when a row
+  opens one that reaches below the screen. The bars' heights are insets the
+  page sets itself (`contentInset`, with
+  `contentInsetAdjustmentBehavior="never"`), not ones iOS adds. React
+  Native puts a page back where it was each time the keyboard's frame
+  changes, and won't put it higher than minus the inset it was given; with
+  iOS's own inset that was 0, so a page at its top went up under the bar
+  and a title of two lines or more had its first lines behind the buttons.
+- `FormHeading`: the heading of a page that only shows something, its title
+  at 26pt and the lines under it that say when. An editor has its title
+  field there, a `FormTextArea` at the same size.
+- `FormNotes`: the notes card that ends an editor. It takes the height the
+  page has left (two lines at least, 72pt) and all of it is the field.
 - `FormSection`: a card of items with a hairline between them, with an
   optional heading above and note below. Anything that isn't a `FormRow`
   goes in a `FormItem`, which draws the hairline.
-- `FormDestructiveButton`: a card that is one centred red button. Delete
-  task, Delete event, Delete tag and the Account page's Sign out are all
-  this one.
+- `FormDestructiveButton`: a card that is one centred red button: Delete
+  tag in the tag sheet and Sign out on the Account page. A page's Delete is
+  in its ••• menu instead.
 - `FormRow`: a label on the left, controls on the right, 52pt tall or more.
   Its children render under the row: a `FormDrawer` for each picker the row
   opens. The row is clipped, so a picker is uncovered as its row grows.
@@ -720,15 +788,19 @@ from, so every editor has the same sizes and behaviour:
   measure drops its last line. Give it a font and a size, and no line height.
   Its placeholder is in the regular weight whatever the font, so a
   placeholder in the title's medium weight doesn't read as typed text.
-  `focusOnOpen` gives it the keyboard when its sheet starts to rise (the
-  stack's `transitionStart`), which is how a new task or event opens on its
-  title. It takes no `autoFocus`: iOS then brings the keyboard up before it
-  starts the slide, which held the New task sheet back 70 to 100 ms, and
-  about 250 ms on the first keyboard of a launch, when most of the slide
-  was missing too. The keyboard now starts up 65 to 160 ms after the sheet
-  does.
+  `fill` makes it take the height its parent has left.
+  - `focusOnOpen` gives it the keyboard when its page starts to slide in
+    (the stack's `transitionStart`), which is how a new task or event opens
+    on its title. It takes no `autoFocus`: iOS then brings the keyboard up
+    before it starts the slide, and a New task answered the tap 20 to 30 ms
+    later (570 to 640 ms, against 565 to 595), and the first of a launch
+    about 100 ms later (710 to 740 ms, against 620 to 630).
+  - A drag that starts on the field scrolls the page
+    (`rejectResponderTermination` off). By default a React Native text
+    field keeps the touch, and takes the keyboard when the drag ends inside
+    it, as most drags do in a title or notes as tall as the screen.
 - `FormTitleReading`: the "Saves as …" line under a title that is read as
-  it's typed, in the new-task and new-event sheets.
+  it's typed, in the new-task and new-event pages.
 
 Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
 pages are made of the same `FormSection` cards, so a row looks the same in
@@ -749,7 +821,7 @@ an editor and in Settings.
 - Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
 - Screen: `apps/native/app/(tabs)/(calendar)/calendar.tsx`
   - Includes the time gutter and the strip of days. It opens the event,
-    task, calendar-list and workout sheets with `router.push`; see
+    and task pages and the workout and calendar-list sheets with `router.push`; see
     [mobile-event-editor.md](./mobile-event-editor.md).
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
@@ -990,7 +1062,7 @@ moving from large to inline are iOS's own.
 - **Every page is built from `components/settings/settings-list.tsx`**
   (`SettingsPage`, the scroll view clear of the header and the tab bar;
   `SettingsRow`; and `SettingsLink`, a row that opens a page) inside the
-  `FormSection` cards the editor sheets use. Row titles are 17pt, values
+  `FormSection` cards the editors use. Row titles are 17pt, values
   and second lines 15pt, headings and footers 13pt. Use these for a new page
   so sizes stay the same across Settings.
 - **Large text:** from a font scale of 1.2, a row's value and its actions
@@ -1121,8 +1193,8 @@ on the phone, with no network.
   returns the live `parse` (`off`, `reading` or `done`, with the last
   `ParsedTask`) and `resolve()` for submit, as on the web. It loads the model
   on first use and keeps it for the session. Its callers are the new-task
-  sheet ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task))
-  and the new-event sheet, which takes only the day, the start time and the
+  page ([mobile-task-editor.md](./mobile-task-editor.md#typing-a-whole-task))
+  and the new-event page, which takes only the day, the start time and the
   length from it
   ([mobile-event-editor.md](./mobile-event-editor.md#typing-a-whole-event)).
 - **`modules/task-parser-kernel`** is a local Expo module that does the
