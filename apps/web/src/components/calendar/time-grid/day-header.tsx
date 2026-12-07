@@ -35,10 +35,10 @@ function HeaderItem({
   className,
 }: {
   children: ReactNode;
-  className: string;
+  className?: string;
 }) {
   return (
-    <span aria-hidden className={cn("flex items-center", className)}>
+    <span aria-hidden className={cn("flex items-center gap-1", className)}>
       {children}
     </span>
   );
@@ -60,8 +60,8 @@ function Calories({
   value: number;
 }) {
   return (
-    <HeaderItem className="gap-px">
-      <Icon className="size-2.5" />
+    <HeaderItem className="@max-[150px]/day:gap-px">
+      <Icon className="size-3 @max-[150px]/day:size-2.5" />
       <span className={canShorten ? "@max-[150px]/day:hidden" : ""}>
         {Math.round(value)}
       </span>
@@ -76,11 +76,10 @@ function Calories({
 
 /**
  * A row of header numbers. An item that doesn't fit the column wraps out of
- * sight, the last one first. The icons and gaps are small so a row's usual
- * items fit the narrowest day column.
+ * sight, the last one first.
  */
 const ITEM_ROW =
-  "text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden text-[11px] tabular-nums";
+  "text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden text-[11px] tabular-nums";
 
 export const DayHeader = memo(function DayHeaderInner({
   date,
@@ -119,9 +118,15 @@ export const DayHeader = memo(function DayHeaderInner({
         >
           {date.day}
         </span>
-        {/* Calories burned, then eaten. They sit close, so that both fit
-            beside today's date, which is wider in bold. */}
-        <span className={cn(ITEM_ROW, "-ml-0.5 flex-1 gap-x-0.5")}>
+        {/* Calories burned, then eaten. A narrow day column draws them
+            tighter, so both fit beside today's date, which is wider in
+            bold. */}
+        <span
+          className={cn(
+            ITEM_ROW,
+            "ml-1 flex-1 @max-[150px]/day:ml-0 @max-[150px]/day:gap-x-1"
+          )}
+        >
           {burned === undefined ? null : (
             <Calories
               canShorten={eaten !== undefined}
@@ -142,11 +147,10 @@ export const DayHeader = memo(function DayHeaderInner({
       {/* After the date, so a screen reader names the day first. */}
       {description ? <span className="sr-only">{description}</span> : null}
       {showStatsRow ? (
-        // Recovery, strain and the sleep score, at the width of their usual
-        // widest values: "99%", "21.0" and "100%".
+        // Recovery, strain and the sleep score.
         <span className={ITEM_ROW}>
           {metrics?.recovery_score === undefined ? null : (
-            <HeaderItem className="min-w-[calc(3ch+0.5rem)] gap-0.5">
+            <HeaderItem>
               <span
                 className={cn(
                   "size-1.5 rounded-full",
@@ -157,14 +161,14 @@ export const DayHeader = memo(function DayHeaderInner({
             </HeaderItem>
           )}
           {metrics?.strain === undefined ? null : (
-            <HeaderItem className="min-w-[calc(3ch+0.75rem)] gap-0.5">
-              <Activity className="size-2.5" />
+            <HeaderItem>
+              <Activity className="size-3" />
               {metrics.strain.toFixed(1)}
             </HeaderItem>
           )}
           {metrics?.sleep_performance === undefined ? null : (
-            <HeaderItem className="min-w-[calc(4ch+0.75rem)] gap-0.5">
-              <Moon className="size-2.5" />
+            <HeaderItem>
+              <Moon className="size-3" />
               {Math.round(metrics.sleep_performance)}%
             </HeaderItem>
           )}
