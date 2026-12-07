@@ -200,7 +200,9 @@ Tags are chosen only from that list, with the list's exact spelling.
   end date. Anything else (e.g. "first monday of every month") keeps the
   first date and drops the recurrence.
 
-## Reference examples (correct)\n\ntags list ["Work","Family","Health"]
+## Reference examples (correct)
+
+tags list ["Work","Family","Health"]
 [F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring the passports]
 → tags ["Family"]
 
