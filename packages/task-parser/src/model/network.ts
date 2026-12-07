@@ -37,12 +37,15 @@ function addInPlace(target: Float32Array, source: Float32Array) {
 
 function row(matrix: Matrix, index: number) {
   const start = index * matrix.cols;
-  const values = matrix.data.subarray(start, start + matrix.cols);
-  if (values instanceof Float32Array) {
-    return values;
+  if (matrix.scales === null) {
+    return matrix.data.subarray(start, start + matrix.cols);
   }
-  const scale = matrix.scales?.[index] as number;
-  return Float32Array.from(values, (value) => value * scale);
+  const scale = matrix.scales[index] as number;
+  const values = new Float32Array(matrix.cols);
+  for (let i = 0; i < values.length; i += 1) {
+    values[i] = (matrix.data[start + i] as number) * scale;
+  }
+  return values;
 }
 
 function normalize(vector: Float32Array) {
@@ -54,9 +57,8 @@ function normalize(vector: Float32Array) {
 }
 
 /** Max and top-3 mean cosine similarity of each tag to the text words. */
-function tagSimilarity(words: Matrix, input: Encoded) {
+function tagSimilarity(words: Matrix, input: Encoded, scores: Float32Array) {
   const { ids, tagPositions } = input;
-  const scores = new Float32Array(2 * tagPositions.length);
   const unit = (id: number) => {
     const values = row(words, id);
     return normalize(words.scales === null ? values.slice() : values);
@@ -65,7 +67,8 @@ function tagSimilarity(words: Matrix, input: Encoded) {
     input.specials[i] || input.segments[i] ? [] : [unit(id)]
   );
   if (text.length === 0) {
-    return scores;
+    scores.fill(0);
+    return;
   }
   tagPositions.forEach((position, index) => {
     const end = tagPositions[index + 1] ?? ids.length;
@@ -87,10 +90,9 @@ function tagSimilarity(words: Matrix, input: Encoded) {
     scores[2 * index] = first;
     scores[2 * index + 1] = (first + second + third) / 3;
   });
-  return scores;
 }
 
-function embedding(weights: Weights) {
+function embedding(weights: Weights, kernel: Kernel) {
   const words = tensor(weights, "words.weight");
   const specials = tensor(weights, "specials.weight");
   const shapes = tensor(weights, "shapes.weight");
@@ -99,7 +101,7 @@ function embedding(weights: Weights) {
   const positions = tensor(weights, "positions.weight");
   return (input: Encoded) => {
     const { cols: width } = words;
-    const x = new Float32Array(input.ids.length * width);
+    const x = kernel.view(kernel.scratch, input.ids.length * width);
     input.ids.forEach((id, t) => {
       const special = input.specials[t] ?? 0;
       const word = special > 0 ? row(specials, special) : row(words, id);
@@ -119,7 +121,7 @@ function embedding(weights: Weights) {
           (position[i] as number);
       }
     });
-    return x;
+    return kernel.scratch;
   };
 }
 
@@ -127,7 +129,7 @@ function embedding(weights: Weights) {
 export function createNetwork(weights: Weights) {
   const kernel = new Kernel();
   const { dim, heads, layers } = weights.config;
-  const embed = embedding(weights);
+  const embed = embedding(weights, kernel);
   const words = tensor(weights, "words.weight");
 
   const linear = (name: string, gelu = false) => {
@@ -137,15 +139,16 @@ export function createNetwork(weights: Weights) {
       return kernel.linear(weight, bias, gelu);
     }
     const { cols, rows, data } = weight;
-    return (x: Float32Array, n: number) => {
-      const out = new Float32Array(n * rows);
+    return (at: number, n: number) => {
+      const out = kernel.view(at + n * cols * 4, n * rows);
+      const x = kernel.view(at, n * cols);
       for (let t = 0; t < n; t += 1) {
         const token = x.subarray(t * cols, (t + 1) * cols);
         for (let r = 0; r < rows; r += 1) {
           out[t * rows + r] = dot(token, data, r * cols) + (bias[r] as number);
         }
       }
-      return out;
+      return out.byteOffset;
     };
   };
   const norm = (name: string) => {
@@ -163,41 +166,52 @@ export function createNetwork(weights: Weights) {
     const down = linear(`${name}.down`);
     const norm1 = norm(`${name}.norm1`);
     const norm2 = norm(`${name}.norm2`);
-    return (x: Float32Array, n: number) => {
+    return (x: number, n: number) => {
       const mixed = kernel.attention(qkv(x, n), n, dim, heads);
-      addInPlace(x, out(mixed, n));
-      const h = norm1(x, n);
-      addInPlace(h, down(up(h, n), n));
-      return norm2(h, n);
+      norm1(x, n, out(mixed, n));
+      norm2(x, n, down(up(x, n), n));
     };
   });
-  const spanHead = linear("spans");
-  const tagFeatures = linear("tag_similarity");
-  const tagHidden = linear("tag_hidden");
-  const tagOut = linear("tag_out");
+  const head = (name: string) => {
+    const forward = linear(name);
+    const { rows } = tensor(weights, `${name}.weight`);
+    return (at: number, n: number) => kernel.view(forward(at, n), n * rows);
+  };
+  const spanHead = head("spans");
+  const tagFeatures = head("tag_similarity");
+  const tagHidden = head("tag_hidden");
+  const tagOut = head("tag_out");
 
   return (input: Encoded) => {
     const n = input.ids.length;
-    let x = project(embedNorm(embed(input), n), n);
+    const embedded = embed(input);
+    embedNorm(embedded, n);
+    const x = project(embedded, n);
     for (const block of blocks) {
-      x = block(x, n);
+      block(x, n);
     }
-    const spans = spanHead(x, n);
+    const spanLogits = spanHead(x, n);
+    const spans = spanLogits.slice();
     const count = input.tagPositions.length;
     if (count === 0) {
       return { spans, tags: new Float32Array(0) };
     }
-    const states = new Float32Array(count * dim);
-    input.tagPositions.forEach((position, index) => {
-      states.set(x.subarray(position * dim, (position + 1) * dim), index * dim);
+    const scores = kernel.view(spanLogits.byteOffset, 2 * count);
+    tagSimilarity(words, input, scores);
+    const states = tagFeatures(scores.byteOffset, count);
+    const encoded = kernel.view(x, n * dim);
+    input.tagPositions.forEach((position, i) => {
+      addInPlace(
+        states.subarray(i * dim, (i + 1) * dim),
+        encoded.subarray(position * dim, (position + 1) * dim)
+      );
     });
-    addInPlace(states, tagFeatures(tagSimilarity(words, input), count));
-    const hidden = tagHidden(states, count);
+    const hidden = tagHidden(states.byteOffset, count);
     for (let i = 0; i < hidden.length; i += 1) {
       const v = hidden[i] as number;
       hidden[i] =
         0.5 * v * (1 + Math.tanh(GELU_C * (v + 0.044_715 * v * v * v)));
     }
-    return { spans, tags: tagOut(hidden, count) };
+    return { spans, tags: tagOut(hidden.byteOffset, count).slice() };
   };
 }

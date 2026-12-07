@@ -2,15 +2,8 @@
 import { writeFile } from "node:fs/promises";
 
 const BLOCK = [0, 1, 2, 3];
-const TOKENS = [0, 1];
-const pairs = TOKENS.flatMap((i) => BLOCK.map((j) => [i, j] as const));
-const locals = [
-  ...TOKENS.map((i) => `(local $x${i} i32)`),
-  ...BLOCK.map((j) => `(local $w${j} i32)`),
-  ...pairs.map(([i, j]) => `(local $a${i}${j} v128)`),
-  ...TOKENS.map((i) => `(local $xv${i} v128)`),
-  ...BLOCK.map((j) => `(local $wv${j} v128)`),
-].join(" ");
+const vectors = (fn: (i: number) => string) => BLOCK.map(fn).join("\n");
+const ROW_TILE = 4 * BLOCK.length;
 
 function loop(
   counter: string,
@@ -37,47 +30,72 @@ const reduce = (op: string, v: string) => {
 
 const f4 = (value: number) => `(f32x4.splat (f32.const ${value}))`;
 
-/** `a += x · w` over 16 int8 lanes. */
-const dotAdd = (relaxed: boolean, i: number, j: number) =>
-  relaxed
-    ? `(local.set $a${i}${j} (i32x4.relaxed_dot_i8x16_i7x16_add_s (local.get $wv${j}) (local.get $xv${i}) (local.get $a${i}${j})))`
-    : `(local.set $a${i}${j} (i32x4.add (local.get $a${i}${j}) (i32x4.extadd_pairwise_i16x8_s (i16x8.add (i16x8.extmul_low_i8x16_s (local.get $xv${i}) (local.get $wv${j})) (i16x8.extmul_high_i8x16_s (local.get $xv${i}) (local.get $wv${j}))))))`;
+// Transpose four-byte words into output tiles and sum each signed row.
+const PACK = `(func (export "pack")
+    (param $src i32) (param $dst i32) (param $sums i32) (param $rows i32) (param $cols i32)
+    (local $r i32) (local $c i32) (local $end i32) (local $out i32) (local $v v128) (local $sum v128)
+    ${loop("r", "rows", 1, null)`
+      (local.set $c (i32.add (local.get $src) (i32.mul (local.get $r) (local.get $cols))))
+      (local.set $end (i32.add (local.get $c) (local.get $cols)))
+      (local.set $out (i32.add (local.get $dst) (i32.add
+        (i32.mul (i32.and (local.get $r) (i32.const ${-ROW_TILE})) (local.get $cols))
+        (i32.shl (i32.and (local.get $r) (i32.const ${ROW_TILE - 1})) (i32.const 2)))))
+      (local.set $sum (v128.const i32x4 0 0 0 0))
+      ${loop("c", "end", 16, null)`
+        (local.set $v (v128.load (local.get $c)))
+        ${vectors((i) => `(v128.store32_lane offset=${i * ROW_TILE * 4} ${i} (local.get $out) (local.get $v))`)}
+        (local.set $out (i32.add (local.get $out) (i32.const ${ROW_TILE * 16})))
+        (local.set $sum (i32x4.add (local.get $sum) (i32x4.extadd_pairwise_i16x8_s (i16x8.extadd_pairwise_i8x16_s (local.get $v)))))
+      `}
+      (f32.store (i32.add (local.get $sums) (i32.shl (local.get $r) (i32.const 2))) (f32.convert_i32_s ${reduce("i32.add", "$sum")}))
+    `})`;
 
-// Two tokens × four output rows fit the live accumulators in SIMD registers.
-// Shifted activations (0–126) work with both signed ARM and unsigned x86 dot
-// operands. Two int8 products fit in i16 before widening in the SIMD fallback.
-const linear = (relaxed: boolean) => `  (func (export "linear")
+// Pack one group of columns from four output rows into each vector. A splat
+// broadcasts the matching activations, so each i32 lane accumulates a whole
+// output without a horizontal reduction. Plain SIMD accumulates even and odd bytes separately.
+function linear(relaxed: boolean) {
+  const dot = (i: number) => {
+    const w = `(v128.load offset=${i * 16} (local.get $wp))`;
+    if (relaxed) {
+      return `(local.set $a${i} (i32x4.relaxed_dot_i8x16_i7x16_add_s ${w} (local.get $v) (local.get $a${i})))`;
+    }
+    // Split each pair of packed signed weights into even and odd i16 lanes.
+    return `(local.set $wv ${w})
+      (local.set $a${i} (i32x4.add (local.get $a${i}) (i32x4.add
+        (i32x4.dot_i16x8_s (i16x8.shr_s (i16x8.shl (local.get $wv) (i32.const 8)) (i32.const 8)) (local.get $lo))
+        (i32x4.dot_i16x8_s (i16x8.shr_s (local.get $wv) (i32.const 8)) (local.get $hi)))))`;
+  };
+  return `  (func (export "linear")
     (param $x i32) (param $n i32) (param $w i32) (param $rows i32)
     (param $cols i32) (param $out i32)
-    (local $t i32) (local $r i32) (local $c i32)
-    (local $ostride i32) (local $o i32)
-    ${locals}
-    (local.set $ostride (i32.shl (local.get $rows) (i32.const 2)))
-    ${loop("r", "rows", 4, null)`
-      (local.set $w0 (i32.add (local.get $w) (i32.mul (local.get $r) (local.get $cols))))
-      ${BLOCK.slice(1)
-        .map(
-          (j) =>
-            `(local.set $w${j} (i32.add (local.get $w${j - 1}) (local.get $cols)))`
-        )
-        .join("\n      ")}
-      ${loop("t", "n", TOKENS.length)`
-        (local.set $x0 (i32.add (local.get $x) (i32.mul (local.get $t) (local.get $cols))))
-        (local.set $x1 (i32.add (local.get $x0) (local.get $cols)))
-        ${pairs.map(([i, j]) => `(local.set $a${i}${j} (v128.const i32x4 0 0 0 0))`).join("\n        ")}
-        ${loop("c", "cols", 16)`
-          ${TOKENS.map((i) => `(local.set $xv${i} (v128.load (i32.add (local.get $x${i}) (local.get $c))))`).join("\n          ")}
-          ${BLOCK.map((j) => `(local.set $wv${j} (v128.load (i32.add (local.get $w${j}) (local.get $c))))`).join("\n          ")}
-          ${pairs.map(([i, j]) => dotAdd(relaxed, i, j)).join("\n          ")}
+    (local $t i32) (local $r i32) (local $wp i32) (local $xp i32) (local $c i32) (local $o i32)
+    (local $v v128) (local $wv v128) (local $lo v128) (local $hi v128) ${vectors((i) => `(local $a${i} v128)`)}
+    ${loop("r", "rows", ROW_TILE, null)`
+      ${loop("t", "n", 1)`
+        (local.set $wp (i32.add (local.get $w) (i32.mul (local.get $r) (local.get $cols))))
+        (local.set $xp (i32.add (local.get $x) (i32.mul (local.get $t) (local.get $cols))))
+        ${vectors((i) => `(local.set $a${i} (v128.const i32x4 0 0 0 0))`)}
+        ${loop("c", "cols", 4)`
+          (local.set $v (v128.load32_splat (i32.add (local.get $xp) (local.get $c))))
+          ${
+            relaxed
+              ? ""
+              : `(local.set $lo (v128.and (local.get $v) (i16x8.splat (i32.const 255))))
+            (local.set $hi (i16x8.shr_u (local.get $v) (i32.const 8)))`
+          }
+          ${vectors(dot)}
+          (local.set $wp (i32.add (local.get $wp) (i32.const ${ROW_TILE * 4})))
         `}
-        (local.set $o (i32.add (local.get $out) (i32.add (i32.mul (local.get $t) (local.get $ostride)) (i32.shl (local.get $r) (i32.const 2)))))
-        ${TOKENS.map(
-          (i) =>
-            `${BLOCK.map((j) => `(i32.store offset=${j * 4} (local.get $o) ${reduce("i32.add", `$a${i}${j}`)})`).join("\n        ")}
-        (local.set $o (i32.add (local.get $o) (local.get $ostride)))`
-        ).join("\n        ")}
+        (local.set $o (i32.add (local.get $out) (i32.shl (i32.add (i32.mul (local.get $t) (local.get $rows)) (local.get $r)) (i32.const 2))))
+        ${vectors((i) => `(v128.store offset=${i * 16} (local.get $o) (local.get $a${i}))`)}
       `}
     `})`;
+}
+
+// Within ±127, adding 1.5 · 2²³ rounds to nearest-even. The low mantissa
+// bits then hold the integer offset from the bias, without a saturating cast.
+const ROUND_BIAS = 1.5 * 2 ** 23;
+const quantBias = "(i32x4.splat (i32.const 0x4b3fffc1))"; // bits(1.5 · 2²³) − 63
 
 // Quantize each row to ±63 around its midpoint, then shift to 0–126.
 // Dequantization undoes the shift using the exact integer row sum.
@@ -86,7 +104,7 @@ const CONVERSIONS = `  (func (export "quantize")
     (local $t i32) (local $c i32) (local $row i32) (local $end i32) (local $out i32)
     (local $lo v128) (local $hi v128) (local $v v128) (local $mid v128) (local $inv v128)
     (local $min f32) (local $max f32) (local $half f32)
-    ${BLOCK.map((i) => `(local $part${i} v128)`).join(" ")}
+    ${vectors((i) => `(local $part${i} v128)`)}
     ${loop("t", "n", 1, null)`
       (local.set $row (i32.add (local.get $x) (i32.shl (i32.mul (local.get $t) (local.get $cols)) (i32.const 2))))
       (local.set $end (i32.add (local.get $row) (i32.shl (local.get $cols) (i32.const 2))))
@@ -94,8 +112,8 @@ const CONVERSIONS = `  (func (export "quantize")
       (local.set $hi (local.get $lo))
       ${loop("c", "end", 16, "row")`
         (local.set $v (v128.load (local.get $c)))
-        (local.set $lo (f32x4.min (local.get $lo) (local.get $v)))
-        (local.set $hi (f32x4.max (local.get $hi) (local.get $v)))
+        (local.set $lo (f32x4.pmin (local.get $lo) (local.get $v)))
+        (local.set $hi (f32x4.pmax (local.get $hi) (local.get $v)))
       `}
       (local.set $min ${reduce("f32.min", "$lo")})
       (local.set $max ${reduce("f32.max", "$hi")})
@@ -106,15 +124,17 @@ const CONVERSIONS = `  (func (export "quantize")
       (f32.store offset=4 (i32.add (local.get $meta) (i32.shl (local.get $t) (i32.const 3))) (f32x4.extract_lane 0 (local.get $mid)))
       (local.set $out (i32.add (local.get $q) (i32.mul (local.get $t) (local.get $cols))))
       ${loop("c", "end", 64, "row")`
-        ${BLOCK.map((i) => `(local.set $part${i} (i32x4.add (i32x4.trunc_sat_f32x4_s (f32x4.nearest (f32x4.mul (f32x4.sub (v128.load offset=${i * 16} (local.get $c)) (local.get $mid)) (local.get $inv)))) (i32x4.splat (i32.const 63))))`).join("\n        ")}
+        ${vectors((i) => `(local.set $part${i} (i32x4.sub (f32x4.add ${f4(ROUND_BIAS)} (f32x4.mul (f32x4.sub (v128.load offset=${i * 16} (local.get $c)) (local.get $mid)) (local.get $inv))) ${quantBias}))`)}
         (v128.store (local.get $out) (i8x16.narrow_i16x8_s (i16x8.narrow_i32x4_s (local.get $part0) (local.get $part1)) (i16x8.narrow_i32x4_s (local.get $part2) (local.get $part3))))
         (local.set $out (i32.add (local.get $out) (i32.const 16)))
       `}
     `})
   (func (export "dequantize")
     (param $sums i32) (param $n i32) (param $rows i32) (param $meta i32)
-    (param $scales i32) (param $rowSums i32) (param $bias i32)
+    (param $scales i32) (local $rowSums i32) (local $bias i32)
     (local $t i32) (local $r i32) (local $at i32) (local $scale v128) (local $mid v128) (local $rowSum v128)
+    (local.set $rowSums (i32.add (local.get $scales) (i32.shl (local.get $rows) (i32.const 2))))
+    (local.set $bias (i32.add (local.get $rowSums) (i32.shl (local.get $rows) (i32.const 2))))
     ${loop("t", "n", 1, null)`
       (local.set $scale (v128.load32_splat (i32.add (local.get $meta) (i32.shl (local.get $t) (i32.const 3)))))
       (local.set $mid (v128.load32_splat offset=4 (i32.add (local.get $meta) (i32.shl (local.get $t) (i32.const 3)))))
@@ -145,12 +165,12 @@ const polynomial = (x: string, ...coefficients: number[]) =>
 // exp(x) = 2^i · 2^f, with a degree-5 polynomial for 2^f (relative error ~2e-7).
 const EXP_LOCALS = "(local $expT v128) (local $expI v128) (local $expF v128)";
 const exp = (input: string) => `
-    (local.set $expT (f32x4.mul (f32x4.max (f32x4.min ${input} ${f4(88)}) ${f4(-87)}) ${f4(Math.LOG2E)}))
+    (local.set $expT (f32x4.mul (f32x4.pmax (f32x4.pmin ${input} ${f4(88)}) ${f4(-87)}) ${f4(Math.LOG2E)}))
     (local.set $expI (f32x4.floor (local.get $expT)))
     (local.set $expF (f32x4.sub (local.get $expT) (local.get $expI)))
     (local.set $expT (f32x4.mul
       ${polynomial("expF", 1, Math.LN2, 0.240_226_5, 0.055_504_11, 0.009_618_129, 0.001_333_355)}
-      (i32x4.shl (i32x4.add (i32x4.trunc_sat_f32x4_s (local.get $expI)) (i32x4.splat (i32.const 127))) (i32.const 23))))`;
+      (i32x4.shl (f32x4.add (local.get $expI) ${f4(ROUND_BIAS + 127)}) (i32.const 23))))`;
 
 // Exact GELU (x · Φ(x)), using the Abramowitz and Stegun 7.1.26 erf approximation.
 const GELU = `(func (export "gelu") (param $at i32) (param $count i32)
@@ -174,7 +194,6 @@ const GELU = `(func (export "gelu") (param $at i32) (param $count i32)
 const add = (a: string, b: string) =>
   `(i32.add (local.get $${a}) (local.get $${b}))`;
 const bump = (a: string, b: string) => `(local.set $${a} ${add(a, b)})`;
-const vectors = (fn: (i: number) => string) => BLOCK.map(fn).join("\n");
 const zeroAccumulators = vectors(
   (i) => `(local.set $a${i} (v128.const f32x4 0 0 0 0))`
 );
@@ -246,10 +265,15 @@ const ATTENTION = `  (func (export "attention")
 // Normalize each token in place. The width is a multiple of four floats.
 const LAYER_NORM = `  (func (export "layer_norm")
     (param $x i32) (param $n i32) (param $dim i32) (param $gain i32)
-    (param $bias i32) (param $epsilon f32)
+    (param $bias i32) (param $epsilon f32) (param $residual i32)
     (local $t i32) (local $c i32) (local $row i32) (local $bytes i32)
     (local $acc v128) (local $d v128) (local $mean v128) (local $inv v128)
     (local.set $bytes (i32.shl (local.get $dim) (i32.const 2)))
+    (if (local.get $residual) (then
+      (local.set $row (i32.mul (local.get $n) (local.get $bytes)))
+      ${loop("c", "row", 16)`
+        (v128.store ${add("x", "c")} (f32x4.add (v128.load ${add("x", "c")}) (v128.load ${add("residual", "c")})))
+      `}))
     ${loop("t", "n", 1, null)`
       (local.set $row (i32.add (local.get $x) (i32.mul (local.get $t) (local.get $bytes))))
       (local.set $acc (v128.const f32x4 0 0 0 0))
@@ -273,6 +297,7 @@ const LAYER_NORM = `  (func (export "layer_norm")
 
 const kernel = (relaxed: boolean) => `(module
   (memory (export "memory") 1)
+${PACK}
 ${linear(relaxed)}
 ${CONVERSIONS}
 ${GELU}
@@ -295,6 +320,7 @@ const relaxedKernel = compile(true);
 await writeFile(
   new URL("../src/model/kernel-wasm.ts", import.meta.url),
   `/** Generated by scripts/build-kernel.ts; do not edit. */
+export const ROW_TILE = ${ROW_TILE};
 export const KERNEL_WASM =
   "${plainKernel}";
 /** The same kernel with relaxed SIMD's int8 dot product. */

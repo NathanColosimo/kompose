@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createTaskParser } from "../parser";
 import { parityFixture, shippedWeights } from "../test-fixtures";
 import { encode, viterbi } from "./features";
 import { createNetwork } from "./network";
@@ -43,4 +44,10 @@ test("int8 logits stay close to the dequantized PyTorch model", () => {
   }
   expect(worst).toBeLessThan(1);
   expect(decodedDifferently).toBeLessThan(cases.length * 0.05);
+});
+
+test("a URL alone does not pick an unrelated tag", () => {
+  const parse = createTaskParser(shippedWeights());
+  const tags = [{ id: "home", name: "home" }];
+  expect(parse("https://example.com", { tags }).tags).toEqual([]);
 });

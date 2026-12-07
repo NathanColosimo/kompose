@@ -35,7 +35,7 @@ function reference() {
         sum +=
           (x[t * cols + c] as number) *
           (weight.data[r * cols + c] as number) *
-          (weight.scales?.[r] as number);
+          (weight.scales[r] as number);
       }
       out[t * rows + r] = sum + (bias[r] as number);
     }
@@ -46,8 +46,9 @@ function reference() {
 /** x · Wᵀ + bias through a kernel (placing takes the matrix's data). */
 function kernelLinear(relaxed: boolean) {
   const kernel = new Kernel({ relaxed });
-  const placed = { ...weight, data: weight.data.slice() };
-  return Array.from(kernel.linear(placed, bias)(x, n));
+  const linear = kernel.linear({ ...weight }, bias);
+  kernel.view(kernel.scratch, x.length).set(x);
+  return kernel.view(linear(kernel.scratch, n), n * rows);
 }
 
 describe("int8 kernel", () => {
