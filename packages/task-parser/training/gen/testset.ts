@@ -1,4 +1,5 @@
 /** Rebuild an evaluation set from archived labels and independent field checks. */
+import { existsSync } from "node:fs";
 import { Temporal } from "temporal-polyfill";
 import { resolveFields } from "../../src/fields";
 import { parseMarkup } from "../../src/spans";
@@ -33,10 +34,11 @@ const checked = new Map(
 const rows: object[] = [];
 const disputes: object[] = [];
 // Disputes reviewed and settled in the resolvers' favour (data/<set>/accepted.jsonl).
+const acceptedFile = `${dir}accepted.jsonl`;
 const accepted = new Set(
-  (
-    await readJsonl<{ id: string }>(`${dir}accepted.jsonl`, { optional: true })
-  ).map((row) => row.id)
+  existsSync(acceptedFile)
+    ? (await readJsonl<{ id: string }>(acceptedFile)).map((row) => row.id)
+    : []
 );
 for (const row of await readJsonl<Gold>(`${dir}gold.jsonl`)) {
   const independent = checked.get(row.id);

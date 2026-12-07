@@ -1,16 +1,11 @@
 /** Helpers shared by the gen scripts. */
-import { existsSync } from "node:fs";
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "temporal-polyfill";
 import type { TaskFields } from "../../src/fields";
 
 /** The training/ directory. */
 export const ROOT = new URL("../", import.meta.url).pathname;
-
-/** The reference time of the training data's labels and checks. */
-export const REFERENCE_NOW = Temporal.ZonedDateTime.from(
-  "2026-10-23T10:00:00-04:00[America/New_York]"
-);
 
 /** Mulberry32: small seeded PRNG so plans are reproducible. */
 export function rng(seed: number) {
@@ -31,13 +26,7 @@ export async function readJson<T>(file: string): Promise<T> {
   return JSON.parse(await readFile(file, "utf8"));
 }
 
-export async function readJsonl<T>(
-  file: string,
-  { optional = false } = {}
-): Promise<T[]> {
-  if (optional && !existsSync(file)) {
-    return [];
-  }
+export async function readJsonl<T>(file: string): Promise<T[]> {
   return (await readFile(file, "utf8"))
     .split("\n")
     .filter(Boolean)
@@ -85,31 +74,17 @@ const DATE_FIELDS = [
   "recurrence",
 ] as const;
 
-function withoutNulls(value: unknown) {
-  return value && typeof value === "object"
-    ? Object.fromEntries(
-        Object.entries(value).filter(([, entry]) => entry !== null)
-      )
-    : null;
-}
-
-export function sortKeys(value: unknown) {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? Object.fromEntries(
-        Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
-      )
-    : value;
-}
-
 /**
  * A recurrence as the task schema stores it: a weekly repeat without days
  * runs on the start's weekday, a monthly one on the start's day.
  */
 function canonicalRecurrence(recurrence: unknown, startDate: unknown) {
-  const rule = withoutNulls(recurrence);
-  if (!rule) {
+  if (!recurrence || typeof recurrence !== "object") {
     return null;
   }
+  const rule = Object.fromEntries(
+    Object.entries(recurrence).filter(([, value]) => value !== null)
+  );
   if (typeof startDate === "string") {
     const start = Temporal.PlainDate.from(startDate);
     if (rule.freq === "WEEKLY" && !rule.byDay) {
@@ -124,7 +99,7 @@ function canonicalRecurrence(recurrence: unknown, startDate: unknown) {
       (a, b) => WEEKDAY_CODES.indexOf(a) - WEEKDAY_CODES.indexOf(b)
     );
   }
-  return sortKeys(rule);
+  return rule;
 }
 
 /** The date fields where `a` and `b` differ. */
@@ -134,8 +109,10 @@ export function dateMismatches(
 ) {
   return DATE_FIELDS.filter((field) =>
     field === "recurrence"
-      ? JSON.stringify(canonicalRecurrence(a.recurrence, a.startDate)) !==
-        JSON.stringify(canonicalRecurrence(b.recurrence, b.startDate))
-      : JSON.stringify(a[field] ?? null) !== JSON.stringify(b[field] ?? null)
+      ? !isDeepStrictEqual(
+          canonicalRecurrence(a.recurrence, a.startDate),
+          canonicalRecurrence(b.recurrence, b.startDate)
+        )
+      : (a[field] ?? null) !== (b[field] ?? null)
   );
 }

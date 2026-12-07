@@ -1,12 +1,8 @@
-/**
- * Scores a Python model's predictions (model/predict.py) the way
- * gen/evaluate.ts scores an exported model: same resolution, same tag rule.
- * Usage: bun gen/score-spans.ts <predictions.jsonl> [handwritten|holidays|test|both]
- */
+/** Score model/predict.py output through the same resolver and metrics as exported weights. */
 import { parsedTask } from "../../src/parser";
 import type { Span } from "../../src/spans";
 import { readJsonl } from "./common";
-import { loadCases, score } from "./evaluate";
+import { loadCases, reports } from "./evaluate";
 
 interface Prediction {
   spans: Span[];
@@ -15,40 +11,43 @@ interface Prediction {
   text: string;
 }
 
-const [file = "", which = "both"] = process.argv.slice(2);
+const [file, which = "both"] = process.argv.slice(2);
+if (!file) {
+  throw new Error("Usage: bun gen/score-spans.ts <predictions.jsonl> [set]");
+}
 const predictions = new Map(
   (await readJsonl<Prediction>(file)).map((row) => [
-    `${row.text}\u0000${row.tags.join("\u0000")}`,
+    JSON.stringify([row.text, ...row.tags]),
     row,
   ])
 );
 let missing = 0;
-const parse = ((text, { now, tags = [] } = {}) => {
-  const names = tags.map((tag) => tag.name);
-  const row =
-    predictions.get(`${text}\u0000${names.join("\u0000")}`) ??
-    [...predictions.values()].find(
-      (candidate) =>
-        candidate.text === text &&
-        names.join("\u0000").startsWith(candidate.tags.join("\u0000"))
-    );
-  if (!row) {
-    missing += 1;
+const parse: Parameters<typeof reports>[0] = (text, { now, tags }) => {
+  // Python emits only the tags that fit within the model's token limit.
+  const key = [text, ...tags.map((tag) => tag.name)];
+  while (key.length) {
+    const row = predictions.get(JSON.stringify(key));
+    if (row) {
+      return parsedTask(
+        text,
+        now,
+        row.spans,
+        tags.slice(0, row.tags.length),
+        row.tagLogits
+      );
+    }
+    key.pop();
   }
-  return parsedTask(
-    text,
-    // biome-ignore lint/style/noNonNullAssertion: score() always passes now.
-    now!,
-    row?.spans ?? [],
-    tags.slice(0, row?.tags.length ?? 0),
-    row?.tagLogits ?? []
-  );
-}) as Parameters<typeof score>[0];
+  missing += 1;
+  return parsedTask(text, now, [], [], []);
+};
 
 const summary: Record<string, number> = {};
-for (const [name, cases] of Object.entries(await loadCases(which))) {
-  const { all, usable } = score(parse, cases);
-  const pct = (n: number) => Number(((100 * n) / cases.length).toFixed(1));
+for (const { name, all, usable, count } of reports(
+  parse,
+  await loadCases(which)
+)) {
+  const pct = (n: number) => Number(((100 * n) / count).toFixed(1));
   summary[`${name} all`] = pct(all);
   if (!name.includes(":")) {
     summary[`${name} usable`] = pct(usable);
@@ -56,5 +55,5 @@ for (const [name, cases] of Object.entries(await loadCases(which))) {
 }
 console.log(JSON.stringify(summary));
 if (missing > 0) {
-  console.log(`${missing} cases had no prediction`);
+  console.error(`${missing} cases had no prediction`);
 }

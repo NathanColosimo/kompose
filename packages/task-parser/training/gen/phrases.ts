@@ -6,13 +6,17 @@
  * Usage: bun gen/phrases.ts  → data/phrases.json
  */
 import { writeFile } from "node:fs/promises";
+import { Temporal } from "temporal-polyfill";
 import { HOLIDAYS } from "../../src/datetime/holidays";
 import type { TaskFields } from "../../src/fields";
 import { resolveFields } from "../../src/fields";
 import type { Label } from "../../src/spans";
-import { pick, REFERENCE_NOW, ROOT, rng } from "./common";
+import { pick, ROOT, rng } from "./common";
 
 const random = rng(77);
+const now = Temporal.ZonedDateTime.from(
+  "2026-10-23T10:00:00-04:00[America/New_York]"
+);
 
 const WEEKDAYS = [
   ["monday", "mon", "Mon", "Monday"],
@@ -283,17 +287,6 @@ function duration() {
 
 const TARGET = 3000;
 
-/** Resolve "task <phrase>" with the phrase as one `label` span. */
-function fieldsFor(label: Label, phrase: string) {
-  return resolveFields({
-    now: REFERENCE_NOW,
-    spans: [
-      { end: 4, label: "T", start: 0, text: "task" },
-      { end: 5 + phrase.length, label, start: 5, text: phrase },
-    ],
-  });
-}
-
 /** Up to TARGET distinct phrases from `make` that resolve to `field`. */
 function fill(label: Label, make: () => string, field: keyof TaskFields) {
   const seen = new Set<string>();
@@ -303,7 +296,11 @@ function fill(label: Label, make: () => string, field: keyof TaskFields) {
     attempt += 1
   ) {
     const phrase = make();
-    if (!seen.has(phrase) && fieldsFor(label, phrase)[field] !== null) {
+    if (seen.has(phrase)) {
+      continue;
+    }
+    const spans = [{ label, text: phrase, start: 0, end: phrase.length }];
+    if (resolveFields({ now, spans })[field] !== null) {
       seen.add(phrase);
     }
   }
