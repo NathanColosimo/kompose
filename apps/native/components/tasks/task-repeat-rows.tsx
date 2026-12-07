@@ -63,9 +63,11 @@ export function TaskRepeatRows({
   today: Temporal.PlainDate;
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
-  const state = getTaskRecurrenceEditorState(draft.recurrence, draft.startDate);
-  // The task's start (or today): the earliest the repeat can end.
-  const earliestEnd = draft.startDate ?? today;
+  // The task's start, or today, which is the start a repeat gives a task
+  // that has none: the day a new repeat falls on, and the earliest it can
+  // end.
+  const start = draft.startDate ?? today;
+  const state = getTaskRecurrenceEditorState(draft.recurrence, start);
 
   function update(patch: Partial<TaskRecurrenceEditorState>) {
     updateDraft((current) => ({
@@ -160,8 +162,7 @@ export function TaskRepeatRows({
               onChange={(endType) =>
                 update({
                   endType,
-                  until:
-                    endType === "until" ? (state.until ?? earliestEnd) : null,
+                  until: endType === "until" ? (state.until ?? start) : null,
                 })
               }
               options={END_OPTIONS}
@@ -190,7 +191,7 @@ export function TaskRepeatRows({
         {state.endType === "until" && state.until ? (
           <FormDrawer open={isUntilOpen}>
             <FormDatePicker
-              minimumDate={plainDateToDate(earliestEnd)}
+              minimumDate={plainDateToDate(start)}
               mode="date"
               onChange={(date) => update({ until: dateToPlainDate(date) })}
               value={plainDateToDate(state.until)}
