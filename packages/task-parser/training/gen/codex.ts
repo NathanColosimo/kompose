@@ -70,7 +70,8 @@ export async function codexJson<T>({
       }
     );
     if ((await child.exited) !== 0) {
-      throw new Error(`Codex failed: ${await stderr.slice(-4000).text()}`);
+      const tail = await stderr.slice(Math.max(0, stderr.size - 4000)).text();
+      throw new Error(`Codex failed: ${tail}`);
     }
     return await Bun.file(output).json();
   } finally {
