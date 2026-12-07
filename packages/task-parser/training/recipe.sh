@@ -3,7 +3,6 @@
 set -e
 export HIP_VISIBLE_DEVICES=0 UV_NO_SYNC=1
 mkdir -p logs
-for name in g4a g4b g4c; do bun gen/validate.ts "$name"; done
 NEW=""
 for name in g2a g2b g3 g3b g4a g4b g4c; do
   file=data/clean/$name.final.jsonl

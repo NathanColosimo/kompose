@@ -166,8 +166,6 @@ says something about the task is in T or D.
 - Numbers that specify the thing (sizes, prices, quantities, measurements:
   "size 2", "$18", "50 mm", "two boxes") stay in the title when short; long
   lists of specs go to D.
-- In the archived multilingual sets, the same labels apply to examples like
-  "[T:comprar pan] [S:mañana]" and "[T:позвонить Анне] [S:завтра в 5]".
 
 ## Tags
 
@@ -185,7 +183,7 @@ Tags are chosen only from that list, with the list's exact spelling.
   "PR review" → "Work" (if the list has no more specific tag), "groceries" →
   "Errands". Zero or one tag is typical; more only when clearly separate.
 - Never pick a tag just because a word is loosely related. When unsure, no tag.
-- Every hashtag ("#work", "#家庭", "#Q4") and @context ("@home", "@calls") is G. It picks the matching tag
+- Every hashtag ("#work", "#Q4") and @context ("@home", "@calls") is G. It picks the matching tag
   if the list has one, otherwise nothing.
 - A context prefix ("re: launch", "for the Hartwell project:", "Fwd:",
   "Slack:") is G when it names one of the user's tags, otherwise unlabelled.
@@ -201,3 +199,51 @@ Tags are chosen only from that list, with the list's exact spelling.
   (one day of month), yearly, each with an interval and optional count or
   end date. Anything else (e.g. "first monday of every month") keeps the
   first date and drops the recurrence.
+
+## Reference examples (correct)\n\ntags list ["Work","Family","Health"]
+[F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring the passports]
+→ tags ["Family"]
+
+tags list ["work","personal","side hustle"]
+[T:finish q3 deck] by [U:thursday] [G:#work]
+→ tags ["work"]
+
+tags list ["💼 Job","🏠 Home"]
+[T:standup] [R:every weekday at 9:30] [M:15m]
+→ tags ["💼 Job"]
+
+tags list ["Finance","Home","Errands"]
+[T:pay rent] [R:every month] by [U:the 1st]
+→ tags ["Finance"]
+
+tags list ["Work","Fitness"]
+[S:next tue] [T:watch the new Friday Night Lights doc] [L:youtube.com/watch?v=x7Kp2]
+→ tags []
+
+tags list ["Pets","Home","Money"]
+[F:ok so um i gotta] [T:book the vet for biscuit] [F:like] sometime [S:next week] [F:probably] [M:an hour] and [D:ask about the itchy ears thing]
+→ tags ["Pets"]
+
+tags list ["Clients","Admin","Personal"]
+[G:clients]: [T:send invoice to Hartwell] [U:eow]
+→ tags ["Clients"]
+
+tags list ["reading","school"]
+[T:read 1984 for book club] before [U:march 3]
+→ tags ["reading"]
+
+tags list ["Research","Teaching","Admin"]
+[T:draft the grant proposal] starting [S:monday], due [U:the 15th], [M:2-3 hours]
+→ tags ["Research"]
+
+tags list ["Home","Work"]
+[T:call the landlord] when i get a chance [G:#apartment]
+→ tags []
+
+tags list ["health","work","learning"]
+[T:gym] [R:mon wed fri at 6am]
+→ tags ["health"]
+
+tags list ["Errands","Sports","Family"]
+[T:buy a 2 hour parking pass for saturday's game] [S:tonight]
+→ tags ["Errands"]

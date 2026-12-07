@@ -31,15 +31,12 @@ need an authenticated Codex CLI available as `codex`.
 ## Retrain the shipped model
 
 Restore the training archive first. It includes the JSONL files listed in
-`train-run.sh` and `recipe.sh`, the final `g4a`/`g4b`/`g4c` batches,
-`data/transfer/{train8,g2u}.jsonl`, and the phrase pool
-`data/phrases.json`. `bun gen/phrases.ts` rebuilds the pool for the phrase-swap
-augmentation when needed.
+`train-run.sh` and `recipe.sh`, `data/transfer/{train8,g2u}.jsonl`, and the archived phrase pool
+`data/phrases.json`. To generate a fresh pool with the current resolver for
+phrase-swap augmentation, run `bun gen/phrases.ts`.
 
 `data/overrides.jsonl`, `data/overrides-v2.jsonl` and `data/overrides-v3.jsonl`
-are frozen artifacts. The loader applies them in that order. The original
-generators, relabelling and audit scripts, and the persona tag job are in
-Git history.
+are frozen artifacts. The loader applies them in that order.
 
 Restore the pretrained bases from the archive, or download them.
 
@@ -49,8 +46,7 @@ Restore the pretrained bases from the archive, or download them.
 ./recipe.sh
 ```
 
-The recipe revalidates the `g4` batches and trains the Ettin-150M teacher for
-three epochs. The teacher labels the transfer pool with a minimum confidence
+The recipe trains the Ettin-150M teacher for three epochs. The teacher labels the transfer pool with a minimum confidence
 of 0.6. ELECTRA-small trains for four epochs on the labelled data plus that
 pool, then fine-tunes for two epochs with int8 rounding. Both student stages
 distil the same teacher's token distributions and tag probabilities with
@@ -66,11 +62,9 @@ exports to the TypeScript runtime.
 
 ## Generate new training data
 
-1. For fresh seed pools, run `bun gen/seeds.ts` and then `bun gen/split.ts`.
-   Keep the split for future runs so the training and evaluation pools stay
-   disjoint. Existing pools can be reused directly.
-2. Use `bun gen/solwrite.ts <name> <calls> [concurrency] [seed]`. This uses
-   the v4 mix only, in English. Provide the weighted error-analysis briefs
+1. Restore the archived `data/seeds/{split,personas}.json`. The writer uses
+   the training split so the evaluation seeds stay held out.
+2. Write English inputs with `bun gen/solwrite.ts <name> <calls> [concurrency] [seed]`. Provide the weighted error-analysis briefs
    at `data/seeds/focus-v4.json` as an array of `{focus, weight}` objects.
    Briefs supply 70% of batches and general categories supply the rest.
    The writer uses archived `data/seeds/persona-tags.json` if available.
