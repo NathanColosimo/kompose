@@ -1,5 +1,5 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
-import type { Plugin } from "@kompose/plugins";
+import type { Plugin, PluginId } from "@kompose/plugins";
 import {
   canLinkAccount,
   describeConnection,
@@ -8,7 +8,8 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
 import { useAtomValue } from "jotai";
-import { Plus, Smartphone } from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
+import { Plus, Smartphone, Utensils } from "lucide-react-native";
 import { Platform, Pressable, Alert as RNAlert, View } from "react-native";
 import { z } from "zod";
 import {
@@ -26,6 +27,12 @@ import {
 } from "@/lib/apple-health";
 import { authClient } from "@/lib/auth-client";
 import { orpc } from "@/utils/orpc";
+
+/** Drawn for a plugin's connection, whose account has no picture. */
+const PLUGIN_ICONS: Partial<Record<PluginId, LucideIcon>> = {
+  "apple-health": Smartphone,
+  cronometer: Utensils,
+};
 
 /** The row under a plugin's connections that adds one. */
 function AddConnectionRow({
@@ -268,7 +275,7 @@ export function PluginConnectionsSections() {
                 (plugin.id === "apple-health" && appleHealthProblem) || detail
               }
               first={index === 0 && !connectionsQuery.isError}
-              icon={plugin.link === "device" ? Smartphone : undefined}
+              icon={PLUGIN_ICONS[plugin.id]}
               image={connection.image}
               key={connection.id}
               name={name}

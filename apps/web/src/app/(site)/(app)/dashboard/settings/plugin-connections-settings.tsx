@@ -1,13 +1,14 @@
 "use client";
 
 import { clientEnv } from "@kompose/env/client";
-import type { OAuthPlugin } from "@kompose/plugins";
+import type { OAuthPlugin, PluginId } from "@kompose/plugins";
 import {
   canLinkAccount,
   describeConnection,
   usePluginConnections,
 } from "@kompose/state/hooks/use-plugin-connections";
-import { Plus, Smartphone } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Plus, Smartphone, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,12 @@ import {
   SettingsRowSkeleton,
   SettingsSection,
 } from "./settings-section";
+
+/** Drawn for a plugin's connection, whose account has no picture. */
+const PLUGIN_ICONS: Partial<Record<PluginId, LucideIcon>> = {
+  "apple-health": Smartphone,
+  cronometer: Utensils,
+};
 
 /** A section per plugin with its linked accounts. See documents/plugins.md. */
 export function PluginConnectionsSettings({
@@ -172,7 +179,7 @@ export function PluginConnectionsSettings({
                 </>
               }
               detail={detail || "Email unavailable"}
-              icon={plugin.link === "device" ? Smartphone : undefined}
+              icon={PLUGIN_ICONS[plugin.id]}
               image={connection.image}
               key={connection.id}
               name={name}
