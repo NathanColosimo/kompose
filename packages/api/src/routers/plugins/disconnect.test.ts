@@ -162,12 +162,10 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.disconnect", () => {
         (error: unknown) => error
       );
       expect(refused).toMatchObject({
-        publicError: {
-          code: "BAD_REQUEST",
-          message: expect.stringContaining(
-            "the only account you can sign in with"
-          ),
-        },
+        code: "BAD_REQUEST",
+        message: expect.stringContaining(
+          "the only account you can sign in with"
+        ),
       });
       expect(await accountIds()).toContain(googleAccountId);
 

@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-import type { PublicError } from "../../errors";
 
 export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
   "TagConflictError",
@@ -7,11 +6,8 @@ export class TagConflictError extends Schema.TaggedError<TagConflictError>()(
     name: Schema.String,
   }
 ) {
-  get publicError(): PublicError {
-    return {
-      code: "CONFLICT",
-      message: `A tag named "${this.name}" already exists.`,
-    };
+  override get message() {
+    return `A tag named "${this.name}" already exists.`;
   }
 }
 
@@ -20,19 +16,12 @@ export class TagNotFoundError extends Schema.TaggedError<TagNotFoundError>()(
   {
     tagId: Schema.String,
   }
-) {
-  get publicError(): PublicError {
-    return { code: "NOT_FOUND", message: "Tag not found." };
-  }
-}
+) {}
 
+/** `message` is shown to the user. */
 export class InvalidTagError extends Schema.TaggedError<InvalidTagError>()(
   "InvalidTagError",
   {
     message: Schema.String,
   }
-) {
-  get publicError(): PublicError {
-    return { code: "BAD_REQUEST", message: this.message };
-  }
-}
+) {}

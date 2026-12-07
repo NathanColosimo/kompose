@@ -58,11 +58,14 @@ export const createTagInputSchema = tagInsertSchemaWithIcon.omit({
   userId: true,
 });
 
+const tagNotFound = { NOT_FOUND: { message: "Tag not found." } };
+
 export const listTags = oc
   .input(z.object({}).optional())
   .output(z.array(tagSelectSchemaWithIcon));
 
 export const createTag = oc
+  .errors({ BAD_REQUEST: {}, CONFLICT: {} })
   .input(createTagInputSchema)
   .output(tagSelectSchemaWithIcon);
 
@@ -75,6 +78,7 @@ const updateTagInputSchema = z.object({
 });
 
 export const updateTag = oc
+  .errors({ BAD_REQUEST: {}, CONFLICT: {}, ...tagNotFound })
   .input(updateTagInputSchema)
   .output(tagSelectSchemaWithIcon);
 
@@ -82,7 +86,10 @@ const deleteTagInputSchema = z.object({
   id: z.uuidv7(),
 });
 
-export const deleteTag = oc.input(deleteTagInputSchema).output(z.null());
+export const deleteTag = oc
+  .errors(tagNotFound)
+  .input(deleteTagInputSchema)
+  .output(z.null());
 
 export const tagContract = {
   create: createTag,

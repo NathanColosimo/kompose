@@ -16,9 +16,8 @@ Versions live in the root `package.json`; upgrade Biome and Ultracite together.
 - **Related Effect classes:** keep cohesive error and service declarations
   together. Six exact modules are exempt from `noExcessiveClassesPerFile`;
   the rule stays enabled elsewhere. The module list lives in `biome.json`.
-- **Instance contracts:** scoped `ignoreMethods: ["publicError"]` preserves
-  the error getters used by the API's public-error middleware. Required instance
-  overrides use TypeScript's `override` modifier and `ignoreOverrideMethods`.
+- **Instance contracts:** required instance overrides use TypeScript's
+  `override` modifier and `ignoreOverrideMethods`.
 - **Native labels:** native tab labels are not HTML form labels. The native
   override removes Ultracite's custom `Label` mapping while keeping
   `noLabelWithoutControl` enabled. Web form labels must target their controls.

@@ -1,7 +1,6 @@
 import type { LinkMeta } from "@kompose/db/schema/link";
 import type { Effect } from "effect";
 import { Schema } from "effect";
-import type { PublicError } from "../../errors";
 
 /**
  * Turns the URLs of one site into link metadata. `LinkParserService` asks
@@ -13,6 +12,7 @@ export interface LinkResolver {
   resolve: (url: string) => Effect.Effect<LinkMeta, LinkParseError>;
 }
 
+/** `message` describes the failure for logs, so users get a fixed one. */
 export class LinkParseError extends Schema.TaggedError<LinkParseError>()(
   "LinkParseError",
   {
@@ -20,15 +20,7 @@ export class LinkParseError extends Schema.TaggedError<LinkParseError>()(
     message: Schema.String,
     url: Schema.String,
   }
-) {
-  /** `message` describes the failure for logs, so users get a fixed one. */
-  get publicError(): PublicError {
-    return {
-      code: "UNPROCESSABLE_CONTENT",
-      message: "Couldn't load details for this link.",
-    };
-  }
-}
+) {}
 
 const FIFTEEN_MINUTES_SECS = 900;
 

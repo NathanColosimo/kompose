@@ -6,7 +6,6 @@ import { pluginProviderSchema } from "@kompose/plugins";
 import { APIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { Effect, Schema } from "effect";
-import type { PublicError } from "../errors";
 
 const PROVIDER_NAMES: Record<PluginProvider, string> = {
   google: "Google",
@@ -15,9 +14,9 @@ const PROVIDER_NAMES: Record<PluginProvider, string> = {
 
 /**
  * The user's provider account isn't linked, or Better Auth couldn't refresh
- * its access token (often a revoked grant).
+ * its access token (often a revoked grant). `message` is shown to the user.
  */
-class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()(
+export class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()(
   "LinkedAccountError",
   {
     accountId: Schema.String,
@@ -25,12 +24,9 @@ class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()(
     providerId: Schema.Literals(pluginProviderSchema.options),
   }
 ) {
-  get publicError(): PublicError {
+  override get message() {
     const provider = PROVIDER_NAMES[this.providerId];
-    return {
-      code: "PRECONDITION_FAILED",
-      message: `Couldn't access your ${provider} account. If this keeps happening, reconnect it in Settings.`,
-    };
+    return `Couldn't access your ${provider} account. If this keeps happening, reconnect it in Settings.`;
   }
 }
 

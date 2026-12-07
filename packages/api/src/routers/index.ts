@@ -1,7 +1,6 @@
 import type { RouterClient } from "@orpc/server";
 import { implement } from "@orpc/server";
 import type { Context } from "../context";
-import { sendPublicErrors } from "../errors";
 import { agentsContract } from "./agents/contract";
 import { cronometerContract } from "./cronometer/contract";
 import { daysContract } from "./days/contract";
@@ -24,7 +23,7 @@ const appContract = {
   tasks: taskContract,
 };
 
-const app = implement(appContract).$context<Context>().use(sendPublicErrors);
+const app = implement(appContract).$context<Context>();
 
 export const appRouter = app.router({
   agents: app.agents.lazy(async () => ({

@@ -176,16 +176,20 @@ export const listTasksInputSchema = z
   })
   .optional();
 
+const taskNotFound = { NOT_FOUND: { message: "Task not found." } };
+
 /** API returns string types - decode on client with taskSelectCodec */
 export const listTasks = oc
   .input(listTasksInputSchema)
   .output(z.array(taskSelectSchemaWithTags));
 
 export const createTask = oc
+  .errors({ BAD_REQUEST: {} })
   .input(clientTaskInsertSchema)
   .output(z.array(taskSelectSchemaWithTags)); // Returns array (single for non-recurring, multiple for recurring)
 
 export const updateTask = oc
+  .errors({ BAD_REQUEST: {}, ...taskNotFound })
   .input(
     z.object({
       id: z.uuidv7(),
@@ -207,10 +211,14 @@ export const deleteTask = oc
   .output(z.null());
 
 export const getTask = oc
+  .errors(taskNotFound)
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
 export const parseLink = oc
+  .errors({
+    UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
+  })
   .input(z.object({ url: z.string().url() }))
   .output(linkMetaSchema);
 

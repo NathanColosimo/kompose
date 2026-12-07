@@ -13,7 +13,6 @@ import type { Context } from "../../context";
 import { globalRateLimit } from "../../ratelimit";
 import { publishToUser } from "../../realtime/sync";
 import { pluginsContract } from "./contract";
-import { AccountNotUnlinkedError } from "./errors";
 
 const os = implement(pluginsContract)
   .$context<Context>()
@@ -173,7 +172,7 @@ export const pluginsRouter = os.router({
     );
   }),
 
-  disconnect: os.disconnect.effect(function* ({ context, input }) {
+  disconnect: os.disconnect.effect(function* ({ context, errors, input }) {
     const db = yield* Database;
     const userId = context.user.id;
     const thisConnection = and(
@@ -199,10 +198,9 @@ export const pluginsRouter = os.router({
         })
       ).pipe(
         Effect.catch(({ cause }) =>
+          // Better Auth wrote this message for the user.
           cause instanceof APIError && cause.status === "BAD_REQUEST"
-            ? Effect.fail(
-                new AccountNotUnlinkedError({ message: cause.message })
-              )
+            ? Effect.fail(errors.BAD_REQUEST({ cause, message: cause.message }))
             : Effect.die(cause)
         )
       );
