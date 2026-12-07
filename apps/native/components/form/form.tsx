@@ -19,15 +19,19 @@ import {
   Keyboard,
   LayoutAnimation,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useAnimatedRef, useSharedValue } from "react-native-reanimated";
+import Animated, {
+  useAnimatedRef,
+  useScrollOffset,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
+import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
@@ -63,6 +67,17 @@ const RevealContext = React.createContext<(row: HostInstance) => void>(
 /** Scrolls the form so a row is in view, above the keyboard when it is up. */
 export function useFormReveal() {
   return React.useContext(RevealContext);
+}
+
+const ScrollContext = React.createContext<RowScroll | null>(null);
+
+/** The form's scroll view, for rows that are dragged to another place in it. */
+export function useFormScroll(): RowScroll {
+  const scroll = React.useContext(ScrollContext);
+  if (!scroll) {
+    throw new Error("useFormScroll must be used inside FormScroll");
+  }
+  return scroll;
 }
 
 /** Between building one closed picker and the next. */
@@ -146,7 +161,16 @@ export function FormScroll({
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const scroll = useAnimatedRef<ScrollView>();
+  const scroll = useAnimatedRef<Animated.ScrollView>();
+  const offset = useScrollOffset(scroll);
+  const rowScroll = React.useMemo(
+    () => ({
+      bars: { bottom: insets.bottom, top: headerHeight },
+      offset,
+      ref: scroll,
+    }),
+    [headerHeight, insets.bottom, offset, scroll]
+  );
   const headingHeight = useSharedValue(0);
   const reveal = React.useCallback(
     (row: HostInstance) => {
@@ -167,11 +191,11 @@ export function FormScroll({
         view.scrollTo({ animated: true, y: view.scrollTop + by });
       }
     },
-    [scroll, headerHeight]
+    [headerHeight, scroll]
   );
   return (
     <>
-      <ScrollView
+      <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
         contentContainerClassName="gap-5 px-4 pt-1"
         // The room between the bars: `grow` would make the content as tall
@@ -194,20 +218,23 @@ export function FormScroll({
         keyboardShouldPersistTaps="handled"
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+        scrollToOverflowEnabled
       >
         <BuildQueueContext value={useBuildQueue()}>
           <RevealContext value={reveal}>
-            <View
-              onLayout={(event) =>
-                headingHeight.set(event.nativeEvent.layout.height)
-              }
-            >
-              {heading}
-            </View>
-            {children}
+            <ScrollContext value={rowScroll}>
+              <View
+                onLayout={(event) =>
+                  headingHeight.set(event.nativeEvent.layout.height)
+                }
+              >
+                {heading}
+              </View>
+              {children}
+            </ScrollContext>
           </RevealContext>
         </BuildQueueContext>
-      </ScrollView>
+      </Animated.ScrollView>
       <ScrolledBar
         headingHeight={headingHeight}
         scrollRef={scroll}

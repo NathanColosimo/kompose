@@ -699,7 +699,7 @@ calendar bare for about 400 ms before the editor came.
 - Reordering by dragging: the Inbox and Today's Unplanned section, which
   are in the order [task-order.md](./task-order.md) describes. The code is
   `components/reorder/` (`useRowDrag`, `RowCopy`, and the pure
-  `row-slots.ts`).
+  `row-slots.ts`), which the task page's checklist uses too.
   - **How it starts:** rest a finger on a row for 250 ms (`ROW_HOLD_MS`),
     then move it up or down. Nothing shows until the row is picked up. A
     finger that moves sooner scrolls or swipes, one that lifts taps, and

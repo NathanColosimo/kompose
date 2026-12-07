@@ -149,8 +149,8 @@ bottom:
    (never, on a date, or after a number of times). Choosing a repeat for a
    task with no start date sets the start to today. A repeat can't end before
    the task starts; moving the start past the end moves the end too.
-4. **Checklist.** A row for each item, with a circle that ticks it and its
-   text to edit, then an "Add item" row. See "Checklist" below.
+4. **Checklist.** A row for each item, with a circle that ticks it, its
+   text to edit and a handle to drag it by, then an "Add item" row. See "Checklist" below.
 5. **Tags.** Every tag as a chip; tapping one turns it on or off. While the
    title has the keyboard, the chips sit in one scrolling row on top of the
    keyboard instead (`KeyboardRow` in `task-editor.tsx`) and the form has
@@ -239,9 +239,21 @@ Budget is in the shared sheet.
   is already part of the notes text, so ✓ saves it without Return.
 - **Ticking** an item strikes it through, with a light haptic tap. It stays
   where it is. On a saved task the tick is saved at once, on this occurrence
-  of a repeating task (`tickChecklist`): ticking is doing the task, not
+  of a repeating task (`arrangeChecklist`): ticking is doing the task, not
   editing it, so Back leaves without asking. A tick over notes or items that
   aren't saved yet waits for ✓ with them, as does one on a new task.
+- **Reordering.** Drag an item by the handle at its trailing edge (three
+  lines, 44 points wide). The handle picks the row up as soon as the finger
+  moves up or down, with no hold, since nothing else starts there. The row
+  lifts, the others part and the page scrolls near its edges exactly as a
+  task does in its list: it is the same code (`components/reorder/`, see
+  "Reordering by dragging" in [mobile.md](./mobile.md#tasks-implementation)).
+  The move reorders the items' lines in the notes text, each with its tick.
+  Like a tick, it is saved at once on a saved task (`arrangeChecklist`),
+  and waits for ✓ over unsaved notes or items and on a new task. The rows
+  slide only during a drag: an item that grows a line while it is typed
+  moves the rest of the page at once, as before. VoiceOver reads the handle
+  as "Reorder <item>", with the actions "Move up" and "Move down".
 - **Removing.** Clear an item's text: the item is gone from what ✓ saves at
   once, and its row goes when the field is left. There is no swipe.
 - **In a list,** a task with a checklist shows its progress among its
@@ -251,9 +263,9 @@ Budget is in the shared sheet.
   row keeps its key while rows above it come and go. It takes the rows from
   the notes text again whenever that text holds other items than the card
   wrote (the task changed on another device).
-- Not built: reordering items, an item of several lines (pasted line breaks
-  become spaces), a swipe to delete, and showing the checklist on the web
-  as anything but text.
+- Not built: an item of several lines (pasted line breaks become spaces),
+  a swipe to delete, and showing the checklist
+  on the web as anything but text.
 
 ## Closing and saving
 

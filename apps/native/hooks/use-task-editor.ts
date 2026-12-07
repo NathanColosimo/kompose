@@ -347,12 +347,13 @@ export function useTaskEditor({
   }
 
   /**
-   * A tick on the checklist, as the notes text it leaves. On a saved task
-   * it saves at once, as the Done circle does: ticking an item is doing the
-   * task, not editing it, and Back shouldn't ask to discard it. A tick over
-   * unsaved notes or items waits for ✓ with them.
+   * A checklist item ticked or dragged to another place, as the notes text
+   * it leaves. On a saved task it saves at once, as the Done circle does:
+   * ticking an item is doing the task and putting the items in order is
+   * planning it, neither is editing it, and Back shouldn't ask to discard
+   * them. Over unsaved notes or items it waits for ✓ with them.
    */
-  function tickChecklist(description: string) {
+  function arrangeChecklist(description: string) {
     if (task && draft.description === (task.description ?? "")) {
       updateTask.mutate({ id: task.id, scope: "this", task: { description } });
     }
@@ -377,7 +378,7 @@ export function useTaskEditor({
     requestDelete,
     save,
     savedTitle,
-    tickChecklist,
+    arrangeChecklist,
     toggleDone,
     updateDraft,
   };

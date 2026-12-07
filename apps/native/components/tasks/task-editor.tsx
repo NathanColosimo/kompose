@@ -434,7 +434,7 @@ function TaskForm({
     requestDelete,
     save,
     savedTitle,
-    tickChecklist,
+    arrangeChecklist,
     toggleDone,
     updateDraft,
   } = useTaskEditor({
@@ -571,10 +571,10 @@ function TaskForm({
 
         <TaskChecklist
           description={draft.description}
+          onArrange={arrangeChecklist}
           onChange={(description) =>
             updateDraft((current) => ({ ...current, description }))
           }
-          onTick={tickChecklist}
         />
 
         {tags.length > 0 && !isTitleFocused ? (
