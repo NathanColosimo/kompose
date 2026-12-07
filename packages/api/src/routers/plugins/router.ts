@@ -2,22 +2,15 @@ import { auth } from "@kompose/auth";
 import { Database } from "@kompose/db";
 import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
-import { implement } from "@orpc/server";
 import { waitUntil } from "@vercel/functions";
 import { APIError } from "better-auth/api";
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { uuidv7 } from "uuidv7";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
-import { globalRateLimit } from "../../ratelimit";
+import { authed } from "../..";
 import { publishToUser } from "../../realtime/sync";
-import { pluginsContract } from "./contract";
 
-const os = implement(pluginsContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.plugins;
 
 /** A stored profile older than this is fetched again, after the reply. */
 const PROFILE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -69,7 +62,7 @@ const hasAccount = <Connection extends { accountId: string | null }>(
 ): connection is Connection & { accountId: string } =>
   connection.accountId !== null;
 
-export const pluginsRouter = os.router({
+export const pluginsRouter = {
   connect: os.connect.effect(function* ({ context, input }) {
     const db = yield* Database;
     yield* db
@@ -213,4 +206,4 @@ export const pluginsRouter = os.router({
     yield* publishToUser(userId, { payload: {}, type: "days" });
     return null;
   }),
-});
+};

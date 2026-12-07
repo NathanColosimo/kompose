@@ -1,18 +1,11 @@
-import { implement } from "@orpc/server";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
+import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
-import { globalRateLimit } from "../../ratelimit";
-import { cronometerContract } from "./contract";
 import { CronometerService } from "./service";
 
-const os = implement(cronometerContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.cronometer;
 
-export const cronometerRouter = os.router({
+export const cronometerRouter = {
   connect: os.connect.effect(function* ({ context, errors, input }) {
     yield* CronometerService.use((cronometer) =>
       cronometer.connect(context.user.id, input)
@@ -24,4 +17,4 @@ export const cronometerRouter = os.router({
     );
     return null;
   }),
-});
+};

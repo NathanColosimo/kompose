@@ -1,29 +1,5 @@
 import type { RouterClient } from "@orpc/server";
-import { implement } from "@orpc/server";
-import type { Context } from "../context";
-import { agentsContract } from "./agents/contract";
-import { cronometerContract } from "./cronometer/contract";
-import { daysContract } from "./days/contract";
-import { googleCalContract } from "./google-cal/contract";
-import { mapsContract } from "./maps/contract";
-import { pluginsContract } from "./plugins/contract";
-import { syncContract } from "./sync/contract";
-import { tagContract } from "./tag/contract";
-import { taskContract } from "./task/contract";
-
-const appContract = {
-  agents: agentsContract,
-  cronometer: cronometerContract,
-  days: daysContract,
-  googleCal: googleCalContract,
-  maps: mapsContract,
-  plugins: pluginsContract,
-  sync: syncContract,
-  tags: tagContract,
-  tasks: taskContract,
-};
-
-const app = implement(appContract).$context<Context>();
+import { app } from "..";
 
 export const appRouter = app.router({
   agents: app.agents.lazy(async () => ({

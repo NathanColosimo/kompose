@@ -3,15 +3,11 @@ import type {
   GoogleCalendarZodError,
 } from "@kompose/google-cal/client";
 import type { ORPCErrorConstructorMap } from "@orpc/contract";
-import { implement } from "@orpc/server";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
+import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
 import type { LinkedAccountError } from "../../lib/linked-account";
-import { globalRateLimit } from "../../ratelimit";
 import type { googleErrors, googleEventEditErrors } from "./contract";
-import { googleCalContract } from "./contract";
 import type { NonEditableGoogleEventError } from "./errors";
 import {
   createCalendar,
@@ -28,10 +24,7 @@ import {
   updateEvent,
 } from "./service";
 
-const os = implement(googleCalContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.googleCal;
 
 type GoogleError = GoogleApiError | GoogleCalendarZodError | LinkedAccountError;
 
@@ -63,7 +56,7 @@ const sendGoogleEventEditErrors =
       })
     );
 
-export const googleCalRouter = os.router({
+export const googleCalRouter = {
   calendars: {
     create: os.calendars.create.effect(function* ({ input, context, errors }) {
       return yield* createCalendar(context.user.id, input).pipe(
@@ -132,4 +125,4 @@ export const googleCalRouter = os.router({
       );
     }),
   },
-});
+};

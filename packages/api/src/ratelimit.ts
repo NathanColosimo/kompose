@@ -31,7 +31,7 @@ const mapsLimiter = new RedisRateLimiter({
   window: 60_000,
 });
 
-/** Global rate limit middleware — apply after requireAuth on all routers */
+/** The global rate limit. `authed` (index.ts) runs it after `requireAuth` for every router. */
 export const globalRateLimit = ratelimit<{ user: User }, unknown>({
   key: ({ context }) => context.user.id,
   limiter: globalLimiter,

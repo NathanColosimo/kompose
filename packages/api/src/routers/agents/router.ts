@@ -6,20 +6,13 @@ import {
   oauthConsent,
   oauthRefreshToken,
 } from "@kompose/db/schema/auth";
-import { implement } from "@orpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { requireAuth } from "../..";
-import type { Context } from "../../context";
-import { globalRateLimit } from "../../ratelimit";
-import { agentsContract } from "./contract";
+import { authed } from "../..";
 
-const os = implement(agentsContract)
-  .$context<Context>()
-  .use(requireAuth)
-  .use(globalRateLimit);
+const os = authed.agents;
 
-export const agentsRouter = os.router({
+export const agentsRouter = {
   list: os.list.effect(function* ({ context }) {
     const db = yield* Database;
     const rows = yield* db
@@ -76,4 +69,4 @@ export const agentsRouter = os.router({
       .pipe(Effect.orDie);
     return null;
   }),
-});
+};
