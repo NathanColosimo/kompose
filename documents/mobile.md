@@ -52,9 +52,11 @@
       into a menu on a 402pt phone, and search needs the room.
     - A tap on the Calendar tab while the calendar is showing goes to
       today too, as a tab's second tap goes to the top of a list.
-  - + opens a new event at the next half hour, in every view: on today when
-    today is on screen, otherwise on the first day shown (in the agenda, the
-    day of the first row on screen). When no event can be made (no Google
+  - + opens the event composer, a card on the keyboard, for a new event at
+    the next half hour, in every view: on today when today is on screen,
+    otherwise on the first day shown (in the agenda, the day of the first
+    row on screen); see
+    [mobile-event-editor.md](./mobile-event-editor.md#the-composer). When no event can be made (no Google
     calendar that can be written to is shown), it opens the action sheet
     that says why and offers a task. It has no long-press menu for a task:
     a native bar button has either an action or a menu.
@@ -650,6 +652,10 @@ The one choice the tab draws itself is on an empty slot (`slot-chooser.tsx`),
 and it is not a modal: it sits on the grid with no backdrop. iOS runs an
 action sheet's choice only after the sheet has closed, which left the
 calendar bare for about 400 ms before the editor came.
+
+A new event is typed in the event composer, a card on the keyboard over the
+calendar that the screen keeps mounted, as Tasks keeps its own
+([mobile-event-editor.md](./mobile-event-editor.md#the-composer)).
 
 ### Tasks implementation
 

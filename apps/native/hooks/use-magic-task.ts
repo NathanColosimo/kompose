@@ -13,6 +13,7 @@ import { File } from "expo-file-system";
 import React from "react";
 import { Temporal } from "temporal-polyfill";
 import { readingWithout } from "@/components/tasks/reading-without";
+import type { EventTitleReading } from "@/hooks/use-event-editor";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import kernel from "@/modules/task-parser-kernel";
 
@@ -41,7 +42,7 @@ const parserQuery = taskParserQuery(loadParser);
  * see `useMagicParse`. The model loads on first use, or once `isWanted`
  * for a caller that is mounted before it is used.
  */
-export function useMagicTask(text: string, tags: TagOption[], isWanted = true) {
+function useMagicTask(text: string, tags: TagOption[], isWanted = true) {
   return useMagicParse(
     isWanted ? parserQuery : { ...parserQuery, enabled: false },
     text,
@@ -60,6 +61,37 @@ function useSettled(value: string, delay: number) {
 }
 
 /**
+ * `magic`'s reading of `text`, with the parts in `without`
+ * (`readingWithout`) left as words of the title.
+ */
+function readWithout(
+  magic: ReturnType<typeof useMagicTask>,
+  text: string,
+  without: ReadonlySet<string>
+): EventTitleReading {
+  const now = Temporal.Now.zonedDateTimeISO();
+  const { status } = magic.parse;
+  return {
+    parse: {
+      status,
+      task:
+        magic.parse.task &&
+        readingWithout(
+          magic.parse.task,
+          without,
+          now,
+          // While a newer text is being read, the reading is of an earlier one.
+          status === "done" ? text : undefined
+        ),
+    },
+    resolve: async () => {
+      const read = await magic.resolve();
+      return read && readingWithout(read, without, now, text);
+    },
+  };
+}
+
+/**
  * The reading of a new task's `title` as it is typed, for `useTaskEditor`:
  * its fields, tags and links, with the links' own titles looked up. The
  * parts in `without` (`readingWithout`) stay words of the title.
@@ -75,33 +107,40 @@ export function useTitleReading({
 }): TitleReading {
   const text = title.trim();
   const { tagsQuery } = useTags();
-  const magic = useMagicTask(
+  const reading = readWithout(
+    useMagicTask(
+      text,
+      (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name })),
+      isWanted
+    ),
     text,
-    (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name })),
-    isWanted
+    without
   );
-  const now = Temporal.Now.zonedDateTimeISO();
-  const { status } = magic.parse;
-  const task =
-    magic.parse.task &&
-    readingWithout(
-      magic.parse.task,
-      without,
-      now,
-      // While a newer text is being read, the reading is of an earlier one.
-      status === "done" ? text : undefined
-    );
   // Settled, so an address typed by hand isn't looked up letter by letter.
-  const addresses = useSettled(task?.links.join("\n") ?? "", 500);
+  const addresses = useSettled(reading.parse.task?.links.join("\n") ?? "", 500);
   const linkQueries = useLinkMetadata(addresses ? addresses.split("\n") : []);
   return {
+    ...reading,
     linkMeta: Object.fromEntries(
       linkQueries.flatMap(({ data, url }) => (data ? [[url, data]] : []))
     ),
-    parse: { status, task },
-    resolve: async () => {
-      const read = await magic.resolve();
-      return read && readingWithout(read, without, now, text);
-    },
   };
+}
+
+/**
+ * The reading of a new event's `title` for `useEventEditor`: its day, start,
+ * length and repeat. An event has no tags, so the model is offered none: a
+ * "#tag" stays in the title.
+ */
+export function useEventTitleReading({
+  isWanted,
+  title,
+  without,
+}: {
+  isWanted?: boolean;
+  title: string;
+  without: ReadonlySet<string>;
+}): EventTitleReading {
+  const text = title.trim();
+  return readWithout(useMagicTask(text, [], isWanted), text, without);
 }

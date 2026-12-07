@@ -15,7 +15,10 @@ opens the full New task page when asked.
   links in `task-link-rows.tsx` and the checklist in `task-checklist.tsx`
   (its text format in `checklist.ts`).
 - Composer: `apps/native/components/tasks/task-composer.tsx`, mounted by
-  the Tasks screen.
+  the Tasks screen. The card, its keyboard motion, the field, Add, the
+  expand button and the chips are `apps/native/components/composer.tsx`,
+  which the calendar's event composer is built from too
+  ([mobile-event-editor.md](./mobile-event-editor.md#the-composer)).
 - Draft and actions: `apps/native/hooks/use-task-editor.ts`.
 - Form pieces shared with other editors: `apps/native/components/form/form.tsx`.
 - Scope question for repeating tasks: `apps/native/lib/scope-alert.ts`.
@@ -105,9 +108,13 @@ How it opens fast:
   Reanimated's `useAnimatedKeyboard` or with a spring started from the
   keyboard's events, sat under the keyboard for the first frames of every
   open, because nothing in the app can move while the keyboard is set up.
-  The first open of a launch has no height yet: the card shows on the tab
-  bar and moves up when the keyboard reports its height. Closing, the card
-  does follow the keyboard down.
+  The first open of a launch has no height yet, so the card goes to about
+  an iPhone keyboard's (342pt) and the keyboard's own height corrects it by
+  a point or two as it rises. With no height, the card waited on the tab
+  bar for the first keyboard to be set up (a third of a second) and then
+  jumped to it: two motions. The height is shared by both composers, so
+  the Calendar's opens in place after the Tasks keyboard and the other way
+  round. Closing, the card does follow the keyboard down.
 - Never give the card or its parents `pointerEvents="none"`: iOS won't
   give the keyboard to a field inside a view that takes no touches, and
   the composer closed as it opened.

@@ -13,6 +13,9 @@ native too; they and the empty slot's chooser are at the end of this page.
   All day, Starts and Ends rows in `event-time-rows.tsx`, the repeat rows in
   `event-repeat-rows.tsx`, the guests in `event-guests.tsx`, and the view of
   an event that can't be changed in `event-details.tsx`.
+- Composer, how a new event is added: `apps/native/components/calendar/event-composer.tsx`,
+  mounted by the calendar screen, on the card in
+  `apps/native/components/composer.tsx` that the task composer uses too.
 - Draft and actions: `apps/native/hooks/use-event-editor.ts`.
 - Draft types: `apps/native/components/calendar/calendar-editor-types.ts`.
   What a draft's times are as Google takes them:
@@ -35,11 +38,69 @@ An event has no address of its own: it comes from Google per calendar and
 time window, so `/event` can't load one from an ID. Whoever opens the page
 sets `eventEditorDraftAtom` to the draft and then pushes `/event`:
 
-- `newEventDraft(calendar, day, minutes)` for a new 30-minute event.
+- The composer's expand button, for a new event: the composer's draft (its
+  30 minutes at the slot or where + put it, on the calendar it shows), with
+  `/event?title=…&without=…`: what was typed, and the parts of its reading
+  taken off, joined with commas (`start`, `duration`), as `/task/new`
+  takes them.
 - `draftFromEvent({ accountId, calendarId, event }, timeZone)` for an
   existing one.
 
 `/event` opened with no draft set (from a link, say) goes to the calendar.
+
+## The composer
+
+The calendar's +, in every view, and the slot chooser's Event open a card on
+top of the keyboard, over the calendar: `EventComposer`, the task composer's
+card ([mobile-task-editor.md](./mobile-task-editor.md#the-composer)) with an
+event's chips. It is the way a new event is added; the page is one tap
+further, for guests, a place or notes.
+
+- **One field, read as it's typed**, as the page's title is (see "Typing a
+  whole event"): "Lunch with Sam tomorrow 1pm for 1h" is Tuesday 1 to 2 PM,
+  and saves as "Lunch with Sam".
+- **Chips under the field.** When ("Tue, Dec 8 · 1 – 2 PM"), a repeat when
+  one was read, and the calendar. With nothing read, When is where the
+  event opened: the slot that was tapped, or for + the next half hour on
+  today when today is in view and on the first day in view otherwise
+  (`createFromHeader` in `calendar.tsx`), 30 minutes long. A time typed in
+  the title replaces it.
+- **A tap on a chip the title set takes it off** and leaves its words in the
+  title, as on Tasks: When gives back the day, the time and the length, and
+  the repeat goes with them. A When the title didn't set has no ×: an event
+  has to have a time.
+- **The calendar chip is a native menu** of the calendars the user can
+  write to, as the page's Calendar row is; the keyboard stays up under it.
+  It opens on the first calendar shown on the calendar that the user can
+  write to.
+- **Add, or Return, saves** through the page's own create
+  (`useEventEditor`), optimistically, with the app's error alert. The phone
+  taps lightly, VoiceOver says what was added and when, and the composer
+  closes: events come one at a time. Its text stays in the card as it goes
+  down and is cleared at the next open.
+- **The user sees where it went.** A day not in view comes into view (the
+  first day of the grid, the picked day in Month, the start of the
+  agenda), and the grid's hours scroll to the block when it is off screen
+  (`showAddedEvent` in `calendar.tsx`). There is no Undo: the block is in
+  sight at once, and a tap on it opens Delete. A line like Tasks' "Added
+  to …" would have no place to stay, since the composer has closed.
+- **The expand button** pushes the New event page with the title, the
+  chips taken off and the calendar. The keyboard goes down as the page
+  slides in, as with Tasks' composer, and the page doesn't focus its
+  title: the page is opened for the fields under it. Letting the page's
+  title take the keyboard was tried: iOS carried the composer's keyboard
+  out with the calendar under the page, and the page's own came up about
+  0.45 s after the slide, without rising.
+- **Closing**: a tap on the calendar behind, a swipe down on the card, or
+  putting the keyboard away. Text that wasn't added stays for the next
+  open; emptying the field puts back the chips that were taken off.
+- When no event can be made (no shown calendar the user can write to), +
+  opens the action sheet that says why and offers a task, as before, and
+  the chooser's Event is dimmed.
+
+It opened the New event page before. The page slid in and only then did
+iOS bring its keyboard up, so a new event took two motions and settled 1.1
+to 1.5 s after the tap the first time after a launch.
 
 ## Layout
 
@@ -50,8 +111,10 @@ before it a ••• menu with Delete event (an existing event only). Top to
 bottom:
 
 1. **Title**, the page's heading: 26pt, in the serif, written in place, with
-   no card around it. A new event opens with the title focused, and reads
-   it as it's typed (see "Typing a whole event"). An invitation has
+   no card around it. A new event opens with the title focused, or with
+   the composer's text in it and the keyboard down, and reads it as it's
+   typed (see "Typing a whole
+   event"). An invitation has
    **Going?** under it (see "Invitations").
 2. **Schedule**, a card (`FormSection`), as is each group below. All day (a
    switch), Starts and Ends (a date chip, and a time
@@ -278,10 +341,10 @@ change sends only the new start and end.
   Tapping an empty slot draws an outline of a 30-minute block at the
   15-minute slot under the finger, labelled with its start time, and a bar
   with Event, Task and Existing (a task there already) beside it, placed where it covers no
-  block ([mobile.md](./mobile.md) has the rule). Event opens `/event` with
-  a 30-minute draft on the first writable visible calendar; with none, it
-  is dimmed and a tap on it says why. Task opens
-  `/task/new?startDate=…&startTime=…`. Both push their route in the press
+  block ([mobile.md](./mobile.md) has the rule). Event opens the composer
+  with the slot's time as its When chip, on the first writable visible
+  calendar; with none, it is dimmed and a tap on it says why. Task opens
+  `/task/new?startDate=…&startTime=…`, pushing the route in the press
   handler, so the page starts sliding in at once, and the outline fades out
   under it. A touch anywhere else removes it (the screen's `onTouchStart`
   clears it, which covers a scroll, a page swipe and a tap on another slot,
@@ -320,8 +383,13 @@ page.
 
 ## Quick QA checklist
 
-- An empty slot shows the outline with Event and Task above it; each opens
-  with the slot's day and time filled in, with no bare calendar in between.
+- + opens the composer with the card and the keyboard rising together, in
+  the day views, Agenda and Month. "Lunch with Sam tomorrow 1pm for 1h"
+  shows "Tue, … · 1 – 2 PM" and the calendar; Add saves it there, closes
+  the composer and shows that day. The expand button opens the page with
+  it all filled in, the keyboard going down as it slides in.
+- An empty slot shows the outline with Event and Task above it; Event opens
+  the composer with the slot's time as a chip, Task the page with it.
   A scroll, a swipe, another tab or a tap elsewhere removes it.
 - "Lunch with Ana Friday 1pm 45m" in a new event sets Starts and Ends and
   saves as "Lunch with Ana"; an end time set by hand stays.

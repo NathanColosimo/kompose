@@ -627,25 +627,28 @@ export function FormChip({
   );
 }
 
+/** A choice a native menu offers; a `color` shows as a dot beside it. */
+export interface MenuOption<TValue extends string> {
+  color?: string;
+  label: string;
+  value: TValue;
+}
+
 /**
- * A chip that opens a native menu of choices, the current one checked. An
- * option with a `color` shows it as a dot, in the chip and in the menu.
+ * A native menu of `options`, the current one checked, that a tap on
+ * `children` opens.
  */
-export function FormMenu<TValue extends string>({
-  accessibilityLabel,
-  label,
+export function ChoiceMenu<TValue extends string>({
+  children,
   onChange,
   options,
   value,
 }: {
-  accessibilityLabel: string;
-  /** What the chip shows; the chosen option's own label when left out. */
-  label?: string;
+  children: React.ReactNode;
   onChange: (value: TValue) => void;
-  options: readonly { color?: string; label: string; value: TValue }[];
+  options: readonly MenuOption<TValue>[];
   value: TValue;
 }) {
-  const chosen = options.find((option) => option.value === value);
   return (
     <MenuView
       actions={options.map((option) => ({
@@ -664,6 +667,32 @@ export function FormMenu<TValue extends string>({
         }
       }}
     >
+      {children}
+    </MenuView>
+  );
+}
+
+/**
+ * A chip that opens a native menu of choices, the current one checked. An
+ * option with a `color` shows it as a dot, in the chip and in the menu.
+ */
+export function FormMenu<TValue extends string>({
+  accessibilityLabel,
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  accessibilityLabel: string;
+  /** What the chip shows; the chosen option's own label when left out. */
+  label?: string;
+  onChange: (value: TValue) => void;
+  options: readonly MenuOption<TValue>[];
+  value: TValue;
+}) {
+  const chosen = options.find((option) => option.value === value);
+  return (
+    <ChoiceMenu onChange={onChange} options={options} value={value}>
       <View
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
@@ -685,7 +714,7 @@ export function FormMenu<TValue extends string>({
         </Text>
         <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
       </View>
-    </MenuView>
+    </ChoiceMenu>
   );
 }
 

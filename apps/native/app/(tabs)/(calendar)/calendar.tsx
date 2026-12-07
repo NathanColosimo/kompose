@@ -14,19 +14,14 @@ import {
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
 import {
-  googleAccountsDataAtom,
   googleCalendarsDataAtom,
-  googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
-import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
-import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -85,10 +80,7 @@ import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
-import type {
-  CalendarOption,
-  EventDraft,
-} from "@/components/calendar/calendar-editor-types";
+import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -124,6 +116,8 @@ import {
   useDragSession,
 } from "@/components/calendar/drag-session";
 import { taskDropFields } from "@/components/calendar/drop-saves";
+import type { EventComposerHandle } from "@/components/calendar/event-composer";
+import { EventComposer } from "@/components/calendar/event-composer";
 import { useEventDrag } from "@/components/calendar/event-drag";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
@@ -137,7 +131,7 @@ import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
-  newEventDraft,
+  useNewEventCalendar,
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { askScope } from "@/lib/scope-alert";
@@ -185,6 +179,74 @@ function nextHalfHourMinutes(timeZone: string): number {
   return Math.min(
     Math.ceil((now.hour * 60 + now.minute) / 30) * 30,
     23 * 60 + 30
+  );
+}
+
+/**
+ * Scrolls the grid, with `scrollTo`, for a timed event's block to show
+ * whole with an hour above it, unless it shows already. One that goes past
+ * midnight shows to the end of the day.
+ */
+function scrollToShow(
+  event: EventDraft,
+  grid: { hourHeight: number; scrollTop: number; viewportHeight: number },
+  scrollTo: (y: number) => void
+) {
+  if (!(event.startTime && event.endTime)) {
+    return;
+  }
+  const at = (time: Temporal.PlainTime) =>
+    (time.hour + time.minute / 60) * grid.hourHeight;
+  const top = at(event.startTime);
+  const bottom = event.endDate.equals(event.startDate)
+    ? at(event.endTime)
+    : 24 * grid.hourHeight;
+  if (top < grid.scrollTop || bottom > grid.scrollTop + grid.viewportHeight) {
+    scrollTo(Math.max(0, top - grid.hourHeight));
+  }
+}
+
+/**
+ * The first and last days in view: the `count` days on the grid from
+ * `first`, the picked day in the Month view, and in the agenda the days
+ * with a row on screen.
+ */
+function daysInView({
+  agenda,
+  count,
+  first,
+  view,
+}: {
+  agenda: { first: Temporal.PlainDate; last: Temporal.PlainDate };
+  count: number;
+  first: Temporal.PlainDate;
+  view: "days" | "agenda" | "month";
+}) {
+  if (view === "agenda") {
+    return agenda;
+  }
+  return {
+    first,
+    last: first.add({ days: (view === "month" ? 1 : count) - 1 }),
+  };
+}
+
+/** The day + puts a new event on: today when it is in view, else the first day in view. */
+function plusDay(
+  today: Temporal.PlainDate,
+  shown: { first: Temporal.PlainDate; last: Temporal.PlainDate }
+): Temporal.PlainDate {
+  return isWithin(today, shown) ? today : shown.first;
+}
+
+/** Whether `day` is from `first` to `last`. */
+function isWithin(
+  day: Temporal.PlainDate,
+  { first, last }: { first: Temporal.PlainDate; last: Temporal.PlainDate }
+): boolean {
+  return (
+    Temporal.PlainDate.compare(first, day) <= 0 &&
+    Temporal.PlainDate.compare(day, last) <= 0
   );
 }
 
@@ -284,8 +346,6 @@ export default function CalendarTab() {
 
   const calendarsMenu = useCalendarsMenu();
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-  const googleAccounts = useAtomValue(googleAccountsDataAtom);
-  const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // The months read follow the view a moment behind it. A view opens on
@@ -383,43 +443,18 @@ export default function CalendarTab() {
     [router]
   );
 
-  const allCalendarOptions = useMemo<CalendarOption[]>(
-    () =>
-      googleCalendars.map((calendar) => ({
-        accessRole: calendar.calendar.accessRole ?? null,
-        accountId: calendar.accountId,
-        calendarId: calendar.calendar.id,
-        color: calendar.calendar.backgroundColor ?? null,
-        label: calendar.calendar.summary ?? "Calendar",
-      })),
-    [googleCalendars]
-  );
-  const visibleCalendarOptions = useMemo(
-    () =>
-      allCalendarOptions.filter((option) =>
-        isCalendarVisible(
-          visibleCalendarIds,
-          option.accountId,
-          option.calendarId
-        )
-      ),
-    [allCalendarOptions, visibleCalendarIds]
-  );
-
-  // New events go to a shown calendar the user can write to, so they don't
-  // land somewhere hidden (as on web).
-  const defaultCalendar = visibleCalendarOptions.find((option) =>
-    canWriteCalendar(option.accessRole)
-  );
+  // New events go to a shown calendar the user can write to; without one,
+  // `eventBlockedReason` says why a new event is off.
+  const { calendar: defaultCalendar, blockedReason: eventBlockedReason } =
+    useNewEventCalendar();
+  // A new event is typed in the composer, over the calendar.
+  const eventComposer = useRef<EventComposerHandle>(null);
   const openCreateEventAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
-      if (defaultCalendar) {
-        openEventEditor(
-          newEventDraft(defaultCalendar, day, nearestSlotMinutes(minutes))
-        );
-      }
+      setChosenSlot(null);
+      eventComposer.current?.open(day, nearestSlotMinutes(minutes));
     },
-    [defaultCalendar, openEventEditor]
+    []
   );
 
   const openCreateTaskAt = useCallback(
@@ -447,14 +482,6 @@ export default function CalendarTab() {
       }),
     [router]
   );
-
-  // Why a new event is off, when it is.
-  const eventBlockedReason = defaultCalendar
-    ? null
-    : eventCreationBlockedReason({
-        hasGoogleAccount: googleAccounts.length > 0,
-        loading: isLoadingCalendars,
-      });
 
   // VoiceOver's chooser, from a day header: a native action sheet.
   const openCreateChooserAt = useCallback(
@@ -778,21 +805,41 @@ export default function CalendarTab() {
     [navigation]
   );
 
+  const shownDays = () =>
+    daysInView({
+      agenda: agendaShownDaysRef.current,
+      count: pager.count,
+      first: pager.date,
+      view,
+    });
+  const isShown = (day: Temporal.PlainDate) => isWithin(day, shownDays());
+
   // The header's +: a new event at the next half hour, on today when today
   // is on screen and otherwise on the first day shown; in the Month view,
   // on the day that is picked. Where an event can't be made, the chooser
   // says why and offers a task.
   const createFromHeader = () => {
-    const shownDays = view === "month" ? 1 : pager.count;
-    const shown = isAgenda
-      ? agendaShownDaysRef.current
-      : { first: pager.date, last: pager.date.add({ days: shownDays - 1 }) };
-    const isTodayShown =
-      Temporal.PlainDate.compare(shown.first, today) <= 0 &&
-      Temporal.PlainDate.compare(today, shown.last) <= 0;
     const create = eventBlockedReason ? openCreateChooserAt : openCreateEventAt;
     setChosenSlot(null);
-    create(isTodayShown ? today : shown.first, nextHalfHourMinutes(timeZone));
+    create(plusDay(today, shownDays()), nextHalfHourMinutes(timeZone));
+  };
+
+  // A new event's day comes into view when it isn't, and the grid's hours
+  // scroll to it (under the Month view too, for when its day opens), so
+  // the block that appears is in sight.
+  const showAddedEvent = (event: EventDraft) => {
+    if (!isShown(event.startDate)) {
+      setCurrentDate(event.startDate);
+    }
+    scrollToShow(
+      event,
+      {
+        hourHeight,
+        scrollTop: scrollOffsetRef.current,
+        viewportHeight: gridViewportHeight.get(),
+      },
+      (y) => scrollRef.current?.scrollTo({ animated: true, y })
+    );
   };
 
   // A pull past the top reads everything again. In the agenda it also
@@ -1123,6 +1170,14 @@ export default function CalendarTab() {
         // Not over a block that is held, or the chooser on a slot.
         way={lifted || chosenSlot ? null : todayWay}
       />
+      {/* Last, over the Today button too. */}
+      {defaultCalendar ? (
+        <EventComposer
+          calendar={defaultCalendar}
+          onAdded={showAddedEvent}
+          ref={eventComposer}
+        />
+      ) : null}
     </View>
   );
 }

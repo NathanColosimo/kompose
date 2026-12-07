@@ -4,9 +4,20 @@ import type {
   SendUpdates,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
+import { pastelizeColor } from "@kompose/state/atoms/google-colors";
+import {
+  googleAccountsDataAtom,
+  googleCalendarsDataAtom,
+  googleCalendarsLoadingAtom,
+  resolvedVisibleCalendarIdsAtom,
+} from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
-import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
+import { eventCreationBlockedReason } from "@kompose/state/event-creation";
+import {
+  calendarEventEditBlockReason,
+  canWriteCalendar,
+} from "@kompose/state/google-event-editability";
 import { guestsChanged } from "@kompose/state/google-event-guests";
 import type { EventRecurrencePattern } from "@kompose/state/google-event-recurrence";
 import {
@@ -59,6 +70,47 @@ import {
  * page sets this, then pushes `/event`.
  */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
+
+/** A calendar's value in a menu of calendars. */
+export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
+  return `${accountId}::${calendarId}`;
+}
+
+/**
+ * The calendar a new event goes on: the first shown calendar the user can
+ * write to, so it doesn't land somewhere hidden (as on web). Without one,
+ * `blockedReason` says why a new event can't be made.
+ */
+export function useNewEventCalendar(): {
+  blockedReason: string | null;
+  calendar: CalendarOption | undefined;
+} {
+  const googleCalendars = useAtomValue(googleCalendarsDataAtom);
+  const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
+  const hasGoogleAccount = useAtomValue(googleAccountsDataAtom).length > 0;
+  const loading = useAtomValue(googleCalendarsLoadingAtom);
+  const shown = googleCalendars.find(
+    (entry) =>
+      canWriteCalendar(entry.calendar.accessRole) &&
+      isCalendarVisible(visibleCalendarIds, entry.accountId, entry.calendar.id)
+  );
+  if (!shown) {
+    return {
+      blockedReason: eventCreationBlockedReason({ hasGoogleAccount, loading }),
+      calendar: undefined,
+    };
+  }
+  return {
+    blockedReason: null,
+    calendar: {
+      accessRole: shown.calendar.accessRole ?? null,
+      accountId: shown.accountId,
+      calendarId: shown.calendar.id,
+      color: shown.calendar.backgroundColor ?? null,
+      label: shown.calendar.summary ?? "Calendar",
+    },
+  };
+}
 
 /** A new 30-minute event starting `minutes` after midnight on `day`. */
 export function newEventDraft(
@@ -214,11 +266,14 @@ export function useEventEditor({
   editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  onCreate,
   reading,
 }: {
   editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
   initialDraft: EventDraft;
   onClose: () => void;
+  /** A new event, as it is sent: after `onClose`, once the title is read. */
+  onCreate?: (event: EventDraft, title: string) => void;
   reading: EventTitleReading | null;
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
@@ -290,6 +345,32 @@ export function useEventEditor({
       color: entry.calendar.backgroundColor ?? null,
       label: entry.calendar.summary ?? "Calendar",
     }));
+  // Where the event can go, for a Calendar menu: the calendars the user can
+  // write to, each in the colour its events are drawn in.
+  const calendarMenu = {
+    onChange: (key: string) => {
+      const picked = calendarOptions.find(
+        (option) => calendarKey(option) === key
+      );
+      if (picked) {
+        updateDraft((current) => ({
+          ...current,
+          calendar: {
+            accountId: picked.accountId,
+            calendarId: picked.calendarId,
+          },
+        }));
+      }
+    },
+    options: calendarOptions
+      .filter((option) => canWriteCalendar(option.accessRole))
+      .map((option) => ({
+        color: pastelizeColor(option.color),
+        label: option.label,
+        value: calendarKey(option),
+      })),
+    value: calendarKey(draft.calendar),
+  };
   const sourceCalendarOption =
     draft.mode === "edit"
       ? calendarOptions.find(
@@ -452,13 +533,15 @@ export function useEventEditor({
           typedTitle
         );
         const event = withEndAfterStart({ ...final.draft, ...edits });
+        const title = final.title ?? typedTitle;
         createEvent.mutate({
           accountId: event.calendar.accountId,
           calendarId: event.calendar.calendarId,
-          event: payloadOf(event, final.title ?? typedTitle),
+          event: payloadOf(event, title),
           failureMessage: CREATE_FAILED,
           sendUpdates,
         });
+        onCreate?.(event, title);
       };
       onClose();
       if (reading && reading.parse.status !== "done") {
@@ -521,6 +604,7 @@ export function useEventEditor({
         .toPlainDate();
 
   return {
+    calendarMenu,
     calendarOptions,
     canSave,
     draft,
