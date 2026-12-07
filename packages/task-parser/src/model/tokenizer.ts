@@ -1,10 +1,4 @@
-/**
- * BERT-style WordPiece tokenizer matching Hugging Face `tokenizers` with
- * BertNormalizer (clean text, CJK spacing, lowercase + strip accents) and
- * BertPreTokenizer. Offsets are UTF-16 indices into the original text.
- * tokenizer.parity.test.ts checks this against the Python tokenizer.
- */
-
+/** WordPiece with BERT normalization and UTF-16 offsets into the original text. */
 interface Piece {
   end: number;
   id: number;
@@ -12,74 +6,37 @@ interface Piece {
 }
 
 const MAX_WORD_CHARS = 100;
-const COMBINING_MARK = /\p{Mn}/u;
-const CONTROL = /[\p{Cc}\p{Cf}]/u;
-const WHITESPACE = /\s/u;
-// BertPreTokenizer includes ASCII symbols along with Unicode punctuation.
-const PUNCTUATION = /[!-/:-@[-`{-~\p{P}]/u;
+const ASCII = /^[\t\n\r -~]*$/u;
+const DROPPED = /[\uFFFD\p{Cc}\p{Cf}]/u;
+const MARKS = /\p{Mn}/gu;
 const CJK =
   /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2f800}-\u{2fa1f}]/u;
+// The pre-tokenizer isolates ASCII symbols, Unicode punctuation and CJK.
+const isolated =
+  /[!-/:-@[-`{-~\p{P}]/u.source.slice(1, -1) + CJK.source.slice(1, -1);
+const WORD = new RegExp(`[${isolated}]|[^\\s${isolated}]+`, "gu");
 
-/** A normalized character and the UTF-16 range it came from. */
-interface Char {
-  end: number;
-  start: number;
-  text: string;
-}
-
-/** Chars BertNormalizer removes: NUL, U+FFFD and controls other than \t \n \r. */
-function isDropped(char: string) {
-  const cp = char.codePointAt(0);
-  return (
-    cp === 0 ||
-    cp === 0xff_fd ||
-    (char !== "\t" && char !== "\n" && char !== "\r" && CONTROL.test(char))
-  );
-}
-
-/**
- * Normalize like BertNormalizer and split into words like
- * BertPreTokenizer: on whitespace, with each punctuation char and CJK
- * ideograph a word of its own.
- */
-function splitWords(text: string): Char[][] {
-  const words: Char[][] = [];
-  let current: Char[] = [];
-  /** Ends the current word; `alone` becomes a word of its own. */
-  const split = (alone?: Char) => {
-    if (current.length > 0) {
-      words.push(current);
-    }
-    current = [];
-    if (alone) {
-      words.push([alone]);
-    }
-  };
-  let index = 0;
-  for (const char of text) {
-    const start = index;
-    index += char.length;
-    if (isDropped(char)) {
+function normalize(source: string) {
+  let text = "";
+  let offset = 0;
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const char of source) {
+    const start = offset;
+    offset += char.length;
+    if (DROPPED.test(char) && char !== "\t" && char !== "\n" && char !== "\r") {
       continue;
     }
-    if (WHITESPACE.test(char)) {
-      split();
-    } else if (CJK.test(char)) {
-      split({ end: index, start, text: char });
-    } else {
-      // Lowercase, then strip accents (NFD without combining marks).
-      for (const part of char.toLowerCase().normalize("NFD")) {
-        const normalized = { end: index, start, text: part };
-        if (PUNCTUATION.test(part)) {
-          split(normalized);
-        } else if (!COMBINING_MARK.test(part)) {
-          current.push(normalized);
-        }
-      }
+    const part = CJK.test(char)
+      ? char
+      : char.toLowerCase().normalize("NFD").replace(MARKS, "");
+    text += part;
+    while (starts.length < text.length) {
+      starts.push(start);
+      ends.push(offset);
     }
   }
-  split();
-  return words;
+  return { ends, starts, text };
 }
 
 export class WordPiece {
@@ -92,39 +49,45 @@ export class WordPiece {
   }
 
   encode(text: string): Piece[] {
-    return splitWords(text).flatMap((word) => this.#word(word));
-  }
-
-  #word(word: Char[]): Piece[] {
-    const start = word[0]?.start ?? 0;
-    const end = word.at(-1)?.end ?? start;
-    // Each char is one code point, as the Rust implementation counts.
-    if (word.length > MAX_WORD_CHARS) {
-      return [{ end, id: this.#unk, start }];
-    }
+    const mapped = ASCII.test(text) ? undefined : normalize(text);
+    const normalized = mapped?.text ?? text.toLowerCase();
     const pieces: Piece[] = [];
-    let remaining = word.map((char) => char.text).join("");
-    for (let from = 0; from < word.length; ) {
-      let candidate = remaining;
-      const prefix = from === 0 ? "" : "##";
-      let to = word.length;
-      let id = this.#vocab.get(prefix + candidate);
-      while (id === undefined && to > from + 1) {
-        to -= 1;
-        candidate = candidate.slice(0, -(word[to]?.text.length ?? 1));
-        id = this.#vocab.get(prefix + candidate);
+    for (const { 0: word, index } of normalized.matchAll(WORD)) {
+      this.#word(word, index, pieces);
+    }
+    if (mapped) {
+      for (const piece of pieces) {
+        piece.start = mapped.starts[piece.start] as number;
+        piece.end = mapped.ends[piece.end - 1] as number;
       }
-      if (id === undefined) {
-        return [{ end, id: this.#unk, start }];
-      }
-      pieces.push({
-        end: word[to - 1]?.end ?? end,
-        id,
-        start: word[from]?.start ?? start,
-      });
-      remaining = remaining.slice(candidate.length);
-      from = to;
     }
     return pieces;
+  }
+
+  #word(word: string, start: number, pieces: Piece[]) {
+    const first = pieces.length;
+    const end = start + word.length;
+    if (word.length <= MAX_WORD_CHARS || [...word].length <= MAX_WORD_CHARS) {
+      let from = 0;
+      while (from < word.length) {
+        const prefix = from === 0 ? "" : "##";
+        let to = word.length;
+        let id = this.#vocab.get(prefix + word.slice(from, to));
+        while (id === undefined && to > from + 1) {
+          to -= 1;
+          id = this.#vocab.get(prefix + word.slice(from, to));
+        }
+        if (id === undefined) {
+          break;
+        }
+        pieces.push({ end: start + to, id, start: start + from });
+        from = to;
+      }
+      if (from === word.length) {
+        return;
+      }
+    }
+    pieces.length = first;
+    pieces.push({ end, id: this.#unk, start });
   }
 }

@@ -9,18 +9,15 @@ test("WordPiece matches Hugging Face ids and offsets on every dumped case", () =
     parityFixture<
       { ids: number[]; offsets: [number, number][]; text: string }[]
     >("tokenizer.json");
-  const failures: string[] = [];
   for (const { ids, offsets, text } of cases) {
     const pieces = tokenizer.encode(text);
-    const got = JSON.stringify([
+    expect(
       pieces.map((p) => p.id),
+      text
+    ).toEqual(ids);
+    expect(
       pieces.map((p) => [p.start, p.end]),
-    ]);
-    if (got !== JSON.stringify([ids, offsets])) {
-      failures.push(
-        `${JSON.stringify(text)}\n  hf: ${JSON.stringify([ids, offsets])}\n  ts: ${got}`
-      );
-    }
+      text
+    ).toEqual(offsets);
   }
-  expect(failures.slice(0, 5)).toEqual([]);
 });

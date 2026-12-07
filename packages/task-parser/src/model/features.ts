@@ -185,13 +185,8 @@ export function viterbi(encoded: Encoded, logits: Float32Array): number[] {
     }
     positions.push(position);
     const offset = position * TAG_COUNT;
-    const row = logits.subarray(offset, offset + TAG_COUNT);
-    const max = Math.max(...row);
-    let total = 0;
-    for (const score of row) {
-      total += Math.exp(score - max);
-    }
-    const log = max + Math.log(total);
+    // Log-softmax subtracts the same constant from every path at this position.
+    let bestTag = 0;
     for (let tag = 0; tag < TAG_COUNT; tag += 1) {
       // I-X can only follow the previous B-X or I-X. O and B-X can follow any tag.
       let from = last;
@@ -200,12 +195,15 @@ export function viterbi(encoded: Encoded, logits: Float32Array): number[] {
           (best[tag] as number) > (best[tag - 1] as number) ? tag : tag - 1;
       }
       back[offset + tag] = from;
-      next[tag] = (best[from] as number) + ((row[tag] as number) - log);
+      next[tag] = (best[from] as number) + (logits[offset + tag] as number);
+      if ((next[tag] as number) > (next[bestTag] as number)) {
+        bestTag = tag;
+      }
     }
     const previous = best;
     best = next;
     next = previous;
-    last = best.indexOf(Math.max(...best));
+    last = bestTag;
   });
   for (let i = positions.length - 1; i >= 0; i -= 1) {
     const position = positions[i] as number;
