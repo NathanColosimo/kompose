@@ -57,10 +57,14 @@ bottom:
    switch), Starts and Ends (a date chip, and a time
    chip unless all-day), then Repeat and, after its rows, Alert. A chip
    opens its picker inside the row:
-   the iOS calendar for a date, wheels for a time. One picker is open at a
-   time. Moving the start keeps the event's length. The end pickers don't
-   offer a time before the start, and a start moved past the end takes the
-   end with it, so an event can't end before it starts.
+   the app's month of days for a date (`DayPicker`, see
+   [mobile.md](./mobile.md#picking-a-day)), iOS wheels for a time. One
+   picker is open at a time. Moving the start keeps the event's length. The end
+   pickers don't offer a day or a time before the start (earlier days are
+   dimmed and the months stop at the start's), and a start moved past the
+   end takes the end with it, so an event can't end before it starts. The
+   end date of a repeat is picked from the same month of days, from the
+   event's day on.
 3. **Repeat rows**, shown once Repeat isn't "Never": Every (a stepper, 1 to
    99), the weekdays for a weekly repeat with a Weekdays shortcut for Monday
    to Friday, the day for a monthly one, and Ends (never, on a date, or after
@@ -324,6 +328,8 @@ page.
 - "Yoga every Tue and Thu 6pm" sets Repeat to Weekly on Tuesday and
   Thursday, says so under the title, and saves as "Yoga".
 - Each picker opens in its row and closes when another opens.
+- Open Ends' date: the days before the start are dimmed and can't be
+  tapped, and neither a swipe nor ‹ goes to an earlier month.
 - An invitation shows Going?; a tap lights the answer and changes the
   event's block without ✓. A repeating one asks "Only this occurrence" or
   "Entire series".

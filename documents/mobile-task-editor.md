@@ -126,13 +126,24 @@ bottom:
    task").
 2. **Schedule**, a card (`FormSection`), as is each group below. Start (a
    date chip, then a time chip once there is a date),
-   Due, Duration, Repeat. A chip opens its picker inside the row: the iOS
-   calendar for a date, wheels for a time or a duration. One picker is open at
-   a time. A chip with nothing set ("None", "Add time") sets its value as
-   it opens: today for a date, the next half hour for a time. iOS can't draw
-   a calendar or a wheel with nothing chosen, so an open picker always shows
-   what its chip says. Under an open date or time is a chip that removes the
-   value. A start date can't be removed while the task repeats.
+   Due, Duration, Repeat. A chip opens its picker inside the row: the app's
+   month of days for a date (`DayPicker`, see
+   [mobile.md](./mobile.md#picking-a-day)), iOS wheels for a time or a
+   duration. One picker is open at a time.
+   - **A date with nothing set opens with no day chosen**: this month, today
+     ringed, the chip still "None". Looking changes nothing, so Back leaves
+     without asking. A tapped day sets the date. It was set to today as
+     the calendar opened while the calendar was SwiftUI's, which always
+     draws some day as chosen.
+   - **"Add time" sets a time as it opens the wheels**, which can't show a
+     time that isn't chosen: the next half hour when the task starts
+     today (11:30 PM at the latest), and 9:00 AM on any other day, where
+     the time it is now says nothing about when (`defaultStartTime` in
+     `components/tasks/schedule-days.ts`).
+   - Under an open date or time that is set is a chip that removes it
+     ("Remove start date", "Remove due date", "Remove time"); a date that
+     isn't set has none. A start date can't be removed while the task
+     repeats.
 3. **Repeat rows**, shown once Repeat isn't "Never": Every (a stepper),
    the weekdays for a weekly repeat, the day for a monthly one, and Ends
    (never, on a date, or after a number of times). Choosing a repeat for a
@@ -289,6 +300,11 @@ function.
 - "call mom tomorrow at 4 for 45m #health" fills the rows and saves as
   "Call mom"; a start date removed by hand stays removed.
 - Each picker opens in its row and closes when another opens.
+- Open Start on a task with no start date: no day is filled, the chip
+  reads "None", there is no "Remove start date", and Back leaves without
+  asking. Tap a day: the chip shows it and the Remove chip appears.
+- "Add time" on a task that starts today gives the next half hour; on a
+  task that starts another day, 9:00 AM. "Remove time" is one tap.
 - Editing a repeating task's fields, tags or repeat asks for scope; Cancel
   keeps the edits.
 - Deleting a repeating task asks for scope; deleting another asks to confirm.

@@ -11,9 +11,9 @@ import {
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
 import type { Temporal } from "temporal-polyfill";
+import { DayPicker } from "@/components/form/day-picker";
 import {
   FormChip,
-  FormDatePicker,
   FormDrawer,
   FormItem,
   FormMenu,
@@ -23,11 +23,7 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { TaskDraft } from "@/hooks/use-task-editor";
-import {
-  dateToPlainDate,
-  formatDayLabel,
-  plainDateToDate,
-} from "@/lib/time-format";
+import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS = [
   { label: "Never", value: "NONE" },
@@ -190,11 +186,11 @@ export function TaskRepeatRows({
       >
         {state.endType === "until" && state.until ? (
           <FormDrawer open={isUntilOpen}>
-            <FormDatePicker
-              minimumDate={plainDateToDate(start)}
-              mode="date"
-              onChange={(date) => update({ until: dateToPlainDate(date) })}
-              value={plainDateToDate(state.until)}
+            <DayPicker
+              minimum={start}
+              onChange={(until) => update({ until })}
+              today={today}
+              value={state.until}
             />
           </FormDrawer>
         ) : null}

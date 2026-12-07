@@ -1,33 +1,28 @@
-import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
+import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
-import { useColor } from "@/hooks/use-color";
-import { useColorScheme } from "@/lib/color-scheme-context";
-import { dateToPlainDate, plainDateToDate } from "@/lib/time-format";
 
 /**
- * The iOS calendar in a small sheet over the list, for the selected tasks:
- * "Pick date…" in their Schedule menu. Picking a day moves them to it,
- * ends selecting and closes the sheet.
+ * A month of days in a small sheet over the list, for the selected tasks:
+ * "Pick date…" in their Schedule menu. No day is chosen; picking one moves
+ * the tasks to it, ends selecting and closes the sheet.
  */
 export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const { tasksQuery, updateTask } = useTasks();
-  const { colorScheme } = useColorScheme();
-  const accentColor = useColor("foreground");
   const tasks = (tasksQuery.data ?? []).filter((task) =>
     selected?.has(task.id)
   );
 
   return (
-    <View className="px-2 pb-4">
+    <View className="pb-2">
       <Stack.Screen
         options={{
           title:
@@ -43,12 +38,8 @@ export default function PickDateScreen() {
           onPress={() => router.back()}
         />
       </Stack.Toolbar>
-      <DateTimePicker
-        accentColor={accentColor}
-        display="inline"
-        mode="date"
-        onValueChange={(_event, picked) => {
-          const startDate = dateToPlainDate(picked);
+      <DayPicker
+        onChange={(startDate) => {
           for (const task of tasks) {
             updateTask.mutate({
               id: task.id,
@@ -59,8 +50,8 @@ export default function PickDateScreen() {
           setSelected(null);
           router.back();
         }}
-        themeVariant={colorScheme}
-        value={plainDateToDate(today)}
+        today={today}
+        value={null}
       />
     </View>
   );

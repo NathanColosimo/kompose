@@ -66,6 +66,7 @@ import {
   monthStripSlots,
   monthsBetween,
   monthsToLoad,
+  WEEK_START,
   weekBars,
 } from "./month-grid";
 import { visibleMonthsTitle } from "./visible-months";
@@ -96,11 +97,6 @@ const HELD_TAP_MS = 60_000;
 const OPEN_DAY_MS = 200;
 const OPEN_DAY_SCALE = 1.12;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-/**
- * Weeks start on Sunday (7). Hermes has no `Intl.Locale` to ask for the
- * region's first weekday.
- */
-const WEEK_START = 7;
 
 /**
  * The months the Month view reads events for: the month of `date`, the two

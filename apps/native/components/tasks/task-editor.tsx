@@ -21,11 +21,11 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,
   DiscardChangesBack,
   FormChip,
-  FormDatePicker,
   FormDrawer,
   FormItem,
   FormNotes,
@@ -33,12 +33,14 @@ import {
   FormScroll,
   FormSection,
   FormTextArea,
+  FormTimePicker,
   FormTitleReading,
   FormWheel,
   VALUE_FILL,
 } from "@/components/form/form";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { readChecklist, withNotes } from "@/components/tasks/checklist";
+import { defaultStartTime } from "@/components/tasks/schedule-days";
 import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
@@ -53,12 +55,8 @@ import type {
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
 import {
-  dateToPlainDate,
-  dateToPlainTime,
   formatDayLabel,
   formatPlainTime,
-  plainDateToDate,
-  plainTimeToDate,
   spokenDuration,
 } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -82,14 +80,12 @@ function durationOptionsFor(current: number) {
   }));
 }
 
-/** The next half hour from now: where a new start time begins. */
-function nextHalfHour(): Temporal.PlainTime {
-  const now = Temporal.Now.plainTimeISO(getSystemTimeZone());
-  const minutes = Math.ceil((now.hour * 60 + now.minute + 1) / 30) * 30;
-  return Temporal.PlainTime.from({
-    hour: Math.floor(minutes / 60) % 24,
-    minute: minutes % 60,
-  });
+/** The time "Add time" gives a task that starts on `day`. */
+function addedStartTime(day: Temporal.PlainDate): Temporal.PlainTime {
+  return defaultStartTime(
+    day,
+    Temporal.Now.plainDateTimeISO(getSystemTimeZone())
+  );
 }
 
 /** Under an open picker: takes the value away again. */
@@ -191,9 +187,9 @@ function KeyboardRow({
 
 /**
  * The Start, Due and Duration rows, each opening its picker in place. A
- * chip with nothing set sets its value as it opens: today for a date, the
- * next half hour for a time. iOS can't draw a calendar or a wheel with
- * nothing chosen, so the picker would show a day the chip didn't.
+ * date with nothing set opens its calendar with no day chosen, and is set
+ * by the day that is tapped. "Add time" sets a time as it opens the wheels,
+ * which can't show a time that isn't chosen (`defaultStartTime`).
  */
 function TaskScheduleRows({
   closePicker,
@@ -210,6 +206,16 @@ function TaskScheduleRows({
   togglePicker: (picker: OpenPicker) => void;
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
+  /**
+   * Sets a date from its calendar. A first date brings its "Remove" chip,
+   * which the row grows for.
+   */
+  function pickDay(field: "dueDate" | "startDate", day: Temporal.PlainDate) {
+    if (!draft[field]) {
+      animateFormLayout();
+    }
+    updateDraft((current) => ({ ...current, [field]: day }));
+  }
   return (
     <>
       <FormRow
@@ -220,13 +226,7 @@ function TaskScheduleRows({
               accessibilityLabel={`Start date, ${draft.startDate ? formatDayLabel(draft.startDate, today) : "none"}`}
               active={openPicker === "startDate"}
               muted={!draft.startDate}
-              onPress={() => {
-                updateDraft((current) => ({
-                  ...current,
-                  startDate: current.startDate ?? today,
-                }));
-                togglePicker("startDate");
-              }}
+              onPress={() => togglePicker("startDate")}
             >
               {draft.startDate
                 ? formatDayLabel(draft.startDate, today)
@@ -240,7 +240,11 @@ function TaskScheduleRows({
                 onPress={() => {
                   updateDraft((current) => ({
                     ...current,
-                    startTime: current.startTime ?? nextHalfHour(),
+                    startTime:
+                      current.startTime ??
+                      (current.startDate
+                        ? addedStartTime(current.startDate)
+                        : null),
                   }));
                   togglePicker("startTime");
                 }}
@@ -254,18 +258,13 @@ function TaskScheduleRows({
         }
       >
         <FormDrawer open={openPicker === "startDate"}>
-          <FormDatePicker
-            mode="date"
-            onChange={(date) =>
-              updateDraft((current) => ({
-                ...current,
-                startDate: dateToPlainDate(date),
-              }))
-            }
-            value={plainDateToDate(draft.startDate ?? today)}
+          <DayPicker
+            onChange={(day) => pickDay("startDate", day)}
+            today={today}
+            value={draft.startDate}
           />
           {/* A repeat counts from the start, so it stays while one is set. */}
-          {draft.recurrence ? null : (
+          {draft.startDate && !draft.recurrence ? (
             <ClearButton
               label="Remove start date"
               onPress={() => {
@@ -277,19 +276,15 @@ function TaskScheduleRows({
                 }));
               }}
             />
-          )}
+          ) : null}
         </FormDrawer>
         {draft.startDate ? (
           <FormDrawer open={openPicker === "startTime"}>
-            <FormDatePicker
-              mode="time"
-              onChange={(date) =>
-                updateDraft((current) => ({
-                  ...current,
-                  startTime: dateToPlainTime(date),
-                }))
+            <FormTimePicker
+              onChange={(startTime) =>
+                updateDraft((current) => ({ ...current, startTime }))
               }
-              value={plainTimeToDate(draft.startTime ?? nextHalfHour())}
+              value={draft.startTime ?? addedStartTime(draft.startDate)}
             />
             <ClearButton
               label="Remove time"
@@ -308,36 +303,27 @@ function TaskScheduleRows({
             accessibilityLabel={`Due date, ${draft.dueDate ? formatDayLabel(draft.dueDate, today) : "none"}`}
             active={openPicker === "dueDate"}
             muted={!draft.dueDate}
-            onPress={() => {
-              updateDraft((current) => ({
-                ...current,
-                dueDate: current.dueDate ?? today,
-              }));
-              togglePicker("dueDate");
-            }}
+            onPress={() => togglePicker("dueDate")}
           >
             {draft.dueDate ? formatDayLabel(draft.dueDate, today) : "None"}
           </FormChip>
         }
       >
         <FormDrawer open={openPicker === "dueDate"}>
-          <FormDatePicker
-            mode="date"
-            onChange={(date) =>
-              updateDraft((current) => ({
-                ...current,
-                dueDate: dateToPlainDate(date),
-              }))
-            }
-            value={plainDateToDate(draft.dueDate ?? today)}
+          <DayPicker
+            onChange={(day) => pickDay("dueDate", day)}
+            today={today}
+            value={draft.dueDate}
           />
-          <ClearButton
-            label="Remove due date"
-            onPress={() => {
-              closePicker();
-              updateDraft((current) => ({ ...current, dueDate: null }));
-            }}
-          />
+          {draft.dueDate ? (
+            <ClearButton
+              label="Remove due date"
+              onPress={() => {
+                closePicker();
+                updateDraft((current) => ({ ...current, dueDate: null }));
+              }}
+            />
+          ) : null}
         </FormDrawer>
       </FormRow>
       <FormRow

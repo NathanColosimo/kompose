@@ -1,25 +1,24 @@
-import { DateTimePicker } from "@expo/ui/community/datetime-picker";
-import { currentDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
-import { useColor } from "@/hooks/use-color";
-import { useColorScheme } from "@/lib/color-scheme-context";
-import { dateToPlainDate, plainDateToDate } from "@/lib/time-format";
+import { DayPicker } from "@/components/form/day-picker";
 
 /**
- * The iOS calendar in a small sheet over the grid. Picking a day shows it
- * in the grid and closes the sheet.
+ * A month of days in a small sheet over the grid, the day the calendar is
+ * on chosen. Picking a day shows it in the grid and closes the sheet.
  */
 export default function GoToDateScreen() {
   const router = useRouter();
   const [date, setDate] = useAtom(currentDateAtom);
-  const { colorScheme } = useColorScheme();
-  const accentColor = useColor("foreground");
+  const today = useAtomValue(todayPlainDateAtom);
 
   return (
-    <View className="px-2 pb-4">
+    <View className="pb-2">
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button
           accessibilityLabel="Cancel"
@@ -27,16 +26,13 @@ export default function GoToDateScreen() {
           onPress={() => router.back()}
         />
       </Stack.Toolbar>
-      <DateTimePicker
-        accentColor={accentColor}
-        display="inline"
-        mode="date"
-        onValueChange={(_event, picked) => {
-          setDate(dateToPlainDate(picked));
+      <DayPicker
+        onChange={(picked) => {
+          setDate(picked);
           router.back();
         }}
-        themeVariant={colorScheme}
-        value={plainDateToDate(date)}
+        today={today}
+        value={date}
       />
     </View>
   );

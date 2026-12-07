@@ -23,7 +23,7 @@
   - Native header: the months in view as the title, then search, a ⋯ menu
     and +, the same three buttons in the same order as on Tasks. The menu
     has the view (1, 2 or 3 days, Agenda or Month), "Go to date…", which
-    opens the iOS calendar in a small sheet, and "Calendars", a submenu
+    opens a month of days in a small sheet, and "Calendars", a submenu
     that shows and hides calendars.
     The title is at the bar's left, as on Tasks and Settings, and is the
     same size whatever it says: days across two months are "Nov – Dec
@@ -805,9 +805,10 @@ calendar bare for about 400 ms before the editor came.
     The days are `scheduleDays` in `components/tasks/schedule-days.ts`. It
     sets the start date as a row's swipe does, and No date also clears the
     time, which puts a task back in the Inbox. Under those, "Pick date…"
-    opens the iOS calendar in a small sheet (`/pick-date`, a form sheet in
+    opens a month of days in a small sheet (`/pick-date`, a form sheet in
     the tab's stack, as the calendar's "Go to date…" is), titled with the
-    count ("Schedule 3 tasks"); a day picked there is the start date.
+    count ("Schedule 3 tasks"). No day is chosen there; a day picked is
+    the start date.
   - **Tag** is a native menu of every tag. A tag every picked task has is
     checked, and choosing it takes it off them all. Any other tag is put
     on those that don't have it. It is off while there are no tags.
@@ -875,8 +876,9 @@ from, so every editor has the same sizes and behaviour:
   colour and icon, an event's colour), seven to a row. A circle is as wide
   as it takes for the seven to reach both edges of the card.
 - `FormDrawer`: a picker's place under its row, with whatever goes with the
-  picker (a "Remove" chip). `FormDatePicker` (the iOS calendar or time
-  wheels) and `FormWheel` (a wheel of choices) go in one. Call
+  picker (a "Remove" chip). `DayPicker` (a month of days, see "Picking a
+  day" below), `FormTimePicker` (the iOS time wheels) and `FormWheel` (a
+  wheel of choices) go in one. Call
   `animateFormLayout()` before the state change that opens or closes a
   drawer: the drawer and the rows below slide to their new place in 200 ms.
   Nothing fades.
@@ -884,7 +886,7 @@ from, so every editor has the same sizes and behaviour:
     closed drawer is clipped to no height and hidden from VoiceOver, so
     opening it only uncovers what is already there, and closing one as
     another opens moves both at once with their pickers in them.
-  - iOS takes 45 to 65 ms to build a calendar or a wheel, and the app stands
+  - iOS takes 45 to 65 ms to build a wheel, and the app stands
     still meanwhile. Built as its row opened, a picker held the row's first
     frames back: the row stood still for about 100 ms after the finger
     lifted (with the old picker's place empty, when one was open) and then
@@ -895,13 +897,12 @@ from, so every editor has the same sizes and behaviour:
     screen has finished arriving (`transitionEnd`), so no pause is long
     enough to feel and none falls in the arrival. A drawer opened before
     its turn is built then, as before.
-  - A picker's height is set in code, 348pt for the calendar and 216pt for
-    wheels: a closed drawer's picker needs its size before iOS has reported
-    one. 348pt is what iOS asks for a month of five weeks. Every month gets
-    it, as iOS itself keeps a calendar's height while its months are paged:
-    six weeks are drawn closer together.
-  - So a picker always has a value to show. A chip with nothing set sets
-    one as it opens (see [mobile-task-editor.md](./mobile-task-editor.md)).
+  - The wheels' height is set in code, 216pt: a closed drawer's picker
+    needs its size before iOS has reported one. The month of days is React
+    Native views and has its own height, the same for every month.
+  - Wheels always have a value to show, so "Add time" sets one as it opens
+    them. A date doesn't: its month of days opens with no day chosen (see
+    [mobile-task-editor.md](./mobile-task-editor.md)).
 - `FormTextArea`: a text field that grows with its text. A hidden copy of
   the text sets its height, because the iOS text view sized by its own
   measure drops its last line. Give it a font and a size, and no line height.
@@ -924,6 +925,67 @@ from, so every editor has the same sizes and behaviour:
 Text is 17pt for labels and 15pt in chips; touch targets are 44pt. Settings
 pages are made of the same `FormSection` cards, so a row looks the same in
 an editor and in Settings.
+
+### Picking a day
+
+`apps/native/components/form/day-picker.tsx` holds `DayPicker`, the one
+calendar a day is picked from: the Start and Due rows of a task, an event's
+Starts and Ends, the end date of a task's or an event's repeat, "Pick date…"
+for selected tasks and the calendar's "Go to date…". It replaced SwiftUI's
+graphical `DatePicker`, which always draws some day as chosen (so an unset
+date had to be set to today for its calendar to open) and is set in the
+system font.
+
+- **What it shows.** A heading with the month and year and ‹ › at its right,
+  the weekdays, and six weeks of days, so every month is the same height.
+  The week starts where the Month view's does (`WEEK_START` in
+  `components/calendar/month-grid.ts`, which also makes the weeks:
+  `monthGridWeeks`). The chosen day is filled, today is ringed, the days of
+  the months before and after are quieter and can be tapped too (the grid
+  then slides to their month). With no `value` no day is filled, and
+  nothing changes until one is tapped.
+- **Sizes.** A day's cell is 44pt tall and a seventh of the grid wide, its
+  circle 38pt, its number 17pt. ‹ and › are each one column wide, so they
+  sit over Friday and Saturday. The heading starts 16pt into a card, level
+  with a row's label. The numbers stop growing with the system text size
+  at 1.3 times, because a cell is a fixed size.
+- **A swipe turns the month.** The months are pages of a native paging
+  scroll view, sideways, so the swipe has the system's own feel, and on a
+  pushed page iOS decides between it and the swipe back as it does for any
+  sideways scroller. The scroll view is 2,401 pages wide (a hundred years
+  each way from the month it opened on) and only the month in view and the
+  one on each side are drawn, each at its own page's place, so nothing is
+  moved or redrawn when a swipe ends. The heading changes when a swipe is
+  half way. ‹ and › change the heading at once and slide the page; a tap
+  that comes while a slide is going ends that slide first.
+- **A month far off.** The heading opens the twelve months of a year in
+  the grid's place, with ‹ › stepping the year. The month the days are on
+  is filled and this month is ringed. A tapped month shows its days. A
+  wheel of months and years was the other choice; this one is in the app's
+  type and builds nothing native.
+- **`minimum`** is the first day that can be picked (an event's start, for
+  its end). Earlier days are dimmed and can't be tapped, ‹ is off in that
+  day's month, and a swipe stops there: the scroll view's left inset is
+  negative, which is where UIKit stops it.
+- **When the value changes from outside** (a date typed in a title, an end
+  moved with its start) the grid goes to the value's month.
+- **It is drawn again only when what it shows changes.** A form draws its
+  rows again with every letter typed in its title, closed pickers
+  included. A month's page (`MonthPage`) is memoised on text props, the
+  month, the chosen day, today and the minimum. That this matters is
+  reasoned from the 126 cells of a picker's three pages, not measured.
+- **VoiceOver.** Each day is a button whose frame is its own cell, labelled
+  "Tuesday, December 8" (with the year when it isn't this one, and "Today,"
+  first on today), selected when chosen and dimmed when it can't be picked.
+  The pages either side and the weekday row are hidden from it.
+- **In a sheet.** react-native-screens takes a scroll view that is a direct
+  native child of a form sheet's content for the sheet's own and gives it
+  the whole sheet's frame. React Native folds plain wrapper views away, so
+  in "Go to date…" the month pager became that child and was drawn over
+  the heading. The view around the pager is kept (`collapsable={false}`).
+- **With Reduce Motion on** the month changes without a slide.
+- Not built: a way back to today from a far month other than paging or the
+  months of the year, and a range drawn between two days.
 
 ### Google calendar visibility picker
 
@@ -954,8 +1016,8 @@ an editor and in Settings.
   "December 2026", "Nov – Dec 2026", "Dec – Jan 2027"). There are no previous and next buttons;
   a swipe pages, and VoiceOver pages from a day header. The Today button slides
   the strip when today is the next page and jumps otherwise. `go-to-date.tsx` is a form
-  sheet in the calendar's own stack that fits the iOS calendar; picking a day
-  sets `currentDateAtom` and closes it. `day-numbers.tsx` is a short
+  sheet in the calendar's own stack that fits a `DayPicker`, the day the
+  calendar is on chosen; picking a day sets `currentDateAtom` and closes it. `day-numbers.tsx` is a short
   sheet in the same stack. There the sheet's content starts under its
   title bar, so it takes only the height limit from
   `useShortSheetScrollProps`, not its padding for the bar.

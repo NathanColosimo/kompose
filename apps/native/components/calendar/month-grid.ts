@@ -4,6 +4,12 @@ import { dayItemsInOrder, eventKey } from "./day-items";
 
 /** Every month is drawn as six weeks, so each page is the same height. */
 export const MONTH_WEEKS = 6;
+/**
+ * Weeks start on Sunday (7), in the Month view and wherever a day is picked
+ * from a month. Hermes has no `Intl.Locale` to ask for the region's first
+ * weekday.
+ */
+export const WEEK_START = 7;
 /** The most bars a day shows before "+N". */
 const MAX_DAY_BARS = 3;
 /** The most dots a day shows while its week is drawn small. */

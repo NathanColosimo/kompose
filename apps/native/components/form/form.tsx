@@ -1,7 +1,7 @@
 import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
-import { datePickerStyle, tint } from "@expo/ui/swift-ui/modifiers";
+import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
 import { useNavigation, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
@@ -27,11 +27,13 @@ import {
 } from "react-native";
 import { useAnimatedRef, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -76,7 +78,7 @@ const BuildQueueContext = React.createContext<
 
 /**
  * Builds a form's closed pickers one at a time, once its page has arrived.
- * iOS takes 45 to 65 ms to build a calendar or a wheel and the app stands
+ * iOS takes 45 to 65 ms to build a wheel and the app stands
  * still meanwhile, so they are built apart, each a pause too short to
  * feel, and none while the page is still sliding in.
  */
@@ -512,8 +514,8 @@ export function FormRow({
 /**
  * A picker's place under its row, with whatever goes with the picker. Its
  * content is built while it is closed and kept, clipped to no height, so
- * opening it only uncovers what is there: built with its row, a calendar or
- * a wheel held the app still for 45 to 65 ms just as the row began to open,
+ * opening it only uncovers what is there: built with its row, a wheel
+ * held the app still for 45 to 65 ms just as the row began to open,
  * and the row then showed most of the way open in one step. A drawer opened
  * before the form has built it is built then.
  */
@@ -809,43 +811,26 @@ export function FormStepper({
  */
 const WHEEL_SLOT = { alignSelf: "center", height: 216, width: 300 } as const;
 
-/**
- * What iOS asks for a month of five weeks. It keeps the height a calendar
- * opened with while the months are paged, six weeks drawn closer together
- * in it, so this is every month's height. A size from code, because a
- * closed drawer's picker has to have its size before iOS has reported one.
- */
-const CALENDAR_SLOT = { height: 348, marginHorizontal: 8 } as const;
-
-/**
- * The iOS calendar (for a date) or wheels (for a time), in a row's drawer.
- */
-export function FormDatePicker({
-  minimumDate,
-  mode,
+/** The iOS time wheels, in a row's drawer. */
+export function FormTimePicker({
+  minimum,
   onChange,
   value,
 }: {
-  minimumDate?: Date;
-  mode: "date" | "time";
-  onChange: (value: Date) => void;
-  value: Date;
+  minimum?: Temporal.PlainTime;
+  onChange: (value: Temporal.PlainTime) => void;
+  value: Temporal.PlainTime;
 }) {
   const { colorScheme } = useColorScheme();
-  const accentColor = useColor("foreground");
-  const isCalendar = mode === "date";
   return (
-    <View style={isCalendar ? CALENDAR_SLOT : WHEEL_SLOT}>
+    <View style={WHEEL_SLOT}>
       <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
         <DatePicker
-          displayedComponents={[isCalendar ? "date" : "hourAndMinute"]}
-          modifiers={[
-            datePickerStyle(isCalendar ? "graphical" : "wheel"),
-            tint(accentColor),
-          ]}
-          onDateChange={onChange}
-          range={minimumDate ? { start: minimumDate } : undefined}
-          selection={value}
+          displayedComponents={["hourAndMinute"]}
+          modifiers={[datePickerStyle("wheel")]}
+          onDateChange={(date) => onChange(dateToPlainTime(date))}
+          range={minimum ? { start: plainTimeToDate(minimum) } : undefined}
+          selection={plainTimeToDate(value)}
         />
       </Host>
     </View>

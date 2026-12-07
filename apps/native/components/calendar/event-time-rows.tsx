@@ -6,22 +6,16 @@ import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
 } from "@/components/calendar/event-times";
+import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,
   FormChip,
-  FormDatePicker,
   FormDrawer,
   FormRow,
+  FormTimePicker,
 } from "@/components/form/form";
 import { useColor } from "@/hooks/use-color";
-import {
-  dateToPlainDate,
-  dateToPlainTime,
-  formatDayLabel,
-  formatPlainTime,
-  plainDateToDate,
-  plainTimeToDate,
-} from "@/lib/time-format";
+import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
 
 export type EventTimePicker = "endDate" | "endTime" | "startDate" | "startTime";
 
@@ -111,18 +105,17 @@ export function EventTimeRows({
         }
       >
         <FormDrawer open={openPicker === "startDate"}>
-          <FormDatePicker
-            mode="date"
-            onChange={(date) => moveStart({ date: dateToPlainDate(date) })}
-            value={plainDateToDate(draft.startDate)}
+          <DayPicker
+            onChange={(date) => moveStart({ date })}
+            today={today}
+            value={draft.startDate}
           />
         </FormDrawer>
         {startTime ? (
           <FormDrawer open={openPicker === "startTime"}>
-            <FormDatePicker
-              mode="time"
-              onChange={(date) => moveStart({ time: dateToPlainTime(date) })}
-              value={plainTimeToDate(startTime)}
+            <FormTimePicker
+              onChange={(time) => moveStart({ time })}
+              value={startTime}
             />
           </FormDrawer>
         ) : null}
@@ -152,34 +145,27 @@ export function EventTimeRows({
       >
         {/* Neither picker offers an end before the start. */}
         <FormDrawer open={openPicker === "endDate"}>
-          <FormDatePicker
-            minimumDate={plainDateToDate(draft.startDate)}
-            mode="date"
-            onChange={(date) =>
-              updateDraft((current) => ({
-                ...current,
-                endDate: dateToPlainDate(date),
-              }))
+          <DayPicker
+            minimum={draft.startDate}
+            onChange={(endDate) =>
+              updateDraft((current) => ({ ...current, endDate }))
             }
-            value={plainDateToDate(draft.endDate)}
+            today={today}
+            value={draft.endDate}
           />
         </FormDrawer>
         {endTime ? (
           <FormDrawer open={openPicker === "endTime"}>
-            <FormDatePicker
-              minimumDate={
+            <FormTimePicker
+              minimum={
                 startTime && draft.endDate.equals(draft.startDate)
-                  ? plainTimeToDate(startTime)
+                  ? startTime
                   : undefined
               }
-              mode="time"
-              onChange={(date) =>
-                updateDraft((current) => ({
-                  ...current,
-                  endTime: dateToPlainTime(date),
-                }))
+              onChange={(time) =>
+                updateDraft((current) => ({ ...current, endTime: time }))
               }
-              value={plainTimeToDate(endTime)}
+              value={endTime}
             />
           </FormDrawer>
         ) : null}

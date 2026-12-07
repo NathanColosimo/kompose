@@ -13,10 +13,10 @@ import {
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
 import type { Temporal } from "temporal-polyfill";
+import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,
   FormChip,
-  FormDatePicker,
   FormDrawer,
   FormMenu,
   FormRow,
@@ -26,11 +26,7 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
-import {
-  dateToPlainDate,
-  formatDayLabel,
-  plainDateToDate,
-} from "@/lib/time-format";
+import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS: readonly {
   label: string;
@@ -163,11 +159,11 @@ function RepeatEndsRow({
     >
       {untilDay ? (
         <FormDrawer open={openPicker === "until"}>
-          <FormDatePicker
-            minimumDate={plainDateToDate(endFrom)}
-            mode="date"
-            onChange={(date) => setUntil(dateToPlainDate(date))}
-            value={plainDateToDate(untilDay)}
+          <DayPicker
+            minimum={endFrom}
+            onChange={setUntil}
+            today={today}
+            value={untilDay}
           />
         </FormDrawer>
       ) : null}

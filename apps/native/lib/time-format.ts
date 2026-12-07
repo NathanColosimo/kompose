@@ -1,10 +1,5 @@
 import { Temporal } from "temporal-polyfill";
 
-/** A Temporal date as a local midnight Date, for Intl and the pickers. */
-export function plainDateToDate(plainDate: Temporal.PlainDate): Date {
-  return new Date(plainDate.year, plainDate.month - 1, plainDate.day);
-}
-
 /** "Nov 8": the short date the task rows and the editor's chips show. */
 export function formatShortDate(date: Temporal.PlainDate): string {
   return date.toLocaleString(undefined, { day: "numeric", month: "short" });
@@ -29,15 +24,7 @@ export function spokenDuration(minutes: number): string {
     : `${plural(hours, "hour")} ${plural(rest, "minute")}`;
 }
 
-export function dateToPlainDate(date: Date): Temporal.PlainDate {
-  return Temporal.PlainDate.from({
-    day: date.getDate(),
-    month: date.getMonth() + 1,
-    year: date.getFullYear(),
-  });
-}
-
-/** A Temporal time on today's date, for the pickers. */
+/** A Temporal time on today's date, for the time wheels. */
 export function plainTimeToDate(plainTime: Temporal.PlainTime): Date {
   const date = new Date();
   date.setHours(plainTime.hour, plainTime.minute, 0, 0);

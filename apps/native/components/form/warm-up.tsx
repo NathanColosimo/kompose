@@ -15,8 +15,8 @@ import { TextInput, View } from "react-native";
  * out, and taking them out then lost most of the gain.
  *
  * Not warmed, because each made things worse:
- * - The calendar and the wheels. Their first use got faster, but with them
- *   mounted here every editor opened more slowly, the first of a launch most.
+ * - The wheels. Their first use got faster, but with them mounted here
+ *   every editor opened more slowly, the first of a launch most.
  * - The keyboard. It only loads for a focused field, and focusing a hidden
  *   one stalls the app while it loads. The first keyboard of a launch starts
  *   up 145 to 230 ms after its editor does; a later one takes 70 ms. A hidden
