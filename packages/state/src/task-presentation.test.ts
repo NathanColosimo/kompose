@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { keyForMove } from "@kompose/api/routers/task/order";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
@@ -45,6 +46,7 @@ function makeTask(
     links: [],
     recurrence: null,
     seriesMasterId: null,
+    sortKey: null,
     startDate: null,
     startTime: null,
     status: "todo",
@@ -466,13 +468,17 @@ describe("time boundaries", () => {
 });
 
 describe("section grouping and ordering", () => {
-  test("Inbox overlaps Overdue and sorts by latest update without reordering date sections", () => {
+  test("Inbox overlaps Overdue and lists the newest created first, whatever was changed last", () => {
     const older = makeTask({
+      createdAt: now.subtract({ hours: 1 }).toInstant(),
       dueDate: past,
       id: "older",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
-    const newest = makeTask({ dueDate: past, id: "newest" });
+    const newest = makeTask({
+      dueDate: past,
+      id: "newest",
+      updatedAt: now.subtract({ days: 1 }).toInstant(),
+    });
     const unplanned = makeTask({ id: "unplanned", startDate: today });
     const planned = makeTask({ id: "planned", startDate: today, startTime });
     const done = makeTask({ id: "done", status: "done" });
@@ -519,8 +525,8 @@ describe("section grouping and ordering", () => {
     const futureStart = makeTask({ id: "future-start", startDate: future });
     const newestInbox = makeTask({ id: "newest-inbox" });
     const oldestInbox = makeTask({
+      createdAt: now.subtract({ hours: 1 }).toInstant(),
       id: "oldest-inbox",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
     const newestDone = makeTask({ id: "newest-done", status: "done" });
     const oldestDone = makeTask({
@@ -563,6 +569,35 @@ describe("section grouping and ordering", () => {
         oldestInbox,
       ],
     });
+  });
+
+  test("a task put in a place by hand keeps it in the Inbox, Today and a tag's list", () => {
+    const created = (hoursAgo: number) =>
+      now.subtract({ hours: hoursAgo }).toInstant();
+    const first = makeTask({ createdAt: created(1), id: "first" });
+    const second = makeTask({ createdAt: created(2), id: "second" });
+    // Created before both, then put between them.
+    const last = makeTask({ createdAt: created(3), id: "moved" });
+    const moved = {
+      ...last,
+      sortKey: keyForMove([first, second, last], {
+        from: 2,
+        now: now.epochMilliseconds,
+        to: 1,
+      }),
+    };
+    const dated = (task: TaskSelectDecoded) => ({ ...task, startDate: today });
+    expect(getTaskSections([moved, second, first], context).inboxTasks).toEqual(
+      [first, moved, second]
+    );
+    expect(
+      getTaskSections([moved, second, first].map(dated), context).unplannedTasks
+    ).toEqual([first, moved, second].map(dated));
+    // A tag's list is by date first; the order by hand settles the rest.
+    const due = makeTask({ createdAt: created(4), dueDate: future, id: "due" });
+    expect(
+      getTagTaskSections([moved, second, first, due], tag.id, context).todoTasks
+    ).toEqual([due, first, moved, second]);
   });
 
   test("empty lists and absent tag selection produce empty sections", () => {

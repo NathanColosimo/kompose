@@ -15,18 +15,20 @@ import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
+import { keyAt } from "./order";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
 
-type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
+type SystemManagedTaskField = "createdAt" | "updatedAt";
+type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField> & {
   createdAt?: never;
   tagIds?: string[];
   updatedAt?: never;
 };
-/** An `updatedAt` given here is written as is; without one the column's `$onUpdate` stamps now. */
-type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
+type TaskUpdateInput = Omit<TaskUpdate, SystemManagedTaskField> & {
   createdAt?: never;
   tagIds?: string[];
+  updatedAt?: never;
 };
 
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
@@ -348,6 +350,18 @@ function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
         key !== "tagIds"
     )
   ) as TaskUpdate;
+}
+
+/**
+ * A task given another day, or none, joins the list it moves to at the top,
+ * as a new task does, unless the update says where it goes.
+ */
+function withPlaceAfterMove(task: TaskSelect, input: TaskUpdate): TaskUpdate {
+  const moves =
+    input.startDate !== undefined && input.startDate !== task.startDate;
+  return moves && input.sortKey === undefined
+    ? { ...input, sortKey: keyAt(Date.now()) }
+    : input;
 }
 
 /** Parse a date string into Temporal.PlainDate (or null). */
@@ -896,7 +910,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return yield* Effect.fail(new TaskNotFoundError({ taskId }));
       }
 
-      const { createdAt: _createdAt, tagIds, ...dbInput } = input;
+      const {
+        createdAt: _createdAt,
+        tagIds,
+        updatedAt: _updatedAt,
+        ...dbInput
+      } = input;
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
@@ -923,10 +942,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
       } else if (hasDbUpdates) {
-        // Edit this task alone, marked as an exception to its series.
+        // Edit this task alone, marked as an exception to its series. Its
+        // place in a list is its own to begin with, so a move alone leaves
+        // it one of the series.
+        const { sortKey: _sortKey, ...edits } = dbInput;
         updatedTasks = yield* dbUpdate(userId, taskId, {
-          ...dbInput,
-          isException: true,
+          ...withPlaceAfterMove(task, dbInput),
+          ...(Object.keys(edits).length > 0 && { isException: true }),
         });
       } else {
         updatedTasks = [task];

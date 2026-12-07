@@ -1,7 +1,8 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { inOrder } from "@kompose/api/routers/task/order";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
@@ -40,9 +41,9 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  sections.inboxTasks.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-  );
+  // The two lists a task is put in by hand. Planned tasks have times.
+  sections.inboxTasks = inOrder(sections.inboxTasks);
+  sections.unplannedTasks = inOrder(sections.unplannedTasks);
   return sections;
 }
 

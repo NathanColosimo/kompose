@@ -1,5 +1,6 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { keyForMove } from "@kompose/api/routers/task/order";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -7,6 +8,7 @@ import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
@@ -15,13 +17,22 @@ import {
   Alert,
   RefreshControl,
   ScrollView,
-  View,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, {
+  FadeOut,
+  LinearTransition,
+  useAnimatedRef,
+  useScrollOffset,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
+import { inDragOrder } from "@/components/reorder/row-slots";
+import type { RowScroll } from "@/components/reorder/use-row-drag";
+import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
@@ -50,6 +61,8 @@ import { cn } from "@/lib/utils";
 
 interface TaskSection {
   data: TaskSelectDecoded[];
+  /** Its tasks are in the order they were put in by hand, and can be dragged. */
+  movable?: boolean;
   title: string;
   tone?: "overdue";
 }
@@ -81,12 +94,23 @@ const ROW_MOVES = LinearTransition.duration(ROW_MOVE_MS);
 // as collapsing. A row that joins is uncovered by the rows sliding off it.
 const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
 
+/**
+ * How long a finger rests on a row before moving it picks the row up. iOS
+ * opens the row's menu at about 500 ms, so this leaves time to start the
+ * drag, and a scroll or a swipe has moved long before it.
+ */
+const ROW_HOLD_MS = 250;
+const HELD_ROW = { opacity: 0 };
+
 /** The header's worded buttons are in the title's face, as "Today" is. */
 const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { type: "task"; task: TaskSelectDecoded };
+  | { movable: boolean; type: "task"; task: TaskSelectDecoded };
+
+const taskIdOf = (item: TaskListItem) =>
+  item.type === "task" ? item.task.id : null;
 
 // Build the Today view sections to match the web Today view ordering.
 function buildTodaySections(
@@ -100,7 +124,7 @@ function buildTodaySections(
     sections.push({ data: overdueTasks, title: "Overdue", tone: "overdue" });
   }
   if (unplannedTasks.length > 0) {
-    sections.push({ data: unplannedTasks, title: "Unplanned" });
+    sections.push({ data: unplannedTasks, movable: true, title: "Unplanned" });
   }
   if (plannedTasks.length > 0) {
     sections.push({ data: plannedTasks, title: "Planned" });
@@ -142,7 +166,7 @@ function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
       type: "header",
     });
     for (const task of section.data) {
-      items.push({ task, type: "task" });
+      items.push({ movable: section.movable ?? false, task, type: "task" });
     }
   }
   return items;
@@ -225,8 +249,9 @@ function TaskRows({
   hiddenTagId,
   isShown,
   items,
-  limit,
+  onMoveBy,
   onShowButtons,
+  reorder,
   search,
   selected,
   today,
@@ -236,10 +261,16 @@ function TaskRows({
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
   isShown: boolean;
+  /** The rows to draw. */
   items: TaskListItem[];
-  /** How many of `items` to draw. */
-  limit: number;
+  /** VoiceOver's way to reorder: a movable task one place up or down. */
+  onMoveBy: (id: string, by: -1 | 1) => void;
   onShowButtons: (row: SwipeableMethods) => void;
+  /** The drag that puts the list's movable rows in another order. */
+  reorder: Pick<
+    ReturnType<typeof useRowDrag>,
+    "copy" | "heldId" | "onRowLayout" | "order"
+  >;
   /** What is being searched for, or "": rows tint where they have it. */
   search: string;
   selected: ReadonlySet<string> | null;
@@ -252,9 +283,36 @@ function TaskRows({
   // its exit would also fade out over the list that replaces it.
   const moves = isShown ? ROW_MOVES : undefined;
   const leaves = isShown ? ROW_LEAVES : undefined;
+  const { heldId, onRowLayout, order } = reorder;
+  const drawn = order ? inDragOrder(items, order, taskIdOf) : items;
+  const held = heldId
+    ? items.find((item) => taskIdOf(item) === heldId)
+    : undefined;
+  const movableIds = items.flatMap((item) =>
+    item.type === "task" && item.movable ? [item.task.id] : []
+  );
+  const row = (task: TaskSelectDecoded) => {
+    const place = movableIds.indexOf(task.id);
+    return (
+      <TaskRow
+        actions={actions}
+        canMoveDown={place !== -1 && place < movableIds.length - 1}
+        canMoveUp={place > 0}
+        completing={completing.has(task.id)}
+        hiddenTagId={hiddenTagId}
+        onMoveBy={onMoveBy}
+        onShowButtons={onShowButtons}
+        search={search}
+        selected={selected ? selected.has(task.id) : null}
+        task={task}
+        timeZone={timeZone}
+        today={today}
+      />
+    );
+  };
   return (
     <>
-      {items.slice(0, limit).map((item) =>
+      {drawn.map((item) =>
         item.type === "header" ? (
           <Animated.View
             accessibilityLabel={`${item.title}, ${item.count} ${item.count === 1 ? "task" : "tasks"}`}
@@ -280,21 +338,24 @@ function TaskRows({
             </Text>
           </Animated.View>
         ) : (
-          <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
-            <TaskRow
-              actions={actions}
-              completing={completing.has(item.task.id)}
-              hiddenTagId={hiddenTagId}
-              onShowButtons={onShowButtons}
-              search={search}
-              selected={selected ? selected.has(item.task.id) : null}
-              task={item.task}
-              timeZone={timeZone}
-              today={today}
-            />
+          <Animated.View
+            exiting={leaves}
+            key={item.task.id}
+            layout={moves}
+            onLayout={
+              item.movable
+                ? (event) => onRowLayout(item.task.id, event)
+                : undefined
+            }
+            style={item.task.id === heldId ? HELD_ROW : undefined}
+          >
+            {row(item.task)}
           </Animated.View>
         )
       )}
+      {held?.type === "task" ? (
+        <RowCopy copy={reorder.copy}>{row(held.task)}</RowCopy>
+      ) : null}
     </>
   );
 }
@@ -339,7 +400,7 @@ function useListItems(list: string, search: string) {
     items = buildSectionItems(upcomingSections(tasksQuery.data ?? [], today));
     empty = <EmptyMessage>Nothing planned after today.</EmptyMessage>;
   } else {
-    items = inboxTasks.map((task) => ({ task, type: "task" }));
+    items = inboxTasks.map((task) => ({ movable: true, task, type: "task" }));
     empty = (
       <EmptyMessage>Your inbox is empty. Tap + to add a task.</EmptyMessage>
     );
@@ -365,8 +426,10 @@ function TaskList({
   completing,
   isShown,
   list,
+  onReorder,
   onShowButtons,
   rows,
+  scroll,
   search = "",
   selected,
 }: {
@@ -375,9 +438,12 @@ function TaskList({
   isShown: boolean;
   /** "inbox", "today", "upcoming", or a tag's ID. */
   list: string;
+  /** Saves the place a task was dragged to. */
+  onReorder: (id: string, sortKey: string) => void;
   onShowButtons: (row: SwipeableMethods) => void;
   /** How many rows to draw. The list on screen draws `FIRST_ROWS` at least. */
   rows: number;
+  scroll: RowScroll;
   /** The search field's text: the rows are then what it finds, not `list`. */
   search?: string;
   /** The tasks picked while selecting, by ID. Null when not selecting. */
@@ -391,34 +457,68 @@ function TaskList({
   const laterRows = React.useDeferredValue(rows);
   const laterSelected = React.useDeferredValue(selected);
   const source = isShown ? items : laterItems;
+  const drawn = source.slice(
+    0,
+    isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows
+  );
+
+  // Rows are dragged in the list on screen, and not while they are being
+  // selected, where a touch on a row picks it.
+  const canReorder = isShown && selected === null;
+  // Among every movable task, drawn yet or not: the last row drawn may have
+  // others after it.
+  const move = (id: string, to: (from: number) => number) => {
+    const tasks = items.flatMap((item) =>
+      item.type === "task" && item.movable ? [item.task] : []
+    );
+    const from = tasks.findIndex((task) => task.id === id);
+    onReorder(id, keyForMove(tasks, { from, now: Date.now(), to: to(from) }));
+  };
+  const moveBy = (id: string, by: -1 | 1) => move(id, (from) => from + by);
+  const { containerRef, copy, gesture, heldId, onRowLayout, order } =
+    useRowDrag({
+      enabled: canReorder,
+      holdMs: ROW_HOLD_MS,
+      onMove: ({ id, to }) => move(id, () => to),
+      run: canReorder
+        ? drawn.flatMap((item) =>
+            item.type === "task" && item.movable ? [item.task.id] : []
+          )
+        : [],
+      scroll,
+    });
 
   return (
-    <View
-      accessibilityElementsHidden={!isShown}
-      className={isShown ? undefined : "hidden"}
-      // Always a view of its own. React Native would leave it out while it
-      // has no style, and showing or hiding the list would then move every
-      // row to another parent, which takes a few frames.
-      collapsable={false}
-      pointerEvents={isShown ? "auto" : "none"}
-    >
-      {source.length === 0 ? (
-        empty
-      ) : (
-        <TaskRows
-          actions={actions}
-          completing={completing}
-          hiddenTagId={isTag && !search ? list : null}
-          isShown={isShown}
-          items={source}
-          limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
-          onShowButtons={onShowButtons}
-          search={search}
-          selected={isShown ? selected : laterSelected}
-          today={today}
-        />
-      )}
-    </View>
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        accessibilityElementsHidden={!isShown}
+        className={isShown ? undefined : "hidden"}
+        // Always a view of its own. React Native would leave it out while it
+        // has no style, and showing or hiding the list would then move every
+        // row to another parent, which takes a few frames.
+        collapsable={false}
+        pointerEvents={isShown ? "auto" : "none"}
+        ref={containerRef}
+      >
+        {drawn.length === 0 ? (
+          empty
+        ) : (
+          <TaskRows
+            actions={actions}
+            completing={completing}
+            hiddenTagId={isTag && !search ? list : null}
+            isShown={isShown}
+            items={drawn}
+            onMoveBy={moveBy}
+            onShowButtons={onShowButtons}
+            reorder={{ copy, heldId, onRowLayout, order }}
+            search={search}
+            selected={isShown ? selected : laterSelected}
+            today={today}
+          />
+        )}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -436,6 +536,15 @@ export default function TasksScreen() {
 
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
+
+  // For a dragged row, which scrolls the list at its edges.
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const rowScroll: RowScroll = {
+    // In a tab, the bottom inset is the tab bar's height.
+    bars: { bottom: useSafeAreaInsets().bottom, top: useHeaderHeight() },
+    offset: useScrollOffset(scrollRef),
+    ref: scrollRef,
+  };
 
   const lists = ["inbox", "today", "upcoming", ...tags.map((tag) => tag.id)];
   const [picked, setPicked] = React.useState("inbox");
@@ -530,13 +639,10 @@ export default function TasksScreen() {
   // The beats still running, by task ID. One that has started ends in its
   // write, whichever list or tab is on screen by then.
   const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /**
-   * What the Undo notice says, and the tasks it is about, each with the
-   * `updatedAt` it had before it was completed.
-   */
+  /** What the Undo notice says, and the tasks it is about, by ID. */
   const [completed, setCompleted] = React.useState<{
+    ids: string[];
     message: string;
-    tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
   } | null>(null);
 
   // A task stays picked while another list or a search is on screen.
@@ -580,11 +686,11 @@ export default function TasksScreen() {
    */
   function offerUndo(tasks: TaskSelectDecoded[]) {
     const notice = {
+      ids: tasks.map(({ id }) => id),
       message:
         tasks.length === 1
           ? `Completed “${tasks[0]?.title}”`
           : `Completed ${tasks.length} tasks`,
-      tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
     };
     const hideNotice = () =>
       setCompleted((current) => (current === notice ? null : current));
@@ -622,13 +728,14 @@ export default function TasksScreen() {
     return true;
   }
 
-  /**
-   * Undo passes the `updatedAt` the task had before it was completed, so the
-   * Inbox, which lists the newest update first, shows it where it was.
-   */
-  function markTodo(id: string, updatedAt?: Temporal.Instant) {
+  function markTodo(id: string) {
     setIsCompleting(id, false);
-    update({ id, scope: "this", task: { status: "todo", updatedAt } });
+    update({ id, scope: "this", task: { status: "todo" } });
+  }
+
+  function reorder(id: string, sortKey: string) {
+    rowShowingButtons.current?.close();
+    update({ id, scope: "this", task: { sortKey } });
   }
 
   // Outside `actions` because the Schedule menu calls it too. When that
@@ -742,7 +849,7 @@ export default function TasksScreen() {
       {/* First, so the tab bar shrinks as this scrolls. One scroll view for
           every list: the chips stay where they are when the rows under them
           change. */}
-      <ScrollView
+      <Animated.ScrollView
         // Room to scroll the last row out from under the Undo notice.
         contentContainerStyle={{
           paddingBottom: 24 + (completed ? COMPLETED_NOTICE_HEIGHT : 0),
@@ -766,6 +873,7 @@ export default function TasksScreen() {
           }
         }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        ref={scrollRef}
         refreshControl={
           <RefreshControl
             onRefresh={handleRefresh}
@@ -774,6 +882,7 @@ export default function TasksScreen() {
           />
         }
         scrollEventThrottle={100}
+        scrollToOverflowEnabled
       >
         {search ? null : (
           <ListChips
@@ -793,8 +902,10 @@ export default function TasksScreen() {
             completing={completing}
             isShown
             list={list}
+            onReorder={reorder}
             onShowButtons={showRowButtons}
             rows={KEPT_ROWS + moreRows}
+            scroll={rowScroll}
             search={search}
             selected={selected}
           />
@@ -814,13 +925,15 @@ export default function TasksScreen() {
               isShown={isShown}
               key={each}
               list={each}
+              onReorder={reorder}
               onShowButtons={showRowButtons}
               rows={rows}
+              scroll={rowScroll}
               selected={selected}
             />
           );
         })}
-      </ScrollView>
+      </Animated.ScrollView>
 
       <Stack.SearchBar
         onCancelButtonPress={() => setSearchText("")}
@@ -843,9 +956,9 @@ export default function TasksScreen() {
           message={completed.message}
           onUndo={() => {
             setCompleted(null);
-            for (const task of completed.tasks) {
-              if (!cancelBeat(task.id)) {
-                markTodo(task.id, task.updatedAt);
+            for (const id of completed.ids) {
+              if (!cancelBeat(id)) {
+                markTodo(id);
               }
             }
           }}

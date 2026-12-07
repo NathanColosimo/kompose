@@ -89,6 +89,12 @@ export const taskTable = pgTable(
 
     /** Points to the master task of the series. null=non-recurring, self=master, other=occurrence */
     seriesMasterId: uuid("series_master_id"),
+    /**
+     * Where the task sits in a list ordered by hand: smaller sorts first.
+     * Null until the task is first moved; it then sorts by when it was
+     * created, newest first. See documents/task-order.md.
+     */
+    sortKey: text("sort_key"),
     /** Local scheduling date; without startTime, the task is unplanned. */
     startDate: date("start_date", { mode: "string" }),
     /** Local HH:mm:ss, combined with startDate for calendar scheduling. */

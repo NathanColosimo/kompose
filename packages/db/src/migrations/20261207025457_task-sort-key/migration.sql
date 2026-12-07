@@ -1,0 +1,1 @@
+ALTER TABLE "task" ADD COLUMN "sort_key" text;

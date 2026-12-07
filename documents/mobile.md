@@ -13,6 +13,8 @@
     completion can be undone from a notice above the tab bar.
   - Swipe a row left for "Today" (or "Tomorrow") and Delete; hold it for the
     full menu.
+  - Put the Inbox, or a day's Unplanned tasks, in order: hold a row for a
+    moment, then drag it.
   - Search every task: the header's magnifying glass opens the search field.
   - Select several tasks and schedule, tag, complete or delete them
     together: "Select" in the header's ⋯ menu or in a row's long-press menu.
@@ -662,8 +664,13 @@ calendar bare for about 400 ms before the editor came.
   - Showing or hiding a list changes one prop of its rows' component
     (`TaskRows`), `isShown`, and `TaskRow` is memoized, so no row renders
     again then. The screen passes mutation functions, not mutation objects,
-    which are new on every render. From the tap to the end of React's
-    commit a chip takes about 7 ms.
+    which are new on every render. From the chip's handler to the end of
+    React's commit a chip takes 7 to 13 ms.
+  - That needs React Compiler to compile the screen, its lists and
+    `useRowDrag`. It skips a whole component or hook that reads a ref
+    while drawing (`drag.containerRef` read off a hook's result counts) or
+    tests an optional chain in a comparison, and then every row gets new
+    handlers and draws again: 40 to 50 ms a chip.
   - A chip acts when the finger lifts, so a drag that starts on a chip
     scrolls the row of chips and picks nothing. Its pressed state shows
     when the finger lands, which is why a recording shows the rows change
@@ -689,6 +696,60 @@ calendar bare for about 400 ms before the editor came.
   closes. Reaching that point gives a medium haptic tap, as a full swipe in
   Mail does; letting go adds none. Only one row shows its buttons at a time: swiping another row or
   scrolling the list closes it.
+- Reordering by dragging: the Inbox and Today's Unplanned section, which
+  are in the order [task-order.md](./task-order.md) describes. The code is
+  `components/reorder/` (`useRowDrag`, `RowCopy`, and the pure
+  `row-slots.ts`).
+  - **How it starts:** rest a finger on a row for 250 ms (`ROW_HOLD_MS`),
+    then move it up or down. Nothing shows until the row is picked up. A
+    finger that moves sooner scrolls or swipes, one that lifts taps, and
+    one that stays still gets the system's menu at about 500 ms, all as
+    before. Tried first and not kept: a pan that takes the touch after a
+    long press (`activateAfterLongPress`). The system's menu then never
+    opened, on any row. A handle on each row was not built: the row's
+    trailing edge is where a swipe left starts, and a handle there is a
+    fourth thing to hit on a row that already has a circle, a link and a
+    swipe.
+  - **One gesture for the list,** on the box around its rows, not one per
+    row: a row whose view is moved in the list loses its touch. The
+    gesture is a pan with `manualActivation`. It fails as soon as the touch
+    isn't a pick-up (it lands off the movable rows, moves more than 8
+    points before the hold is up, or moves sideways after), because the
+    scroll view waits for a gesture that hasn't decided. The 8 is under
+    the 10 points a scroll view itself waits for.
+  - **The held row** is hidden and drawn a second time over the list
+    (`RowCopy`), 2% larger with a soft shadow, and in dark mode a light
+    rim, since a shadow can't be seen there (as a lifted calendar block).
+    The copy follows the finger on the UI thread and stays inside the rows
+    it can move among. Picking up gives a medium haptic tap, as lifting a
+    calendar block does.
+  - **The other rows part** as the copy's top edge passes the middle of
+    each: React puts the hidden row in its new place and the rows' own
+    layout animation (180 ms, below) slides them. Each pass gives a
+    selection tap. The places are worked out from the other rows' heights
+    without the held row, so a tall row and a short one can't swap back and
+    forth under a still finger.
+  - **Near the top or bottom of the list** the list scrolls under the
+    finger, faster nearer the edge (`edgeScrollSpeed`, shared with the
+    calendar), once the finger has moved toward that edge. It stops when
+    the movable rows' own end is in view. The edges are the header's and
+    the tab bar's, not the screen's. The scroll view sets
+    `scrollToOverflowEnabled`: React Native otherwise stops a scroll made
+    in code a tab bar's height short of where a finger can scroll, and the
+    copy went on without the list. Rows the list draws as it scrolls
+    (past its first 30) join the rows the held one can pass.
+  - **Dropped,** the copy settles into the hidden row's place over 220 ms,
+    a little longer than the rows take to part, and is then swapped for the
+    row in one commit, so nothing jumps. The move is one `tasks.update`
+    with the new key (`keyForMove`), optimistic like every other change,
+    with the same error alert if it fails. The list keeps the dragged
+    order until its own tasks change, so there is no frame of the old
+    order between the drop and the optimistic update. A drag the system
+    cancels (a call, a notification pulled down) puts the row back.
+  - Off in select mode and for search results. Overdue, Planned, Upcoming
+    and tag rows don't move: those lists are in order by date.
+  - With VoiceOver, a movable row has the actions "Move up" and "Move down"
+    (a place among the movable rows), saved as a drop is.
 - When the tasks of the list on screen change, its rows move (180 ms): a
   row that leaves fades while the rows under it slide up over it, a row that
   comes back is uncovered as they slide down, and a row that changes section
@@ -722,12 +783,9 @@ calendar bare for about 400 ms before the editor came.
   (`components/tasks/completed-notice.tsx`), for 4 seconds, 20 with
   VoiceOver on, which also announces it. The next completion replaces it.
   Undo inside the beat stops the write. After it, Undo marks the task not
-  done and sends the `updatedAt` it had before it
-  was completed, which the server stores in place of the time of the Undo.
-  The Inbox lists the newest update first, so the task returns to where it
-  was, not to the top. Marking a done task not done from a Done section is
-  an edit like any other and is stamped now. Delete asks first and has no
-  undo. While the notice shows, the list has its height more room at the
+  done, and the task is back where it was: completing a task doesn't change
+  its place in a list ([task-order.md](./task-order.md)). Delete asks first
+  and has no undo. While the notice shows, the list has its height more room at the
   bottom, so the last row can be scrolled out from under it.
 - Search: a native search field in the header (`Stack.SearchBar`, placed
   `stacked`), hidden under the bar until the header's magnifying
@@ -814,7 +872,7 @@ calendar bare for about 400 ms before the editor came.
     on those that don't have it. It is off while there are no tags.
   - **Complete** marks the picked tasks that aren't done, with no beat, and
     shows one notice, "Completed 3 tasks", whose Undo marks them all not
-    done, each with the `updatedAt` it had. If a write fails the notice
+    done. If a write fails the notice
     goes, as it does for one task.
   - **Delete** asks once, with the count, and has no undo.
   - A repeating task is changed for this occurrence only, by all four,

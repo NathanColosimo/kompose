@@ -871,7 +871,7 @@ function Surface({
 }
 
 /** A lifted card's rim on the dark page: the text colour, at 60%. */
-const LIFTED_RIM_DARK = mixColor(
+export const LIFTED_RIM_DARK = mixColor(
   THEME.dark.foreground,
   THEME.dark.background,
   0.6

@@ -1,9 +1,16 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { inOrder } from "@kompose/api/routers/task/order";
 import { Temporal } from "temporal-polyfill";
 
 type SlotTask = Pick<
   TaskSelectDecoded,
-  "dueDate" | "startDate" | "startTime" | "status" | "updatedAt"
+  | "createdAt"
+  | "dueDate"
+  | "id"
+  | "sortKey"
+  | "startDate"
+  | "startTime"
+  | "status"
 >;
 
 /**
@@ -13,7 +20,7 @@ type SlotTask = Pick<
 export interface SlotTasks<Task> {
   /** Dated or due today or before, the longest waiting first. */
   due: Task[];
-  /** With no date, the last changed first, as the Inbox lists them. */
+  /** With no date, in the order the Inbox lists them. */
   inbox: Task[];
   /** Dated after today, the soonest first. */
   later: Task[];
@@ -52,9 +59,7 @@ export function slotTasks<Task extends SlotTask>(
   offered.due = dated
     .sort((a, b) => Temporal.PlainDate.compare(a.day, b.day))
     .map(({ task }) => task);
-  offered.inbox.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-  );
+  offered.inbox = inOrder(offered.inbox);
   offered.later.sort((a, b) =>
     Temporal.PlainDate.compare(a.startDate ?? today, b.startDate ?? today)
   );

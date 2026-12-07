@@ -259,8 +259,11 @@ function MatchedNotes({
  */
 export const TaskRow = React.memo(function TaskRowInner({
   actions,
+  canMoveDown = false,
+  canMoveUp = false,
   completing,
   hiddenTagId,
+  onMoveBy,
   onShowButtons,
   search,
   selected,
@@ -269,10 +272,15 @@ export const TaskRow = React.memo(function TaskRowInner({
   today,
 }: {
   actions: TaskRowActions;
+  /** In a list in hand order, whether VoiceOver can move it down a place. */
+  canMoveDown?: boolean;
+  canMoveUp?: boolean;
   /** Just marked done: it shows as done before the write that makes it so. */
   completing: boolean;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
+  /** Moves it a place up or down, for VoiceOver's "Move up" and "Move down". */
+  onMoveBy?: (id: string, by: -1 | 1) => void;
   /** Called when a swipe left has uncovered this row's buttons. */
   onShowButtons: (row: SwipeableMethods) => void;
   /** What is being searched for, tinted where the row has it. Or "". */
@@ -378,9 +386,23 @@ export const TaskRow = React.memo(function TaskRowInner({
         <Link asChild href={`/task/${task.id}`}>
           <Link.Trigger>
             <Pressable
+              accessibilityActions={[
+                ...(canMoveUp ? [{ label: "Move up", name: "moveUp" }] : []),
+                ...(canMoveDown
+                  ? [{ label: "Move down", name: "moveDown" }]
+                  : []),
+              ]}
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className="gap-1 py-3 pr-4 active:opacity-60"
+              onAccessibilityAction={({ nativeEvent }) => {
+                if (nativeEvent.actionName === "moveUp") {
+                  onMoveBy?.(task.id, -1);
+                }
+                if (nativeEvent.actionName === "moveDown") {
+                  onMoveBy?.(task.id, 1);
+                }
+              }}
               style={{ paddingLeft: ROW_INSET }}
             >
               <Text

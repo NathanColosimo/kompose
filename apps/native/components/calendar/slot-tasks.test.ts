@@ -8,16 +8,18 @@ const TODAY = Temporal.PlainDate.from("2026-12-06");
 
 function task(
   title: string,
-  at: { due?: string; start?: string; time?: string; updated?: string } = {},
+  at: { created?: string; due?: string; start?: string; time?: string } = {},
   status: "done" | "todo" = "todo"
 ) {
   return {
+    createdAt: Temporal.Instant.from(at.created ?? "2026-12-01T00:00:00Z"),
     dueDate: at.due ? Temporal.PlainDate.from(at.due) : null,
+    id: title,
+    sortKey: null,
     startDate: at.start ? Temporal.PlainDate.from(at.start) : null,
     startTime: at.time ? Temporal.PlainTime.from(at.time) : null,
     status,
     title,
-    updatedAt: Temporal.Instant.from(at.updated ?? "2026-12-01T00:00:00Z"),
   };
 }
 
@@ -58,11 +60,11 @@ test("what is overdue or for today comes first, the longest waiting first", () =
   ]);
 });
 
-test("the Inbox is last changed first, and later days soonest first", () => {
+test("the Inbox is in its own order, and later days soonest first", () => {
   const offered = slotTasks(
     [
-      task("old", { updated: "2026-11-01T00:00:00Z" }),
-      task("new", { updated: "2026-12-05T00:00:00Z" }),
+      task("old", { created: "2026-11-01T00:00:00Z" }),
+      task("new", { created: "2026-12-05T00:00:00Z" }),
       task("due ahead", { due: "2026-12-20" }),
       task("next week", { start: "2026-12-14" }),
       task("tomorrow", { start: "2026-12-07" }),
