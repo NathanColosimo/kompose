@@ -358,14 +358,16 @@ export const TaskRow = React.memo(function TaskRowInner({
         <View className="flex-row">
           {canMove ? (
             <SwipeAction
-              className="bg-secondary"
+              // Filled like Done on the other side: a pale circle beside
+              // Delete's red read as a button that was off.
+              className="bg-foreground"
               icon={quickDay.icon}
               label={quickDay.label}
               onPress={() => run(() => actions.onMoveTo(task, quickDay.date))}
               opened={opened}
               shownBy={0.9}
               shownFrom={0.45}
-              tint="text-foreground"
+              tint="text-background"
             />
           ) : null}
           <SwipeAction

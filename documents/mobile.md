@@ -690,7 +690,9 @@ calendar bare for about 400 ms before the editor came.
   action, because that change needs a scope, which the editor asks for.
   The swipe buttons are hidden from VoiceOver; the menu has the same actions.
 - Swipe buttons are round, 36pt, with a label under each, on the page's own
-  background. Each grows in as the row uncovers it. "Done" is whole exactly
+  background. All three are filled: Done and the day in the text colour,
+  Delete in red. A pale day button beside the red one read as switched off.
+  Each grows in as the row uncovers it. "Done" is whole exactly
   where letting go marks the task (the row follows the finger 1:1, and the
   point is the button's full 72pt slot), so it can be read before the row
   closes. Reaching that point gives a medium haptic tap, as a full swipe in
