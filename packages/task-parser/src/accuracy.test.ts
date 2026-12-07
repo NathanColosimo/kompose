@@ -22,11 +22,11 @@ const FLOORS: Record<string, { all: number; usable: number }> = {
 };
 
 const parse = createTaskParser(shippedWeights());
-const sets = await loadCases();
 
 test.each(Object.entries(FLOORS))(
   "%s",
-  (name, floor) => {
+  async (name, floor) => {
+    const sets = await loadCases(name, false);
     const { all, usable } = score(parse, sets[name] ?? []);
     expect(all).toBeGreaterThanOrEqual(floor.all);
     expect(usable).toBeGreaterThanOrEqual(floor.usable);

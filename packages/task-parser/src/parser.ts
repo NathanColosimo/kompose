@@ -66,14 +66,7 @@ export function createTaskParser(weightsFile: ArrayBuffer) {
     );
     const logits = forward(encoded);
     const spans = decodeSpans(encoded, viterbi(encoded, logits.spans), text);
-    // Tags past the model's token limit are dropped.
-    return parsedTask(
-      text,
-      now,
-      spans,
-      tags.slice(0, encoded.tagPositions.length),
-      logits.tags
-    );
+    return parsedTask(text, now, spans, tags, logits.tags);
   };
 }
 
@@ -91,21 +84,26 @@ export function parsedTask(
 ): ParsedTask {
   // A tag span that spells out a tag ("#work", "🧹 chores" for
   // "chores") picks it whatever the classifier says.
-  const named = new Set(
-    spans
-      .filter((span) => span.label === "G")
-      .map((span) => tagKey(span.text))
-      .filter(Boolean)
-  );
-  const chosen = tags
-    .map((tag, index) => ({
-      ...tag,
-      confidence: named.has(tagKey(tag.name))
+  const named = spans
+    .filter(({ label }) => label === "G")
+    .map(({ text: name }) => tagKey(name));
+  const chosen: ParsedTask["tags"] = [];
+  // Only tags that fit within the model's token limit have logits.
+  for (let i = 0; i < tagLogits.length; i += 1) {
+    const tag = tags[i];
+    if (!tag) {
+      break;
+    }
+    const key = named.length && tagKey(tag.name);
+    const confidence =
+      key && named.includes(key)
         ? 1
-        : 1 / (1 + Math.exp(-(tagLogits[index] as number))),
-    }))
-    .filter((tag) => tag.confidence >= TAG_THRESHOLD)
-    .sort((a, b) => b.confidence - a.confidence);
+        : 1 / (1 + Math.exp(-(tagLogits[i] ?? Number.NEGATIVE_INFINITY)));
+    if (confidence >= TAG_THRESHOLD) {
+      chosen.push({ ...tag, confidence });
+    }
+  }
+  chosen.sort((a, b) => b.confidence - a.confidence);
   return { ...resolveFields({ now, spans, text }), spans, tags: chosen };
 }
 

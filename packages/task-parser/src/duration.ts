@@ -5,7 +5,6 @@ import {
   NUMBER_WORDS,
   QUARTER_WORDS,
   TIME_UNITS,
-  UNIT_WORD_PATTERN,
   UNIT_WORDS,
   VULGAR_FRACTION,
   vulgarFractionValue,
@@ -17,10 +16,6 @@ const NUMBER = /^(?:\d+|\d*\.\d+)$/u;
 const MIXED_FRACTION = new RegExp(`(\\d*)(${VULGAR_FRACTION})`, "gu");
 const FRACTION =
   /(?:(?<![\d/.])(?<whole>\d+)\s+)?(?<![\d/.])(?<numerator>[1-3])\/(?<denominator>[2-4])(?![\d/])/gu;
-const UNIT_HYPHEN = new RegExp(
-  ` *[-‑–—] *(?=(?:${UNIT_WORD_PATTERN})\\b)`,
-  "gu"
-);
 const TOKEN_SEPARATOR = /[^a-z0-9.:-]+/u;
 const QUARTER_HYPHEN = new RegExp(
   `(?<=\\p{L})-(?=(?:${QUARTER_WORDS.join("|")})\\b)`,
@@ -32,8 +27,7 @@ const FILLER =
 function durationTokens(phrase: string) {
   return phrase
     .toLowerCase()
-    .replace(/\s+/gu, " ")
-    .replace(/\bor so\b/gu, " ")
+    .replace(/\bor\s+so\b/gu, " ")
     .replace(MIXED_FRACTION, (_match, whole: string, glyph: string) =>
       String(Number(whole) + vulgarFractionValue(glyph))
     )
@@ -45,44 +39,36 @@ function durationTokens(phrase: string) {
     .replace(/(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/gu, " ")
     .replace(HYPHENATED_CARDINAL, "$1 $2")
     .replace(QUARTER_HYPHEN, " ")
-    .replace(UNIT_HYPHEN, " ")
     .replace(/[-–—]/gu, " - ")
     .split(TOKEN_SEPARATOR)
     .filter((token) => !FILLER.test(token));
 }
 
 function amountOf(token: string) {
-  if (token === "a" || token === "an") {
-    return null;
-  }
-  return NUMBER.test(token)
-    ? Number(token)
-    : (lookup(NUMBER_WORDS, token) ?? null);
+  return NUMBER.test(token) ? Number(token) : lookup(NUMBER_WORDS, token);
 }
 
 const isAmount = (token: string) =>
-  (amountOf(token) ?? lookup(FRACTION_WORDS, token)) !== undefined ||
-  token === "a" ||
-  token === "an" ||
+  amountOf(token) !== undefined ||
+  lookup(FRACTION_WORDS, token) !== undefined ||
   CLOCK.test(token);
 
 function rangeSeparator(tokens: string[]) {
   const first = tokens.findIndex(isAmount);
-  const last = tokens.findLastIndex(isAmount);
-  for (let index = first + 1; index < last; index += 1) {
-    const token = tokens[index];
+  for (let i = first + 1; i < tokens.length; i += 1) {
+    const token = tokens[i];
     if (token === "to" || token === "or") {
-      return index;
+      return tokens.slice(i + 1).some(isAmount) ? i : -1;
     }
-    const left = tokens[index - 1] ?? "";
+    const left = tokens[i - 1] ?? "";
     if (
       token === "-" &&
       left !== "a" &&
       left !== "an" &&
       (isAmount(left) || lookup(UNIT_WORDS, left)) &&
-      isAmount(tokens[index + 1] ?? "")
+      isAmount(tokens[i + 1] ?? "")
     ) {
-      return index;
+      return i;
     }
   }
   return -1;
@@ -113,13 +99,17 @@ function readDuration(tokens: string[]) {
       lastUnit = unit;
       continue;
     }
+    if (token === "a" || token === "an") {
+      continue;
+    }
     const number = amountOf(token);
     const amount = number ?? lookup(FRACTION_WORDS, token);
     if (amount === undefined) {
       continue;
     }
     const quarters =
-      number !== null && lookup(FRACTION_WORDS, tokens[index + 1]) === 0.25;
+      number !== undefined &&
+      lookup(FRACTION_WORDS, tokens[index + 1]) === 0.25;
     pending = (pending ?? 0) + (quarters ? amount / 4 : amount);
     index += Number(quarters);
   }

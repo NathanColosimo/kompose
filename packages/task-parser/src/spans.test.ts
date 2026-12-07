@@ -9,15 +9,9 @@ describe("parseMarkup", () => {
     expect(text).toBe(
       "remind me to call mom tmrw at 4 for 30 min, ask about passports"
     );
-    expect(
-      spans.map((span) => [span.label, text.slice(span.start, span.end)])
-    ).toEqual([
-      ["F", "remind me to"],
-      ["T", "call mom"],
-      ["S", "tmrw at 4"],
-      ["M", "30 min"],
-      ["D", "ask about passports"],
-    ]);
+    for (const span of spans) {
+      expect(span.text).toBe(text.slice(span.start, span.end));
+    }
     expect(toMarkup(text, spans)).toBe(marked);
   });
 
