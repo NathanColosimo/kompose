@@ -1,9 +1,7 @@
-import type { PluginId } from "@kompose/plugins";
 import { pluginIdSchema } from "@kompose/plugins";
 import { Effect } from "effect";
+import { pluginServers } from "../plugin-servers";
 import type { AppServices } from "../runtime";
-import { handleGoogleCalendarWebhook } from "./google-cal/notification";
-import { handleWhoopWebhook } from "./whoop";
 
 /** What a handler decides about one call from an outside service. */
 interface WebhookResult {
@@ -18,15 +16,9 @@ interface WebhookResult {
  * services sign the exact bytes of the body. Anything slow goes in `work`:
  * services stop waiting after a few seconds and send the call again.
  */
-type WebhookHandler = (
+export type WebhookHandler = (
   request: Request
 ) => WebhookResult | Promise<WebhookResult>;
-
-/** The handler behind `/api/webhooks/<plugin ID>`, for each plugin that sends webhooks. */
-const webhookHandlers = new Map<PluginId, WebhookHandler>([
-  ["google-calendar", handleGoogleCalendarWebhook],
-  ["whoop", handleWhoopWebhook],
-]);
 
 /**
  * Answers a call to `/api/webhooks/<source>`. The caller sends `response`,
@@ -36,7 +28,7 @@ const webhookHandlers = new Map<PluginId, WebhookHandler>([
 export async function receiveWebhook(source: string, request: Request) {
   const pluginId = pluginIdSchema.safeParse(source);
   const handler = pluginId.success
-    ? webhookHandlers.get(pluginId.data)
+    ? pluginServers[pluginId.data].webhook
     : undefined;
   if (!handler) {
     return { response: new Response("Unknown webhook", { status: 404 }) };

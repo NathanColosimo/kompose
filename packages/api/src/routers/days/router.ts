@@ -5,50 +5,16 @@ import {
 } from "@kompose/db/schema/activity";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
-import type { PluginId } from "@kompose/plugins";
 import { pluginIds } from "@kompose/plugins";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
-import type { Temporal } from "temporal-polyfill";
 import { authed } from "../..";
+import { pluginServers } from "../../plugin-servers";
 import { publishToUser } from "../../realtime/sync";
-import type { AppServices } from "../../runtime";
-import { CronometerService } from "../cronometer/service";
-import { WhoopService } from "../whoop/service";
 
 const INSERT_ROWS = 5000;
 
 const os = authed.days;
-
-/**
- * A plugin that fetches its data stores the days of a read that it never
- * stored, before the read answers. Each runs on every read and finds the
- * user's own connections, so it does nothing for a user who has none. A new
- * plugin's goes here. See "Keeping the rows current" in documents/plugins.md.
- */
-const readSyncs = new Map<
-  PluginId,
-  (
-    userId: string,
-    startDate: Temporal.PlainDate,
-    endDate: Temporal.PlainDate
-  ) => Effect.Effect<void, unknown, AppServices>
->([
-  [
-    "cronometer",
-    (userId, startDate, endDate) =>
-      CronometerService.use((cronometer) =>
-        cronometer.syncMissing(userId, startDate, endDate)
-      ),
-  ],
-  [
-    "whoop",
-    (userId, startDate, endDate) =>
-      WhoopService.use((whoop) =>
-        whoop.syncMissing(userId, startDate, endDate)
-      ),
-  ],
-]);
 
 export const daysRouter = {
   list: os.list.effect(function* ({ context, input }) {
@@ -58,13 +24,13 @@ export const daysRouter = {
 
     // A plugin whose provider can't be reached still has its stored days.
     yield* Effect.forEach(
-      readSyncs,
-      ([pluginId, sync]) =>
-        sync(userId, startDate, endDate).pipe(
+      Object.entries(pluginServers),
+      ([pluginId, { syncMissingDays }]) =>
+        syncMissingDays?.(userId, startDate, endDate).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("PLUGIN_READ_SYNC_FAILED", { cause, pluginId })
           )
-        ),
+        ) ?? Effect.void,
       { concurrency: "unbounded", discard: true }
     );
 
