@@ -87,6 +87,19 @@ describe("readEventTitle", () => {
     ).toBe("Review high priority #work");
   });
 
+  test("leaves a number alone in the title, at the slot's time", () => {
+    for (const marked of [
+      "[T:Review chapter] [S:4]",
+      "[T:Buy stamps] [M:30]",
+    ]) {
+      expect(reading(marked)).toMatchObject({
+        end: "2026-12-02 15:30:00",
+        start: "2026-12-02 15:00:00",
+        title: parseMarkup(marked).text,
+      });
+    }
+  });
+
   test("reads nothing from a title that would be empty", () => {
     expect(reading("[S:Lunch]")).toEqual({
       end: "2026-12-02 15:30:00",
