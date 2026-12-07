@@ -65,21 +65,23 @@ function ConnectionLink({
 
 /** Which reminders are on, or that iOS isn't letting them through. */
 function NotificationsLink() {
-  const { eventAlerts, taskReminders } = useAtomValue(reminderSettingsAtom);
+  const { dueAlerts, eventAlerts, taskReminders } =
+    useAtomValue(reminderSettingsAtom);
+  const tasks = taskReminders || dueAlerts;
   const permission = useNotificationPermission();
   // Not asked counts too: the choices outlive a reinstall, and iOS's answer
   // doesn't.
   const blocked =
     permission !== undefined &&
     permission !== "granted" &&
-    (eventAlerts || taskReminders);
+    (eventAlerts || tasks);
 
   let value = "Off";
   if (blocked) {
     value = "Not allowed";
-  } else if (eventAlerts && taskReminders) {
+  } else if (eventAlerts && tasks) {
     value = "Tasks, events";
-  } else if (taskReminders) {
+  } else if (tasks) {
     value = "Tasks";
   } else if (eventAlerts) {
     value = "Events";

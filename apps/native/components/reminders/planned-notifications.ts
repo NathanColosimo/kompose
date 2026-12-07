@@ -24,6 +24,10 @@ export const notificationTargetSchema = z.discriminatedUnion("kind", [
     startsAt: z.number(),
     taskId: z.string(),
   }),
+  // One task, on the day it is due.
+  z.object({ kind: z.literal("due"), taskId: z.string() }),
+  // Several tasks due the same day.
+  z.object({ kind: z.literal("dueList") }),
   z.object({
     accountId: z.string(),
     calendarId: z.string(),
@@ -40,7 +44,10 @@ export interface PlannedNotification {
   body: string;
   /** When it shows, in milliseconds since the epoch. */
   fireAt: number;
-  /** The same for the same task, or the same alert of the same event. */
+  /**
+   * The same for the same task's start, the same task's or day's due
+   * date, or the same alert of the same event.
+   */
   id: string;
   target: NotificationTarget;
   title: string;
@@ -49,7 +56,7 @@ export interface PlannedNotification {
 /** The parts of a task its reminder is made from. */
 type ReminderTask = Pick<
   TaskSelectDecoded,
-  "alert" | "id" | "startDate" | "startTime" | "status" | "title"
+  "alert" | "dueDate" | "id" | "startDate" | "startTime" | "status" | "title"
 >;
 
 /** A calendar, as far as its events' alerts need it. */
@@ -122,6 +129,55 @@ function taskNotifications(
           taskId: task.id,
         },
         title: task.title,
+      },
+    ];
+  });
+}
+
+/** A day's due tasks are told of one by one up to this many. */
+const MAX_DUE_EACH = 3;
+
+/**
+ * At `time` on each day a task still to do is due: a notification for each
+ * task, or one for the day when more than a few are due, so the morning
+ * brings one alert and not a pile of them.
+ */
+function dueNotifications(
+  tasks: ReminderTask[],
+  time: Temporal.PlainTime,
+  timeZone: string
+): PlannedNotification[] {
+  const dueOn = new Map<string, ReminderTask[]>();
+  for (const task of tasks) {
+    if (task.status !== "done" && task.dueDate) {
+      const date = task.dueDate.toString();
+      dueOn.set(date, [...(dueOn.get(date) ?? []), task]);
+    }
+  }
+  return [...dueOn].flatMap(([date, due]) => {
+    const fireAt = Temporal.PlainDate.from(date).toZonedDateTime({
+      plainTime: time,
+      timeZone,
+    }).epochMilliseconds;
+    if (due.length <= MAX_DUE_EACH) {
+      return due.map(
+        (task): PlannedNotification => ({
+          body: "Due today",
+          fireAt,
+          id: `due:${task.id}`,
+          target: { kind: "due", taskId: task.id },
+          title: task.title,
+        })
+      );
+    }
+    const named = due.slice(0, MAX_DUE_EACH).map((task) => task.title);
+    return [
+      {
+        body: `${named.join(", ")} and ${due.length - named.length} more`,
+        fireAt,
+        id: `due:${date}`,
+        target: { kind: "dueList" },
+        title: `${due.length} tasks due today`,
       },
     ];
   });
@@ -212,6 +268,13 @@ export function plannedNotifications({
   return [
     ...(settings.taskReminders
       ? taskNotifications(tasks, settings.taskLeadMinutes, timeZone)
+      : []),
+    ...(settings.dueAlerts
+      ? dueNotifications(
+          tasks,
+          Temporal.PlainTime.from(settings.dueAlertTime),
+          timeZone
+        )
       : []),
     ...(settings.eventAlerts
       ? eventNotifications(events, calendars, timeZone)

@@ -1335,7 +1335,7 @@ moving from large to inline are iOS's own.
 - **The list (`index.tsx`)** has the account at the top, then Appearance and
   Notifications, a Connections group with a row per plugin, and AI agents.
   Each row shows its state on the right: the appearance, which reminders are
-  on ("Tasks, events", or "Not allowed" with a warning mark when one is on
+  on ("Tasks, events", where either of the two task switches counts, or "Not allowed" with a warning mark when one is on
   and iOS hasn't allowed notifications), "2 accounts", "Connected", "Not
   connected", or how many AI apps are connected. A plugin row shows a warning
   mark with "Reconnect" when an account needs reconnecting, and with "Not
@@ -1470,8 +1470,9 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 
 ## Reminders
 
-The phone reminds of a task at its start and alerts for an event when Google
-Calendar says it does. Both are local notifications (`expo-notifications`):
+The phone reminds of a task at its start, tells of a task on the day it is
+due, and alerts for an event when Google Calendar says it does. All are
+local notifications (`expo-notifications`):
 the app schedules them with iOS while it is open, and iOS shows them whether
 or not the app is running. There is no push, no server part and no background
 fetch.
@@ -1482,14 +1483,18 @@ fetch.
   says so.
 - **Settings → Notifications** (`settings/notifications.tsx`) has a switch
   for task reminders with how long before the start they come (at the start,
-  5, 10, 15 or 30 minutes before, or an hour before), and a switch for event
-  alerts. Both start off. iOS is asked for permission the first time a switch is turned
+  5, 10, 15 or 30 minutes before, or an hour before), a "Due today" switch
+  with the time of day it tells at (9:00 AM to begin with; its chip opens
+  the time wheels under the row), and a switch for event alerts. All three
+  start off. iOS is asked for permission the first time a switch is turned
   on, never at launch. The page's first row says what iOS allows, and when
   that is "Off" a row under it opens the app's page in iOS Settings. The
   choices are saved on the phone (`reminderSettingsAtom`, in the store the
-  other on-device settings use).
+  other on-device settings use). Only what was changed is stored and the
+  rest comes from the defaults, so a setting added later has its default
+  on a phone that saved its choices before.
 - **Which tasks:** one that isn't done and has a start day and a start time.
-  A task with only a day, or only a due date, doesn't remind.
+  A task with only a day doesn't remind.
 - **A task can have its own alert**, chosen in the Alert row of its page
   (see [mobile-task-editor.md](./mobile-task-editor.md#layout)): None, at
   the start, or 5 to 60 minutes before. It is the `alert` column of the
@@ -1504,6 +1509,14 @@ fetch.
   fields it edits. Occurrences of a repeating task each have the column;
   a new series copies it to every occurrence, a "this and following" save
   writes it to those, and a new repeat pattern's occurrences keep it.
+- **Due today:** on the day a task is due, if it isn't done, one
+  notification at the time in Settings, with the task's title and "Due
+  today" under it. Up to three tasks due the same day get one each; four
+  or more get one for the day ("5 tasks due today", then the first three
+  titles "and 2 more"), so a morning brings one alert and not a pile.
+  Completing the task or moving its due date cancels or moves it, as any
+  change does. A task that also starts that day gets both: they say
+  different things.
 - **Which events:** those on the calendars shown in the Calendar tab, except
   cancelled ones and ones the user declined. An event alerts at each `popup`
   reminder Google lists for it: its own (`reminders.overrides`), or its
@@ -1519,16 +1532,19 @@ fetch.
 - **A tap opens that task's or event's page**, from a cold launch too. A
   task's opens over the tab that is showing; an event's opens over the
   Calendar on the event's day. As with a link, a tap while an editor is open
-  leaves it alone.
+  leaves it alone. The one notification for several due tasks opens the app
+  where it was: no list shows what is due today.
 - **A task's reminder has two buttons** (pull the banner down, or hold it):
   "Complete" marks the task done and "In 1 hour" moves its start to an hour
   after it (or after now, when the start has passed), which reminds again
-  then. Neither opens the app.
+  then. Neither opens the app. "Due today" for one task has "Complete"
+  alone.
 - **The plan is one pure function**, `plannedNotifications` in
   `components/reminders/planned-notifications.ts`: tasks, events, calendars,
   settings and the time in; the notifications of the next seven days out,
   soonest first, at most 64 (what iOS keeps pending). Each has a stable id
-  (`task:<id>`, or `event:<account>:<calendar>:<event>:<minutes>`), so the
+  (`task:<id>`, `due:<task id>` or `due:<date>`, or
+  `event:<account>:<calendar>:<event>:<minutes>`), so the
   same data gives the same list. `event-alerts.ts` beside it reads Google's
   reminders and words the event page's Alert menu.
 - **When it shows:** at the start of its minute. The plan drops any seconds
