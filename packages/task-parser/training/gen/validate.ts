@@ -9,8 +9,8 @@ import type { Span } from "../../src/spans";
 import { parseMarkup } from "../../src/spans";
 import { jsonFiles, ROOT, readJson, writeJsonl } from "./common";
 
-const LEADING_CUE =
-  /^(?:by|due|before|for|on|at|starting|from|until|takes|about|around)\s+/iu;
+const LEADING_CUES =
+  /^(?:(?:by|due|before|for|on|at|starting|from|until|takes|about|around)\s+)+/iu;
 const TRAILING_PUNCT = /[\s.,;:!?]+$/u;
 const DETACHED_MARK = /[#@]\s?$/u;
 const LEADING_JUNK = /^[\s\-–—:;,.>•*)]+/u;
@@ -28,37 +28,20 @@ function tidy(span: Span, fullText: string): Span {
   if (span.label === "L") {
     return span;
   }
-  let { start, end, text } = span;
-  // "#"/"@" belong to a tag mention; pull a detached one in ("# work").
+  let { start, end } = span;
+  // Include a detached tag marker ("# work").
   if (span.label === "G") {
-    const before = DETACHED_MARK.exec(fullText.slice(0, start));
-    if (before) {
-      start -= before[0].length;
-      text = fullText.slice(start, end);
-    }
+    start -= DETACHED_MARK.exec(fullText.slice(0, start))?.[0].length ?? 0;
   }
-  const junk = LEADING_JUNK.exec(text);
-  if (junk) {
-    start += junk[0].length;
-    text = text.slice(junk[0].length);
-  }
-  const meridiem = MERIDIEM.exec(fullText.slice(end));
-  if (meridiem && "SUR".includes(span.label)) {
-    end += meridiem[0].length;
-    text = fullText.slice(start, end);
+  start += LEADING_JUNK.exec(fullText.slice(start, end))?.[0].length ?? 0;
+  if ("SUR".includes(span.label)) {
+    end += MERIDIEM.exec(fullText.slice(end))?.[0].length ?? 0;
   }
   if ("SUM".includes(span.label)) {
-    for (let cue = LEADING_CUE.exec(text); cue; cue = LEADING_CUE.exec(text)) {
-      start += cue[0].length;
-      text = text.slice(cue[0].length);
-    }
+    start += LEADING_CUES.exec(fullText.slice(start, end))?.[0].length ?? 0;
   }
-  const trailing = TRAILING_PUNCT.exec(text);
-  if (trailing) {
-    end -= trailing[0].length;
-    text = text.slice(0, -trailing[0].length);
-  }
-  return { ...span, end, start, text };
+  end -= TRAILING_PUNCT.exec(fullText.slice(start, end))?.[0].length ?? 0;
+  return { ...span, end, start, text: fullText.slice(start, end) };
 }
 
 export function cleanMarkup(marked: string) {

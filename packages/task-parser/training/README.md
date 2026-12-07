@@ -30,10 +30,10 @@ need an authenticated Codex CLI available as `codex`.
 
 ## Retrain the shipped model
 
-Restore the training archive first. It includes the JSONL files listed in
-`train-run.sh` and `recipe.sh`, `data/transfer/{train8,g2u}.jsonl`, and the archived phrase pool
-`data/phrases.json`. To generate a fresh pool with the current resolver for
-phrase-swap augmentation, run `bun gen/phrases.ts`.
+Restore the labelled files listed in `train-run.sh` and `recipe.sh` under
+`data/clean/`, the transfer inputs in `data/transfer/{train8,g2u}.jsonl`, and
+the archived phrase pool in `data/phrases.json`. To generate a fresh pool
+with the current resolver, run `bun gen/phrases.ts`.
 
 `data/overrides.jsonl`, `data/overrides-v2.jsonl` and `data/overrides-v3.jsonl`
 are frozen artifacts. The loader applies them in that order.
@@ -46,9 +46,9 @@ Restore the pretrained bases from the archive, or download them.
 ./recipe.sh
 ```
 
-The recipe trains the Ettin-150M teacher for three epochs. The teacher labels the transfer pool with a minimum confidence
-of 0.6. ELECTRA-small trains for four epochs on the labelled data plus that
-pool, then fine-tunes for two epochs with int8 rounding. Both student stages
+The recipe trains the Ettin-150M teacher for three epochs. The teacher
+labels the transfer pool with a minimum confidence of 0.6. ELECTRA-small trains for four
+epochs on the labelled data plus that pool, then fine-tunes for two epochs with int8 rounding. Both student stages
 distil the same teacher's token distributions and tag probabilities with
 weight 0.8. The recipe exports `runs/s3q-electra/task-parser.bin` and writes
 the TypeScript evaluation to `logs/s3q-ts-eval.txt`.
@@ -64,8 +64,9 @@ exports to the TypeScript runtime.
 
 1. Restore the archived `data/seeds/{split,personas}.json`. The writer uses
    the training split so the evaluation seeds stay held out.
-2. Write English inputs with `bun gen/solwrite.ts <name> <calls> [concurrency] [seed]`. Provide the weighted error-analysis briefs
-   at `data/seeds/focus-v4.json` as an array of `{focus, weight}` objects.
+2. Write English inputs with
+   `bun gen/solwrite.ts <name> <calls> [concurrency] [seed]`. Provide
+   `data/seeds/focus-v4.json` as an array of `{focus, weight}` briefs.
    Briefs supply 70% of batches and general categories supply the rest.
    The writer uses archived `data/seeds/persona-tags.json` if available.
 3. After writing finishes, run `bun gen/label.ts <name> [concurrency]`.
@@ -80,7 +81,7 @@ exports to the TypeScript runtime.
 The committed `testset/test1r.jsonl` and `testset/test2.jsonl` are the
 reference fixtures. To rebuild an approximate set offline, restore its
 `data/<set>/gold.jsonl`, `fields.jsonl` and, if present, `accepted.jsonl`.
-Back up the reference files before running these commands.
+Run the commands in a temporary checkout to preserve the reference fixtures.
 
 ```sh
 bun gen/testset.ts test1r
