@@ -68,8 +68,8 @@ def swap_phrases(text: str, spans: list[dict], pools: dict[str, list[str]], rate
 TYPO_LABELS = ("T", "D", "S", "U", "R")
 
 
-def typo(text: str, spans: list[dict], rate=0.12, only: int | None = None):
-    """One realistic typo in a word of 5+ letters of a title, description or
+def typo(text: str, spans: list[dict], rate=0.12, only: int | None = None, min_word_length: int = 5):
+    """One realistic typo in a word of at least min_word_length letters in a title, description or
     date (or of spans[only]). Returns the new text and spans and the label
     typed wrong (or None)."""
     if random.random() >= rate:
@@ -80,7 +80,7 @@ def typo(text: str, spans: list[dict], rate=0.12, only: int | None = None):
             continue
         start = span["start"]
         for word in text[span["start"]:span["end"]].split(" "):
-            if len(word) >= 5 and word.isalpha():
+            if len(word) >= min_word_length and word.isalpha():
                 candidates.append((i, start, word))
             start += len(word) + 1
     if not candidates:
@@ -116,7 +116,7 @@ def holiday_pools(pools: dict[str, list[str]]) -> dict[str, list[str]]:
     return {label: [p for p in pools[label] if HOLIDAY.search(p)] for label in ("S", "U")}
 
 
-def swap_holiday(text: str, spans: list[dict], holidays: dict[str, list[str]]):
+def swap_holiday(text: str, spans: list[dict], holidays: dict[str, list[str]], min_word_length: int = 5):
     """A start or due date replaced by a holiday phrase, misspelled half the
     time (the generated data has few holidays). None if there's no date."""
     dates = [i for i, span in enumerate(spans) if holidays.get(span["label"])]
@@ -124,7 +124,7 @@ def swap_holiday(text: str, spans: list[dict], holidays: dict[str, list[str]]):
         return None
     index = random.choice(dates)
     text, spans = replace_span(text, spans, index, random.choice(holidays[spans[index]["label"]]))
-    text, spans, _ = typo(text, spans, rate=0.5, only=index)
+    text, spans, _ = typo(text, spans, rate=0.5, only=index, min_word_length=min_word_length)
     return text, spans
 
 
@@ -137,16 +137,15 @@ TITLE_HOLIDAYS = [
 ]
 
 
-def holiday_in_title(text: str, spans: list[dict]):
-    """A holiday word before the last word of a title of 2+ words, still
-    title: holidays inside a title aren't its date. None if no title fits."""
-    titles = [i for i, span in enumerate(spans) if span["label"] == "T" and " " in text[span["start"]:span["end"]].strip()]
+def holiday_in_title(text: str, spans: list[dict], allow_prefix: bool = False):
+    """Insert a holiday into a title, allowing it as the first word during replay."""
+    titles = [i for i, span in enumerate(spans) if span["label"] == "T" and (allow_prefix or " " in text[span["start"]:span["end"]].strip())]
     if not titles:
         return None
     index = random.choice(titles)
     span = spans[index]
     title = text[span["start"]:span["end"]]
-    cut = title.rstrip().rfind(" ") + 1
+    cut = 0 if allow_prefix and random.random() < 0.5 else title.rstrip().rfind(" ") + 1
     return replace_span(text, spans, index, f"{title[:cut]}{random.choice(TITLE_HOLIDAYS)} {title[cut:]}")
 
 
