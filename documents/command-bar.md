@@ -61,11 +61,13 @@ is in `packages/task-parser/training/README.md`.
   compete with the dashboard's data. Opening the command bar sooner loads it
   right away.
   The weights (14 MB, Git LFS) are kept in the Cache API between sessions.
-- Parsing runs in a SharedWorker behind an oRPC contract
-  (`packages/task-parser/src/worker-contract.ts`); Temporal values cross the
-  worker boundary as Temporal objects. Every window and tab of a deploy
-  shares one worker and one loaded model. If the worker's script can't load, its
-  `error` event fails the load, and the command bar creates plain tasks.
+- Parsing runs in a SharedWorker (`packages/task-parser/src/worker.ts`). The
+  worker loads the weights when a window connects and posts `null` once ready,
+  or the error. Each parse sends its own reply port; Temporal values cross the
+  boundary as ISO strings, and `worker-client.ts` turns them back into
+  Temporal objects. Every window and tab of a deploy shares one worker and one
+  loaded model. If the worker's script can't load, its `error` event fails the
+  load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
 
 ### URL detection

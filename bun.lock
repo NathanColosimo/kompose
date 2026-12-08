@@ -340,9 +340,6 @@
     "packages/task-parser": {
       "name": "@kompose/task-parser",
       "dependencies": {
-        "@orpc/client": "catalog:",
-        "@orpc/contract": "catalog:",
-        "@orpc/server": "catalog:",
         "temporal-polyfill": "catalog:",
       },
       "devDependencies": {

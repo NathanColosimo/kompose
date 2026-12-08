@@ -11,9 +11,6 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@orpc/client": "catalog:",
-    "@orpc/contract": "catalog:",
-    "@orpc/server": "catalog:",
     "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
