@@ -26,7 +26,7 @@ const parse = createTaskParser(shippedWeights());
 test.each(Object.entries(FLOORS))(
   "%s",
   async (name, floor) => {
-    const sets = await loadCases(name, false);
+    const sets = await loadCases(name);
     const { all, usable } = score(parse, sets[name] ?? []);
     expect(all).toBeGreaterThanOrEqual(floor.all);
     expect(usable).toBeGreaterThanOrEqual(floor.usable);
