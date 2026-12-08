@@ -4,16 +4,13 @@
  * Reads data/final/<name>/, writes data/clean/<name>.final.jsonl (and the
  * rejected items to .final.rejects.jsonl) and prints a report.
  */
-import { mkdir, readFile } from "node:fs/promises";
-import { parseDuration } from "../../src/duration";
-import { resolveFields } from "../../src/fields";
+import { mkdir } from "node:fs/promises";
 import type { Span } from "../../src/spans";
 import { parseMarkup } from "../../src/spans";
-import { resolveWhen } from "../../src/when";
-import { jsonFiles, REFERENCE_NOW as now, ROOT, writeJsonl } from "./common";
+import { jsonFiles, ROOT, readJson, writeJsonl } from "./common";
 
-const LEADING_CUE =
-  /^(?:by|due|before|for|on|at|starting|from|until|takes|about|around)\s+/iu;
+const LEADING_CUES =
+  /^(?:(?:by|due|before|for|on|at|starting|from|until|takes|about|around)\s+)+/iu;
 const TRAILING_PUNCT = /[\s.,;:!?]+$/u;
 const DETACHED_MARK = /[#@]\s?$/u;
 const LEADING_JUNK = /^[\s\-–—:;,.>•*)]+/u;
@@ -23,74 +20,54 @@ const CONNECTORS = new Set(
     " "
   )
 );
-const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/iu;
-
 /**
  * Move cue words out of date and duration spans, punctuation off span edges,
  * and a following "am"/"pm" into a time span.
  */
-export function tidy(span: Span, fullText: string): Span {
+function tidy(span: Span, fullText: string): Span {
   if (span.label === "L") {
     return span;
   }
-  let { start, end, text } = span;
-  // "#"/"@" belong to a tag mention; pull a detached one in ("# work").
+  let { start, end } = span;
+  // Include a detached tag marker ("# work").
   if (span.label === "G") {
-    const before = DETACHED_MARK.exec(fullText.slice(0, start));
-    if (before) {
-      start -= before[0].length;
-      text = fullText.slice(start, end);
-    }
+    start -= DETACHED_MARK.exec(fullText.slice(0, start))?.[0].length ?? 0;
   }
-  const junk = LEADING_JUNK.exec(text);
-  if (junk) {
-    start += junk[0].length;
-    text = text.slice(junk[0].length);
-  }
-  const meridiem = MERIDIEM.exec(fullText.slice(end));
-  if (meridiem && "SUR".includes(span.label)) {
-    end += meridiem[0].length;
-    text = fullText.slice(start, end);
+  start += LEADING_JUNK.exec(fullText.slice(start, end))?.[0].length ?? 0;
+  if ("SUR".includes(span.label)) {
+    end += MERIDIEM.exec(fullText.slice(end))?.[0].length ?? 0;
   }
   if ("SUM".includes(span.label)) {
-    for (let cue = LEADING_CUE.exec(text); cue; cue = LEADING_CUE.exec(text)) {
-      start += cue[0].length;
-      text = text.slice(cue[0].length);
-    }
+    start += LEADING_CUES.exec(fullText.slice(start, end))?.[0].length ?? 0;
   }
-  const trailing = TRAILING_PUNCT.exec(text);
-  if (trailing) {
-    end -= trailing[0].length;
-    text = text.slice(0, -trailing[0].length);
-  }
-  return { ...span, end, start, text };
+  end -= TRAILING_PUNCT.exec(fullText.slice(start, end))?.[0].length ?? 0;
+  return { ...span, end, start, text: fullText.slice(start, end) };
+}
+
+export function cleanMarkup(marked: string) {
+  const { spans, text } = parseMarkup(marked);
+  return { spans: spans.map((s) => tidy(s, text)).filter((s) => s.text), text };
 }
 
 /** The clean example, or why it was rejected. */
 function check(marked: string, tags: string[], tagList: string[]) {
-  let parsed: ReturnType<typeof parseMarkup>;
+  let parsed: ReturnType<typeof cleanMarkup>;
   try {
-    parsed = parseMarkup(marked);
+    parsed = cleanMarkup(marked);
   } catch (error) {
     return `markup: ${(error as Error).message}`;
   }
-  const spans = parsed.spans
-    .map((span) => tidy(span, parsed.text))
-    .filter((span) => span.text.length > 0);
+  const { spans, text } = parsed;
   // Long unlabelled stretches mean the generator skipped part of the task.
   let cursor = 0;
-  for (const span of [
-    ...spans,
-    { end: parsed.text.length, start: parsed.text.length },
-  ]) {
-    const gap = parsed.text.slice(cursor, span.start).toLowerCase();
+  for (const span of [...spans, { end: text.length, start: text.length }]) {
+    const gap = text.slice(cursor, span.start).toLowerCase();
     const words = gap.match(/[\p{L}']+/gu) ?? [];
     if (words.filter((word) => !CONNECTORS.has(word)).length >= 4) {
       return `unlabelled: ${gap.trim()}`;
     }
     cursor = span.end;
   }
-  const flags: string[] = [];
   if (!spans.some((span) => span.label === "T" || span.label === "L")) {
     return "no title";
   }
@@ -103,97 +80,41 @@ function check(marked: string, tags: string[], tagList: string[]) {
     }
     fixedTags.push(match);
   }
-  for (const span of spans) {
-    if (
-      (span.label === "S" || span.label === "U") &&
-      !resolveWhen(span.text, { now })
-    ) {
-      flags.push(`unresolved-${span.label}: ${span.text}`);
-    }
-    if (span.label === "M" && parseDuration(span.text) === null) {
-      flags.push(`unresolved-M: ${span.text}`);
-    }
-    if (
-      span.label === "L" &&
-      !LINK.test(span.text.replace(TRAILING_PUNCT, ""))
-    ) {
-      flags.push(`bad-L: ${span.text}`);
-    }
-  }
-  if (spans.some((span) => span.label === "R")) {
-    const fields = resolveFields({ now, spans });
-    if (!fields.recurrence) {
-      flags.push(
-        `unresolved-R: ${spans
-          .filter((span) => span.label === "R")
-          .map((span) => span.text)
-          .join(" ")}`
-      );
-    }
-  }
   return {
-    flags,
     spans,
     tagList,
     tags: [...new Set(fixedTags)],
-    text: parsed.text,
+    text,
   };
 }
 
-/** What a labelling means for the task's fields: tidied spans other than F, and tags. */
-export function meaning({ marked, tags }: { marked: string; tags: string[] }) {
-  const { spans, text } = parseMarkup(marked);
-  const kept = spans
-    .filter((span) => span.label !== "F")
-    .map((span) => tidy(span, text))
-    .filter((span) => span.text.length > 0)
-    .map((span) => `${span.label}:${span.start}:${span.end}`);
-  const tagKey = [...new Set(tags.map((tag) => tag.toLowerCase()))].sort();
-  return JSON.stringify([kept, tagKey]);
-}
-
 if (import.meta.main) {
-  const name = process.argv[2] ?? "train";
+  const name = process.argv[2];
+  if (!name) {
+    throw new Error("Usage: bun gen/validate.ts <name>");
+  }
   const dir = `${ROOT}data/final/${name}/`;
   const files = await jsonFiles(dir);
   const clean: object[] = [];
   const rejectLog: object[] = [];
-  const rejects: Record<string, number> = {};
-  const bump = (counts: Record<string, number>, key: string) => {
-    counts[key] = (counts[key] ?? 0) + 1;
-  };
-  const flagCounts: Record<string, number> = {};
-  const labelCounts: Record<string, number> = {};
   const seenText = new Set<string>();
-  let flagged = 0;
-  let total = 0;
-  let withTags = 0;
+  let duplicates = 0;
   for (const file of files) {
-    const { items } = JSON.parse(await readFile(dir + file, "utf8")) as {
+    const { items } = await readJson<{
       items: { marked: string; tagList: string[]; tags: string[] }[];
-    };
+    }>(dir + file);
     for (const [index, item] of items.entries()) {
-      total += 1;
       const example = check(item.marked, item.tags, item.tagList);
       if (typeof example === "string") {
         rejectLog.push({ ...item, reason: example });
-        bump(rejects, example.split(":")[0] ?? "");
         continue;
       }
       const key = example.text.toLowerCase();
       if (seenText.has(key)) {
-        bump(rejects, "duplicate");
+        duplicates += 1;
         continue;
       }
       seenText.add(key);
-      for (const flag of example.flags) {
-        bump(flagCounts, flag.split(":")[0] ?? "");
-      }
-      for (const label of new Set(example.spans.map((span) => span.label))) {
-        bump(labelCounts, label);
-      }
-      flagged += example.flags.length > 0 ? 1 : 0;
-      withTags += example.tags.length > 0 ? 1 : 0;
       clean.push({
         id: `${name}/${file.replace(".json", "")}/${index + 1}`,
         ...example,
@@ -204,18 +125,6 @@ if (import.meta.main) {
   await writeJsonl(`${ROOT}data/clean/${name}.final.jsonl`, clean);
   await writeJsonl(`${ROOT}data/clean/${name}.final.rejects.jsonl`, rejectLog);
   console.log(
-    JSON.stringify(
-      {
-        clean: clean.length,
-        flagged,
-        flags: flagCounts,
-        labels: labelCounts,
-        rejects,
-        total,
-        withTags,
-      },
-      null,
-      1
-    )
+    `${clean.length} accepted, ${rejectLog.length} rejected, ${duplicates} duplicates`
   );
 }

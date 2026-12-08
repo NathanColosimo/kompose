@@ -1,4 +1,4 @@
-import { KERNEL_RELAXED_WASM, KERNEL_WASM } from "./kernel-wasm";
+import { KERNEL_RELAXED_WASM, KERNEL_WASM, ROW_TILE } from "./kernel-wasm";
 import type { Int8Matrix } from "./weights";
 
 type KernelFunction = (...args: number[]) => void;
@@ -10,18 +10,15 @@ interface Exports {
   layer_norm: KernelFunction;
   linear: KernelFunction;
   memory: WebAssembly.Memory;
+  pack: KernelFunction;
   quantize: KernelFunction;
 }
 
 const PAGE = 65_536;
-const pad4 = (value: number) => Math.ceil(value / 4) * 4;
 
 function load(base64: string) {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  if (WebAssembly.validate(bytes)) {
-    return new WebAssembly.Module(bytes);
-  }
-  return null;
+  return WebAssembly.validate(bytes) ? new WebAssembly.Module(bytes) : null;
 }
 
 export class Kernel {
@@ -39,88 +36,71 @@ export class Kernel {
     this.#wasm = new WebAssembly.Instance(module).exports as unknown as Exports;
   }
 
-  #reserve(bytes: number) {
+  #reserve(end: number) {
     const { memory } = this.#wasm;
-    const extra = this.#top + bytes - memory.buffer.byteLength;
+    const extra = end - memory.buffer.byteLength;
     if (extra > 0) {
       memory.grow(Math.ceil(extra / PAGE));
     }
     return memory.buffer;
   }
 
-  #append(values: Float32Array | Int8Array, length = values.length) {
-    const bytes = length * values.BYTES_PER_ELEMENT;
+  #append(values: Float32Array) {
     const at = this.#top;
-    const buffer = this.#reserve(bytes);
-    new Uint8Array(buffer, at, bytes)
-      .fill(0)
-      .set(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
-    this.#top += bytes;
+    this.view(at, values.length).set(values);
+    this.#top += values.byteLength;
     return at;
   }
 
-  /** Prepare an int8 layer, then release its view of the weight file. */
+  get scratch() {
+    return this.#top;
+  }
+
+  view(at: number, length: number) {
+    return new Float32Array(this.#reserve(at + length * 4), at, length);
+  }
+
+  // Place each result immediately after its input. Byte offsets survive memory
+  // growth and let successive blocks reuse the area above the residual state.
   linear(weight: Int8Matrix, bias: Float32Array, gelu = false) {
     const { cols, data, rows, scales } = weight;
-    const paddedRows = pad4(rows);
-    const rowSums = new Float32Array(rows);
-    for (let r = 0; r < rows; r += 1) {
-      let sum = 0;
-      for (let i = r * cols; i < (r + 1) * cols; i += 1) {
-        sum += data[i] as number;
-      }
-      rowSums[r] = sum;
-    }
-    const wAt = this.#append(data, paddedRows * cols);
-    const scalesAt = this.#append(scales, paddedRows);
-    const rowSumsAt = this.#append(rowSums, paddedRows);
-    const biasAt = this.#append(bias, paddedRows);
+    const paddedRows = Math.ceil(rows / ROW_TILE) * ROW_TILE;
+    const wAt = this.#top;
+    const paramsAt = wAt + paddedRows * cols;
+    this.#top = paramsAt + paddedRows * 12;
+    const weightsBuffer = this.#reserve(this.#top + data.byteLength);
+    new Int8Array(weightsBuffer, this.#top, data.length).set(data);
+    const params = new Float32Array(weightsBuffer, paramsAt, paddedRows * 3);
+    params.set(scales);
+    params.set(bias, paddedRows * 2);
+    this.#wasm.pack(this.#top, wAt, paramsAt + paddedRows * 4, rows, cols);
     weight.data = new Int8Array(0);
     const wasm = this.#wasm;
-    return (x: Float32Array, n: number) => {
-      const paddedN = n + (n % 2);
-      const xAt = this.#top;
-      const qAt = xAt + x.byteLength;
-      const metaAt = qAt + paddedN * cols;
-      const outAt = metaAt + n * 8;
-      const buffer = this.#reserve(outAt - xAt + paddedN * paddedRows * 4);
-      new Float32Array(buffer, xAt, x.length).set(x);
+    return (xAt: number, n: number) => {
+      const outAt = xAt + n * cols * 4;
+      const qAt = outAt + n * paddedRows * 4;
+      const metaAt = qAt + n * cols;
+      const buffer = this.#reserve(metaAt + n * 8);
       wasm.quantize(xAt, n, cols, qAt, metaAt);
-      // Sums on padded tokens are never read by dequantize.
-      wasm.linear(qAt, paddedN, wAt, paddedRows, cols, outAt);
-      wasm.dequantize(
-        outAt,
-        n,
-        paddedRows,
-        metaAt,
-        scalesAt,
-        rowSumsAt,
-        biasAt
-      );
+      wasm.linear(qAt, n, wAt, paddedRows, cols, outAt);
+      wasm.dequantize(outAt, n, paddedRows, metaAt, paramsAt);
       if (gelu) {
         wasm.gelu(outAt, n * paddedRows);
       }
-      const result = new Float32Array(buffer, outAt, n * paddedRows);
-      if (rows === paddedRows) {
-        return result.slice();
+      if (rows !== paddedRows) {
+        const result = new Float32Array(buffer, outAt, n * paddedRows);
+        for (let t = 1; t < n; t += 1) {
+          result.copyWithin(t * rows, t * paddedRows, t * paddedRows + rows);
+        }
       }
-      const out = new Float32Array(n * rows);
-      for (let t = 0; t < n; t += 1) {
-        out.set(
-          result.subarray(t * paddedRows, t * paddedRows + rows),
-          t * rows
-        );
-      }
-      return out;
+      return outAt;
     };
   }
 
-  attention(qkv: Float32Array, n: number, dim: number, heads: number) {
-    const at = this.#top;
-    const scores = at + qkv.byteLength;
-    const out = scores + (n + 4) * 4;
-    const buffer = this.#reserve(out - at + n * dim * 4);
-    new Float32Array(buffer, at, qkv.length).set(qkv);
+  attention(at: number, n: number, dim: number, heads: number) {
+    const out = at + n * dim * 3 * 4;
+    const scores = out + n * dim * 4;
+    this.#reserve(scores + (n + 4) * 4);
     this.#wasm.attention(
       at,
       n,
@@ -130,18 +110,14 @@ export class Kernel {
       scores,
       out
     );
-    return new Float32Array(buffer, out, n * dim).slice();
+    return out;
   }
 
   norm(gain: Float32Array, bias: Float32Array, epsilon: number) {
     const gainAt = this.#append(gain);
     const biasAt = this.#append(bias);
-    return (x: Float32Array, n: number) => {
-      const at = this.#top;
-      const view = new Float32Array(this.#reserve(x.byteLength), at, x.length);
-      view.set(x);
-      this.#wasm.layer_norm(at, n, gain.length, gainAt, biasAt, epsilon);
-      return view.slice();
-    };
+    const { layer_norm: normalize } = this.#wasm;
+    return (at: number, n: number, residual = 0) =>
+      normalize(at, n, gain.length, gainAt, biasAt, epsilon, residual);
   }
 }

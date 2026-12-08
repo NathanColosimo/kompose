@@ -4,11 +4,13 @@
  * Prints per-field accuracy and the first failures. src/accuracy.test.ts
  * holds the shipped model to its scores.
  */
-import { readFile } from "node:fs/promises";
+
+import { isDeepStrictEqual } from "node:util";
+import { file } from "bun";
 import { Temporal } from "temporal-polyfill";
 import type { TaskParser } from "../../src/parser";
 import { createTaskParser } from "../../src/parser";
-import { plainFields, ROOT, readJsonl, sortKeys } from "./common";
+import { plainFields, ROOT, readJson, readJsonl } from "./common";
 
 type Actual = ReturnType<typeof plainFields>;
 /** Fields left out are expected empty. */
@@ -16,6 +18,7 @@ type Expected = Partial<Actual> & { title: string };
 
 interface Case {
   expect: Expected;
+  focus?: string;
   id: string;
   now: string;
   tags: string[];
@@ -42,21 +45,9 @@ function normalizeText(value: string | null | undefined) {
   return (value ?? "").replace(PUNCTUATION, " ").trim().toLowerCase();
 }
 
-const EDGE_WORDS = new Set([
-  "a",
-  "and",
-  "at",
-  "by",
-  "for",
-  "in",
-  "my",
-  "on",
-  "or",
-  "please",
-  "pls",
-  "the",
-  "to",
-]);
+const EDGE_WORDS = new Set(
+  "a and at by for in my on or please pls the to".split(" ")
+);
 
 /** Words of a title or description without filler at either end. */
 function coreWords(value: string | null | undefined) {
@@ -80,22 +71,19 @@ function closeEnough(
 ) {
   const a = coreWords(expected);
   const b = coreWords(actual);
-  if (a.join(" ") === b.join(" ")) {
+  if (a.length + b.length === 0) {
     return true;
   }
-  if (a.length === 0 || b.length === 0) {
-    return false;
-  }
-  const remaining = [...b];
+  const total = a.length + b.length;
   let shared = 0;
   for (const word of a) {
-    const index = remaining.indexOf(word);
+    const index = b.indexOf(word);
     if (index >= 0) {
       shared += 1;
-      remaining.splice(index, 1);
+      b.splice(index, 1);
     }
   }
-  return (2 * shared) / (a.length + b.length) >= 0.8;
+  return (2 * shared) / total >= 0.8;
 }
 
 function equal(field: Field, expected: Expected, actual: Actual) {
@@ -105,40 +93,51 @@ function equal(field: Field, expected: Expected, actual: Actual) {
       return normalizeText(expected[field]) === normalizeText(actual[field]);
     case "tags":
     case "links":
-      return (
-        JSON.stringify([...(expected[field] ?? [])].sort()) ===
-        JSON.stringify([...actual[field]].sort())
+      return isDeepStrictEqual(
+        (expected[field] ?? []).toSorted(),
+        actual[field].toSorted()
       );
     case "recurrence":
-      return (
-        JSON.stringify(sortKeys(expected.recurrence ?? null)) ===
-        JSON.stringify(sortKeys(actual.recurrence ?? null))
+      return isDeepStrictEqual(
+        expected.recurrence ?? null,
+        actual.recurrence ?? null
       );
     default:
       return (expected[field] ?? null) === (actual[field] ?? null);
   }
 }
 
-/** Sets in testset/<name>.json: cases written by hand at one `now`. */
-const HAND_SETS = ["handwritten", "holidays"];
-
-/** The evaluation sets by name; the test sets are also split by focus ("test:voice"). */
-export async function loadCases(
-  which = "both",
-  byFocus = true
-): Promise<Record<string, Case[]>> {
+export async function loadCases(which = "both") {
   const sets: Record<string, Case[]> = {};
-  for (const name of HAND_SETS) {
-    if (which !== name && which !== "both") {
+  const names =
+    which === "both"
+      ? ["handwritten", "holidays", "test", "test1r", "test2"]
+      : [which];
+  for (const name of names) {
+    if (name === "test" || name === "test1r" || name === "test2") {
+      const rows = await readJsonl<{
+        fields: Expected;
+        focus: string;
+        id: string;
+        now: string;
+        tagList: string[];
+        text: string;
+      }>(`${ROOT}testset/${name}.jsonl`);
+      sets[name] = rows.map((row) => ({
+        ...row,
+        expect: row.fields,
+        tags: row.tagList,
+      }));
       continue;
     }
-    const hand = JSON.parse(
-      await readFile(`${ROOT}testset/${name}.json`, "utf8")
-    ) as {
+    if (name !== "handwritten" && name !== "holidays") {
+      throw new Error(`Unknown evaluation set: ${name}`);
+    }
+    const hand = await readJson<{
       cases: { expect: Expected; tags?: string[]; text: string }[];
       defaultTags: string[];
       now: string;
-    };
+    }>(`${ROOT}testset/${name}.json`);
     sets[name] = hand.cases.map((c, index) => ({
       expect: c.expect,
       id: `${name}/${index}`,
@@ -147,100 +146,91 @@ export async function loadCases(
       text: c.text,
     }));
   }
-  for (const set of ["test", "test1r", "test2"]) {
-    if (which !== set && which !== "both") {
-      continue;
-    }
-    const rows = await readJsonl<{
-      fields: Expected;
-      focus: string;
-      id: string;
-      now: string;
-      tagList: string[];
-      text: string;
-    }>(`${ROOT}testset/${set}.jsonl`);
-    for (const row of rows) {
-      const c = { ...row, expect: row.fields, tags: row.tagList };
-      for (const key of byFocus ? [set, `${set}:${row.focus}`] : [set]) {
-        sets[key] ??= [];
-        sets[key].push(c);
-      }
-    }
-  }
   return sets;
 }
 
-interface Score {
-  /** Cases with every field right. */
-  all: number;
-  /** Per-field counts of right cases. */
-  correct: Record<Field, number>;
-  elapsed: number;
-  /** The first `show` wrong cases, described. */
-  failures: string[];
-  /** Cases whose only wrong fields are a close-enough title or description. */
-  usable: number;
+type Parse = (
+  text: string,
+  options: Required<NonNullable<Parameters<TaskParser>[1]>>
+) => ReturnType<TaskParser>;
+
+function assess(parse: Parse, c: Case) {
+  const started = performance.now();
+  const parsed = parse(c.text, {
+    now: Temporal.ZonedDateTime.from(c.now),
+    tags: c.tags.map((name) => ({ id: name, name })),
+  });
+  const elapsed = performance.now() - started;
+  const actual = plainFields(
+    parsed,
+    parsed.tags.map((tag) => tag.name)
+  );
+  const wrong = FIELDS.filter((field) => !equal(field, c.expect, actual));
+  const usable = wrong.every(
+    (field) =>
+      (field === "title" || field === "description") &&
+      closeEnough(c.expect[field], actual[field])
+  );
+  function failure() {
+    const spans = parsed.spans.map((s) => `[${s.label}:${s.text}]`).join(" ");
+    return [
+      `${c.id} ${JSON.stringify(c.text)} tags=${JSON.stringify(c.tags)}`,
+      `  spans: ${spans}`,
+      ...wrong.map(
+        (field) =>
+          `  ${field}: expected ${JSON.stringify(c.expect[field] ?? null)} got ${JSON.stringify(actual[field])}`
+      ),
+    ].join("\n");
+  }
+  return { elapsed, failure, focus: c.focus, usable, wrong };
 }
 
-export function score(parse: TaskParser, cases: Case[], show = 0): Score {
-  const correct = Object.fromEntries(FIELDS.map((f) => [f, 0])) as Record<
-    Field,
-    number
-  >;
-  let all = 0;
-  let usable = 0;
-  const failures: string[] = [];
-  let elapsed = 0;
-  for (const c of cases) {
-    const started = performance.now();
-    const parsed = parse(c.text, {
-      now: Temporal.ZonedDateTime.from(c.now),
-      tags: c.tags.map((tagName) => ({ id: tagName, name: tagName })),
-    });
-    elapsed += performance.now() - started;
-    const actual = plainFields(
-      parsed,
-      parsed.tags.map((tag) => tag.name)
-    );
-    const wrong = FIELDS.filter((field) => !equal(field, c.expect, actual));
-    for (const field of FIELDS) {
-      if (!wrong.includes(field)) {
-        correct[field] += 1;
+function summarize(rows: ReturnType<typeof assess>[], show: number) {
+  const misses = rows.filter((row) => row.wrong.length);
+  return {
+    count: rows.length,
+    all: rows.length - misses.length,
+    usable: rows.filter((row) => row.usable).length,
+    correct: FIELDS.map(
+      (field) =>
+        rows.length - misses.filter((r) => r.wrong.includes(field)).length
+    ),
+    elapsed: rows.reduce((sum, row) => sum + row.elapsed, 0),
+    failures: misses.slice(0, show).map((r) => r.failure()),
+  };
+}
+
+export function score(parse: Parse, cases: Case[]) {
+  return summarize(
+    cases.map((c) => assess(parse, c)),
+    0
+  );
+}
+
+/** Each focus slice reuses the model predictions used in the whole-set score. */
+export function* reports(parse: Parse, sets: Record<string, Case[]>, show = 0) {
+  for (const [name, cases] of Object.entries(sets)) {
+    const rows = cases.map((c) => assess(parse, c));
+    yield { name, ...summarize(rows, show) };
+    for (const [focus, group] of Object.entries(
+      Object.groupBy(rows, (r) => r.focus ?? "")
+    )) {
+      if (focus && group) {
+        yield {
+          name: `${name}:${focus}`,
+          ...summarize(group, name === "test" ? 0 : show),
+        };
       }
     }
-    // Usable: every wrong field is a title or description that is close enough.
-    if (
-      wrong.every(
-        (field) =>
-          (field === "title" || field === "description") &&
-          closeEnough(c.expect[field], actual[field])
-      )
-    ) {
-      usable += 1;
-    }
-    if (wrong.length === 0) {
-      all += 1;
-    } else if (failures.length < show) {
-      const spans = parsed.spans
-        .map((span) => `[${span.label}:${span.text}]`)
-        .join(" ");
-      failures.push(
-        `${c.id} ${JSON.stringify(c.text)} tags=${JSON.stringify(c.tags)}\n  spans: ${spans}\n` +
-          wrong
-            .map(
-              (field) =>
-                `  ${field}: expected ${JSON.stringify(c.expect[field] ?? null)} got ${JSON.stringify(actual[field])}`
-            )
-            .join("\n")
-      );
-    }
   }
-  return { all, correct, elapsed, failures, usable };
 }
 
 if (import.meta.main) {
-  const [run = "", which = "both"] = process.argv.slice(2);
-  const sets = await loadCases(which, run !== "--cases");
+  const [run, which = "both"] = process.argv.slice(2);
+  if (!run) {
+    throw new Error("Usage: bun gen/evaluate.ts <run dir> [set]");
+  }
+  const sets = await loadCases(which);
   if (run === "--cases") {
     const cases = Object.values(sets).flat();
     console.log(JSON.stringify(cases.map(({ text, tags }) => [text, tags])));
@@ -248,22 +238,15 @@ if (import.meta.main) {
   }
   const show = Number(process.env.SHOW ?? 15);
   const parse = createTaskParser(
-    new Uint8Array(await readFile(`${run}/task-parser.bin`)).buffer
+    await file(`${run}/task-parser.bin`).arrayBuffer()
   );
-  for (const [name, cases] of Object.entries(sets)) {
-    const { all, correct, elapsed, failures, usable } = score(
-      parse,
-      cases,
-      show
-    );
-    const pct = (n: number) => `${((100 * n) / cases.length).toFixed(1)}%`;
+  for (const result of reports(parse, sets, show)) {
+    const { name, count, all, usable, correct, elapsed, failures } = result;
+    const pct = (n: number) => `${((100 * n) / count).toFixed(1)}%`;
     console.log(
-      `\n== ${name}: ${cases.length} cases, all fields right ${pct(all)}, usable ${pct(usable)}, ${(elapsed / cases.length).toFixed(1)} ms/case`
+      `\n== ${name}: ${count} cases, all fields right ${pct(all)}, usable ${pct(usable)}, ${(elapsed / count).toFixed(1)} ms/case`
     );
-    console.log(
-      FIELDS.map((field) => `${field} ${pct(correct[field])}`).join(" | ")
-    );
-    // Per-focus slices of the test set only print their accuracy.
+    console.log(correct.map((n, i) => `${FIELDS[i]} ${pct(n)}`).join(" | "));
     if (!name.startsWith("test:")) {
       console.log(failures.join("\n"));
     }

@@ -36,10 +36,8 @@ export function resolveWhen(
 /** Whether a phrase gives only a time of day ("4pm", "17h", "half nine"). */
 export function isClockOnly(phrase: Phrase): boolean {
   return (
-    (phrase.time !== null || phrase.part !== null || phrase.noTime) &&
-    phrase.day === null &&
-    phrase.repeat === null &&
-    phrase.start === null
+    !!(phrase.time || phrase.part || phrase.noTime) &&
+    !(phrase.day || phrase.repeat || phrase.start)
   );
 }
 

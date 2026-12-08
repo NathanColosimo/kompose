@@ -306,6 +306,7 @@ describe("repeats", () => {
       weekly(["MO", "TU", "WE", "TH", "FR"]),
     ],
     ["every other mon", "2026-11-02", weekly(["MO"], 2)],
+    ["every M/F", "2026-10-30", weekly(["MO", "FR"])],
     ["1st of every month", "2026-11-01", monthly(1)],
     ["every single day", "2026-10-27", daily()],
     ["every third day starting today", "2026-10-27", daily(3)],
@@ -336,7 +337,16 @@ describe("repeats", () => {
     ],
     ["q2 weeks", "2026-10-27", weekly(["TU"], 2)],
     // "for" counts occurrences, not days.
-    ["monthly for 3 months", "2026-10-27", { ...monthly(27), count: 3 }],
+    [
+      "monthly on the 31st for 3 months",
+      "2026-10-31",
+      { ...monthly(31), count: 3 },
+    ],
+    [
+      "every other monday and friday for 3 weeks",
+      "2026-10-30",
+      { ...weekly(["MO", "FR"], 2), count: 3 },
+    ],
     ["yearly for 3 years", "2026-10-27", { ...yearly, count: 3 }],
   ] satisfies [string, string, TaskRecurrence | null][])(
     "%p",

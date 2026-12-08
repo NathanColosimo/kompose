@@ -5,7 +5,6 @@
  */
 import {
   ALIASES,
-  CITY_ZONES,
   CORRECTABLE,
   DAY_PARTS,
   lookup,
@@ -38,11 +37,6 @@ const SPACES = /\s+/gu;
 const POSSESSIVE = /'s?$/u;
 const LETTERS_ONLY = /^\p{L}+$/u;
 const DIGIT_LED = /^\d/u;
-const WEEKDAY_WORD = WEEKDAYS.join("|");
-const WEEKDAY_RANGE = new RegExp(
-  `\\b(${WEEKDAY_WORD}) by (${WEEKDAY_WORD})\\b`,
-  "gu"
-);
 const FRACTION_GLYPHS = new RegExp(`(${VULGAR_FRACTION})`, "gu");
 const MIXED_FRACTION = new RegExp(`(\\d*)(${VULGAR_FRACTION})`, "yu");
 
@@ -73,7 +67,6 @@ function normalizeText(text: string) {
           `${(tens === "twenty" ? 20 : 30) + (lookup(ORDINAL_WORDS, unit) ?? 0)}th`
       )
       .replace(SPACES, " ")
-      .replace(WEEKDAY_RANGE, "$1 through $2")
       .trim()
   );
 }
@@ -131,7 +124,7 @@ const DATE_CONTEXT = new RegExp(
   "u"
 );
 const DOTTED_CLOCK_ZONE = new RegExp(
-  `^ *(?:in )?(?:${[...Object.keys(ZONES), ...Object.keys(CITY_ZONES)].join("|")})\\b`,
+  `^ *(?:in )?(?:${Object.keys(ZONES).join("|")})\\b`,
   "u"
 );
 
@@ -168,110 +161,114 @@ function dottedDateOrClock(match: RegExpExecArray): Token {
 }
 
 /** Token patterns, tried in order at each position. */
-const LEXEMES: [RegExp, (match: RegExpExecArray) => Token | Token[] | null][] =
+type Lexeme = [RegExp, (match: RegExpExecArray) => Token | Token[] | null];
+const NUMERIC_LEAD = new RegExp(`\\d|${VULGAR_FRACTION}`, "u");
+const NUMERIC_LEXEMES: Lexeme[] = [
+  // "2moro", "2nite": aliases that start with a digit.
+  [DIGIT_ALIASES, (m) => wordTokens(m[0])],
   [
-    // "2moro", "2nite": aliases that start with a digit.
-    [DIGIT_ALIASES, (m) => wordTokens(m[0])],
-    [
-      MIXED_FRACTION,
-      (m) => ({
-        kind: "fraction",
-        value: Number(m[1]) + vulgarFractionValue(m[2] ?? ""),
-      }),
-    ],
-    // 2026-11-14, 2026/11/14
-    [
-      /(?<year>\d{4})[-/.](?<month>\d{1,2})[-/.](?<day>\d{1,2})(?![\d])/uy,
-      (m) => dateToken(Number(m[3]), Number(m[2]), Number(m[1])),
-    ],
-    // 11/28/2026, 28.11.26, 11-28-2026: US month first unless impossible.
-    [
-      /(?<first>\d{1,2})(?<separator>[-/.])(?<second>\d{1,2})\2(?<year>\d{4}|\d{2})(?![\d:])/uy,
-      (m) => {
-        const year = Number(m[4]) + ((m[4] ?? "").length === 2 ? 2000 : 0);
-        const [first, second] = [Number(m[1]), Number(m[3])];
-        return shortDate(first, second, year, m[2] === ".");
-      },
-    ],
-    [
-      /(?<first>\d{1,2})\/(?<second>\d{1,2})(?![\d/])/uy,
-      (m) => shortDate(Number(m[1]), Number(m[2]), null),
-    ],
-    // A standalone zero-padded month-day heading ("03-12"). A range with
-    // a clock cue or an explicit meridiem falls through to clock parsing.
-    [
-      /(?<month>\d{2})-(?<day>\d{2})(?![\d:])/uy,
-      (m) =>
-        m.input === m[0] && (m[1]?.startsWith("0") || m[2]?.startsWith("0"))
-          ? dateToken(Number(m[2]), Number(m[1]), null)
-          : null,
-    ],
-    // 10:30, 4:30pm, 15:30h, 10:30:00; "07:00" is a 24-hour clock.
-    [
-      new RegExp(
-        String.raw`(\d{1,2}):(\d{2})(?::\d{2})?(?:${MERIDIEM}|\s*(h)(?![\p{L}]))?`,
-        "yu"
+    MIXED_FRACTION,
+    (m) => ({
+      kind: "fraction",
+      value: Number(m[1]) + vulgarFractionValue(m[2] ?? ""),
+    }),
+  ],
+  // 2026-11-14, 2026/11/14
+  [
+    /(?<year>\d{4})[-/.](?<month>\d{1,2})[-/.](?<day>\d{1,2})(?![\d])/uy,
+    (m) => dateToken(Number(m[3]), Number(m[2]), Number(m[1])),
+  ],
+  // 11/28/2026, 28.11.26, 11-28-2026: US month first unless impossible.
+  [
+    /(?<first>\d{1,2})(?<separator>[-/.])(?<second>\d{1,2})\2(?<year>\d{4}|\d{2})(?![\d:])/uy,
+    (m) => {
+      const year = Number(m[4]) + ((m[4] ?? "").length === 2 ? 2000 : 0);
+      const [first, second] = [Number(m[1]), Number(m[3])];
+      return shortDate(first, second, year, m[2] === ".");
+    },
+  ],
+  [
+    /(?<first>\d{1,2})\/(?<second>\d{1,2})(?![\d/])/uy,
+    (m) => shortDate(Number(m[1]), Number(m[2]), null),
+  ],
+  // A standalone zero-padded month-day heading ("03-12"). A range with
+  // a clock cue or an explicit meridiem falls through to clock parsing.
+  [
+    /(?<month>\d{2})-(?<day>\d{2})(?![\d:])/uy,
+    (m) =>
+      m.input === m[0] && (m[1]?.startsWith("0") || m[2]?.startsWith("0"))
+        ? dateToken(Number(m[2]), Number(m[1]), null)
+        : null,
+  ],
+  // 10:30, 4:30pm, 15:30h, 10:30:00; "07:00" is a 24-hour clock.
+  [
+    new RegExp(
+      String.raw`(\d{1,2}):(\d{2})(?::\d{2})?(?:${MERIDIEM}|\s*(h)(?![\p{L}]))?`,
+      "yu"
+    ),
+    (m) =>
+      timeToken(
+        Number(m[1]),
+        Number(m[2]),
+        m[3],
+        m[4] === undefined && (m[1] ?? "").startsWith("0")
       ),
-      (m) =>
-        timeToken(
-          Number(m[1]),
-          Number(m[2]),
-          m[3],
-          m[4] === undefined && (m[1] ?? "").startsWith("0")
-        ),
-    ],
-    // A unit-bearing decimal is an amount even when its digits fit a clock.
-    [DECIMAL_QUANTITY, (m) => ({ kind: "fraction", value: Number(m[0]) })],
-    // 4pm, 4.30pm, 930am and shorthand such as 4p.
-    [
-      new RegExp(String.raw`(\d{1,2})(?:\.?(\d{2}))?${MERIDIEM}`, "yu"),
-      (m) => timeToken(Number(m[1]), Number(m[2] ?? 0), m[3]),
-    ],
-    [
-      /(?<day>\d{1,2})\.(?<month>\d{1,2})(?<closingDot>\.(?!\d))?(?![\d.])/uy,
-      dottedDateOrClock,
-    ],
-    // Compact 24-hour clock: "18 h 30", "7h45", "8h".
-    [
-      /(?<hour>\d{1,2}) *h(?: *(?<minute>\d{2}))?(?![\p{L}\d])/uy,
-      (m) => {
-        const before = m.input.slice(0, m.index);
-        return AMOUNT_LEAD.test(before) ||
-          ELAPSED_SUFFIX.test(m.input.slice(m.index + m[0].length))
-          ? null
-          : timeToken(Number(m[1]), Number(m[2] ?? 0), undefined, true);
-      },
-    ],
-    [
-      /(?<ordinal>\d{1,2})(?:st|nd|rd|th)(?![\p{L}])|\d+/uy,
-      ({ 0: text, groups }) => {
-        const digits = groups?.ordinal ?? text;
-        return {
-          kind: "number",
-          digits,
-          ordinal: groups?.ordinal !== undefined,
-          value: Number(digits),
-        };
-      },
-    ],
-    // "Dec18": split a known month from its day. Other words keep digits.
-    [
-      /(?<month>[a-z]+)(?=\d{1,2}(?!\d))/uy,
-      (m) => {
-        const canonical = lookup(ALIASES, m[0]) ?? m[0];
-        return MONTH_NAMES.has(canonical)
-          ? { kind: "word", text: canonical }
-          : null;
-      },
-    ],
-    // "v1.2": don't reinterpret its last segment as a clock.
-    [/[\p{L}]+\d+(?:\.\d+)+/uy, (m) => ({ kind: "word", text: m[0] })],
-    [/[\p{L}][\p{L}\p{N}'\p{M}]*/uy, (m) => wordTokens(m[0])],
-    [
-      /[-–—/,:.+&@~()!?;]/uy,
-      (m) => ({ kind: "symbol", text: m[0] === "—" ? "–" : m[0] }),
-    ],
-  ];
+  ],
+  // A unit-bearing decimal is an amount even when its digits fit a clock.
+  [DECIMAL_QUANTITY, (m) => ({ kind: "fraction", value: Number(m[0]) })],
+  // 4pm, 4.30pm, 930am and shorthand such as 4p.
+  [
+    new RegExp(String.raw`(\d{1,2})(?:\.?(\d{2}))?${MERIDIEM}`, "yu"),
+    (m) => timeToken(Number(m[1]), Number(m[2] ?? 0), m[3]),
+  ],
+  [
+    /(?<day>\d{1,2})\.(?<month>\d{1,2})(?<closingDot>\.(?!\d))?(?![\d.])/uy,
+    dottedDateOrClock,
+  ],
+  // Compact 24-hour clock: "18 h 30", "7h45", "8h".
+  [
+    /(?<hour>\d{1,2}) *h(?: *(?<minute>\d{2}))?(?![\p{L}\d])/uy,
+    (m) => {
+      const before = m.input.slice(0, m.index);
+      return AMOUNT_LEAD.test(before) ||
+        ELAPSED_SUFFIX.test(m.input.slice(m.index + m[0].length))
+        ? null
+        : timeToken(Number(m[1]), Number(m[2] ?? 0), undefined, true);
+    },
+  ],
+  [
+    /(?<ordinal>\d{1,2})(?:st|nd|rd|th)(?![\p{L}])|\d+/uy,
+    ({ 0: text, groups }) => {
+      const digits = groups?.ordinal ?? text;
+      return {
+        kind: "number",
+        digits,
+        ordinal: groups?.ordinal !== undefined,
+        value: Number(digits),
+      };
+    },
+  ],
+];
+
+const TEXT_LEXEMES: Lexeme[] = [
+  // "Dec18": split a known month from its day. Other words keep digits.
+  [
+    /(?<month>[a-z]+)(?=\d{1,2}(?!\d))/uy,
+    (m) => {
+      const canonical = lookup(ALIASES, m[0]) ?? m[0];
+      return MONTH_NAMES.has(canonical)
+        ? { kind: "word", text: canonical }
+        : null;
+    },
+  ],
+  // "v1.2": don't reinterpret its last segment as a clock.
+  [/[\p{L}]+\d+(?:\.\d+)+/uy, (m) => ({ kind: "word", text: m[0] })],
+  [/[\p{L}][\p{L}\p{N}'\p{M}]*/uy, (m) => wordTokens(m[0])],
+  [
+    /[-–—/,:.+&@~()!?;]/uy,
+    (m) => ({ kind: "symbol", text: m[0] === "—" ? "–" : m[0] }),
+  ],
+];
 
 function shortDate(
   first: number,
@@ -335,9 +332,7 @@ const KNOWN = new Set([
   ...CORRECTABLE,
   ...MONTHS,
   // Zone words aren't typos of date words ("eastern" isn't "easter").
-  ...[...Object.keys(ZONES), ...Object.keys(CITY_ZONES)].flatMap((name) =>
-    name.split(" ")
-  ),
+  ...Object.keys(ZONES).flatMap((name) => name.split(" ")),
 ]);
 
 /** Aliases typos are also corrected toward ("thrus" → "thurs"). */
@@ -350,71 +345,66 @@ function correct(word: string) {
     return word;
   }
   const limit = word.length <= 5 ? 1 : 2;
-  let best = word;
-  let bestDistance = limit + 1;
-  for (const candidate of CORRECTIONS) {
-    // Typos keep the first letter; otherwise "bridal" would become "friday".
-    if (
-      candidate[0] !== word[0] ||
-      Math.abs(candidate.length - word.length) > limit
-    ) {
-      continue;
-    }
-    const distance = editDistance(word, candidate);
-    if (distance < bestDistance) {
-      best = candidate;
-      bestDistance = distance;
+  for (let edits = 1; edits <= limit; edits += 1) {
+    const match = CORRECTIONS.find(
+      (candidate) =>
+        candidate[0] === word[0] && withinEdits(word, candidate, edits)
+    );
+    if (match) {
+      return lookup(ALIASES, match) ?? match;
     }
   }
-  return lookup(ALIASES, best) ?? best;
+  return word;
 }
 
-/** Optimal string alignment distance (Levenshtein plus transpositions). */
-function editDistance(a: string, b: string) {
-  const rows: number[][] = [];
-  for (let i = 0; i <= a.length; i += 1) {
-    const row: number[] = [i];
-    for (let j = 1; j <= b.length; j += 1) {
-      if (i === 0) {
-        row.push(j);
-        continue;
-      }
-      const previous = rows[i - 1] ?? [];
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let distance = Math.min(
-        (previous[j] ?? 0) + 1,
-        (row[j - 1] ?? 0) + 1,
-        (previous[j - 1] ?? 0) + cost
-      );
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        distance = Math.min(distance, (rows[i - 2]?.[j - 2] ?? 0) + 1);
-      }
-      row.push(distance);
-    }
-    rows.push(row);
+/** At most two edits matter. At the first mismatch try an insertion,
+ * deletion, substitution or adjacent transposition. */
+function withinEdits(a: string, b: string, edits: number): boolean {
+  if (edits === 0) {
+    return a === b;
   }
-  return rows[a.length]?.[b.length] ?? 0;
+  if (Math.abs(a.length - b.length) > edits) {
+    return false;
+  }
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) {
+    i += 1;
+  }
+  if (i === a.length || i === b.length) {
+    return true;
+  }
+  const tailA = a.slice(i + 1);
+  const tailB = b.slice(i + 1);
+  return (
+    withinEdits(tailA, tailB, edits - 1) ||
+    withinEdits(tailA, b.slice(i), edits - 1) ||
+    withinEdits(a.slice(i), tailB, edits - 1) ||
+    (a[i] === tailB[0] &&
+      b[i] === tailA[0] &&
+      withinEdits(tailA.slice(1), tailB.slice(1), edits - 1))
+  );
 }
 
 /** Tokens of a date phrase. Unreadable characters are skipped. */
 export function tokenize(text: string): Token[] {
-  const normalized = normalizeText(text);
   const tokens: Token[] = [];
-  let index = 0;
-  while (index < normalized.length) {
+  if (!text) {
+    return tokens;
+  }
+  const normalized = normalizeText(text);
+  scan: for (let index = 0; index < normalized.length; ) {
     if (normalized[index] === " ") {
       index += 1;
       continue;
     }
-    let matched = false;
-    for (const [pattern, build] of LEXEMES) {
+    const lexemes = NUMERIC_LEAD.test(normalized.charAt(index))
+      ? NUMERIC_LEXEMES
+      : TEXT_LEXEMES;
+    for (const [pattern, build] of lexemes) {
       pattern.lastIndex = index;
       const match = pattern.exec(normalized);
-      if (!match) {
-        continue;
-      }
-      const token = build(match);
-      if (!token) {
+      const token = match && build(match);
+      if (!(token && match)) {
         continue;
       }
       if (Array.isArray(token)) {
@@ -423,12 +413,9 @@ export function tokenize(text: string): Token[] {
         tokens.push(token);
       }
       index += match[0].length;
-      matched = true;
-      break;
+      continue scan;
     }
-    if (!matched) {
-      index += 1;
-    }
+    index += 1;
   }
   return tokens;
 }

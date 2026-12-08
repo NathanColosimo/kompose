@@ -49,10 +49,11 @@ def is_dev(row: dict) -> bool:
 
 
 class Examples(torch.utils.data.Dataset):
-    def __init__(self, rows, featurizer, tag_pool, augment, teacher_featurizer=None):
+    def __init__(self, rows, featurizer, tag_pool, augment, teacher_featurizer=None, replay=False):
         self.rows, self.featurizer, self.tag_pool, self.augment = rows, featurizer, tag_pool, augment
         # A teacher with another tokenizer reads its own encoding of the same text.
         self.teacher_featurizer = teacher_featurizer
+        self.replay = replay
         if augment:
             phrases = ROOT / "data/phrases.json"
             self.pools = build_pools(rows, json.loads(phrases.read_text()) if phrases.exists() else {})
@@ -101,10 +102,10 @@ class Examples(torch.utils.data.Dataset):
             teach = typed in (None, "T", "D")
             roll = random.random()
             changed = None
-            if roll < 0.06:
-                changed = swap_holiday(text, spans, self.holidays)
-            elif roll < 0.09:
-                changed = holiday_in_title(text, spans)
+            if roll < (0.16 if self.replay else 0.06):
+                changed = swap_holiday(text, spans, self.holidays, min_word_length=3 if self.replay else 5)
+            elif roll < (0.24 if self.replay else 0.09):
+                changed = holiday_in_title(text, spans, allow_prefix=self.replay)
             if changed:
                 text, spans = changed
                 teach = False
@@ -257,17 +258,23 @@ def quantize_aware(model: nn.Module):
 INSIDE = torch.tensor([TAG_NAMES.index(f"I-{name[2:]}") if name.startswith("B-") else index for index, name in enumerate(TAG_NAMES)])
 
 
-def teacher_targets(teacher, tensors, autocast):
-    """Soft targets from the teacher token holding each student's first letter or digit."""
+def teacher_targets(teachers, tensors, autocast):
+    """Average the teachers' logits before softening and aligning their predictions."""
     tokens, tag_mask = tensors["distill"], tensors["tag_valid"]
-    with torch.no_grad(), autocast:
-        if "align" not in tensors:
-            spans, tags = teacher(tensors)
-            return spans.float().div(DISTILL_TEMPERATURE).softmax(-1), tags.float(), tokens, tag_mask
+    own = tensors
+    if "align" in tensors:
         own = {key.removeprefix("teacher."): value for key, value in tensors.items() if key.startswith("teacher.")}
-        spans, tags = teacher(own)
+    with torch.no_grad(), autocast:
+        outputs = [teacher(own) for teacher in teachers]
+        spans, tags = outputs[0]
+        if len(outputs) > 1:
+            span_logits, tag_logits = zip(*outputs, strict=True)
+            spans = torch.stack(span_logits).float().mean(0)
+            tags = torch.stack(tag_logits).float().mean(0)
         spans = spans.float().div(DISTILL_TEMPERATURE).softmax(-1)
         tags = tags.float()
+    if "align" not in tensors:
+        return spans, tags, tokens, tag_mask
     index = tensors["align"]
     probs = spans.gather(1, index.clamp_min(0).unsqueeze(-1).expand(-1, -1, spans.shape[-1]))
     inside = torch.zeros_like(probs).index_add_(-1, INSIDE.to(probs.device), probs)
@@ -300,12 +307,13 @@ def main():
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--embedding-lr", type=float, default=2e-4)
     parser.add_argument("--pretrained-lr", type=float, default=1e-4)
-    parser.add_argument("--teacher", type=Path, help="runs/<name>: distill its span and tag predictions")
+    parser.add_argument("--teacher", nargs="+", type=Path, default=[], help="runs/<name>...: distill averaged logits from teachers sharing a backbone")
     parser.add_argument("--distill-weight", type=float, default=0.5, help="share of the loss that comes from the teacher")
     parser.add_argument("--qat", action="store_true", help="train through the runtime's int8 rounding: int8 weights and 7-bit activations (kernel.ts)")
     parser.add_argument("--init-from", default="", help="runs/<name>: start from a trained run's weights (same shape)")
     parser.add_argument("--backbone", default="electra", help="electra, or a data/embeddings/<name> Hugging Face encoder (model/fetch.py)")
     parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--replay", action="store_true", help="short replay on a frozen sample with extra holiday augmentation and a 0.99 EMA")
     args = parser.parse_args()
 
     random.seed(0)
@@ -335,12 +343,15 @@ def main():
     if args.qat:
         quantize_aware(model)
 
-    teacher = load_run(args.teacher).to(device) if args.teacher else None
-    teacher_backbone = teacher.config.backbone if teacher is not None else args.backbone
+    teachers = [load_run(path).to(device) for path in args.teacher]
+    backbones = {teacher.config.backbone for teacher in teachers}
+    if len(backbones) > 1:
+        parser.error("teachers must share a tokenizer and backbone")
+    teacher_backbone = next(iter(backbones), args.backbone)
     teacher_featurizer = Featurizer(teacher_backbone) if teacher_backbone != args.backbone else None
 
     train_loader = torch.utils.data.DataLoader(
-        Examples(train_rows, featurizer, tag_pool, augment=True, teacher_featurizer=teacher_featurizer), batch_size=args.batch_size, shuffle=True, collate_fn=collate, num_workers=4, persistent_workers=True
+        Examples(train_rows, featurizer, tag_pool, augment=True, teacher_featurizer=teacher_featurizer, replay=args.replay), batch_size=args.batch_size, shuffle=True, collate_fn=collate, num_workers=4, persistent_workers=True
     )
     dev_loader = torch.utils.data.DataLoader(
         Examples(dev_rows, featurizer, tag_pool, augment=False), batch_size=128, collate_fn=collate, num_workers=2
@@ -372,7 +383,7 @@ def main():
     teacher_autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda" and teacher_backbone != "electra")
     # An exponential moving average of the weights is usually a little better
     # than the last step; it is what gets evaluated and saved.
-    ema = torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(0.999))
+    ema = torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(0.99 if args.replay else 0.999))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     best = -1.0
@@ -393,8 +404,8 @@ def main():
                 loss = loss + nn.functional.binary_cross_entropy_with_logits(
                     tag_logits[tag_mask], tensors["tag_targets"][tag_mask], pos_weight=torch.tensor(2.0, device=device)
                 )
-            if teacher is not None:
-                taught = teacher_targets(teacher, tensors, teacher_autocast)
+            if teachers:
+                taught = teacher_targets(teachers, tensors, teacher_autocast)
                 loss = (1 - args.distill_weight) * loss + args.distill_weight * distill_loss(span_logits, tag_logits, *taught)
             optimizer.zero_grad()
             loss.backward()

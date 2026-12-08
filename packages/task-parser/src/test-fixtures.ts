@@ -1,12 +1,9 @@
 /** The shipped weights and committed fixtures, for tests. */
 import { readFileSync } from "node:fs";
 
-export const WEIGHTS_FILE = new URL("../task-parser.bin", import.meta.url)
-  .pathname;
-
 /** The shipped weight file; fails clearly on a Git LFS pointer. */
 export function shippedWeights(): ArrayBuffer {
-  const file = readFileSync(WEIGHTS_FILE);
+  const file = readFileSync(new URL("../task-parser.bin", import.meta.url));
   if (file.toString("latin1", 0, 7) === "version") {
     throw new Error("task-parser.bin is a Git LFS pointer: run git lfs pull");
   }
