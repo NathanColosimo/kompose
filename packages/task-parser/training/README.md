@@ -46,12 +46,21 @@ Restore the pretrained bases from the archive, or download them.
 ./recipe.sh
 ```
 
-The recipe trains the Ettin-150M teacher for three epochs. The teacher
-labels the transfer pool with a minimum confidence of 0.6. ELECTRA-small trains for four
-epochs on the labelled data plus that pool, then fine-tunes for two epochs with int8 rounding. Both student stages
-distil the same teacher's token distributions and tag probabilities with
-weight 0.8. The recipe exports `runs/s3q-electra/task-parser.bin` and writes
-the TypeScript evaluation to `logs/s3q-ts-eval.txt`.
+The recipe trains two Ettin-150M teachers for three epochs each: t3 on the
+`g2`–`g4c` batches, and t4 with `g4d` and `g4e` added. Each teacher labels the
+transfer pool with a minimum confidence of 0.6. Each student (s3 from t3, s5
+from the average of t3's and t4's logits) is an ELECTRA-small that trains for
+four epochs on the labelled data plus that pool, then fine-tunes for two
+epochs with int8 rounding. Then s5q gets one short epoch on a balanced
+sample of every labelled batch (`model/replay.py`), with extra holiday
+augmentation, and its weights are averaged with s3q's (`model/average.py`).
+The recipe exports `runs/s6q-electra/task-parser.bin` and writes the
+TypeScript evaluation to `logs/s6q-ts-eval.txt`.
+
+Retraining isn't bit-exact: fresh replays have scored one or two cases
+below the shipped model. With the archived students, `./recipe.sh
+--from-students` runs only the replay and averaging. The shipped file is
+the average of the archived `runs/s3q-electra` and `runs/r3-s5-replay`.
 
 For one run, use `./train-run.sh <name> <backbone> <epochs> [train.py args...]`.
 `BATCH` defaults to 64. List additional labelled JSONL files in `EXTRA`,
