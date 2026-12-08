@@ -306,6 +306,7 @@ describe("repeats", () => {
       weekly(["MO", "TU", "WE", "TH", "FR"]),
     ],
     ["every other mon", "2026-11-02", weekly(["MO"], 2)],
+    ["every M/F", "2026-10-30", weekly(["MO", "FR"])],
     ["1st of every month", "2026-11-01", monthly(1)],
     ["every single day", "2026-10-27", daily()],
     ["every third day starting today", "2026-10-27", daily(3)],

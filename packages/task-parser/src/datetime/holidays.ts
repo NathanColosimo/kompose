@@ -1,7 +1,14 @@
 import { Temporal } from "temporal-polyfill";
-import { lookup } from "./lexicon";
 
 type DateRule = (year: number) => Temporal.PlainDate | null;
+
+export interface Holiday {
+  dateInYear: DateRule;
+  eve: boolean;
+  type: "holiday";
+  weekday?: { day: number; direction: -1 | 1 };
+  year: number | null;
+}
 
 /** The `nth` (1-based; -1 = last) `weekday` (1 = Monday) of a month. */
 export function nthWeekday(
@@ -40,9 +47,7 @@ const fixed = (month: number, day: number) => (year: number) =>
   Temporal.PlainDate.from({ day, month, year });
 
 const thanksgiving = (year: number) => nthWeekday(year, 11, 4, 4);
-const laborDay = (year: number) => nthWeekday(year, 9, 1, 1);
 const mlkDay = (year: number) => nthWeekday(year, 1, 1, 3);
-const presidentsDay = (year: number) => nthWeekday(year, 2, 1, 3);
 
 // Hong Kong Observatory Gregorian–lunar conversion tables, 1901–2100.
 // Each entry is the Gregorian day of the year when the first lunar month begins.
@@ -100,42 +105,37 @@ function diwali(year: number) {
 /**
  * US holidays and season starts people use as dates, by their words (each
  * word may also be read with an "s": "mothers day", "new years").
+ * A vertical bar separates alternatives for one word.
  */
 export const HOLIDAYS: Record<string, DateRule> = {
-  autumn: fixed(9, 22),
+  "autumn|fall": fixed(9, 22),
   "black friday": (year) => thanksgiving(year).add({ days: 1 }),
   "boxing day": fixed(12, 26),
   "canada day": fixed(7, 1),
-  "chinese new year": lunarNewYear,
-  christmas: fixed(12, 25),
+  "chinese|lunar new year": lunarNewYear,
+  "christmas|xmas": fixed(12, 25),
   "cinco de mayo": fixed(5, 5),
   "columbus day": (year) => nthWeekday(year, 10, 1, 2),
   "cyber monday": (year) => thanksgiving(year).add({ days: 4 }),
-  deepavali: diwali,
-  deepawali: diwali,
-  diwali,
+  "deepavali|deepawali|diwali": diwali,
   "earth day": fixed(4, 22),
   easter,
   "easter monday": (year) => easter(year).add({ days: 1 }),
-  fall: fixed(9, 22),
   "father day": (year) => nthWeekday(year, 6, 7, 3),
   "good friday": (year) => easter(year).subtract({ days: 2 }),
   "groundhog day": fixed(2, 2),
   halloween: fixed(10, 31),
   "independence day": fixed(7, 4),
   juneteenth: fixed(6, 19),
-  "labor day": laborDay,
-  "labour day": laborDay,
-  "lunar new year": lunarNewYear,
-  "martin luther king day": mlkDay,
-  "martin luther king jr": mlkDay,
+  "labor|labour day": (year) => nthWeekday(year, 9, 1, 1),
+  "martin luther king day|jr": mlkDay,
   "memorial day": (year) => nthWeekday(year, 5, 1, -1),
   mlk: mlkDay,
   "mother day": (year) => nthWeekday(year, 5, 7, 2),
   "new year": fixed(1, 1),
   nye: fixed(12, 31),
   "patrick day": fixed(3, 17),
-  "president day": presidentsDay,
+  "president day": (year) => nthWeekday(year, 2, 1, 3),
   spring: fixed(3, 20),
   summer: fixed(6, 21),
   "tax day": fixed(4, 15),
@@ -143,7 +143,6 @@ export const HOLIDAYS: Record<string, DateRule> = {
   valentine: fixed(2, 14),
   "veteran day": fixed(11, 11),
   winter: fixed(12, 21),
-  xmas: fixed(12, 25),
 };
 
 /**
@@ -151,21 +150,14 @@ export const HOLIDAYS: Record<string, DateRule> = {
  * given, else the next one on or after `today`.
  */
 export function holidayDate(
-  name: string,
-  eve: boolean,
-  year: number | null,
-  today: Temporal.PlainDate,
-  weekday?: { day: number; direction: -1 | 1 }
+  { dateInYear, eve, year, weekday }: Holiday,
+  today: Temporal.PlainDate
 ) {
-  const rule = lookup(HOLIDAYS, name);
-  if (!rule) {
-    return null;
-  }
   // A nearby weekday can cross the year boundary in either direction.
   const first = year ?? today.year - Number(weekday !== undefined);
   const last = year ?? today.year + (weekday?.direction === -1 ? 2 : 1);
   for (let candidate = first; candidate <= last; candidate += 1) {
-    let date = rule(candidate);
+    let date = dateInYear(candidate);
     if (!date) {
       continue;
     }

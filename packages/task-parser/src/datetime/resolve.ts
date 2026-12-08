@@ -219,7 +219,7 @@ function resolveDay(
     case "period":
       return resolvePeriod(spec, today);
     case "holiday":
-      return holidayDate(spec.name, spec.eve, spec.year, today, spec.weekday);
+      return holidayDate(spec, today);
     case "monthRule":
       return monthRuleDate(spec, today);
     default:
@@ -547,7 +547,7 @@ function firstOccurrence(
     );
     return from.add({ days });
   }
-  if (rule.freq === "MONTHLY" && rule.byMonthDay !== null) {
+  if (rule.freq === "MONTHLY" && rule.byMonthDay !== undefined) {
     const date = from.with({ day: rule.byMonthDay });
     return before(date, from)
       ? from.add({ months: 1 }).with({ day: rule.byMonthDay })
@@ -570,7 +570,7 @@ function resolveRepeat(
   if (
     rule.freq === "MONTHLY" &&
     day?.type === "monthDay" &&
-    rule.byMonthDay === null
+    rule.byMonthDay === undefined
   ) {
     rule.byMonthDay = day.day;
   } else if (rule.freq === "MONTHLY" && day?.type === "monthRule") {

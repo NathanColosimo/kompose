@@ -88,12 +88,9 @@ export const UNIT_WORD_PATTERN = Object.keys(UNIT_WORDS).join("|");
 
 const SHORTHANDS = {
   afternoon: "aft arvo aftn",
-  april: "apr",
-  august: "aug",
   before: "b4",
   birthday: "bday",
   day: "dya",
-  december: "dec",
   dinner: "dinnertime supper",
   each: "ea",
   eod: "cob",
@@ -102,15 +99,9 @@ const SHORTHANDS = {
   every: "ev evry",
   "every day": "everyday",
   "father day": "fathersday",
-  february: "feb",
   fortnightly: "fortnightly",
-  friday: "fri frii",
-  january: "jan",
-  july: "jul",
-  june: "jun",
+  friday: "frii",
   lunch: "lunchtime",
-  march: "mar",
-  monday: "mon",
   mondays: "mons",
   morning: "mornin morn mrng",
   mornings: "morns",
@@ -120,24 +111,20 @@ const SHORTHANDS = {
   night: "nite",
   nights: "nites",
   noon: "noonish midday",
-  november: "nov",
   oclock: "o'clock",
-  october: "oct",
   other: "othr",
   patrick: "paddy paddys",
-  saturday: "sat",
-  september: "sep sept",
-  sunday: "sun",
+  september: "sept",
   through: "thru",
-  thursday: "thu thur thurs thr",
+  thursday: "thur thurs thr",
   today: "2day tdy",
   tomorrow:
     "2mrw 2mro 2mrow 2moro 2morow 2morro 2morrow tmr tmrrw tmrw tmw tmro tmrow tmoro tomo tomorow tomoz tom",
   tonight: "2nite 2night 2nyt tonite tnite",
-  tuesday: "tues tue",
+  tuesday: "tues",
   until: "til till untill",
   valentine: "vday",
-  wednesday: "wed weds",
+  wednesday: "weds",
   weekend: "wknd wkend",
   weekends: "wkends wknds",
   weekly: "wkly",
@@ -146,6 +133,9 @@ const SHORTHANDS = {
 
 /** Shorthand and common misspellings, to their canonical word(s). */
 export const ALIASES: Record<string, string> = {
+  ...Object.fromEntries(
+    [...MONTHS, ...WEEKDAYS].map((name) => [name.slice(0, 3), name])
+  ),
   ...Object.fromEntries(
     UNIT_ENTRIES.flatMap(([unit, { aliases }]) =>
       aliases
@@ -197,44 +187,40 @@ export const CORRECTABLE = [
   "beginning",
 ];
 
-// Abbreviations name the region, including its daylight saving rules.
-export const ZONES: Record<string, string> = Object.fromEntries(
-  Object.entries({
-    "America/Anchorage": "akdt akst",
-    "America/Chicago": "cdt cst central ct",
-    "America/Denver": "mdt mountain mst mt",
-    "America/Los_Angeles": "pacific pdt pst pt",
-    "America/New_York": "eastern edt est et",
-    "Asia/Kolkata": "ist",
-    "Asia/Tokyo": "jst",
-    "Australia/Sydney": "aedt aest",
-    "Europe/London": "bst uk",
-    "Europe/Moscow": "msk",
-    "Europe/Paris": "cest cet",
-    "Pacific/Honolulu": "hst",
-    UTC: "gmt utc z",
-  }).flatMap(([zone, names]) => names.split(" ").map((name) => [name, zone]))
-);
+/** Region abbreviations can follow a clock directly. City names need "in" or "time". */
+export const ZONES: Record<string, { zone: string; city: boolean }> = {};
+for (const [zone, abbreviations, cities] of [
+  ["America/Anchorage", "akdt akst", ""],
+  ["America/Chicago", "cdt cst central ct", "chicago"],
+  ["America/Denver", "mdt mountain mst mt", "denver"],
+  ["America/Los_Angeles", "pacific pdt pst pt", "la|los angeles"],
+  ["America/New_York", "eastern edt est et", "ny|nyc"],
+  ["Asia/Hong_Kong", "", "hong kong"],
+  ["Asia/Kolkata", "ist", "india"],
+  ["Asia/Taipei", "", "taipei"],
+  ["Asia/Tokyo", "jst", "tokyo"],
+  ["Australia/Perth", "", "perth"],
+  ["Australia/Sydney", "aedt aest", "sydney"],
+  ["Europe/Berlin", "", "berlin"],
+  ["Europe/London", "bst uk", "london"],
+  ["Europe/Moscow", "msk", ""],
+  ["Europe/Paris", "cest cet", "paris"],
+  ["Europe/Rome", "", "rome"],
+  ["Pacific/Honolulu", "hst", ""],
+  ["UTC", "gmt utc z", ""],
+] as const) {
+  for (const name of abbreviations.split(" ")) {
+    if (name) {
+      ZONES[name] = { zone, city: false };
+    }
+  }
+  for (const name of cities.split("|")) {
+    if (name) {
+      ZONES[name] = { zone, city: true };
+    }
+  }
+}
 
-/** City words people put after a time ("10am london time"). */
-export const CITY_ZONES: Record<string, string> = {
-  berlin: "Europe/Berlin",
-  chicago: "America/Chicago",
-  denver: "America/Denver",
-  "hong kong": "Asia/Hong_Kong",
-  india: "Asia/Kolkata",
-  la: "America/Los_Angeles",
-  london: "Europe/London",
-  "los angeles": "America/Los_Angeles",
-  ny: "America/New_York",
-  nyc: "America/New_York",
-  paris: "Europe/Paris",
-  perth: "Australia/Perth",
-  rome: "Europe/Rome",
-  sydney: "Australia/Sydney",
-  taipei: "Asia/Taipei",
-  tokyo: "Asia/Tokyo",
-};
 // Unicode vulgar fractions decompose into a numerator, fraction slash and
 // denominator. Keep the glyph during date tokenization to distinguish dates.
 export const VULGAR_FRACTION = "[¼½¾⅐-⅞]";
