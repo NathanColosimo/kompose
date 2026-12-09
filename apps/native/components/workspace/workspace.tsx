@@ -7,6 +7,7 @@ import {
   appendMissingPlaceholderTabRoutes,
 } from "expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes";
 import { Stack } from "expo-router/stack";
+import { useAtomValue } from "jotai";
 import { Settings } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
 import {
@@ -26,9 +27,19 @@ import {
   View,
 } from "react-native";
 import type { CSSAnimationKeyframes } from "react-native-reanimated";
-import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useSharedValue,
+  ZoomIn,
+} from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
+import {
+  blockDraggingAtom,
+  SidebarRightContext,
+} from "@/components/calendar/drag-session";
+import { carriedOverTrayAtom } from "@/components/calendar/task-tray";
 import { Avatar } from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -47,6 +58,7 @@ import {
 } from "@/lib/layout";
 import { CalendarsPopover } from "./bar-popover";
 import { ListRail, RAIL_WIDTH } from "./list-rail";
+import { SidebarDropArea, sidebarDropAtom } from "./sidebar-tray";
 
 /** The sidebar's list, beside the rail of lists at its left. */
 const LIST_WIDTH = 340;
@@ -349,13 +361,14 @@ function useSidebarOffset({
 /**
  * Whether the sidebar is shown, and where. Beside the calendar and over it
  * (`overlay`) each keep their own choice, so a window resized across the
- * line finds the sidebar as it was left there.
+ * line finds the sidebar as it was left there. A task carried to the
+ * calendar's left edge brings a hidden sidebar out (`revealed`).
  */
 function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   const givesWay =
     inspectorOpen &&
     windowWidth - 2 * sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
-  const overlay = isNarrowWindow(windowWidth) || givesWay;
+  const isOver = isNarrowWindow(windowWidth) || givesWay;
   const [shownBeside, setShownBeside] = useState(true);
   const [shownOver, setShownOver] = useState(false);
   const [wasOpen, setWasOpen] = useState(inspectorOpen);
@@ -365,11 +378,25 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
       setShownOver(false);
     }
   }
+  const dragging = useAtomValue(blockDraggingAtom);
+  // Not on the hold: a row let go where it was stays in view.
+  const isCarriedOut = !useAtomValue(carriedOverTrayAtom);
+  if (isCarriedOut && isOver && shownOver) {
+    setShownOver(false);
+  }
+  const isTaskOver = useAtomValue(sidebarDropAtom) === "over";
+  const chosen = isOver ? shownOver : shownBeside;
+  const revealed = !chosen && isTaskOver;
   const toggle = useCallback(
-    () => (overlay ? setShownOver : setShownBeside)((was) => !was),
-    [overlay]
+    () => (isOver ? setShownOver : setShownBeside)((was) => !was),
+    [isOver]
   );
-  return { overlay, shown: overlay ? shownOver : shownBeside, toggle };
+  return {
+    dragging,
+    overlay: isOver || revealed,
+    shown: chosen || revealed,
+    toggle,
+  };
 }
 
 /**
@@ -499,6 +526,10 @@ function WorkspaceContent({
   const calendarWidth = isNarrowWindow(window.width)
     ? window.width
     : shownWidth;
+  const sidebarRight = useSharedValue(0);
+  useEffect(() => {
+    sidebarRight.set(sidebar.shown ? sideWidth : 0);
+  }, [sideWidth, sidebar.shown, sidebarRight]);
   const sidebarOffset = useSidebarOffset({
     hidden: !sidebar.shown,
     overlay: sidebar.overlay,
@@ -541,14 +572,16 @@ function WorkspaceContent({
           where it overlays it. */}
       <View className="bg-background flex-1">
         {calendarKey ? (
-          <Pane
-            height={window.height}
-            left={besideWidth}
-            pane={panes.main}
-            width={calendarWidth}
-          >
-            {scenes.get(calendarKey)}
-          </Pane>
+          <SidebarRightContext value={sidebarRight}>
+            <Pane
+              height={window.height}
+              left={besideWidth}
+              pane={panes.main}
+              width={calendarWidth}
+            >
+              {scenes.get(calendarKey)}
+            </Pane>
+          </SidebarRightContext>
         ) : null}
         {sidebar.overlay && sidebar.shown ? (
           <Animated.View
@@ -564,8 +597,9 @@ function WorkspaceContent({
           </Animated.View>
         ) : null}
         {/* Hidden, it is moved off screen, not undrawn: a header laid out
-            with no room folds its buttons into its menu for good. Over the
-            calendar in dark mode it is raised to the cards' grey. */}
+            with no room folds its buttons into its menu for good. A task
+            carried out of it keeps it touchable, or the drag would end.
+            Over the calendar in dark mode it is raised to the cards' grey. */}
         <Animated.View
           accessibilityElementsHidden={!sidebar.shown}
           className={
@@ -573,7 +607,7 @@ function WorkspaceContent({
               ? "border-border bg-card"
               : "border-border bg-sidebar"
           }
-          pointerEvents={sidebar.shown ? "auto" : "none"}
+          pointerEvents={sidebar.shown || sidebar.dragging ? "auto" : "none"}
           style={[
             {
               borderRightWidth: StyleSheet.hairlineWidth,
@@ -601,6 +635,7 @@ function WorkspaceContent({
             </View>
           ) : null}
           <SidebarFooter onPress={() => actions.navigate("(settings)")} />
+          <SidebarDropArea />
         </Animated.View>
         {settingsKey && settingsDrawn ? (
           <SettingsCard

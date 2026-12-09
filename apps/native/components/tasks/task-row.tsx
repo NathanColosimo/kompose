@@ -46,6 +46,7 @@ import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
+import type { BlockMenuItem } from "@/modules/key-commands";
 
 export interface TaskRowActions {
   onDelete: (task: TaskSelectDecoded) => void;
@@ -62,6 +63,83 @@ export interface TaskRowActions {
 const ROW_MOVE_MS = 180;
 export const ROW_MOVES = LinearTransition.duration(ROW_MOVE_MS);
 export const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
+
+/** An item of a row's or a block's menu, and what picking it does. */
+type MenuAction = BlockMenuItem & {
+  icon: React.ComponentProps<typeof Link.MenuAction>["icon"];
+  run: () => void;
+};
+
+/** A task's Mark as done, or as not done, in a row's or a block's menu. */
+function doneAction(isDone: boolean, run: () => void): MenuAction {
+  return {
+    icon: isDone ? "arrow.uturn.backward.circle" : "checkmark.circle",
+    id: "done",
+    run,
+    title: isDone ? "Mark as not done" : "Mark as done",
+  };
+}
+
+/** One of a row's menu's items, as the phone's long-press menu lists it. */
+function linkAction(item: MenuAction) {
+  return (
+    <Link.MenuAction
+      destructive={item.destructive}
+      icon={item.icon}
+      key={item.id}
+      onPress={item.run}
+    >
+      {item.title}
+    </Link.MenuAction>
+  );
+}
+
+/**
+ * A row's menu after its Mark as done: the moves to a day, which the
+ * phone's menu groups, then Select and Delete.
+ */
+function rowMenu(
+  task: TaskSelectDecoded,
+  actions: TaskRowActions,
+  canMove: boolean,
+  today: Temporal.PlainDate
+) {
+  const tomorrow = today.add({ days: 1 });
+  const days: MenuAction[] = [];
+  const move = (
+    id: string,
+    title: string,
+    icon: MenuAction["icon"],
+    day: Temporal.PlainDate | null
+  ) => days.push({ icon, id, run: () => actions.onMoveTo(task, day), title });
+  if (canMove && !task.startDate?.equals(today)) {
+    move("today", "Do today", "sun.max", today);
+  }
+  if (canMove && !task.startDate?.equals(tomorrow)) {
+    move("tomorrow", "Do tomorrow", "sunrise", tomorrow);
+  }
+  if (canMove && task.startDate !== null) {
+    move("inbox", "Move to Inbox", "tray", null);
+  }
+  const rest: MenuAction[] = [];
+  const { onSelect } = actions;
+  if (onSelect) {
+    rest.push({
+      icon: "checklist",
+      id: "select",
+      run: () => onSelect(task),
+      title: "Select",
+    });
+  }
+  rest.push({
+    destructive: true,
+    icon: "trash",
+    id: "delete",
+    run: () => actions.onDelete(task),
+    title: "Delete",
+  });
+  return { days, rest };
+}
 
 const SWIPE_ACTION_WIDTH = 72;
 const SWIPE_CIRCLE = 36;
@@ -448,10 +526,11 @@ export const TaskRow = React.memo(function TaskRowInner({
   const canMove = !(isDone || task.seriesMasterId);
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
-  const isTomorrow = task.startDate?.equals(tomorrow) ?? false;
   const quickDay = isToday
     ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
     : { date: today, icon: Sun, label: "Today" };
+  const { days, rest } = rowMenu(task, actions, canMove, today);
+  const inSidebar = useWorkspaceRole() === "sidebar";
 
   function run(action: () => void) {
     swipeable.current?.close();
@@ -576,51 +655,15 @@ export const TaskRow = React.memo(function TaskRowInner({
               />
             </Pressable>
           </Link.Trigger>
-          <Link.Menu>
-            <Link.MenuAction
-              icon={isDone ? "arrow.uturn.backward.circle" : "checkmark.circle"}
-              onPress={toggleDone}
-            >
-              {isDone ? "Mark as not done" : "Mark as done"}
-            </Link.MenuAction>
-            <Link.Menu inline>
-              <Link.MenuAction
-                hidden={!canMove || isToday}
-                icon="sun.max"
-                onPress={() => actions.onMoveTo(task, today)}
-              >
-                Do today
-              </Link.MenuAction>
-              <Link.MenuAction
-                hidden={!canMove || isTomorrow}
-                icon="sunrise"
-                onPress={() => actions.onMoveTo(task, tomorrow)}
-              >
-                Do tomorrow
-              </Link.MenuAction>
-              <Link.MenuAction
-                hidden={!canMove || task.startDate === null}
-                icon="tray"
-                onPress={() => actions.onMoveTo(task, null)}
-              >
-                Move to Inbox
-              </Link.MenuAction>
+          {/* In the sidebar a hold carries the row onto the calendar; iOS's
+              menu would take that hold. */}
+          {inSidebar ? null : (
+            <Link.Menu>
+              {linkAction(doneAction(isDone, toggleDone))}
+              <Link.Menu inline>{days.map(linkAction)}</Link.Menu>
+              {rest.map(linkAction)}
             </Link.Menu>
-            <Link.MenuAction
-              hidden={!actions.onSelect}
-              icon="checklist"
-              onPress={() => actions.onSelect?.(task)}
-            >
-              Select
-            </Link.MenuAction>
-            <Link.MenuAction
-              destructive
-              icon="trash"
-              onPress={() => actions.onDelete(task)}
-            >
-              Delete
-            </Link.MenuAction>
-          </Link.Menu>
+          )}
         </Link>
         {/* Over the row, not inside it, so the row and the circle are each
             one thing to VoiceOver. The row's left padding is its space. */}

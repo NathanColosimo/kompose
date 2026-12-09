@@ -39,7 +39,6 @@ import {
 import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
 import { taskMinutes } from "./day-items";
-import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { slotTasks } from "./slot-tasks";
 import { useBesideTabBar } from "./today-button";
 
@@ -62,16 +61,19 @@ const ENTERING = new Keyframe({
 const EXITING = FadeOut.duration(120);
 
 /** Changes only as the finger crosses the tray's edge, not on each step. */
-const carriedOverTrayAtom = atom((get) => {
+export const carriedOverTrayAtom = atom((get) => {
   const carried = get(carriedAtom);
   return carried === null || carried.change.tray === true;
 });
+
+/** In its place for a task that isn't carried. */
+const notCarriedAtom = atom(false);
 
 /**
  * While something of the grid is carried: a task the tray would take, one
  * "over" it, which a drop unschedules, or an event, which it doesn't take.
  */
-const trayDropAtom = atom((get) => {
+export const trayDropAtom = atom((get) => {
   const carried = get(carriedAtom);
   if (!carried || carried.dropped || carried.fromTray) {
     return null;
@@ -87,7 +89,7 @@ const BUTTON_DROP_SYMBOLS = {
   task: "tray.and.arrow.down",
 } as const;
 
-const DROP_HINTS = {
+export const DROP_HINTS = {
   event: "Only a task can be unscheduled",
   over: "Let go to unschedule it",
   task: "Drop a task here to unschedule it",
@@ -108,18 +110,8 @@ function chipDate(
     : null;
 }
 
-function TrayChip({
-  count,
-  dayWidth,
-  firstDay,
-  hourHeight,
-  onDrop,
-  onHold,
-  onLetGo,
-  onOpen,
-  task,
-  today,
-}: {
+/** What a task carried out of the tray needs of the calendar's grid. */
+export interface TrayGrid {
   /** Days in view, which sets a block's room in its day. */
   count: number;
   dayWidth: number;
@@ -135,12 +127,25 @@ function TrayChip({
   onHold: () => void;
   /** The finger let go, before `onDrop`, which a drop back on the tray skips. */
   onLetGo: () => void;
-  onOpen: (task: TaskSelectDecoded) => void;
+}
+
+/** A tray's chip, or a row of the workspace's sidebar, the tray there. */
+export function TrayCarry({
+  children,
+  className,
+  grid: { count, dayWidth, firstDay, hourHeight, onDrop, onHold, onLetGo },
+  enabled = true,
+  task,
+  width,
+}: {
+  children: ReactNode;
+  /** The lifted card's; see `LiftedCard`. */
+  className?: string;
+  enabled?: boolean;
+  grid: TrayGrid;
   task: TaskSelectDecoded;
-  today: Temporal.PlainDate;
+  width?: number;
 }) {
-  const color = taskTagSwatch(task.tags);
-  const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const minutes = taskMinutes(task);
   const gutter = createGutterPt(count);
@@ -158,24 +163,27 @@ function TrayChip({
     width: dayWidth - 3 - gutter,
   };
   // The page turns under a drag, so the drop counts from the day in view
-  // when the chip was taken.
+  // when the task was taken.
   const takenOn = useRef(firstDay);
   const { carried, pan } = useCarryGesture({
-    carry: {
-      from: { day: firstDay, length: minutes },
-      fromTray: true,
-      hours,
-      id: task.id,
-      what: { task },
-    },
+    carry: enabled
+      ? {
+          from: { day: firstDay, length: minutes },
+          fromTray: true,
+          hours,
+          id: task.id,
+          what: { task },
+        }
+      : undefined,
     onEnd: (change, putBack) => {
       onLetGo();
       if (!change) {
         return;
       }
-      // Dropped on the day it has already, it is as it was.
+      // Dropped on the day it has already, with no time, it is as it was.
       if (
         change.allDay &&
+        !task.startTime &&
         task.startDate?.equals(takenOn.current.add({ days: change.days }))
       ) {
         putBack();
@@ -201,13 +209,12 @@ function TrayChip({
           rowDay: 0,
           startMinutes: 0,
         },
-        // Days are counted from the first in view.
-        dayLeft: TIME_GUTTER_WIDTH_PT,
       };
     },
   });
-  const overTray = useAtomValue(carriedOverTrayAtom);
-  const date = chipDate(task, today);
+  // Only the task carried follows the tray's edge, so a long list isn't
+  // drawn again each time something crosses it.
+  const overTray = useAtomValue(carried ? carriedOverTrayAtom : notCarriedAtom);
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -215,74 +222,92 @@ function TrayChip({
           opacity: carried && !overTray ? CARRIED_AWAY_OPACITY : 1,
           transitionDuration: 120,
           transitionProperty: "opacity",
-          width: CHIP_WIDTH_PT,
+          width,
         }}
       >
-        <LiftedCard lifted={carried && overTray}>
-          <Pressable
-            accessibilityHint="Opens the task"
-            accessibilityLabel={[
-              task.title,
-              spokenDuration(task.durationMinutes),
-              date?.label,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            accessibilityRole="button"
-            className={`h-full gap-0.5 rounded-[5px] border px-2 py-1.5 active:opacity-80 ${color ? "" : "border-foreground/20 bg-card"}`}
-            onPress={() => onOpen(task)}
-            style={taskCardStyle(color, surface)}
-          >
-            <Text
-              className="font-sans-medium text-foreground text-[13px] leading-[17px]"
-              maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
-              numberOfLines={2}
-            >
-              {task.title}
-            </Text>
-            <View className="mt-auto flex-row">
-              <Text
-                className="text-muted-foreground text-[11px] leading-[14px]"
-                maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
-              >
-                {formatDuration(task.durationMinutes)}
-              </Text>
-              {date ? (
-                <Text
-                  className={`shrink text-[11px] leading-[14px] ${date.isLate ? "text-destructive" : "text-muted-foreground"}`}
-                  maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
-                  numberOfLines={1}
-                >
-                  {` · ${date.label}`}
-                </Text>
-              ) : null}
-            </View>
-          </Pressable>
+        <LiftedCard className={className} lifted={carried && overTray}>
+          {children}
         </LiftedCard>
       </Animated.View>
     </GestureDetector>
   );
 }
 
+function TrayChip({
+  grid,
+  onOpen,
+  task,
+  today,
+}: {
+  grid: TrayGrid;
+  onOpen: (task: TaskSelectDecoded) => void;
+  task: TaskSelectDecoded;
+  today: Temporal.PlainDate;
+}) {
+  const color = taskTagSwatch(task.tags);
+  const surface = useEventSurface(color);
+  const date = chipDate(task, today);
+  return (
+    <TrayCarry grid={grid} task={task} width={CHIP_WIDTH_PT}>
+      <Pressable
+        accessibilityHint="Opens the task"
+        accessibilityLabel={[
+          task.title,
+          spokenDuration(task.durationMinutes),
+          date?.label,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityRole="button"
+        className={`h-full gap-0.5 rounded-[5px] border px-2 py-1.5 active:opacity-80 ${color ? "" : "border-foreground/20 bg-card"}`}
+        onPress={() => onOpen(task)}
+        style={taskCardStyle(color, surface)}
+      >
+        <Text
+          className="font-sans-medium text-foreground text-[13px] leading-[17px]"
+          maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+          numberOfLines={2}
+        >
+          {task.title}
+        </Text>
+        <View className="mt-auto flex-row">
+          <Text
+            className="text-muted-foreground text-[11px] leading-[14px]"
+            maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+          >
+            {formatDuration(task.durationMinutes)}
+          </Text>
+          {date ? (
+            <Text
+              className={`shrink text-[11px] leading-[14px] ${date.isLate ? "text-destructive" : "text-muted-foreground"}`}
+              maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
+              numberOfLines={1}
+            >
+              {` · ${date.label}`}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    </TrayCarry>
+  );
+}
+
 /** Sets `height` to the room it covers over the tab bar, where a drag doesn't drop. */
 function TrayCard({
-  count,
-  dayWidth,
   dragging,
-  firstDay,
+  grid,
   height,
-  hourHeight,
-  onDrop,
-  onHold,
-  onLetGo,
   onOpen,
   tasks,
   today,
-}: Omit<Parameters<typeof TrayChip>[0], "task"> & {
+}: {
   /** Something is being dragged, so the row holds still. */
   dragging: boolean;
+  grid: TrayGrid;
   height: SharedValue<number>;
+  onOpen: (task: TaskSelectDecoded) => void;
   tasks: TaskSelectDecoded[];
+  today: Temporal.PlainDate;
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const drop = useAtomValue(trayDropAtom);
@@ -336,16 +361,10 @@ function TrayCard({
         >
           {tasks.map((task) => (
             <TrayChip
-              count={count}
-              dayWidth={dayWidth}
-              firstDay={firstDay}
-              hourHeight={hourHeight}
+              grid={grid}
               // A new day draws a new chip, which ends the carry of the
               // old one: given a day and no time, the task stays here.
               key={`${task.id} ${task.startDate}`}
-              onDrop={onDrop}
-              onHold={onHold}
-              onLetGo={onLetGo}
               onOpen={onOpen}
               task={task}
               today={today}

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
-import { useWorkspaceRole } from "@/lib/layout";
 import type { BlockChange, CarriedFrom } from "./block-drag";
 import { isOtherArea, isUnchanged, unmoved } from "./block-drag";
 import type { GoogleEventSource } from "./day-items";
@@ -67,7 +66,7 @@ export function useCarryGesture({
   /** A worklet. `dayLeft` is the left edge, in window points, of the day the finger took it on. */
   take: (finger: { absoluteX: number; x: number }) => {
     block: Omit<Grab, "part">;
-    dayLeft: number;
+    dayLeft?: number;
   };
 }) {
   const session = useGridDrag();
@@ -147,10 +146,8 @@ export function useCarryGesture({
     });
     onHold();
   };
-  // The tray takes a task back; an event keeps a time or a day. The
-  // workspace's calendar has no tray.
-  const hasTray = useWorkspaceRole() !== "main";
-  const toTray = hasTray && carry !== undefined && "task" in carry.what;
+  // The tray takes a task back; an event keeps a time or a day.
+  const toTray = carry !== undefined && "task" in carry.what;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: carry !== undefined,

@@ -125,6 +125,7 @@ import {
 } from "@/components/calendar/header-search";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
+import type { TrayGrid } from "@/components/calendar/task-tray";
 import { TaskTray } from "@/components/calendar/task-tray";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
@@ -134,6 +135,7 @@ import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
+import { sidebarTrayAtom } from "@/components/workspace/sidebar-tray";
 import {
   SidebarToggle,
   useWorkspacePane,
@@ -838,6 +840,40 @@ export default function CalendarTab() {
     trayHeight,
     viewportHeight: gridViewportHeight,
   });
+  // What a task carried out of the tray, or the workspace's sidebar, needs
+  // of the grid. Kept while its fields are, as the sidebar's rows read it;
+  // the week's first day is a new object each drawing.
+  const firstDayKey = pager.date.toString();
+  const trayGrid = useMemo<TrayGrid>(
+    () => ({
+      count: pager.count,
+      dayWidth: pager.dayWidth,
+      firstDay: Temporal.PlainDate.from(firstDayKey),
+      hourHeight,
+      onDrop: dragTask,
+      onHold: () => setDragging(true),
+      onLetGo: () => setDragging(false),
+    }),
+    [
+      dragTask,
+      firstDayKey,
+      hourHeight,
+      pager.count,
+      pager.dayWidth,
+      setDragging,
+    ]
+  );
+  const isGridShown = view === "days";
+  useEffect(() => {
+    if (isWorkspaceMain) {
+      store.set(sidebarTrayAtom, {
+        enabled: isGridShown,
+        grid: trayGrid,
+        session: dragSession,
+      });
+    }
+  }, [dragSession, isGridShown, isWorkspaceMain, store, trayGrid]);
+  useEffect(() => () => store.set(sidebarTrayAtom, null), [store]);
   // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
   const [zooms, setZooms] = useState(0);
   const zoomTo = (height: number, scrollTop: number) => {
@@ -1387,17 +1423,11 @@ export default function CalendarTab() {
       />
       <DragSessionContext value={dragSession}>
         <TaskTray
-          count={pager.count}
-          dayWidth={pager.dayWidth}
           dragging={dragging}
-          firstDay={pager.date}
+          grid={trayGrid}
           height={trayHeight}
-          hourHeight={hourHeight}
-          // Not in the workspace, which has no tab bar to sit beside.
-          isShown={view === "days" && !isWorkspaceMain}
-          onDrop={dragTask}
-          onHold={() => setDragging(true)}
-          onLetGo={() => setDragging(false)}
+          // Not in the workspace, whose sidebar is its tray.
+          isShown={isGridShown && !isWorkspaceMain}
           onOpen={openTask}
           tasks={tasksQuery.data}
           today={today}

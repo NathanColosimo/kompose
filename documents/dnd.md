@@ -73,3 +73,16 @@ The slot under a drag is worked out from geometry in
 - Task payloads carry `Temporal.PlainDate` and `Temporal.PlainTime`; Google
   payloads carry offset date-time strings plus `timeZone`
   ([temporal.md](./temporal.md#task-scheduling)).
+
+## iPad: sidebar and calendar
+
+In the workspace the sidebar is the phone's tray: rows and blocks go through
+the calendar's carry layer and the tray's rules
+(`components/calendar/task-tray.tsx`).
+
+- A block dropped on the sidebar loses its day and time whatever list the
+  sidebar shows, as on the web, so the same drop always means the same.
+- A hold on a sidebar row carries it, so the row has no iOS long-press
+  menu: it took the hold from the carry.
+- A hidden sidebar comes out while a task is carried over the hours' labels.
+  Events don't bring it out, as the closed tray's button doesn't take them.
