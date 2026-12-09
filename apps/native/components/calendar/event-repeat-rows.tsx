@@ -26,6 +26,7 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
+import { useIsWorkspace } from "@/lib/layout";
 import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS: readonly {
@@ -68,6 +69,27 @@ const COUNT_OPTIONS = Array.from({ length: 730 }, (_, index) => ({
   label: String(index + 1),
   value: String(index + 1),
 }));
+
+/**
+ * Monday to Friday in one tap, as Google's "Every weekday", and marked
+ * while those are the days. Beside "On" in the workspace's wider rows,
+ * "Weekdays" read as the days chosen, though only Monday was, and "Select
+ * Weekdays" as a second control for the days under it; the phone's label
+ * stays as it is.
+ */
+function WeekdaysChip({
+  active,
+  onPress,
+}: {
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <FormChip active={active} onPress={onPress}>
+      {useIsWorkspace() ? "Every Weekday" : "Weekdays"}
+    </FormChip>
+  );
+}
 
 /** A line under a row, in the quieter text. */
 function Caption({ children }: { children: string }) {
@@ -112,9 +134,12 @@ function RepeatEndsRow({
       },
     });
 
+  // Under the event's own "Ends", the workspace's inspector names it as
+  // Apple's Calendar does.
+  const label = useIsWorkspace() ? "End Repeat" : "Ends";
   return (
     <FormRow
-      label="Ends"
+      label={label}
       trailing={
         <>
           <FormMenu
@@ -295,13 +320,10 @@ export function EventRepeatRows({
         <FormRow
           label="On"
           trailing={
-            // Monday to Friday in one tap, as Google's "Every weekday".
-            <FormChip
+            <WeekdaysChip
               active={weekdaysOnly}
               onPress={() => repeat.update({ byDay: WORKWEEK })}
-            >
-              Weekdays
-            </FormChip>
+            />
           }
         >
           <FormWeekdays

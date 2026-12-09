@@ -1,8 +1,10 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useAtomValue } from "jotai";
 import { isSelectingTasksAtom } from "@/components/tasks/task-selection";
+import { Workspace } from "@/components/workspace/workspace";
 import { useAppleHealthSync } from "@/hooks/use-apple-health-sync";
 import { useColor } from "@/hooks/use-color";
+import { useIsWorkspace } from "@/lib/layout";
 
 export const unstable_settings = { initialRouteName: "(tasks)" };
 
@@ -11,6 +13,11 @@ export default function TabLayout() {
   useAppleHealthSync();
   const tintColor = useColor("foreground");
   const isSelectingTasks = useAtomValue(isSelectingTasksAtom);
+  const isWorkspace = useIsWorkspace();
+
+  if (isWorkspace) {
+    return <Workspace />;
+  }
 
   // Labels are hidden, not left out: a hidden label is still the tab's name
   // for VoiceOver.

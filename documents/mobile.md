@@ -520,7 +520,13 @@ without using it, and its swipe down fights the form's scroll.
   off (`gestureEnabled`) and its back button asks "Discard changes?" first;
   for that it draws its own back button, the same chevron. A new task or
   event with nothing typed just leaves. A page with nothing to lose keeps
-  the system's back button.
+  the system's back button. In the workspace a page is also left by
+  opening another in the inspector, and an editor with unsaved changes asks
+  then too (`useLeaveGuard`, `components/form/leave-guard.ts`); without it,
+  a click on another block lost the edits. The event page keeps the event
+  it opened on (`app/event.tsx`): whoever opens one sets the shared draft
+  first, so a page kept with its changes showed the other event's title
+  and dates.
 
 A push and a sheet take the same time to appear. Recorded on the release
 build (iPhone 18 Pro simulator, 30 fps, so a frame is 33 ms; counted from the
@@ -568,6 +574,302 @@ sheet's limit and scrolled.
 Key files:
 - `apps/native/app/(tabs)/_layout.tsx` - NativeTabs with SF Symbol icons
 - `apps/native/app/_layout.tsx` - Root layout with QueryClient, StateProvider, and Better Auth session gating
+
+### iPad workspace
+
+The app is laid out by the window's width, never by the device. From 700 pt
+(`WORKSPACE_MIN_WIDTH` in `lib/layout.ts`) it is a workspace laid out like the
+web app; narrower windows (every iPhone, an iPad window narrowed in Split View
+or Stage Manager) get the phone's tabs. The root layout swaps its navigator at
+that width, which remounts the screens; the navigation state is kept, so a
+task's, event's or workout's page open on one side is open on the other. The task and event pages keep their changes not yet saved with ✓ across
+it too (`useStateAcrossLayouts`). On an iPad the phone's layout keeps the width
+it was drawn at (`HeldWidth` in `app/_layout.tsx`): a window made full size
+grows before the workspace is drawn in it, and meanwhile the phone's page stays
+its width, at the right where the inspector will show it, rather than stretched. The workspace's first drawing
+is kept light so iOS's resize fades into it rather than into that page: the
+calendar's grid with its blocks, the sidebar without its list, and only the
+page of days in view; the list comes the drawing after (`listDrawn` in
+`WorkspaceContent`), and the pages around it 500 ms later (`useAfterWait`).
+Drawn whole, the first drawing and the work after it took 300 to 400 ms, and
+iOS faded into the phone's page, held there about 12 frames. Light, it is 2 or
+3 frames in most takes, and the window's body is final 300 to 533 ms after it
+starts to grow, 333 in the middle of ten takes (567 to 600 before; Apple's
+Calendar 267, measured the same way). The blocks were held back too at first;
+the grid then showed empty for 1 to 6 frames before they came, and drawn with
+it they cost no time (333 ms either way in six takes each) and iOS still faded
+into the workspace.
+
+- **Sidebar and calendar.** The `Workspace` navigator
+  (`components/workspace/workspace.tsx`) draws the Tasks tab as a 340 pt sidebar
+  (308 pt in a window under 900 pt, so the days beside it keep ‹ and ›;
+  narrower, down to 240 pt, where that leaves a week room beside it, 304 pt on
+  a 13-inch iPad upright, as the web's sidebar is narrower at that width) beside
+  the Calendar tab, with a 52 pt rail of lists at its left (`ListRail`:
+  Inbox, Today, Upcoming, then one per tag, as on the web) in place of the
+  phone's chips; the sidebar's title names the list, or "Search" while a
+  search shows what it found. A rail icon's name shows beside it while it is
+  held or under the pointer; the list shown has a card behind its icon (in
+  dark mode the sidebar's accent, as the card is the sidebar's own colour
+  there). Settings opens as a card over both. The sidebar is shown
+  beside the calendar until hidden while the days chosen (a week, or fewer) still
+  fit beside it, so turning a 13-inch iPad keeps it. A day the workspace
+  draws is at least 120 pt (`MIN_DAY_SHOWN_PT`; the web's least is 138 px):
+  on a 13-inch iPad upright that is five days beside the sidebar and the
+  week with it hidden, six on an 11-inch iPad and five on an iPad mini
+  upright. At 96 to 103 pt, two blocks at once read "Refa… / cale… / grid"
+  and "1:1 with…". Where to draw the sidebar and the inspector still
+  reckons with 96 pt days (`MIN_DAY_WIDTH_PT`). In a narrower window (an
+  iPad Air or mini upright, a narrowed window) it is hidden until its button is
+  pressed, then sits beside the days that fit, as on the web, so the week stays
+  in view while planning from a list. Where fewer than four would fit (an iPad
+  mini upright), it is drawn over the dimmed calendar, as iPadOS draws a
+  sidebar over the content in a narrow window: beside three days it took half
+  the mini's window, and the bar's Today, Search and + went into its menu.
+  There it casts a shadow to its right; in dark mode, where a shadow barely
+  shows, it is raised to the cards' lighter grey with a light ring. A window widened from the phone
+  layout's Tasks tab starts with the sidebar shown wherever it fits, on the
+  same list (`onTasksTabAtom`, kept by `RememberTasksTab`), so the list
+  in use doesn't go. Shown or hidden with its button it
+  slides in or out in 280 ms (`useSidebarOffset`), over a calendar already
+  at its new width, easing in and out: easing out, most of the way went in
+  the frames the calendar's layout took, and it was there in one; as the inspector takes its place or gives it back it
+  slides with the calendar and the inspector (below), and as the window
+  resizes it moves at once with the rest. `useWorkspacePane()` tells a screen which column it
+  is in (`main`, `sidebar` or `card`; null on the phone), and `usePaneSize()`
+  gives its column's size in place of the window's.
+- **Inspector.** `InspectorStack` (`components/workspace/inspector.tsx`) draws
+  the pages in `INSPECTED` in a 392 pt column at the right (360 pt in a window
+  under 900 pt), beside the workspace rather than over it, with the phone's page
+  as it is. The column is the sidebar's width, so where it takes the
+  sidebar's place (an iPad on its side) the calendar keeps its width and isn't
+  laid out again (at 400 pt it was laid out again 8 pt narrower, and the frame
+  came 110 to 145 ms after the zero). There the column slides in from the
+  right as the calendar and the sidebar slide over by its width, in 280 ms,
+  and back as it closes. Opening, it goes in two steps: the column and its
+  page are laid out off the window's right (100 to 170 ms), then everything
+  takes its new place held where it was, and once that is drawn, all three
+  slide from one drawing (`InspectorContent`, `useCalendarPlace`). A slide
+  started in the drawing that moved things ran on the old places, and each
+  view's new place showed a frame before its slide's first frame, so the
+  three drifted apart; each is held at where its slide starts, with the end
+  held after it (`animationFillMode: "both"`). Closing, the column slides out
+  as it goes, the calendar once its new place is drawn, and the sidebar at
+  once (waiting with the calendar, it came in two frames behind it and left a
+  gap). Where the calendar's width changes (on its side, the sidebar hidden)
+  only the column slides, and the calendar's new width comes first
+  (`inspectorPlaceAtom`, `narrows`). Opening, the calendar is laid out narrower but
+  drawn stretched to its old width, and eases to its own as the column
+  slides in, its right edge on the column's (`useCalendarPlace`'s
+  squeeze): drawn narrower at once, the week snapped in a frame and the
+  column slid into the room left. Closing, the
+  calendar is laid out wider under the column, which slides away after
+  120 ms (`CLOSE_WAIT_MS`); slid away at once, the layout took its first
+  100 ms and it was gone in one frame. Both slides start the frame after the
+  calendar's change because only the page of days in view is laid out again
+  then: the pages drawn ahead around it wait 500 ms (`NEIGHBOURS_WAIT_MS` in
+  `day-strip.tsx`). Laid out with it, they took the UI thread through the
+  slide, which then held frames or had to wait 100 to 250 ms. The other order, the column sliding over
+  the calendar before it was laid out again, showed the days jump from seven
+  to six once the slide had ended, and the bar's Search, ⋯ and + were under
+  the column until then. The workspace keeps the window's width under the
+  column until the slide ends, so the calendar isn't cut off at the column's
+  edge. The sidebar can be shown again beside the inspector until that closes.
+  Where beside the column the days would be narrower than beside the sidebar
+  (120 pt), the column is drawn over the calendar instead, its edge marked as the sidebar's (a shadow, a light ring in dark mode), as
+  the sidebar is on an iPad mini (`over`): upright with the sidebar hidden,
+  and on an iPad mini. The calendar keeps its width and its days, and only
+  the column slides. Drawn over, the column reaches from the line between
+  two days to the right edge, never narrower than the sidebar
+  (`inspectorOverWidth`): 418 pt on a 13-inch iPad upright and 413 pt on a
+  mini, where at the sidebar's width it cut a day in two. Upright with the
+  sidebar shown, the column takes the sidebar's place at its width. Narrowed instead, an upright week read "Flight / to /
+  SFO", one word a line, and "Refa…". The calendar's Search, ⋯ and + are
+  under the column while it is open; the menu bar and ⌘K have them.
+  Upright, the sidebar the inspector takes the place of is hidden beside the
+  calendar, not over it, so it slides with the other two as on its side. A
+  page already open as the window crosses into the workspace's width is in
+  its place at once, with the calendar and the sidebar, as the resize
+  already moved everything (`InspectorMotionContext` is `still`).
+- **Header.** The calendar's header has the sidebar button, Today, ‹ and ›
+  (`useHeaderItems`), then the month, as on the web. A pane under 640 pt keeps
+  ‹ and ›, shortens the month ("Dec 2026") and moves Today, Search and New
+  Event into the bar's menu, so iOS doesn't fold the bar's buttons into one
+  "•••". `TabTitle` drops the leading buttons where its pane is too narrow for
+  them beside the title. A pane 800 pt or wider has a button named for the
+  view shown ("Week", "5 Days", "Month") that lists the views, the one
+  shown checked; narrower, they stay in the bar's menu, as on the phone.
+  The floating Today pill is phone-only. In the
+  phone's layout in an iPad window narrower than the screen, the title starts
+  clear of the window's controls as they are when opened (a press or the
+  pointer over them), as Apple's Calendar keeps its date clear of them, and
+  the calendar's is the month alone ("Dec") so its three buttons still fit
+  (`useHasWindowControls`). Above the
+  hours, the corner names the time zone they are in ("EST"), as on the web;
+  the phone's corner stays empty.
+- **Header after a resize.** A workspace drawn as the window resizes (narrowed
+  to a phone's width and widened again, or widened after the app opened
+  narrower) draws its headers' titles and buttons only once the window's
+  width has held still for 50 ms and the workspace has been drawn
+  (`useButtonsSettled`, `SettledButtons`). Set during the resize, iOS folds
+  them into one "•••" and keeps them folded; a title set at once was folded
+  too, in a window opened at a phone's width and then made full size. The
+  sidebar's other lists are drawn only after that: drawn first, they put
+  the buttons off. Made full size from a phone's width, the workspace shows
+  with its header empty for about 130 ms (400 before), and the header is
+  done 630 to 700 ms after the window starts to grow (730 to 870 before).
+- **Keyboard.** `modules/key-commands` is a local Expo module (a native view
+  whose `UIKeyCommand`s show in the list a held ⌘ brings up). The shortcuts are
+  in `components/workspace/shortcuts.tsx` and [hotkeys.md](./hotkeys.md). An
+  app built before the module has no keyboard shortcuts and works otherwise. A
+  key with no modifier is a text field's while one is typed in, unless its
+  command says `typing` (the palette's arrows and Esc).
+- **Command palette.** ⌘K, or the calendar header's Search, opens a card
+  (`components/workspace/command-palette.tsx`) as the web's command bar: what
+  is typed finds tasks, events (`useEventSearch`, a repeating one once), lists
+  and the keyboard's commands, can be added as a new task (the composer with
+  the text, as the `compose` link), or searched for in all events. Commands and
+  lists whose names start with it come first, so Return runs the one typed. The
+  new task and the search of all events are pinned below the list, so they stay
+  above the on-screen keyboard. Its field is focused once the card has faded
+  in (120 ms): focused as it was drawn, the first keyboard since launch held
+  the first card back. With marks from an instrumented build, the card's
+  layout came 190 to 660 ms after the press with JavaScript idle, and the
+  first open responded 100 to 580 ms after a second; now 575 to 738 ms, as a
+  second's 563 to 628. The first press of the calendar's › in a launch was
+  never slow, so it wasn't the bar's buttons. The card sits an eighth of the way down the
+  window and rises toward its top, with the keyboard, as far as the list
+  needs for its full height. The list is cut at its last whole row; results
+  that run on below it flash its scroll bar, and a thin fade at its foot
+  shows more is there. Where the keyboard still leaves room for fewer than
+  seven rows, tasks and events are cut to two each, so lists and commands
+  stay in view. Tasks past the cut end in "Show All Tasks for …", the
+  sidebar's search for what was typed (the Tasks tab's `search` param).
+- **Pointer.** Rows, blocks and header buttons take the pointer's hover
+  (`HOVER`); a sidebar row's menu opens from a secondary click as from a hold.
+- **Row menu.** A sidebar row held until it lifts and let go where it was
+  shows its menu beside the row, over the calendar, titled with the task,
+  the row tinted while it is open, as a block's (`RowMenu` in `components/workspace/task-drag.tsx`): Open, Mark as Done, Do Today, Do
+  Tomorrow, Move to Inbox, Select and Delete, the phone's long-press menu
+  with Open first. In the workspace the hold picks the row up to drag, so the
+  phone's long-press menu can't open there. A secondary click opens it too.
+- **Block menu.** A block held until it lifts shows iOS's menu, with icons
+  and Delete in a group of its own at the end (`BlockMenu` in
+  `modules/key-commands`, a hidden button's menu shown with
+  `performPrimaryAction`; iOS's edit menu before 17.4), titled with the
+  block's name. It opens beside the lifted block, to its right where a
+  menu fits, else to its left (`menuPlace`). Since iOS 26 a button's menu
+  opens centred over the button, wherever in it it was asked to open, so
+  the menu opens from a 1 pt strip placed beside the block. Where neither
+  side has room (a day alone), it opens over the block, or above it where
+  it doesn't fit below. A secondary click opens it at the pointer. Open,
+  Duplicate, Resize and Delete on an event; Open, Mark as Done, Duplicate,
+  Unschedule, Resize and Delete on a task. Resize is there for a block with
+  an edge on that day. Duplicate makes a
+  copy at the same time, as Apple's Calendar does, shown at once: an event's
+  is a one-off with its title, notes, place, colour and alerts but no guests,
+  so no one is invited; a birthday, focus time or out-of-office has none. A secondary click on a lifted block opens
+  it too. It shows once the finger lets go of the lifted block. A tap outside
+  closes it and puts the block down; Resize leaves it lifted with its
+  handles, to change its start or end. Delete
+  asks first, and asks which events for a
+  repeating one, as the event page's Delete does.
+- **Opening early or late in the day.** The grid opens at 7 AM; in the
+  workspace, where today is shown and the now line is outside that window,
+  it opens on it (`firstScrollTop`, `components/calendar/first-scroll.ts`).
+  Before 7 AM the hour before now is at the top (6 AM at 6:38): with the now
+  line a third of the way down, as later in the day, 2 to 6 AM took the top
+  and the evening was cut off. Later in the day the now line is a third of
+  the way down. A window that
+  crosses the workspace's width keeps the hour at the top
+  (`useCarriedAcrossLayouts`): maximized at 3 AM from the phone's 7 AM, the
+  workspace opened at midnight.
+- **A day alone.** In the workspace a tap on a day's header shows that day
+  alone, and a tap on the lone day's header goes back to the days it was
+  picked from (`useDayFocus`), as Apple's Calendar opens a day from its
+  week: a busy day's side-by-side blocks read at the column's width. The
+  lone day's header has a "‹ Week" pill (or "‹ 3 Days") at its left, so the
+  way back shows. It names the days that were on screen, not the count
+  chosen: an iPad mini upright shows five of a chosen week. VoiceOver's double-tap on a header does what a tap does,
+  and creating an item there is an action of its own. A day with numbers
+  (calories, recovery) keeps them as a button of their own in the header.
+  On the phone a tap on the header opens the numbers, as before. The focus
+  (`dayFocusAtom`) is held in memory, apart from the chosen day count, which
+  is saved: kept in the count, a day left alone when the app closed opened
+  alone next time, with no way back. A count chosen from the menu or a
+  shortcut ends it, and so does a window narrowed to the phone's layout.
+- **A block that starts inside another, in a wide day.** The shared layout
+  draws it over the long block a few points in, so the long block's edge
+  shows. Where the long block's lanes leave 120 pt beside them
+  (`besideIndents`, `BESIDE_MIN_PT`), the later block sits beside them
+  instead: on a day shown alone, "Standup" and "Deep work" covered all but
+  8 pt of a 7 AM to 1:35 PM flight. A week's days are narrower than that,
+  so they keep the indent, as the web does.
+- **Drag and drop.** Tasks are dragged from the sidebar onto the calendar, and
+  a task's block back onto the sidebar to take it off the calendar. Where the
+  sidebar is hidden, a block carried to the calendar's left edge brings it out.
+  See [dnd.md](./dnd.md#ipad-native-app).
+- **Block text.** In the workspace, blocks narrower than a wide one show their
+  times without AM/PM, so a week's blocks read alike, except a range across
+  noon ("7:15 AM – 1:35 PM"), whose end drops out where it doesn't fit, so
+  no dash is left alone on a line. In a day at least 120 pt wide, block text
+  is 15% larger (`LargeBlockType`). A block with room for a title line and
+  its time keeps a line for the time, as the web does: a task's title,
+  narrower beside its checkbox, took every line, its time went where an
+  event's showed, and an hour-long block's two-line title left no time. A
+  narrow block (under 72 pt) writes its time under the title where its
+  height leaves a line, its start always ("7:15"), its end beside it where
+  that fits, or on a line of its own where the height leaves one more
+  (`narrowTimeLineCount`); a six-hour flight in a 40 pt lane showed no time,
+  then its start alone. A wider block whose "10 AM – 12 PM" wraps puts the
+  end on a line of its own where its height leaves one (`useTimeLines`, told
+  by the end's own layout), rather than showing "10 AM" alone. A narrow task
+  block at least 45 minutes long keeps its checkbox, on a line above the
+  title (60 before: a 45-minute task dropped beside a meeting had none). In
+  a block under 64 pt, the web's narrowest (4rem), words stay whole and a
+  first word too long for a line is cut ("Refac…"), as the web cuts it:
+  hyphenated at about four letters a line it read "Refac- / tor / calen- /
+  dar / grid" (`RUN_ON_MIN_PT`). Where such a block has room for more lines,
+  each word takes a line of its own, cut where it is too long ("Refa… /
+  cale… / grid", `WordLines`): cut to "Refa…" alone, the rest of the title
+  didn't show on an iPad mini's two-hour block. There, too narrow for "7:15
+  AM", a range across noon is "7:15a", "– 1:35p": "7:15", "– 1:35" read as
+  an evening. Wider, where a
+  title's first
+  word is too long for a line, it runs on over the lines the block has, the
+  word broken where a line ends, as Apple's Calendar does ("Quar- / terly
+  review" rather than "Quart…"). A word may break only where English
+  hyphenates it: a zero-width space at each such place (`breakable`), from
+  Liang's patterns as TeX's (the `hyphen` package, en-us), so "Refac- / tor
+  cal- / en- / dar". Left to itself iOS broke "Refactor" as "Refact / or"
+  in a 35 pt lane, and iOS ignores soft hyphens; broken at any letter but
+  near the ends, it read "Refa- / ctor", "cale- / ndar". Such a title is
+  then drawn again on the lines iOS laid it out on, with a hyphen where a
+  line ends inside a word (`hyphenated`), as the web hyphenates; it is laid
+  out first a hyphen's width narrower, so each line has room for its
+  hyphen. A word iOS still breaks elsewhere, having no place to break that
+  fits ("Dentis / t"), is cut after a whole word instead ("Denti…",
+  `leavesScrap`). A title whole
+  words would cut to its first word is cut at a letter instead ("Call
+  landl…", not "Call…"), so more of it reads. A group of side-by-side blocks
+  one column short of fitting draws every column where each is at least
+  24 pt, rather than a "+1" tile in place of a block that would show its
+  start; two or more left out still make a "+N".
+- **Hour height.** The grid's hours share out the pane's height, 7 AM to
+  11 PM, between 60 and 90 pt (`fittedHourHeight`): an upright iPad shows the
+  day in taller hours, not the small hours above it. A pinch sets the height
+  until the app is closed; a turn of the iPad draws a new grid at the same
+  hour, with its label as clear of the top as before (`rescaledScrollTop`).
+- **Inspector labels.** A repeat's end is "End Repeat" in the inspector, as
+  in Apple's Calendar, below the event's own "Ends"; the phone keeps
+  "Ends".
+- **All-day bars.** In the workspace a bar for an event that runs on from
+  before the days shown, or past them, has a chevron at that end, so a bar
+  cut off by the window's edge doesn't read as ending there.
+
+Nothing in the workspace changes the phone layout: each change is gated on the
+workspace or a pane, and the phone's screens are compared pixel for pixel
+before and after.
 
 ### Links from the Home Screen widgets
 
@@ -827,7 +1129,10 @@ calendar that the screen keeps mounted, as Tasks keeps its own
   and has no undo. While the notice shows, the list has its height more room at the
   bottom, so the last row can be scrolled out from under it.
 - Search: a native search field in the header (`Stack.SearchBar`, placed
-  `stacked`), hidden under the bar until the header's magnifying
+  `stacked`; the workspace's sidebar has its own field instead, always
+  shown, `SidebarSearch`: the header's moved 12 pt in once the inspector had
+  opened and closed, as UIKit worked its margins out again), hidden under
+  the bar until the header's magnifying
   glass is tapped, which shows it with the keyboard up, or the list is
   pulled down. While it holds text the chips are hidden and the list shows every loaded
   task whose title, notes or a tag's name contains the text, under "To do"
@@ -836,7 +1141,16 @@ calendar that the screen keeps mounted, as Tasks keeps its own
   `apps/native/components/tasks/task-search.ts`. A result shows what matched,
   on a tint: in its title, in a tag's name, and, when the title holds no
   match, in a line of its notes under the title that starts a few words
-  before the match (`matchedNotes`). The tint is `MatchText`
+  before the match (`matchedNotes`). In the workspace the match is set bold
+  instead: the tint was drawn about half a letter left of the match in the
+  sidebar's titles. There a search of one letter is marked only where a word
+  starts with it, not at "sli**de**s" for "de" or at every "r" of a row's
+  title and tags, or, where no word does ("Meal prep" for "r"), at its first;
+  for one letter, a tag's name isn't marked inside a word ("Work"). The ⌘K palette marks its rows the
+  same way, and names where each task is, as the web's command bar does
+  ("Today", "Dec 9", "Inbox"). The sidebar's search text
+  is held outside the field (`useSearchText`), so picking a list on the rail
+  ends a search, and no rail icon is marked while one shows. The tint is `MatchText`
   (`components/ui/match-text.tsx`) over `matchParts` (`lib/match-parts.ts`),
   which any other search can use. Closing the search shows the
   list that was on screen before. A search that finds nothing shows a
@@ -965,8 +1279,15 @@ from, so every editor has the same sizes and behaviour:
   opens. The row is clipped, so a picker is uncovered as its row grows.
 - `FormChip`: a value in a pill, dark while its picker is open. `FormMenu` is
   a chip that opens a native menu; an option with a `color` shows it as a dot.
+  In a `FormScroll` it is a plain chip until the page is at rest, then
+  the native menu (`AtRestContext`): building the page's SwiftUI menus as it
+  opened took about 25 ms of the opening.
   `FormStepper` is a whole number with minus and plus. `FormWeekdays` is the
-  days of the week as seven circles. All are filled with `VALUE_FILL`: the
+  days of the week as seven circles; beside it an event's weekly repeat has a
+  chip for Monday to Friday, marked while those are the days: "Weekdays" on
+  the phone and "Every Weekday" in the workspace, where beside "On"
+  "Weekdays" read as the days chosen, and "Select Weekdays" as a second
+  control for them. All are filled with `VALUE_FILL`: the
   theme's `secondary` in light and its `accent` in dark, where `secondary`
   is two points of lightness off the card and a pill could hardly be seen.
 - `FormChoiceGrid` and `FormChoice`: circles to choose one of (a tag's
@@ -993,7 +1314,13 @@ from, so every editor has the same sizes and behaviour:
   - `FormScroll` builds its drawers one at a time, 120 ms apart, once the
     screen has finished arriving (`transitionEnd`), so no pause is long
     enough to feel and none falls in the arrival. A drawer opened before
-    its turn is built then, as before.
+    its turn is built then, as before. A page in the iPad's inspector has
+    arrived as soon as it is drawn, so there the drawers also wait until the
+    column has slid in: built during the slide, they held it up, and the
+    first open after a launch showed two or three repeated frames (now
+    none, eight frames of motion in three takes). The first waits one gap
+    after the slide too, as the calendar beside it may be laid out again
+    then.
   - The wheels' height is set in code, 216pt: a closed drawer's picker
     needs its size before iOS has reported one. The month of days is React
     Native views and has its own height, the same for every month.
@@ -1147,7 +1474,8 @@ system font.
   away, as Apple Calendar does: the text (a task's checkbox with it) is
   drawn at the top of the block's part on screen, or of its next stretch
   that no block is drawn over, while a title line fits there
-  (`title-pin.ts`). `PinnedText` moves it with one transform from a worklet
+  (`title-pin.ts`). In the workspace only a block drawn across it counts,
+  not one in the lane beside it. `PinnedText` moves it with one transform from a worklet
   that reads the grid's scroll offset (`GridScrollTopContext`), so a scroll
   draws no block again. Shorter blocks are not pinned. Pinned text is cut
   to the whole lines that fit above the bottom of the block (or of that
@@ -1196,7 +1524,9 @@ system font.
     a spring that carries the finger's speed, a fling pages however short the
     drag, and React draws the next neighbours only once it has landed
     (within 4pt of its resting place; the spring's last point of travel takes
-    another 300 ms). Don't make a page turn set state that the columns read:
+    another 300 ms). Where the days change width (the window, the sidebar or
+    the inspector), the page in view is drawn again at once and its
+    neighbours 500 ms later (`NEIGHBOURS_WAIT_MS`), after the 280 ms slides. Don't make a page turn set state that the columns read:
     a redraw before the strip moves is what made paging slow.
   - The all-day row (`all-day-row.tsx`) is drawn in the strip too, so its
     bars move with the page; a bar is drawn over the row's days

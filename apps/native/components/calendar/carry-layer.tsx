@@ -19,8 +19,10 @@ import {
   EventCard,
   eventDetails,
   isTagBelow,
+  LeavingVeil,
   LIFTED_OPACITY,
   LiftedCard,
+  OffOverSidebar,
   TaskCard,
   TimeTag,
   useCalendarTextScale,
@@ -53,7 +55,7 @@ interface CardShape {
 function CarriedShape({
   bar,
   block,
-  carried: { change, dropped, from, hours, scrollTop },
+  carried: { change, dropped, from, hours, leaving, onUnschedule, scrollTop },
   hourHeight,
 }: {
   bar: (lifted: boolean) => ReactNode;
@@ -82,6 +84,13 @@ function CarriedShape({
   // Its top, in points from midnight.
   const top =
     ((("top" in from ? from.top : 0) + change.minutes) * hourHeight) / 60;
+  const tag = (
+    <TimeTag
+      below={isTagBelow(top - scrollTop)}
+      blockHeight={hours.height}
+      label={formatTimeRange(start, end)}
+    />
+  );
   return (
     <>
       {/* A block's ring in the page colour, as on the grid. */}
@@ -96,12 +105,10 @@ function CarriedShape({
           top,
           width: hours.width,
         })}
+        {/* A task in the workspace, which can be let go on the sidebar. */}
+        {onUnschedule ? <LeavingVeil gone={leaving} /> : null}
       </View>
-      <TimeTag
-        below={isTagBelow(top - scrollTop)}
-        blockHeight={hours.height}
-        label={formatTimeRange(start, end)}
-      />
+      {onUnschedule ? <OffOverSidebar>{tag}</OffOverSidebar> : tag}
     </>
   );
 }

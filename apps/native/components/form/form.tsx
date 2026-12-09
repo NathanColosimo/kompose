@@ -35,8 +35,15 @@ import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import {
+  HOVER,
+  InspectorMotionContext,
+  useIsInInspector,
+  useIsWorkspace,
+} from "@/lib/layout";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -92,16 +99,29 @@ const BuildQueueContext = React.createContext<
 >(() => () => undefined);
 
 /**
+ * Whether the form's page has come to rest: arrived, and in the inspector
+ * slid in (`useBuildQueue`).
+ */
+const AtRestContext = React.createContext(true);
+
+/**
  * Builds a form's closed pickers one at a time, once its page has arrived.
  * iOS takes 45 to 65 ms to build a wheel and the app stands
  * still meanwhile, so they are built apart, each a pause too short to
- * feel, and none while the page is still sliding in.
+ * feel, and none while the page is still sliding in. A page in the
+ * inspector has arrived as it is drawn, before the column has slid in, so
+ * there it also waits for the column (`InspectorMotionContext`).
  */
 function useBuildQueue() {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const waiting = React.useRef<(() => void)[]>([]);
   const isAtRest = React.useRef(false);
   const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [hasArrived, setHasArrived] = React.useState(false);
+  const motion = React.use(InspectorMotionContext);
+  const inInspector = useIsInInspector();
+  const isSliding = inInspector && (motion === "held" || motion === "sliding");
+  const isReady = hasArrived && !isSliding;
 
   const buildNext = React.useCallback(() => {
     timer.current = undefined;
@@ -116,16 +136,29 @@ function useBuildQueue() {
     // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionEnd", () => {
       unsubscribe();
-      isAtRest.current = true;
-      buildNext();
+      setHasArrived(true);
     });
-    return () => {
-      unsubscribe();
-      clearTimeout(timer.current);
-    };
-  }, [navigation, buildNext]);
+    return unsubscribe;
+  }, [navigation]);
 
-  return React.useCallback(
+  React.useEffect(() => {
+    if (isReady && !isAtRest.current) {
+      isAtRest.current = true;
+      // The calendar beside the inspector may be laid out again as the
+      // column ends its slide; built with it, the first picker put that
+      // off (settled 467 to 700 ms after the first frame, against 367 to
+      // 400 now).
+      if (inInspector) {
+        timer.current = setTimeout(buildNext, BUILD_GAP_MS);
+      } else {
+        buildNext();
+      }
+    }
+  }, [buildNext, inInspector, isReady]);
+
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+
+  const enqueue = React.useCallback(
     (build: () => void) => {
       waiting.current.push(build);
       if (isAtRest.current && timer.current === undefined) {
@@ -137,6 +170,7 @@ function useBuildQueue() {
     },
     [buildNext]
   );
+  return { enqueue, isReady };
 }
 
 /**
@@ -172,6 +206,7 @@ export function FormScroll({
     [headerHeight, insets.bottom, offset, scroll]
   );
   const headingHeight = useSharedValue(0);
+  const queue = useBuildQueue();
   const reveal = React.useCallback(
     (row: HostInstance) => {
       const view = scroll.current;
@@ -220,19 +255,21 @@ export function FormScroll({
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
         scrollToOverflowEnabled
       >
-        <BuildQueueContext value={useBuildQueue()}>
-          <RevealContext value={reveal}>
-            <ScrollContext value={rowScroll}>
-              <View
-                onLayout={(event) =>
-                  headingHeight.set(event.nativeEvent.layout.height)
-                }
-              >
-                {heading}
-              </View>
-              {children}
-            </ScrollContext>
-          </RevealContext>
+        <BuildQueueContext value={queue.enqueue}>
+          <AtRestContext value={queue.isReady}>
+            <RevealContext value={reveal}>
+              <ScrollContext value={rowScroll}>
+                <View
+                  onLayout={(event) =>
+                    headingHeight.set(event.nativeEvent.layout.height)
+                  }
+                >
+                  {heading}
+                </View>
+                {children}
+              </ScrollContext>
+            </RevealContext>
+          </AtRestContext>
         </BuildQueueContext>
       </Animated.ScrollView>
       <ScrolledBar
@@ -439,7 +476,8 @@ export function FormHeading({
  * in room to write and not in bare background. On a longer one it is as
  * tall as its text, two lines at least: an empty card five lines tall at
  * the end of a long page was space nothing used. All of the card is the
- * field.
+ * field. In the inspector, a tall column beside the calendar, it is a few
+ * lines tall and grows with its text instead.
  */
 export function FormNotes({
   onChangeText,
@@ -448,9 +486,14 @@ export function FormNotes({
   onChangeText: (value: string) => void;
   value: string;
 }) {
+  const inInspector = useIsInInspector();
   return (
     <View
-      className={cn(CARD, "min-h-[72px] grow px-4 py-3")}
+      className={cn(
+        CARD,
+        "px-4 py-3",
+        inInspector ? "min-h-[160px]" : "min-h-[72px] grow"
+      )}
       style={{ borderCurve: "continuous" }}
     >
       <FormTextArea
@@ -609,6 +652,7 @@ export function FormChip({
       )}
       hitSlop={4}
       onPress={onPress}
+      style={HOVER}
     >
       {typeof children === "string" ? (
         <Text
@@ -675,6 +719,9 @@ export function ChoiceMenu<TValue extends string>({
 /**
  * A chip that opens a native menu of choices, the current one checked. An
  * option with a `color` shows it as a dot, in the chip and in the menu.
+ * Its menu is built once the page is at rest (or on a first tap before):
+ * each is a SwiftUI host, and a page's five took about 25 ms of the frame
+ * its page opened in.
  */
 export function FormMenu<TValue extends string>({
   accessibilityLabel,
@@ -691,29 +738,40 @@ export function FormMenu<TValue extends string>({
   value: TValue;
 }) {
   const chosen = options.find((option) => option.value === value);
+  const atRest = React.use(AtRestContext);
+  const [isBuilt, setIsBuilt] = React.useState(atRest);
+  if (atRest && !isBuilt) {
+    setIsBuilt(true);
+  }
+  const chip = (
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityValue={{ text: label ?? chosen?.label }}
+      accessible
+      className={cn(
+        VALUE_FILL,
+        "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
+      )}
+    >
+      {chosen?.color ? (
+        <View
+          className="size-2.5 rounded-full"
+          style={{ backgroundColor: chosen.color }}
+        />
+      ) : null}
+      <Text className="shrink text-[15px]" numberOfLines={1}>
+        {label ?? chosen?.label}
+      </Text>
+      <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
+    </View>
+  );
+  if (!isBuilt) {
+    return <Pressable onPress={() => setIsBuilt(true)}>{chip}</Pressable>;
+  }
   return (
     <ChoiceMenu onChange={onChange} options={options} value={value}>
-      <View
-        accessibilityLabel={accessibilityLabel}
-        accessibilityRole="button"
-        accessibilityValue={{ text: label ?? chosen?.label }}
-        accessible
-        className={cn(
-          VALUE_FILL,
-          "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
-        )}
-      >
-        {chosen?.color ? (
-          <View
-            className="size-2.5 rounded-full"
-            style={{ backgroundColor: chosen.color }}
-          />
-        ) : null}
-        <Text className="shrink text-[15px]" numberOfLines={1}>
-          {label ?? chosen?.label}
-        </Text>
-        <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
-      </View>
+      {chip}
     </ChoiceMenu>
   );
 }
@@ -775,8 +833,16 @@ export function FormWeekdays({
   onToggle: (day: (typeof WEEKDAYS)[number]["value"]) => void;
   selected: readonly string[];
 }) {
+  // The workspace's inspector can be narrower than a phone (a 13-inch iPad
+  // upright, beside a week): the days share the row, up to their size.
+  const fits = useIsWorkspace();
   return (
-    <View className="min-h-[52px] flex-row items-center justify-between px-3 py-2">
+    <View
+      className={cn(
+        "min-h-[52px] flex-row items-center justify-between px-3 py-2",
+        fits && "gap-1"
+      )}
+    >
       {WEEKDAYS.map((day) => {
         const on = selected.includes(day.value);
         return (
@@ -786,7 +852,8 @@ export function FormWeekdays({
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             className={cn(
-              "size-10 items-center justify-center rounded-full active:opacity-60",
+              "items-center justify-center rounded-full active:opacity-60",
+              fits ? "aspect-square max-w-10 flex-1" : "size-10",
               on ? "bg-foreground" : VALUE_FILL
             )}
             hitSlop={2}
@@ -923,7 +990,7 @@ export function FormWheel<TValue extends string>({
  * With nothing to lose the page keeps iOS's own Back button, which starts the
  * slide back without waiting for JavaScript.
  */
-export function DiscardChangesBack({ hasChanges }: { hasChanges: boolean }) {
+function DiscardChangesBack({ hasChanges }: { hasChanges: boolean }) {
   const router = useRouter();
   if (!hasChanges) {
     return null;
@@ -943,6 +1010,35 @@ export function DiscardChangesBack({ hasChanges }: { hasChanges: boolean }) {
             },
           ])
         }
+      />
+    </Stack.Toolbar>
+  );
+}
+
+/**
+ * A page's way out, at the left of its header: Close in the inspector
+ * beside the workspace, where Esc and ⌘W do the same. On a phone the page
+ * keeps Back, which asks first while it `hasChanges` (`DiscardChangesBack`).
+ */
+export function LeaveButton({
+  hasChanges = false,
+  onPress,
+}: {
+  hasChanges?: boolean;
+  onPress: () => void;
+}) {
+  const inInspector = useIsInInspector();
+  // ⌘W too, File's Close Page, as a document's window closes.
+  useShortcuts({ close: onPress, "close-page": onPress });
+  if (!inInspector) {
+    return <DiscardChangesBack hasChanges={hasChanges} />;
+  }
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button
+        accessibilityLabel="Close"
+        icon="xmark"
+        onPress={onPress}
       />
     </Stack.Toolbar>
   );

@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useState } from "react";
+import { createContext, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -95,6 +95,14 @@ export function TimeGrid({
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
   useScrollOffset(scrollRef, scrollTop);
+  // Where the user last scrolled to. A taller pane (an iPad turned upright)
+  // can show the whole day only by scrolling up, which iOS does; this puts
+  // the grid back when the pane is turned or resized again.
+  const scrolledTo = useRef(contentOffset.y);
+  const laidOutWidth = useRef(0);
+  const keepScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrolledTo.current = event.nativeEvent.contentOffset.y;
+  };
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
@@ -158,15 +166,25 @@ export function TimeGrid({
     <GestureDetector gesture={pinch}>
       <View
         className="flex-1"
-        onLayout={(event) =>
-          viewportHeight.set(event.nativeEvent.layout.height)
-        }
+        onLayout={(event) => {
+          const { height, width } = event.nativeEvent.layout;
+          viewportHeight.set(height);
+          if (laidOutWidth.current !== 0 && laidOutWidth.current !== width) {
+            scrollRef.current?.scrollTo({
+              animated: false,
+              y: scrolledTo.current,
+            });
+          }
+          laidOutWidth.current = width;
+        }}
       >
         <Animated.ScrollView
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
+          onMomentumScrollEnd={keepScroll}
           onScroll={onScroll}
+          onScrollEndDrag={keepScroll}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}

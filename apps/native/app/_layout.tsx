@@ -6,18 +6,30 @@ import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import type { ReactNode } from "react";
 import React from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { EditorWarmUp } from "@/components/form/warm-up";
 import { ReminderSync } from "@/components/reminders/reminder-sync";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import {
+  InspectorStack,
+  RememberTasksTab,
+} from "@/components/workspace/inspector";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { useIsWorkspace } from "@/lib/layout";
 import {
   usePageScreenOptions,
   useShortSheetScreenOptions,
@@ -55,6 +67,26 @@ function SessionGateScreen({
   );
 }
 
+const IS_PAD = Platform.OS === "ios" && Platform.isPad;
+
+/**
+ * On an iPad, the phone's layout keeps the width it was drawn at. A window
+ * made full size from a phone's width grows before the workspace is drawn
+ * in it; meanwhile the phone's page stays its width at the right, where
+ * the workspace's inspector will show it, rather than stretched across the
+ * screen or alone in the middle.
+ */
+function HeldWidth({ children, held }: { children: ReactNode; held: boolean }) {
+  const { width } = useWindowDimensions();
+  return held ? (
+    <View className="flex-1 self-end" style={{ width }}>
+      {children}
+    </View>
+  ) : (
+    children
+  );
+}
+
 function RootLayoutContent() {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
   const {
@@ -74,6 +106,9 @@ function RootLayoutContent() {
   }, [colorScheme]);
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
+  // A wide window opens a task's or an event's page beside the workspace.
+  const isWorkspace = useIsWorkspace();
+  const RootStack = isWorkspace ? InspectorStack : Stack;
   const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
 
@@ -86,15 +121,23 @@ function RootLayoutContent() {
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="task/new" options={pageOptions} />
-            <Stack.Screen name="task/[id]" options={pageOptions} />
-            <Stack.Screen name="tag/new" options={shortSheetOptions} />
-            <Stack.Screen name="tag/[id]" options={shortSheetOptions} />
-            <Stack.Screen name="event" options={pageOptions} />
-            <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
-          </Stack>
+          <HeldWidth held={IS_PAD && !isWorkspace}>
+            <RootStack>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="task/new" options={pageOptions} />
+              <Stack.Screen name="task/[id]" options={pageOptions} />
+              <Stack.Screen name="tag/new" options={shortSheetOptions} />
+              <Stack.Screen name="tag/[id]" options={shortSheetOptions} />
+              <Stack.Screen name="event" options={pageOptions} />
+              {/* A sheet on a phone. In the workspace it opens in the
+                  inspector, a page there as a task's or an event's is. */}
+              <Stack.Screen
+                name="workout/[id]"
+                options={isWorkspace ? pageOptions : shortSheetOptions}
+              />
+            </RootStack>
+          </HeldWidth>
+          <RememberTasksTab isWorkspace={isWorkspace} />
           <EditorWarmUp />
           <ReminderSync />
         </View>

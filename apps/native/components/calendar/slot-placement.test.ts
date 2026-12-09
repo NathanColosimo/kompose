@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { chooserBarPlace } from "./slot-placement";
+import { chooserBarPlace, dropLabelAbove } from "./slot-placement";
 
 const slot = { bottom: 330, top: 300 };
 const visible = { bottom: 800, top: 100 };
@@ -53,4 +53,47 @@ test("the bar stays in view, and off the block there", () => {
   expect(
     chooserBarPlace({ forms: forms([below], [below]), slot, visible: atTop })
   ).toEqual({ form: 1, side: "below" });
+});
+
+const DESIGN_REVIEW = { left: 0, right: 60, top: 600 };
+
+test("a drop label goes above its slot", () => {
+  const label = { height: 40, left: 0, roomAbove: true, width: 120 };
+  expect(
+    dropLabelAbove({
+      ...label,
+      slot: { bottom: 750, top: 700 },
+      titles: [DESIGN_REVIEW],
+    })
+  ).toBe(true);
+});
+
+test("a drop label that would cover a title above goes under the slot", () => {
+  const label = { height: 40, left: 0, roomAbove: true, width: 120 };
+  expect(
+    dropLabelAbove({
+      ...label,
+      slot: { bottom: 665, top: 615 },
+      titles: [DESIGN_REVIEW],
+    })
+  ).toBe(false);
+});
+
+test("a drop label that would cover a title either way stays above", () => {
+  const label = { height: 40, left: 0, roomAbove: true, width: 120 };
+  const under = { left: 0, right: 60, top: 680 };
+  expect(
+    dropLabelAbove({
+      ...label,
+      slot: { bottom: 665, top: 615 },
+      titles: [DESIGN_REVIEW, under],
+    })
+  ).toBe(true);
+});
+
+test("a drop label at the top of the day goes under the slot", () => {
+  const label = { height: 40, left: 0, roomAbove: false, width: 120 };
+  expect(
+    dropLabelAbove({ ...label, slot: { bottom: 50, top: 20 }, titles: [] })
+  ).toBe(false);
 });

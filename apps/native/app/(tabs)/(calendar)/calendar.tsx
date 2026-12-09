@@ -1,11 +1,13 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import {
   currentDateAtom,
+  dayFocusAtom,
   eventWindowsAtom,
   mobileHourHeightAtom,
-  mobileVisibleDaysCountAtom,
   timezoneAtom,
   todayPlainDateAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import {
   DAY_DATA_QUERY_KEY,
@@ -22,6 +24,7 @@ import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
+import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -35,6 +38,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import {
+  router as appRouter,
   useFocusEffect,
   useLocalSearchParams,
   useNavigation,
@@ -45,8 +49,10 @@ import type {
   NavigationState,
   ParamListBase,
 } from "expo-router/react-navigation";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
+import type { ReactElement } from "react";
 import {
   useCallback,
   useDeferredValue,
@@ -59,10 +65,16 @@ import {
 } from "react";
 import type {
   FlatList,
+  GestureResponderEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, RefreshControl, View } from "react-native";
+import {
+  ActionSheetIOS,
+  RefreshControl,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -106,7 +118,9 @@ import {
 } from "@/components/calendar/day-items";
 import {
   DayStripRow,
+  dayCapacity,
   TIME_GUTTER_WIDTH_PT,
+  useDayCapacity,
   useDayPager,
   useStripRowHeight,
 } from "@/components/calendar/day-strip";
@@ -119,14 +133,35 @@ import { taskDropFields } from "@/components/calendar/drop-saves";
 import type { EventComposerHandle } from "@/components/calendar/event-composer";
 import { EventComposer } from "@/components/calendar/event-composer";
 import { useEventDrag } from "@/components/calendar/event-drag";
+import {
+  firstScrollTop,
+  HOUR_LABEL_CLEARANCE_PX,
+} from "@/components/calendar/first-scroll";
 import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
-import { TabTitle } from "@/components/tab-title";
+import { TabTitle, useHasWindowControls } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
+import { useBarPopovers } from "@/components/workspace/bar-popover";
+import {
+  dayCountTitle,
+  useRunShortcut,
+  useShortcutStates,
+  useShortcuts,
+} from "@/components/workspace/shortcuts";
+import {
+  useDropGrid,
+  usePlacedTask,
+  useSidebarDrop,
+} from "@/components/workspace/task-drag";
+import {
+  SettledButtons,
+  SidebarToggle,
+  useWorkspacePane,
+} from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -134,12 +169,102 @@ import {
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import { askScope } from "@/lib/scope-alert";
+import {
+  calendarBarHeightAtom,
+  useCarriedAcrossLayouts,
+  useIsWorkspace,
+  usePaneSize,
+  useWorkspaceRole,
+} from "@/lib/layout";
+import { askDeleteEvent, askDeleteTask, askScope } from "@/lib/scope-alert";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
-const DEFAULT_SCROLL_HOUR = 7;
-const HOUR_LABEL_CLEARANCE_PX = 10;
+/**
+ * A workspace calendar narrower than this has a compact header: the whole
+ * header (about 600 pt) doesn't fit beside both the sidebar and the
+ * inspector (584 pt), and iOS folds its last buttons into one "•••".
+ */
+const NARROW_PANE_WIDTH = 640;
+/**
+ * From this wide, the workspace's bar names the view shown in a button of
+ * its own, which lists the views, as Apple's Calendar shows them in its
+ * bar; narrower, they are in the ⋯ menu.
+ */
+const VIEW_BUTTON_PANE_WIDTH = 800;
+
+/**
+ * In the workspace the grid's hours share out its height, until pinched:
+ * an upright iPad shows 7 AM to 11 PM in taller hours, rather than the
+ * small hours above them, and nothing changes where an hour is already
+ * as tall as the phone's (an iPad on its side). A pinch sets the height
+ * until the app is closed.
+ */
+const workspaceHourHeightAtom = atom<number | null>(null);
+const FITTED_HOURS = 16;
+/** The pane's height above the grid: its header, the days and the all-day row. */
+const ABOVE_GRID_PT = 170;
+const DEFAULT_HOUR_HEIGHT_PT = 60;
+const MAX_FITTED_HOUR_HEIGHT_PT = 90;
+
+function fittedHourHeight(paneHeight: number) {
+  return Math.round(
+    Math.min(
+      MAX_FITTED_HOUR_HEIGHT_PT,
+      Math.max(
+        DEFAULT_HOUR_HEIGHT_PT,
+        (paneHeight - ABOVE_GRID_PT) / FITTED_HOURS
+      )
+    )
+  );
+}
+
+/**
+ * In the workspace, the time zone the grid's hours are in ("EST",
+ * "GMT+1"), above the hours, as on the web. The phone's corner stays
+ * empty.
+ */
+function ZoneLabel({
+  day,
+  timeZone,
+}: {
+  day: Temporal.PlainDate;
+  timeZone: string;
+}) {
+  const isWorkspace = useIsWorkspace();
+  if (!isWorkspace) {
+    return null;
+  }
+  // The zone's name at noon on the first day shown, so a page across a
+  // clock change names the zone of the days in view.
+  const noon = day.toZonedDateTime({ plainTime: "12:00", timeZone });
+  const label =
+    new Intl.DateTimeFormat(undefined, { timeZone, timeZoneName: "short" })
+      .formatToParts(noon.epochMilliseconds)
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  return (
+    <Text
+      accessibilityLabel={`Times in ${timeZone}`}
+      adjustsFontSizeToFit
+      className="text-muted-foreground text-[10px]"
+      maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+      numberOfLines={1}
+    >
+      {label}
+    </Text>
+  );
+}
+
+/** The grid's hour height: the phone's, or the workspace's (`fittedHourHeight` until pinched). */
+function useHourHeight() {
+  const isWorkspace = useIsWorkspace();
+  const paneHeight = usePaneSize().height;
+  const [phone, setPhone] = useAtom(mobileHourHeightAtom);
+  const [pinched, setPinched] = useAtom(workspaceHourHeightAtom);
+  return isWorkspace
+    ? ([pinched ?? fittedHourHeight(paneHeight), setPinched] as const)
+    : ([phone, setPhone] as const);
+}
 
 function formatHourLabel(hour: number): string {
   const time = new Temporal.PlainTime(hour, 0);
@@ -168,6 +293,33 @@ function formatSlot(
       month: "short",
       weekday: "long",
     });
+}
+
+/** The day counts a wide pane's view menu offers. */
+const WIDE_DAY_COUNTS = [1, 3, 5, 7];
+
+/** A phone offers one to three days; a wider pane up to a week, as fit. */
+function dayCountsFitting(capacity: number) {
+  return capacity <= 3
+    ? [1, 2, 3]
+    : WIDE_DAY_COUNTS.filter((days) => days <= capacity);
+}
+
+/**
+ * The day counts the view menu lists: `choices`, and the count shown when
+ * it isn't one of them (fewer fit than were picked, or one picked with ⌘
+ * and a number), so the menu always marks what is on screen.
+ */
+function dayCountsOffered(choices: number[], shown: number) {
+  return choices.includes(shown)
+    ? choices
+    : [...choices, shown].sort((a, b) => a - b);
+}
+
+/** In the workspace in title case, as the menu bar's View menu names them. */
+function dayCountLabel(days: number, isWorkspace: boolean) {
+  const title = dayCountTitle(days);
+  return isWorkspace ? title : title.replace("Day", "day");
 }
 
 /**
@@ -250,6 +402,17 @@ function isWithin(
   );
 }
 
+/**
+ * A scroll offset taken at one hour height, at another: the same hour at
+ * the top, with its label as clear of the top as before.
+ */
+function rescaledScrollTop(scrollTop: number, from: number, to: number) {
+  return (
+    ((scrollTop + HOUR_LABEL_CLEARANCE_PX) * to) / from -
+    HOUR_LABEL_CLEARANCE_PX
+  );
+}
+
 /** The day a link's `date` names (YYYY-MM-DD), or null when it isn't one. */
 function plainDateFromLink(date: string): Temporal.PlainDate | null {
   try {
@@ -301,6 +464,362 @@ type TabsNavigation = NavigationProp<
   { tabPress: { data: unknown } }
 >;
 
+/**
+ * The workspace header's own buttons: Today, ‹ and › before the title, as
+ * on the web, and Search and New event after it. Beside the inspector in a
+ * narrow window only ‹ › and More stay in the bar, Today, Search and New
+ * event move into More's menu, and the month is short ("Dec 2026"), so
+ * iOS doesn't fold the whole bar into one menu. Handlers are made once: the
+ * bar keeps the one it was first drawn with.
+ */
+function useHeaderItems({
+  createEvent,
+  goToToday,
+  turn,
+  view,
+}: {
+  createEvent: () => void;
+  goToToday: () => void;
+  turn: (pages: 1 | -1) => void;
+  view: CalendarView;
+}) {
+  const runShortcut = useRunShortcut();
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  const popovers = useBarPopovers();
+  const calendarsMenu = useCalendarsMenu();
+  const openSearch = () => {
+    if (isWorkspaceMain) {
+      runShortcut("palette");
+    } else {
+      appRouter.push("/search");
+    }
+  };
+  const latest = useRef({ createEvent, goToToday, openSearch, turn });
+  latest.current = { createEvent, goToToday, openSearch, turn };
+  const [press] = useState(() => ({
+    newEvent: () => latest.current.createEvent(),
+    next: () => latest.current.turn(1),
+    previous: () => latest.current.turn(-1),
+    // In the workspace, the command palette, as the web header's search: it
+    // finds events, tasks, lists and commands.
+    search: () => latest.current.openSearch(),
+    today: () => latest.current.goToToday(),
+  }));
+  const paneWidth = usePaneSize().width;
+  const narrow = isWorkspaceMain && paneWidth < NARROW_PANE_WIDTH;
+  const unit = view === "month" ? "month" : "days";
+  const paging =
+    view === "agenda"
+      ? []
+      : [
+          <Stack.Toolbar.Button
+            accessibilityLabel={`Previous ${unit}`}
+            icon="chevron.left"
+            key="previous"
+            onPress={press.previous}
+          />,
+          <Stack.Toolbar.Button
+            accessibilityLabel={`Next ${unit}`}
+            icon="chevron.right"
+            key="next"
+            onPress={press.next}
+          />,
+        ];
+  const search = (
+    <Stack.Toolbar.Button
+      accessibilityLabel="Search"
+      icon="magnifyingglass"
+      key="search"
+      onPress={press.search}
+    />
+  );
+  const add = (
+    <Stack.Toolbar.Button
+      accessibilityLabel="New event"
+      icon="plus"
+      key="add"
+      onPress={press.newEvent}
+    />
+  );
+  // The workspace's own button for the calendars shown, as the web's
+  // header has; the phone has them in the ⋯ menu only.
+  const calendars = (
+    <Stack.Toolbar.Button
+      accessibilityLabel="Calendars"
+      icon="calendar.badge.checkmark"
+      key="calendars"
+      onPress={popovers.calendars}
+    />
+  );
+  // The ⋯ menu's: in the workspace they open in a popover under ⋯; the
+  // phone's are a menu of their own there.
+  const calendarsInMenu = isWorkspaceMain ? (
+    <Stack.Toolbar.MenuAction
+      icon="calendar.badge.checkmark"
+      onPress={popovers.moreCalendars}
+    >
+      Calendars…
+    </Stack.Toolbar.MenuAction>
+  ) : (
+    calendarsMenu
+  );
+  if (!narrow) {
+    const hasViewButton =
+      isWorkspaceMain && paneWidth >= VIEW_BUTTON_PANE_WIDTH;
+    return {
+      add: [add],
+      // The view's button, with its word, takes about two.
+      barButtons: (isWorkspaceMain ? 4 : 3) + (hasViewButton ? 2 : 0),
+      calendarsInMenu,
+      hasViewButton,
+      leading: [
+        <Stack.Toolbar.Button key="today" onPress={press.today}>
+          Today
+        </Stack.Toolbar.Button>,
+        ...paging,
+      ],
+      menu: [],
+      narrow,
+      beforeMenu: isWorkspaceMain ? [calendars, search] : [search],
+      popovers,
+    };
+  }
+  return {
+    add: [],
+    barButtons: 1,
+    calendarsInMenu,
+    leading: paging,
+    hasViewButton: false,
+    menu: [
+      <Stack.Toolbar.Menu inline key="narrow">
+        <Stack.Toolbar.MenuAction
+          icon="calendar.day.timeline.left"
+          onPress={press.today}
+        >
+          Today
+        </Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={press.search}>
+          Search
+        </Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.MenuAction icon="plus" onPress={press.newEvent}>
+          New Event
+        </Stack.Toolbar.MenuAction>
+      </Stack.Toolbar.Menu>,
+    ],
+    narrow,
+    beforeMenu: [],
+    popovers,
+  };
+}
+
+type CalendarView = "days" | "agenda" | "month";
+
+/**
+ * The calendar's view. Held outside the screen, so a window resized across
+ * the workspace's width, which draws the screen again, keeps it. Kept until
+ * the app is closed.
+ */
+const calendarViewAtom = atom<CalendarView>("days");
+
+/**
+ * The months on screen; short ("Dec 2026") in a narrow pane, and only the
+ * month ("Dec") beside an iPad window's controls, where the title starts
+ * clear of them opened (`TabTitle`) and three buttons follow it. In the
+ * workspace a tap on it picks a date, as the web's title does.
+ */
+function CalendarTitle({
+  barButtons,
+  count,
+  first,
+  leading,
+  narrow,
+  onPickDate,
+}: {
+  barButtons: number;
+  count: number;
+  first: Temporal.PlainDate;
+  leading: ReactElement[];
+  narrow: boolean;
+  onPickDate: (event: GestureResponderEvent) => void;
+}) {
+  const hasWindowControls = useHasWindowControls();
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  let month: "long" | "short" | "shortNoYear" = narrow ? "short" : "long";
+  if (hasWindowControls) {
+    month = "shortNoYear";
+  }
+  return (
+    <TabTitle
+      buttons={barButtons}
+      leading={leading}
+      onPress={isWorkspaceMain ? onPickDate : undefined}
+    >
+      {visibleMonthsTitle(first, count, undefined, month)}
+    </TabTitle>
+  );
+}
+
+/**
+ * A count of days chosen from the keyboard or the menu bar that fits only
+ * with the sidebar hidden hides it, so Week shows a week: upright on a
+ * 13-inch iPad, five days fit beside the sidebar.
+ */
+function useRoomForDays() {
+  const pane = useWorkspacePane();
+  const capacity = useDayCapacity();
+  const windowWidth = useWindowDimensions().width;
+  return (days: number) => {
+    if (
+      pane?.role === "main" &&
+      pane.sidebarShown &&
+      !pane.sidebarOver &&
+      days > capacity &&
+      days <= dayCapacity(windowWidth)
+    ) {
+      pane.toggleSidebar();
+    }
+  };
+}
+
+/** The menu bar's View menu marks the view shown. */
+function useViewMenuChecks(view: CalendarView, count: number) {
+  useShortcutStates({
+    agenda: { checked: view === "agenda" },
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((days) => [
+        `days-${days}`,
+        { checked: view === "days" && count === days },
+      ])
+    ),
+    month: { checked: view === "month" },
+  });
+}
+
+/** Tells the workspace how tall the calendar's bar is (`calendarBarHeightAtom`). */
+function ReportBarHeight() {
+  const height = useHeaderHeight();
+  const setHeight = useSetAtom(calendarBarHeightAtom);
+  useEffect(() => setHeight(height), [height, setHeight]);
+  return null;
+}
+
+/**
+ * In the workspace a day's header shows the day alone, and the lone day's
+ * header goes back to the days it was picked from (`DayHeader`'s
+ * `onFocus`): a busy day's blocks read at the column's full width. The
+ * focus (`dayFocusAtom`) is held in memory, not as the chosen count, and a
+ * count chosen ends it. The phone's layout has no way back, so a window
+ * narrowed to it drops the focus.
+ */
+function useDayFocus({
+  first,
+  onFocus,
+  shown,
+}: {
+  /** The first day shown. */
+  first: Temporal.PlainDate;
+  onFocus: () => void;
+  /** The days shown. */
+  shown: number;
+}) {
+  const isWorkspace = useIsWorkspace();
+  const setCurrentDate = useSetAtom(currentDateAtom);
+  const [from, setFrom] = useAtom(dayFocusAtom);
+  useEffect(() => {
+    if (!isWorkspace) {
+      setFrom(null);
+    }
+  }, [isWorkspace, setFrom]);
+  const focus = useCallback(
+    (day: Temporal.PlainDate) => {
+      onFocus();
+      if (from === null) {
+        // The days on screen, not the count chosen: on an iPad mini a
+        // chosen week shows five, and the way back said "Week".
+        setFrom({ count: shown, first });
+        setCurrentDate(day);
+        return;
+      }
+      const fromFirst = from.first.until(day).days;
+      setCurrentDate(
+        fromFirst >= 0 && fromFirst < from.count ? from.first : day
+      );
+      setFrom(null);
+    },
+    [first, from, onFocus, setCurrentDate, setFrom, shown]
+  );
+  const canFocus = isWorkspace && (shown > 1 || from !== null);
+  return {
+    back: from ? dayCountLabel(from.count, true) : undefined,
+    onFocus: canFocus ? focus : undefined,
+  };
+}
+
+/**
+ * The calendar's views, each marked when shown: in a button of the bar's
+ * own named for the one shown (`hasButton`), or in the ⋯ menu.
+ */
+function useViewChoices({
+  choices,
+  count,
+  hasButton,
+  show,
+}: {
+  choices: number[];
+  count: number;
+  hasButton: boolean;
+  /** What each choice does, as its shortcut does. */
+  show: { agenda: () => void; days: (days: number) => void; month: () => void };
+}) {
+  const isWorkspace = useIsWorkspace();
+  const view = useAtomValue(calendarViewAtom);
+  // An array: the toolbar reads a menu's own children, not a fragment's.
+  const items = [
+    ...dayCountsOffered(choices, count).map((days) => (
+      <Stack.Toolbar.MenuAction
+        isOn={view === "days" && count === days}
+        key={days}
+        onPress={() => show.days(days)}
+      >
+        {dayCountLabel(days, isWorkspace)}
+      </Stack.Toolbar.MenuAction>
+    )),
+    <Stack.Toolbar.MenuAction
+      isOn={view === "agenda"}
+      key="agenda"
+      onPress={show.agenda}
+    >
+      Agenda
+    </Stack.Toolbar.MenuAction>,
+    <Stack.Toolbar.MenuAction
+      isOn={view === "month"}
+      key="month"
+      onPress={show.month}
+    >
+      Month
+    </Stack.Toolbar.MenuAction>,
+  ];
+  const names = {
+    agenda: "Agenda",
+    days: dayCountLabel(count, true),
+    month: "Month",
+  };
+  return hasButton
+    ? {
+        button: (
+          <Stack.Toolbar.Menu accessibilityLabel="View">
+            <Stack.Toolbar.Label>{names[view]}</Stack.Toolbar.Label>
+            {items}
+          </Stack.Toolbar.Menu>
+        ),
+        inMenu: null,
+      }
+    : {
+        button: null,
+        inMenu: <Stack.Toolbar.Menu inline>{items}</Stack.Toolbar.Menu>,
+      };
+}
+
 export default function CalendarTab() {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
   const textColor = useColor("text");
@@ -308,11 +827,12 @@ export default function CalendarTab() {
 
   const timeZone = useAtomValue(timezoneAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
+  const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
+  const dayCountChoices = dayCountsFitting(useDayCapacity());
   const gridWindows = useAtomValue(eventWindowsAtom);
   // The agenda takes the grid's place, and lists the days from the current
-  // date on. Kept until the app is closed.
-  const [view, setView] = useState<"days" | "agenda" | "month">("days");
+  // date on.
+  const [view, setView] = useAtom(calendarViewAtom);
   const isAgenda = view === "agenda";
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
@@ -340,11 +860,16 @@ export default function CalendarTab() {
   // The mutation object is new on every render and `mutate` is not; the day
   // columns are redrawn when a handler they take changes.
   const {
+    createTask: { mutate: addTask },
+    deleteTask: { mutate: removeTask },
     tasksQuery,
     updateTask: { mutate: mutateTask },
   } = useTasks();
+  const {
+    createEvent: { mutate: addEvent },
+    deleteEvent: { mutate: removeEvent },
+  } = useGoogleEventMutations();
 
-  const calendarsMenu = useCalendarsMenu();
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
@@ -371,10 +896,33 @@ export default function CalendarTab() {
     () => googleEventsByDay(googleEvents, googleCalendars, timeZone),
     [googleCalendars, googleEvents, timeZone]
   );
-  const { allDay: allDayTasksByDay, timed: taskSegments } = useMemo(
-    () => tasksByDay(tasksQuery.data ?? [], timeZone),
-    [tasksQuery.data, timeZone]
+  // A task dragged over the grid from the sidebar is drawn where it would
+  // land, as if scheduled there; only its day's list changes as it moves.
+  const placed = usePlacedTask();
+  const placedId = placed?.task.id;
+  const { allDay: allDayTasksByDay, timed: unplacedSegments } = useMemo(
+    () =>
+      tasksByDay(
+        (tasksQuery.data ?? []).filter((task) => task.id !== placedId),
+        timeZone
+      ),
+    [placedId, tasksQuery.data, timeZone]
   );
+  const taskSegments = useMemo(() => {
+    if (!placed) {
+      return unplacedSegments;
+    }
+    const moved = {
+      ...placed.task,
+      startDate: placed.date,
+      startTime: placed.time,
+    };
+    const byDay = new Map(unplacedSegments);
+    for (const [day, parts] of tasksByDay([moved], timeZone).timed) {
+      byDay.set(day, [...(byDay.get(day) ?? []), ...parts]);
+    }
+    return byDay;
+  }, [placed, timeZone, unplacedSegments]);
   // The all-day row's bars: a day's events, then its tasks with no time.
   const allDayItemsByDay = useMemo(() => {
     const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
@@ -529,6 +1077,71 @@ export default function CalendarTab() {
     [openCreateChooserAt, timeZone]
   );
 
+  // From a block's menu, asked first as the pages ask: there is no undo.
+  const deleteTask = useCallback(
+    (task: TaskSelectDecoded) =>
+      askDeleteTask(task, (scope) => removeTask({ id: task.id, scope })),
+    [removeTask]
+  );
+  const deleteEvent = useCallback(
+    ({ accountId, calendarId, event }: GoogleEventSource) => {
+      const deleteIn = (scope: RecurrenceScope) =>
+        removeEvent({
+          accountId,
+          calendarId,
+          eventId: event.id,
+          failureMessage: "Couldn't delete the event.",
+          scope,
+        });
+      askDeleteEvent(
+        Boolean(event.recurringEventId || event.recurrence?.length),
+        deleteIn
+      );
+    },
+    [removeEvent]
+  );
+
+  // A block's Duplicate (the workspace's block menu): a copy at the same
+  // time, as Apple's Calendar makes, shown at once. An event's copy is a
+  // one-off with its own title, notes, place, colour and alerts, and no
+  // guests, so no one is invited to it; a task's keeps its tags and links.
+  const duplicateEvent = useCallback(
+    ({ accountId, calendarId, event }: GoogleEventSource) =>
+      addEvent({
+        accountId,
+        calendarId,
+        event: {
+          colorId: event.colorId,
+          description: event.description,
+          end: event.end,
+          location: event.location,
+          reminders: event.reminders,
+          start: event.start,
+          summary: event.summary,
+        },
+        failureMessage: "Couldn't duplicate the event.",
+      }),
+    [addEvent]
+  );
+  const duplicateTask = useCallback(
+    (task: TaskSelectDecoded) =>
+      addTask({
+        description: task.description,
+        dueDate: task.dueDate,
+        durationMinutes: task.durationMinutes,
+        isException: false,
+        links: task.links,
+        recurrence: null,
+        seriesMasterId: null,
+        startDate: task.startDate,
+        startTime: task.startTime,
+        status: "todo",
+        tagIds: task.tags.map((tag) => tag.id),
+        title: task.title,
+      }),
+    [addTask]
+  );
+
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
       mutateTask({
@@ -585,19 +1198,53 @@ export default function CalendarTab() {
     [mutateTask, timeZone]
   );
 
+  const isWorkspace = useIsWorkspace();
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const carryLayerRef = useAnimatedRef<Animated.View>();
   const gridViewportHeight = useSharedValue(0);
-  const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
+  // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
+  const [zooms, setZooms] = useState(0);
+  const [hourHeight, setHourHeight] = useHourHeight();
 
   // Track scroll position so we can restore it after a pull-to-refresh, and
   // start a zoomed grid at its place. It starts at 7 AM, a little above the
-  // hour so its whole gutter label shows.
-  const firstScrollTop =
-    DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX;
-  const scrollOffsetRef = useRef(firstScrollTop);
+  // hour so its whole gutter label shows; in the workspace, at the now line
+  // when today is shown and 7 AM's window would leave it out.
+  const paneHeight = usePaneSize().height;
+  const [firstTop] = useState(() =>
+    firstScrollTop({
+      days: pager.count,
+      first: pager.date,
+      hourHeight,
+      isWorkspace,
+      now: Temporal.Now.zonedDateTimeISO(timeZone),
+      viewportHeight: paneHeight - ABOVE_GRID_PT,
+    })
+  );
+  const scrollOffsetRef = useRef(firstTop);
+  // The hour height that offset was taken at. A new height (an iPad turned,
+  // in the workspace) draws a new grid at the same hour, as a pinch does.
+  const offsetHourHeightRef = useRef(hourHeight);
+  const initialScrollTop = () =>
+    rescaledScrollTop(
+      scrollOffsetRef.current,
+      offsetHourHeightRef.current,
+      hourHeight
+    );
   // The same on the UI thread, for what follows the scroll there.
-  const gridScrollTop = useSharedValue(firstScrollTop);
+  const gridScrollTop = useSharedValue(scrollOffsetRef.current);
+  useLayoutEffect(() => {
+    if (offsetHourHeightRef.current === hourHeight) {
+      return;
+    }
+    scrollOffsetRef.current = rescaledScrollTop(
+      scrollOffsetRef.current,
+      offsetHourHeightRef.current,
+      hourHeight
+    );
+    offsetHourHeightRef.current = hourHeight;
+    gridScrollTop.set(scrollOffsetRef.current);
+  }, [gridScrollTop, hourHeight]);
   const dragSession = useDragSession({
     active: dragging,
     hourHeight,
@@ -605,12 +1252,12 @@ export default function CalendarTab() {
     pager,
     scrollRef,
     scrollTop: gridScrollTop,
+    sidebar: useSidebarDrop(),
     viewportHeight: gridViewportHeight,
   });
-  // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
-  const [zooms, setZooms] = useState(0);
   const zoomTo = (height: number, scrollTop: number) => {
     scrollOffsetRef.current = scrollTop;
+    offsetHourHeightRef.current = height;
     gridScrollTop.set(scrollTop);
     setHourHeight(height);
     setZooms((count) => count + 1);
@@ -621,6 +1268,26 @@ export default function CalendarTab() {
       scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
     },
     []
+  );
+  // The hour at the top stays where it was when the window crosses the
+  // workspace's width (the page is drawn afresh there), rather than the grid
+  // opening anew at 7 AM or the now line.
+  useCarriedAcrossLayouts(
+    "calendar-top-hour",
+    () =>
+      (scrollOffsetRef.current + HOUR_LABEL_CLEARANCE_PX) /
+      offsetHourHeightRef.current,
+    (topHour: number) => {
+      const bottom = 24 * hourHeight - (paneHeight - ABOVE_GRID_PT);
+      const top = Math.max(
+        0,
+        Math.min(topHour * hourHeight - HOUR_LABEL_CLEARANCE_PX, bottom)
+      );
+      scrollOffsetRef.current = top;
+      offsetHourHeightRef.current = hourHeight;
+      gridScrollTop.set(top);
+      setZooms((count) => count + 1);
+    }
   );
 
   const refresh = useMutation({
@@ -708,6 +1375,15 @@ export default function CalendarTab() {
     },
     [setDragging]
   );
+  // In the workspace, a task dragged from the sidebar lands on this grid.
+  const dropGridRef = useDropGrid({
+    dayCount: pager.count,
+    dayWidth: pager.dayWidth,
+    firstDay: pager.date,
+    hourHeight,
+    leftInset: TIME_GUTTER_WIDTH_PT,
+    scrollTopRef: scrollOffsetRef,
+  });
   const openTask = useCallback(
     (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
     [router]
@@ -717,13 +1393,19 @@ export default function CalendarTab() {
       router.push({ params: { date }, pathname: "/day-numbers" }),
     [router]
   );
+  const clearChosenSlot = useCallback(() => setChosenSlot(null), []);
+  const dayFocus = useDayFocus({
+    first: pager.date,
+    onFocus: clearChosenSlot,
+    shown: pager.count,
+  });
   // A day picked in the Month view opens in the day view last used.
   const openDay = useCallback(
     (day: Temporal.PlainDate) => {
       setCurrentDate(day);
       setView("days");
     },
-    [setCurrentDate]
+    [setCurrentDate, setView]
   );
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
@@ -842,6 +1524,68 @@ export default function CalendarTab() {
     );
   };
 
+  // A hardware keyboard's shortcuts, in the workspace (see `useShortcuts`).
+  const makeRoomFor = useRoomForDays();
+  const showDays = (days: number) => {
+    setChosenSlot(null);
+    setView("days");
+    setVisibleDaysCount(days);
+    makeRoomFor(days);
+  };
+  const turn = (pages: 1 | -1) => {
+    setChosenSlot(null);
+    if (view === "days") {
+      pager.page(pages);
+    } else if (view === "month") {
+      setCurrentDate((day) => day.add({ months: pages }));
+    }
+  };
+  const moveOneDay = (days: 1 | -1) => {
+    if (view === "days") {
+      setChosenSlot(null);
+      setCurrentDate((day) => day.add({ days }));
+    }
+  };
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  const header = useHeaderItems({
+    createEvent: createFromHeader,
+    goToToday,
+    turn,
+    view,
+  });
+
+  useViewMenuChecks(view, pager.count);
+  const showAgenda = () => {
+    setView("agenda");
+    setCurrentDate(today);
+  };
+  const showMonth = () => {
+    setChosenSlot(null);
+    // This month opens on today, with its list.
+    if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
+      setCurrentDate(today);
+    }
+    setView("month");
+  };
+  useShortcuts({
+    agenda: showAgenda,
+    "days-1": () => showDays(1),
+    "days-2": () => showDays(2),
+    "days-3": () => showDays(3),
+    "days-4": () => showDays(4),
+    "days-5": () => showDays(5),
+    "days-6": () => showDays(6),
+    "days-7": () => showDays(7),
+    "go-to-date": () => header.popovers.date(),
+    month: showMonth,
+    "new-event": createFromHeader,
+    next: () => turn(1),
+    "next-day": () => moveOneDay(1),
+    previous: () => turn(-1),
+    "previous-day": () => moveOneDay(-1),
+    today: goToToday,
+  });
+
   // A pull past the top reads everything again. In the agenda it also
   // lists earlier days.
   const refreshControl = (alsoOnPull?: () => void) => (
@@ -857,6 +1601,12 @@ export default function CalendarTab() {
     />
   );
 
+  const viewChoices = useViewChoices({
+    choices: dayCountChoices,
+    count: pager.count,
+    hasButton: header.hasViewButton,
+    show: { agenda: showAgenda, days: showDays, month: showMonth },
+  });
   return (
     <View
       className="bg-background flex-1"
@@ -865,73 +1615,40 @@ export default function CalendarTab() {
         setChosenSlot(null);
         setLifted(null);
       }}
+      ref={header.popovers.paneRef}
     >
+      <ReportBarHeight />
       {/* The agenda's title is the month at its top. */}
-      {isAgenda ? null : (
-        <TabTitle>
-          {visibleMonthsTitle(pager.date, view === "month" ? 1 : pager.count)}
-        </TabTitle>
+      {isAgenda ? (
+        <SidebarToggle leading={header.leading} />
+      ) : (
+        <CalendarTitle
+          barButtons={header.barButtons}
+          count={view === "month" ? 1 : pager.count}
+          first={pager.date}
+          leading={header.leading}
+          narrow={header.narrow}
+          onPickDate={header.popovers.date}
+        />
       )}
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Search"
-          icon="magnifyingglass"
-          onPress={() => router.push("/search")}
-        />
-        <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
-          <Stack.Toolbar.Menu inline>
-            {[1, 2, 3].map((days) => (
-              <Stack.Toolbar.MenuAction
-                isOn={view === "days" && pager.count === days}
-                key={days}
-                onPress={() => {
-                  setChosenSlot(null);
-                  setView("days");
-                  setVisibleDaysCount(days);
-                }}
-              >
-                {days === 1 ? "1 day" : `${days} days`}
-              </Stack.Toolbar.MenuAction>
-            ))}
+      <SettledButtons>
+        <Stack.Toolbar placement="right">
+          {viewChoices.button}
+          {header.beforeMenu}
+          <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+            {header.menu}
+            {viewChoices.inMenu}
             <Stack.Toolbar.MenuAction
-              isOn={isAgenda}
-              onPress={() => {
-                setView("agenda");
-                setCurrentDate(today);
-              }}
+              icon="calendar"
+              onPress={() => header.popovers.date()}
             >
-              Agenda
+              Go to date…
             </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction
-              isOn={view === "month"}
-              onPress={() => {
-                setChosenSlot(null);
-                // This month opens on today, with its list.
-                if (
-                  pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())
-                ) {
-                  setCurrentDate(today);
-                }
-                setView("month");
-              }}
-            >
-              Month
-            </Stack.Toolbar.MenuAction>
+            {header.calendarsInMenu}
           </Stack.Toolbar.Menu>
-          <Stack.Toolbar.MenuAction
-            icon="calendar"
-            onPress={() => router.push("/go-to-date")}
-          >
-            Go to date…
-          </Stack.Toolbar.MenuAction>
-          {calendarsMenu}
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Button
-          accessibilityLabel="New event"
-          icon="plus"
-          onPress={createFromHeader}
-        />
-      </Stack.Toolbar>
+          {header.add}
+        </Stack.Toolbar>
+      </SettledButtons>
 
       {isAgenda ? (
         <Agenda
@@ -967,17 +1684,21 @@ export default function CalendarTab() {
               style={headerStyle}
             >
               <View
-                className="border-border border-r"
+                className="border-border items-end justify-center border-r pr-2"
                 style={{ width: TIME_GUTTER_WIDTH_PT }}
-              />
+              >
+                <ZoneLabel day={currentDate} timeZone={timeZone} />
+              </View>
               <DayStripRow pager={pager}>
                 {({ key }) => (
                   <DayHeader
+                    back={dayFocus.back}
                     dayKey={key}
                     dayWidth={pager.dayWidth}
                     isToday={key === todayKey}
                     metrics={metricsByDay.get(key)}
                     onCreate={openCreateChooserForDay}
+                    onFocus={dayFocus.onFocus}
                     onOpenNumbers={openDayNumbers}
                     onPage={pager.page}
                   />
@@ -1031,123 +1752,133 @@ export default function CalendarTab() {
               </Animated.View>
 
               {/* Scrollable time grid */}
-              <TimeGrid
-                hourHeight={hourHeight}
-                initialScrollTop={() => scrollOffsetRef.current}
-                key={zooms}
-                onScroll={handleScroll}
-                onZoom={zoomTo}
-                refreshControl={refreshControl()}
-                scrollEnabled={!dragging}
-                scrollRef={scrollRef}
-                scrollTop={gridScrollTop}
-                viewportHeight={gridViewportHeight}
-              >
-                {/* Time gutter */}
-                <View
-                  className="border-border border-r"
-                  style={{ width: TIME_GUTTER_WIDTH_PT }}
+              <View className="flex-1" ref={dropGridRef}>
+                <TimeGrid
+                  hourHeight={hourHeight}
+                  initialScrollTop={initialScrollTop}
+                  key={`${zooms}:${hourHeight}`}
+                  onScroll={handleScroll}
+                  onZoom={zoomTo}
+                  refreshControl={refreshControl()}
+                  scrollEnabled={!dragging}
+                  scrollRef={scrollRef}
+                  scrollTop={gridScrollTop}
+                  viewportHeight={gridViewportHeight}
                 >
-                  {HOURS.map((hour) => (
-                    <View
-                      className="justify-center pr-1"
-                      key={`gutter-${hour}`}
-                      style={{ height: hourHeight }}
-                    >
-                      {hour === 0 ? null : (
-                        <Text
-                          adjustsFontSizeToFit
-                          className="text-muted-foreground text-right text-[10px]"
-                          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                          numberOfLines={1}
-                          style={{
-                            transform: [{ translateY: -hourHeight / 2 }],
-                          }}
-                        >
-                          {formatHourLabel(hour)}
-                        </Text>
-                      )}
-                    </View>
-                  ))}
-                </View>
+                  {/* Time gutter */}
+                  <View
+                    className="border-border border-r"
+                    style={{ width: TIME_GUTTER_WIDTH_PT }}
+                  >
+                    {HOURS.map((hour) => (
+                      <View
+                        className="justify-center pr-1"
+                        key={`gutter-${hour}`}
+                        style={{ height: hourHeight }}
+                      >
+                        {hour === 0 ? null : (
+                          <Text
+                            adjustsFontSizeToFit
+                            className="text-muted-foreground text-right text-[10px]"
+                            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                            numberOfLines={1}
+                            style={{
+                              transform: [{ translateY: -hourHeight / 2 }],
+                            }}
+                          >
+                            {formatHourLabel(hour)}
+                          </Text>
+                        )}
+                      </View>
+                    ))}
+                  </View>
 
-                {/* A block dragged out of its day stays over the others. */}
-                <DragSessionContext value={dragSession}>
-                  <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                    {({ key }) => (
-                      <DayColumn
-                        dayKey={key}
-                        dayWidth={pager.dayWidth}
-                        events={timedEventsByDay.get(key) ?? NO_ITEMS}
-                        hourHeight={hourHeight}
-                        isToday={key === todayKey}
-                        liftedId={lifted?.day === key ? lifted.id : null}
-                        onBlockHeld={holdBlock}
-                        onBlockLetGo={letGoOfBlock}
-                        onCreateAt={chooseSlot}
-                        onDragEvent={dragEvent}
-                        onDragTask={dragTask}
-                        onOpenEvent={openEvent}
-                        onOpenTask={openTask}
-                        onOpenWorkout={openWorkout}
-                        onToggleTask={toggleTaskDone}
-                        sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                        tasks={taskSegments.get(key) ?? NO_ITEMS}
-                        timeZone={timeZone}
-                        visibleDays={pager.count}
-                        workouts={workoutSegments.get(key) ?? NO_ITEMS}
-                      />
-                    )}
-                  </DayStripRow>
-                </DragSessionContext>
-                {chosenSlot &&
-                chosenSlotColumn >= 0 &&
-                chosenSlotColumn < pager.count ? (
-                  <SlotChooser
-                    column={chosenSlotColumn}
-                    dayWidth={pager.dayWidth}
-                    eventBlockedReason={eventBlockedReason}
-                    hourHeight={hourHeight}
-                    minutes={chosenSlot.minutes}
-                    onEvent={() =>
-                      openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
-                    }
-                    onExisting={() =>
-                      openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
-                    }
-                    onTask={() =>
-                      openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
-                    }
-                    scrollTop={chosenSlot.scrollTop}
-                    segments={Array.from(
-                      { length: pager.count },
-                      (_, index) => {
-                        const key = pager.date.add({ days: index }).toString();
-                        return [
-                          ...(timedEventsByDay.get(key) ?? NO_ITEMS),
-                          ...(taskSegments.get(key) ?? NO_ITEMS),
-                          ...(workoutSegments.get(key) ?? NO_ITEMS),
-                        ];
+                  {/* A block dragged out of its day stays over the others. */}
+                  <DragSessionContext value={dragSession}>
+                    <DayStripRow pager={pager} raisedDay={lifted?.day}>
+                      {({ key }) => (
+                        <DayColumn
+                          dayKey={key}
+                          dayWidth={pager.dayWidth}
+                          events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                          hourHeight={hourHeight}
+                          isToday={key === todayKey}
+                          liftedId={lifted?.day === key ? lifted.id : null}
+                          onBlockHeld={holdBlock}
+                          onBlockLetGo={letGoOfBlock}
+                          onCreateAt={chooseSlot}
+                          onDeleteEvent={deleteEvent}
+                          onDeleteTask={deleteTask}
+                          onDragEvent={dragEvent}
+                          onDragTask={dragTask}
+                          onDuplicateEvent={duplicateEvent}
+                          onDuplicateTask={duplicateTask}
+                          onOpenEvent={openEvent}
+                          onOpenTask={openTask}
+                          onOpenWorkout={openWorkout}
+                          onToggleTask={toggleTaskDone}
+                          sleeps={sleepSegments.get(key) ?? NO_ITEMS}
+                          tasks={taskSegments.get(key) ?? NO_ITEMS}
+                          timeZone={timeZone}
+                          visibleDays={pager.count}
+                          workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                        />
+                      )}
+                    </DayStripRow>
+                  </DragSessionContext>
+                  {chosenSlot &&
+                  chosenSlotColumn >= 0 &&
+                  chosenSlotColumn < pager.count ? (
+                    <SlotChooser
+                      column={chosenSlotColumn}
+                      dayWidth={pager.dayWidth}
+                      eventBlockedReason={eventBlockedReason}
+                      hourHeight={hourHeight}
+                      minutes={chosenSlot.minutes}
+                      onEvent={() =>
+                        openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
                       }
-                    )}
-                    slotLabel={formatSlot(
-                      chosenSlot.day,
-                      chosenSlot.minutes,
-                      timeZone
-                    )}
-                    timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                      undefined,
-                      { hour: "numeric", minute: "2-digit" }
-                    )}
-                    viewportHeight={chosenSlot.viewportHeight}
-                  />
-                ) : null}
-              </TimeGrid>
-              <CarryLayer
-                hourHeight={hourHeight}
-                layerRef={carryLayerRef}
-                style={dragSession.carriedStyle}
-              />
+                      onExisting={() =>
+                        openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
+                      }
+                      onTask={() =>
+                        openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                      }
+                      scrollTop={chosenSlot.scrollTop}
+                      segments={Array.from(
+                        { length: pager.count },
+                        (_, index) => {
+                          const key = pager.date
+                            .add({ days: index })
+                            .toString();
+                          return [
+                            ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                            ...(taskSegments.get(key) ?? NO_ITEMS),
+                            ...(workoutSegments.get(key) ?? NO_ITEMS),
+                          ];
+                        }
+                      )}
+                      slotLabel={formatSlot(
+                        chosenSlot.day,
+                        chosenSlot.minutes,
+                        timeZone
+                      )}
+                      timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                        undefined,
+                        { hour: "numeric", minute: "2-digit" }
+                      )}
+                      viewportHeight={chosenSlot.viewportHeight}
+                    />
+                  ) : null}
+                </TimeGrid>
+              </View>
+              <DragSessionContext value={dragSession}>
+                <CarryLayer
+                  hourHeight={hourHeight}
+                  layerRef={carryLayerRef}
+                  style={dragSession.carriedStyle}
+                />
+              </DragSessionContext>
             </View>
           </View>
         </GestureDetector>
@@ -1167,8 +1898,9 @@ export default function CalendarTab() {
       <TodayButton
         day={today.day}
         onPress={goToToday}
-        // Not over a block that is held, or the chooser on a slot.
-        way={lifted || chosenSlot ? null : todayWay}
+        // Not over a block that is held, or the chooser on a slot; and not
+        // the header's Today is in the workspace.
+        way={lifted || chosenSlot || isWorkspaceMain ? null : todayWay}
       />
       {/* Last, over the Today button too. */}
       {defaultCalendar ? (

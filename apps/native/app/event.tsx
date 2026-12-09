@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
+import { useState } from "react";
 import {
   EventEditor,
   NewEventEditor,
@@ -14,8 +15,20 @@ import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
  * reading, joined with commas.
  */
 export default function EventScreen() {
-  const draft = useAtomValue(eventEditorDraftAtom);
+  const latest = useAtomValue(eventEditorDraftAtom);
   const params = useLocalSearchParams<{ title?: string; without?: string }>();
+  // The page keeps the event it opened on. Another event opened in the
+  // workspace's inspector sets the draft before this page is asked to give
+  // way, and one with unsaved changes can stay. It takes changes to its own
+  // event (the answer to an invitation).
+  const [opened] = useState(latest);
+  const draft =
+    latest === opened ||
+    (latest?.mode === "edit" &&
+      opened?.mode === "edit" &&
+      latest.eventId === opened.eventId)
+      ? latest
+      : opened;
   if (!draft) {
     return <Redirect href="/calendar" />;
   }

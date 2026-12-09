@@ -44,7 +44,13 @@ import {
   newTaskForList,
   newTaskFromLink,
 } from "@/components/tasks/new-task-link";
+import { pickedListAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
+import type { SearchControls } from "@/components/tasks/sidebar-search";
+import {
+  SidebarSearch,
+  useSearchText,
+} from "@/components/tasks/sidebar-search";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -55,7 +61,15 @@ import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { Text } from "@/components/ui/text";
+import { listName } from "@/components/workspace/list-rail";
+import { useShortcuts } from "@/components/workspace/shortcuts";
+import {
+  DragToCalendar,
+  useDraggedTask,
+} from "@/components/workspace/task-drag";
+import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { useIsInSidebar, useIsWorkspace, useSurface } from "@/lib/layout";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { cn } from "@/lib/utils";
 
@@ -183,6 +197,10 @@ function ListChips({
   onPick: (list: string) => void;
   tags: TagSelect[];
 }) {
+  // The workspace's sidebar has the rail of lists beside it instead.
+  if (useIsInSidebar()) {
+    return null;
+  }
   return (
     <ScrollView
       // iOS has no tablist trait; "tabbar" makes VoiceOver say "tab, 1 of 3".
@@ -310,6 +328,7 @@ function TaskRows({
       />
     );
   };
+  const surface = useSurface().className;
   return (
     <>
       {drawn.map((item) =>
@@ -318,7 +337,7 @@ function TaskRows({
             accessibilityLabel={`${item.title}, ${item.count} ${item.count === 1 ? "task" : "tasks"}`}
             accessibilityRole="header"
             accessible
-            className="bg-background flex-row items-baseline gap-1.5 px-4 pt-6 pb-1"
+            className={`${surface} flex-row items-baseline gap-1.5 px-4 pt-6 pb-1`}
             exiting={leaves}
             key={`header-${item.title}`}
             layout={moves}
@@ -349,7 +368,13 @@ function TaskRows({
             }
             style={item.task.id === heldId ? HELD_ROW : undefined}
           >
-            {row(item.task)}
+            <DragToCalendar
+              actions={actions}
+              enabled={!(selected || completing.has(item.task.id))}
+              task={item.task}
+            >
+              {row(item.task)}
+            </DragToCalendar>
           </Animated.View>
         )
       )}
@@ -465,8 +490,10 @@ function TaskList({
   );
 
   // Rows are dragged in the list on screen, and not while they are being
-  // selected, where a touch on a row picks it.
-  const canReorder = isShown && selected === null;
+  // selected, where a touch on a row picks it. In the workspace a held row
+  // is dragged onto the calendar instead (`DragToCalendar`).
+  const isWorkspace = useIsWorkspace();
+  const canReorder = isShown && selected === null && !isWorkspace;
   // Among every movable task, drawn yet or not: the last row drawn may have
   // others after it.
   const move = (id: string, to: (from: number) => number) => {
@@ -549,45 +576,58 @@ export default function TasksScreen() {
   };
 
   const lists = ["inbox", "today", "upcoming", ...tags.map((tag) => tag.id)];
-  const [picked, setPicked] = React.useState("inbox");
+  const [picked, setPicked] = useAtom(pickedListAtom);
   // A tag deleted while its list is open leaves the inbox on screen.
   const list = lists.includes(picked) ? picked : "inbox";
   /** How many rows past `KEPT_ROWS` the list on screen draws. */
-  const [moreRows, setMoreRows] = React.useState(0);
+  const [grown, setGrown] = React.useState({ list, rows: 0 });
+  const moreRows = grown.list === list ? grown.rows : 0;
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
+  const draggingTask = useDraggedTask()?.dropped === false;
   // The other lists are first drawn one at a time, each when the app is
   // idle: drawing them all at once would hold up a touch for as long as
   // the app takes to build every row.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
+  const pane = useWorkspacePane();
+  // In a workspace drawn as the window resizes, not until its buttons have
+  // settled: React drew them one after another first, and the buttons came
+  // 300 to 500 ms later.
+  const isWaiting = pane?.buttonsSettled === false;
   React.useEffect(() => {
-    if (!isLoaded || drawnLists >= lists.length) {
+    if (!isLoaded || isWaiting || drawnLists >= lists.length) {
       return;
     }
     const idle = requestIdleCallback(() =>
       React.startTransition(() => setDrawnLists(drawnLists + 1))
     );
     return () => cancelIdleCallback(idle);
-  }, [drawnLists, isLoaded, lists.length]);
+  }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
   /** What is typed in the header's search field; blank shows `list`. */
-  const [searchText, setSearchText] = React.useState("");
+  // The sidebar's search field is always shown, as in an iPad's own
+  // sidebars, so its header has two buttons, not three.
+  const inSidebar = pane?.role === "sidebar";
+  const [searchText, setSearchText] = useSearchText(inSidebar);
   const search = searchText.trim();
-  const searchBar = React.useRef<SearchBarCommands>(null);
+  const searchBar = React.useRef<SearchControls>(null);
   const composer = React.useRef<TaskComposerHandle>(null);
 
-  // Links from the Home Screen widgets (documents/mobile.md). The params are
-  // cleared once read, so the same link works a second time.
+  // Links from the Home Screen widgets (documents/mobile.md), and the
+  // palette's Show All Tasks (`search`). The params are cleared once read, so
+  // the same link works a second time.
   const link = useLocalSearchParams<{
     compose?: string;
+    search?: string;
     start?: string;
     tag?: string;
     view?: string;
   }>();
   // A linked tag is checked against the user's tags, so it waits for them.
   const isLinkReady =
-    Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
+    Boolean(link.compose || link.search || link.view) &&
+    !(link.tag && tagsQuery.isPending);
   // Not a layout effect: the header re-renders with the link, and the search
   // bar's ref is empty until its own layout effect has run.
   React.useEffect(() => {
@@ -596,10 +636,15 @@ export default function TasksScreen() {
     }
     router.setParams({
       compose: undefined,
+      search: undefined,
       start: undefined,
       tag: undefined,
       view: undefined,
     });
+    if (link.search) {
+      searchBar.current?.setText(link.search);
+      setSearchText(link.search);
+    }
     if (link.view === "today") {
       // Today is what the link asked to see, not what a search had found.
       searchBar.current?.cancelSearch();
@@ -616,13 +661,35 @@ export default function TasksScreen() {
   }, [
     isLinkReady,
     link.compose,
+    link.search,
     link.start,
     link.tag,
     link.view,
     router,
     tagsQuery.data,
     timeZone,
+    setPicked,
+    setSearchText,
   ]);
+
+  // A hardware keyboard's shortcuts, in the workspace (see `useShortcuts`).
+  const showList = (next: string) => {
+    searchBar.current?.cancelSearch();
+    setPicked(next);
+  };
+  useShortcuts({
+    find: () => searchBar.current?.focus(),
+    // As the header's +: the composer, in a sidebar shown for it.
+    "new-task": () => {
+      if (pane && !pane.sidebarShown) {
+        pane.toggleSidebar();
+      }
+      composer.current?.open();
+    },
+    inbox: () => showList("inbox"),
+    "today-list": () => showList("today"),
+    upcoming: () => showList("upcoming"),
+  });
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
@@ -835,18 +902,14 @@ export default function TasksScreen() {
 
   return (
     <>
-      {selected ? (
-        <Stack.Screen
-          options={{
-            headerTitle:
-              selectedTasks.length === 0
-                ? "Select Tasks"
-                : `${selectedTasks.length} Selected`,
-          }}
-        />
-      ) : (
-        <TabTitle>Tasks</TabTitle>
-      )}
+      <TasksTitle
+        list={list}
+        searching={search !== ""}
+        selectedCount={selected ? selectedTasks.length : null}
+        tags={tags}
+      />
+
+      {inSidebar ? <SidebarSearch ref={searchBar} /> : null}
 
       {/* First, so the tab bar shrinks as this scrolls. One scroll view for
           every list: the chips stay where they are when the rows under them
@@ -871,7 +934,7 @@ export default function TasksScreen() {
             height !== grewAt.current
           ) {
             grewAt.current = height;
-            setMoreRows((rows) => rows + KEPT_ROWS);
+            setGrown({ list, rows: moreRows + KEPT_ROWS });
           }
         }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
@@ -883,6 +946,8 @@ export default function TasksScreen() {
             tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
           />
         }
+        // Holds still while a task is dragged out of it onto the calendar.
+        scrollEnabled={!draggingTask}
         scrollEventThrottle={100}
         scrollToOverflowEnabled
       >
@@ -891,8 +956,6 @@ export default function TasksScreen() {
             list={list}
             onPick={(next) => {
               rowShowingButtons.current?.close();
-              grewAt.current = 0;
-              setMoreRows(0);
               setPicked(next);
             }}
             tags={tags}
@@ -937,13 +1000,16 @@ export default function TasksScreen() {
         })}
       </Animated.ScrollView>
 
-      <Stack.SearchBar
-        onCancelButtonPress={() => setSearchText("")}
-        onChangeText={(event) => setSearchText(event.nativeEvent.text)}
-        placeholder="Search"
-        placement="stacked"
-        ref={searchBar}
-      />
+      {inSidebar ? null : (
+        <Stack.SearchBar
+          hideWhenScrolling
+          onCancelButtonPress={() => setSearchText("")}
+          onChangeText={(event) => setSearchText(event.nativeEvent.text)}
+          placeholder="Search"
+          placement="stacked"
+          ref={searchBar as React.RefObject<SearchBarCommands | null>}
+        />
+      )}
 
       {/* A new task belongs to the list it was added from. */}
       <TaskComposer
@@ -1020,48 +1086,109 @@ export default function TasksScreen() {
           />
         </>
       ) : (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            accessibilityLabel="Search"
-            icon="magnifyingglass"
-            onPress={() => searchBar.current?.focus()}
-          />
-          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
-            <Stack.Toolbar.MenuAction
-              icon="checklist"
-              onPress={() => {
-                rowShowingButtons.current?.close();
-                setSelected(new Set());
-              }}
-            >
-              Select
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.Menu icon="tag" title="Tags">
-              <Stack.Toolbar.MenuAction
-                icon="plus"
-                onPress={() => router.push("/tag/new")}
-              >
-                New tag
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.Menu inline title="Edit">
-                {tags.map((tag) => (
-                  <Stack.Toolbar.MenuAction
-                    key={tag.id}
-                    onPress={() => router.push(`/tag/${tag.id}`)}
-                  >
-                    {tag.name}
-                  </Stack.Toolbar.MenuAction>
-                ))}
-              </Stack.Toolbar.Menu>
-            </Stack.Toolbar.Menu>
-          </Stack.Toolbar.Menu>
-          <Stack.Toolbar.Button
-            accessibilityLabel="New task"
-            icon="plus"
-            onPress={() => composer.current?.open()}
-          />
-        </Stack.Toolbar>
+        <HeaderButtons
+          inSidebar={inSidebar}
+          onNewTask={() => composer.current?.open()}
+          onSearch={() => searchBar.current?.focus()}
+          onSelect={() => {
+            rowShowingButtons.current?.close();
+            setSelected(new Set());
+          }}
+          tags={tags}
+        />
       )}
     </>
+  );
+}
+
+/** The header's title: in Select, how many are selected. */
+function TasksTitle({
+  list,
+  searching,
+  selectedCount,
+  tags,
+}: {
+  list: string;
+  /** Whether the rows are what a search found, not `list`'s. */
+  searching: boolean;
+  /** Null outside Select. */
+  selectedCount: number | null;
+  tags: TagSelect[];
+}) {
+  const inSidebar = useIsInSidebar();
+  if (selectedCount !== null) {
+    return (
+      <Stack.Screen
+        options={{
+          headerTitle:
+            selectedCount === 0 ? "Select Tasks" : `${selectedCount} Selected`,
+        }}
+      />
+    );
+  }
+  // The sidebar's rail names no list, so its title does: the one shown, or
+  // the search's.
+  let title = "Tasks";
+  if (inSidebar) {
+    title = searching ? "Search" : listName(list, tags);
+  }
+  return <TabTitle buttons={inSidebar ? 2 : 3}>{title}</TabTitle>;
+}
+
+/** The header's Search, More and New task, outside Select. */
+function HeaderButtons({
+  inSidebar,
+  onNewTask,
+  onSearch,
+  onSelect,
+  tags,
+}: {
+  inSidebar: boolean;
+  onNewTask: () => void;
+  onSearch: () => void;
+  onSelect: () => void;
+  tags: TagSelect[];
+}) {
+  const router = useRouter();
+  if (useWorkspacePane()?.buttonsSettled === false) {
+    return null;
+  }
+  return (
+    <Stack.Toolbar placement="right">
+      <Stack.Toolbar.Button
+        accessibilityLabel="Search"
+        hidden={inSidebar}
+        icon="magnifyingglass"
+        onPress={onSearch}
+      />
+      <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+        <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
+          Select
+        </Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.Menu icon="tag" title="Tags">
+          <Stack.Toolbar.MenuAction
+            icon="plus"
+            onPress={() => router.push("/tag/new")}
+          >
+            New tag
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.Menu inline title="Edit">
+            {tags.map((tag) => (
+              <Stack.Toolbar.MenuAction
+                key={tag.id}
+                onPress={() => router.push(`/tag/${tag.id}`)}
+              >
+                {tag.name}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar.Menu>
+      <Stack.Toolbar.Button
+        accessibilityLabel="New task"
+        icon="plus"
+        onPress={onNewTask}
+      />
+    </Stack.Toolbar>
   );
 }

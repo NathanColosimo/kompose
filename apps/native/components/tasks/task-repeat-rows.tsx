@@ -23,6 +23,7 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { TaskDraft } from "@/hooks/use-task-editor";
+import { useIsWorkspace } from "@/lib/layout";
 import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS = [
@@ -64,6 +65,8 @@ export function TaskRepeatRows({
   // end.
   const start = draft.startDate ?? today;
   const state = getTaskRecurrenceEditorState(draft.recurrence, start);
+  // The workspace's inspector names it as Apple's Calendar does.
+  const endLabel = useIsWorkspace() ? "End Repeat" : "Ends";
 
   function update(patch: Partial<TaskRecurrenceEditorState>) {
     updateDraft((current) => ({
@@ -145,7 +148,7 @@ export function TaskRepeatRows({
         />
       ) : null}
       <FormRow
-        label="Ends"
+        label={endLabel}
         trailing={
           <>
             <FormMenu

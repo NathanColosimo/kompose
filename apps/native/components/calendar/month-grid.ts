@@ -10,8 +10,6 @@ export const MONTH_WEEKS = 6;
  * weekday.
  */
 export const WEEK_START = 7;
-/** The most bars a day shows before "+N". */
-const MAX_DAY_BARS = 3;
 /** The most dots a day shows while its week is drawn small. */
 const MAX_DAY_DOTS = 3;
 /**
@@ -231,10 +229,10 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
  * under it line up; one that runs past the row's end goes on in the next
  * row.
  *
- * `lines` is how many bars a cell has room for. A day shows up to three
- * lines of bars; when it has more than that, or more than its room, its
- * last line is the "+N" and the bars on that line and below are left out
- * on that day. A bar is also cut where the page's `month` ends, and its
+ * `lines` is how many bars a cell has room for. A day shows up to
+ * `maxBars` lines of bars; when it has more than that, or more than its
+ * room, its last line is the "+N" and the bars on that line and below are
+ * left out on that day. A bar is also cut where the page's `month` ends, and its
  * part outside is dimmed with its days. Workouts are not counted: they are
  * records, loaded for one month only.
  */
@@ -242,6 +240,7 @@ export function weekBars(
   week: Temporal.PlainDate[],
   items: ItemsByDay,
   lines: number,
+  maxBars: number,
   month: Temporal.PlainYearMonth
 ): { bars: WeekBar[]; days: WeekDay[] } {
   const byColumn = week.map((day) => dayBars(day, items));
@@ -252,7 +251,7 @@ export function weekBars(
   );
   const placed = weekLines(byColumn.slice(0, week.length));
 
-  const room = Math.min(MAX_DAY_BARS, lines);
+  const room = Math.min(maxBars, lines);
   const bars: WeekBar[] = [];
   const days: WeekDay[] = week.map((_, column) => {
     const lineCount = Math.max(

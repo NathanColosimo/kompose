@@ -10,7 +10,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
 import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import {
   GestureDetector,
   useCompetingGestures,
@@ -36,6 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
+import { useIsWorkspace, usePaneSize } from "@/lib/layout";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
@@ -75,6 +76,11 @@ import { visibleMonthsTitle } from "./visible-months";
 const WEEKDAY_ROW_PT = 28;
 /** A day's number, and the circle behind today's; as in a day header. */
 const DAY_NUMBER_PT = 24;
+/**
+ * The most bars a phone's day shows before "+N", to keep its small cells
+ * calm. A wide pane's day shows as many as it has room for.
+ */
+const PHONE_MAX_DAY_BARS = 3;
 const CELL_PADDING_PT = 4;
 /** A week's row is inset this far from the screen's sides, and a bar from its day's. */
 const ROW_INSET_PT = 2;
@@ -317,6 +323,7 @@ const WeekRow = memo(function WeekRowInner({
   index,
   items,
   lines,
+  maxBars,
   monthKey,
   onOpenDay,
   onPickDay,
@@ -333,6 +340,8 @@ const WeekRow = memo(function WeekRowInner({
   items: ItemsByDay;
   /** How many bars a cell has room for. */
   lines: number;
+  /** The most bars a day shows before "+N". */
+  maxBars: number;
   /** YYYY-MM. */
   monthKey: string;
   /** For VoiceOver's tap on the day whose list is open. */
@@ -355,7 +364,7 @@ const WeekRow = memo(function WeekRowInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   const first = Temporal.PlainDate.from(weekKey);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const { bars, days } = weekBars(week, items, lines, month);
+  const { bars, days } = weekBars(week, items, lines, maxBars, month);
   const barHeight = BAR_PT * scale;
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
@@ -530,9 +539,9 @@ const MonthPage = memo(function MonthPageInner({
  * events and tasks are listed under the grid, whose weeks are drawn small
  * to make the room (`WeekRow`). A tap on the picked day, or on the list's
  * heading, opens the day in the day view. A drag down on the heading or a
- * swipe to another month closes the list. It is open on today when the
- * view opens on this month, and on a date set from outside (Today, a
- * picked date).
+ * swipe to another month closes the list. On a phone it is open on today
+ * when the view opens on this month, and on a date set from outside
+ * (Today, a picked date); a workspace's wider grid starts closed.
  */
 export function MonthView({
   items,
@@ -557,7 +566,7 @@ export function MonthView({
   const store = useStore();
   const [date, setDate] = useAtom(currentDateAtom);
   const month = date.toPlainYearMonth();
-  const { height: windowHeight, width } = useWindowDimensions();
+  const { height: windowHeight, width } = usePaneSize();
   const headerHeight = useHeaderHeight();
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
@@ -568,21 +577,25 @@ export function MonthView({
     (rowHeight - CELL_PADDING_PT - DAY_NUMBER_PT * scale) /
       (BAR_PT * scale + BAR_GAP_PT)
   );
+  const isWorkspace = useIsWorkspace();
+  const maxBars = isWorkspace ? lines : PHONE_MAX_DAY_BARS;
   // A week while the day's list is open: the day's number and its dots.
   const smallRowHeight = CELL_PADDING_PT + DAY_NUMBER_PT * scale + DOTS_ROOM_PT;
   const shrink = rowHeight - smallRowHeight;
 
   // Whether the list of the calendar's date is open under the grid, and the
   // date that was decided for.
+  // A wide pane has room for every day's bars, so the whole grid shows
+  // until a day is tapped.
   const [list, setList] = useState(() => ({
     date,
-    isOpen: month.equals(today.toPlainYearMonth()),
+    isOpen: !isWorkspace && month.equals(today.toPlainYearMonth()),
   }));
   let isListOpen = list.isOpen;
   if (!list.date.equals(date)) {
     // The date was set from outside (Today, a picked date): list that day.
-    isListOpen = true;
-    setList({ date, isOpen: true });
+    isListOpen = !isWorkspace;
+    setList({ date, isOpen: isListOpen });
   }
 
   const [savedStrip, setStrip] = useState<MonthStrip>(() => ({
@@ -938,6 +951,7 @@ export function MonthView({
                     <MonthPage
                       items={items}
                       lines={lines}
+                      maxBars={maxBars}
                       monthKey={page}
                       onOpenDay={onOpenDay}
                       onPickDay={pickDay}

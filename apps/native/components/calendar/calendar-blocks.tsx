@@ -3,14 +3,22 @@ import type { EventReply } from "@kompose/state/google-event-guests";
 import { extractMeetingLink } from "@kompose/state/meeting";
 import {
   formatClockRange,
+  formatClockTime,
   formatTimeRange,
+  formatZoned,
 } from "@kompose/state/temporal-utils";
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
-import { Check, MapPin, Video } from "lucide-react-native";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Video,
+} from "lucide-react-native";
 import type { ReactNode } from "react";
 import { createContext, use, useEffect, useRef, useState } from "react";
-import type { GestureResponderEvent } from "react-native";
+import type { GestureResponderEvent, TextLayoutEvent } from "react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
@@ -19,6 +27,7 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
@@ -26,13 +35,20 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { HOVER, useIsWorkspace } from "@/lib/layout";
 import { THEME } from "@/lib/theme";
+import { cn } from "@/lib/utils";
+import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
+import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes, isUnchanged } from "./block-drag";
 import {
+  breakable,
   cutTitle,
   fitBlockRest,
+  hyphenated,
+  leavesScrap,
   lineBottoms,
   TIME_PT,
   titleWords,
@@ -43,6 +59,8 @@ import type { Carry } from "./carry";
 import { useCarryGesture } from "./carry";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
+import type { TitleSpot } from "./slot-placement";
+import { dropLabelAbove } from "./slot-placement";
 import { GridScrollTopContext } from "./time-grid";
 import type { Span } from "./title-pin";
 import { pinnedTextRoom, pinnedTextTop } from "./title-pin";
@@ -174,6 +192,11 @@ interface CardFit {
   clearSpans?: Span[];
   /** The grid's hour height in points. */
   hourHeight: number;
+  /**
+   * Where the block's group starts, in points, when it sits beside the
+   * blocks under it (`besideIndents`); else it is indented by `stackDepth`.
+   */
+  indent?: number;
   /** The least it is drawn tall, however short its time; see `minBlockHeight`. */
   minHeight?: number;
   /**
@@ -212,17 +235,18 @@ export function stackIndent(stackDepth: number): number {
  * Shared collision layout (packages/state/src/collision-utils.ts) in points:
  * indent by the level, then split the rest into the group's columns.
  */
-function positionStyle({
+export function positionStyle({
   areaWidth,
   columnIndex = 0,
   columnSpan = 1,
   height,
+  indent: besideIndent,
   stackDepth = 0,
   top,
   totalColumns = 1,
   zIndex = 1,
 }: BlockPosition) {
-  const indent = stackIndent(stackDepth);
+  const indent = besideIndent ?? stackIndent(stackDepth);
   const rest = Math.max(areaWidth - indent, 0);
   return {
     height,
@@ -301,7 +325,20 @@ function isTight(textMinutes: number) {
  */
 const NARROW_BLOCK_PT = 72;
 
-/** Narrower than this, times drop AM/PM (the 3-day view on a phone). */
+/**
+ * Narrower than this, a block in the workspace keeps its title's words
+ * whole and cuts a first word too long for a line with an ellipsis
+ * ("Refac…") rather than breaking it with hyphens: about four letters a
+ * line read as fragments ("Refac- / tor / calen- / dar"). The web's
+ * narrowest blocks (4rem) cut their title the same way.
+ */
+const RUN_ON_MIN_PT = 64;
+
+/**
+ * Narrower than this, times drop AM/PM (the 3-day view on a phone). In the
+ * workspace every block short of a wide one drops them, so a week's blocks
+ * read alike side by side; the hour labels beside them say which half.
+ */
 const CLOCK_TIME_BLOCK_PT = 120;
 
 /**
@@ -313,15 +350,43 @@ const WIDE_BLOCK_PT = 200;
 /**
  * As large as still shows the time in a 45-minute block (`minutesFor`). An
  * hour-long block then lists its details beside the time, where a wide
- * block has the room, rather than on rows of their own.
+ * block has the room, rather than on rows of their own. Every block of a
+ * wide day in the workspace takes it too (`LargeBlockType`).
  */
 const WIDE_TYPE_SCALE = 1.15;
 
+/**
+ * In the workspace, a day at least this wide (a 13-inch iPad's week) sets
+ * its blocks' text a size larger (13 pt titles, as on the web): the phone's
+ * sizes read small there beside the sidebar's rows. A narrower day (an iPad
+ * mini's week) keeps the phone's sizes, which fit it.
+ */
+const LARGE_TYPE_DAY_PT = 120;
+
+const LargeBlockTypeContext = createContext(false);
+
+/** Sets the type size of the blocks of a day `dayWidth` wide. */
+export function LargeBlockType({
+  children,
+  dayWidth,
+}: {
+  children: ReactNode;
+  dayWidth: number;
+}) {
+  const large = useIsWorkspace() && dayWidth >= LARGE_TYPE_DAY_PT;
+  return (
+    <LargeBlockTypeContext value={large}>{children}</LargeBlockTypeContext>
+  );
+}
+
 /** The widths that set how a block's text is laid out. */
-function blockWidths(width: number) {
+function blockWidths(width: number, isWorkspace = false) {
   return {
-    clockTime: width < CLOCK_TIME_BLOCK_PT,
+    /** Times without AM and PM (see `CLOCK_TIME_BLOCK_PT`). */
+    clockTime: width < (isWorkspace ? WIDE_BLOCK_PT : CLOCK_TIME_BLOCK_PT),
     narrow: width < NARROW_BLOCK_PT,
+    /** A title's long first word runs on over its lines (`RUN_ON_MIN_PT`). */
+    runsOn: isWorkspace && width >= RUN_ON_MIN_PT,
     wide: width >= WIDE_BLOCK_PT,
   };
 }
@@ -336,10 +401,44 @@ function blockWidths(width: number) {
  */
 function titleLines(minutes: number, narrow: boolean, scale: number): number {
   const lines = narrow
-    ? (minutes - 6) / (12 * scale)
+    ? (minutes - NARROW_CHROME_PT) / (12 * scale)
     : (minutes - BLOCK_CHROME_PT) / (14 * scale);
   return Math.max(1, Math.floor(lines));
 }
+
+/**
+ * A narrow block's room around its lines: the 1pt gap below it, its ring,
+ * border, and 1pt top padding (see `titleLines`).
+ */
+const NARROW_CHROME_PT = 6;
+
+/**
+ * The lines a narrow block in the workspace writes its time on under its
+ * title, as its height leaves them: none, its start ("7:15", with its end
+ * beside it where that fits), or its end on a line of its own too. Tall and
+ * narrow, a six-hour flight showed no time, then its start alone.
+ */
+function narrowTimeLineCount({
+  minutes,
+  narrowInWorkspace,
+  scale,
+  titlePt,
+}: {
+  minutes: number;
+  narrowInWorkspace: boolean;
+  scale: number;
+  /** The title's lines, in points before `scale`. */
+  titlePt: number;
+}): number {
+  if (!narrowInWorkspace) {
+    return 0;
+  }
+  const lines = ((minutes - NARROW_CHROME_PT) / scale - titlePt) / TIME_PT;
+  return Math.max(0, Math.min(2, Math.floor(lines)));
+}
+
+/** Room for a hyphen at the end of a run-on title's line (10pt type). */
+const HYPHEN_PT = 4;
 
 /** The title's line: 12pt in a thin or narrow block, 14pt otherwise. */
 function titleLinePt(tight: boolean, narrow: boolean) {
@@ -354,9 +453,16 @@ function titleLinePt(tight: boolean, narrow: boolean) {
  * out of sight, and loses words from its end until what is left fits
  * (`wholeWordsThatFit`), ending in an ellipsis after a whole word. When
  * even the first word is too long for a line, iOS cuts that word on one
- * line.
+ * line; in the workspace (`wrapsLongWord`, a block at least
+ * `RUN_ON_MIN_PT` wide) the title runs on over the lines the block has, the
+ * word broken where the line ends, as Apple's Calendar does, where English
+ * hyphenates it, or is cut after a whole word where it can't break there
+ * (`leavesScrap`). In the workspace, too, a title whole words would cut to
+ * its first word is cut at a letter ("Call landl…", not "Call…"), so more
+ * of it reads (`cutsAtLetter`).
  */
 function BlockTitle({
+  cutsAtLetter,
   maxLines,
   narrow,
   oneLine,
@@ -365,7 +471,10 @@ function BlockTitle({
   struck,
   tight,
   title,
+  wrapsLongWord,
 }: {
+  /** Cut at a letter, not after its first word (the workspace's). */
+  cutsAtLetter: boolean;
   maxLines: number;
   narrow: boolean;
   oneLine: boolean;
@@ -375,11 +484,48 @@ function BlockTitle({
   struck: boolean;
   tight: boolean;
   title: string;
+  wrapsLongWord: boolean;
 }) {
   const words = titleWords(title);
   // How many of its words are drawn: none when the first doesn't fit.
   const [kept, setKept] = useState(words.length);
+  // Whether a first word too long for a line runs on over the lines, or
+  // is cut on one where it can't break as English does (`leavesScrap`).
+  const [runsOn, setRunsOn] = useState(wrapsLongWord);
+  const cutAtLetter = cutsAtLetter && kept === 1 && words.length > 1;
+  // Run on, its words break where English hyphenates them (`breakable`),
+  // then it is drawn again on the lines iOS laid it out on, hyphenated
+  // where one ends inside a word (`hyphenated`). Laid out first a hyphen's
+  // width narrower, so each line has room for its hyphen.
+  const runOnTitle = wrapsLongWord ? breakable(title) : title;
+  const [hyphenatedTitle, setHyphenatedTitle] = useState<string>();
+  const isRunOn = kept === 0 && runsOn;
   const linePt = titleLinePt(tight, narrow);
+  if (
+    cutsAtLetter &&
+    kept === 0 &&
+    !runsOn &&
+    maxLines > 1 &&
+    words.length > 1
+  ) {
+    return (
+      <WordLines
+        linePt={linePt}
+        maxLines={maxLines}
+        narrow={narrow}
+        onLines={onLines}
+        scale={scale}
+        struck={struck}
+        words={words}
+      />
+    );
+  }
+  function titleText() {
+    if (isRunOn) {
+      return hyphenatedTitle ?? runOnTitle;
+    }
+    return kept < words.length && !cutAtLetter ? cutTitle(words, kept) : title;
+  }
   return (
     <View
       className={oneLine ? "max-w-full" : "shrink"}
@@ -391,12 +537,26 @@ function BlockTitle({
       <Text
         allowFontScaling={false}
         className={`font-sans-medium text-foreground ${struck ? "line-through" : ""}`}
-        numberOfLines={kept === 0 ? 1 : maxLines + 1}
+        numberOfLines={
+          cutAtLetter ? maxLines : titleLineLimit(kept, maxLines, runsOn)
+        }
         onTextLayout={
           kept === 0
-            ? undefined
+            ? wrappedLines({
+                maxLines,
+                onLines,
+                onRunOn: hyphenatedTitle
+                  ? undefined
+                  : (lines) => setHyphenatedTitle(hyphenated(lines, title)),
+                onScrap: () => setRunsOn(false),
+                runsOn,
+              })
             : (event) => {
                 const lines = event.nativeEvent.lines.map((line) => line.text);
+                if (cutAtLetter) {
+                  onLines?.(Math.min(lines.length, maxLines));
+                  return;
+                }
                 const fit = wholeWordsThatFit(lines, maxLines);
                 if (fit === null) {
                   onLines?.(lines.length);
@@ -405,6 +565,17 @@ function BlockTitle({
                 // The ellipsis can push the last word kept off its line.
                 const next = Math.min(fit, kept - 1);
                 setKept(next);
+                // iOS reports a layout only when its lines change, so a
+                // run-on title with no place to break a word is read from
+                // these lines, the same; one with places is laid out again.
+                if (
+                  next === 0 &&
+                  runsOn &&
+                  runOnTitle === title &&
+                  leavesScrap(lines.slice(0, maxLines))
+                ) {
+                  setRunsOn(false);
+                }
                 if (next === 0) {
                   onLines?.(1);
                 }
@@ -412,35 +583,211 @@ function BlockTitle({
         }
         // A narrow block's smaller title keeps short words ("Lunch",
         // "Dentist") whole on a line.
-        style={blockType(narrow ? 10 : 11, linePt, scale)}
+        style={[
+          blockType(narrow ? 10 : 11, linePt, scale),
+          isRunOn && !hyphenatedTitle
+            ? { paddingRight: HYPHEN_PT * scale }
+            : null,
+        ]}
       >
-        {kept < words.length ? cutTitle(words, kept) : title}
+        {titleText()}
       </Text>
     </View>
   );
 }
 
-/** The time line: the time first, and values that don't fit beside it drop out. */
+/**
+ * A title whose first word is too long for a line, in a workspace block
+ * with room for more than one: a word on each line, each cut with an ellipsis where
+ * it is too long ("Refa… / cale… / grid"), the last line taking the words
+ * left. Cut to its first word on one line, the rest of it didn't show.
+ */
+function WordLines({
+  linePt,
+  maxLines,
+  narrow,
+  onLines,
+  scale,
+  struck,
+  words,
+}: {
+  linePt: number;
+  maxLines: number;
+  narrow: boolean;
+  onLines?: (lines: number) => void;
+  scale: number;
+  struck: boolean;
+  words: string[];
+}) {
+  const count = Math.min(words.length, maxLines);
+  useEffect(() => onLines?.(count), [count, onLines]);
+  return (
+    <View className="shrink">
+      {words.slice(0, count).map((word, at) => (
+        <Text
+          allowFontScaling={false}
+          className={`font-sans-medium text-foreground ${struck ? "line-through" : ""}`}
+          // biome-ignore lint/suspicious/noArrayIndexKey: a line's place is its identity.
+          key={at}
+          numberOfLines={1}
+          style={blockType(narrow ? 10 : 11, linePt, scale)}
+        >
+          {at === count - 1 ? words.slice(at).join(" ") : word}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The lines a title is laid out on: one more than it may take, the extra
+ * out of sight, while whole words are fitted; once none fits, one, or in
+ * the workspace all it may take, ending in an ellipsis.
+ */
+function titleLineLimit(kept: number, maxLines: number, wraps: boolean) {
+  if (kept > 0) {
+    return maxLines + 1;
+  }
+  return wraps ? maxLines : 1;
+}
+
+/**
+ * Reports the lines a title running on over its lines takes, or that it
+ * broke a word where English doesn't (`onScrap`), to be cut instead.
+ */
+function wrappedLines({
+  maxLines,
+  onLines,
+  onRunOn,
+  onScrap,
+  runsOn,
+}: {
+  maxLines: number;
+  onLines?: (lines: number) => void;
+  /** The lines of a title that runs on, read once. */
+  onRunOn?: (lines: string[]) => void;
+  onScrap: () => void;
+  runsOn: boolean;
+}) {
+  if (!runsOn) {
+    return;
+  }
+  return (event: TextLayoutEvent) => {
+    const lines = event.nativeEvent.lines.map((line) => line.text);
+    if (leavesScrap(lines)) {
+      onScrap();
+      onLines?.(1);
+      return;
+    }
+    onLines?.(Math.min(lines.length, maxLines));
+    onRunOn?.(lines);
+  };
+}
+
+/**
+ * A narrow block at least this wide (in points before its text's scale)
+ * writes AM and PM on the time's own lines across noon ("7:15 AM",
+ * "1:35 PM"): "7:15", "– 1:35" read as an evening. Narrower (an iPad mini's
+ * week), "7:15 AM" was cut to "7:15…", and it writes "7:15a", "– 1:35p".
+ */
+const STACKED_PERIODS_MIN_PT = 50;
+
+/** A block's width before its text's scale, where its time has its own lines. */
+function ownLinesWidth(fits: boolean, width: number, scale: number) {
+  return fits && width / scale;
+}
+
+/**
+ * A block's time. In the workspace a range across noon keeps its AM and PM
+ * ("7:15 AM – 1:35 PM"), as on the web, as two parts: the end drops out
+ * where it doesn't fit beside the start, so the start always shows. An
+ * overnight range keeps AM/PM (and dates when it needs them). On a narrow
+ * block's own lines (`stackedWidth`, the block's width) it is the two
+ * clock times, or across noon where they fit (`STACKED_PERIODS_MIN_PT`) the
+ * two times with AM and PM, the dash making way for the PM.
+ */
+function blockTimeText(
+  start: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime,
+  clockTime: boolean,
+  isWorkspace: boolean,
+  stackedWidth: number | false
+): { end?: string; start: string } {
+  const sameDay = start.toPlainDate().equals(end.toPlainDate());
+  const onOwnLines = stackedWidth !== false;
+  const acrossNoon =
+    isWorkspace &&
+    sameDay &&
+    start.hour < 12 !== end.hour < 12 &&
+    (!onOwnLines || stackedWidth >= STACKED_PERIODS_MIN_PT);
+  if (onOwnLines && sameDay && !acrossNoon) {
+    // Across noon in the workspace, "a" and "p" where AM and PM don't fit,
+    // so "7:15a", "– 1:35p" doesn't read as an evening.
+    const short =
+      isWorkspace && start.hour < 12 !== end.hour < 12
+        ? (time: Temporal.ZonedDateTime) => (time.hour < 12 ? "a" : "p")
+        : () => "";
+    return {
+      end: `– ${formatClockTime(end)}${short(end)}`,
+      start: `${formatClockTime(start)}${short(start)}`,
+    };
+  }
+  if (acrossNoon) {
+    const [first, rest] = formatTimeRange(start, end).split(" – ");
+    return { end: onOwnLines ? rest : `– ${rest}`, start: `${first}` };
+  }
+  return {
+    start:
+      clockTime && sameDay
+        ? formatClockRange(start, end)
+        : formatTimeRange(start, end),
+  };
+}
+
+/**
+ * The time line: the time first, and values that don't fit beside it drop
+ * out (onto a hidden second line), a range's end with them.
+ */
 function BlockTimeRow({
   children,
-  clockTime,
-  end,
   meta,
+  onEndWrapped,
   scale,
-  start,
+  stacked,
+  time,
 }: {
   children: ReactNode;
-  clockTime: boolean;
-  end: Temporal.ZonedDateTime;
   meta: string;
+  /** The range's end went onto the hidden second line. */
+  onEndWrapped?: () => void;
   scale: number;
-  start: Temporal.ZonedDateTime;
+  /** The end on a line of its own, under the start. */
+  stacked: boolean;
+  time: { end?: string; start: string };
 }) {
-  // An overnight range keeps AM/PM (and dates when it needs them).
-  const text =
-    clockTime && start.toPlainDate().equals(end.toPlainDate())
-      ? formatClockRange(start, end)
-      : formatTimeRange(start, end);
+  const type = blockType(10, 13, scale);
+  if (stacked) {
+    return (
+      <View>
+        <Text
+          allowFontScaling={false}
+          className={meta}
+          numberOfLines={1}
+          style={type}
+        >
+          {time.start}
+        </Text>
+        <Text
+          allowFontScaling={false}
+          className={meta}
+          numberOfLines={1}
+          style={type}
+        >
+          {time.end}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View
       className="flex-row flex-wrap items-center gap-x-1 overflow-hidden"
@@ -450,10 +797,30 @@ function BlockTimeRow({
         allowFontScaling={false}
         className={`max-w-full ${meta}`}
         numberOfLines={1}
-        style={blockType(10, 13, scale)}
+        style={type}
       >
-        {text}
+        {time.start}
       </Text>
+      {time.end === undefined ? null : (
+        // Pulled back to a space's width from the start: the row's gap is
+        // wider, and the dash sat further from the start than from the end.
+        <Text
+          allowFontScaling={false}
+          className={meta}
+          onLayout={
+            onEndWrapped
+              ? (event) => {
+                  if (event.nativeEvent.layout.y > 4) {
+                    onEndWrapped();
+                  }
+                }
+              : undefined
+          }
+          style={[type, { marginLeft: -1.5 * scale }]}
+        >
+          {time.end}
+        </Text>
+      )}
       {children}
     </View>
   );
@@ -550,6 +917,73 @@ function BlockRest({
 }
 
 /**
+ * A block's time lines. A narrow block's are `narrowLines`. Another's is
+ * one line under its title where it `fits`, and a range's end that didn't
+ * fit beside its start goes on a second ("10 AM / – 12 PM") where the block
+ * has `roomForEnd`, rather than being left out. That is found once the
+ * time's row is laid out, for that row (`key`).
+ */
+function useTimeLines({
+  fits,
+  hasEnd,
+  key,
+  narrowLines,
+  roomForEnd,
+}: {
+  fits: boolean;
+  hasEnd: boolean;
+  key: string;
+  narrowLines: number;
+  roomForEnd: boolean;
+}) {
+  const [wrappedFor, setWrappedFor] = useState<string | null>(null);
+  const canWrap = fits && roomForEnd;
+  const endOwnLine = canWrap && wrappedFor === key;
+  const rowLines = endOwnLine ? 2 : 1;
+  return {
+    count: Math.max(fits ? rowLines : 0, narrowLines),
+    onEndWrapped: canWrap ? () => setWrappedFor(key) : undefined,
+    rowLines,
+    stacked: hasEnd && (narrowLines === 2 || endOwnLine),
+  };
+}
+
+/**
+ * Whether a block is short, keeping one line for its title, time and
+ * details, and how many lines its title may take. Short blocks keep one
+ * line unless narrow: then the title takes the lines (`titleLines`) and the
+ * time is left out. In the workspace a block with room for a title line
+ * and its time keeps a line for the time, as the web does: a task's title,
+ * narrower beside its checkbox, took every line, and the time went where an
+ * event's showed; an hour-long block's two-line title left no time.
+ */
+function titleRoom({
+  isWorkspace,
+  minutes,
+  narrow,
+  scale,
+}: {
+  isWorkspace: boolean;
+  minutes: number;
+  narrow: boolean;
+  scale: number;
+}) {
+  if (!narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale)) {
+    return { isShort: true, maxTitleLines: 1 };
+  }
+  const linesBesideTime = Math.floor(
+    (minutes - BLOCK_CHROME_PT - TIME_PT * scale) / (14 * scale)
+  );
+  return {
+    isShort: false,
+    maxTitleLines:
+      isWorkspace && !narrow && linesBesideTime >= 1
+        ? linesBesideTime
+        : titleLines(minutes, narrow, scale),
+  };
+}
+
+/**
  * Title, then the time once there's room, then details on long blocks, and
  * a task's description in the whole lines left.
  */
@@ -565,26 +999,29 @@ function BlockText({
   title,
   width,
 }: BlockTextProps) {
-  const { clockTime, narrow, wide } = blockWidths(width);
+  const isWorkspace = useIsWorkspace();
+  const { clockTime, narrow, runsOn, wide } = blockWidths(width, isWorkspace);
+  const largeType = use(LargeBlockTypeContext);
   // Secondary text at AA contrast on every Google color in both themes.
   const { isDarkColorScheme } = useColorScheme();
   const meta = isDarkColorScheme ? "text-foreground/70" : "text-foreground/80";
   const calendarScale = Math.min(
-    useCalendarTextScale() * (wide ? WIDE_TYPE_SCALE : 1),
+    useCalendarTextScale() * (wide || largeType ? WIDE_TYPE_SCALE : 1),
     MAX_CALENDAR_TEXT_SCALE
   );
   // A block whose height bounds it to one line grows that line only as far
   // as its room, so the line is never clipped or covered.
   const line = titleLinePt(tight, narrow);
-  const scale =
-    room === undefined
-      ? calendarScale
-      : Math.min(calendarScale, Math.max(1, room / line));
-  // Short blocks keep one line, unless narrow: then the title takes the
-  // lines (titleLines) and the time is left out.
-  const isShort =
-    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const maxTitleLines = isShort ? 1 : titleLines(minutes, narrow, scale);
+  const scale = Math.min(
+    calendarScale,
+    Math.max(1, (room ?? Number.POSITIVE_INFINITY) / line)
+  );
+  const { isShort, maxTitleLines } = titleRoom({
+    isWorkspace,
+    minutes,
+    narrow,
+    scale,
+  });
   // Until the title is laid out, assume it takes its lines up to three,
   // which few titles pass, so the time under it rarely shows a frame late.
   const [titleLineCount, setTitleLineCount] = useState(
@@ -597,6 +1034,29 @@ function BlockText({
   const fitsRest =
     !(isShort || narrow) &&
     minutes >= minutesFor(TITLE_ONLY_MINUTES, titlePt + 13, scale);
+  const narrowTimeLines = narrowTimeLineCount({
+    minutes,
+    narrowInWorkspace: isWorkspace && narrow,
+    scale,
+    titlePt: titleCount * line,
+  });
+  const fitsNarrowTime = narrowTimeLines > 0;
+  const time = blockTimeText(
+    start,
+    end,
+    clockTime,
+    isWorkspace,
+    ownLinesWidth(fitsNarrowTime, width, scale)
+  );
+  const timeLines = useTimeLines({
+    fits: fitsRest,
+    hasEnd: time.end !== undefined,
+    key: `${width} ${scale} ${time.start} ${time.end}`,
+    narrowLines: narrowTimeLines,
+    roomForEnd:
+      isWorkspace &&
+      minutes - BLOCK_CHROME_PT >= (titlePt + 2 * TIME_PT) * scale,
+  });
   const showsDetails =
     minutes >= minutesFor(DETAILS_MINUTES, titlePt + 13 + 15, scale);
   // Beside the title they share its line, so nothing sits lower and is cut
@@ -605,14 +1065,18 @@ function BlockText({
   const rest = fitBlockRest({
     detailCount: showsDetails ? details.length : 0,
     // What's left under the title and time (minutes are points).
-    roomPt: minutes - BLOCK_CHROME_PT - (titlePt + TIME_PT) * scale,
+    roomPt:
+      minutes -
+      BLOCK_CHROME_PT -
+      (titlePt + timeLines.rowLines * TIME_PT) * scale,
     scale,
   });
   return (
     <WholeLines
       bottoms={lineBottoms({
         ...rest,
-        hasTime: fitsRest,
+        // Exclusive: a narrow block's time, or another's.
+        timeLines: timeLines.count,
         scale,
         titleLinePt: line,
         titleLines: titleCount,
@@ -625,6 +1089,7 @@ function BlockText({
         style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle
+          cutsAtLetter={isWorkspace}
           // The words that fit are found again for another title or room.
           key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
           maxLines={maxTitleLines}
@@ -635,30 +1100,30 @@ function BlockText({
           struck={struck}
           tight={tight}
           title={title}
+          wrapsLongWord={runsOn}
         />
         {isShort ? (
-          <Text
-            allowFontScaling={false}
-            className={meta}
-            style={blockType(10, line, scale)}
-          >
-            {start.toLocaleString(undefined, {
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-          </Text>
+          <>
+            <Text
+              allowFontScaling={false}
+              className={meta}
+              style={blockType(10, line, scale)}
+            >
+              {formatZoned(start, { hour: "numeric", minute: "2-digit" })}
+            </Text>
+            {inline}
+          </>
         ) : null}
-        {isShort ? inline : null}
       </View>
-      {fitsRest ? (
+      {fitsRest || fitsNarrowTime ? (
         <BlockTimeRow
-          clockTime={clockTime}
-          end={end}
           meta={meta}
+          onEndWrapped={timeLines.onEndWrapped}
           scale={scale}
-          start={start}
+          stacked={timeLines.stacked}
+          time={time}
         >
-          {showsDetails ? null : inline}
+          {showsDetails || narrow ? null : inline}
         </BlockTimeRow>
       ) : null}
       {fitsRest ? (
@@ -884,6 +1349,17 @@ export const LIFTED_RIM_DARK = mixColor(
   0.6
 );
 
+function selectedOutline(
+  selected: boolean,
+  lifted: boolean,
+  isDarkColorScheme: boolean
+) {
+  if (selected) {
+    return (isDarkColorScheme ? THEME.dark : THEME.light).foreground;
+  }
+  return lifted && isDarkColorScheme ? LIFTED_RIM_DARK : "transparent";
+}
+
 /** The app's ease-out for something that changes on its own. */
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
@@ -899,10 +1375,13 @@ export function LiftedCard({
   children,
   lifted,
   pointerEvents,
+  selected = false,
 }: {
   children: ReactNode;
   lifted: boolean;
   pointerEvents?: "none";
+  /** Open in the inspector beside the workspace: ringed in the text colour. */
+  selected?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const { isDarkColorScheme } = useColorScheme();
@@ -914,9 +1393,8 @@ export function LiftedCard({
       pointerEvents={pointerEvents}
       style={{
         // An outline takes no room, so the card doesn't move when it shows.
-        outlineColor:
-          lifted && isDarkColorScheme ? LIFTED_RIM_DARK : "transparent",
-        outlineWidth: 1,
+        outlineColor: selectedOutline(selected, lifted, isDarkColorScheme),
+        outlineWidth: selected ? 1.5 : 1,
         shadowColor: "#000",
         shadowOffset: { height: 4, width: 0 },
         shadowOpacity: lifted ? 0.22 : 0,
@@ -982,6 +1460,12 @@ export interface BlockDrag {
   onEnd: (change: BlockChange | null, putBack: () => void) => void;
   /** A finger picked the block up, by a hold or by its handle. */
   onHold: () => void;
+  /**
+   * A task's block let go on the workspace's sidebar: takes the task off
+   * the calendar, then calls `settled` once that is saved or failed.
+   * Without it, the block can't be let go there.
+   */
+  onUnschedule?: (settled: () => void) => void;
   /** Its bar while it is carried in the all-day row; see `Grab`. */
   row: Pick<Grab, "row" | "rowDay">;
   /** Minutes from midnight to the block's top on its day. */
@@ -1005,6 +1489,8 @@ function useBlockDrag(
 ) {
   const session = useGridDrag();
   const [resized, setResized] = useState<BlockChange | null>(null);
+  // While a finger has one of its handles.
+  const [handleHeld, setHandleHeld] = useState(false);
   // How far the grid was scrolled at the block's last step.
   const [scrollTop, setScrollTop] = useState(0);
   const taken = {
@@ -1020,11 +1506,13 @@ function useBlockDrag(
     row: drag?.row.row ?? { height: 0, left: 0, top: 0, width: 0 },
     rowDay: drag?.row.rowDay ?? 0,
     startMinutes: drag?.startMinutes ?? 0,
+    unschedulable: drag?.onUnschedule !== undefined,
   };
   const carried = useCarryGesture({
     carry: drag && {
       ...drag.carry,
       hours: { height: taken.hours.height, width: placement.width },
+      onUnschedule: drag.onUnschedule,
     },
     onEnd: (change, putBack) => drag?.onEnd(change, putBack),
     onHold: () => drag?.onHold(),
@@ -1046,6 +1534,7 @@ function useBlockDrag(
     session.listen({
       onDrop: (next, canceled) => {
         const dropped = canceled || isUnchanged(next, false) ? null : next;
+        setHandleHeld(false);
         setResized(dropped);
         latestDrag.current?.onEnd(dropped, () =>
           session.undo(() => setResized(null))
@@ -1057,6 +1546,7 @@ function useBlockDrag(
         setScrollTop(scrolledNow);
       },
     });
+    setHandleHeld(true);
     setScrollTop(scrolledTo);
     drag?.onHold();
   };
@@ -1083,6 +1573,8 @@ function useBlockDrag(
         }))
       : [];
   return {
+    // While a finger has the block or one of its handles.
+    held: carried.carried || handleHeld,
     handles,
     height,
     lifted,
@@ -1105,6 +1597,55 @@ function useBlockDrag(
   };
 }
 
+/** A block's menu in the workspace: what it lists, and what each does. */
+export interface BlockMenuSpec {
+  items: BlockMenuItem[];
+  /** Closed with nothing picked, by a tap outside it. */
+  onDismiss: () => void;
+  onSelect: (id: string) => void;
+  /** The block's title, above the items: the menu may cover the block. */
+  title: string;
+}
+
+/**
+ * A block's menu, iOS's menu beside it, with icons: shown while the block is
+ * lifted and let go where it was, and on a secondary click.
+ */
+function LiftedMenu({
+  menu,
+  shown,
+}: {
+  menu: BlockMenuSpec | undefined;
+  shown: boolean;
+}) {
+  const ref = useRef<BlockMenuHandle>(null);
+  const hasMenu = menu !== undefined;
+  useEffect(() => {
+    if (!hasMenu) {
+      return;
+    }
+    const menuView = ref.current;
+    (shown ? menuView?.present() : menuView?.dismiss())?.catch(() => undefined);
+  }, [hasMenu, shown]);
+  // From the top of the time tag above the block, so the menu, shown
+  // beside or above, leaves the time in view.
+  return menu ? (
+    <View
+      className="absolute right-0 bottom-0 left-0"
+      pointerEvents="box-none"
+      style={{ top: -DRAG_TIME_TAG_PT }}
+    >
+      <BlockMenu
+        items={menu.items}
+        onDismiss={menu.onDismiss}
+        onSelect={menu.onSelect}
+        ref={ref}
+        title={menu.title}
+      />
+    </View>
+  ) : null;
+}
+
 /** What an event's card shows, apart from where it is. */
 type EventCardProps = CardFit &
   Omit<BlockTextProps, "struck" | "width"> & {
@@ -1114,6 +1655,8 @@ type EventCardProps = CardFit &
     lifted: boolean;
     /** The user's answer, when the event is one they were invited to. */
     reply?: EventReply | null;
+    /** Open in the inspector. */
+    selected?: boolean;
     /** The card's top, in points from midnight, for its pinned text. */
     top: number;
     /** The card's width, which sets how its text is laid out. */
@@ -1132,6 +1675,7 @@ export function EventCard({
   lifted,
   minutes,
   reply,
+  selected,
   start,
   title,
   top,
@@ -1142,7 +1686,7 @@ export function EventCard({
   const widths = blockWidths(width);
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
   return (
-    <LiftedCard lifted={lifted} pointerEvents="none">
+    <LiftedCard lifted={lifted} pointerEvents="none" selected={selected}>
       <Surface
         compact={textMinutes < COMPACT_MINUTES}
         covered={textMinutes < drawn}
@@ -1177,6 +1721,8 @@ interface EventBlockProps
     Omit<EventCardProps, "height" | "lifted" | "top" | "width"> {
   /** Lets a hold pick the event up to move it; without it the block stays put. */
   drag?: BlockDrag;
+  /** Its menu, in the workspace. */
+  menu?: BlockMenuSpec;
   /** Opens the editor. Without it, taps still don't fall through to the grid. */
   onPress?: () => void;
 }
@@ -1187,9 +1733,11 @@ export function EventBlock({
   details,
   drag,
   end,
+  menu,
   minutes,
   onPress,
   reply,
+  selected,
   start,
   title,
   ...position
@@ -1214,8 +1762,9 @@ export function EventBlock({
           onPress?.();
         }}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, { height: dragged.height }, dragged.style]}
+        style={[HOVER, placement, { height: dragged.height }, dragged.style]}
       >
+        <LiftedMenu menu={menu} shown={dragged.lifted && !dragged.held} />
         <EventCard
           clearSpans={position.clearSpans}
           color={color}
@@ -1227,6 +1776,7 @@ export function EventBlock({
           minHeight={position.minHeight}
           minutes={minutes + (dragged.resized?.lengthen ?? 0)}
           reply={reply}
+          selected={selected}
           start={shown.start}
           title={title}
           top={position.top + dragged.movedPt}
@@ -1245,6 +1795,127 @@ export function EventBlock({
     </GestureDetector>
   );
 }
+
+/**
+ * Where a task carried in from the sidebar would land: an outline over the
+ * day with a faint tint, and its title and time on an opaque label just
+ * above it, as a carried block's time tag is, the time under the title
+ * where the day is too narrow for both. A see-through block printed its
+ * text over the blocks it passed, and neither could be read; on the slot,
+ * the label covered the title of a block the task would land beside. At
+ * the top of the day it sits under the slot (`DROP_LABEL_ABOVE_PT`), and
+ * so it does where above it would cover a block's title and under it
+ * wouldn't (`dropLabelAbove`). The
+ * time is written as a block of that width writes it, its end under its
+ * start where both don't fit: with AM and PM always, it was cut ("11:15 AM
+ * – 12:0…").
+ */
+function DropSlot({
+  areaWidth,
+  color,
+  end,
+  placement,
+  start,
+  title,
+  titles = [],
+}: {
+  /** The day's width, which the label keeps within. */
+  areaWidth: number;
+  color: string | undefined;
+  end: Temporal.ZonedDateTime;
+  placement: ReturnType<typeof positionStyle>;
+  start: Temporal.ZonedDateTime;
+  title: string;
+  titles?: TitleSpot[];
+}) {
+  const [labelHeight, setLabelHeight] = useState(DROP_LABEL_ABOVE_PT);
+  const surface = useEventSurface(color);
+  // In a lane narrower than its label, the label is wider than the lane,
+  // over the blocks beside it, and kept within the day: cut to the lane, it
+  // read "Ba…" and "2:4…" just as the time it would land at mattered.
+  const labelWidth = Math.min(
+    Math.max(placement.width, DROP_LABEL_MIN_PT),
+    areaWidth
+  );
+  const labelLeft = Math.min(0, areaWidth - placement.left - labelWidth);
+  const above = dropLabelAbove({
+    height: labelHeight,
+    left: placement.left + labelLeft,
+    roomAbove: placement.top >= DROP_LABEL_ABOVE_PT,
+    slot: { bottom: placement.top + placement.height, top: placement.top },
+    titles,
+    width: labelWidth,
+  });
+  const time = blockTimeText(
+    start,
+    end,
+    blockWidths(labelWidth, true).clockTime,
+    true,
+    false
+  );
+  return (
+    <View
+      className="absolute rounded-md border-2"
+      pointerEvents="none"
+      style={[placement, { borderColor: surface.bar }]}
+    >
+      <View
+        className="absolute inset-0 rounded-sm opacity-40"
+        style={{ backgroundColor: surface.fill }}
+      />
+      {/* Its own place, as wide as the label may be: inside the lane's
+          view, the lane's width held the label to it. */}
+      <View
+        className={`absolute px-1 ${above ? "pb-1" : "pt-1"}`}
+        onLayout={(event) => setLabelHeight(event.nativeEvent.layout.height)}
+        style={{
+          left: labelLeft,
+          width: labelWidth,
+          ...(above ? { bottom: "100%" } : { top: "100%" }),
+        }}
+      >
+        <View
+          className="border-border bg-popover flex-row flex-wrap items-baseline gap-x-1.5 self-start rounded border px-2 py-0.5"
+          style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.16)" }}
+        >
+          <Text
+            className="font-sans-medium max-w-full text-[13px]"
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          <Text className="text-muted-foreground text-[12px]" numberOfLines={1}>
+            {time.start}
+          </Text>
+          {time.end === undefined ? null : (
+            <Text
+              className="text-muted-foreground text-[12px]"
+              numberOfLines={1}
+            >
+              {time.end}
+            </Text>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The least width a drop slot's label takes: a short title and its time. */
+const DROP_LABEL_MIN_PT = 120;
+
+/** Room above a drop slot for its label: two lines, as in a narrow day. */
+const DROP_LABEL_ABOVE_PT = 48;
+
+/**
+ * A narrow task block this long has its checkbox on a line of its own,
+ * so done is a tap away: under it a line of title at 45 minutes, and from
+ * an hour two and the time. At an hour and over only, a 45-minute task
+ * dropped beside a meeting had none, and was marked done from its menu.
+ */
+const CHECK_ABOVE_MINUTES = 45;
+/** That line, and the gap under it (minutes are points). */
+const CHECK_LINE_PT = 17;
 
 /** A task's done checkbox, smaller on a block too thin for the usual one. */
 function TaskCheckbox({
@@ -1265,6 +1936,7 @@ function TaskCheckbox({
       accessibilityLabel={title}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      className="self-start"
       hitSlop={8}
       onPress={(event) => {
         event.stopPropagation();
@@ -1301,6 +1973,32 @@ function taskCardStyle(
     : undefined;
 }
 
+function taskCardClass({
+  checkAbove,
+  colored,
+  compact,
+  isCovered,
+  narrow,
+  tight,
+}: {
+  checkAbove: boolean;
+  colored: boolean;
+  compact: boolean;
+  isCovered: boolean;
+  narrow: boolean;
+  tight: boolean;
+}) {
+  return cn(
+    "h-full gap-1 overflow-hidden rounded-[5px] border",
+    checkAbove ? "flex-col" : "flex-row",
+    narrow ? "px-0.5" : "px-1",
+    !colored && "border-foreground/20 bg-card",
+    compact && !isCovered && "items-center",
+    compact && isCovered && !tight && "pt-0.5",
+    blockPadding(compact, narrow)
+  );
+}
+
 /** What a task's card shows, apart from where it is. */
 type TaskCardProps = CardFit &
   Omit<BlockTextProps, "width"> & {
@@ -1312,6 +2010,8 @@ type TaskCardProps = CardFit &
     lifted: boolean;
     onPress: () => void;
     onToggleDone: () => void;
+    /** Open in the inspector. */
+    selected?: boolean;
     /** The card's top, in points from midnight, for its pinned text. */
     top: number;
     /** The card's width, which sets how its text is laid out. */
@@ -1334,6 +2034,7 @@ export function TaskCard({
   minutes,
   onPress,
   onToggleDone,
+  selected,
   start,
   title,
   top,
@@ -1346,20 +2047,29 @@ export function TaskCard({
   const tight = isTight(textMinutes);
   const surface = useEventSurface(color);
   const { narrow } = blockWidths(width);
+  // A narrow block gives the title its width. In the workspace, a tall one
+  // keeps its checkbox on a line above the title, so done is a tap away.
+  const checkAbove =
+    useIsWorkspace() && narrow && textMinutes >= CHECK_ABOVE_MINUTES;
   return (
-    <LiftedCard lifted={lifted}>
+    <LiftedCard lifted={lifted} selected={selected}>
       <View
-        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        className={taskCardClass({
+          checkAbove,
+          colored: Boolean(color),
+          compact,
+          isCovered,
+          narrow,
+          tight,
+        })}
         style={taskCardStyle(color, surface)}
       >
         <PinnedText
-          className="h-full min-w-0 flex-1 flex-row gap-1"
+          className={`h-full min-w-0 flex-1 ${checkAbove ? "flex-col" : "flex-row"} gap-1`}
           spans={fit.clearSpans}
           top={top}
         >
-          {/* Narrow blocks give the checkbox's room to the title; done is
-              in the editor. */}
-          {narrow ? null : (
+          {narrow && !checkAbove ? null : (
             <TaskCheckbox
               compact={compact}
               done={done}
@@ -1372,7 +2082,7 @@ export function TaskCard({
             accessibilityHint="Opens the task"
             accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
             accessibilityRole="button"
-            className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
+            className={`min-w-0 flex-1 ${compact || checkAbove ? "" : "h-full"}`}
             onPress={(event) => {
               event.stopPropagation();
               onPress();
@@ -1383,7 +2093,7 @@ export function TaskCard({
                 description={description}
                 details={details}
                 end={end}
-                minutes={textMinutes}
+                minutes={checkAbove ? textMinutes - CHECK_LINE_PT : textMinutes}
                 room={textRoom(textMinutes, drawn, height)}
                 start={start}
                 struck={done}
@@ -1403,6 +2113,15 @@ interface TaskBlockProps
   extends BlockPosition,
     Omit<TaskCardProps, "height" | "lifted" | "top" | "width"> {
   drag: BlockDrag;
+  /** Its menu, in the workspace. */
+  menu?: BlockMenuSpec;
+  /**
+   * Carried in from the sidebar and not yet let go: drawn as the slot it
+   * would land in (see `DropSlot`).
+   */
+  passing?: boolean;
+  /** While passing: the day's other blocks' title lines, which its label keeps off. */
+  titles?: TitleSpot[];
 }
 
 /** A scheduled task: a card with a checkbox, tinted like an event when its tag has a color. */
@@ -1410,9 +2129,12 @@ export function TaskBlock({
   done,
   drag,
   end,
+  menu,
   minutes,
   onPress,
+  passing = false,
   start,
+  titles,
   ...rest
 }: TaskBlockProps) {
   const placement = positionStyle(rest);
@@ -1421,6 +2143,19 @@ export function TaskBlock({
   const shown = dragged.resized
     ? changedTimes(start, end, dragged.resized)
     : { end, start };
+  if (passing) {
+    return (
+      <DropSlot
+        areaWidth={rest.areaWidth}
+        color={rest.color}
+        end={end}
+        placement={placement}
+        start={start}
+        title={rest.title}
+        titles={titles}
+      />
+    );
+  }
   // A done task is the whole block faded, its title struck through in the
   // text colour: muted text under the fade fell to 2:1 against the block.
   // The checkbox and the editor are sibling controls, so VoiceOver reaches
@@ -1436,8 +2171,9 @@ export function TaskBlock({
           onPress();
         }}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, { height: dragged.height }, dragged.style]}
+        style={[HOVER, placement, { height: dragged.height }, dragged.style]}
       >
+        <LiftedMenu menu={menu} shown={dragged.lifted && !dragged.held} />
         <TaskCard
           {...rest}
           done={done}
@@ -1460,6 +2196,46 @@ export function TaskBlock({
         ) : null}
       </AnimatedPressable>
     </GestureDetector>
+  );
+}
+
+/**
+ * A carried task's time, hidden while it is over the sidebar: it will have
+ * no time there, and a card under the finger stands for it.
+ */
+export function OffOverSidebar({ children }: { children: ReactNode }) {
+  const { overSidebar } = useGridDrag();
+  const style = useAnimatedStyle(() => ({
+    opacity: withTiming(overSidebar.get() ? 0 : 1, { duration: 120 }),
+  }));
+  return (
+    <Animated.View
+      className="absolute inset-0"
+      pointerEvents="box-none"
+      style={style}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * Over a task's block while it is dragged over the sidebar, where letting
+ * go takes it off the calendar: the block fades toward the page.
+ */
+export function LeavingVeil({ gone }: { gone: boolean }) {
+  const { overSidebar } = useGridDrag();
+  const style = useAnimatedStyle(() => ({
+    opacity: withTiming(gone || overSidebar.get() ? 0.7 : 0, {
+      duration: 120,
+    }),
+  }));
+  return (
+    <Animated.View
+      className="bg-background absolute inset-0 rounded-md"
+      pointerEvents="none"
+      style={style}
+    />
   );
 }
 
@@ -1620,13 +2396,14 @@ export function AllDayBlock({
 }) {
   const surface = useEventSurface(color, reply);
   const scale = useCalendarTextScale();
+  const workspace = useIsWorkspace();
   return (
     <Pressable
       accessibilityLabel={`${title}, all day`}
       accessibilityRole="button"
       className="active:opacity-80"
       onPress={onPress}
-      style={{ height: ALL_DAY_BAR_PT * scale }}
+      style={{ ...HOVER, height: ALL_DAY_BAR_PT * scale }}
     >
       <Surface
         compact
@@ -1634,13 +2411,31 @@ export function AllDayBlock({
         continuesBefore={continuesBefore}
         surface={surface}
       >
-        <Text
-          className={`font-sans-medium text-foreground text-[10px] leading-[13px] ${surface.declined ? "line-through opacity-60" : ""}`}
-          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-          numberOfLines={1}
-        >
-          {title}
-        </Text>
+        <View className="flex-row items-center gap-0.5">
+          {/* On the iPad, a chevron at a cut end: square and open, a bar
+              cut at the window's edge read as one that ends there. */}
+          {continuesBefore && workspace ? (
+            <Icon
+              as={ChevronLeft}
+              className="text-muted-foreground"
+              size={10 * scale}
+            />
+          ) : null}
+          <Text
+            className={`font-sans-medium text-foreground min-w-0 flex-1 text-[10px] leading-[13px] ${surface.declined ? "line-through opacity-60" : ""}`}
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {continuesAfter && workspace ? (
+            <Icon
+              as={ChevronRight}
+              className="text-muted-foreground"
+              size={10 * scale}
+            />
+          ) : null}
+        </View>
       </Surface>
     </Pressable>
   );

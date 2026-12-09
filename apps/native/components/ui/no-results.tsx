@@ -1,7 +1,7 @@
 import { Search } from "lucide-react-native";
+import { usePaneSize } from "@/lib/layout";
 import { useRef, useState } from "react";
 import type { HostInstance } from "react-native";
-import { useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardHeight } from "@/components/tasks/completed-notice";
@@ -15,7 +15,7 @@ import { Text } from "@/components/ui/text";
  * where that room starts.
  */
 export function NoResults({ message }: { message: string }) {
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight } = usePaneSize();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const [top, setTop] = useState<number | null>(null);

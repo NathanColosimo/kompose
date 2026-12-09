@@ -6,8 +6,10 @@ import {
   formatClockTime,
   formatDuration,
   formatEventWhen,
+  formatPlainDate,
   formatScheduledAt,
   formatTimeRange,
+  formatZoned,
   moveEventStart,
   nearestSlotMinutes,
 } from "./temporal-utils";
@@ -372,4 +374,26 @@ describe("moveEventStart", () => {
       "2026-11-01 00:00:00 → 2026-11-01 03:00:00"
     );
   });
+});
+
+test("kept formats give what toLocaleString gives", () => {
+  for (const timeZone of ["America/New_York", "Asia/Kolkata"]) {
+    const time = Temporal.ZonedDateTime.from({
+      day: 8,
+      hour: 1,
+      minute: 30,
+      month: 3,
+      timeZone,
+      year: 2026,
+    });
+    const options = { hour: "numeric", minute: "2-digit" } as const;
+    expect(formatZoned(time, options)).toBe(
+      time.toLocaleString(undefined, options)
+    );
+  }
+  const day = Temporal.PlainDate.from("2026-12-31");
+  const options = { day: "numeric", month: "long", weekday: "long" } as const;
+  expect(formatPlainDate(day, options)).toBe(
+    day.toLocaleString(undefined, options)
+  );
 });

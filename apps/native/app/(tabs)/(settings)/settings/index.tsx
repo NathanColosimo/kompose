@@ -2,6 +2,7 @@ import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
 import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
 import Constants from "expo-constants";
+import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Bell, Bot, SunMoon } from "lucide-react-native";
 import { FormSection } from "@/components/form/form";
@@ -19,6 +20,7 @@ import {
 import { TabTitle } from "@/components/tab-title";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useWorkspacePane } from "@/components/workspace/workspace";
 import { authClient } from "@/lib/auth-client";
 import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 
@@ -103,10 +105,21 @@ export default function SettingsScreen() {
   const { userPreference } = useColorScheme();
   const { connectionsQuery, sections } = usePluginConnections(linkAccount);
   const agents = useConnectedAgents().agentsQuery.data;
+  const pane = useWorkspacePane();
 
   return (
     <SettingsPage isList>
-      <TabTitle>Settings</TabTitle>
+      <TabTitle buttons={pane?.role === "card" ? 1 : 0}>Settings</TabTitle>
+      {pane?.role === "card" ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            onPress={pane.closeCard}
+            style={{ fontFamily: "Sentient-Medium" }}
+          >
+            Done
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
       {user ? (
         <FormSection>
           <SettingsLink

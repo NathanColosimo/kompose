@@ -19,3 +19,26 @@ test("days across two months show both, short", () => {
 test("days across a new year show the new year once", () => {
   expect(title("2026-12-31", 2)).toBe("Dec – Jan 2027");
 });
+
+test("a narrow pane's title shortens one month too", () => {
+  expect(
+    visibleMonthsTitle(
+      Temporal.PlainDate.from("2026-12-02"),
+      3,
+      "en-US",
+      "short"
+    )
+  ).toBe("Dec 2026");
+});
+
+test("beside an iPad window's controls, the months alone", () => {
+  const short = (first: string, count: number) =>
+    visibleMonthsTitle(
+      Temporal.PlainDate.from(first),
+      count,
+      "en-US",
+      "shortNoYear"
+    );
+  expect(short("2026-12-02", 3)).toBe("Dec");
+  expect(short("2026-11-29", 3)).toBe("Nov – Dec");
+});

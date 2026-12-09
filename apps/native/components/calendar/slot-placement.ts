@@ -48,3 +48,51 @@ export function chooserBarPlace({
     side: sidesInView(forms[last]?.height ?? 0)[0]?.side ?? "below",
   };
 }
+
+/** A block's title line on the grid: its top, and its left and right edges. */
+export interface TitleSpot {
+  left: number;
+  right: number;
+  top: number;
+}
+
+/** A title line's height, with the block's top padding (points). */
+const TITLE_LINE_PT = 20;
+
+/**
+ * Whether a drop slot's label goes above the slot (else under it). Above
+ * where there is room for it (`roomAbove`), unless there it would cover a
+ * block's title and under the slot it wouldn't: just above the slot, it
+ * covered "Design review" while a task was held at 3:15 beside it.
+ */
+export function dropLabelAbove({
+  height,
+  left,
+  roomAbove,
+  slot,
+  titles,
+  width,
+}: {
+  /** The label's height. */
+  height: number;
+  /** The label's left edge and width. */
+  left: number;
+  /** Whether the grid has room above the slot for the label. */
+  roomAbove: boolean;
+  slot: Span;
+  titles: TitleSpot[];
+  width: number;
+}): boolean {
+  const covers = (top: number) =>
+    titles.some(
+      (title) =>
+        title.left < left + width &&
+        title.right > left &&
+        title.top < top + height &&
+        title.top + TITLE_LINE_PT > top
+    );
+  if (!roomAbove) {
+    return false;
+  }
+  return !covers(slot.top - height) || covers(slot.bottom);
+}

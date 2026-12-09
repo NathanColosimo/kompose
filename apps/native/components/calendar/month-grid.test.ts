@@ -201,6 +201,7 @@ function weekShown(
       workouts: new Map(),
     },
     lines,
+    3,
     month("2026-12")
   );
   return { shown, week };

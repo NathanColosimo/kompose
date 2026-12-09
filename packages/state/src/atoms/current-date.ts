@@ -18,21 +18,28 @@ const visibleDaysCountBaseAtom = createPersistedAtom<number>(
   7
 );
 
+/**
+ * A day shown alone from the days around it (a tap on a day's header in the
+ * iPad's workspace): the count and first day it was picked from, for the way
+ * back. While set, one day shows. Held in memory, apart from the chosen
+ * count, so the app opens on the days chosen, not on a day left focused.
+ */
+export const dayFocusAtom = atom<{
+  count: number;
+  first: Temporal.PlainDate;
+} | null>(null);
+
+/** The days shown: the chosen count, or one while a day is focused. Choosing a count ends a focus. */
 export const visibleDaysCountAtom = atom(
-  (get) => get(visibleDaysCountBaseAtom),
+  (get) => (get(dayFocusAtom) ? 1 : get(visibleDaysCountBaseAtom)),
   (_get, set, newValue: number) => {
     const rounded = Math.round(newValue);
     const clamped = Number.isNaN(rounded)
       ? 7
       : Math.max(1, Math.min(7, rounded));
+    set(dayFocusAtom, null);
     set(visibleDaysCountBaseAtom, clamped);
   }
-);
-
-/** Cap the shared preference at three days for mobile screens. */
-export const mobileVisibleDaysCountAtom = atom(
-  (get) => Math.min(3, Math.max(1, get(visibleDaysCountAtom))) as 1 | 2 | 3,
-  (_get, set, newValue: number) => set(visibleDaysCountAtom, newValue)
 );
 
 /**

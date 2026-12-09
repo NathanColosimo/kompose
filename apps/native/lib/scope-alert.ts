@@ -125,3 +125,27 @@ export function askDeleteTask(
     { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
   ]);
 }
+
+/**
+ * Asks before an event is deleted, as `askDeleteTask` does a task: which
+ * occurrences for a repeating one, a plain confirmation otherwise.
+ */
+export function askDeleteEvent(
+  repeats: boolean,
+  onDelete: (scope: RecurrenceScope) => void
+) {
+  if (repeats) {
+    askScope({
+      destructive: true,
+      message: SCOPE_DIALOG_COPY.deleteEvent.description,
+      onPick: onDelete,
+      options: RECURRENCE_SCOPE_OPTIONS,
+      title: SCOPE_DIALOG_COPY.deleteEvent.title,
+    });
+    return;
+  }
+  Alert.alert("Delete event?", "This can't be undone.", [
+    { style: "cancel", text: "Cancel" },
+    { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
+  ]);
+}

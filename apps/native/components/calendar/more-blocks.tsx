@@ -15,8 +15,9 @@ import {
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { useIsWorkspace } from "@/lib/layout";
 import { MORE_TILE_PT } from "./block-fit";
-import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
+import { MAX_CALENDAR_TEXT_SCALE, useEventSurface } from "./calendar-blocks";
 
 /**
  * A row of a "+N" tile's list: an event or task's colour, its whole title
@@ -53,11 +54,15 @@ export function MoreBlocksRow({
  * than fit (see `shownColumns`): it stands for the blocks left out, over
  * the hours they cover. A tap opens a native menu of every event and task
  * of the group, the ones drawn too, since those are cut short themselves.
- * The tile is the grey of a control, with its count in its middle: as a
- * white card with the count in a corner it read as an event with no title.
+ * On a phone the tile is the grey of a control, with its count in its
+ * middle: as a white card with the count in a corner it read as an event
+ * with no title. In the workspace it is a block of the first one left out,
+ * so it reads as the event it stands for, with its count at block text
+ * size.
  */
 export function MoreBlocks({
   children,
+  color,
   count,
   height,
   label,
@@ -68,6 +73,8 @@ export function MoreBlocks({
 }: {
   /** The list's rows; see `MoreBlocksRow`. */
   children: ReactNode;
+  /** The first block left out's colour; none for a task without a tag. */
+  color: string | undefined;
   /** How many blocks have no column. */
   count: number;
   height: number;
@@ -79,6 +86,8 @@ export function MoreBlocks({
   top: number;
   zIndex: number;
 }) {
+  const isWorkspace = useIsWorkspace();
+  const surface = useEventSurface(color);
   return (
     <View
       // The menu opens itself. This takes the touch, so the day under the
@@ -102,15 +111,33 @@ export function MoreBlocks({
                 className="bg-background h-full rounded-md p-px"
                 style={{ height, width: MORE_TILE_PT }}
               >
-                <View className="bg-muted h-full items-center justify-center rounded-[5px]">
-                  <Text
-                    className="font-sans-medium text-[11px] leading-[13px]"
-                    maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                    numberOfLines={1}
+                {isWorkspace ? (
+                  <View
+                    className="h-full items-center rounded-[5px] border pt-1"
+                    style={{
+                      backgroundColor: surface.fill,
+                      borderColor: surface.border,
+                    }}
                   >
-                    +{count}
-                  </Text>
-                </View>
+                    <Text
+                      className="font-sans-medium text-[12px] leading-[14px]"
+                      maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                      numberOfLines={1}
+                    >
+                      +{count}
+                    </Text>
+                  </View>
+                ) : (
+                  <View className="bg-muted h-full items-center justify-center rounded-[5px]">
+                    <Text
+                      className="font-sans-medium text-[11px] leading-[13px]"
+                      maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                      numberOfLines={1}
+                    >
+                      +{count}
+                    </Text>
+                  </View>
+                )}
               </View>
             </RNHostView>
           }

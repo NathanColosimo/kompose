@@ -21,6 +21,12 @@ export interface Carry {
   hours: { height: number; width: number };
   /** A task's id or an event's key. */
   id: string;
+  /**
+   * A task's block let go on the workspace's sidebar: takes the task off
+   * the calendar, then calls `settled` once that is saved or failed.
+   * Without it, it can't be let go there.
+   */
+  onUnschedule?: (settled: () => void) => void;
   what: { source: GoogleEventSource } | { task: TaskSelectDecoded };
 }
 
@@ -29,6 +35,8 @@ export interface Carried extends Carry {
   change: BlockChange;
   /** Dropped somewhere new: drawn there until its save draws it. */
   dropped: boolean;
+  /** Let go on the sidebar, until the task is off the calendar. */
+  leaving: boolean;
   /** How far the grid was scrolled at its last step, in points. */
   scrollTop: number;
 }
@@ -118,8 +126,14 @@ export function useCarryGesture({
     }
     store.set(carriedAtom, { ...last, change: next, scrollTop });
   };
-  const drop = (next: BlockChange, canceled: boolean) => {
+  const drop = (next: BlockChange, canceled: boolean, onSidebar: boolean) => {
     const last = store.get(carriedAtom);
+    if (last?.onUnschedule && onSidebar) {
+      // It stays where it was let go, veiled, until it is gone.
+      store.set(carriedAtom, { ...last, leaving: true });
+      last.onUnschedule(() => session.undo(putDown));
+      return;
+    }
     if (!last || canceled || isUnchanged(next, "day" in last.from)) {
       putDown();
       latestOnEnd.current(null, putDown, rowDay.current);
@@ -148,6 +162,7 @@ export function useCarryGesture({
           ? { ...carry.from, day: carry.from.day.add({ days: taken.rowDay }) }
           : carry.from,
       dropped: false,
+      leaving: false,
       scrollTop,
     });
     onHold();

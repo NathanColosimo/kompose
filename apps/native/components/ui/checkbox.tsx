@@ -1,23 +1,17 @@
 import { Check } from "lucide-react-native";
-import {
-  Pressable,
-  type PressableProps,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
+import type { TextStyle } from "react-native";
+import { Touchable, type TouchableProps } from "react-native-gesture-handler";
 import { Text } from "@/components/ui/text";
 import { View } from "@/components/ui/view";
 import { useColor } from "@/hooks/use-color";
-import { cn } from "@/lib/utils";
 import { BORDER_RADIUS } from "@/theme/globals";
 
-interface CheckboxProps extends Omit<PressableProps, "onPress" | "children"> {
+interface CheckboxProps
+  extends Omit<TouchableProps, "onPress" | "children" | "activeOpacity"> {
   checked: boolean;
   label?: string;
   error?: string;
   disabled?: boolean;
-  className?: string;
-  style?: ViewStyle;
   labelStyle?: TextStyle;
   onCheckedChange: (checked: boolean) => void;
   /** The circle's width and height. A task's own is 26pt. */
@@ -29,7 +23,6 @@ export function Checkbox({
   error,
   disabled = false,
   label,
-  className,
   style,
   labelStyle,
   onCheckedChange,
@@ -44,18 +37,22 @@ export function Checkbox({
   const borderColor = useColor("textMuted");
 
   return (
-    // A Pressable, which is dimmed only while it is held. A
-    // TouchableOpacity fades back over 250 ms after the touch, so the check
-    // a tap had just drawn was faint at first.
-    <Pressable
-      className={cn(
-        "flex-row items-center py-1 active:opacity-60",
-        disabled && "opacity-50",
-        className
-      )}
+    // Dimmed by UIKit the moment a finger lands, as a tab is, not a few
+    // frames later by a render (a done mark lagged a tab switch by 103 to
+    // 156 ms). It brightens again quickly: a TouchableOpacity's 250 ms
+    // left the check a tap had just drawn faint at first.
+    <Touchable
+      accessible
+      activeOpacity={0.6}
+      animationDuration={{ in: 0, out: 80 }}
+      // The button sets its own opacity, so a disabled one is dimmed here.
+      defaultOpacity={disabled ? 0.5 : 1}
       disabled={disabled}
       onPress={() => onCheckedChange(!checked)}
-      style={style}
+      style={[
+        { alignItems: "center", flexDirection: "row", paddingVertical: 4 },
+        style,
+      ]}
       {...props}
     >
       <View
@@ -96,6 +93,6 @@ export function Checkbox({
           {label}
         </Text>
       )}
-    </Pressable>
+    </Touchable>
   );
 }

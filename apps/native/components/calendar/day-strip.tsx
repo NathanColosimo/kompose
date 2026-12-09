@@ -1,13 +1,13 @@
 import {
   currentDateAtom,
-  mobileVisibleDaysCountAtom,
   todayPlainDateAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import * as Haptics from "expo-haptics";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useDeferredValue, useState } from "react";
-import { PixelRatio, useWindowDimensions, View } from "react-native";
+import { useDeferredValue, useEffect, useState } from "react";
+import { PixelRatio, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -18,11 +18,84 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
+import { useIsWorkspace, usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
 /** The hour labels' column, left of the days. */
 export const TIME_GUTTER_WIDTH_PT = 56;
+
+/** The most days a phone's calendar shows. */
+const PHONE_MAX_DAYS = 3;
+/**
+ * The narrowest day the sidebar's list gives up width for, and the
+ * workspace's choices of where to draw the sidebar and the inspector
+ * reckon with.
+ */
+const MIN_DAY_WIDTH_PT = 96;
+/**
+ * The narrowest day the calendar draws in the workspace (the web's least
+ * is 138 px). At 96 to 103 pt, two blocks at once broke titles into
+ * fragments ("Refa… / cale… / grid", "1:1 / with…"): an upright iPad mini
+ * shows five days, an upright 11-inch iPad six, and an upright 13-inch
+ * iPad five beside the sidebar or the inspector and the week without.
+ */
+export const MIN_DAY_SHOWN_PT = 120;
+
+/** The least width a workspace pane showing `days` days takes. */
+export function dayStripWidth(days: number) {
+  return TIME_GUTTER_WIDTH_PT + days * MIN_DAY_WIDTH_PT;
+}
+
+/**
+ * How many days fit side by side in a workspace pane `width` wide, at
+ * least `minDay` points each.
+ */
+export function dayCapacity(width: number, minDay = MIN_DAY_WIDTH_PT) {
+  return Math.max(
+    1,
+    Math.min(7, Math.floor((width - TIME_GUTTER_WIDTH_PT) / minDay))
+  );
+}
+
+/** How many days fit side by side: three on a phone, up to a week wider. */
+export function useDayCapacity() {
+  const isWorkspace = useIsWorkspace();
+  const { width } = usePaneSize();
+  if (!isWorkspace) {
+    return PHONE_MAX_DAYS;
+  }
+  return dayCapacity(width, MIN_DAY_SHOWN_PT);
+}
+
+/** The days the calendar shows: the chosen count, as many as fit. */
+function useVisibleDayCount() {
+  return Math.min(useAtomValue(visibleDaysCountAtom), useDayCapacity());
+}
+
+/**
+ * How long after its days change width the pages around the one in view
+ * are drawn. A width change (an inspector opening or closing, the sidebar
+ * shown or hidden) slides for 280 ms. Drawing four more pages of days
+ * during it held the slide's frames, where only the page in view need be
+ * redrawn at once.
+ */
+const NEIGHBOURS_WAIT_MS = 500;
+
+/**
+ * `value`, once it has held for `NEIGHBOURS_WAIT_MS`. A workspace drawn
+ * afresh (the window widened from a phone's width) waits too, so its first
+ * drawing with blocks is only the page in view.
+ */
+function useAfterWait(value: number) {
+  const isWorkspace = useIsWorkspace();
+  const [waited, setWaited] = useState(isWorkspace ? 0 : value);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(value), NEIGHBOURS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return waited;
+}
 
 /** A swipe starts paging after this much sideways travel. */
 export const PAGE_ACTIVATION_PT = 12;
@@ -70,8 +143,8 @@ export function useDayPager({
   keptDay?: string;
 }) {
   const [date, setDate] = useAtom(currentDateAtom);
-  const count = useAtomValue(mobileVisibleDaysCountAtom);
-  const { width } = useWindowDimensions();
+  const count = useVisibleDayCount();
+  const { width } = usePaneSize();
   // Whole pixels, so a column far along the strip still lands on one.
   const dayWidth =
     Math.floor(((width - TIME_GUTTER_WIDTH_PT) / count) * PixelRatio.get()) /
@@ -89,8 +162,14 @@ export function useDayPager({
     setStrip(strip);
   }
   // A strip that comes back on screen draws its page in view first, as a
-  // first draw does: its neighbours are no longer there to be kept.
-  const settled = useDeferredValue<DayStrip | null>(drawn ? strip : null, null);
+  // first draw does: its neighbours are no longer there to be kept. So does
+  // one whose days changed width, and its neighbours wait until the change
+  // has played out (`NEIGHBOURS_WAIT_MS`).
+  const neighboursDayWidth = useAfterWait(dayWidth);
+  const settled = useDeferredValue<DayStrip | null>(
+    drawn && neighboursDayWidth === dayWidth ? strip : null,
+    null
+  );
   const firstInView = strip.origin.until(strip.date).days;
   const today = useAtomValue(todayPlainDateAtom);
   // A strip kept built under another view draws no days until it shows.
@@ -266,15 +345,20 @@ export function DayStripRow({
    * slot's day `slot * dayWidth` from the left.
    */
   over?: ReactNode;
-  pager: Pick<DayPager, "days" | "dayWidth" | "stripStyle">;
+  pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
   /** A day drawn over its neighbours, while a task is dragged out of it. */
   raisedDay?: string;
 }) {
-  const { days, dayWidth, stripStyle } = pager;
+  const { count, days, dayWidth, stripStyle } = pager;
   const first = days[0]?.slot ?? 0;
   const last = days.at(-1)?.slot ?? 0;
   return (
-    <View className="flex-1 overflow-hidden">
+    // Days are whole pixels wide, so a pane can be a little wider than the
+    // days in view: the next day's edge is cut off, not shown.
+    <View
+      className="flex-1 overflow-hidden"
+      style={{ maxWidth: count * dayWidth }}
+    >
       <Animated.View
         className="h-full"
         style={[{ width: dayWidth }, stripStyle]}

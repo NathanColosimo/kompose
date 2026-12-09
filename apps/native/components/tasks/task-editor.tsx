@@ -5,7 +5,6 @@ import {
   formatDuration,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { Check } from "lucide-react-native";
 import React from "react";
@@ -24,7 +23,6 @@ import { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,
-  DiscardChangesBack,
   FormChip,
   FormDrawer,
   FormItem,
@@ -36,8 +34,10 @@ import {
   FormTimePicker,
   FormTitleReading,
   FormWheel,
+  LeaveButton,
   VALUE_FILL,
 } from "@/components/form/form";
+import { useLeaveGuard } from "@/components/form/leave-guard";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { readChecklist, withNotes } from "@/components/tasks/checklist";
 import { defaultStartTime } from "@/components/tasks/schedule-days";
@@ -52,6 +52,7 @@ import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
@@ -59,6 +60,7 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
+import { useInspected, useStateAcrossLayouts } from "@/lib/layout";
 import {
   formatDayLabel,
   formatPlainTime,
@@ -368,9 +370,10 @@ export function TaskEditor({
   initialDraft: TaskDraft;
   task: TaskSelectDecoded;
 }) {
+  useInspected(task.id);
   return (
     <TaskForm
-      editsState={React.useState<TaskEdits>({})}
+      editsState={useStateAcrossLayouts<TaskEdits>(`task/${task.id}`, {})}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -394,7 +397,10 @@ export function NewTaskEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = useStateAcrossLayouts<TaskEdits>(
+    "task/new",
+    title ? { title } : {}
+  );
   const reading = useTitleReading({
     title: editsState[0].title ?? "",
     without,
@@ -426,7 +432,6 @@ function TaskForm({
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
-  const router = useRouter();
   const timeZone = getSystemTimeZone();
   const today = Temporal.Now.plainDateISO(timeZone);
   const { tagsQuery } = useTags();
@@ -445,10 +450,13 @@ function TaskForm({
   } = useTaskEditor({
     editsState,
     initialDraft,
-    onClose: () => router.back(),
+    onClose: () => guard.back(),
     reading,
     task,
   });
+
+  const guard = useLeaveGuard(hasChanges);
+  const leave = guard.leave;
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
@@ -501,6 +509,15 @@ function TaskForm({
     animateFormLayout();
     setOpenPicker(null);
   }
+
+  // ⌘Return, as the header's ✓, in the workspace.
+  useShortcuts({
+    save: () => {
+      if (canSave && hasChanges) {
+        save();
+      }
+    },
+  });
 
   return (
     <>
@@ -631,7 +648,7 @@ function TaskForm({
           title: task ? "Task" : "New task",
         }}
       />
-      <DiscardChangesBack hasChanges={hasChanges} />
+      <LeaveButton hasChanges={hasChanges} onPress={leave} />
       <Stack.Toolbar placement="right">
         {task ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">

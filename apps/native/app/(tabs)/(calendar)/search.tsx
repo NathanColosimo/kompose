@@ -1,7 +1,7 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { errorMessage } from "@kompose/state/errors";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
-import { useNavigation, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
@@ -9,13 +9,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { MapPin, Search, TextAlignStart } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
-import {
-  FlatList,
-  Pressable,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { FlatList, Pressable, TextInput, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
 import { DayHeading, EventRow } from "@/components/calendar/agenda";
 import type { BlockDetail } from "@/components/calendar/calendar-blocks";
@@ -29,6 +23,7 @@ import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
+import { usePaneSize } from "@/lib/layout";
 
 // The bar outside the field: the close button and the gap between the two,
 // as in the Tasks tab's search, and the bar's two margins. iOS folds field
@@ -70,7 +65,9 @@ export default function EventSearchScreen() {
   const timeZone = useAtomValue(timezoneAtom);
   const today = todayPlainDate(timeZone);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
-  const [text, setText] = useState("");
+  // The command palette's search, carried on here.
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const [text, setText] = useState(q ?? "");
   const list = useAnimatedRef<FlatList>();
   const query = text.trim();
   const { error, isSearching, refetch, rows } = useEventSearch(query, today);
@@ -87,7 +84,7 @@ export default function EventSearchScreen() {
     });
     return unsubscribe;
   }, [navigation]);
-  const { width } = useWindowDimensions();
+  const { width } = usePaneSize();
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
 

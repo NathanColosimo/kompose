@@ -11,19 +11,27 @@ import {
   normalizedGoogleColorsAtomFamily,
   resolveGoogleEventColors,
 } from "@kompose/state/atoms/google-colors";
-import type { PositionedItem } from "@kompose/state/collision-utils";
+import type {
+  ItemLayout,
+  PositionedItem,
+} from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
-import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
+import {
+  formatDuration,
+  formatPlainDate,
+  formatTimeRange,
+} from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   Activity,
   CalendarDays,
+  ChevronLeft,
   Flame,
   Heart,
   HeartPulse,
@@ -32,25 +40,40 @@ import {
   Route,
   Utensils,
 } from "lucide-react-native";
-import { memo, useEffect, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import {
+  canCarry,
+  taskMenuHead,
+  useDraggedTask,
+  useSidebarDrop,
+} from "@/components/workspace/task-drag";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { HOVER, inspectedKeyAtom, useIsWorkspace } from "@/lib/layout";
 import { formatShortDate } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { allDayDates } from "./block-drag";
-import { MORE_TILE_PT, minBlockHeight, shownColumns } from "./block-fit";
+import {
+  besideIndents,
+  MORE_TILE_PT,
+  minBlockHeight,
+  shownColumns,
+} from "./block-fit";
 import { touchSlops } from "./block-touch";
-import type { BlockDetail, BlockDrag } from "./calendar-blocks";
+import type { BlockDetail, BlockDrag, BlockMenuSpec } from "./calendar-blocks";
 import {
   EventBlock,
   eventDetails,
+  LargeBlockType,
   MAX_CALENDAR_TEXT_SCALE,
   minDrawnMinutes,
+  positionStyle,
   stackIndent,
   TaskBlock,
   useCalendarTextScale,
@@ -90,6 +113,13 @@ const WIDE_SLEEP_LABEL_PT = 208;
 /** From this height a block keeps its title in view while its top is scrolled away. */
 const PINNED_TITLE_BLOCK_PT = 80;
 
+/** Above the day's other blocks: a task carried in from the sidebar. */
+const IN_HAND_Z_INDEX = 1000;
+/** In the workspace, the narrowest lane drawn rather than a "+1" tile. */
+const MIN_LANE_PT = 24;
+/** The now dot, above every block. */
+const NOW_DOT_Z_INDEX = IN_HAND_Z_INDEX + 1;
+
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 export function createGutterPt(visibleDays: number): number {
   return visibleDays >= 3 ? 10 : 16;
@@ -121,7 +151,9 @@ function calculateTimePosition(timeZone: string): number {
 
 /**
  * The now line runs under the blocks so it never strikes through a title;
- * its dot is drawn on top at the column's edge.
+ * its dot is drawn on top at the column's edge. Blocks have a z-index, so
+ * in the workspace the dot has a higher one, or a block at the time hides
+ * it (the phone, which mustn't change in the iPad work, still has this).
  */
 function CurrentTimeIndicator({
   part,
@@ -133,6 +165,7 @@ function CurrentTimeIndicator({
   const [topPosition, setTopPosition] = useState(() =>
     calculateTimePosition(timeZone)
   );
+  const isWorkspace = useIsWorkspace();
 
   useEffect(() => {
     setTopPosition(calculateTimePosition(timeZone));
@@ -149,6 +182,7 @@ function CurrentTimeIndicator({
       style={{
         top: `${topPosition}%`,
         transform: [{ translateY: part === "dot" ? -4 : -1 }],
+        zIndex: part === "dot" && isWorkspace ? NOW_DOT_Z_INDEX : undefined,
       }}
     >
       {part === "dot" ? (
@@ -195,8 +229,10 @@ function TimedGoogleEventBlock({
   hitSlop?: { bottom: number; top: number };
   hourHeight: number;
   item: PositionedGoogleEvent;
+  menu?: BlockMenuSpec;
   minHeight?: number;
   onPress: () => void;
+  selected: boolean;
   stackDepth?: number;
   uncoveredMinutes?: number;
   totalColumns?: number;
@@ -245,6 +281,17 @@ function MoreEventRow({
       title={item.source.event.summary || "(No title)"}
     />
   );
+}
+
+/** A "+N" tile led by an event: it takes the event's calendar colour. */
+function MoreEventsBlocks({
+  source,
+  ...props
+}: Omit<ComponentProps<typeof MoreBlocks>, "color"> & {
+  source: GoogleEventSource;
+}) {
+  const { background } = useGoogleEventColors(source);
+  return <MoreBlocks color={background} {...props} />;
 }
 
 /** The hours `blocks` cover on their day, first start to last end. */
@@ -389,11 +436,7 @@ function dayHeaderLabel(
 ): string {
   return [
     isToday ? "Today" : null,
-    day.toLocaleString(undefined, {
-      day: "numeric",
-      month: "long",
-      weekday: "long",
-    }),
+    formatPlainDate(day, { day: "numeric", month: "long", weekday: "long" }),
     ...(metrics ? describeDayMetrics(metrics) : []),
   ]
     .filter(Boolean)
@@ -522,45 +565,81 @@ function DayCalories({
  * grid, so the header offers both: creating on this day, and paging; its
  * label reads every number. The date is at the top, so it stays where it is
  * while the row grows for a day that has the line of numbers under it; the
- * screen sets the row's height (`dayHeaderRowHeight`).
+ * screen sets the row's height (`dayHeaderRowHeight`). In the workspace a
+ * tap shows the day alone, or a lone day the days it came from
+ * (`onFocus`), as Apple's Calendar opens a day from its week; the numbers
+ * are then a button of their own.
  */
 export const DayHeader = memo(function DayHeaderInner({
+  back,
   dayKey,
   dayWidth,
   isToday,
   metrics,
   onCreate,
+  onFocus,
   onOpenNumbers,
   onPage,
 }: {
+  /** On a day shown alone, the days its header goes back to ("Week"). */
+  back?: string;
   /** YYYY-MM-DD. */
   dayKey: string;
   dayWidth: number;
   isToday: boolean;
   metrics: DayMetrics | undefined;
   onCreate: (day: Temporal.PlainDate) => void;
+  /** The workspace's: shows the day alone, or back to the days it came from. */
+  onFocus?: (day: Temporal.PlainDate) => void;
   /** Opens every number of the day; see `day-numbers.tsx`. */
   onOpenNumbers: (dayKey: string) => void;
   onPage: (pages: 1 | -1) => void;
 }) {
   const textScale = useCalendarTextScale();
   const day = Temporal.PlainDate.from(dayKey);
+  const openNumbers = metrics ? () => onOpenNumbers(dayKey) : undefined;
+  // Beside the focus tap, the numbers take their own.
+  const numbers = (child: ReactNode) =>
+    onFocus && openNumbers ? (
+      <Pressable
+        accessibilityLabel="Day's numbers"
+        className="active:opacity-50"
+        hitSlop={4}
+        onPress={openNumbers}
+        style={HOVER}
+      >
+        {child}
+      </Pressable>
+    ) : (
+      child
+    );
+  // VoiceOver's double-tap does what a tap does in the workspace (the day
+  // alone, or back); creating is then an action of its own.
+  const focusLabel = back ? `Back to ${back}` : "Show this day alone";
+  const tap = onFocus ? () => onFocus(day) : () => onCreate(day);
   return (
     <Pressable
       accessibilityActions={[
-        { label: "New event or task", name: "activate" },
+        onFocus
+          ? { label: focusLabel, name: "activate" }
+          : { label: "New event or task", name: "activate" },
+        ...(onFocus ? [{ label: "New event or task", name: "create" }] : []),
         { label: "Next days", name: "increment" },
         { label: "Previous days", name: "decrement" },
       ]}
-      accessibilityHint="Creates an event or task on this day"
+      accessibilityHint={
+        onFocus ? focusLabel : "Creates an event or task on this day"
+      }
       accessibilityLabel={dayHeaderLabel(day, metrics, isToday)}
       accessibilityRole="button"
       accessible
-      className={`border-border flex-1 items-center border-r px-0.5 ${isToday ? "bg-foreground/[0.03]" : ""} ${metrics ? "active:bg-foreground/10" : ""}`}
+      className={`border-border flex-1 items-center border-r px-0.5 ${isToday ? "bg-foreground/[0.03]" : ""} ${onFocus || metrics ? "active:bg-foreground/10" : ""}`}
       // Fabric sends a VoiceOver double-tap to onAccessibilityTap; the
       // named actions cover the actions rotor.
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
         if (actionName === "activate") {
+          tap();
+        } else if (actionName === "create") {
           onCreate(day);
         } else if (actionName === "increment") {
           onPage(1);
@@ -568,16 +647,32 @@ export const DayHeader = memo(function DayHeaderInner({
           onPage(-1);
         }
       }}
-      onAccessibilityTap={() => onCreate(day)}
-      onPress={metrics ? () => onOpenNumbers(dayKey) : undefined}
-      style={{ gap: DAY_HEADER_GAP_PT, paddingTop: DAY_HEADER_PAD_PT }}
+      onAccessibilityTap={tap}
+      onPress={onFocus ? () => onFocus(day) : openNumbers}
+      style={[
+        onFocus ? HOVER : null,
+        { gap: DAY_HEADER_GAP_PT, paddingTop: DAY_HEADER_PAD_PT },
+      ]}
     >
+      {back ? (
+        <View className="absolute top-0 bottom-0 left-2 justify-center">
+          <View className="bg-foreground/[0.06] h-6 flex-row items-center gap-0.5 rounded-full pr-2.5 pl-1.5">
+            <Icon as={ChevronLeft} className="text-foreground" size={14} />
+            <Text
+              className="text-foreground text-xs"
+              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+            >
+              {back}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       <View className="max-w-full flex-row items-center gap-1.5">
         <Text
           className={`text-sm ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         >
-          {day.toLocaleString(undefined, { weekday: "short" })}
+          {formatPlainDate(day, { weekday: "short" })}
         </Text>
         <View
           className={`items-center justify-center rounded-full px-1 ${isToday ? "bg-primary" : ""}`}
@@ -594,12 +689,25 @@ export const DayHeader = memo(function DayHeaderInner({
             {day.day}
           </Text>
         </View>
-        <DayCalories metrics={metrics} short={dayWidth < WIDE_DAY_HEADER_PT} />
+        {metrics?.energy_burned_kcal === undefined &&
+        metrics?.energy_eaten_kcal === undefined
+          ? null
+          : numbers(
+              <DayCalories
+                metrics={metrics}
+                short={dayWidth < WIDE_DAY_HEADER_PT}
+              />
+            )}
       </View>
-      {metrics && hasDayStats(metrics) ? <DayStats metrics={metrics} /> : null}
+      {metrics && hasDayStats(metrics)
+        ? numbers(<DayStats metrics={metrics} />)
+        : null}
     </Pressable>
   );
 });
+
+/** The block menu's item that leaves the block up with its handles. */
+const RESIZE_ITEM = "resize";
 
 /**
  * One day of the time grid: its hour lines and its event, workout and task
@@ -616,6 +724,10 @@ export const DayColumn = memo(function DayColumnInner({
   onBlockHeld,
   onBlockLetGo,
   onCreateAt,
+  onDeleteEvent,
+  onDeleteTask,
+  onDuplicateEvent,
+  onDuplicateTask,
   onDragEvent,
   onDragTask,
   onOpenEvent,
@@ -649,6 +761,14 @@ export const DayColumn = memo(function DayColumnInner({
   /** The finger let go; the block stays lifted when the drag changed nothing. */
   onBlockLetGo: (lifted: boolean) => void;
   onCreateAt: (day: Temporal.PlainDate, minutes: number) => void;
+  /** Deletes an event, from its block's menu (the workspace's). */
+  onDeleteEvent: (source: GoogleEventSource) => void;
+  /** Deletes a task, from its block's menu (the workspace's). */
+  onDeleteTask: (task: TaskSelectDecoded) => void;
+  /** Copies an event to the same time, from its block's menu. */
+  onDuplicateEvent: (source: GoogleEventSource) => void;
+  /** Copies a task to the same time, from its block's menu. */
+  onDuplicateTask: (task: TaskSelectDecoded) => void;
   /** Saves a dragged event; `putBack` undraws a change that isn't saved. */
   onDragEvent: (
     event: PositionedGoogleEvent,
@@ -672,6 +792,7 @@ export const DayColumn = memo(function DayColumnInner({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   const textScale = useCalendarTextScale();
+  const isWorkspace = useIsWorkspace();
   const workoutColor = isDarkColorScheme
     ? WORKOUT_COLOR.dark
     : WORKOUT_COLOR.light;
@@ -706,26 +827,83 @@ export const DayColumn = memo(function DayColumnInner({
       type: "workout" as const,
     })),
   ];
+  // A task carried here from the sidebar is drawn in the lane it would land
+  // in, over the others, which stay where they are until it is let go: laid
+  // out among them, they moved aside and back as it passed them, and drawn
+  // as wide as the day, it jumped into its lane as it was let go.
+  const dragged = useDraggedTask();
+  const inHand = dragged && !dragged.dropped ? dragged.task.id : null;
   // Cover is measured against each block's drawn length (blockHeight).
-  const layouts = calculateCollisionLayout(
-    blocks.map(({ id, segment, type }) => collisionItem(segment, id, type)),
-    { minDrawnMinutes: minDrawnMinutes(hourHeight) }
-  );
+  const layoutOf = (items: typeof blocks) =>
+    calculateCollisionLayout(
+      items.map(({ id, segment, type }) => collisionItem(segment, id, type)),
+      { minDrawnMinutes: minDrawnMinutes(hourHeight) }
+    );
+  /**
+   * Where each group starts in the workspace's wider days, where it sits
+   * beside the blocks under it (`besideIndents`); by group.
+   */
+  const indentsOf = (
+    items: typeof blocks,
+    laidOut: ReturnType<typeof layoutOf>
+  ) =>
+    isWorkspace
+      ? besideIndents(
+          items.flatMap(({ id, segment, type }) => {
+            const layout = laidOut.get(id);
+            return layout
+              ? [{ ...layout, ...collisionItem(segment, id, type) }]
+              : [];
+          }),
+          areaWidth,
+          stackIndent
+        )
+      : new Map<number, number>();
+  const placed = blocks.filter(({ id }) => id !== inHand);
+  const layouts = layoutOf(placed);
+  const indents = indentsOf(placed, layouts);
+  const indentOf = ({ group, stackDepth }: ItemLayout) =>
+    indents.get(group) ?? stackIndent(stackDepth);
+  const all = inHand ? layoutOf(blocks) : undefined;
+  const landing = all?.get(inHand ?? "");
+  const landingIndent =
+    all && landing
+      ? (indentsOf(blocks, all).get(landing.group) ??
+        stackIndent(landing.stackDepth))
+      : 0;
   // How many of its columns each group draws. A group with more than fit
   // at a width a title can be read in draws those that do, and a "+N" tile.
   const shownOf = new Map<number, number>();
-  for (const { group, stackDepth, totalColumns } of layouts.values()) {
-    if (!shownOf.has(group)) {
+  for (const layout of layouts.values()) {
+    if (!shownOf.has(layout.group)) {
       shownOf.set(
-        group,
+        layout.group,
         shownColumns({
-          columns: totalColumns,
+          columns: layout.totalColumns,
+          minLanePt: isWorkspace ? MIN_LANE_PT : undefined,
           scale: textScale,
-          width: areaWidth - stackIndent(stackDepth),
+          width: areaWidth - indentOf(layout),
         })
       );
     }
   }
+  // The block whose page is open in the inspector is ringed, as is a task
+  // carried here from the sidebar until it is saved. Read through this
+  // day's blocks, so only the days with the block ringed before or after
+  // are drawn again: read whole, every day was, about 30 ms of a page's
+  // opening.
+  const blockIds = blocks.map((block) => block.id).join("\n");
+  const inspected = useAtomValue(
+    useMemo(() => {
+      const ids = new Set(blockIds.split("\n"));
+      return atom((get) => {
+        const key = get(inspectedKeyAtom);
+        return key !== null && ids.has(key) ? key : null;
+      });
+    }, [blockIds])
+  );
+  const carried = dragged?.task.id;
+  const sidebarDrop = useSidebarDrop();
   /** Whether a block has no column: it is in its group's "+N" tile. */
   const isLeftOut = (id: string) => {
     const layout = layouts.get(id);
@@ -736,13 +914,32 @@ export const DayColumn = memo(function DayColumnInner({
   };
   /** Where a block is drawn: its columns, among those its group draws. */
   const placeOf = (id: string) => {
+    if (id === inHand) {
+      const isShown =
+        landing &&
+        shownColumns({
+          columns: landing.totalColumns,
+          minLanePt: isWorkspace ? MIN_LANE_PT : undefined,
+          scale: textScale,
+          width: areaWidth - landingIndent,
+        }) === landing.totalColumns;
+      return {
+        areaWidth,
+        ...(isShown ? { ...landing, indent: landingIndent } : {}),
+        zIndex: IN_HAND_Z_INDEX,
+      };
+    }
     const layout = layouts.get(id);
     const shown = layout && shownOf.get(layout.group);
-    if (!(layout && shown) || shown === layout.totalColumns) {
-      return { areaWidth, ...layout };
+    if (!layout) {
+      return { areaWidth };
+    }
+    if (!shown || shown === layout.totalColumns) {
+      return { areaWidth, ...layout, indent: indentOf(layout) };
     }
     return {
       ...layout,
+      indent: indentOf(layout),
       areaWidth: areaWidth - MORE_TILE_PT,
       columnSpan: Math.min(layout.columnSpan, shown - layout.columnIndex),
       totalColumns: shown,
@@ -802,6 +999,22 @@ export const DayColumn = memo(function DayColumnInner({
       ];
     })
   );
+  // The title lines a task carried in keeps its label off.
+  const titleSpots = inHand
+    ? drawn.flatMap(({ id }) => {
+        const frame = frames.get(id);
+        if (id === inHand || !frame) {
+          return [];
+        }
+        const { left, width } = positionStyle({
+          ...placeOf(id),
+          height: frame.bottom - frame.top,
+          hourHeight,
+          top: frame.top,
+        });
+        return [{ left, right: left + width, top: frame.top }];
+      })
+    : undefined;
   // A 15-minute block is 14pt tall: short blocks take touches a little
   // past their edges.
   const slops = touchSlops([...frames.values()]);
@@ -815,15 +1028,38 @@ export const DayColumn = memo(function DayColumnInner({
     if (!frame || frame.bottom - frame.top < PINNED_TITLE_BLOCK_PT) {
       return;
     }
+    // In the workspace a deeper block can sit in a lane beside this one,
+    // where it covers nothing: counted, a block 15 minutes below the top of
+    // a long one pushed that one's title down its side on an iPad mini.
+    const across = (of: typeof frame) => {
+      const { left, width } = positionStyle({
+        ...placeOf(of.id),
+        height: of.bottom - of.top,
+        hourHeight,
+        top: of.top,
+      });
+      return { left, right: left + width };
+    };
+    const own = isWorkspace ? across(frame) : undefined;
+    const overlapsAcross = (
+      a: { left: number; right: number },
+      b: { left: number; right: number }
+    ) => a.left < b.right && a.right > b.left;
     return clearSpans(
       frame.bottom - frame.top,
       [...frames.values()]
-        .filter(
-          (over) =>
-            (layouts.get(over.id)?.stackDepth ?? 0) > depth &&
+        .filter((over) => {
+          const layout = layouts.get(over.id);
+          // A group sat beside the blocks under it covers none of them.
+          return (
+            layout !== undefined &&
+            layout.stackDepth > depth &&
+            !indents.has(layout.group) &&
             over.top < frame.bottom &&
-            over.bottom > frame.top
-        )
+            over.bottom > frame.top &&
+            (!own || overlapsAcross(across(over), own))
+          );
+        })
         .map((over) => ({
           bottom: over.bottom - frame.top,
           top: over.top - frame.top,
@@ -844,7 +1080,9 @@ export const DayColumn = memo(function DayColumnInner({
       start: Temporal.ZonedDateTime;
     },
     onDrop: (change: BlockChange, putBack: () => void) => void,
-    what: BlockDrag["carry"]["what"]
+    what: BlockDrag["carry"]["what"],
+    /** A task that can be let go on the workspace's sidebar. */
+    leaving?: TaskSelectDecoded
   ): BlockDrag => {
     const allDay =
       "source" in what ? allDayDates(segment.start, segment.end) : null;
@@ -870,13 +1108,26 @@ export const DayColumn = memo(function DayColumnInner({
       endMinutes: segmentEndMinutes(segment),
       lifted: liftedId === id,
       onEnd: (change, putBack) => {
+        sidebarDrop?.carry(null);
         onBlockLetGo(change === null);
         if (change) {
           onDrop(change, putBack);
         }
       },
-      onHold: () =>
-        onBlockHeld(day, id, "source" in what ? what.source : undefined),
+      onHold: () => {
+        if (leaving) {
+          sidebarDrop?.carry(leaving);
+        }
+        onBlockHeld(day, id, "source" in what ? what.source : undefined);
+      },
+      onUnschedule:
+        leaving && sidebarDrop
+          ? (settled) => {
+              sidebarDrop.carry(null);
+              onBlockLetGo(false);
+              sidebarDrop.drop(leaving, settled);
+            }
+          : undefined,
       row: {
         row: {
           height: ALL_DAY_BAR_PT * textScale,
@@ -892,156 +1143,282 @@ export const DayColumn = memo(function DayColumnInner({
     };
   };
 
+  // The lifted block's menu, in the workspace; the others have none.
+  // Picking from it, or closing it with a tap outside, puts the block down,
+  // except Resize, which leaves it up with its handles and no menu.
+  const [resizingId, setResizingId] = useState<string | null>(null);
+  if (resizingId !== null && resizingId !== liftedId) {
+    setResizingId(null);
+  }
+  const menuOf = (
+    blockId: string,
+    title: string,
+    segment: DaySegment & {
+      end: Temporal.ZonedDateTime;
+      start: Temporal.ZonedDateTime;
+    },
+    items: (BlockMenuSpec["items"][number] & { run: () => void })[]
+  ): BlockMenuSpec | undefined => {
+    if (!(isWorkspace && liftedId === blockId && resizingId !== blockId)) {
+      return;
+    }
+    // A middle day of a longer item has no edge to drag.
+    const resizable =
+      segment.segmentStart.equals(segment.start) ||
+      segment.segmentEnd.equals(segment.end);
+    const listed = resizable
+      ? [
+          ...items.filter((item) => !item.destructive),
+          {
+            icon: "arrow.up.and.down",
+            id: RESIZE_ITEM,
+            run: () => setResizingId(blockId),
+            title: "Resize",
+          },
+          ...items.filter((item) => item.destructive),
+        ]
+      : items;
+    return {
+      items: listed,
+      onDismiss: () => onBlockLetGo(false),
+      onSelect: (id) => {
+        if (id !== RESIZE_ITEM) {
+          onBlockLetGo(false);
+        }
+        listed.find((item) => item.id === id)?.run();
+      },
+      title,
+    };
+  };
+  const eventMenu = (event: PositionedGoogleEvent) => {
+    const { source } = event;
+    // A birthday, focus time or out-of-office isn't copied.
+    const canCopy = (source.event.eventType ?? "default") === "default";
+    return menuOf(
+      eventKey(source),
+      source.event.summary || "(No title)",
+      event,
+      [
+        {
+          icon: "arrow.up.forward.square",
+          id: "open",
+          run: () => onOpenEvent(source),
+          title: "Open",
+        },
+        ...(canCopy
+          ? [
+              {
+                icon: "plus.square.on.square",
+                id: "duplicate",
+                run: () => onDuplicateEvent(source),
+                title: "Duplicate",
+              },
+            ]
+          : []),
+        {
+          destructive: true,
+          icon: "trash",
+          id: "delete",
+          run: () => onDeleteEvent(source),
+          title: "Delete",
+        },
+      ]
+    );
+  };
+  const taskMenu = (segment: TaskSegment) => {
+    const { task } = segment;
+    return menuOf(task.id, task.title, segment, [
+      ...taskMenuHead(task, {
+        open: () => onOpenTask(task),
+        toggleDone: () => onToggleTask(task),
+      }),
+      {
+        icon: "plus.square.on.square",
+        id: "duplicate",
+        run: () => onDuplicateTask(task),
+        title: "Duplicate",
+      },
+      ...(sidebarDrop && canCarry(task)
+        ? [
+            {
+              icon: "calendar.badge.minus",
+              id: "unschedule",
+              run: () => sidebarDrop.drop(task),
+              title: "Unschedule",
+            },
+          ]
+        : []),
+      {
+        destructive: true,
+        icon: "trash",
+        id: "delete",
+        run: () => onDeleteTask(task),
+        title: "Delete",
+      },
+    ]);
+  };
+
   return (
-    <Pressable
-      // Not one accessibility element, so VoiceOver reaches each block's
-      // own controls inside the column.
-      accessible={false}
-      className="border-border relative border-r"
-      onPress={(event) =>
-        onCreateAt(day, (event.nativeEvent.locationY / hourHeight) * 60)
-      }
-      style={{ height: 24 * hourHeight }}
-    >
-      {HOURS.map((hour) => (
-        <View
-          className="border-border absolute right-0 left-0 border-t"
-          key={hour}
-          style={{ top: hour * hourHeight }}
-        />
-      ))}
-
-      {sleeps.map((sleep) => (
-        <SleepBand
-          hourHeight={hourHeight}
-          key={sleep.id}
-          sleep={sleep}
-          width={dayWidth}
-        />
-      ))}
-
-      {isToday ? (
-        <CurrentTimeIndicator part="line" timeZone={timeZone} />
-      ) : null}
-
-      {/* Blocks stop short of the right edge, so a slot is always free to
-          tap for a new event. */}
-      <View
-        pointerEvents="box-none"
-        style={{
-          bottom: 0,
-          left: 0,
-          position: "absolute",
-          right: createGutter,
-          top: 0,
-        }}
+    <LargeBlockType dayWidth={dayWidth}>
+      <Pressable
+        // Not one accessibility element, so VoiceOver reaches each block's
+        // own controls inside the column.
+        accessible={false}
+        className="border-border relative border-r"
+        onPress={(event) =>
+          onCreateAt(day, (event.nativeEvent.locationY / hourHeight) * 60)
+        }
+        style={{ height: 24 * hourHeight }}
       >
-        {events.map((event) =>
-          isLeftOut(eventKey(event.source)) ? null : (
-            <TimedGoogleEventBlock
-              clearSpans={clearSpansOf(eventKey(event.source))}
-              // An event that can't be edited (a birthday, a calendar the
-              // user can only view) can't be picked up either.
-              drag={
-                calendarEventEditBlockReason(
-                  event.source.event,
-                  event.source.accessRole
-                ) === null
-                  ? dragOf(
-                      eventKey(event.source),
-                      event,
-                      (change, putBack) => onDragEvent(event, change, putBack),
-                      { source: event.source }
-                    )
-                  : undefined
-              }
-              hitSlop={slops.get(eventKey(event.source))}
-              hourHeight={hourHeight}
-              item={event}
-              // With its times, so a dragged event is a new block; see
-              // `BlockDrag.onEnd`.
-              key={`${eventKey(event.source)}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
-              minHeight={frames.get(eventKey(event.source))?.minHeight}
-              onPress={() => onOpenEvent(event.source)}
-              {...placeOf(eventKey(event.source))}
-            />
-          )
-        )}
+        {HOURS.map((hour) => (
+          <View
+            className="border-border absolute right-0 left-0 border-t"
+            key={hour}
+            style={{ top: hour * hourHeight }}
+          />
+        ))}
 
-        {workouts.map((workout) => {
-          if (isLeftOut(`workout-${workout.id}`)) {
-            return null;
-          }
-          const minutes = segmentMinutes(workout);
-          return (
-            <EventBlock
-              clearSpans={clearSpansOf(`workout-${workout.id}`)}
-              color={workoutColor}
-              details={workoutDetails(workout.details)}
-              end={workout.end}
-              height={blockHeight(minutes, hourHeight)}
-              hitSlop={slops.get(`workout-${workout.id}`)}
-              hourHeight={hourHeight}
-              key={workout.id}
-              minHeight={frames.get(`workout-${workout.id}`)?.minHeight}
-              minutes={minutes}
-              onPress={() => onOpenWorkout(workout)}
-              start={workout.start}
-              title={workout.title || "Workout"}
-              top={blockTop(workout, hourHeight)}
-              {...placeOf(`workout-${workout.id}`)}
-            />
-          );
-        })}
+        {sleeps.map((sleep) => (
+          <SleepBand
+            hourHeight={hourHeight}
+            key={sleep.id}
+            sleep={sleep}
+            width={dayWidth}
+          />
+        ))}
 
-        {tasks.map((segment) => {
-          const { end, start, task } = segment;
-          if (isLeftOut(task.id)) {
-            return null;
-          }
-          const minutes = segmentMinutes(segment);
-          return (
-            <TaskBlock
-              clearSpans={clearSpansOf(task.id)}
-              color={taskTagSwatch(task.tags)}
-              description={task.description}
-              details={taskDetails(task)}
-              done={task.status === "done"}
-              drag={dragOf(
-                task.id,
-                segment,
-                (change, putBack) => onDragTask(segment, change, putBack),
-                { task }
-              )}
-              end={end}
-              height={blockHeight(minutes, hourHeight)}
-              hitSlop={slops.get(task.id)}
-              hourHeight={hourHeight}
-              key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
-              minHeight={frames.get(task.id)?.minHeight}
-              minutes={minutes}
-              onPress={() => onOpenTask(task)}
-              onToggleDone={() => onToggleTask(task)}
-              start={start}
-              title={task.title}
-              top={blockTop(segment, hourHeight)}
-              {...placeOf(task.id)}
-            />
-          );
-        })}
+        {isToday ? (
+          <CurrentTimeIndicator part="line" timeZone={timeZone} />
+        ) : null}
 
-        {moreTiles.map((tile) => (
-          <MoreBlocks
-            count={tile.hidden.length}
-            height={tile.height}
-            key={tile.group}
-            label={tile.label}
-            left={areaWidth - MORE_TILE_PT}
-            title={tile.title}
-            top={tile.top}
-            zIndex={tile.zIndex}
-          >
-            {tile.members.map((block) => {
+        {/* Blocks stop short of the right edge, so a slot is always free to
+          tap for a new event. */}
+        <View
+          pointerEvents="box-none"
+          style={{
+            bottom: 0,
+            left: 0,
+            position: "absolute",
+            right: createGutter,
+            top: 0,
+          }}
+        >
+          {events.map((event) =>
+            isLeftOut(eventKey(event.source)) ? null : (
+              <TimedGoogleEventBlock
+                clearSpans={clearSpansOf(eventKey(event.source))}
+                // An event that can't be edited (a birthday, a calendar the
+                // user can only view) can't be picked up either.
+                drag={
+                  calendarEventEditBlockReason(
+                    event.source.event,
+                    event.source.accessRole
+                  ) === null
+                    ? dragOf(
+                        eventKey(event.source),
+                        event,
+                        (change, putBack) =>
+                          onDragEvent(event, change, putBack),
+                        { source: event.source }
+                      )
+                    : undefined
+                }
+                hitSlop={slops.get(eventKey(event.source))}
+                hourHeight={hourHeight}
+                item={event}
+                // With its times, so a dragged event is a new block; see
+                // `BlockDrag.onEnd`.
+                key={`${eventKey(event.source)}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
+                menu={eventMenu(event)}
+                minHeight={frames.get(eventKey(event.source))?.minHeight}
+                onPress={() => onOpenEvent(event.source)}
+                selected={inspected === eventKey(event.source)}
+                {...placeOf(eventKey(event.source))}
+              />
+            )
+          )}
+
+          {workouts.map((workout) => {
+            if (isLeftOut(`workout-${workout.id}`)) {
+              return null;
+            }
+            const minutes = segmentMinutes(workout);
+            return (
+              <EventBlock
+                clearSpans={clearSpansOf(`workout-${workout.id}`)}
+                color={workoutColor}
+                details={workoutDetails(workout.details)}
+                end={workout.end}
+                height={blockHeight(minutes, hourHeight)}
+                hitSlop={slops.get(`workout-${workout.id}`)}
+                hourHeight={hourHeight}
+                key={workout.id}
+                minHeight={frames.get(`workout-${workout.id}`)?.minHeight}
+                minutes={minutes}
+                onPress={() => onOpenWorkout(workout)}
+                selected={inspected === `workout-${workout.id}`}
+                start={workout.start}
+                title={workout.title || "Workout"}
+                top={blockTop(workout, hourHeight)}
+                {...placeOf(`workout-${workout.id}`)}
+              />
+            );
+          })}
+
+          {tasks.map((segment) => {
+            const { end, start, task } = segment;
+            if (isLeftOut(task.id)) {
+              return null;
+            }
+            const minutes = segmentMinutes(segment);
+            return (
+              <TaskBlock
+                clearSpans={clearSpansOf(task.id)}
+                color={taskTagSwatch(task.tags)}
+                description={task.description}
+                details={taskDetails(task)}
+                done={task.status === "done"}
+                drag={dragOf(
+                  task.id,
+                  segment,
+                  (change, putBack) => onDragTask(segment, change, putBack),
+                  { task },
+                  // In the workspace, let go on the sidebar it is unscheduled.
+                  canCarry(task) ? task : undefined
+                )}
+                end={end}
+                height={blockHeight(minutes, hourHeight)}
+                hitSlop={slops.get(task.id)}
+                hourHeight={hourHeight}
+                key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
+                menu={taskMenu(segment)}
+                minHeight={frames.get(task.id)?.minHeight}
+                minutes={minutes}
+                onPress={() => onOpenTask(task)}
+                onToggleDone={() => onToggleTask(task)}
+                passing={task.id === inHand}
+                selected={inspected === task.id || carried === task.id}
+                start={start}
+                title={task.title}
+                titles={task.id === inHand ? titleSpots : undefined}
+                top={blockTop(segment, hourHeight)}
+                {...placeOf(task.id)}
+              />
+            );
+          })}
+
+          {moreTiles.map((tile) => {
+            const first = tile.hidden[0];
+            const tileProps = {
+              count: tile.hidden.length,
+              height: tile.height,
+              label: tile.label,
+              left: areaWidth - MORE_TILE_PT,
+              title: tile.title,
+              top: tile.top,
+              zIndex: tile.zIndex,
+            };
+            const rows = tile.members.map((block) => {
               if (block.type === "google-event") {
                 return (
                   <MoreEventRow
@@ -1070,12 +1447,35 @@ export const DayColumn = memo(function DayColumnInner({
                   title={block.segment.title || "Workout"}
                 />
               );
-            })}
-          </MoreBlocks>
-        ))}
-      </View>
+            });
+            return first?.type === "google-event" ? (
+              <MoreEventsBlocks
+                key={tile.group}
+                source={first.segment.source}
+                {...tileProps}
+              >
+                {rows}
+              </MoreEventsBlocks>
+            ) : (
+              <MoreBlocks
+                color={
+                  first?.type === "task"
+                    ? taskTagSwatch(first.segment.task.tags)
+                    : workoutColor
+                }
+                key={tile.group}
+                {...tileProps}
+              >
+                {rows}
+              </MoreBlocks>
+            );
+          })}
+        </View>
 
-      {isToday ? <CurrentTimeIndicator part="dot" timeZone={timeZone} /> : null}
-    </Pressable>
+        {isToday ? (
+          <CurrentTimeIndicator part="dot" timeZone={timeZone} />
+        ) : null}
+      </Pressable>
+    </LargeBlockType>
   );
 });

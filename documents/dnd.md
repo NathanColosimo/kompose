@@ -86,3 +86,48 @@ Google events carry `start`/`end` as `ZonedDateTime` for duration calculations d
 - Granularity: 15 minutes (`MINUTES_STEP`), slot list in `SLOT_MINUTES`.
 - Timezone: passed through component tree, stored in `ZonedDateTime`.
 - Default scroll: 7 AM on mount (`DEFAULT_SCROLL_HOUR`).
+
+## iPad (native app)
+
+The workspace layout's drags are in `apps/native/components/workspace/task-drag.tsx`
+(sidebar to calendar) and `apps/native/components/calendar/drag-session.ts` (a
+block on the calendar).
+
+- **Sidebar to calendar.** Hold a task row 250 ms (`PICK_UP_MS`) and carry it:
+  a card with its title follows the finger, and over the calendar a block of the
+  task's duration shows where it lands, on 15-minute slots, drawn in the lane
+  it will land in (the day's width where nothing is beside it) as an outline
+  with a faint tint and an opaque label with its title and time, just above
+  it as a carried block's time tag is (under it at the top of the day, and
+  where above it would cover a block's title and under it wouldn't,
+  `dropLabelAbove`): on the slot, it covered the title of the block the task
+  would land beside, just as it was being decided. In a lane
+  narrower than 120 pt the label is that wide, over the blocks beside it and
+  kept within the day: cut to the lane it read "Ba…" and "2:4…". The label
+  is laid out in a box of its own, not inside the lane's outline, so its
+  width never follows the lane's as the slot passes blocks: it read
+  "2:45…" for a frame over one. The blocks it
+  passes stay put, and their text isn't printed over. Drawn as wide as the
+  day, it jumped into its lane as it was let go. The row it was taken from is
+  dimmed to 35% while it is carried, as a block carried on the calendar is.
+  Letting go schedules it (an optimistic save), where the blocks beside it
+  make room.
+  While the sidebar is drawn over the calendar, picking a task up hides it.
+- **Calendar to sidebar.** A task's block dragged over the sidebar (while it is
+  beside the calendar) becomes the same card under the finger, the block's chip
+  on the grid is hidden, the block waits at its own time rather than at the
+  time beside the finger, and the sidebar shows a drop area ("Take off the
+  calendar", or "Today, without a time" while the Today list is open), its
+  label in the middle and the rows under it veiled, so the label isn't read
+  as over one of them.
+  Letting go clears the task's time; events can't be dropped there. Over the
+  sidebar the block neither scrolls the grid nor turns the page.
+- **Calendar to a hidden sidebar.** Where the sidebar is hidden until asked for
+  (a narrow window), holding a task's block shows a 56 pt strip at
+  the calendar's left edge (`SidebarEdgeDrop`). Carrying the block onto it
+  brings the sidebar out over the calendar, with its drop area; carrying it
+  off hides the sidebar again. Let go on it, the sidebar stays 700 ms
+  (`REVEAL_LINGER_MS`), so the task's new row is seen before it slides away.
+- **Between days.** A block dragged beside the sidebar lands on the day under
+  the finger, measured from the calendar's own left edge.
+

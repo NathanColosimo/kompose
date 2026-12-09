@@ -22,13 +22,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
-import { TabTitle } from "@/components/tab-title";
+import { TabTitle, useHasWindowControls } from "@/components/tab-title";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { HOVER, usePaneSize } from "@/lib/layout";
 import {
   formatDayLabel,
   formatPlainTime,
@@ -214,7 +215,11 @@ function ItemRow({
         accessibilityRole="button"
         className="flex-row py-2 active:opacity-60"
         onPress={onPress}
-        style={{ gap: ROW_GAP_PT, paddingHorizontal: ROW_MARGIN_PT }}
+        style={{
+          ...HOVER,
+          gap: ROW_GAP_PT,
+          paddingHorizontal: ROW_MARGIN_PT,
+        }}
       >
         <View style={{ width: TIME_WIDTH_PT }}>
           {times.map((time, index) => (
@@ -241,7 +246,7 @@ function ItemRow({
             className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
           >
-            <MatchText search={search} text={title} />
+            <MatchText isTitle search={search} text={title} />
           </Text>
           {details.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -481,6 +486,9 @@ interface AgendaProps {
  * `start` shows its days in the same list, from the top: pull-to-refresh
  * stops firing on a list that takes another's place (React Native 0.88).
  */
+/** The widest the agenda's list gets; a wider pane centres it. */
+const AGENDA_MAX_WIDTH = 680;
+
 export function Agenda({
   earlier,
   items,
@@ -535,6 +543,9 @@ export function Agenda({
   }, [listRef, topDay]);
 
   const scrollOffset = useScrollOffset(listRef);
+  // A wide pane keeps the list a column, as a page of text is, centred.
+  const hasWindowControls = useHasWindowControls();
+  const sideRoom = Math.max(0, (usePaneSize().width - AGENDA_MAX_WIDTH) / 2);
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
@@ -559,11 +570,17 @@ export function Agenda({
       <TabTitle>
         {visibleMonthsTitle(
           Temporal.PlainYearMonth.from(topMonth).toPlainDate({ day: 1 }),
-          1
+          1,
+          undefined,
+          // As the days' title (`CalendarTitle`).
+          hasWindowControls ? "shortNoYear" : "long"
         )}
       </TabTitle>
       <FlatList
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{
+          paddingBottom: 24,
+          paddingHorizontal: sideRoom,
+        }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
         keyExtractor={(row) => row.key}

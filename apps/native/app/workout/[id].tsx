@@ -8,8 +8,9 @@ import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { ScrollView, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import { FormSection } from "@/components/form/form";
+import { FormSection, LeaveButton } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
+import { useInspected, useIsInInspector } from "@/lib/layout";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
 
 /** One number of a workout: the number, large, over what it is. */
@@ -46,12 +47,16 @@ function Stat({ name, value }: { name: string; value: string }) {
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  useInspected(`workout-${id}`);
   const timeZone = useAtomValue(timezoneAtom);
   const scrollProps = useShortSheetScrollProps();
   const workout = useAtomValue(workoutsAtom).find(
     (candidate) => candidate.id === id
   );
-  const close = (
+  // In the inspector, closed as its other pages are (⌘W too).
+  const close = useIsInInspector() ? (
+    <LeaveButton onPress={() => router.back()} />
+  ) : (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button
         accessibilityLabel="Close"
@@ -68,7 +73,7 @@ export default function WorkoutScreen() {
             This workout is no longer here.
           </Text>
         </ScrollView>
-        <Stack.Screen options={{ title: "Workout" }} />
+        <Stack.Screen options={{ headerTitle: "Workout" }} />
         {close}
       </>
     );
@@ -123,7 +128,9 @@ export default function WorkoutScreen() {
           </FormSection>
         ) : null}
       </ScrollView>
-      <Stack.Screen options={{ title: workout.title || "Workout" }} />
+      {/* `headerTitle`: in the workspace's inspector it opens with a page's
+          options, which leave the title blank. */}
+      <Stack.Screen options={{ headerTitle: workout.title || "Workout" }} />
       {close}
     </>
   );

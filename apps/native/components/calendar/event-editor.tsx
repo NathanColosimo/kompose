@@ -10,7 +10,6 @@ import {
   buildGoogleMeetConferenceData,
   extractMeetingLink,
 } from "@kompose/state/meeting";
-import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { MapPin } from "lucide-react-native";
@@ -30,7 +29,6 @@ import type { EventTimePicker } from "@/components/calendar/event-time-rows";
 import { EventTimeRows } from "@/components/calendar/event-time-rows";
 import {
   animateFormLayout,
-  DiscardChangesBack,
   FormChip,
   FormChoice,
   FormChoiceGrid,
@@ -42,12 +40,20 @@ import {
   FormSection,
   FormTextArea,
   FormTitleReading,
+  LeaveButton,
 } from "@/components/form/form";
+import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import type { EventEdits, EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
+import {
+  useInspected,
+  useIsInInspector,
+  useStateAcrossLayouts,
+} from "@/lib/layout";
 import { cn } from "@/lib/utils";
 
 /** The one picker open inside the form, if any. */
@@ -67,6 +73,9 @@ function EventLocationRows({
   onChange: (location: string) => void;
 }) {
   const [isFocused, setIsFocused] = React.useState(false);
+  // In the inspector's wide column, alone in its card, "Location" read as
+  // the card's heading.
+  const inInspector = useIsInInspector();
   const places = useLocationSearch(location).data ?? [];
   const shownPlaces = isFocused && location.trim().length >= 2 ? places : [];
 
@@ -87,7 +96,7 @@ function EventLocationRows({
               onChange(next);
             }}
             onFocus={() => setIsFocused(true)}
-            placeholder="Location"
+            placeholder={inInspector ? "Add location" : "Location"}
             submitBehavior="blurAndSubmit"
             value={location}
           />
@@ -225,9 +234,12 @@ export function EventEditor({
 }: {
   initialDraft: EditEventDraft;
 }) {
+  const { accountId, calendarId } = initialDraft.sourceCalendar;
+  const key = `${accountId}-${calendarId}-${initialDraft.eventId}`;
+  useInspected(key);
   return (
     <EventForm
-      editsState={React.useState<EventEdits>({})}
+      editsState={useStateAcrossLayouts<EventEdits>(`event/${key}`, {})}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -251,7 +263,8 @@ export function NewEventEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>(
+  const editsState = useStateAcrossLayouts<EventEdits>(
+    "event/new",
     title ? { summary: title } : {}
   );
   const reading = useEventTitleReading({
@@ -282,7 +295,6 @@ function EventForm({
   opensTyping: boolean;
   reading: EventTitleReading | null;
 }) {
-  const router = useRouter();
   const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
 
   const {
@@ -300,8 +312,18 @@ function EventForm({
   } = useEventEditor({
     editsState,
     initialDraft,
-    onClose: () => router.back(),
+    onClose: () => guard.back(),
     reading,
+  });
+  const guard = useLeaveGuard(hasChanges);
+  const leave = guard.leave;
+  // ⌘Return, as the header's ✓, in the workspace.
+  useShortcuts({
+    save: () => {
+      if (canSave && !readOnlyReason) {
+        save();
+      }
+    },
   });
 
   const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
@@ -482,7 +504,7 @@ function EventForm({
           title: draft.mode === "edit" ? "Event" : "New event",
         }}
       />
-      <DiscardChangesBack hasChanges={hasChanges} />
+      <LeaveButton hasChanges={hasChanges} onPress={leave} />
       <Stack.Toolbar placement="right">
         {draft.mode === "edit" ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">

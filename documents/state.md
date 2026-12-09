@@ -45,7 +45,7 @@
 - `temporal-utils.ts`: Shared Temporal helpers for date math, and the time and range words web and iOS both show (`formatEventWhen`, `formatAllDayWhen`, `formatTimeRange`, `formatClockTime`/`formatClockRange`, `formatDuration`, `formatScheduledAt`, with a fallback where Hermes lacks `Intl.RelativeTimeFormat`). It also snaps a touch to the nearest slot (`nearestSlotMinutes`), and `moveEventStart` keeps an event's length when its start moves (real time when given the zone, so over a clock change too, and then with its ends as moments, since a clock time alone can't say which half of a repeated hour it's in; a start the clocks skip comes back as the time it lands on; zero stays zero).
 - `types.ts`: Shared auth client types.
 
-Event repeat parsing, serialization and descriptions use `rrule-temporal` 2.2.8 (MIT), with the existing `temporal-polyfill` passed to it. The editors keep Google date-only UNTIL values and preserve rule options they do not edit. Date and time labels use Temporal `toLocaleString` and `Intl.DateTimeFormat`.
+Event repeat parsing, serialization and descriptions use `rrule-temporal` 2.2.8 (MIT), with the existing `temporal-polyfill` passed to it. The editors keep Google date-only UNTIL values and preserve rule options they do not edit. Date and time labels use Temporal `toLocaleString` and `Intl.DateTimeFormat`. Labels drawn many times at once (a calendar block's times, a day's header) use a kept `Intl.DateTimeFormat` for each locale and options (`dateTimeFormat`, `formatZoned`, `formatPlainDate` in `temporal-utils.ts`): `toLocaleString` makes one each call, over a millisecond on a phone, and a calendar's layout made hundreds.
 
 ## Task presentation rules
 

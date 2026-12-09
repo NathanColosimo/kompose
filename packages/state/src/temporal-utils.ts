@@ -42,6 +42,50 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * An `Intl.DateTimeFormat`, made once for each locale and options. Making
+ * one takes a millisecond or more on a phone (Temporal's `toLocaleString`
+ * makes one each call), and a calendar's blocks format their times hundreds
+ * of times as it is laid out.
+ */
+function dateTimeFormat(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const key = `${locale ?? ""}${JSON.stringify(options)}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, options);
+    formats.set(key, format);
+  }
+  return format;
+}
+
+/** A time in its own zone, as `toLocaleString` gives it, from a kept format. */
+export function formatZoned(
+  time: Temporal.ZonedDateTime,
+  options: Intl.DateTimeFormatOptions,
+  locale?: string
+): string {
+  return dateTimeFormat(locale, {
+    ...options,
+    timeZone: time.timeZoneId,
+  }).format(time.epochMilliseconds);
+}
+
+/** A date, as `toLocaleString` gives it, from a kept format. */
+export function formatPlainDate(
+  date: Temporal.PlainDate,
+  options: Intl.DateTimeFormatOptions,
+  locale?: string
+): string {
+  return dateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(
+    Date.UTC(date.year, date.month - 1, date.day)
+  );
+}
+
 function formatParts(
   format: Intl.DateTimeFormat,
   epochMilliseconds: number,
@@ -156,7 +200,7 @@ export function formatTimeRange(
     .toPlainDate()
     .until(end.toPlainDate(), { largestUnit: "days" }).days;
   const withDate = rangeShowsDates(start, end);
-  const format = new Intl.DateTimeFormat(locale, {
+  const format = dateTimeFormat(locale, {
     day: withDate ? "numeric" : undefined,
     month: withDate ? "short" : undefined,
     hour: "numeric",
@@ -183,7 +227,7 @@ export function formatClockTime(
   locale?: string
 ): string {
   return formatParts(
-    new Intl.DateTimeFormat(locale, {
+    dateTimeFormat(locale, {
       hour: "numeric",
       minute: "2-digit",
       timeZone: time.timeZoneId,

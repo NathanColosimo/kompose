@@ -1,6 +1,6 @@
+import * as Haptics from "expo-haptics";
 import { atom } from "jotai";
 import { createContext, use, useEffect, useMemo, useRef } from "react";
-import { useWindowDimensions } from "react-native";
 import type Animated from "react-native-reanimated";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import {
@@ -15,6 +15,7 @@ import {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import type { SidebarDrop } from "../workspace/task-drag";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import {
   carriedChange,
@@ -28,6 +29,10 @@ import {
 import type { DayPager } from "./day-strip";
 import { LANDED_PT, TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { furthestScrollTop } from "./time-grid";
+
+function selectionHaptic() {
+  Haptics.selectionAsync().catch(() => undefined);
+}
 
 /**
  * Whether a finger is dragging a block of the calendar's grid, one of its
@@ -88,6 +93,8 @@ export interface Grab {
   rowDay: number;
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
+  /** A task's block, which can be let go on the sidebar to unschedule it. */
+  unschedulable?: boolean;
 }
 
 interface Held extends Grab {
@@ -103,6 +110,9 @@ interface Held extends Grab {
 interface Bounds {
   /** The hours' part on screen: from under the all-day row to the tab bar. */
   gridBottom: number;
+  /** Its sides: beside a sidebar, the grid doesn't start at the window's left. */
+  gridLeft: number;
+  gridRight: number;
   gridTop: number;
   /** The top of the all-day row, where the carry layer starts. */
   rowTop: number;
@@ -154,17 +164,15 @@ function travelInView(
  */
 function edgePull({
   block,
-  bounds: { gridBottom, gridTop },
+  bounds: { gridBottom, gridLeft, gridRight, gridTop },
   inRow,
   reach,
-  screenWidth,
   to,
 }: {
   block: Held;
   bounds: Bounds;
   inRow: boolean;
   reach: { bottom: number; top: number };
-  screenWidth: number;
   to: Point;
 }) {
   "worklet";
@@ -174,8 +182,8 @@ function edgePull({
   const side =
     block.part === "body"
       ? edgePageDirection({
-          left: TIME_GUTTER_WIDTH_PT,
-          right: screenWidth,
+          left: gridLeft + TIME_GUTTER_WIDTH_PT,
+          right: gridRight,
           x: to.x,
         })
       : 0;
@@ -189,8 +197,11 @@ function edgePull({
 
 /** What a held block's gesture is told as the drag goes on. */
 interface DragListener {
-  /** The finger let go, or the system took the touch away (`canceled`). */
-  onDrop: (change: BlockChange, canceled: boolean) => void;
+  /**
+   * The finger let go, or the system took the touch away (`canceled`).
+   * `onSidebar`: it let go of a task's block over the sidebar.
+   */
+  onDrop: (change: BlockChange, canceled: boolean, onSidebar: boolean) => void;
   /** What is dragged moved a step, with the grid scrolled `scrollTop` points. */
   onStep: (change: BlockChange, scrollTop: number) => void;
 }
@@ -213,6 +224,7 @@ export function useDragSession({
   pager: { count, dayWidth, position, rest, slide },
   scrollRef,
   scrollTop,
+  sidebar,
   viewportHeight,
 }: {
   /** Whether a block is being dragged, as the screen knows it. */
@@ -227,22 +239,31 @@ export function useDragSession({
   scrollRef: AnimatedRef<Animated.ScrollView>;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: SharedValue<number>;
+  /** The workspace's sidebar, where a task's block can be let go; null on a phone. */
+  sidebar: Pick<SidebarDrop, "edge" | "finger" | "over"> | null;
   /** The height of the grid's part on screen, tab bar included. */
   viewportHeight: SharedValue<number>;
 }) {
-  const { width: screenWidth } = useWindowDimensions();
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const held = useSharedValue<Held | null>(null);
+  const noSidebarEdge = useSharedValue(0);
+  const noSidebarOver = useSharedValue(false);
+  const sidebarEdge = sidebar?.edge ?? noSidebarEdge;
+  const overSidebar = sidebar?.over ?? noSidebarOver;
   /** The block last taken, as it was taken; kept after the drop. */
   const taken = useSharedValue<Held | null>(null);
-  const finger = useSharedValue<Point>({ x: 0, y: 0 });
+  // In the workspace, the sidebar's card under the finger reads it too.
+  const ownFinger = useSharedValue<Point>({ x: 0, y: 0 });
+  const finger = sidebar?.finger ?? ownFinger;
   /** The highest and lowest the finger has been since it took the block. */
   const reach = useSharedValue({ bottom: 0, top: 0 });
   const change = useSharedValue<BlockChange>(unchanged({ fromRow: false }));
   const bounds = useSharedValue<Bounds>({
     gridBottom: 0,
+    gridLeft: 0,
+    gridRight: 0,
     gridTop: 0,
     rowTop: 0,
   });
@@ -277,8 +298,22 @@ export function useDragSession({
   const session = useMemo(() => {
     const onStep = (next: BlockChange, at: number) =>
       listener.current?.onStep(next, at);
-    const onDrop = (next: BlockChange, canceled: boolean) =>
-      listener.current?.onDrop(next, canceled);
+    const onDrop = (next: BlockChange, canceled: boolean, onSidebar = false) =>
+      listener.current?.onDrop(next, canceled, onSidebar);
+    /** Whether a task's block in hand is over the sidebar, at `x`. */
+    const noteSidebar = (block: Held, x: number) => {
+      "worklet";
+      const isOver =
+        block.part === "body" &&
+        block.unschedulable === true &&
+        x < sidebarEdge.get();
+      if (isOver !== overSidebar.get()) {
+        overSidebar.set(isOver);
+        if (isOver) {
+          scheduleOnRN(selectionHaptic);
+        }
+      }
+    };
     const isLanded = () => {
       "worklet";
       return Math.abs(position.get() - rest.get()) * dayWidth < LANDED_PT;
@@ -288,8 +323,11 @@ export function useDragSession({
       "worklet";
       const grid = measure(scrollRef);
       const gridTop = grid?.pageY ?? 0;
+      const gridLeft = grid?.pageX ?? 0;
       bounds.set({
         gridBottom: gridTop + (grid?.height ?? 0) - tabBarHeight,
+        gridLeft,
+        gridRight: gridLeft + (grid?.width ?? 0),
         gridTop,
         rowTop: measure(layerRef)?.pageY ?? 0,
       });
@@ -361,6 +399,7 @@ export function useDragSession({
           return;
         }
         const { x, y } = finger.get();
+        noteSidebar(block, x);
         const last = change.get();
         const area = bounds.get();
         let next: BlockChange;
@@ -370,7 +409,11 @@ export function useDragSession({
             // being turned to.
             days:
               rest.get() +
-              columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+              columnUnder(
+                x - area.gridLeft - TIME_GUTTER_WIDTH_PT,
+                dayWidth,
+                count
+              ) -
               block.slot,
             // A bar's new block keeps its top above the tab bar.
             fingerMinutes:
@@ -396,6 +439,11 @@ export function useDragSession({
               hourHeight,
           });
         }
+        // Over the sidebar it is going off the calendar, not to a time:
+        // it waits, veiled, at its own.
+        if (overSidebar.get()) {
+          next = unchanged(block);
+        }
         if (
           next.allDay === last.allDay &&
           next.days === last.days &&
@@ -420,10 +468,11 @@ export function useDragSession({
       frameOf,
       /**
        * A finger took a block at `at`, in window points. `columnLeft` is
-       * the left edge there of the day it took the block on, for a block
-       * that can move to another day. Returns how far the grid is scrolled,
-       * or null when the finger already has another part: a touch on a
-       * handle is on the block's body too, and the handle has it first.
+       * the left edge there of the day it took the block on, also in window
+       * points, for a block that can move to another day. Returns how far
+       * the grid is scrolled, or null when the finger already has another
+       * part: a touch on a handle is on the block's body too, and the handle
+       * has it first.
        */
       grab: (block: Grab, at: Point, columnLeft = 0): number | null => {
         "worklet";
@@ -444,7 +493,9 @@ export function useDragSession({
           fingerY: at.y,
           scrollTop: scrollTop.get(),
           slot: Math.round(
-            position.get() + (columnLeft - TIME_GUTTER_WIDTH_PT) / dayWidth
+            position.get() +
+              (columnLeft - bounds.get().gridLeft - TIME_GUTTER_WIDTH_PT) /
+                dayWidth
           ),
         };
         held.set(taking);
@@ -469,6 +520,11 @@ export function useDragSession({
         held.set(null);
         if (canceled) {
           change.set(unchanged(block));
+        }
+        if (overSidebar.get()) {
+          overSidebar.set(false);
+          scheduleOnRN(onDrop, change.get(), canceled, !canceled);
+          return;
         }
         if (isLanded()) {
           scheduleOnRN(onDrop, change.get(), canceled);
@@ -501,6 +557,7 @@ export function useDragSession({
     held,
     hourHeight,
     layerRef,
+    overSidebar,
     position,
     reach,
     reducedMotion,
@@ -510,6 +567,7 @@ export function useDragSession({
     scrollRef,
     scrollTop,
     scrolled,
+    sidebarEdge,
     tabBarHeight,
     taken,
     turn,
@@ -531,14 +589,18 @@ export function useDragSession({
     // The rows above the grid change height while a page turns.
     session.findBounds();
     const elapsedMs = timeSincePreviousFrame ?? 0;
-    const { direction, speed } = edgePull({
+    const pull = edgePull({
       block,
       bounds: bounds.get(),
       inRow: change.get().allDay,
       reach: reach.get(),
-      screenWidth,
       to: finger.get(),
     });
+    // Over the sidebar, it is on its way out of the calendar: it neither
+    // scrolls the grid nor turns the page.
+    const outward = overSidebar.get();
+    const speed = outward ? 0 : pull.speed;
+    const direction = outward ? 0 : pull.direction;
     const next = Math.min(
       Math.max(scrolled.get() + (speed * elapsedMs) / 1000, 0),
       furthestScrollTop(hourHeight, viewportHeight.get(), tabBarHeight)
@@ -601,11 +663,13 @@ export function useDragSession({
         reach.set({ bottom: Math.max(bottom, at.y), top: Math.min(top, at.y) });
         session.follow();
       },
+      /** Whether the block in hand is over the sidebar. */
+      overSidebar,
       release: session.release,
       style,
       undo: session.undo,
     }),
-    [carriedStyle, change, finger, held, reach, session, style]
+    [carriedStyle, change, finger, held, overSidebar, reach, session, style]
   );
 }
 

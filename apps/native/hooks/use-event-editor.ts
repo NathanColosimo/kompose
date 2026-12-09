@@ -36,17 +36,12 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
-  RECURRENCE_SCOPE_OPTIONS,
-  SCOPE_DIALOG_COPY,
-} from "@kompose/state/recurrence-scope-options";
-import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
-import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CalendarOption,
@@ -59,9 +54,9 @@ import { draftTimes } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
 import {
+  askDeleteEvent,
   askEventSaveScope,
   askGuestInvitations,
-  askScope,
 } from "@/lib/scope-alert";
 
 /**
@@ -578,21 +573,7 @@ export function useEventEditor({
       });
       onClose();
     };
-    if (repeats(draft)) {
-      askScope({
-        destructive: true,
-        message: SCOPE_DIALOG_COPY.deleteEvent.description,
-        onPick: deleteIn,
-        options: RECURRENCE_SCOPE_OPTIONS,
-        title: SCOPE_DIALOG_COPY.deleteEvent.title,
-      });
-      return;
-    }
-    // No undo: confirm first.
-    Alert.alert("Delete event?", "This can't be undone.", [
-      { style: "cancel", text: "Cancel" },
-      { onPress: () => deleteIn("this"), style: "destructive", text: "Delete" },
-    ]);
+    askDeleteEvent(repeats(draft), deleteIn);
   }
 
   // The day the repeat's unstated days count from: the start, in the

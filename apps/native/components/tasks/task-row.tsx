@@ -38,6 +38,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
+import { HOVER, useIsInSidebar, useSurface } from "@/lib/layout";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -55,8 +56,37 @@ export interface TaskRowActions {
 }
 
 const SWIPE_ACTION_WIDTH = 72;
-/** Where a row's text starts: 16pt margin, the 26pt circle, 12pt gap. */
-const ROW_INSET = 54;
+
+/**
+ * A row's measures. In the workspace's sidebar it is drawn at the web's
+ * size, nearer the calendar's beside it, so more of the list is in view.
+ * `inset` is where the text starts: 16pt margin, the circle, 12pt gap;
+ * `circleTop` centres the circle on the title's first line.
+ */
+const ROW_SIZES = {
+  list: {
+    circle: 26,
+    circleTop: 8,
+    detail: "text-[13px]",
+    icon: 13,
+    inset: 54,
+    padding: "py-3",
+    title: "text-[17px] leading-[22px]",
+  },
+  sidebar: {
+    circle: 22,
+    circleTop: 5,
+    detail: "text-[12px]",
+    icon: 12,
+    inset: 50,
+    padding: "py-2.5",
+    title: "text-[15px] leading-[20px]",
+  },
+} as const;
+
+function useRowSize() {
+  return ROW_SIZES[useIsInSidebar() ? "sidebar" : "list"];
+}
 
 /** On the JS thread: the swipe that calls it is followed on the UI thread. */
 function tapArmed() {
@@ -151,10 +181,11 @@ function Detail({
   label?: string;
 }) {
   const tint = danger ? "text-destructive" : "text-muted-foreground";
+  const size = useRowSize();
   return (
     <View className="flex-row items-center gap-1">
-      <Icon as={icon} className={tint} size={13} />
-      <Text accessibilityLabel={label} className={cn("text-[13px]", tint)}>
+      <Icon as={icon} className={tint} size={size.icon} />
+      <Text accessibilityLabel={label} className={cn(size.detail, tint)}>
         {children}
       </Text>
     </View>
@@ -180,6 +211,7 @@ function TaskDetails({
   today: Temporal.PlainDate;
 }) {
   const checklist = checklistProgress(task.description);
+  const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
       <Detail icon={Clock} label={spokenDuration(task.durationMinutes)}>
@@ -213,9 +245,13 @@ function TaskDetails({
       ) : null}
       {tags.map((tag) => (
         <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
-          <TagGlyph className="text-muted-foreground" size={13} tag={tag} />
+          <TagGlyph
+            className="text-muted-foreground"
+            size={size.icon}
+            tag={tag}
+          />
           <Text
-            className="text-muted-foreground shrink text-[13px]"
+            className={cn("text-muted-foreground shrink", size.detail)}
             numberOfLines={1}
           >
             <MatchText search={search} text={tag.name} />
@@ -246,6 +282,27 @@ function MatchedNotes({
       <MatchText search={search} text={notes} />
     </Text>
   ) : null;
+}
+
+/**
+ * Whether a row's circle shows done. A tap draws the check at once, from
+ * this row alone; the list's own update follows as a transition, and once
+ * it lands (or the write fails and it doesn't) the row shows what the list
+ * says again.
+ */
+function useTappedDone(isDone: boolean) {
+  const [tapped, setTapped] = React.useState<{
+    checked: boolean;
+    from: boolean;
+  } | null>(null);
+  if (tapped && tapped.from !== isDone) {
+    setTapped(null);
+  }
+  const looksDone = tapped?.checked ?? isDone;
+  return {
+    looksDone,
+    tap: () => setTapped({ checked: !looksDone, from: isDone }),
+  };
 }
 
 /**
@@ -291,6 +348,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
+  const surface = useSurface().className;
+  const size = useRowSize();
   const swipeable = React.useRef<SwipeableMethods>(null);
   const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
   const scheduled =
@@ -301,6 +360,7 @@ export const TaskRow = React.memo(function TaskRowInner({
         })
       : null;
   const isDone = completing || task.status === "done";
+  const { looksDone, tap } = useTappedDone(isDone);
   const isPastDue =
     !isDone &&
     task.dueDate !== null &&
@@ -324,7 +384,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   /** From the circle or the menu. A swipe has given its own tap by then. */
   function toggleDone() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    actions.onToggleDone(task);
+    tap();
+    React.startTransition(() => actions.onToggleDone(task));
   }
 
   return (
@@ -384,7 +445,7 @@ export const TaskRow = React.memo(function TaskRowInner({
       )}
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
-      <View className={selected ? "bg-secondary" : "bg-background"}>
+      <View className={selected ? "bg-secondary" : surface}>
         <Link asChild href={`/task/${task.id}`}>
           <Link.Trigger>
             <Pressable
@@ -396,7 +457,7 @@ export const TaskRow = React.memo(function TaskRowInner({
               ]}
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
-              className="gap-1 py-3 pr-4 active:opacity-60"
+              className={cn("gap-1 pr-4 active:opacity-60", size.padding)}
               onAccessibilityAction={({ nativeEvent }) => {
                 if (nativeEvent.actionName === "moveUp") {
                   onMoveBy?.(task.id, -1);
@@ -405,16 +466,16 @@ export const TaskRow = React.memo(function TaskRowInner({
                   onMoveBy?.(task.id, 1);
                 }
               }}
-              style={{ paddingLeft: ROW_INSET }}
+              style={{ ...HOVER, paddingLeft: size.inset }}
             >
               <Text
                 className={cn(
-                  "text-[17px] leading-[22px]",
-                  isDone && "text-muted-foreground line-through"
+                  size.title,
+                  looksDone && "text-muted-foreground line-through"
                 )}
                 numberOfLines={2}
               >
-                <MatchText search={search} text={task.title} />
+                <MatchText isTitle search={search} text={task.title} />
               </Text>
               <MatchedNotes search={search} task={task} />
               <TaskDetails
@@ -478,17 +539,18 @@ export const TaskRow = React.memo(function TaskRowInner({
           accessibilityElementsHidden={selected !== null}
           accessibilityLabel={`Done: ${task.title}`}
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: isDone }}
+          accessibilityState={{ checked: looksDone }}
           // While selecting, the circle is the selection mark.
-          checked={selected ?? isDone}
+          checked={selected ?? looksDone}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
           onCheckedChange={toggleDone}
-          style={{ left: 16, position: "absolute", top: 8 }}
+          size={size.circle}
+          style={{ left: 16, position: "absolute", top: size.circleTop }}
         />
         <View
           className="bg-border"
-          style={{ height: StyleSheet.hairlineWidth, marginLeft: ROW_INSET }}
+          style={{ height: StyleSheet.hairlineWidth, marginLeft: size.inset }}
         />
         {selected === null ? null : (
           // Over the whole row, so its link, its menu and its circle are

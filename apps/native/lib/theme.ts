@@ -25,6 +25,7 @@ export const THEME = {
     ring: "hsl(53, 16%, 79%)",
     secondary: "hsl(0, 0%, 13%)",
     secondaryForeground: "hsl(53, 16%, 79%)",
+    sidebar: "hsl(0, 0%, 6%)",
   },
   light: {
     accent: "hsl(52, 23%, 87%)",
@@ -46,6 +47,7 @@ export const THEME = {
     ring: "hsl(0, 0%, 18%)",
     secondary: "hsl(42, 20%, 81%)",
     secondaryForeground: "hsl(0, 0%, 18%)",
+    sidebar: "hsl(42, 26%, 85%)",
   },
 };
 
