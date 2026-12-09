@@ -45,7 +45,7 @@
     "expo-updates": "~58.0.23",
     "expo-web-browser": "~58.1.0",
     "jotai": "catalog:",
-    "lucide-react-native": "^1.88.0",
+    "lucide-react-native": "^1.89.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-hook-form": "catalog:",
@@ -60,7 +60,7 @@
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "temporal-polyfill": "catalog:",
-    "uniwind": "^1.14.0",
+    "uniwind": "^1.14.1",
     "uuidv7": "catalog:",
     "zod": "catalog:"
   },
