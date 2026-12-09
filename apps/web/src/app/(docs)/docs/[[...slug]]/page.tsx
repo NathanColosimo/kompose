@@ -19,21 +19,16 @@ export default async function Page(props: {
     notFound();
   }
 
-  const MDX = page.data.body;
+  const { body: MDX, toc } = await page.data.load();
 
   return (
-    <DocsPage full={page.data.full} toc={page.data.toc}>
+    <DocsPage full={page.data.full} toc={toc}>
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
         <MDX
           components={getMDXComponents({
-            // Fumadocs currently narrows `source.resolveHref` too aggressively in this generic.
-            // Runtime behavior is correct, so we widen to the helper's expected type here.
-            a: createRelativeLink(
-              source as unknown as Parameters<typeof createRelativeLink>[0],
-              page as unknown as Parameters<typeof createRelativeLink>[1]
-            ),
+            a: createRelativeLink(source, page),
           })}
         />
       </DocsBody>

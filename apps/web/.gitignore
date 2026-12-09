@@ -13,7 +13,6 @@
 
 # Build outputs
 /.next/
-.source/
 /out/
 /build/
 /dist/
