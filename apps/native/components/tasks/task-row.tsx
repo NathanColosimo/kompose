@@ -42,6 +42,7 @@ import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { impactHaptic } from "@/lib/haptics";
+import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -71,8 +72,36 @@ const SWIPE_CIRCLE = 36;
 const TICK_SWIPE = 0.5;
 // T3 Code's.
 const SWIPE_SPRING = { damping: 26, mass: 0.7, stiffness: 330 };
-/** Where a row's text starts: 16pt margin, the 26pt circle, 12pt gap. */
-const ROW_INSET = 54;
+/**
+ * A row's measures. In the workspace's sidebar it is drawn at the web's
+ * size, nearer the calendar's beside it, so more of the list is in view.
+ * `inset` is where the text starts: 16pt margin, the circle, 12pt gap;
+ * `circleTop` centres the circle on the title's first line.
+ */
+const ROW_SIZES = {
+  list: {
+    circle: 26,
+    circleTop: 8,
+    detail: "text-[13px]",
+    icon: 13,
+    inset: 54,
+    padding: "py-3",
+    title: "text-[17px] leading-[22px]",
+  },
+  sidebar: {
+    circle: 22,
+    circleTop: 5,
+    detail: "text-[12px]",
+    icon: 12,
+    inset: 50,
+    padding: "py-2.5",
+    title: "text-[15px] leading-[20px]",
+  },
+} as const;
+
+function useRowSize() {
+  return ROW_SIZES[useWorkspaceRole() === "sidebar" ? "sidebar" : "list"];
+}
 
 /** How a swipe action comes in: `shown` goes 0 to 1, `from` is its side. */
 function actionEntry(shown: number, from: -1 | 1) {
@@ -256,22 +285,27 @@ export function TaskDetail({
   label?: string;
 }) {
   const tint = danger ? "text-destructive" : "text-muted-foreground";
+  const size = useRowSize();
   return (
     <View className="flex-row items-center gap-1">
-      <Icon as={icon} className={tint} size={13} />
-      <Text accessibilityLabel={label} className={cn("text-[13px]", tint)}>
+      <Icon as={icon} className={tint} size={size.icon} />
+      <Text accessibilityLabel={label} className={cn(size.detail, tint)}>
         {children}
       </Text>
     </View>
   );
 }
 
-export const tagDetails = (tags: TaskSelectDecoded["tags"], search: string) =>
+export const tagDetails = (
+  tags: TaskSelectDecoded["tags"],
+  search: string,
+  size: { detail: string; icon: number } = ROW_SIZES.list
+) =>
   tags.map((tag) => (
     <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
-      <TagGlyph className="text-muted-foreground" size={13} tag={tag} />
+      <TagGlyph className="text-muted-foreground" size={size.icon} tag={tag} />
       <Text
-        className="text-muted-foreground shrink text-[13px]"
+        className={cn("text-muted-foreground shrink", size.detail)}
         numberOfLines={1}
       >
         <MatchText search={search} text={tag.name} />
@@ -295,6 +329,7 @@ function TaskDetails({
   today: Temporal.PlainDate;
 }) {
   const checklist = checklistProgress(task.description);
+  const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
       <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
@@ -323,10 +358,10 @@ function TaskDetails({
           accessibilityLabel="Repeats"
           as={Repeat}
           className="text-muted-foreground"
-          size={13}
+          size={size.icon}
         />
       ) : null}
-      {tagDetails(tags, search)}
+      {tagDetails(tags, search, size)}
     </View>
   );
 }
@@ -339,12 +374,16 @@ function MatchedNotes({
   search: string;
   task: TaskSelectDecoded;
 }) {
+  const size = useRowSize();
   if (!search || matchedNotes(task.title, search)) {
     return null;
   }
   const notes = matchedNotes(task.description, search);
   return notes ? (
-    <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
+    <Text
+      className={cn("text-muted-foreground", size.detail)}
+      numberOfLines={1}
+    >
       <MatchText search={search} text={notes} />
     </Text>
   ) : null;
@@ -396,6 +435,8 @@ export const TaskRow = React.memo(function TaskRowInner({
         })
       : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
+  const surface = useSurfaceClass();
+  const size = useRowSize();
   const held = useHeldPress();
   const isPastDue =
     !isDone &&
@@ -500,23 +541,24 @@ export const TaskRow = React.memo(function TaskRowInner({
       )}
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
-      <View className={selected ? "bg-secondary" : "bg-background"}>
+      <View className={selected ? "bg-secondary" : surface}>
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
             <Pressable
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className={cn(
-                "gap-1 py-3 pr-4 active:opacity-60",
+                "gap-1 pr-4 active:opacity-60",
+                size.padding,
                 held.isHeld && "opacity-60"
               )}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
-              style={{ paddingLeft: ROW_INSET }}
+              style={{ ...HOVER, paddingLeft: size.inset }}
             >
               <Text
                 className={cn(
-                  "text-[17px] leading-[22px]",
+                  size.title,
                   isDone && "text-muted-foreground line-through"
                 )}
                 numberOfLines={2}
@@ -590,11 +632,12 @@ export const TaskRow = React.memo(function TaskRowInner({
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
           onCheckedChange={toggleDone}
-          style={{ left: 16, position: "absolute", top: 8 }}
+          size={size.circle}
+          style={{ left: 16, position: "absolute", top: size.circleTop }}
         />
         <View
           className="bg-border"
-          style={{ height: StyleSheet.hairlineWidth, marginLeft: ROW_INSET }}
+          style={{ height: StyleSheet.hairlineWidth, marginLeft: size.inset }}
         />
         {selected === null ? null : (
           // Over the whole row, so its link, its menu and its circle are

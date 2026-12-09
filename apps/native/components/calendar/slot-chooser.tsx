@@ -1,12 +1,13 @@
 import type { LucideIcon } from "lucide-react-native";
 import { CalendarPlus, CircleCheck, Inbox } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Pressable, useWindowDimensions, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
+import { usePaneSize } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
 import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
 import type { DaySegment } from "./day-items";
@@ -142,7 +143,7 @@ export function SlotChooser({
   /** The height of the grid's part on screen, tab bar included. */
   viewportHeight: number;
 }) {
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth } = usePaneSize();
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const [chosen, setChosen] = useState<Choice | null>(null);

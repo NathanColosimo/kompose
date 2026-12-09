@@ -26,6 +26,7 @@ import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
+import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
@@ -41,8 +42,11 @@ import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { listName } from "@/components/workspace/list-rail";
+import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { askDeleteTask } from "@/lib/scope-alert";
+import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -100,8 +104,6 @@ function ChipTap({
   });
   return <GestureDetector gesture={tap}>{children}</GestureDetector>;
 }
-
-const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
@@ -467,6 +469,7 @@ function TasksHeader({
   onToggleAll,
   selectedCount,
   tags,
+  title,
 }: {
   isAllSelected: boolean;
   isSearchOpen: boolean;
@@ -482,8 +485,10 @@ function TasksHeader({
   /** Null when not selecting. */
   selectedCount: number | null;
   tags: TagSelect[];
+  title: string;
 }) {
   const router = useRouter();
+  const buttonsSettled = useWorkspacePane()?.buttonsSettled !== false;
   if (isSearchOpen) {
     return (
       <SearchHeader
@@ -525,9 +530,13 @@ function TasksHeader({
       </>
     );
   }
+  // A redrawn workspace's buttons wait for the window (`useButtonsSettled`).
+  if (!buttonsSettled) {
+    return <TabTitle>{title}</TabTitle>;
+  }
   return (
     <>
-      <TabTitle>Tasks</TabTitle>
+      <TabTitle>{title}</TabTitle>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
           <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
@@ -583,7 +592,7 @@ export default function TasksScreen() {
   const tags = tagsQuery.data ?? [];
 
   const lists = ["inbox", "today", "upcoming", ...tags.map((tag) => tag.id)];
-  const [picked, setPicked] = React.useState("inbox");
+  const [picked, setPicked] = useAtom(pickedListAtom);
   const [pressedList, setPressedList] = React.useState<string | null>(null);
   const [listTop, setListTop] = React.useState(0);
   const swap = useSharedValue<string | null>(null);
@@ -596,31 +605,44 @@ export default function TasksScreen() {
       swap.set(null);
     }
   });
-  const [moreRows, setMoreRows] = React.useState(0);
+  const [grown, setGrown] = React.useState({ list, rows: 0 });
+  // Another list, picked here or in the workspace's rail, starts with none.
+  const moreRows = grown.list === list ? grown.rows : 0;
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
   // The hidden lists are built one per idle callback, in two rounds:
   // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
+  const pane = useWorkspacePane();
+  // In a workspace drawn as the window resizes, not until its buttons have
+  // settled: React drew the lists one after another first, and the buttons
+  // came 300 to 500 ms later.
+  const isWaiting = pane?.buttonsSettled === false;
+  const inSidebar = pane?.role === "sidebar";
   React.useEffect(() => {
-    if (!isLoaded || drawnLists >= 2 * lists.length) {
+    if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
       return;
     }
     const idle = requestIdleCallback(() =>
       React.startTransition(() => setDrawnLists(drawnLists + 1))
     );
     return () => cancelIdleCallback(idle);
-  }, [drawnLists, isLoaded, lists.length]);
+  }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
-  const [searchText, setSearchText] = React.useState<string | null>(null);
+  const [searchText, setSearchText] = useAtom(taskSearchAtom);
+  // The field is drawn afresh with the screen, empty, so a search ends with it.
+  React.useEffect(() => () => setSearchText(null), [setSearchText]);
   const isSearchOpen = searchText !== null;
   const search = searchText?.trim() ?? "";
-  const closeSearch = React.useCallback(() => setSearchText(null), []);
+  const closeSearch = React.useCallback(
+    () => setSearchText(null),
+    [setSearchText]
+  );
   // A field left empty closes as the keyboard goes.
   const closeEmptySearch = React.useCallback(
     () => setSearchText((text) => (text === "" ? null : text)),
-    []
+    [setSearchText]
   );
   const composer = React.useRef<TaskComposerHandle>(null);
 
@@ -643,6 +665,10 @@ export default function TasksScreen() {
       tag: undefined,
       view: undefined,
     });
+    // Hidden, the sidebar would take the link out of sight.
+    if (pane && !pane.sidebarShown) {
+      pane.toggleSidebar();
+    }
     if (link.view === "today") {
       setSearchText(null);
       setPicked("today");
@@ -661,7 +687,10 @@ export default function TasksScreen() {
     link.start,
     link.tag,
     link.view,
+    pane,
     router,
+    setPicked,
+    setSearchText,
     tagsQuery.data,
     timeZone,
   ]);
@@ -802,7 +831,7 @@ export default function TasksScreen() {
             height !== grewAt.current
           ) {
             grewAt.current = height;
-            setMoreRows((rows) => rows + KEPT_ROWS);
+            setGrown({ list, rows: moreRows + KEPT_ROWS });
           }
         }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
@@ -816,14 +845,14 @@ export default function TasksScreen() {
         removeClippedSubviews
         scrollEventThrottle={100}
       >
-        {search ? null : (
+        {search || inSidebar ? null : (
           <ListChips
             list={list}
             onBottom={setListTop}
             onPick={(next) => {
               rowShowingButtons.current?.close();
               grewAt.current = 0;
-              setMoreRows(0);
+              setGrown({ list: next, rows: 0 });
               setPicked(next);
               setPressedList(null);
             }}
@@ -893,6 +922,8 @@ export default function TasksScreen() {
         onToggleAll={shownIds.length === 0 ? null : selectAllShown}
         selectedCount={selected ? selectedTasks.length : null}
         tags={tags}
+        // The sidebar's rail names no list, so its title does.
+        title={inSidebar ? listName(list, tags) : "Tasks"}
       />
       {selected ? (
         <SelectionBar

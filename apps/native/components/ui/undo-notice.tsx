@@ -65,11 +65,57 @@ export function useUndoNotice<T extends Notice>() {
   return { hide, notice, show };
 }
 
+/** Takes a notice (`null` once it is gone) to draw where the host does. */
+const NoticeHostContext = React.createContext<
+  ((id: string, notice: React.ReactNode) => void) | null
+>(null);
+
+/**
+ * Draws the notices of every screen under it in one place (`style`'s
+ * column), not each over its own screen: the workspace's, over its
+ * calendar, where one from the narrow sidebar has room.
+ */
+export function NoticeHost({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style: { left: number; width: number };
+}) {
+  const [notices, setNotices] = React.useState<
+    ReadonlyMap<string, React.ReactNode>
+  >(new Map());
+  const place = React.useCallback((id: string, notice: React.ReactNode) => {
+    setNotices((current) => {
+      const next = new Map(current);
+      if (notice === null) {
+        next.delete(id);
+      } else {
+        next.set(id, notice);
+      }
+      return next;
+    });
+  }, []);
+  return (
+    <NoticeHostContext value={place}>
+      {children}
+      <View
+        pointerEvents="box-none"
+        style={[{ bottom: 0, position: "absolute", top: 0 }, style]}
+      >
+        {[...notices].map(([id, notice]) => (
+          <React.Fragment key={id}>{notice}</React.Fragment>
+        ))}
+      </View>
+    </NoticeHostContext>
+  );
+}
+
 /**
  * Each tab's safe area ends at the top of the tab bar, so the bottom inset
  * is the bar's height.
  */
-export function UndoNotice({
+function NoticeCard({
   isKeyboardLeaving,
   notice: { detail, message },
   onDismiss,
@@ -211,4 +257,19 @@ export function UndoNotice({
       </GestureDetector>
     </Animated.View>
   );
+}
+
+/**
+ * `NoticeCard`, drawn where it is or, under a `NoticeHost`, where the host
+ * draws notices.
+ */
+export function UndoNotice(props: React.ComponentProps<typeof NoticeCard>) {
+  const host = React.use(NoticeHostContext);
+  const id = React.useId();
+  const card = <NoticeCard {...props} />;
+  React.useLayoutEffect(() => {
+    host?.(id, card);
+  });
+  React.useLayoutEffect(() => () => host?.(id, null), [host, id]);
+  return host ? null : card;
 }

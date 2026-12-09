@@ -3,7 +3,7 @@ import { errorMessage } from "@kompose/state/errors";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { MapPin, TextAlignStart } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { FlatList, Keyboard, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
@@ -189,6 +189,9 @@ export function HeaderSearch({
 }) {
   const [text, setText] = useAtom(searchTextAtom);
   const close = useCallback(() => setText(null), [setText]);
+  // The field is drawn afresh with the calendar (a window resized across
+  // the workspace's width), empty, so a search ends with it.
+  useEffect(() => close, [close]);
   if (text === null) {
     return null;
   }

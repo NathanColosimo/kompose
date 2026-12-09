@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
-import { useWindowDimensions } from "react-native";
 import {
   GestureStateManager,
   usePanGesture,
@@ -26,6 +25,7 @@ import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
+import { usePaneSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
@@ -89,7 +89,8 @@ export function useRowDrag({
   run: string[];
   scroll: RowScroll;
 }) {
-  const { height: screenHeight } = useWindowDimensions();
+  // The rows' pane, which in the workspace is shorter than the window.
+  const { height: screenHeight } = usePaneSize();
   const viewTop = scroll.bars.top;
   const viewBottom = screenHeight - scroll.bars.bottom;
 

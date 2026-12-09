@@ -95,6 +95,30 @@ from its route params and clears them:
 | `kompose:///(tasks)?compose=<text>` | Opens the composer with that text typed, and no date. Any value but `task` and `inbox` is text |
 | `kompose:///(calendar)?date=YYYY-MM-DD` | Shows that day on the calendar. `app/+native-intent.ts` sends it to `/calendar?date=…` |
 
+### iPad workspace
+
+- **Laid out by the window's width, never the device.** From 700 pt
+  (`WORKSPACE_MIN_WIDTH`) the tabs give way to the workspace. Every workspace
+  change is gated on that width or on a workspace column
+  (`useWorkspaceRole`), so nothing changes the phone's layout.
+- **Crossing 700 pt remounts the screens:** the tabs' layout swaps its
+  navigator. The list picked survives, in an atom; a search ends, since its
+  field is drawn afresh, empty.
+- **Shared screens size to their column** (`usePaneSize`), not the window.
+- **The sidebar is beside the calendar while the calendar keeps 540 pt.**
+  Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
+  a sidebar in a narrow window. Each place keeps its own choice.
+- **Hidden beside the calendar, the sidebar's slide waits 120 ms:** the
+  calendar laying out wider under it took the slide's first 130 ms.
+- **Header buttons are drawn once the window's width has held still for
+  50 ms.** Set during a resize, iOS folds them into one "•••" and keeps them
+  folded.
+- **The View button needs a calendar 800 pt wide.** Narrower it would fold
+  the bar into "•••", so the views stay in ⋯ as on the phone.
+- **Views are the phone's**, and the workspace opens on Week.
+- **Today is in the bar**, as there is no tab bar. Where the bar has no room
+  for it, the phone's round button shows in the calendar's corner.
+
 ## Forms
 
 `apps/native/components/form/form.tsx` holds what an editor page is built

@@ -6,7 +6,7 @@ import {
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useDeferredValue, useState } from "react";
-import { PixelRatio, useWindowDimensions, View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -20,6 +20,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
+import { usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots, weekOf } from "./day-paging";
 
@@ -68,7 +69,7 @@ export function useDayPager({
   const pickedCount = useAtomValue(mobileVisibleDaysCountAtom);
   const count = week ? 7 : pickedCount;
   const date = week ? weekOf(pickedDate) : pickedDate;
-  const { width } = useWindowDimensions();
+  const { width } = usePaneSize();
   // Whole pixels, so a column far along the strip still lands on one.
   const dayWidth =
     Math.floor(((width - TIME_GUTTER_WIDTH_PT) / count) * PixelRatio.get()) /

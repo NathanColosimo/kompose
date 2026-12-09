@@ -1,6 +1,8 @@
 import { Stack } from "expo-router/stack";
+import { useCSSVariable } from "uniwind";
 import { useWatchEditors } from "@/components/tasks/open-editor";
 import { useColor } from "@/hooks/use-color";
+import { useWorkspaceRole } from "@/lib/layout";
 import {
   useTabRootScreenOptions,
   useTabStackOptions,
@@ -10,12 +12,20 @@ export default function TasksLayout() {
   // Here because every tab's layout is mounted for as long as the app is open.
   useWatchEditors();
   const backgroundColor = useColor("background");
+  // The sidebar's tint in the workspace, the page colour on a phone.
+  const sidebar = useCSSVariable("--color-sidebar");
+  const surface =
+    useWorkspaceRole() === "sidebar" && typeof sidebar === "string"
+      ? sidebar
+      : backgroundColor;
   return (
     <Stack screenOptions={useTabStackOptions()}>
       <Stack.Screen
         name="index"
         options={{
           ...useTabRootScreenOptions(),
+          contentStyle: { backgroundColor: surface },
+          headerStyle: { backgroundColor: surface },
           title: "Tasks",
         }}
       />

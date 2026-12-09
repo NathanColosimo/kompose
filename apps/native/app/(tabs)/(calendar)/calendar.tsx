@@ -129,9 +129,14 @@ import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
-import { TabTitle } from "@/components/tab-title";
+import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
+import { useCalendarsPopover } from "@/components/workspace/bar-popover";
+import {
+  SidebarToggle,
+  useWorkspacePane,
+} from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -140,9 +145,11 @@ import {
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
+import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
 import { dayFromLink } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
+import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
@@ -150,6 +157,12 @@ const DEFAULT_SCROLL_HOUR = 7;
 /** Past the Month view's list opening (260 ms), so drawing the day's page doesn't stop it. */
 const PICK_SETTLE_MS = 400;
 const HOUR_LABEL_CLEARANCE_PX = 10;
+/**
+ * From this wide, the workspace's bar names the view shown in a button of
+ * its own, which lists the views, as Apple's Calendar has it; narrower,
+ * they are in the ⋯ menu, as on the phone.
+ */
+const VIEW_BUTTON_PANE_WIDTH = 800;
 
 function slotTime(minutes: number): Temporal.PlainTime {
   return Temporal.PlainTime.from({
@@ -321,6 +334,205 @@ type TabsNavigation = NavigationProp<
   { tabPress: { data: unknown } }
 >;
 
+type CalendarView = "days" | "agenda" | "month";
+
+/**
+ * The view shown, by name ("Week", "3 days"), and what ‹ and › turn it by
+ * ("week", "days"); the agenda, a list from a day on, has no pages.
+ */
+function viewWords(view: CalendarView, isWeek: boolean, count: number) {
+  if (view !== "days") {
+    return view === "agenda"
+      ? { name: "Agenda", unit: null }
+      : { name: "Month", unit: "month" };
+  }
+  if (isWeek) {
+    return { name: "Week", unit: "week" };
+  }
+  return count === 1
+    ? { name: "1 day", unit: "day" }
+    : { name: `${count} days`, unit: "days" };
+}
+
+/**
+ * The calendar's buttons after its title: the workspace's View
+ * (`VIEW_BUTTON_PANE_WIDTH`) and Calendars, then the phone's in its order.
+ */
+function CalendarButtons({
+  count,
+  hasViewButton,
+  isWeek,
+  onCalendars,
+  onNewEvent,
+  onSearch,
+  show,
+  view,
+}: {
+  count: number;
+  hasViewButton: boolean;
+  isWeek: boolean;
+  onCalendars: () => void;
+  onNewEvent: () => void;
+  onSearch: () => void;
+  show: {
+    agenda: () => void;
+    days: (count: number) => void;
+    month: () => void;
+    week: () => void;
+  };
+  view: CalendarView;
+}) {
+  const router = useRouter();
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  const calendarsMenu = useCalendarsMenu();
+  const isWaiting = useWorkspacePane()?.buttonsSettled === false;
+  // An array: the toolbar reads a menu's own children, not a fragment's.
+  const views = [
+    ...[1, 2, 3].map((days) => (
+      <Stack.Toolbar.MenuAction
+        isOn={view === "days" && count === days}
+        key={days}
+        onPress={() => show.days(days)}
+      >
+        {viewWords("days", false, days).name}
+      </Stack.Toolbar.MenuAction>
+    )),
+    <Stack.Toolbar.MenuAction
+      isOn={view === "days" && isWeek}
+      key="week"
+      onPress={show.week}
+    >
+      Week
+    </Stack.Toolbar.MenuAction>,
+    <Stack.Toolbar.MenuAction
+      isOn={view === "agenda"}
+      key="agenda"
+      onPress={show.agenda}
+    >
+      Agenda
+    </Stack.Toolbar.MenuAction>,
+    <Stack.Toolbar.MenuAction
+      isOn={view === "month"}
+      key="month"
+      onPress={show.month}
+    >
+      Month
+    </Stack.Toolbar.MenuAction>,
+  ];
+  // A redrawn workspace's buttons wait for the window (`useButtonsSettled`).
+  if (isWaiting) {
+    return null;
+  }
+  return (
+    <Stack.Toolbar placement="right">
+      {hasViewButton ? (
+        <Stack.Toolbar.Menu accessibilityLabel="View">
+          <Stack.Toolbar.Label>
+            {viewWords(view, isWeek, count).name}
+          </Stack.Toolbar.Label>
+          {views}
+        </Stack.Toolbar.Menu>
+      ) : null}
+      {isWorkspaceMain ? (
+        <Stack.Toolbar.Button
+          accessibilityLabel="Calendars"
+          icon="calendar.badge.checkmark"
+          onPress={onCalendars}
+        />
+      ) : null}
+      <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+        {hasViewButton ? null : (
+          <Stack.Toolbar.Menu inline>{views}</Stack.Toolbar.Menu>
+        )}
+        <Stack.Toolbar.MenuAction
+          icon="calendar"
+          onPress={() => router.push("/go-to-date")}
+        >
+          Go to date…
+        </Stack.Toolbar.MenuAction>
+        {isWorkspaceMain ? null : calendarsMenu}
+      </Stack.Toolbar.Menu>
+      <Stack.Toolbar.Button
+        accessibilityLabel="New event"
+        icon="plus"
+        onPress={onNewEvent}
+      />
+      <Stack.Toolbar.Button
+        accessibilityLabel="Search events"
+        icon="magnifyingglass"
+        onPress={onSearch}
+      />
+    </Stack.Toolbar>
+  );
+}
+
+/**
+ * The workspace's items before the calendar's title, as on the web: Today,
+ * and ‹ and › that turn the page by `unit`. Today is in the bar where they
+ * fit, as they always do in the agenda, which has no title. On a phone, none.
+ */
+function useWorkspaceBar({
+  isAgenda,
+  onToday,
+  onTurn,
+  title,
+  words: { unit },
+}: {
+  isAgenda: boolean;
+  onToday: () => void;
+  onTurn: (pages: 1 | -1) => void;
+  title: string;
+  words: ReturnType<typeof viewWords>;
+}) {
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  const hasViewButton = usePaneSize().width >= VIEW_BUTTON_PANE_WIDTH;
+  // Calendars, ⋯, + and Search; the view's button, with its word, takes
+  // about two.
+  const buttons = 4 + (hasViewButton ? 2 : 0);
+  const today = (
+    <Stack.Toolbar.Button key="today" onPress={onToday} style={BAR_BUTTON_FONT}>
+      Today
+    </Stack.Toolbar.Button>
+  );
+  const leading =
+    unit === null
+      ? [today]
+      : [
+          today,
+          <Stack.Toolbar.Button
+            accessibilityLabel={`Previous ${unit}`}
+            icon="chevron.left"
+            key="previous"
+            onPress={() => onTurn(-1)}
+          />,
+          <Stack.Toolbar.Button
+            accessibilityLabel={`Next ${unit}`}
+            icon="chevron.right"
+            key="next"
+            onPress={() => onTurn(1)}
+          />,
+        ];
+  const { showsLeading } = useTitleFit({
+    buttons,
+    leadingCount: leading.length,
+    title,
+  });
+  if (!isWorkspaceMain) {
+    return {
+      buttons: undefined,
+      hasToday: false,
+      hasViewButton: false,
+      leading: undefined,
+    };
+  }
+  return {
+    buttons,
+    hasToday: isAgenda || showsLeading,
+    hasViewButton,
+    leading,
+  };
+}
+
 export default function CalendarTab() {
   const { colorScheme } = useColorScheme();
   const textColor = useColor("text");
@@ -332,9 +544,11 @@ export default function CalendarTab() {
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
   const gridWindows = useAtomValue(eventWindowsAtom);
-  const [view, setView] = useState<"days" | "agenda" | "month">("days");
+  const [view, setView] = useState<CalendarView>("days");
   const isAgenda = view === "agenda";
-  const [isWeek, setWeek] = useState(false);
+  const isWorkspaceMain = useWorkspaceRole() === "main";
+  // The workspace's calendar, which has the room, opens on the week.
+  const [isWeek, setWeek] = useState(isWorkspaceMain);
   // A day opened from the week offers the way back to it, until another
   // day count is chosen.
   const [isFromWeek, setFromWeek] = useState(false);
@@ -367,7 +581,6 @@ export default function CalendarTab() {
     updateTask: { mutate: mutateTask },
   } = useTasks();
 
-  const calendarsMenu = useCalendarsMenu();
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
@@ -833,6 +1046,50 @@ export default function CalendarTab() {
     );
   };
 
+  const shows = {
+    agenda: () => {
+      setView("agenda");
+      setCurrentDate(today);
+    },
+    days: (days: number) => {
+      setChosenSlot(null);
+      setView("days");
+      setWeek(false);
+      setFromWeek(false);
+      setVisibleDaysCount(days);
+    },
+    month: () => {
+      setChosenSlot(null);
+      // This month opens on today, with its list.
+      if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
+        setCurrentDate(today);
+      }
+      setView("month");
+    },
+    week: () => {
+      setChosenSlot(null);
+      setView("days");
+      setWeek(true);
+      setFromWeek(false);
+    },
+  };
+  const title = visibleMonthsTitle(firstShown, shownCount);
+  const bar = useWorkspaceBar({
+    isAgenda,
+    onToday: goToToday,
+    onTurn: (pages) => {
+      setChosenSlot(null);
+      if (isMonth) {
+        setCurrentDate((day) => day.add({ months: pages }));
+      } else {
+        pager.page(pages);
+      }
+    },
+    title,
+    words: viewWords(view, isWeek, pager.count),
+  });
+  const { open: openCalendars, paneRef } = useCalendarsPopover();
+
   const refreshControl = (alsoOnPull?: () => void) => (
     <RefreshControl
       onRefresh={() => {
@@ -854,87 +1111,27 @@ export default function CalendarTab() {
         setChosenSlot(null);
         setLifted(null);
       }}
+      ref={paneRef}
     >
       <WhileSearchClosed>
         {/* The agenda's title is the month at its top. */}
-        {isAgenda ? null : (
-          <TabTitle>{visibleMonthsTitle(firstShown, shownCount)}</TabTitle>
+        {isAgenda ? (
+          <SidebarToggle leading={bar.leading ?? []} />
+        ) : (
+          <TabTitle buttons={bar.buttons} leading={bar.leading}>
+            {title}
+          </TabTitle>
         )}
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
-            <Stack.Toolbar.Menu inline>
-              {[1, 2, 3].map((days) => (
-                <Stack.Toolbar.MenuAction
-                  isOn={view === "days" && pager.count === days}
-                  key={days}
-                  onPress={() => {
-                    setChosenSlot(null);
-                    setView("days");
-                    setWeek(false);
-                    setFromWeek(false);
-                    setVisibleDaysCount(days);
-                  }}
-                >
-                  {days === 1 ? "1 day" : `${days} days`}
-                </Stack.Toolbar.MenuAction>
-              ))}
-              <Stack.Toolbar.MenuAction
-                isOn={view === "days" && isWeek}
-                onPress={() => {
-                  setChosenSlot(null);
-                  setView("days");
-                  setWeek(true);
-                  setFromWeek(false);
-                }}
-              >
-                Week
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction
-                isOn={isAgenda}
-                onPress={() => {
-                  setView("agenda");
-                  setCurrentDate(today);
-                }}
-              >
-                Agenda
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction
-                isOn={isMonth}
-                onPress={() => {
-                  setChosenSlot(null);
-                  // This month opens on today, with its list.
-                  if (
-                    pager.date
-                      .toPlainYearMonth()
-                      .equals(today.toPlainYearMonth())
-                  ) {
-                    setCurrentDate(today);
-                  }
-                  setView("month");
-                }}
-              >
-                Month
-              </Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
-            <Stack.Toolbar.MenuAction
-              icon="calendar"
-              onPress={() => router.push("/go-to-date")}
-            >
-              Go to date…
-            </Stack.Toolbar.MenuAction>
-            {calendarsMenu}
-          </Stack.Toolbar.Menu>
-          <Stack.Toolbar.Button
-            accessibilityLabel="New event"
-            icon="plus"
-            onPress={createFromHeader}
-          />
-          <Stack.Toolbar.Button
-            accessibilityLabel="Search events"
-            icon="magnifyingglass"
-            onPress={openSearch}
-          />
-        </Stack.Toolbar>
+        <CalendarButtons
+          count={pager.count}
+          hasViewButton={bar.hasViewButton}
+          isWeek={isWeek}
+          onCalendars={openCalendars}
+          onNewEvent={createFromHeader}
+          onSearch={openSearch}
+          show={shows}
+          view={view}
+        />
       </WhileSearchClosed>
 
       {isAgenda ? (
@@ -1172,8 +1369,9 @@ export default function CalendarTab() {
       <TodayButton
         day={today.day}
         onPress={goToToday}
-        // Not over a block that is held, or the chooser on a slot.
-        way={lifted || chosenSlot ? null : todayWay}
+        // Not over a block that is held, or the chooser on a slot; nor where
+        // the bar has Today.
+        way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
       <DragSessionContext value={dragSession}>
         <TaskTray
@@ -1183,7 +1381,8 @@ export default function CalendarTab() {
           firstDay={pager.date}
           height={trayHeight}
           hourHeight={hourHeight}
-          isShown={view === "days"}
+          // Not in the workspace, which has no tab bar to sit beside.
+          isShown={view === "days" && !isWorkspaceMain}
           onDrop={dragTask}
           onHold={() => setDragging(true)}
           onLetGo={() => setDragging(false)}

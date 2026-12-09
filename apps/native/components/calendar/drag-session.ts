@@ -1,6 +1,5 @@
 import { atom } from "jotai";
 import { createContext, use, useEffect, useMemo, useRef } from "react";
-import { useWindowDimensions } from "react-native";
 import type Animated from "react-native-reanimated";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import {
@@ -109,6 +108,9 @@ interface Held extends Grab {
 interface Bounds {
   /** The hours' part on screen ends at the tab bar, or at the tray over it. */
   gridBottom: number;
+  /** Its sides: beside the workspace's sidebar it isn't the window's. */
+  gridLeft: number;
+  gridRight: number;
   gridTop: number;
   /** The top of the all-day row, where the carry layer starts. */
   rowTop: number;
@@ -150,7 +152,6 @@ export function useDragSession({
   /** How much of the grid's bottom, over the tab bar, the tray covers. */
   trayHeight: SharedValue<number>;
 }) {
-  const { width: screenWidth } = useWindowDimensions();
   const trayButton = useBesideTabBar();
   const trayButtonRight =
     trayButton.side + trayButton.size + TRAY_BUTTON_SLOP_PT;
@@ -166,6 +167,8 @@ export function useDragSession({
   const change = useSharedValue<BlockChange>(unmoved({ fromRow: false }));
   const bounds = useSharedValue<Bounds>({
     gridBottom: 0,
+    gridLeft: 0,
+    gridRight: 0,
     gridTop: 0,
     rowTop: 0,
   });
@@ -203,9 +206,12 @@ export function useDragSession({
       "worklet";
       const grid = measure(scrollRef);
       const gridTop = grid?.pageY ?? 0;
+      const gridLeft = grid?.pageX ?? 0;
       bounds.set({
         gridBottom:
           gridTop + (grid?.height ?? 0) - tabBarHeight - trayHeight.get(),
+        gridLeft,
+        gridRight: gridLeft + (grid?.width ?? 0),
         gridTop,
         rowTop: measure(layerRef)?.pageY ?? 0,
       });
@@ -222,7 +228,11 @@ export function useDragSession({
         const at = finger.get();
         return {
           height: block.hours.height,
-          left: at.x - TIME_GUTTER_WIDTH_PT - block.hours.width / 2,
+          left:
+            at.x -
+            bounds.get().gridLeft -
+            TIME_GUTTER_WIDTH_PT -
+            block.hours.width / 2,
           top: at.y - rowTop - block.hours.height / 2,
           width: block.hours.width,
         };
@@ -304,7 +314,7 @@ export function useDragSession({
         trayHeight.get() === 0 &&
         isOverTrayButtonCorner({
           bottom: bounds.get().gridBottom,
-          left: TIME_GUTTER_WIDTH_PT,
+          left: bounds.get().gridLeft + TIME_GUTTER_WIDTH_PT,
           x,
           y,
         })
@@ -323,15 +333,15 @@ export function useDragSession({
         return { direction: 0, speed: 0 };
       }
       const { x, y } = finger.get();
-      const { gridBottom, gridTop } = bounds.get();
+      const { gridBottom, gridLeft, gridRight, gridTop } = bounds.get();
       const toward = change.get().allDay
         ? 0
         : edgeScrollSpeed({ bottom: gridBottom, top: gridTop, y });
       const side =
         block.part === "body"
           ? edgePageDirection({
-              left: TIME_GUTTER_WIDTH_PT,
-              right: screenWidth,
+              left: gridLeft + TIME_GUTTER_WIDTH_PT,
+              right: gridRight,
               x,
             })
           : 0;
@@ -380,13 +390,13 @@ export function useDragSession({
           travelMinutes: travelMinutes(block, y),
         });
       }
-      const { gridBottom, gridTop } = bounds.get();
+      const { gridBottom, gridLeft, gridTop } = bounds.get();
       return carriedChange({
         // The day under the finger on the page shown, or the page being
         // turned to.
         days:
           rest.get() +
-          columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+          columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
           block.slot,
         // A bar's new block keeps its top above the tab bar.
         fingerMinutes:
@@ -458,7 +468,9 @@ export function useDragSession({
           fingerY: at.y,
           scrollTop: scrollTop.get(),
           slot: Math.round(
-            position.get() + (columnLeft - TIME_GUTTER_WIDTH_PT) / dayWidth
+            position.get() +
+              (columnLeft - bounds.get().gridLeft - TIME_GUTTER_WIDTH_PT) /
+                dayWidth
           ),
         };
         held.set(taking);
@@ -520,7 +532,6 @@ export function useDragSession({
     reshaped,
     reshapedFrom,
     rest,
-    screenWidth,
     scrollRef,
     scrollTop,
     scrolled,

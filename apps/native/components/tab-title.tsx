@@ -1,32 +1,108 @@
 import { Stack } from "expo-router/stack";
-import { useWindowDimensions } from "react-native";
+import type { ReactElement } from "react";
 import { Text } from "@/components/ui/text";
+import {
+  useSidebarButton,
+  useWorkspacePane,
+} from "@/components/workspace/workspace";
+import { usePaneSize } from "@/lib/layout";
 
-// Room for three bar buttons with the bar's margins. iOS folds the buttons
-// into a menu when a title leaves them less.
-const BUTTONS_WIDTH = 200;
+// Room for the bar's margins and each button after the title. iOS folds the
+// buttons into a menu when a title leaves them less.
+const BAR_MARGINS_WIDTH = 50;
+const BUTTON_WIDTH = 50;
+/** And for the workspace's sidebar button, before the title. */
+const SIDEBAR_BUTTON_WIDTH = 60;
+/** And for each of `leading` (Today, ‹ and › are about 200 pt). */
+const LEADING_ITEM_WIDTH = 67;
+/** About a title's width per letter, to tell whether `leading` fits. */
+const TITLE_LETTER_WIDTH = 11;
+
+/**
+ * Whether a bar has room for `leadingCount` items before its title, and
+ * how wide the title may be. Where they don't fit, the title and the bar's
+ * own buttons come first; iOS would otherwise fold them all into a menu.
+ */
+export function useTitleFit({
+  buttons = 3,
+  leadingCount,
+  title,
+}: {
+  /** How many buttons the bar has after the title. */
+  buttons?: number;
+  leadingCount: number;
+  title: string;
+}) {
+  const { width } = usePaneSize();
+  const sidebarButton = useSidebarButton();
+  const baseWidth =
+    BAR_MARGINS_WIDTH +
+    buttons * BUTTON_WIDTH +
+    (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0);
+  const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
+  const showsLeading =
+    leadingCount > 0 &&
+    width - baseWidth - leadingWidth >= title.length * TITLE_LETTER_WIDTH;
+  return {
+    showsLeading,
+    titleWidth: width - baseWidth - (showsLeading ? leadingWidth : 0),
+  };
+}
 
 /**
  * A bar item, not the native title: iOS centres that on a bar with no
  * buttons and left-aligns it on one with them.
  */
-export function TabTitle({ children }: { children: string }) {
-  const { width } = useWindowDimensions();
+export function TabTitle({
+  buttons,
+  children,
+  leading,
+}: {
+  /** How many buttons the bar has after the title. */
+  buttons?: number;
+  children: string;
+  /**
+   * Bar buttons drawn between the sidebar button and the title. An array
+   * with keys: the bar reads its items one by one, and doesn't look inside
+   * a fragment.
+   */
+  leading?: ReactElement[];
+}) {
+  const pane = useWorkspacePane();
+  const sidebarButton = useSidebarButton();
+  const { showsLeading, titleWidth } = useTitleFit({
+    buttons,
+    leadingCount: leading?.length ?? 0,
+    title: children,
+  });
+  // A redrawn workspace's bar waits for its window to settle (see
+  // `useButtonsSettled`), its title too: set while the window still grows,
+  // iOS folded the title with the buttons into a "•••".
+  const settled = pane?.buttonsSettled !== false;
+  // A card's and the sidebar's bars have a narrower margin than a screen's:
+  // the title is moved in to line up with what is under it.
+  const inset = pane && pane.role !== "main" && !sidebarButton ? 8 : 0;
   return (
     <>
       <Stack.Screen options={{ headerTitle: "", title: children }} />
       <Stack.Toolbar placement="left">
-        <Stack.Toolbar.View hidesSharedBackground>
-          <Text
-            accessibilityRole="header"
-            adjustsFontSizeToFit
-            className="font-sans-medium text-xl"
-            numberOfLines={1}
-            style={{ maxWidth: width - BUTTONS_WIDTH }}
-          >
-            {children}
-          </Text>
-        </Stack.Toolbar.View>
+        {/* A bar has one set of items on each side, so the sidebar's
+            button is drawn here, before the title. */}
+        {sidebarButton}
+        {settled && showsLeading ? leading : null}
+        {settled ? (
+          <Stack.Toolbar.View hidesSharedBackground>
+            <Text
+              accessibilityRole="header"
+              adjustsFontSizeToFit
+              className="font-sans-medium text-xl"
+              numberOfLines={1}
+              style={{ maxWidth: titleWidth, paddingLeft: inset }}
+            >
+              {children}
+            </Text>
+          </Stack.Toolbar.View>
+        ) : null}
       </Stack.Toolbar>
     </>
   );
