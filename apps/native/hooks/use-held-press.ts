@@ -2,6 +2,7 @@ import { useNavigation } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import React from "react";
+import { useIsInInspector, useIsWorkspace } from "@/lib/layout";
 
 type Navigation = NativeStackNavigationProp<ParamListBase>;
 
@@ -15,6 +16,11 @@ const OPENED_WITHIN_MS = 1000;
 export function useHeldPress() {
   const navigation = useNavigation<Navigation>();
   const [isHeld, setIsHeld] = React.useState(false);
+  // In the workspace a page opens beside the row, which stays in view, so
+  // there is nothing to hold it through; in the inspector, over it.
+  const isInWorkspace = useIsWorkspace();
+  const isInInspector = useIsInInspector();
+  const holds = !isInWorkspace || isInInspector;
   React.useEffect(() => {
     if (!isHeld) {
       return;
@@ -45,5 +51,5 @@ export function useHeldPress() {
       }
     };
   }, [isHeld, navigation]);
-  return { hold: () => setIsHeld(true), isHeld };
+  return { hold: () => setIsHeld(holds), isHeld };
 }

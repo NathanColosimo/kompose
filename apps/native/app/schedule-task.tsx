@@ -15,6 +15,7 @@ import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { slotTasks } from "@/components/calendar/slot-tasks";
+import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
@@ -175,6 +176,7 @@ function ScheduleTask({
         }
       />
       <ScrolledBar pinned={SLOT_LINE_PT} scrollRef={list} />
+      <LeaveButton />
       <View
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
         pointerEvents="none"

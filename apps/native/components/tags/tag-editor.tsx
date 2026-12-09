@@ -12,6 +12,7 @@ import {
   FormSection,
   FormTextArea,
 } from "@/components/form/form";
+import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
@@ -62,7 +63,6 @@ function TagTasksRow({ tagId }: { tagId: string }) {
 }
 
 export function TagEditor({ tag }: { tag: TagSelect | null }) {
-  const router = useRouter();
   const { createTag, deleteTag, updateTag } = useTags();
 
   const [draft, setDraft] = React.useState<TagDraft>(
@@ -73,6 +73,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
     ? name !== tag.name || draft.icon !== tag.icon || draft.color !== tag.color
     : name !== "" || draft.icon !== "Tag" || draft.color !== null;
   const canSave = name !== "" && hasChanges;
+  const leave = useLeaveGuard(hasChanges);
 
   function save() {
     if (!canSave) {
@@ -83,7 +84,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
     } else {
       createTag.mutate({ ...draft, name });
     }
-    router.back();
+    leave();
   }
 
   function requestDelete(target: TagSelect) {
@@ -92,7 +93,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
       {
         onPress: () => {
           deleteTag.mutate(target.id);
-          router.back();
+          leave();
         },
         style: "destructive",
         text: "Delete",

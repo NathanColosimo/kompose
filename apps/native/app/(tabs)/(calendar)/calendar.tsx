@@ -40,6 +40,7 @@ import type {
   NavigationState,
   ParamListBase,
 } from "expo-router/react-navigation";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
@@ -145,7 +146,11 @@ import {
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
-import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
+import {
+  calendarBarHeightAtom,
+  usePaneSize,
+  useWorkspaceRole,
+} from "@/lib/layout";
 import { dayFromLink } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
@@ -549,6 +554,13 @@ export default function CalendarTab() {
   const isWorkspaceMain = useWorkspaceRole() === "main";
   // The workspace's calendar, which has the room, opens on the week.
   const [isWeek, setWeek] = useState(isWorkspaceMain);
+  const headerHeight = useHeaderHeight();
+  const setBarHeight = useSetAtom(calendarBarHeightAtom);
+  useEffect(() => {
+    if (isWorkspaceMain) {
+      setBarHeight(headerHeight);
+    }
+  }, [headerHeight, isWorkspaceMain, setBarHeight]);
   // A day opened from the week offers the way back to it, until another
   // day count is chosen.
   const [isFromWeek, setFromWeek] = useState(false);

@@ -13,10 +13,12 @@ import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { InspectorStack } from "@/components/workspace/inspector";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { useIsWorkspace } from "@/lib/layout";
 import { usePagePrefetch } from "@/lib/page-prefetch";
 import {
   usePageScreenOptions,
@@ -75,6 +77,8 @@ function RootLayoutContent() {
   }, [colorScheme]);
 
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
+  const isWorkspace = useIsWorkspace();
+  const RootStack = isWorkspace ? InspectorStack : Stack;
   const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
 
@@ -87,7 +91,7 @@ function RootLayoutContent() {
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <Stack screenListeners={{ transitionEnd: pageSlid }}>
+          <RootStack screenListeners={{ transitionEnd: pageSlid }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="task/new" options={pageOptions} />
             <Stack.Screen name="task/[id]" options={pageOptions} />
@@ -99,8 +103,12 @@ function RootLayoutContent() {
               name="schedule-task"
               options={{ ...pageOptions, headerTitle: "Schedule a task" }}
             />
-            <Stack.Screen name="workout/[id]" options={shortSheetOptions} />
-          </Stack>
+            {/* A page in the inspector, which has no sheets. */}
+            <Stack.Screen
+              name="workout/[id]"
+              options={isWorkspace ? pageOptions : shortSheetOptions}
+            />
+          </RootStack>
         </View>
       </ThemeProvider>
     );

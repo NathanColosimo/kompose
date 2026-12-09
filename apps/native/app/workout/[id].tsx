@@ -60,7 +60,7 @@ export default function WorkoutScreen() {
             This workout is no longer here.
           </Text>
         </ScrollView>
-        <Stack.Screen options={{ title: "Workout" }} />
+        <Stack.Screen options={{ headerTitle: "Workout" }} />
         {close}
       </>
     );
@@ -115,7 +115,8 @@ export default function WorkoutScreen() {
           </FormSection>
         ) : null}
       </ScrollView>
-      <Stack.Screen options={{ title: workout.title || "Workout" }} />
+      {/* `headerTitle`: a page's options in the inspector leave it blank. */}
+      <Stack.Screen options={{ headerTitle: workout.title || "Workout" }} />
       {close}
     </>
   );
