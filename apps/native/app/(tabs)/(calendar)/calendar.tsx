@@ -74,6 +74,7 @@ import {
 } from "@/components/calendar/all-day-bars";
 import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
+import { useBlockMenus } from "@/components/calendar/block-menu";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
@@ -591,6 +592,7 @@ export default function CalendarTab() {
   // The mutation object is new on every render and `mutate` is not; the day
   // columns are redrawn when a handler they take changes.
   const {
+    deleteTask: { mutate: removeTask },
     tasksQuery,
     updateTask: { mutate: mutateTask },
   } = useTasks();
@@ -965,6 +967,13 @@ export default function CalendarTab() {
     (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
     [router]
   );
+  const blockMenus = useBlockMenus({
+    onOpenEvent: openEvent,
+    onOpenTask: openTask,
+    onToggleTask: toggleTaskDone,
+    removeTask,
+    setLifted,
+  });
   const openDayNumbers = useCallback(
     (date: string) =>
       router.push({ params: { date }, pathname: "/day-numbers" }),
@@ -1260,6 +1269,7 @@ export default function CalendarTab() {
                   hourHeight={hourHeight}
                   items={allDayItemsByDay}
                   layout={allDay}
+                  menuOf={blockMenus}
                   onBarHeld={holdBlock}
                   onBarLetGo={letGoOfBlock}
                   onDragEvent={dragEvent}
@@ -1312,6 +1322,7 @@ export default function CalendarTab() {
                       hourHeight={hourHeight}
                       isToday={key === todayKey}
                       liftedId={lifted?.day === key ? lifted.id : null}
+                      menuOf={blockMenus}
                       onBlockHeld={holdBlock}
                       onBlockLetGo={letGoOfBlock}
                       onCreateAt={chooseSlot}

@@ -82,7 +82,8 @@ the calendar's carry layer and the tray's rules
 
 - A block dropped on the sidebar loses its day and time whatever list the
   sidebar shows, as on the web, so the same drop always means the same.
-- A hold on a sidebar row carries it, so the row has no iOS long-press
-  menu: it took the hold from the carry.
+- A hold on a sidebar row carries it. iOS's long-press menu took the hold
+  from the carry, so while the grid is in view the row's menu opens from
+  code when the row is let go where it was.
 - A hidden sidebar comes out while a task is carried over the hours' labels.
   Events don't bring it out, as the closed tray's button doesn't take them.

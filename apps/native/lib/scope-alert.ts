@@ -22,7 +22,7 @@ import { Alert } from "react-native";
  * An alert can't grey a button out, so pass only the scopes the action can
  * use and say in `message` why any are missing.
  */
-export function askScope<TScope extends string>({
+function askScope<TScope extends string>({
   destructive = false,
   message,
   onPick,
@@ -97,6 +97,30 @@ export function askDeleteTask(
   }
   const { description, title } = SCOPE_DIALOG_COPY.deleteTaskAlone;
   Alert.alert(title, description, [
+    { style: "cancel", text: "Cancel" },
+    { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
+  ]);
+}
+
+/**
+ * Asks before an event is deleted, because there is no undo: which
+ * occurrences for a repeating one, a plain confirmation otherwise.
+ */
+export function askDeleteEvent(
+  repeats: boolean,
+  onDelete: (scope: RecurrenceScope) => void
+) {
+  if (repeats) {
+    askScope({
+      destructive: true,
+      message: SCOPE_DIALOG_COPY.deleteEvent.description,
+      onPick: onDelete,
+      options: RECURRENCE_SCOPE_OPTIONS,
+      title: SCOPE_DIALOG_COPY.deleteEvent.title,
+    });
+    return;
+  }
+  Alert.alert("Delete event?", "This can't be undone.", [
     { style: "cancel", text: "Cancel" },
     { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
   ]);

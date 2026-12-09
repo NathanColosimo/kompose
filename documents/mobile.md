@@ -136,6 +136,10 @@ from its route params and clears them:
     where it would stack; one that replaces is drawn in another place.
   - A form builds its pickers once the column has slid in: built during the
     slide, they held it.
+- **Block menus.** On a phone a block held and let go where it was is lifted
+  with its handles. In the workspace that opens iOS's menu, so the menu has
+  Resize to get there. It opens from code out of a 1 pt strip beside the
+  view (`menuPlace`): iOS centres a button's menu on the view it opens from.
 
 ## Forms
 
