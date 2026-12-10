@@ -1,4 +1,5 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { readOnDay } from "@kompose/state/event-reading";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import type { MagicParser } from "@kompose/state/hooks/use-magic-task";
 import {
@@ -15,7 +16,6 @@ import { File } from "expo-file-system";
 import { useAtomValue } from "jotai";
 import React from "react";
 import { Temporal } from "temporal-polyfill";
-import { readOnDay } from "@/components/calendar/event-reading";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import kernel from "@/modules/task-parser-kernel";
