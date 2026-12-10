@@ -1,3 +1,4 @@
+import { isAllDayWords } from "@kompose/state/event-title-spans";
 import { resolveFields, splitRepeatTime } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { tagKey } from "@kompose/task-parser/parser";
@@ -51,7 +52,9 @@ export function readingWithout(
     if (
       !(
         labels.has(span.label) ||
-        (span.label === "G" && offTags.has(tagKey(span.text)))
+        (span.label === "G" && offTags.has(tagKey(span.text))) ||
+        // An event's "all day" is filler, but part of when it is.
+        (labels.has("S") && span.label === "F" && isAllDayWords(span.text))
       )
     ) {
       return span;
@@ -72,6 +75,7 @@ export function readingWithout(
   const start = without.has("start") ? fields : read;
   return {
     ...fields,
+    allDay: start.allDay,
     recurrence: without.has("repeat") ? null : start.recurrence,
     spans,
     startDate: start.startDate,
