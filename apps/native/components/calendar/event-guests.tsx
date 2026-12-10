@@ -16,9 +16,18 @@ const ANSWERED: Record<string, string> = {
   tentative: "Maybe",
 };
 
-/** The user's answer to an invitation, as Google has it. */
-export function EventReply({ event }: { event: GoogleEvent | undefined }) {
-  if (!(event && isInvitation(event))) {
+/**
+ * The user's answer to an invitation, as Google has it. Only on a calendar
+ * they own: on one shared with them, the answer is its owner's.
+ */
+export function EventReply({
+  event,
+  ownCalendar,
+}: {
+  event: GoogleEvent | undefined;
+  ownCalendar: boolean;
+}) {
+  if (!(ownCalendar && event && isInvitation(event))) {
     return null;
   }
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
