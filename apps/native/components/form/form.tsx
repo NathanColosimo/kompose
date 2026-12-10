@@ -872,10 +872,17 @@ export function EditorBar({
   onSave: () => void;
 }) {
   const noun = name.toLowerCase();
-  // ⌘↩ saves while ✓ can be pressed, and not from under a page opened
-  // over this one (a tag's tasks).
+  // ⌘↩ saves while ✓ can be pressed, and Delete asks as ••• does; neither
+  // from under a page opened over this one (a tag's tasks).
   const isInView = useIsFocused();
-  useShortcuts(canSave && isInView ? { save: onSave } : {});
+  useShortcuts(
+    isInView
+      ? {
+          ...(canSave ? { save: onSave } : {}),
+          ...(onDelete ? { delete: onDelete } : {}),
+        }
+      : {}
+  );
   return (
     <>
       <Stack.Screen

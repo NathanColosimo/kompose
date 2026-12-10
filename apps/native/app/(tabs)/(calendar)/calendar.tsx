@@ -3,9 +3,9 @@ import {
   currentDateAtom,
   eventWindowsAtom,
   mobileHourHeightAtom,
-  mobileVisibleDaysCountAtom,
   timezoneAtom,
   todayPlainDateAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import {
   DAY_DATA_QUERY_KEY,
@@ -387,6 +387,14 @@ function pageKeys(
 }
 
 /**
+ * The day counts the calendar offers: the web's 1 to 6 in the workspace, 1
+ * to 3 where a phone's width has room for no more.
+ */
+function dayCounts(isWorkspaceMain: boolean) {
+  return isWorkspaceMain ? [1, 2, 3, 4, 5, 6] : [1, 2, 3];
+}
+
+/**
  * The calendar's buttons after its title: the workspace's View
  * (`VIEW_BUTTON_PANE_WIDTH`) and Calendars, then the phone's in its order.
  */
@@ -420,7 +428,7 @@ function CalendarButtons({
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
   // An array: the toolbar reads a menu's own children, not a fragment's.
   const views = [
-    ...[1, 2, 3].map((days) => (
+    ...dayCounts(isWorkspaceMain).map((days) => (
       <Stack.Toolbar.MenuAction
         isOn={view === "days" && count === days}
         key={days}
@@ -574,7 +582,7 @@ export default function CalendarTab() {
 
   const timeZone = useAtomValue(timezoneAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
+  const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
   const gridWindows = useAtomValue(eventWindowsAtom);
   const [view, setView] = useState<CalendarView>("days");
   const isAgenda = view === "agenda";
@@ -813,6 +821,7 @@ export default function CalendarTab() {
     drawn: useGridDays(view, currentDate),
     enabled: !dragging,
     keptDay: lifted?.day,
+    maxDays: dayCounts(isWorkspaceMain).length,
     // The agenda starts at the day itself.
     week: isWeek && !isAgenda,
   });
@@ -1176,9 +1185,12 @@ export default function CalendarTab() {
     words,
   });
   useShortcuts({
-    "days-1": () => shows.days(1),
-    "days-2": () => shows.days(2),
-    "days-3": () => shows.days(3),
+    ...Object.fromEntries(
+      dayCounts(isWorkspaceMain).map((days) => [
+        `days-${days}`,
+        () => shows.days(days),
+      ])
+    ),
     week: shows.week,
     "new-event": createFromHeader,
     today: goToToday,

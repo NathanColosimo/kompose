@@ -18,6 +18,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
@@ -226,6 +227,12 @@ export function Composer({
     rides,
     shown,
   } = composer;
+  // As the web's new-task and new-event forms: Esc closes as a tap outside
+  // does, ⌘↩ adds. A card, so its field doesn't hold Esc back.
+  useShortcuts(
+    isOpen ? { close, ...(canAdd ? { save: onAdd } : {}) } : {},
+    isOpen
+  );
 
   // Each tab's safe area ends at the top of the tab bar, so until the
   // keyboard is higher than the bar the card rests on the bar.

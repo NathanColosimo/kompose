@@ -30,16 +30,21 @@ phone layout has none. The table is `KEYS` in
 `apps/native/components/workspace/shortcuts.tsx`. Where it differs from the
 web:
 
-- `4` - `6` have no view to show, and `r` and `s` no right sidebar to toggle.
+- `r` and `s` have no right sidebar to toggle: the inspector opens with a
+  page. The phone layout offers 1 to 3 days, so it shows at most 3 of a
+  larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda); `Shift+←` and `Shift+→` move a day only where the days aren't
   whole weeks.
-- `Esc` closes the open page, Settings or the Calendars popover. Backspace
-  deletes nothing: a page's Delete is its button.
+- `Esc` closes the task or event composer as a tap outside it does, then
+  the open page, Settings or the Calendars popover. `⌘↩` adds from a
+  composer too.
+- `Delete` (Backspace) asks to delete the page's task, event or tag, as its
+  ••• menu's Delete does.
 - A key with no modifier is a focused text field's, so the keys are
-  withheld while one is typed in. While Settings, the Calendars popover or
-  the command bar is open only its own keys are answered, in its fields
-  too, as inside the web's dialogs.
+  withheld while one is typed in. While Settings, the Calendars popover, a
+  composer or the command bar is open only its own keys are answered, in its
+  fields too, as inside the web's dialogs.
 
 ## Contextual Hotkeys
 

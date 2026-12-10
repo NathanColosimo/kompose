@@ -1,7 +1,7 @@
 import {
   currentDateAtom,
-  mobileVisibleDaysCountAtom,
   todayPlainDateAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
@@ -56,6 +56,7 @@ export function useDayPager({
   drawn,
   enabled,
   keptDay,
+  maxDays,
   week,
 }: {
   /** The pages drawn: the one in view and those around it, only the one in view, or none. */
@@ -63,10 +64,15 @@ export function useDayPager({
   enabled: boolean;
   /** A day (YYYY-MM-DD) that stays drawn however far the strip is paged. */
   keptDay?: string;
+  /** The most days shown, of the shared preference (`dayCounts`). */
+  maxDays: number;
   week: boolean;
 }) {
   const [pickedDate, setDate] = useAtom(currentDateAtom);
-  const pickedCount = useAtomValue(mobileVisibleDaysCountAtom);
+  const pickedCount = Math.min(
+    maxDays,
+    Math.max(1, useAtomValue(visibleDaysCountAtom))
+  );
   const count = week ? 7 : pickedCount;
   const date = week ? weekOf(pickedDate) : pickedDate;
   const { width } = usePaneSize();

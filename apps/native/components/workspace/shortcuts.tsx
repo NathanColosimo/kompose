@@ -16,6 +16,9 @@ const KEYS: Record<string, Key[]> = {
   "days-1": [["1"]],
   "days-2": [["2"]],
   "days-3": [["3"]],
+  "days-4": [["4"]],
+  "days-5": [["5"]],
+  "days-6": [["6"]],
   week: [["7"], ["w"]],
   today: [["t"]],
   inbox: [["i"]],
@@ -25,6 +28,8 @@ const KEYS: Record<string, Key[]> = {
   "previous-day": [["left", "shift"]],
   "next-day": [["right", "shift"]],
   close: [["escape"]],
+  // The Mac's Delete key.
+  delete: [["\b"]],
   up: [["up"]],
   down: [["down"]],
 };
