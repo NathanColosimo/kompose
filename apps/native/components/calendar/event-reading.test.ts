@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { readEventTitle, readOnDay } from "@kompose/state/event-reading";
 import { resolveFields } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
-import { readEventTitle, readOnDay } from "@/components/calendar/event-reading";
 import { readingWithout } from "@/components/tasks/reading-without";
 
 const timeZone = "America/New_York";
@@ -114,6 +114,65 @@ describe("readEventTitle", () => {
       title: null,
     });
     expect(reading("[R:every Monday]").repeat).toEqual([]);
+  });
+});
+
+describe("whole days and ranges in a new event's title", () => {
+  function days(marked: string) {
+    const { spans, text } = parseMarkup(marked);
+    const read = { ...resolveFields({ now, spans, text }), spans, tags: [] };
+    const { draft, title } = readEventTitle(
+      slot("2026-12-02"),
+      read,
+      timeZone,
+      text
+    );
+    return {
+      allDay: draft.allDay,
+      end: `${draft.endDate} ${draft.endTime}`,
+      start: `${draft.startDate} ${draft.startTime}`,
+      title,
+    };
+  }
+
+  test("takes the whole day when it says so", () => {
+    expect(days("[T:Offsite] [S:tomorrow all day]")).toEqual({
+      allDay: true,
+      end: "2026-12-03 null",
+      start: "2026-12-03 null",
+      title: "Offsite",
+    });
+  });
+
+  test("runs from the first day of a range to its last", () => {
+    expect(days("[T:Trip to Vermont] [S:dec 19-21]")).toEqual({
+      allDay: true,
+      end: "2026-12-21 null",
+      start: "2026-12-19 null",
+      title: "Trip to Vermont",
+    });
+  });
+
+  test("ends past midnight, or days later, at the range's end", () => {
+    expect(days("[T:Karaoke] [R:10:30pm til 1am fri]")).toMatchObject({
+      allDay: false,
+      end: "2026-12-05 01:00:00",
+      start: "2026-12-04 22:30:00",
+      title: "Karaoke",
+    });
+    expect(days("[T:Hackathon] [S:fri 6pm] - [U:sun 6pm]")).toMatchObject({
+      end: "2026-12-06 18:00:00",
+      start: "2026-12-04 18:00:00",
+      title: "Hackathon",
+    });
+  });
+
+  test("keeps the filler as the title when it's all there is", () => {
+    expect(days("[F:OOO] [S:dec 22 - jan 2]")).toMatchObject({
+      allDay: true,
+      end: "2027-01-02 null",
+      title: "OOO",
+    });
   });
 });
 

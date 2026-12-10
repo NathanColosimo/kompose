@@ -18,6 +18,8 @@ import type { Unit } from "./lexicon";
 import { DAY_PARTS, TIME_UNITS } from "./lexicon";
 
 interface When {
+  /** "all day": the whole day, explicitly. */
+  allDay?: boolean;
   date: Temporal.PlainDate;
   /** End of an explicit time range ("2-2:30pm", "fri 6pm to sun 2pm"). */
   end: Temporal.PlainDateTime | null;
@@ -487,7 +489,7 @@ export function resolvePhrase(
   const when = repeat
     ? resolveRepeat(phrase, repeat, context, repeatCutoff)
     : resolveOnce(phrase, context);
-  return when && finish(when, phrase, now);
+  return when && finish({ ...when, allDay: phrase.allDay }, phrase, now);
 }
 
 /** What a phrase's day and time come to, before its repeat or one-off rules. */
