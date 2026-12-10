@@ -352,6 +352,33 @@ export function FormNotes({
   );
 }
 
+export function FormTitleReading({
+  children,
+  saved,
+  typed,
+}: {
+  children?: React.ReactNode;
+  saved: string;
+  typed: string;
+}) {
+  // A capital letter alone isn't worth a line.
+  const savesAs =
+    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+  if (!(savesAs || children)) {
+    return null;
+  }
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
+      {savesAs ? (
+        <Text className="text-muted-foreground text-[13px]">
+          {`Saves as “${saved}”`}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
 /** `children` go under the row, inside it: the place for its `FormDrawer`s. */
 export function FormRow({
   children,

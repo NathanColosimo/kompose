@@ -32,8 +32,9 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
+import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -42,7 +43,10 @@ import type {
   EditEventDraft,
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
+import { readEventTitle } from "@/components/calendar/event-reading";
 import { draftTimes } from "@/components/calendar/event-times";
+import type { TitleReading } from "@/hooks/use-task-editor";
+import { changedFields } from "@/hooks/use-task-editor";
 import { askEventSaveScope, askScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
@@ -160,6 +164,11 @@ function withEndAfterStart(draft: EventDraft): EventDraft {
   };
 }
 
+/** Only what the user set by hand; every other field follows the event or the title's reading. */
+export type EventEdits = Partial<Omit<CreateEventDraft, "mode">>;
+
+export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
+
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
 function recurrenceToSend(
   draft: EventDraft,
@@ -185,20 +194,41 @@ const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
 
 export function useEventEditor({
+  editsState: [edits, setEdits],
   initialDraft,
   onClose,
+  reading,
 }: {
+  editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
   initialDraft: EventDraft;
   onClose: () => void;
+  reading: EventTitleReading | null;
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
-  const [draft, setDraft] = useState(initialDraft);
+
+  const typedTitle = (edits.summary ?? initialDraft.summary).trim();
+  // While a newer reading runs, the one shown is of earlier text.
+  const { draft: untouched, title: readTitle } = readEventTitle(
+    initialDraft,
+    reading?.parse.task ?? null,
+    appTimeZone,
+    reading?.parse.status === "done" ? typedTitle : undefined
+  );
+  const draft = withEndAfterStart({ ...untouched, ...edits });
+  const savedTitle = readTitle ?? typedTitle;
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
-    setDraft((current) => withEndAfterStart(updater(current)));
+    setEdits((current) => {
+      const shown = withEndAfterStart({ ...untouched, ...current });
+      // Only what this change touched becomes the user's own.
+      return {
+        ...current,
+        ...changedFields(shown, withEndAfterStart(updater(shown))),
+      };
+    });
   }
 
   const sourceEvent = draft.mode === "edit" ? draft.sourceEvent : undefined;
@@ -258,19 +288,24 @@ export function useEventEditor({
       ) >= 0;
 
   const sentRecurrence = recurrenceToSend(draft, seriesRecurrence);
-  const payload = {
-    colorId: draft.colorId ?? undefined,
-    conferenceData: draft.conferenceData ?? undefined,
-    description: draft.description.trim() || undefined,
-    end: sentTimes.end,
-    location: draft.location.trim() || undefined,
-    recurrence: sentRecurrence,
-    start: sentTimes.start,
-    summary: draft.summary.trim(),
-  };
+
+  function payloadOf(from: EventDraft, summary: string) {
+    const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
+    return {
+      colorId: from.colorId ?? undefined,
+      conferenceData: from.conferenceData ?? undefined,
+      description: from.description.trim() || undefined,
+      end: times.end,
+      location: from.location.trim() || undefined,
+      recurrence: recurrenceToSend(from, seriesRecurrence),
+      start: times.start,
+      summary,
+    };
+  }
 
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
+    const payload = payloadOf(current, current.summary.trim());
     // For the series, only what the user changed: a rescheduled
     // occurrence's own title doesn't spread to it, and a field the editor
     // never showed (guests, say) can't carry an old copy onto the series.
@@ -347,20 +382,35 @@ export function useEventEditor({
   }
 
   const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
-  const canSave = draft.summary.trim().length > 0 && endsInOrder && hasChanges;
+  const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
 
   function save() {
     if (!canSave) {
       return;
     }
     if (draft.mode === "create") {
-      createEvent.mutate({
-        accountId: draft.calendar.accountId,
-        calendarId: draft.calendar.calendarId,
-        event: payload,
-        failureMessage: CREATE_FAILED,
-      });
+      const create = (finalRead: ParsedTask | null) => {
+        const final = readEventTitle(
+          initialDraft,
+          finalRead,
+          appTimeZone,
+          typedTitle
+        );
+        const event = withEndAfterStart({ ...final.draft, ...edits });
+        createEvent.mutate({
+          accountId: event.calendar.accountId,
+          calendarId: event.calendar.calendarId,
+          event: payloadOf(event, final.title ?? typedTitle),
+          failureMessage: CREATE_FAILED,
+        });
+      };
       onClose();
+      if (reading && reading.parse.status !== "done") {
+        // ✓ can beat the model's first load; wait for its reading of the title.
+        reading.resolve().then(create);
+      } else {
+        create(reading?.parse.task ?? null);
+      }
       return;
     }
     if (!repeats(draft)) {
@@ -434,6 +484,9 @@ export function useEventEditor({
       day: repeatDay,
       failed: series.ruleFailed,
       pattern: repeatPattern,
+      /** The repeat is what was read in a new event's title. */
+      read:
+        untouched.recurrence !== initialDraft.recurrence && !edits.recurrence,
       retry: series.retry,
       rule: repeatRule,
       setRule: setRepeatRule,
@@ -456,6 +509,8 @@ export function useEventEditor({
     },
     requestDelete,
     save,
+    /** The title a save gives the event: a new one's without what was read. */
+    savedTitle,
     updateDraft,
   };
 }
