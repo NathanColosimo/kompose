@@ -1,5 +1,11 @@
 # Mobile app (Expo / React Native)
 
+`apps/native` is the iPhone app. This note holds what its code and comments
+don't say: rules for new code, what was tried and dropped, and limits that
+are deliberate. Why an odd piece of code is the way it is, is in the comment
+on it; read that before simplifying it. The task page has
+[mobile-task-editor.md](./mobile-task-editor.md).
+
 ## Architecture
 
 - **Expo SDK 58** with React Native 0.88.1 and the New Architecture.
@@ -25,7 +31,8 @@
     the server signs the app out without waiting for the next foreground.
   - A network error while checking the session keeps the signed-in state;
     only a missing or expired session signs the app out.
-- **Date/time inputs**: BNA UI `DatePicker` (bottom-sheet based).
+- **Date/time inputs**: the editors use the native iOS pickers from
+  `@expo/ui`, opened inside the form row (see "Forms").
 - **Styling**: Uniwind + Tailwind CSS v4 + BNA UI components.
 - **Theming**: see [mobile-theme.md](./mobile-theme.md) for tokens, fonts, switching, and persistence.
 - **Sizing scale**: Uniwind default `rem` base (16px), with no NativeWind compatibility polyfill.
@@ -46,30 +53,14 @@ The project uses BNA UI as its component library for utility-class-styled primit
    ```
 3. Adjust generated component APIs to match app conventions (`Icon as={...}`, shared `Text` variants, theme hooks).
 
-### Existing UI components
-
-Components live in `apps/native/components/ui/`:
-- `button.tsx` - Primary button + icon/loading variants
-- `checkbox.tsx` - Styled checkbox control
-- `input.tsx` / `textarea.tsx` - Text and multiline inputs
-- `text.tsx` / `icon.tsx` / `view.tsx` - Shared primitives
-- `date-picker.tsx` - Date/time picker for all scheduling flows
-- `bottom-sheet.tsx`, `tabs.tsx`, `switch.tsx`, `alert-dialog.tsx` - Core app interaction patterns
+ What opens over a screen is native: a pushed page, a short sheet, a native
+menu, or `Alert`, not a view the app draws.
 
 ## Implementation
 
 ### Modal dismissal
 
 A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
-
-### Tasks implementation
-
-- Layout: `apps/native/app/(tabs)/(tasks)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(tasks)/index.tsx`
-- Data hook: `packages/state/src/hooks/use-tasks.ts` (imported via `@kompose/state/hooks`)
-- Editor flow (shared by the Tasks and Calendar tabs): `apps/native/hooks/use-task-editor-flow.ts`
-  owns the draft, create/save/delete/toggle-done, and the recurring-task scope prompts,
-  which render through `apps/native/components/tasks/task-scope-dialogs.tsx`.
 
 ### Google calendar visibility picker
 
@@ -108,9 +99,45 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   adds nothing to the address, so when all three tabs had an `index.tsx`,
   `/` matched them all and a link to the app opened the calendar.
 
+### Pages, sheets and menus
+
+- **An editor or a long list is a page pushed on the root stack**
+  (`usePageScreenOptions`), never a tall sheet. A sheet that tall takes the
+  whole screen without using it, its swipe down fights the form's scroll,
+  and a scrolling list in one takes the swipe that should close it.
+- **A pushed page's bar has no background; `ScrolledBar` draws it** from
+  the scroll offset, so a page that isn't a `FormScroll` renders one after
+  its scroll view. iOS's own scroll edge effect is off for these pages: the
+  soft one left a title's words showing between the buttons and behind the
+  clock, and the hard one draws a band, lighter than the page, on a page
+  that hasn't scrolled.
+- **Saves are optimistic.** ✓ closes the page at once, and a failed write
+  rolls back and shows the app's error alert. Nothing holds a page open to
+  wait for a save.
+
 ### Links
 
 Every address works as a `kompose://` link, and any app can open one.
+
+## Forms
+
+`apps/native/components/form/form.tsx` holds what an editor page is built
+from. Settings pages are made of the same `FormSection` cards.
+
+- **A value that can't be saved can't be entered:** numbers are steppers
+  and choices are native menus.
+- A picker opens inside its row, in a `FormDrawer`, not in a sheet.
+- The file's odd parts (its own scroll insets, drawers built while closed
+  and one at a time, the hidden copy that sizes a text field, no
+  `autoFocus`) each fix something that was measured. The comment on each
+  says what.
+
+### Picking a day
+
+`DayPicker` (`components/form/day-picker.tsx`) is the one calendar a day is
+picked from, in forms and in sheets. It replaced SwiftUI's graphical
+`DatePicker`, which always draws some day as chosen (an unset date had to
+be set to today for its calendar to open) and is set in the system font.
 
 ## Auth + RPC
 
@@ -153,9 +180,8 @@ Example:
 
 ## Editor behavior
 
-See [mobile-task-popover.md](./mobile-task-popover.md) and
-[mobile-event-popover.md](./mobile-event-popover.md) for editor layouts,
-creation flows, and recurrence scope prompts.
+See [mobile-event-popover.md](./mobile-event-popover.md) for the event
+editor's layout, creation flow, and recurrence scope prompts.
 
 ## Dependency baseline
 
