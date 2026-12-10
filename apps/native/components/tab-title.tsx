@@ -2,7 +2,9 @@ import { Stack } from "expo-router/stack";
 import { useWindowDimensions } from "react-native";
 import { Text } from "@/components/ui/text";
 
-const BUTTONS_WIDTH = 240;
+// Room for three bar buttons with the bar's margins. iOS folds the buttons
+// into a menu when a title leaves them less.
+const BUTTONS_WIDTH = 200;
 
 /**
  * A bar item, not the native title: iOS centres that on a bar with no

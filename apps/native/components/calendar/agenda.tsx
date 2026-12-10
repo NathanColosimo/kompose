@@ -2,7 +2,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { monthWindows } from "@kompose/state/atoms/current-date";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
-import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   createContext,
   isValidElement,
@@ -21,8 +21,10 @@ import Animated, {
   useScrollOffset,
   useSharedValue,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { TabTitle } from "@/components/tab-title";
+import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -344,13 +346,9 @@ interface AgendaProps {
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
+  onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
   refreshControl: ReactElement<RefreshControlProps>;
-  /** Kept at the first and last days with a row on screen. */
-  shownDaysRef: RefObject<{
-    first: Temporal.PlainDate;
-    last: Temporal.PlainDate;
-  }>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
 }
@@ -368,13 +366,14 @@ export function Agenda({
   onOpenEvent,
   onOpenTask,
   onOpenWorkout,
+  onShownDays,
   onToggleTask,
   refreshControl,
-  shownDaysRef,
   start,
   today,
 }: AgendaProps) {
   const { isDarkColorScheme } = useColorScheme();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const rows = useMemo(
     () => agendaRows({ earlier, items, later, start, today }),
     [earlier, items, later, start, today]
@@ -396,13 +395,10 @@ export function Agenda({
       const bottom = viewableItems.at(-1)?.item;
       if (top && bottom) {
         setTopMonth(top.day.toPlainYearMonth().toString());
-        shownDaysRef.current = {
-          first: top.day,
-          last: bottom.type === "gap" ? bottom.last : bottom.day,
-        };
+        onShownDays(top.day, bottom.type === "gap" ? bottom.last : bottom.day);
       }
     },
-    [shownDaysRef]
+    [onShownDays]
   );
 
   // In a layout effect, so no frame shows the new rows anywhere else.
@@ -518,6 +514,8 @@ export function Agenda({
         StickyHeaderComponent={StickyHeading}
         stickyHeaderIndices={headings}
       />
+      {/* The tab bar is as tall as the bottom inset. */}
+      <BottomFade solid={bottomInset} />
     </AgendaScrollContext>
   );
 }
