@@ -470,6 +470,33 @@ export function titleWithout(original: Span[], fields: Label[], text?: string) {
   return sentence(cleanField(title).replace(LEADING_TO_PATTERN, ""));
 }
 
+/**
+ * "every weekday 9am" as the repeat "every weekday" and the start "9am":
+ * the model reads both as one repeat. A repeat with no time comes back whole.
+ */
+export function splitRepeatTime(span: Span): Span[] {
+  const words = [...span.text.matchAll(/\S+/gu)];
+  for (let index = 1; index < words.length; index += 1) {
+    const at = words[index]?.index ?? 0;
+    const before = readWhen(span.text.slice(0, at)).phrase;
+    const after = readWhen(span.text.slice(at)).phrase;
+    const piece = (from: number, to: number, label: Label): Span => ({
+      end: span.start + to,
+      label,
+      start: span.start + from,
+      text: span.text.slice(from, to),
+    });
+    const head = span.text.slice(0, at).trimEnd().length;
+    if (before.repeat && !before.time && isClockOnly(after)) {
+      return [piece(0, head, "R"), piece(at, span.text.length, "S")];
+    }
+    if (isClockOnly(before) && after.repeat && !after.time) {
+      return [piece(0, head, "S"), piece(at, span.text.length, "R")];
+    }
+  }
+  return [span];
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   now,

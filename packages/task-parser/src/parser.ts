@@ -32,7 +32,7 @@ const NOT_NAME_PATTERN = /[^\p{L}\p{N}\s&/]/gu;
 const SEPARATOR_PATTERN = /[\s_-]+/gu;
 
 /** A tag name as typed: no emoji, "#", case, or "tag" word. */
-function tagKey(name: string) {
+export function tagKey(name: string) {
   return name
     .replace(SEPARATOR_PATTERN, " ")
     .replace(TAG_WORD_PATTERN, "")
