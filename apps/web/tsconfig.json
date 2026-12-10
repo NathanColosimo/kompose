@@ -17,8 +17,7 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"],
-      "fumadocs-mdx:collections/*": ["./.source/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
