@@ -216,6 +216,11 @@ function positionStyle({
 }
 
 interface BlockTextProps {
+  /**
+   * Drawn by the carry layer, which changes its width between the all-day
+   * row and the hours: its title's fit isn't kept.
+   */
+  carried?: boolean;
   /** Free text under everything else, in whatever whole lines are left. */
   description?: string | null;
   details?: BlockDetail[];
@@ -227,6 +232,11 @@ interface BlockTextProps {
    * compact block, or a strip left above a later one); see `textRoom`.
    */
   room?: number;
+  /**
+   * The card's parts beside the text (a colour bar, a checkbox), told apart:
+   * with `width`, they set the room a title fits in.
+   */
+  sides: string;
   start: Temporal.ZonedDateTime;
   struck?: boolean;
   /** Fit the title on one 12pt line, for a thin block or strip. */
@@ -356,8 +366,37 @@ function titleLinesLaidOut(kept: number, maxLines: number) {
   return kept === CUT_BY_IOS ? maxLines : maxLines + 1;
 }
 
+/** Where a title's fit ended, with the lines it took. */
+interface TitleFit {
+  broken: string | null;
+  hyphenated: boolean;
+  kept: number;
+  lines: number;
+}
+
+/**
+ * Each title's fit by `fitKey`, so a title drawn again (a page turned back
+ * to, an event that repeats) is laid out once instead of a few times.
+ */
+const titleFits = new Map<string, TitleFit>();
+
+function keptTitleFit(fitKey: string | undefined) {
+  return fitKey === undefined ? undefined : titleFits.get(fitKey);
+}
+
+function rememberTitleFit(fitKey: string | undefined, fit: TitleFit) {
+  if (fitKey === undefined) {
+    return;
+  }
+  if (titleFits.size >= 2000) {
+    titleFits.clear();
+  }
+  titleFits.set(fitKey, fit);
+}
+
 /** Keeps a title's words whole; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
+  fitKey,
   maxLines,
   oneLine,
   onLines,
@@ -366,6 +405,8 @@ function BlockTitle({
   title,
   type,
 }: {
+  /** The title and everything its fit depends on, to keep the fit under. */
+  fitKey?: string;
   maxLines: number;
   oneLine: boolean;
   /** The lines the title takes, for fitting what goes under it. */
@@ -377,13 +418,16 @@ function BlockTitle({
 }) {
   // A narrow block's long words may break at a hyphen from the start, and
   // another's once its first word is too long for a line (larger text).
-  const [hyphenated, setHyphenated] = useState(type.narrow);
+  const fitted = keptTitleFit(fitKey);
+  const [hyphenated, setHyphenated] = useState(
+    fitted?.hyphenated ?? type.narrow
+  );
   // With the breaks set in it so far (`breakAtSoftHyphen`).
-  const [broken, setBroken] = useState<string | null>(null);
+  const [broken, setBroken] = useState(fitted?.broken ?? null);
   const text = broken ?? (hyphenated ? hyphenate(title) : title);
   const words = titleWords(text);
   // How many of its words are drawn whole, or how iOS cuts it.
-  const [kept, setKept] = useState(words.length);
+  const [kept, setKept] = useState(fitted?.kept ?? words.length);
   if (kept === NOT_DRAWN) {
     return null;
   }
@@ -408,7 +452,14 @@ function BlockTitle({
           }
           const fit = kept > 0 ? wholeWordsThatFit(lines, maxLines) : null;
           if (fit === null) {
-            onLines?.(Math.min(lines.length, maxLines));
+            const taken = Math.min(lines.length, maxLines);
+            rememberTitleFit(fitKey, {
+              broken,
+              hyphenated,
+              kept,
+              lines: taken,
+            });
+            onLines?.(taken);
             return;
           }
           const firstTooLong = fit === 0 && kept === words.length;
@@ -563,11 +614,13 @@ function BlockRest({
  * a task's description in the whole lines left.
  */
 function BlockText({
+  carried = false,
   description,
   details = [],
   end,
   minutes,
   room,
+  sides,
   start,
   struck = false,
   tight = false,
@@ -603,10 +656,20 @@ function BlockText({
           ? CAPPED_TITLE_LINES
           : Number.POSITIVE_INFINITY
       );
+  const fitKey = [
+    title,
+    maxTitleLines,
+    width,
+    sides,
+    scale,
+    tight,
+    isShort,
+  ].join("\n");
+  const keptKey = carried ? undefined : fitKey;
   // Until the title is laid out, assume it takes its lines up to three,
   // which few titles pass, so the time under it rarely shows a frame late.
   const [titleLineCount, setTitleLineCount] = useState(
-    Math.min(maxTitleLines, 3)
+    () => keptTitleFit(keptKey)?.lines ?? Math.min(maxTitleLines, 3)
   );
   const titleCount = Math.min(titleLineCount, maxTitleLines);
   const titlePt = titleCount * 14;
@@ -643,8 +706,9 @@ function BlockText({
         style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle
+          fitKey={keptKey}
           // The words that fit are found again for another title or room.
-          key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
+          key={fitKey}
           maxLines={maxTitleLines}
           oneLine={isShort}
           onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}
@@ -654,18 +718,20 @@ function BlockText({
           type={type}
         />
         {isShort ? (
-          <Text
-            allowFontScaling={false}
-            className={meta}
-            style={blockType(10, line, scale)}
-          >
-            {start.toLocaleString(undefined, {
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-          </Text>
+          <>
+            <Text
+              allowFontScaling={false}
+              className={meta}
+              style={blockType(10, line, scale)}
+            >
+              {start.toLocaleString(undefined, {
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+            </Text>
+            {inline}
+          </>
         ) : null}
-        {isShort ? inline : null}
       </View>
       {fitsRest ? (
         <BlockTimeRow
@@ -1153,7 +1219,7 @@ interface CardProps
   extends CardFit,
     Pick<
       BlockTextProps,
-      "details" | "end" | "minutes" | "start" | "title" | "width"
+      "carried" | "details" | "end" | "minutes" | "start" | "title" | "width"
     > {
   /** Without one a task is a plain card. */
   color: string | undefined;
@@ -1170,6 +1236,7 @@ interface EventCardProps extends CardProps {
 }
 
 export function EventCard({
+  carried,
   color,
   cutTop,
   details,
@@ -1203,10 +1270,13 @@ export function EventCard({
           top={top}
         >
           <BlockText
+            carried={carried}
             details={details}
             end={end}
             minutes={textMinutes}
             room={textRoom(textMinutes, drawn, height)}
+            // A declined event has no colour bar.
+            sides={surface.declined ? "event" : "event, bar"}
             start={start}
             struck={surface.declined}
             tight={isTight(textMinutes)}
@@ -1333,6 +1403,7 @@ interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
 }
 
 export function TaskCard({
+  carried,
   color,
   cutTop,
   description,
@@ -1390,11 +1461,13 @@ export function TaskCard({
           >
             <View className="min-w-0 flex-1">
               <BlockText
+                carried={carried}
                 description={description}
                 details={details}
                 end={end}
                 minutes={textMinutes}
                 room={textRoom(textMinutes, drawn, height)}
+                sides={color ? "task, bar" : "task"}
                 start={start}
                 struck={done}
                 tight={tight}
