@@ -3,7 +3,13 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import type { DayStrip } from "./day-paging";
-import { jumpedStrip, releasePage, stripSlots, weekOf } from "./day-paging";
+import {
+  eventDays,
+  jumpedStrip,
+  releasePage,
+  stripSlots,
+  weekOf,
+} from "./day-paging";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
 
@@ -37,6 +43,31 @@ test("turning a page draws nothing new until the strip comes to rest", () => {
   // A second swipe before it rests reaches the edge of what is drawn.
   const again = { ...turning, center: turning.date, date: day("2026-12-08") };
   expect(drawn(again, rest)).toEqual(drawn(rest, rest));
+});
+
+test("events are loaded for every day drawn, on any day of the week and during a turn", () => {
+  const origin = day("2026-11-01");
+  for (let weekday = 0; weekday < 7; weekday += 1) {
+    const picked = day("2026-12-06").add({ days: weekday });
+    const rest = {
+      center: weekOf(picked),
+      count: 7,
+      date: weekOf(picked),
+      origin,
+    };
+    for (const pages of [-1, 1]) {
+      const next = picked.add({ days: pages * 7 });
+      // Turned, with the old page's neighbours drawn until it settles.
+      const turned = { ...rest, date: weekOf(next) };
+      const { first, last } = eventDays(next);
+      for (const shown of drawn(turned, rest)) {
+        expect(Temporal.PlainDate.compare(shown, first)).toBeGreaterThanOrEqual(
+          0
+        );
+        expect(Temporal.PlainDate.compare(shown, last)).toBeLessThanOrEqual(0);
+      }
+    }
+  }
 });
 
 test("a jump shows the new date in the slot the old one had", () => {
