@@ -5,7 +5,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { PixelRatio, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -74,7 +74,13 @@ export function useDayPager({
     Math.max(1, useAtomValue(visibleDaysCountAtom))
   );
   const count = week ? 7 : pickedCount;
-  const date = week ? weekOf(pickedDate) : pickedDate;
+  // Memoized by hand here and below: the compiler leaves values made between
+  // hook calls unmemoized, and a new date or day list each render drew every
+  // strip row's days again.
+  const date = useMemo(
+    () => (week ? weekOf(pickedDate) : pickedDate),
+    [pickedDate, week]
+  );
   const { width } = usePaneSize();
   // Whole pixels, so a column far along the strip still lands on one.
   const dayWidth =
@@ -98,27 +104,32 @@ export function useDayPager({
     drawn === "around" ? strip : null,
     null
   );
-  const firstInView = strip.origin.until(strip.date).days;
   const today = useAtomValue(todayPlainDateAtom);
-  const todayPage = week ? weekOf(today) : today;
-  const slots =
-    drawn === "none"
-      ? []
-      : stripSlots(
-          strip,
-          settled,
-          todayPage,
-          keptDay ? Temporal.PlainDate.from(keptDay) : undefined
-        );
-  const days: StripDay[] = slots.map((slot) => {
-    const day = strip.origin.add({ days: slot });
-    return {
-      date: day,
-      inView: slot >= firstInView && slot < firstInView + count,
-      key: day.toString(),
-      slot,
-    };
-  });
+  const todayPage = useMemo(
+    () => (week ? weekOf(today) : today),
+    [today, week]
+  );
+  const days = useMemo((): StripDay[] => {
+    if (drawn === "none") {
+      return [];
+    }
+    const firstInView = strip.origin.until(strip.date).days;
+    const slots = stripSlots(
+      strip,
+      settled,
+      todayPage,
+      keptDay ? Temporal.PlainDate.from(keptDay) : undefined
+    );
+    return slots.map((slot) => {
+      const day = strip.origin.add({ days: slot });
+      return {
+        date: day,
+        inView: slot >= firstInView && slot < firstInView + count,
+        key: day.toString(),
+        slot,
+      };
+    });
+  }, [count, drawn, keptDay, settled, strip, todayPage]);
 
   const position = useSharedValue(0);
   const rest = useSharedValue(0);
