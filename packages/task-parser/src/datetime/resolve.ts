@@ -19,8 +19,10 @@ import { DAY_PARTS, TIME_UNITS } from "./lexicon";
 
 interface When {
   date: Temporal.PlainDate;
-  /** End of an explicit time range ("2-2:30pm"). */
+  /** End of an explicit time range ("2-2:30pm", "fri 6pm to sun 2pm"). */
   end: Temporal.PlainDateTime | null;
+  /** The last of a range of days ("dec 19-21"). */
+  lastDay?: Temporal.PlainDate;
   recurrence: TaskRecurrence | null;
   /** Null when the phrase named a day but no time. */
   time: Temporal.PlainTime | null;
@@ -273,8 +275,9 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   } else if (
     end.meridiem === null &&
     Temporal.PlainTime.compare(endTime, startTime) <= 0 &&
-    end.hour < 12
+    end.hour <= 12
   ) {
+    // "9pm-1" ends at 1am, and "9pm-12" at midnight, not noon.
     endTime = endTime.add({ hours: 12 });
   }
   return { end: endTime, time: startTime };
@@ -352,20 +355,29 @@ function countIn(
 }
 
 /** The start and end times a phrase names, or its day part's hour. */
-function timesOf({ end, noTime, part, time }: Phrase) {
+function timesOf({ allDay, end, noTime, part, time }: Phrase) {
   if (time && end) {
     return rangeOf(time, end, part);
   }
   if (time) {
     return { end: null, time: clockOf(time, part) };
   }
-  if (part && !noTime) {
+  if (part && !(noTime || allDay)) {
     return {
       end: null,
       time: Temporal.PlainTime.from({ hour: DAY_PARTS[part] }),
     };
   }
   return { end: null, time: null };
+}
+
+/** Whether a phrase's time range ends past midnight ("10pm-1am"). */
+export function crossesMidnight(phrase: Phrase) {
+  if (!(phrase.time && phrase.end)) {
+    return false;
+  }
+  const { end, time } = rangeOf(phrase.time, phrase.end, phrase.part);
+  return Temporal.PlainTime.compare(end, time) <= 0;
 }
 
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */
@@ -523,6 +535,16 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   ) {
     date = date.add({ days: 1 });
   }
+  const lastDay = phrase.lastDay && resolveDay(phrase.lastDay, date);
+  if (lastDay && Temporal.PlainDate.compare(lastDay, date) > 0) {
+    return {
+      date,
+      end: time && end ? lastDay.toPlainDateTime(end) : null,
+      lastDay,
+      recurrence: null,
+      time,
+    };
+  }
   return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
 }
 
@@ -562,7 +584,7 @@ function resolveRepeat(
   context: Context,
   repeatCutoff?: Temporal.PlainTime | null
 ): When | null {
-  const { date, local, start, time, today } = context;
+  const { date, end, local, start, time, today } = context;
   const { day } = phrase;
   const rule = { ...repeat };
   let from = start ?? today;
@@ -599,7 +621,8 @@ function resolveRepeat(
   return (
     first && {
       date: first,
-      end: null,
+      // "every 2 hours from 10 to 4" is a window, not each one's length.
+      end: rule.unsupported ? null : rangeEndAt(first, time, end),
       recurrence: toRecurrence(rule, first, today),
       time,
     }

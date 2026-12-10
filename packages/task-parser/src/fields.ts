@@ -4,6 +4,7 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
+import { crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -62,12 +63,32 @@ const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
+const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
+const AND_PATTERN = /\sand\s/iu;
+const AT_CUE_PATTERN = /(?:^|\s)(?:at|@)\s*$/iu;
+const HOUR_ON_PATTERN = /^\d{1,2}(?::[0-5]\d)?\s+on\s/iu;
 
 /** Restore a cue that sits just outside the labelled schedule. */
 function withScheduleContext(span: Span, text?: string) {
   const phrase = span.text.trim();
   if (!text) {
     return phrase;
+  }
+  // "between [12 and 1:30]": without its cue, "and" lists two times.
+  if (
+    BETWEEN_CUE_PATTERN.test(text.slice(0, span.start)) &&
+    AND_PATTERN.test(phrase)
+  ) {
+    return `between ${phrase}`;
+  }
+  // "at [3 on dec 19]": without its cue, 3 is just a number. Not when the
+  // cue would make a clock of a range's last day ("at 8 on dec 19-20").
+  if (
+    HOUR_ON_PATTERN.test(phrase) &&
+    AT_CUE_PATTERN.test(text.slice(0, span.start)) &&
+    !readWhen(phrase).phrase.lastDay
+  ) {
+    return `at ${phrase}`;
   }
   const dotted = DOTTED_PAIR_PATTERN.test(phrase);
   if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
@@ -240,6 +261,74 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
   );
 }
 
+/** "Fridays", "tuesday nights": the tokenizer reads some plurals as one day. */
+const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
+
+/**
+ * Repeat spans that name one stretch of time and no repeat ("10:30pm til
+ * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
+ * ranges across midnight or days as repeats.
+ */
+function onceNotRepeat(spans: Span[]) {
+  const repeats = spans.filter(({ label }) => label === "R");
+  if (!repeats.length) {
+    return spans;
+  }
+  const text = repeats.map((span) => span.text).join(" ");
+  const { phrase, tokens } = readWhen(text);
+  const { day, lastDay } = phrase;
+  // "fri 7am through dec 18" still repeats until the 18th.
+  const stretch = lastDay
+    ? lastDay.type === day?.type
+    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
+  return !phrase.repeat && day && stretch && !PLURAL_DAY_PATTERN.test(text)
+    ? spans.map(
+        (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
+      )
+    : spans;
+}
+
+// Not "—": "tomorrow at 10 — eow" sets a deadline apart.
+const RANGE_GAP_PATTERN = /^\s*(?:[-–]|to|through|thru|till|til|until)\s*$/iu;
+
+/** Whether `text` reads as one stretch of time, not a list or a repeat. */
+function isOneStretch(text: string) {
+  const { phrase } = readWhen(text);
+  return !phrase.repeat && Boolean(phrase.end || phrase.lastDay);
+}
+
+/**
+ * "[S:fri 6pm] - [U:sun 6pm]": a start and a deadline joined only by a range
+ * word are one range, so its end keeps its time. "[S:fri 4pm] - [U:monday]"
+ * reads as two days, so it stays a start and a deadline.
+ */
+function joinRanges(spans: Span[], text: string) {
+  const joined: Span[] = [];
+  for (const span of spans) {
+    const previous = joined.at(-1);
+    const gap = previous && text.slice(previous.end, span.start);
+    const range = previous && text.slice(previous.start, span.end);
+    if (
+      previous?.label === "S" &&
+      span.label === "U" &&
+      gap !== undefined &&
+      RANGE_GAP_PATTERN.test(gap) &&
+      range &&
+      isOneStretch(range)
+    ) {
+      joined[joined.length - 1] = {
+        end: span.end,
+        label: "S",
+        start: previous.start,
+        text: range,
+      };
+    } else {
+      joined.push(span);
+    }
+  }
+  return joined.length === spans.length ? spans : joined;
+}
+
 function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
@@ -247,9 +336,11 @@ function prepareSpans(original: Span[], text?: string) {
   )
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
+  spans = onceNotRepeat(spans);
   if (!text) {
     return spans;
   }
+  spans = joinRanges(spans, text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
@@ -542,8 +633,9 @@ export function resolveFields({
 
   return {
     description: sentence(cleanField(prose.D)) || null,
-    dueDate: due?.date ?? null,
-    durationMinutes: parseDuration(cleanField(prose.M)) ?? rangeMinutes(start),
+    dueDate: due?.date ?? anchor?.lastDay ?? null,
+    durationMinutes:
+      parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
     links,
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,
@@ -564,6 +656,7 @@ function weekdayList(
 ) {
   if (
     !(phrase.repeat || hasWeekdayList(tokens)) ||
+    phrase.lastDay?.type === "weekday" ||
     ALTERNATIVE_PATTERN.test(text)
   ) {
     return null;
