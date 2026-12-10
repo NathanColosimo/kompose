@@ -2,27 +2,26 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
+import {
+  changedTimes,
+  columnUnder,
+  edgePageDirection,
+  edgeScrollSpeed,
+  snapBlockMove,
+  snapBlockResize,
+} from "./block-drag";
 
-const threeDays = { dayWidth: 100, daysAfter: 1, daysBefore: 1 };
+test("a drag lands on the nearest slot", () => {
+  expect(snapBlockMove({ startMinutes: 9 * 60, travelMinutes: 52 })).toBe(45);
+  expect(snapBlockMove({ startMinutes: 9 * 60, travelMinutes: -6 })).toBe(0);
+});
 
-test("a drag lands on the day under the finger and the nearest slot", () => {
-  expect(
-    snapBlockMove({
-      ...threeDays,
-      fingerX: 115,
-      startMinutes: 9 * 60,
-      travelMinutes: 52,
-    })
-  ).toEqual({ days: 1, lengthen: 0, minutes: 45 });
-  expect(
-    snapBlockMove({
-      ...threeDays,
-      fingerX: 96,
-      startMinutes: 9 * 60,
-      travelMinutes: -6,
-    })
-  ).toEqual({ days: 0, lengthen: 0, minutes: 0 });
+test("a drag lands on the day under the finger, of the days in view", () => {
+  expect(columnUnder(115, 100, 3)).toBe(1);
+  expect(columnUnder(96, 100, 3)).toBe(0);
+  // A finger over the hour labels, or past the last day.
+  expect(columnUnder(-30, 100, 3)).toBe(0);
+  expect(columnUnder(350, 100, 3)).toBe(2);
 });
 
 test("a move a day later and two hours earlier keeps the length", () => {
@@ -84,26 +83,35 @@ test("a block is never shorter than a slot or longer than its day", () => {
 });
 
 test("a drag lands on a slot, and a hold without one keeps the time", () => {
-  const offGrid = { ...threeDays, fingerX: 50, startMinutes: 23 * 60 + 50 };
-  expect(snapBlockMove({ ...offGrid, travelMinutes: -15 })).toEqual({
-    days: 0,
-    lengthen: 0,
-    minutes: -20,
-  });
-  expect(snapBlockMove({ ...offGrid, travelMinutes: 3 })).toEqual({
-    days: 0,
-    lengthen: 0,
-    minutes: 0,
-  });
+  const offGrid = { startMinutes: 23 * 60 + 50 };
+  expect(snapBlockMove({ ...offGrid, travelMinutes: -15 })).toBe(-20);
+  expect(snapBlockMove({ ...offGrid, travelMinutes: 3 })).toBe(0);
 });
 
-test("a drag stays on the visible days", () => {
-  expect(
-    snapBlockMove({
-      ...threeDays,
-      fingerX: -350,
-      startMinutes: 9 * 60,
-      travelMinutes: 0,
-    })
-  ).toEqual({ days: -1, lengthen: 0, minutes: 0 });
+test("a dragged block starts inside its day", () => {
+  expect(snapBlockMove({ startMinutes: 60, travelMinutes: -500 })).toBe(-60);
+  expect(snapBlockMove({ startMinutes: 23 * 60, travelMinutes: 500 })).toBe(45);
+});
+
+test("a block held near the grid's top or bottom scrolls it, faster nearer", () => {
+  const grid = { bottom: 800, top: 200 };
+  expect(edgeScrollSpeed({ ...grid, y: 500 })).toBe(0);
+  expect(edgeScrollSpeed({ ...grid, y: 264 })).toBe(0);
+  const near = edgeScrollSpeed({ ...grid, y: 760 });
+  const nearer = edgeScrollSpeed({ ...grid, y: 790 });
+  expect(near).toBeGreaterThan(0);
+  expect(nearer).toBeGreaterThan(near);
+  // Past the edge is as fast as at it.
+  expect(edgeScrollSpeed({ ...grid, y: 900 })).toBe(
+    edgeScrollSpeed({ ...grid, y: 800 })
+  );
+  expect(edgeScrollSpeed({ ...grid, y: 210 })).toBe(-nearer);
+});
+
+test("a block held at a side edge pages toward that side", () => {
+  const days = { left: 56, right: 440 };
+  expect(edgePageDirection({ ...days, x: 60 })).toBe(-1);
+  expect(edgePageDirection({ ...days, x: 30 })).toBe(-1);
+  expect(edgePageDirection({ ...days, x: 250 })).toBe(0);
+  expect(edgePageDirection({ ...days, x: 430 })).toBe(1);
 });

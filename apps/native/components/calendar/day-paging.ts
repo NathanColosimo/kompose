@@ -38,7 +38,8 @@ export function jumpedStrip(
 export function stripSlots(
   strip: DayStrip,
   settled: DayStrip | null,
-  today: Temporal.PlainDate
+  today: Temporal.PlainDate,
+  kept?: Temporal.PlainDate
 ): number[] {
   const slots = new Set<number>();
   const add = (from: Temporal.PlainDate, days: number) => {
@@ -50,6 +51,9 @@ export function stripSlots(
   add(strip.date, strip.count);
   add(strip.center, strip.count);
   add(today, strip.count);
+  if (kept) {
+    add(kept, 1);
+  }
   // Neighbours drawn at another day count are the wrong width; they are
   // dropped rather than redrawn before the page in view.
   if (settled?.count === strip.count) {
