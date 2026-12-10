@@ -190,6 +190,31 @@ export function useDayPager({
 
 export type DayPager = ReturnType<typeof useDayPager>;
 
+/**
+ * `heights` is the row's height for each drawn day, by slot. With the strip
+ * between two slots, the row is between the heights of the days in view
+ * from each.
+ */
+export function useStripRowHeight(
+  { count, position }: Pick<DayPager, "count" | "position">,
+  heights: Record<number, number>,
+  emptyHeight: number
+) {
+  return useAnimatedStyle(() => {
+    const heightFrom = (slot: number) => {
+      let tallest = emptyHeight;
+      for (let day = slot; day < slot + count; day += 1) {
+        tallest = Math.max(tallest, heights[day] ?? 0);
+      }
+      return tallest;
+    };
+    const at = position.get();
+    const from = heightFrom(Math.floor(at));
+    const to = heightFrom(Math.floor(at) + 1);
+    return { height: from + (to - from) * (at - Math.floor(at)) };
+  });
+}
+
 export function DayStripRow({
   children,
   over,
