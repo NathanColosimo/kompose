@@ -886,10 +886,13 @@ export const LIFTED_RIM_DARK = mixColor(
  */
 export function LiftedCard({
   children,
+  className = "bg-background h-full rounded-[5px]",
   lifted,
   pointerEvents,
 }: {
   children: ReactNode;
+  /** The card's shape and colour; a list's row passes its own. */
+  className?: string;
   lifted: boolean;
   pointerEvents?: "none";
 }) {
@@ -899,7 +902,7 @@ export function LiftedCard({
     <Animated.View
       // The card's own shape in the page colour, which the block has under
       // it anyway: iOS draws a shadow from a solid layer cheaply.
-      className="bg-background h-full rounded-[5px]"
+      className={className}
       pointerEvents={pointerEvents}
       style={{
         // An outline takes no room, so the card doesn't move when it shows.

@@ -38,6 +38,14 @@ import { useBesideTabBar } from "./today-button";
 /** A block, one of its handles, or an all-day bar is being dragged. */
 export const blockDraggingAtom = atom(false);
 
+/**
+ * The workspace's sidebar, which is the tray there: its right edge in
+ * window points while it is shown, else 0. Null on a phone.
+ */
+export const SidebarRightContext = createContext<SharedValue<number> | null>(
+  null
+);
+
 /** A block held at a side edge pages after this long, and again after this long. */
 const FIRST_PAGE_MS = 500;
 const NEXT_PAGE_MS = 900;
@@ -155,6 +163,7 @@ export function useDragSession({
   const trayButton = useBesideTabBar();
   const trayButtonRight =
     trayButton.side + trayButton.size + TRAY_BUTTON_SLOP_PT;
+  const sidebarRight = use(SidebarRightContext);
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -289,6 +298,18 @@ export function useDragSession({
     const isOverTrayWith = (block: Held) => {
       "worklet";
       const { x, y } = finger.get();
+      if (sidebarRight && block.part === "body") {
+        const right = sidebarRight.get();
+        if (right > 0) {
+          return x < right;
+        }
+        // Hidden, the sidebar is brought out by a task over the hours'
+        // labels, as the closed tray's button takes one.
+        return (
+          block.toTray === true &&
+          x < bounds.get().gridLeft + TIME_GUTTER_WIDTH_PT
+        );
+      }
       const isOpen = trayHeight.get() > 0;
       return (
         block.part === "body" &&
@@ -312,6 +333,7 @@ export function useDragSession({
       return (
         block.toTray === true &&
         trayHeight.get() === 0 &&
+        !sidebarRight &&
         isOverTrayButtonCorner({
           bottom: bounds.get().gridBottom,
           left: bounds.get().gridLeft + TIME_GUTTER_WIDTH_PT,
@@ -445,16 +467,22 @@ export function useDragSession({
       },
       frameOf,
       /**
-       * `at` and `columnLeft` (the left edge of the day it was taken on) are
-       * in window points. Returns the grid's scroll, or null when the finger
-       * already has another part: a handle's touch is on the body too.
+       * `at` and `columnLeft` (the left edge of the day it was taken on;
+       * without it, the first day in view) are in window points. Returns the
+       * grid's scroll, or null when the finger already has another part: a
+       * handle's touch is on the body too.
        */
-      grab: (block: Grab, at: Point, columnLeft = 0): number | null => {
+      grab: (block: Grab, at: Point, columnLeft?: number): number | null => {
         "worklet";
         if (held.get()) {
           return null;
         }
         findBounds();
+        const column =
+          columnLeft === undefined
+            ? 0
+            : (columnLeft - bounds.get().gridLeft - TIME_GUTTER_WIDTH_PT) /
+              dayWidth;
         scrolled.set(scrollTop.get());
         finger.set(at);
         reach.set({ bottom: at.y, top: at.y });
@@ -467,11 +495,7 @@ export function useDragSession({
           fingerX: at.x,
           fingerY: at.y,
           scrollTop: scrollTop.get(),
-          slot: Math.round(
-            position.get() +
-              (columnLeft - bounds.get().gridLeft - TIME_GUTTER_WIDTH_PT) /
-                dayWidth
-          ),
+          slot: Math.round(position.get() + column),
         };
         held.set(taking);
         taken.set(taking);
@@ -535,6 +559,7 @@ export function useDragSession({
     scrollRef,
     scrollTop,
     scrolled,
+    sidebarRight,
     tabBarHeight,
     taken,
     trayButtonRight,

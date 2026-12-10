@@ -43,8 +43,13 @@ import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { listName } from "@/components/workspace/list-rail";
+import {
+  SidebarCarry,
+  sidebarDraggingAtom,
+} from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
+import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
@@ -297,6 +302,20 @@ function TaskRows({
   // would fade out over the list that replaces it.
   const moves = isShown ? ROW_MOVES : undefined;
   const leaves = isShown ? ROW_LEAVES : undefined;
+  const row = (task: TaskSelectDecoded) => (
+    <TaskRow
+      actions={actions}
+      completing={completing.has(task.id)}
+      hiddenTagId={hiddenTagId}
+      onShowButtons={onShowButtons}
+      search={search}
+      selected={selected ? selected.has(task.id) : null}
+      task={task}
+      timeZone={timeZone}
+      today={today}
+    />
+  );
+  const inSidebar = useWorkspaceRole() === "sidebar";
   return (
     <>
       {items.slice(0, limit).map((item) =>
@@ -311,17 +330,11 @@ function TaskRows({
           />
         ) : (
           <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
-            <TaskRow
-              actions={actions}
-              completing={completing.has(item.task.id)}
-              hiddenTagId={hiddenTagId}
-              onShowButtons={onShowButtons}
-              search={search}
-              selected={selected ? selected.has(item.task.id) : null}
-              task={item.task}
-              timeZone={timeZone}
-              today={today}
-            />
+            {inSidebar ? (
+              <SidebarCarry task={item.task}>{row(item.task)}</SidebarCarry>
+            ) : (
+              row(item.task)
+            )}
           </Animated.View>
         )
       )}
@@ -620,6 +633,8 @@ export default function TasksScreen() {
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
   const inSidebar = pane?.role === "sidebar";
+  // The sidebar holds still while something is carried.
+  const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
     if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
       return;
@@ -843,6 +858,7 @@ export default function TasksScreen() {
           />
         }
         removeClippedSubviews
+        scrollEnabled={!isDragging}
         scrollEventThrottle={100}
       >
         {search || inSidebar ? null : (
