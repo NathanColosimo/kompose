@@ -4,6 +4,7 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
+import { crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -62,12 +63,21 @@ const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
+const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
+const AND_PATTERN = /\sand\s/iu;
 
 /** Restore a cue that sits just outside the labelled schedule. */
 function withScheduleContext(span: Span, text?: string) {
   const phrase = span.text.trim();
   if (!text) {
     return phrase;
+  }
+  // "between [12 and 1:30]": without its cue, "and" lists two times.
+  if (
+    BETWEEN_CUE_PATTERN.test(text.slice(0, span.start)) &&
+    AND_PATTERN.test(phrase)
+  ) {
+    return `between ${phrase}`;
   }
   const dotted = DOTTED_PAIR_PATTERN.test(phrase);
   if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
@@ -240,6 +250,33 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
   );
 }
 
+/** "Fridays", "tuesday nights": the tokenizer reads some plurals as one day. */
+const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
+
+/**
+ * Repeat spans that name one stretch of time and no repeat ("10:30pm til
+ * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
+ * ranges across midnight or days as repeats.
+ */
+function onceNotRepeat(spans: Span[]) {
+  const repeats = spans.filter(({ label }) => label === "R");
+  if (!repeats.length) {
+    return spans;
+  }
+  const text = repeats.map((span) => span.text).join(" ");
+  const { phrase, tokens } = readWhen(text);
+  const { day, lastDay } = phrase;
+  // "fri 7am through dec 18" still repeats until the 18th.
+  const stretch = lastDay
+    ? lastDay.type === day?.type
+    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
+  return !phrase.repeat && day && stretch && !PLURAL_DAY_PATTERN.test(text)
+    ? spans.map(
+        (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
+      )
+    : spans;
+}
+
 function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
@@ -247,6 +284,7 @@ function prepareSpans(original: Span[], text?: string) {
   )
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
+  spans = onceNotRepeat(spans);
   if (!text) {
     return spans;
   }
@@ -542,8 +580,9 @@ export function resolveFields({
 
   return {
     description: sentence(cleanField(prose.D)) || null,
-    dueDate: due?.date ?? null,
-    durationMinutes: parseDuration(cleanField(prose.M)) ?? rangeMinutes(start),
+    dueDate: due?.date ?? anchor?.lastDay ?? null,
+    durationMinutes:
+      parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
     links,
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,
@@ -564,6 +603,7 @@ function weekdayList(
 ) {
   if (
     !(phrase.repeat || hasWeekdayList(tokens)) ||
+    phrase.lastDay?.type === "weekday" ||
     ALTERNATIVE_PATTERN.test(text)
   ) {
     return null;
