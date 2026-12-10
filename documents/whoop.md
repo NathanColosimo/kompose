@@ -1,13 +1,12 @@
-# WHOOP Integration
+# WHOOP
 
-Surfaces WHOOP health data (recovery, strain, sleep, workouts) on the calendar week view. Users link their WHOOP account via OAuth.
-
-## How it works
-
-1. User links their WHOOP account on the settings page via OAuth (Better Auth `genericOAuth` plugin).
-2. On the dashboard, Jotai atoms fetch the day metrics and activities for the visible month window (`days.list`).
-3. The server fetches cycles, recoveries, sleeps, and workouts from the WHOOP Developer API v2, groups them by calendar day using a cycle-centric model, and stores them in Postgres. Reads answer from the stored rows.
-4. The frontend renders daily stats as header badges, sleep/naps as background bands, and workouts as timed event blocks.
+WHOOP is a plugin ([plugins.md](./plugins.md)) that brings recovery, strain,
+sleep and workouts. The server fetches cycles, recoveries, sleeps and
+workouts from the WHOOP Developer API v2, groups them by day, and stores
+them in `day_metric` and `activity`. WHOOP has no route of its own: the apps
+read the rows with `days.list`, and nothing on the calendar is specific to
+WHOOP. The client is `packages/whoop`; the service is
+`packages/api/src/routers/whoop/service.ts`.
 
 ## OAuth & Account Linking
 
@@ -17,19 +16,11 @@ Surfaces WHOOP health data (recovery, strain, sleep, workouts) on the calendar w
 - `getUserInfo` callback fetches `/developer/v1/user/profile/basic` during the OAuth flow to populate the user's name and email
 - Configured in `packages/auth/src/index.ts` under `genericOAuth`
 
-Better Auth 1.7 uses `linkSocial({ provider: "whoop" })` and the shared social
-callback route. Register `https://kompose.dev/api/auth/callback/whoop` in the
-[WHOOP Developer Dashboard](https://developer.whoop.com/). For development, use
-`https://local.kompose.dev/api/auth/callback/whoop`. The previous
-`/api/auth/oauth2/callback/whoop` route is no longer used. PKCE stays enabled by
-default.
-
-The app's WHOOP RPC inputs use the provider account ID (`account.accountId`).
-The service resolves it to the user's own WHOOP connection before it reads any
-row. Stored rows belong to the connection, so unlinking deletes them and
-relinking starts fresh. `getLinkedAccessToken` uses the account row when
-calling Better Auth. Better Auth token, profile, and unlink APIs require the
-local row ID (`account.id`).
+Linking is `linkSocial({ provider: "whoop" })` on the shared social callback
+route. Register `https://kompose.dev/api/auth/callback/whoop` in the
+[WHOOP Developer Dashboard](https://developer.whoop.com/), and
+`https://local.kompose.dev/api/auth/callback/whoop` for development. PKCE
+stays on.
 
 WHOOP refresh tokens work once. `packages/auth/src/oauth-tokens.ts` refreshes
 every plugin account's tokens under a row lock, so two requests can't spend the
@@ -39,36 +30,11 @@ must also ask for `scope=offline` to get a new refresh token, which is
 `oauth-tokens.test.ts` covers the lock against a real Postgres; it skips without
 `DATABASE_URL`, so it only runs locally.
 
-## Packages
+## API client
 
-```
-packages/whoop/          — WHOOP API client + schemas (standalone, no app dependencies)
-├── src/client.ts        — Effect-based API client (cycles, recoveries, sleeps, workouts)
-├── src/errors.ts        — WhoopApiError, WhoopParseError (Schema.TaggedError)
-└── src/schema.ts        — Zod schemas for all WHOOP API response types
-
-packages/api/src/routers/whoop/   — Effect service; WHOOP has no route of its own
-└── service.ts           — WhoopService (grouping, sync into day_metric and activity)
-
-packages/api/src/routers/days/           — `days.list`, the request the apps read every plugin's day data with
-packages/state/src/atoms/day-data.ts     — Jotai atoms for frontend state
-```
-
-## API Client
-
-`createWhoopClient(accessToken)` returns an object whose methods return typed Effects:
-
-| Method | Returns | Error channel |
-|--------|---------|---------------|
-| `listCycles(params)` | `WhoopCycle[]` | `WhoopApiError \| WhoopParseError` |
-| `listRecoveries(params)` | `WhoopRecovery[]` | `WhoopApiError \| WhoopParseError` |
-| `listSleeps(params)` | `WhoopSleep[]` | `WhoopApiError \| WhoopParseError` |
-| `listWorkouts(params)` | `WhoopWorkout[]` | `WhoopApiError \| WhoopParseError` |
-| `getSleep(id)` | `WhoopSleep` | `WhoopApiError \| WhoopParseError` |
-| `getWorkout(id)` | `WhoopWorkout` | `WhoopApiError \| WhoopParseError` |
-
-- Pagination: follows `next_token` with `limit: 25` (API max) per page
-- All response bodies are validated against Zod schemas with `.loose()` for forward compatibility
+- Lists follow `next_token`, 25 a page (the API's maximum).
+- Every response is checked against a Zod schema with `.loose()`, so a field
+  WHOOP adds doesn't fail a parse.
 
 ## Day Grouping Model
 
@@ -137,44 +103,20 @@ WHOOP calls `POST /api/webhooks/whoop` when a workout, sleep or recovery of a li
 - **Calls that arrive together:** WHOOP sends a sleep's and its recovery's calls at the same moment, so two syncs of the same days run at once. Both write with upserts.
 - **Unlinking revokes the user's access at WHOOP** (`DELETE /developer/v2/user/access`), as WHOOP asks apps to do. WHOOP then stops sending calls for that user. It is WHOOP's [unlink cleanup](./plugins.md#unlinking): if the revoke fails, it is logged as `PLUGIN_UNLINK_CLEANUP_FAILED` and the unlink goes on; a call for a WHOOP user nobody has linked does nothing.
 
-## oRPC Endpoints
+## On the calendar
 
-WHOOP has none of its own. The apps read its data with `days.list`, the request for every plugin that records day data (see [Reading the tables in `plugins.md`](./plugins.md#reading-the-tables)).
+The components draw day metrics and activities from any plugin
+(`packages/state/src/atoms/day-data.ts`).
 
-## Calendar UI
+- **Time asleep is not in the day header:** the sleep's band shows it.
+- **A sleep band takes no part in the collision layout.** A workout block
+  does, alongside events and tasks.
+- **Across midnight**, a sleep, a workout or a Google event is drawn in each
+  day's column, clamped to midnight. Every column checks every loaded sleep
+  and workout. A task stays on its start day.
+- A workout's numbers are formatted for web and mobile by
+  `packages/state/src/workout-stats.ts`, in miles and feet for a US locale.
 
-Nothing on the calendar is specific to WHOOP. The components below draw day metrics and activities from any plugin; state is in `packages/state/src/atoms/day-data.ts`.
+## Settings
 
-### Day Header Stats
-
-The header has two rows of numbers. Each is a day metric, and one that has no row isn't drawn.
-
-- **Beside the date:** calories burned, then calories eaten.
-- **Below it:** recovery (a color-coded dot: green 67-100, yellow 34-66, red 0-33), strain, and sleep performance.
-- **Time asleep is not in the header:** its band on the calendar shows it.
-
-A number that doesn't fit the column wraps out of sight, the last one first.
-
-- **Web:** the three numbers below the date fit the narrowest day column, except on a day with 100% recovery. The two calorie counts show in full ("2301") in a wide column (150 px and up) and in thousands ("2.3k") in a narrower one. Every day of a view shows the same form. In the narrowest columns, calories eaten is left out on days with a long weekday name.
-- **Mobile:** with one or two days on screen both calorie counts show in full. With three, the count is in thousands and only calories burned fits.
-
-On web and desktop, clicking a day's header opens a popover with every number of the day in groups: recovery, strain, sleep score and time asleep; calories burned and eaten, and steps; protein, carbs and fat (`DayDetails` in `time-grid/day-details.tsx`). Its screen-reader text and the mobile VoiceOver label read the same numbers (`describeDayMetrics` in `day-data.ts`).
-
-### Sleep & Nap Bands
-
-`SleepBand`: translucent indigo background bands behind all events, one per `sleep` activity. They do not participate in collision layout. Each band is clamped to the column's day boundaries so overnight sleep renders on both the evening and morning columns. A frosted-glass pill in the center of the larger segment shows:
-- time asleep, or time in bed until the provider scores the sleep
-- "asleep" or "nap"
-- Time range (full, unclamped)
-
-### Workout Blocks
-
-`WorkoutEvent`: teal event blocks, one per `workout` activity. They participate in collision layout alongside Google events and tasks. Show: the workout's title (its sport), time range, then as many of its numbers as fit, number first ("13.8 strain", "792 cal.", average heart rate, distance, elevation gain). `packages/state/src/workout-stats.ts` formats them for web and mobile, in miles and feet for a US locale. A click opens `WorkoutDetails`, a popover with every number, max heart rate included, the plugin that recorded it, and a bar per heart rate zone. On mobile a tap opens the same list in a sheet. Cross-midnight workouts render in both day columns (clamped).
-
-### Cross-Day Rendering
-
-Events spanning midnight (Google events, sleeps, workouts) are split into per-day segments clamped to midnight boundaries. Google events use `clampEventToDay`. Every column checks every loaded sleep and workout. Tasks stay on their start day with collision layout clamped to 1440 minutes.
-
-## Settings Page
-
-WHOOP gets the same Settings section as every plugin (see `documents/plugins.md`): name and email stored on its connection, and Unlink. Settings hides Link account after the first WHOOP account is linked. The server accepts additional WHOOP accounts.
+WHOOP gets the same Settings section as every plugin ([plugins.md](./plugins.md#settings)): name and email stored on its connection, and Unlink. Settings hides Link account after the first WHOOP account is linked. The server accepts additional WHOOP accounts.

@@ -1,183 +1,99 @@
 # Caching
 
-## Overview
-
-Google Calendar API data is cached in Redis to reduce latency. Webhooks handle real-time invalidation; TTLs are safety nets only.
+Google Calendar data is cached in Redis so a read doesn't wait on Google.
+Webhooks invalidate it as things change; the TTLs (24 hours for everything)
+are only a backstop for a notification that never came.
 
 ```
 Client request
   ▼
-getLinkedAccount (ownership + current linkage check)
+getLinkedAccount (the user owns this account, and it is still linked)
   ▼
-Cache lookup (Redis GET, key scoped to the user and local account row)
+Cache lookup (key scoped to the user and the local account row)
   ├── HIT  → return cached data
-  └── MISS → getGoogleCalendar (access token)
-             → fetch from Google API → populate cache → return
+  └── MISS → access token → Google API → fill the cache → return
 ```
 
----
+The service is `GoogleCalendarCacheService`
+(`packages/api/src/routers/google-cal/cache.ts`), over the shared
+best-effort JSON cache `makeRedisJsonCache`
+(`packages/api/src/lib/redis-cache.ts`). It uses the one `redis` connection
+from `@kompose/redis`, which Better Auth, the rate limiters and sync
+publishes use too.
 
-## Architecture
+## Keys
 
-**Service:** `GoogleCalendarCacheService` (`packages/api/src/routers/google-cal/cache.ts`)
+| Resource | Key |
+|----------|-----|
+| Calendar list | `gcal:cals:{userId}:{accountId}` |
+| Single calendar | `gcal:cal:{userId}:{accountId}:{calendarId}` |
+| Colors | `gcal:colors:{userId}:{accountId}` |
+| Event list | `gcal:events:{userId}:{accountId}:{calendarId}:{timeMin}:{timeMax}` |
+| Single event | `gcal:event:{userId}:{accountId}:{calendarId}:{eventId}` |
 
-A `Context.Service` with a `Layer.effect` layer. Each method is wrapped in `Effect.fn` for automatic tracing spans and annotated with relevant IDs (`accountId`, `calendarId`, `eventId`, etc.) for OTel visibility. The methods build keys and call the shared best-effort JSON cache, `makeRedisJsonCache` (`packages/api/src/lib/redis-cache.ts`).
+`{accountId}` here is the local account row's ID; see
+[Account ID invariant](#account-id-invariant).
 
-**Redis client:** the shared `redis` connection from `@kompose/redis` (ioredis, `REDIS_URL`), which Better Auth, the rate limiters and sync publishes use too.
+- Every request resolves that row with `getLinkedAccount` before it touches
+  Redis. A missing or ambiguous row fails with `LinkedAccountError`, on a
+  cache hit too. A cache hit doesn't fetch or refresh an OAuth token.
+- Unlinking deletes the row, so later requests can't read what was cached.
+  Relinking creates a new row ID and so new keys. An in-flight read keeps
+  the row ID it started with when it writes, so it can't fill the new
+  account's cache. Old entries expire by TTL.
+- The apps ask for events by whole months, so the event-list keys repeat
+  and hit.
 
-**Errors:** none. No cache method can fail; see [Error Handling](#error-handling).
+## Invalidation
 
----
+- **A Google webhook invalidates broadly,** because it doesn't say what
+  changed: a calendar-list notification clears the account's calendars
+  (`invalidateCalendars`), and an events notification clears every event
+  list and single event of that calendar (`invalidateAllEvents`). Both are
+  in `WebhookService.handleGoogleNotification`.
+- **A write through Kompose invalidates what it touched:** the calendar's
+  event lists (`invalidateEventLists`) and the event's own key
+  (`invalidateEvent`). A move clears the lists of both calendars. A new
+  event has no key of its own to clear. A calendar write clears the
+  calendars; deleting a calendar clears its events too.
+- **A write to an occurrence also clears its series**
+  (`recurringEventId`), for `events.update`, `events.move` and
+  `events.delete`: a series write ("Entire series", "This and following")
+  rewrites or ends the master.
+- **These invalidations and the realtime publish run whether the write
+  succeeded or not** (`invalidateGoogleCalendarEvents` in `refresh.ts`, via
+  `Effect.ensuring`), since a series write can change Google and still fail
+  part way.
+- Prefix deletes use Redis `SCAN`, not `KEYS`, which would block Redis
+  (`remove` in `lib/redis-cache.ts`).
 
-## What's Cached
+## Cache failures never fail a request
 
-| Resource | Key pattern | TTL | Used by |
-|----------|-------------|-----|---------|
-| Calendar list | `gcal:cals:{userId}:{accountId}` | 24h | `calendars.list` |
-| Single calendar | `gcal:cal:{userId}:{accountId}:{calendarId}` | 24h | `calendars.get` |
-| Colors | `gcal:colors:{userId}:{accountId}` | 24h | `colors.list` |
-| Event list | `gcal:events:{userId}:{accountId}:{calendarId}:{timeMin}:{timeMax}` | 24h | `events.list` |
-| Single event | `gcal:event:{userId}:{accountId}:{calendarId}:{eventId}` | 24h | `events.get` |
+`makeRedisJsonCache` handles them in one place, so handlers call cache
+methods with nothing to catch:
 
-TTLs are conservative safety nets. With active webhook subscriptions, data is invalidated in real-time and TTLs rarely trigger.
-
----
-
-## Cache Methods
-
-### Read operations
-
-| Method | Returns | On error |
-|--------|---------|----------|
-| `getCachedCalendars(userId, accountId)` | `Option<data>` | Logged, returns `None` |
-| `getCachedCalendar(userId, accountId, calendarId)` | `Option<data>` | Logged, returns `None` |
-| `getCachedColors(userId, accountId)` | `Option<data>` | Logged, returns `None` |
-| `getCachedEvents(userId, accountId, calendarId, timeMin, timeMax)` | `Option<data>` | Logged, returns `None` |
-| `getCachedEvent(userId, accountId, calendarId, eventId)` | `Option<data>` | Logged, returns `None` |
-
-### Write operations
-
-| Method | On error |
-|--------|----------|
-| `setCachedCalendars(userId, accountId, data)` | Logged, swallowed |
-| `setCachedCalendar(userId, accountId, calendarId, data)` | Logged, swallowed |
-| `setCachedColors(userId, accountId, data)` | Logged, swallowed |
-| `setCachedEvents(userId, accountId, calendarId, timeMin, timeMax, data)` | Logged, swallowed |
-| `setCachedEvent(userId, accountId, calendarId, eventId, data)` | Logged, swallowed |
-
-### Invalidation operations
-
-| Method | Scope | Used by |
-|--------|-------|---------|
-| `invalidateCalendars(userId, accountId)` | Deletes calendar list key + SCAN-deletes all `gcal:cal:{userId}:{accountId}:*` single-calendar keys | Webhooks, local calendar mutations |
-| `invalidateAllEvents(userId, accountId, calendarId)` | SCAN-deletes all event list keys + all single-event keys for a calendar | Webhooks (unknown which event changed) |
-| `invalidateEventLists(userId, accountId, calendarId)` | SCAN-deletes event list keys only | Local mutations (single-event keys unaffected) |
-| `invalidateEvent(userId, accountId, calendarId, eventId)` | Deletes a single event key | Local event update/delete |
-
----
-
-## Invalidation Strategy
-
-### Webhooks (external changes)
-
-Google push notifications trigger broad invalidation because they don't specify which resource changed:
-
-| Webhook type | Invalidation |
-|-------------|--------------|
-| Calendar list changed | `invalidateCalendars(userId, accountId)` |
-| Calendar events changed | `invalidateAllEvents(userId, accountId, calendarId)` |
-
-Handled in `WebhookService.handleGoogleNotification` (`packages/api/src/webhooks/webhook-service.ts`).
-
-### Local mutations (user actions via oRPC)
-
-Local mutations use targeted invalidation since we know exactly what changed:
-
-| Mutation | Invalidation |
-|----------|--------------|
-| `calendars.create` | `invalidateCalendars` |
-| `calendars.update` | `invalidateCalendars` |
-| `calendars.delete` | `invalidateCalendars` + `invalidateAllEvents` (concurrent) |
-| `events.create` | `invalidateEventLists` (new event, no single-event key to clear) |
-| `events.update` | `invalidateEventLists` + `invalidateEvent` (concurrent) |
-| `events.move` | `invalidateEventLists` on source + destination + `invalidateEvent` (concurrent) |
-| `events.delete` | `invalidateEventLists` + `invalidateEvent` (concurrent) |
-
-Concurrent invalidations use `Effect.all([...], { concurrency: "unbounded", discard: true })`.
-
-For `events.update`, `events.move` and `events.delete`, `invalidateEvent` clears the event written through and, for an occurrence, its series (`recurringEventId`): a series write ("Entire series", "This and following") rewrites or ends the master. These invalidations and the realtime publish run whether the write succeeded or not (`invalidateGoogleCalendarEvents` in `refresh.ts`, via `Effect.ensuring`), since a series write can change Google and still fail part way.
-
----
-
-## Error Handling
-
-Cache failures never fail a request. `makeRedisJsonCache()` handles them in one place:
-
-- A read that fails (Redis error, invalid JSON, or a payload the Zod schema rejects) returns `Option.none()`, a miss.
+- A read that fails (a Redis error, invalid JSON, or a payload the Zod
+  schema rejects) is a miss, `Option.none()`.
 - A write or delete that fails does nothing.
-- Each failure is logged as `CACHE_ERROR` with `{ message, operation }`, so it appears on the request's trace.
+- Each failure is logged as `CACHE_ERROR` with `{ message, operation }`, so
+  it is on the request's trace.
 
-Handlers call cache methods directly, with nothing to catch:
+## Account ID invariant
 
-```ts
-// Reads: a failure is a miss
-const cached = yield* cache.getCachedEvents(...);
+An account has two IDs, and each has its place:
 
-// Writes and invalidations: a failure is logged and ignored
-yield* cache.setCachedEvents(...);
-```
+- **The provider's ID** (`account.account_id`, Google's ID for the
+  account): Google Calendar inputs, saved preferences, client query keys
+  and realtime events. The apps learn it from `plugins.connections`, as each
+  connection's `providerAccountId`. They never see the local row ID.
+- **The local row's ID** (`account.id`): cache keys and methods, and Better
+  Auth's token, profile and unlink selectors.
 
----
+`getLinkedAccount` resolves the provider ID to the user's local row, and
+`getLinkedAccessToken` fetches a token for that exact linkage on a cache
+miss.
 
-## SCAN-based Deletion
-
-Prefix-based invalidation uses Redis `SCAN` (not `KEYS`) to avoid blocking Redis. `remove(operation, { keys, prefixes })` in `lib/redis-cache.ts` deletes the exact keys, then SCAN-deletes each prefix:
-
-```ts
-let cursor = "0";
-do {
-  const [nextCursor, keys] = await redis.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 100);
-  cursor = nextCursor;
-  if (keys.length > 0) {
-    await redis.del(...keys);
-  }
-} while (cursor !== "0");
-```
-
----
-
-## User-Scoped Keys
-
-Every cache key includes the user ID and the local linked account row ID. Each
-request resolves that row with `getLinkedAccount` before accessing Redis. Missing
-or ambiguous rows fail with `LinkedAccountError`, including on cache hits. A
-cache hit does not fetch or refresh an OAuth token.
-
-Unlink deletes the row, so later requests cannot read cached data. Relinking
-creates a new row ID and fresh cache keys. In-flight reads keep their original
-row ID when writing; they cannot fill the new account's cache. Old entries
-expire by TTL.
-
-## Account ID Invariant
-
-Google Calendar inputs, preferences, bootstrap fields and realtime events use
-the Google provider account ID (`account.account_id`). Cache methods instead
-receive the owned local row ID (`account.id`). In the key and
-method tables above, `{accountId}` denotes that local row ID.
-
-The apps learn an account's provider ID from `plugins.connections`, as each
-connection's `providerAccountId`. They never see the local row ID.
-
-`getLinkedAccount` resolves the provider ID to the user's local row, then
-`getLinkedAccessToken` fetches a token for that exact linkage on a cache miss.
-Better Auth token, profile, and unlink selectors also use the local row ID.
-
-Webhook cache invalidation uses `webhook_subscription.account_id`, matching
-normal cache reads. Realtime payloads still use
-`webhook_subscription.provider_account_id`, matching client query keys.
-
----
-
-## Layer Composition
-
-See [services.md](./services.md#layer-composition) for how `GoogleCalendarCacheService.layer` joins the shared API runtime.
+A webhook subscription stores both. Its cache invalidation uses
+`webhook_subscription.account_id`, matching cache reads; its realtime
+payloads use `webhook_subscription.provider_account_id`, matching client
+query keys.

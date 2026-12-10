@@ -4,15 +4,6 @@ Tags are user-defined labels (name, icon, and optional color) that can be attach
 data model uses a `tag` table plus a `task_tag` join table. Task queries return
 full tag objects through SQL joins.
 
-## Back-end and data flow
-
-- Schema: `packages/db/src/schema/tag.ts` with relations in
-  `packages/db/src/schema/relations.ts`.
-- API: tag CRUD and task tag linking live under
-  `packages/api/src/routers/tag/*` and `packages/api/src/routers/task/*`.
-- Task queries join and group tags in
-  `packages/api/src/routers/task/client.ts`.
-
 ## Colors
 
 A tag's color is a name from a fixed palette (`tagColorNames` in
@@ -31,22 +22,10 @@ the name, not the hex, lets the swatches be retuned without a migration.
   (`--tag-ink-mix` in `index.css`). The sidebar rail, task rows, pickers,
   and the command bar use it.
 
-## State and hooks
+## Elsewhere
 
-- Tags query + cache: `packages/state/src/atoms/tags.ts`,
-  `packages/state/src/hooks/use-tags.ts`.
-- Tag-scoped task sections (overdue/todo/done ordering):
-  `packages/state/src/hooks/use-tag-task-sections.ts`.
-
-## Web UI
-
-- Tag icon map, color and icon picker, and `TagGlyph`: `apps/web/src/components/tags/`.
-- Header tag popover (list/create/delete): `apps/web/src/components/app-header.tsx`.
-- Sidebar tag nav + tag view sections: `apps/web/src/components/sidebar/sidebar-left.tsx`.
-- Task forms tag selection: `apps/web/src/components/task-form/create-task-form.tsx`
-  and `apps/web/src/components/task-form/task-edit-popover.tsx`.
-
-## Command bar
-
-See [command-bar.md](./command-bar.md#create-task) for model-based tag parsing and `#` suggestions.
+- Which tasks a tag's list holds, and their order:
+  [state.md](./state.md#task-presentation-rules).
+- Reading tags from typed text, and `#` suggestions:
+  [command-bar.md](./command-bar.md#create-task).
 

@@ -11,21 +11,11 @@ Cronometer has no API a user can grant access to. Kompose calls the one Cronomet
 - **It can change without notice.** A change shows up as `PLUGIN_READ_SYNC_FAILED` or `PLUGIN_CONNECT_WORK_FAILED` with a `CronometerApiError`, and the calendar keeps showing the days already stored.
 - **Only the user's own diary is read,** with the user's own login.
 
-## Packages
-
-```
-packages/cronometer/                     The API client: sign in, read a day
-packages/api/src/routers/cronometer/     The connect route and the sync service
-```
-
 ## API client
 
-`packages/cronometer/src/client.ts`:
-
-| Function | Requests | Answers |
-| --- | --- | --- |
-| `signIn({ email, password })` | `POST /api/v2/login` | A session: the user's Cronometer ID and a session key |
-| `readDay(session, day)` | `POST /api/v2/get_diary` | The day's totals and targets, or none when no food was logged |
+`packages/cronometer/src/client.ts` signs in (`POST /api/v2/login`) and
+reads a day (`POST /api/v2/get_diary`). The connect route and the sync
+service are `packages/api/src/routers/cronometer/`.
 
 - **Totals come from the diary's `summary.consumed`:** `total` (kilocalories), `protein_g`, `carbs_g` and `fat_g`. Checked against a real account, they equal the totals of the day's servings. A day with food but no summary fails the read, so the day keeps its stored numbers.
 - **Targets come from the diary's `summary.macros`:** `energy`, `protein`, `carbs` and `fat`, the day's goals as Cronometer sets them. They are stored as the `_target` metrics, only for days with food, and the web's day popover shows each next to what was eaten.
