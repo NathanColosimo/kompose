@@ -10,7 +10,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
 import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import {
   GestureDetector,
   useCompetingGestures,
@@ -38,6 +38,7 @@ import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
+import { usePaneSize } from "@/lib/layout";
 import { formatLongDay, plural } from "@/lib/time-format";
 import { itemKey } from "./agenda-rows";
 import {
@@ -87,6 +88,11 @@ const BAR_GAP_PT = 2;
 const BAR_RADIUS_PT = 3;
 const DOT_PT = 5;
 const DOTS_ROOM_PT = 12;
+/**
+ * From this wide, the weeks have room for their bars, and the day's list
+ * starts closed.
+ */
+const WIDE_MONTH_PT = 600;
 const LIST_MS = 260;
 /** Let go with the list dragged this far closed, or this fast, it closes. */
 const LIST_CLOSE_PART = 0.4;
@@ -452,12 +458,12 @@ export function MonthView({
   const store = useStore();
   const [date, setDate] = useAtom(currentDateAtom);
   const month = date.toPlainYearMonth();
-  const { height: windowHeight, width } = useWindowDimensions();
+  const { height: paneHeight, width } = usePaneSize();
   const headerHeight = useHeaderHeight();
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const scale = useCalendarTextScale();
-  const gridHeight = windowHeight - headerHeight - WEEKDAY_ROW_PT;
+  const gridHeight = paneHeight - headerHeight - WEEKDAY_ROW_PT;
   const rowHeight = (gridHeight - tabBarHeight) / MONTH_WEEKS;
   const lines = Math.floor(
     (rowHeight - CELL_PADDING_PT - DAY_NUMBER_PT * scale) /
@@ -466,12 +472,13 @@ export function MonthView({
   const smallRowHeight = CELL_PADDING_PT + DAY_NUMBER_PT * scale + DOTS_ROOM_PT;
   const shrink = rowHeight - smallRowHeight;
 
-  const [list, setList] = useState(() => ({ date, isOpen: true }));
+  const listsOnOpen = width < WIDE_MONTH_PT;
+  const [list, setList] = useState(() => ({ date, isOpen: listsOnOpen }));
   let isOpen = list.isOpen;
   if (!list.date.equals(date)) {
     // The date was set from outside (Today, a picked date): list that day.
-    isOpen = true;
-    setList({ date, isOpen: true });
+    isOpen = listsOnOpen;
+    setList({ date, isOpen: listsOnOpen });
   }
 
   const [savedStrip, setStrip] = useState<MonthStrip>(() => ({

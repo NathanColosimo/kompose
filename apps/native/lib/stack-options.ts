@@ -4,6 +4,9 @@ import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 
+/** The header's worded buttons are in the title's face, as "Today" is. */
+export const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
+
 /**
  * A page draws the bar's background itself once it has scrolled
  * (`ScrolledBar`), so iOS's own fade at the top is off.

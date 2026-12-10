@@ -15,12 +15,12 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { Stack } from "expo-router/stack";
-import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
 import { scheduleDays } from "@/components/tasks/schedule-days";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { useColor } from "@/hooks/use-color";
+import { usePaneSize } from "@/lib/layout";
 
 /** The bar's margin from each side of the screen, with the glass's own. */
 const SIDE_MARGIN = 26;
@@ -59,7 +59,7 @@ export function SelectionBar({
   today: Temporal.PlainDate;
 }) {
   const hasTasks = tasks.length > 0;
-  const { width } = useWindowDimensions();
+  const { width } = usePaneSize();
   const foreground = useColor("foreground");
   const destructive = useColor("destructive");
   const { bottom } = useSafeAreaInsets();

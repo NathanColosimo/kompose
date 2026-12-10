@@ -2,9 +2,10 @@ import { Stack } from "expo-router/stack";
 import { Search, X } from "lucide-react-native";
 import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
-import { Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
+import { usePaneSize } from "@/lib/layout";
 
 /** Given less room beside the field, iOS folds it and Close into a ⋯ menu. */
 const BAR_ROOM_PT = 120;
@@ -27,7 +28,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onChangeText: (text: string) => void;
   onClose: () => void;
 }) {
-  const { width } = useWindowDimensions();
+  const { width } = usePaneSize();
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
