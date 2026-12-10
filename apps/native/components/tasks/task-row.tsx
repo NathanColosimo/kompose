@@ -47,6 +47,7 @@ export interface TaskRowActions {
     task: TaskSelectDecoded,
     startDate: Temporal.PlainDate | null
   ) => void;
+  onSelect: (task: TaskSelectDecoded) => void;
   onToggleDone: (task: TaskSelectDecoded) => void;
 }
 
@@ -265,6 +266,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hiddenTagId,
   onShowButtons,
+  selected,
   task,
   timeZone,
   today,
@@ -275,6 +277,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
   onShowButtons: (row: SwipeableMethods) => void;
+  /** While tasks are being selected, whether this is one. Otherwise null. */
+  selected: boolean | null;
   task: TaskSelectDecoded;
   timeZone: string;
   today: Temporal.PlainDate;
@@ -336,6 +340,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   return (
     <ReanimatedSwipeable
       animationOptions={SWIPE_SPRING}
+      enabled={selected === null}
       onSwipeableClose={() => setSwiped(null)}
       onSwipeableOpen={(direction) => {
         if (direction === "right") {
@@ -390,10 +395,11 @@ export const TaskRow = React.memo(function TaskRowInner({
       )}
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
-      <View className="bg-background">
+      <View className={selected ? "bg-secondary" : "bg-background"}>
         <Link asChild href={`/task/${task.id}`}>
           <Link.Trigger>
             <Pressable
+              accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className="gap-1 py-3 pr-4 active:opacity-60"
               style={{ paddingLeft: ROW_INSET }}
@@ -484,6 +490,12 @@ export const TaskRow = React.memo(function TaskRowInner({
               </Link.MenuAction>
             </Link.Menu>
             <Link.MenuAction
+              icon="checklist"
+              onPress={() => actions.onSelect(task)}
+            >
+              Select
+            </Link.MenuAction>
+            <Link.MenuAction
               destructive
               icon="trash"
               onPress={() => actions.onDelete(task)}
@@ -495,8 +507,10 @@ export const TaskRow = React.memo(function TaskRowInner({
         {/* Over the row, not inside it, so the row and the circle are each
             one thing to VoiceOver. The row's left padding is its space. */}
         <Checkbox
+          accessibilityElementsHidden={selected !== null}
           accessibilityLabel={`Done: ${task.title}`}
-          checked={isDone}
+          // While selecting, the circle is the selection mark.
+          checked={selected ?? isDone}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
           onCheckedChange={toggleDone}
@@ -506,6 +520,17 @@ export const TaskRow = React.memo(function TaskRowInner({
           className="bg-border"
           style={{ height: StyleSheet.hairlineWidth, marginLeft: ROW_INSET }}
         />
+        {selected === null ? null : (
+          // Over the whole row, so its link, its menu and its circle are
+          // out of reach until selecting ends.
+          <Pressable
+            accessibilityLabel={task.title}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            className="absolute inset-0"
+            onPress={() => actions.onSelect(task)}
+          />
+        )}
       </View>
     </ReanimatedSwipeable>
   );
