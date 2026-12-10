@@ -150,7 +150,7 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
   - App tables:
     - `task` (includes `links` jsonb: link metadata, a Zod discriminated union on `provider`: spotify, youtube, substack, unknown), `tag`, `task_tag`
     - `connection` (one row per account linked to a plugin, or one per user for a plugin the phone feeds) and `webhook_subscription`
-    - `day_metric` and `activity` (what a plugin records about a day; WHOOP and Apple Health write them)
+    - `day_metric` and `activity` (what a plugin records about a day; WHOOP, Cronometer and Apple Health write them)
     - Calendar events have no tables yet; see 4.7.
 
 ### 4.5 Auth & Security
@@ -170,13 +170,15 @@ Tagline (draft): *"Compose your time, tasks, and tools into one schedule."*
 
 ---
 
-### 4.7 Plugins (Google Calendar, WHOOP, Apple Health, and what's next)
+### 4.7 Plugins (Google Calendar, WHOOP, Cronometer, Apple Health, and what's next)
 
 A plugin is an outside service a user connects. The design and its rules are in [`plugins.md`](./plugins.md).
 
 - **Built:** the plugin list, one `connection` row per linked account with the account's profile on it, encrypted tokens with a locked refresh, one webhook route, and a Settings section per plugin on web and mobile. Google Calendar and WHOOP use all of it.
 - **Built: stored day data.** The `day_metric` and `activity` tables hold what a plugin records about a day, and the calendar reads them with `days.list`. WHOOP writes them from its webhooks and its own fetches.
 - **Built: Apple Health.** The first plugin that doesn't link by OAuth: the iPhone reads nutrition from HealthKit and sends it. It writes `day_metric`, and the day header shows what was eaten.
+- **Built: Cronometer.** The first plugin that signs in with the user's email and password, stored encrypted on the connection. It writes each day's nutrition and Cronometer's daily targets. See [`cronometer.md`](./cronometer.md).
+- **Built: two plugins that report the same number.** `days.list` answers with one plugin's row, by the fixed order of `pluginIds`. Letting the user choose the order is [#312](https://github.com/NathanColosimo/kompose/issues/312).
 - **Not built: calendar tables.** Google Calendar events are still fetched when a screen asks and cached in Redis. A second calendar provider, search (4.8), and local-first all need that data in Kompose tables.
 - **Sync has no background jobs or cron.** It runs on webhooks, when the app connects, and when a screen reads a range that is missing or stale.
 
@@ -185,7 +187,7 @@ Order of work:
 1. **Calendar tables** (`calendar`, `calendar_event`), with Google Calendar moved onto them, then Outlook.
 2. **Search and local-first**, reading those tables.
 
-Smaller, and in no order: reading a token in one query (what is left of [#160](https://github.com/NathanColosimo/kompose/issues/160)), and retiring the legacy encryption key ([#207](https://github.com/NathanColosimo/kompose/issues/207)).
+Smaller, and in no order: choosing which plugin's number shows when two report one ([#312](https://github.com/NathanColosimo/kompose/issues/312)), and reading a token in one query (what is left of [#160](https://github.com/NathanColosimo/kompose/issues/160)).
 
 Not planned for now: plugins that bring tasks (Linear, Notion). When one is built it writes rows into `task`, which first needs columns for the connection and the outside ID, and it starts as a one-way import.
 
