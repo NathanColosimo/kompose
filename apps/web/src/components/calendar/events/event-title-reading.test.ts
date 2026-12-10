@@ -5,9 +5,16 @@ import { resolveFields } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
-import { temporalToPickerDate } from "@/lib/temporal-utils";
+import {
+  pickerDateToTemporal,
+  temporalToPickerDate,
+} from "@/lib/temporal-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
-import { readWhen, whenChanged } from "./event-title-reading";
+import {
+  editsAfterTaskTab,
+  readWhen,
+  whenChanged,
+} from "./event-title-reading";
 
 const timeZone = "America/New_York";
 // A Wednesday.
@@ -30,8 +37,7 @@ const slot: WhenValues = {
 };
 
 function shown(values: WhenValues) {
-  const date = (value: Date | null) =>
-    value && Temporal.PlainDate.from(value.toISOString().slice(0, 10));
+  const date = (value: Date | null) => value && pickerDateToTemporal(value);
   return {
     allDay: values.allDay,
     end: `${date(values.endDate)} ${values.endTime}`,
@@ -103,13 +109,59 @@ describe("readWhen", () => {
     });
   });
 
-  test("what the user set by hand wins, and an end it leaves before the start follows it", () => {
+  test("what the user set by hand wins, and an end's day follows the start", () => {
+    expect(
+      reading("[T:Lunch] [S:Friday 1pm]", { endTime: "17:00" })
+    ).toMatchObject({ end: "2026-12-04 17:00", start: "2026-12-04 13:00" });
     expect(
       reading("[T:Lunch] [S:Friday 1pm]", { endTime: "12:00" })
-    ).toMatchObject({ end: "2026-12-04 13:00", start: "2026-12-04 13:00" });
+    ).toMatchObject({ end: "2026-12-04 12:00", start: "2026-12-04 13:00" });
     expect(
       reading("[T:Lunch] [S:Friday 1pm]", { recurrence: ["RRULE:FREQ=DAILY"] })
     ).toMatchObject({ repeat: ["RRULE:FREQ=DAILY"], title: "Lunch" });
+  });
+
+  test("an end set before the start by hand stays, for the form to flag", () => {
+    expect(reading("[T:Lunch]", { endTime: "14:00" })).toMatchObject({
+      end: "2026-12-02 14:00",
+      start: "2026-12-02 15:00",
+    });
+  });
+});
+
+describe("editsAfterTaskTab", () => {
+  const shownHere: WhenValues = {
+    ...slot,
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+    startTime: "14:00",
+  };
+  const handedBack: WhenValues = {
+    ...shownHere,
+    endMoment: undefined,
+    recurrence: [],
+    startMoment: undefined,
+  };
+
+  test("keeps a time set by hand that came back as it was", () => {
+    expect(
+      editsAfterTaskTab({ startTime: "14:00" }, shownHere, handedBack)
+    ).toEqual({ startTime: "14:00" });
+  });
+
+  test("takes a time changed on the task tab as set by hand", () => {
+    expect(
+      editsAfterTaskTab({}, shownHere, { ...handedBack, startTime: "16:00" })
+    ).toEqual({ startTime: "16:00" });
+  });
+
+  test("leaves the repeat the task tab dropped to the title", () => {
+    expect(
+      editsAfterTaskTab(
+        { recurrence: ["RRULE:FREQ=WEEKLY"] },
+        shownHere,
+        handedBack
+      )
+    ).toEqual({});
   });
 });
 
@@ -123,5 +175,11 @@ describe("whenChanged", () => {
         startDate: day("2026-12-02"),
       })
     ).toEqual({ endTime: "16:00" });
+  });
+
+  test("compares days by the day, as a slot's date holds its time", () => {
+    const later = new Date(slot.startDate?.getTime() ?? 0);
+    later.setHours(1, 45);
+    expect(whenChanged(slot, { ...slot, startDate: later })).toEqual({});
   });
 });

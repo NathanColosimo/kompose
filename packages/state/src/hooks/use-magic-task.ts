@@ -52,6 +52,9 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
       return parser.parse({ now: Temporal.Now.zonedDateTimeISO(), tags, text });
     },
     queryKey: [PARSER_QUERY_SCOPE, "parse", minute, tags, text],
+    // The model runs here, so it parses offline too; paused, a Save that
+    // waits for the reading would wait for the network.
+    networkMode: "always",
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });

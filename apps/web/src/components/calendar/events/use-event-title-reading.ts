@@ -18,7 +18,12 @@ import type {
 } from "react-hook-form";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
-import { readWhen, whenChanged, whenOf } from "./event-title-reading";
+import {
+  editsAfterTaskTab,
+  readWhen,
+  whenChanged,
+  whenOf,
+} from "./event-title-reading";
 
 /** A new event's title is read without the user's tags: a "#tag" stays in it. */
 const NO_TAGS: TagOption[] = [];
@@ -45,9 +50,12 @@ export function useEventTitleReading<
   summary: string;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
-  const [when, setWhen] = useState<{ base: WhenValues; edits: WhenEdits }>(
-    () => ({ base: whenOf(initialBase), edits: {} })
-  );
+  // `version` counts new bases, after which the same reading shows again.
+  const [{ version, ...when }, setWhen] = useState<{
+    base: WhenValues;
+    edits: WhenEdits;
+    version: number;
+  }>(() => ({ base: whenOf(initialBase), edits: {}, version: 0 }));
   /** The title without the words read, and the text it was read from. */
   const titleReadRef = useRef({ text: "", title: null as string | null });
 
@@ -78,8 +86,9 @@ export function useEventTitleReading<
     }
   };
   const onReading = useEffectEvent(() => show(reading, done ? text : null));
+  // With the text: an earlier text may read the same ("at 1pm", "1pm").
   const readingKey = isWanted
-    ? JSON.stringify([reading.values, reading.title, done])
+    ? JSON.stringify([version, text, reading.values, reading.title, done])
     : "";
   useEffect(() => {
     if (readingKey) {
@@ -93,13 +102,29 @@ export function useEventTitleReading<
       const before = whenOf(getValues());
       change();
       const changed = whenChanged(before, whenOf(getValues()));
-      setWhen(({ base, edits }) => ({ base, edits: { ...edits, ...changed } }));
+      setWhen(({ base, edits, ...rest }) => ({
+        ...rest,
+        base,
+        edits: { ...edits, ...changed },
+      }));
     },
     [getValues]
   );
-  /** The form's times are its own now (a new slot, or the task tab's). */
+  /** The form's times are a moved slot's now. */
   const rebase = useCallback((values: WhenValues) => {
-    setWhen({ base: whenOf(values), edits: {} });
+    setWhen(({ version: last }) => ({
+      base: whenOf(values),
+      edits: {},
+      version: last + 1,
+    }));
+  }, []);
+  /** The task tab handed back `values`, over the times this form `shown`. */
+  const fromTaskTab = useCallback((shown: WhenValues, values: WhenValues) => {
+    setWhen(({ edits, version: last }) => ({
+      base: whenOf(values),
+      edits: editsAfterTaskTab(edits, whenOf(shown), whenOf(values)),
+      version: last + 1,
+    }));
   }, []);
   /** The title to save: without the words read, when they were. */
   const savedTitle = useCallback((typed: string) => {
@@ -109,6 +134,7 @@ export function useEventTitleReading<
 
   return {
     edit,
+    fromTaskTab,
     rebase,
     savedTitle,
     /**
