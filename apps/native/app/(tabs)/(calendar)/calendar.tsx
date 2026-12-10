@@ -31,7 +31,6 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
@@ -42,6 +41,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
   useAnimatedStyle,
+  useSharedValue,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import type { BlockMove } from "@/components/calendar/block-drag";
@@ -89,6 +89,7 @@ import {
   newEventDraft,
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import { dayFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 
@@ -313,6 +314,7 @@ export default function CalendarTab() {
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const gridViewportHeight = useSharedValue(0);
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
 
   const scrollOffsetRef = useRef(
@@ -357,25 +359,28 @@ export default function CalendarTab() {
   });
 
   // The empty slot the user tapped, which shows the Event / Task chooser
-  // there, and where the grid was scrolled. Any touch outside the chooser's
+  // there, and the part of the grid on screen. Any touch outside the chooser's
   // bar removes it (the screen's `onTouchStart`): another slot, a scroll, a
   // page swipe.
   const [chosenSlot, setChosenSlot] = useState<{
     day: Temporal.PlainDate;
     minutes: number;
     scrollTop: number;
+    viewportHeight: number;
   } | null>(null);
-  const chooseSlot = useCallback((day: Temporal.PlainDate, minutes: number) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-      () => undefined
-    );
-    setChosenSlot({
-      day,
-      // The slot under the finger, so the ghost block is drawn around it.
-      minutes: Math.floor(minutes / 15) * 15,
-      scrollTop: scrollOffsetRef.current,
-    });
-  }, []);
+  const chooseSlot = useCallback(
+    (day: Temporal.PlainDate, minutes: number) => {
+      impactHaptic("Light");
+      setChosenSlot({
+        day,
+        // The slot under the finger, so the ghost block is drawn around it.
+        minutes: Math.floor(minutes / 15) * 15,
+        scrollTop: scrollOffsetRef.current,
+        viewportHeight: gridViewportHeight.get(),
+      });
+    },
+    [gridViewportHeight]
+  );
   useFocusEffect(useCallback(() => () => setChosenSlot(null), []));
 
   const startOrEndBlockDrag = useCallback(
@@ -437,7 +442,7 @@ export default function CalendarTab() {
     if (Math.abs(days) === pager.count) {
       pager.page(days > 0 ? 1 : -1);
     } else {
-      Haptics.selectionAsync().catch(() => undefined);
+      selectionHaptic();
       setCurrentDate(today);
     }
   };
@@ -551,6 +556,7 @@ export default function CalendarTab() {
             }
             scrollEnabled={blockDrag === null}
             scrollRef={scrollRef}
+            viewportHeight={gridViewportHeight}
           >
             <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
             {/* Time gutter */}
@@ -624,6 +630,14 @@ export default function CalendarTab() {
                   openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
                 }
                 scrollTop={chosenSlot.scrollTop}
+                segments={Array.from({ length: pager.count }, (_, index) => {
+                  const key = pager.date.add({ days: index }).toString();
+                  return [
+                    ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                    ...(taskSegments.get(key) ?? NO_ITEMS),
+                    ...(workoutSegments.get(key) ?? NO_ITEMS),
+                  ];
+                })}
                 slotLabel={formatSlot(
                   chosenSlot.day,
                   chosenSlot.minutes,
@@ -633,6 +647,7 @@ export default function CalendarTab() {
                   undefined,
                   { hour: "numeric", minute: "2-digit" }
                 )}
+                viewportHeight={chosenSlot.viewportHeight}
               />
             ) : null}
           </TimeGrid>

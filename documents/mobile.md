@@ -132,6 +132,10 @@ be set to today for its calendar to open) and is set in the system font.
 ### Views
 
 - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
+- **The Event / Task chooser on an empty slot is the app's own drawing**
+  (`slot-chooser.tsx`), not an action sheet: iOS runs an action sheet's
+  choice only after the sheet has closed, which left the calendar bare for
+  about 400 ms before the editor came.
 
 ### Paging
 
