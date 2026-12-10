@@ -180,6 +180,70 @@ function eventSource(
   };
 }
 
+/** One event's items by day. */
+interface PlacedEvent {
+  allDay: ByDay<AllDayGoogleEvent>;
+  calendar: CalendarWithSource["calendar"] | undefined;
+  timed: ByDay<PositionedGoogleEvent>;
+  timeZone: string;
+}
+
+/**
+ * Each event is placed once. Paging changes which months are loaded, and
+ * placing every event again gave every day new items, so each drawn day was
+ * drawn again (`DayColumn` compares its items one by one).
+ */
+const placedEvents = new WeakMap<GoogleEvent, PlacedEvent>();
+
+function placeEvent(
+  { accountId, calendarId, event }: GoogleEventWithSource,
+  calendar: CalendarWithSource["calendar"] | undefined,
+  timeZone: string
+): PlacedEvent {
+  const cached = placedEvents.get(event);
+  if (cached && cached.calendar === calendar && cached.timeZone === timeZone) {
+    return cached;
+  }
+  const placed: PlacedEvent = {
+    allDay: new Map(),
+    calendar,
+    timed: new Map(),
+    timeZone,
+  };
+  placedEvents.set(event, placed);
+  const source = eventSource({ accountId, calendarId, event }, calendar);
+  const startDateTime = event.start.dateTime;
+  const endDateTime = event.end.dateTime;
+
+  if (event.start.date && !startDateTime && !endDateTime) {
+    // End dates are exclusive: a trip from the 11th to the 13th shows
+    // on the 11th and 12th.
+    const date = Temporal.PlainDate.from(event.start.date);
+    const endDate = event.end.date
+      ? Temporal.PlainDate.from(event.end.date)
+      : date.add({ days: 1 });
+    for (
+      let day = date;
+      Temporal.PlainDate.compare(day, endDate) < 0;
+      day = day.add({ days: 1 })
+    ) {
+      addToDay(placed.allDay, day, { date, source });
+    }
+    return placed;
+  }
+  if (!(startDateTime && endDateTime)) {
+    return placed;
+  }
+  try {
+    const start = zoned(startDateTime, timeZone);
+    const end = zoned(endDateTime, timeZone);
+    addSegments(placed.timed, { end, source, start }, timeZone);
+  } catch {
+    // Skip unparseable events.
+  }
+  return placed;
+}
+
 export function googleEventsByDay(
   events: GoogleEventWithSource[],
   calendars: CalendarWithSource[],
@@ -193,43 +257,26 @@ export function googleEventsByDay(
   );
   const allDay: ByDay<AllDayGoogleEvent> = new Map();
   const timed: ByDay<PositionedGoogleEvent> = new Map();
-
-  for (const { accountId, calendarId, event } of events) {
-    const source = eventSource(
-      { accountId, calendarId, event },
-      calendarByKey.get(`${accountId}:${calendarId}`)
-    );
-    const startDateTime = event.start.dateTime;
-    const endDateTime = event.end.dateTime;
-
-    if (event.start.date && !startDateTime && !endDateTime) {
-      // End dates are exclusive: a trip from the 11th to the 13th shows
-      // on the 11th and 12th.
-      const date = Temporal.PlainDate.from(event.start.date);
-      const endDate = event.end.date
-        ? Temporal.PlainDate.from(event.end.date)
-        : date.add({ days: 1 });
-      for (
-        let day = date;
-        Temporal.PlainDate.compare(day, endDate) < 0;
-        day = day.add({ days: 1 })
-      ) {
-        addToDay(allDay, day, { date, source });
+  const addAll = <T>(byDay: ByDay<T>, placed: ByDay<T>) => {
+    for (const [day, items] of placed) {
+      // A copy: the placed lists are kept for the next grouping.
+      const dayItems = byDay.get(day);
+      if (dayItems) {
+        dayItems.push(...items);
+      } else {
+        byDay.set(day, [...items]);
       }
-      continue;
     }
-    if (!(startDateTime && endDateTime)) {
-      continue;
-    }
-    try {
-      const start = zoned(startDateTime, timeZone);
-      const end = zoned(endDateTime, timeZone);
-      addSegments(timed, { end, source, start }, timeZone);
-    } catch {
-      // Skip unparseable events.
-    }
+  };
+  for (const event of events) {
+    const placed = placeEvent(
+      event,
+      calendarByKey.get(`${event.accountId}:${event.calendarId}`),
+      timeZone
+    );
+    addAll(allDay, placed.allDay);
+    addAll(timed, placed.timed);
   }
-
   return { allDay, timed };
 }
 

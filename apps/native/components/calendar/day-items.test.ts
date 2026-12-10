@@ -56,6 +56,17 @@ test("an overnight event is on both days, cut at midnight", () => {
   expect(first && segmentEndMinutes(first)).toBe(24 * 60);
 });
 
+test("grouping events again gives each day the same items", () => {
+  const event = googleEvent(
+    { dateTime: "2026-12-02T09:00:00-05:00" },
+    { dateTime: "2026-12-02T10:00:00-05:00" }
+  );
+  const first = googleEventsByDay([event], [], TIME_ZONE).timed;
+  // Paging loads another month: the same event comes in a new list.
+  const again = googleEventsByDay([{ ...event }], [], TIME_ZONE).timed;
+  expect(again.get("2026-12-02")?.[0]).toBe(first.get("2026-12-02")?.[0]);
+});
+
 test("an event that ends at midnight is not on the next day", () => {
   const timed = timedParts(
     "2026-12-02T23:00:00-05:00",

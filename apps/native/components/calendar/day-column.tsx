@@ -746,6 +746,29 @@ export const HourLines = memo(function HourLinesInner({
   );
 });
 
+/**
+ * The same props, with a day's lists compared item by item: they are new
+ * arrays whenever any day's items change.
+ */
+function sameDayProps<Props extends object>(
+  previous: Props,
+  next: Props
+): boolean {
+  return (Object.keys({ ...previous, ...next }) as (keyof Props)[]).every(
+    (key) => {
+      const was = previous[key];
+      const is = next[key];
+      return (
+        was === is ||
+        (Array.isArray(was) &&
+          Array.isArray(is) &&
+          was.length === is.length &&
+          was.every((item, index) => item === is[index]))
+      );
+    }
+  );
+}
+
 /** Memoized: its props must stay the same while the calendar pages. */
 export const DayColumn = memo(function DayColumnInner({
   dayKey,
@@ -1245,4 +1268,4 @@ export const DayColumn = memo(function DayColumnInner({
       {isToday ? <NowLine hourHeight={hourHeight} timeZone={timeZone} /> : null}
     </Pressable>
   );
-});
+}, sameDayProps);
