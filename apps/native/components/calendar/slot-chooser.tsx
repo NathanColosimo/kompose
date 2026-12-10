@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
+import { endPagePress } from "@/lib/page-prefetch";
 import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
 import type { DaySegment } from "./day-items";
 import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
@@ -52,6 +53,7 @@ function BarPart({
   isLit,
   label,
   onPress,
+  onPressIn,
   width,
 }: {
   accessibilityHint?: string;
@@ -62,6 +64,8 @@ function BarPart({
   isLit: boolean;
   label: string;
   onPress: () => void;
+  /** Builds the page it opens while the finger is down (`prefetchPage`). */
+  onPressIn?: () => void;
   /** Its width where it isn't a share of the bar. */
   width?: number;
 }) {
@@ -72,6 +76,8 @@ function BarPart({
       accessibilityRole="button"
       className={`active:bg-muted flex-row items-center gap-1.5 ${inColumn ? "px-2.5" : "justify-center"} ${isLit ? "bg-muted" : ""} ${className}`}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressIn ? endPagePress : undefined}
       style={inColumn ? { height: COLUMN_ROW_PT } : { width }}
     >
       <Icon as={icon} className="text-foreground" size={inColumn ? 15 : 16} />
@@ -99,7 +105,9 @@ export function SlotChooser({
   minutes,
   onEvent,
   onExisting,
+  onExistingPressIn,
   onTask,
+  onTaskPressIn,
   scrollTop,
   segments,
   slotLabel,
@@ -117,7 +125,9 @@ export function SlotChooser({
   onEvent: () => void;
   /** Opens the list of tasks that have no time, to put one at the slot. */
   onExisting: () => void;
+  onExistingPressIn: () => void;
   onTask: () => void;
+  onTaskPressIn: () => void;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: number;
   /** The timed items of each day in view, which the bar keeps off. */
@@ -253,6 +263,7 @@ export function SlotChooser({
           isLit={chosen === "task"}
           label="Task"
           onPress={() => choose("task", onTask)}
+          onPressIn={onTaskPressIn}
         />
         {divider}
         <BarPart
@@ -263,6 +274,7 @@ export function SlotChooser({
           isLit={chosen === "existing"}
           label="Pick a task"
           onPress={() => choose("existing", onExisting)}
+          onPressIn={onExistingPressIn}
           width={EXISTING_WIDTH_PT}
         />
       </Animated.View>

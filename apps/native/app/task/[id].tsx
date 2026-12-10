@@ -41,5 +41,13 @@ export default function EditTaskScreen() {
     ...task,
     recurrence: resolveTaskRecurrenceForEditor(task, tasks),
   };
-  return <TaskEditor initialDraft={draftFromTask(editing)} task={editing} />;
+  // A page built for one task and pushed for another (see `prefetchPage`)
+  // starts again from the other's draft.
+  return (
+    <TaskEditor
+      initialDraft={draftFromTask(editing)}
+      key={task.id}
+      task={editing}
+    />
+  );
 }

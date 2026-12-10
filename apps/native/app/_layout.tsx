@@ -17,6 +17,7 @@ import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { usePagePrefetch } from "@/lib/page-prefetch";
 import {
   usePageScreenOptions,
   useShortSheetScreenOptions,
@@ -64,6 +65,7 @@ function RootLayoutContent() {
   } = authClient.useSession();
   const sessionUser = session?.user;
   useNativeRealtimeSync(sessionUser?.id);
+  usePagePrefetch();
   // Better Auth clears the error and reports pending while it checks again,
   // so this is what keeps the failed screen up during a retry.
   const [isRetryingSession, startSessionRetry] = React.useTransition();

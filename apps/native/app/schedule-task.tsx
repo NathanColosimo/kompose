@@ -22,6 +22,7 @@ import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
@@ -42,12 +43,16 @@ function TaskChoice({
   onPress: () => void;
   task: TaskSelectDecoded;
 }) {
+  const held = useHeldPress();
   return (
     <Pressable
       accessibilityHint="Schedules it at the chosen time"
       accessibilityRole="button"
-      className="gap-1 px-4 py-3 active:opacity-60"
-      onPress={onPress}
+      className={`gap-1 px-4 py-3 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+      onPress={() => {
+        held.hold();
+        onPress();
+      }}
     >
       <Text className="text-[17px] leading-[22px]" numberOfLines={2}>
         {task.title}

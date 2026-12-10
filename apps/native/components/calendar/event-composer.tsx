@@ -33,6 +33,7 @@ import {
 } from "@/hooks/use-event-editor";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
+import { prefetchPage } from "@/lib/page-prefetch";
 import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
 
 export const EVENT_TITLE_EXAMPLE = "Lunch with Ana Fri 1pm 45m";
@@ -194,15 +195,30 @@ export function EventComposer({
     });
   }
 
-  function expand() {
-    setEventEditorDraft({ ...initialDraft, calendar: draft.calendar });
-    router.push({
+  function expandedPage() {
+    return {
       params: {
         ...(summary ? { title: summary } : {}),
         ...(without.size > 0 ? { without: [...without].join(",") } : {}),
       },
-      pathname: "/event",
-    });
+      pathname: "/event" as const,
+    };
+  }
+
+  // The draft the page is built on as ⤢ is pressed, which it then opens on.
+  const expanding = React.useRef<EventDraft | null>(null);
+  function prepareExpand() {
+    expanding.current = { ...initialDraft, calendar: draft.calendar };
+    setEventEditorDraft(expanding.current);
+    prefetchPage(expandedPage());
+  }
+
+  function expand() {
+    setEventEditorDraft(
+      expanding.current ?? { ...initialDraft, calendar: draft.calendar }
+    );
+    expanding.current = null;
+    router.push(expandedPage());
     composer.handOff(clear);
   }
 
@@ -249,6 +265,7 @@ export function EventComposer({
           }
         }}
         onExpand={expand}
+        onExpandPressIn={prepareExpand}
         placeholder={EVENT_TITLE_EXAMPLE}
         value={summary}
       >

@@ -39,6 +39,7 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatLongDay, formatShortDate } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
@@ -186,6 +187,8 @@ function TimedGoogleEventBlock({
   item: PositionedGoogleEvent;
   minHeight?: number;
   onPress: () => void;
+  onPressIn: () => void;
+  onPressOut: () => void;
   stackDepth?: number;
   uncoveredMinutes?: number;
   totalColumns?: number;
@@ -544,6 +547,7 @@ export const DayColumn = memo(function DayColumnInner({
   onOpenEvent,
   onOpenTask,
   onOpenWorkout,
+  onPrepareEvent,
   onToggleTask,
   sleeps,
   tasks,
@@ -582,6 +586,8 @@ export const DayColumn = memo(function DayColumnInner({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
+  /** A finger came down on an event: its page is built (`prefetchPage`). */
+  onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
   onToggleTask: (task: TaskSelectDecoded) => void;
   tasks: TaskSegment[];
@@ -780,6 +786,8 @@ export const DayColumn = memo(function DayColumnInner({
             key={`${eventKey(event.source)}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
             minHeight={frames.get(eventKey(event.source))?.minHeight}
             onPress={() => onOpenEvent(event.source)}
+            onPressIn={() => onPrepareEvent(event.source)}
+            onPressOut={endPagePress}
             {...layouts.get(eventKey(event.source))}
           />
         ))}
@@ -835,6 +843,8 @@ export const DayColumn = memo(function DayColumnInner({
               minHeight={frames.get(task.id)?.minHeight}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
+              onPressIn={() => prefetchPage(`/task/${task.id}`)}
+              onPressOut={endPagePress}
               onToggleDone={() => onToggleTask(task)}
               start={start}
               title={task.title}

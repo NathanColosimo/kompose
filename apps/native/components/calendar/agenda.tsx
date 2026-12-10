@@ -29,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
+import { useHeldPress } from "@/hooks/use-held-press";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
   formatDayLabel,
@@ -189,13 +190,17 @@ function ItemRow({
   title: string;
 }) {
   const surface = useEventSurface(color);
+  const held = useHeldPress();
   return (
     <View className="bg-background">
       <Pressable
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
-        className="flex-row py-2 active:opacity-60"
-        onPress={onPress}
+        className={`flex-row py-2 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+        onPress={() => {
+          held.hold();
+          onPress();
+        }}
         style={{ gap: ROW_GAP_PT, paddingHorizontal: ROW_MARGIN_PT }}
       >
         <View style={{ width: TIME_WIDTH_PT }}>

@@ -169,7 +169,6 @@ function CarriedTask({
           description={task.description}
           details={taskDetails(task)}
           done={done}
-          onPress={noop}
           onToggleDone={noop}
           title={task.title}
         />

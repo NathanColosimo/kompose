@@ -139,6 +139,7 @@ import {
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import { dayFromLink } from "@/lib/link-params";
+import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
@@ -219,6 +220,20 @@ function isWithin(
     Temporal.PlainDate.compare(first, day) <= 0 &&
     Temporal.PlainDate.compare(day, last) <= 0
   );
+}
+
+function slotPage(
+  pathname: "/schedule-task" | "/task/new",
+  day: Temporal.PlainDate,
+  minutes: number
+) {
+  return {
+    params: {
+      startDate: day.toString(),
+      startTime: slotTime(nearestSlotMinutes(minutes)).toString(),
+    },
+    pathname,
+  };
 }
 
 function wayToToday({
@@ -376,18 +391,32 @@ export default function CalendarTab() {
     router.setParams({ date: undefined });
   }, [linkedDate, router, setCurrentDate]);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
-  // The event page is a route of its own; it opens on this draft.
-  const openEventEditor = useCallback(
-    (draft: EventDraft) => {
+  // The draft the page was built on at press-in, which the push then opens.
+  const preparedEvent = useRef<{
+    draft: EventDraft;
+    source: GoogleEventSource;
+  } | null>(null);
+  const prepareEvent = useCallback(
+    (source: GoogleEventSource) => {
+      const draft = draftFromEvent(source, timeZone);
+      preparedEvent.current = { draft, source };
       setEventEditorDraft(draft);
-      router.push("/event");
+      prefetchPage("/event");
     },
-    [router, setEventEditorDraft]
+    [setEventEditorDraft, timeZone]
   );
   const openEvent = useCallback(
-    (source: GoogleEventSource) =>
-      openEventEditor(draftFromEvent(source, timeZone)),
-    [openEventEditor, timeZone]
+    (source: GoogleEventSource) => {
+      const prepared = preparedEvent.current;
+      preparedEvent.current = null;
+      setEventEditorDraft(
+        prepared?.source === source
+          ? prepared.draft
+          : draftFromEvent(source, timeZone)
+      );
+      router.push("/event");
+    },
+    [router, setEventEditorDraft, timeZone]
   );
   const openWorkout = useCallback(
     (workout: PositionedWorkout) => router.push(`/workout/${workout.id}`),
@@ -415,28 +444,14 @@ export default function CalendarTab() {
   );
 
   const openCreateTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) => {
-      const snapped = nearestSlotMinutes(minutes);
-      router.push({
-        params: {
-          startDate: day.toString(),
-          startTime: slotTime(snapped).toString(),
-        },
-        pathname: "/task/new",
-      });
-    },
+    (day: Temporal.PlainDate, minutes: number) =>
+      router.push(slotPage("/task/new", day, minutes)),
     [router]
   );
 
   const openScheduleTaskAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) =>
-      router.push({
-        params: {
-          startDate: day.toString(),
-          startTime: slotTime(nearestSlotMinutes(minutes)).toString(),
-        },
-        pathname: "/schedule-task",
-      }),
+      router.push(slotPage("/schedule-task", day, minutes)),
     [router]
   );
 
@@ -993,6 +1008,7 @@ export default function CalendarTab() {
                       onOpenEvent={openEvent}
                       onOpenTask={openTask}
                       onOpenWorkout={openWorkout}
+                      onPrepareEvent={prepareEvent}
                       onToggleTask={toggleTaskDone}
                       sleeps={sleepSegments.get(key) ?? NO_ITEMS}
                       tasks={taskSegments.get(key) ?? NO_ITEMS}
@@ -1018,8 +1034,22 @@ export default function CalendarTab() {
                   onExisting={() =>
                     openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
                   }
+                  onExistingPressIn={() =>
+                    prefetchPage(
+                      slotPage(
+                        "/schedule-task",
+                        chosenSlot.day,
+                        chosenSlot.minutes
+                      )
+                    )
+                  }
                   onTask={() =>
                     openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  onTaskPressIn={() =>
+                    prefetchPage(
+                      slotPage("/task/new", chosenSlot.day, chosenSlot.minutes)
+                    )
                   }
                   scrollTop={chosenSlot.scrollTop}
                   segments={Array.from({ length: pager.count }, (_, index) => {

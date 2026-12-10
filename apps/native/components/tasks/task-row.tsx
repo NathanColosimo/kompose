@@ -40,7 +40,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
+import { useHeldPress } from "@/hooks/use-held-press";
 import { impactHaptic } from "@/lib/haptics";
+import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -393,6 +395,7 @@ export const TaskRow = React.memo(function TaskRowInner({
         })
       : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
+  const held = useHeldPress();
   const isPastDue =
     !isDone &&
     task.dueDate !== null &&
@@ -497,12 +500,17 @@ export const TaskRow = React.memo(function TaskRowInner({
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
       <View className={selected ? "bg-secondary" : "bg-background"}>
-        <Link asChild href={`/task/${task.id}`}>
+        <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
             <Pressable
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
-              className="gap-1 py-3 pr-4 active:opacity-60"
+              className={cn(
+                "gap-1 py-3 pr-4 active:opacity-60",
+                held.isHeld && "opacity-60"
+              )}
+              onPressIn={() => prefetchPage(`/task/${task.id}`)}
+              onPressOut={endPagePress}
               style={{ paddingLeft: ROW_INSET }}
             >
               <Text

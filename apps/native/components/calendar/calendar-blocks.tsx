@@ -22,6 +22,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useHeldPress } from "@/hooks/use-held-press";
 import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
@@ -1115,7 +1116,12 @@ interface EventBlockProps
   drag?: BlockDrag;
   /** Opens the editor. Without it, taps still don't fall through to the grid. */
   onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
 }
+
+/** A block kept pressed while the page it opened slides in. */
+const HELD = { opacity: 0.8 };
 
 /** A timed Google event, or a workout, on the grid. */
 export function EventBlock({
@@ -1125,6 +1131,8 @@ export function EventBlock({
   end,
   minutes,
   onPress,
+  onPressIn,
+  onPressOut,
   reply,
   start,
   title,
@@ -1132,6 +1140,7 @@ export function EventBlock({
 }: EventBlockProps) {
   const placement = positionStyle(position);
   const dragged = useBlockDrag(drag, placement, position);
+  const held = useHeldPress();
   // While a handle is dragged, the block reads as it would drop.
   const shown = dragged.resized
     ? changedTimes(start, end, dragged.resized)
@@ -1147,10 +1156,21 @@ export function EventBlock({
         hitSlop={position.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
-          onPress?.();
+          if (onPress) {
+            held.hold();
+            onPress();
+          }
         }}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, { height: dragged.height }, dragged.style]}
+        // Held in the style: an opacity class here never reached the screen.
+        style={[
+          placement,
+          { height: dragged.height },
+          held.isHeld && HELD,
+          dragged.style,
+        ]}
       >
         <EventCard
           clearSpans={position.clearSpans}
@@ -1245,7 +1265,6 @@ type TaskCardProps = CardFit &
     /** The card's height, in points. */
     height: number;
     lifted: boolean;
-    onPress: () => void;
     onToggleDone: () => void;
     /** The card's top, in points from midnight, for its pinned text. */
     top: number;
@@ -1262,7 +1281,6 @@ export function TaskCard({
   height,
   lifted,
   minutes,
-  onPress,
   onToggleDone,
   start,
   title,
@@ -1298,17 +1316,17 @@ export function TaskCard({
               title={title}
             />
           )}
-          <Pressable
+          {/* VoiceOver's button for the task. A touch, and VoiceOver's
+              double tap, go through it to the block. */}
+          <View
             accessibilityHint="Opens the task"
             accessibilityLabel={`${describeBlock(title, start, end, details)}${done ? ", done" : ""}`}
             accessibilityRole="button"
+            accessible
             className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
-            onPress={(event) => {
-              event.stopPropagation();
-              onPress();
-            }}
+            pointerEvents="none"
           >
-            <View className="min-w-0 flex-1" pointerEvents="none">
+            <View className="min-w-0 flex-1">
               <BlockText
                 description={description}
                 details={details}
@@ -1322,7 +1340,7 @@ export function TaskCard({
                 width={width}
               />
             </View>
-          </Pressable>
+          </View>
         </PinnedText>
       </View>
     </LiftedCard>
@@ -1333,6 +1351,9 @@ interface TaskBlockProps
   extends BlockPosition,
     Omit<TaskCardProps, "height" | "lifted" | "top" | "width"> {
   drag: BlockDrag;
+  onPress: () => void;
+  onPressIn: () => void;
+  onPressOut: () => void;
 }
 
 export function TaskBlock({
@@ -1341,11 +1362,14 @@ export function TaskBlock({
   end,
   minutes,
   onPress,
+  onPressIn,
+  onPressOut,
   start,
   ...rest
 }: TaskBlockProps) {
   const placement = positionStyle(rest);
   const dragged = useBlockDrag(drag, placement, rest);
+  const held = useHeldPress();
   // While a handle is dragged, the block reads as it would drop.
   const shown = dragged.resized
     ? changedTimes(start, end, dragged.resized)
@@ -1361,10 +1385,19 @@ export function TaskBlock({
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
+          held.hold();
           onPress();
         }}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
         onTouchStart={dragged.lifted ? keepLifted : undefined}
-        style={[placement, { height: dragged.height }, dragged.style]}
+        // Held in the style: an opacity class here never reached the screen.
+        style={[
+          placement,
+          { height: dragged.height },
+          held.isHeld && HELD,
+          dragged.style,
+        ]}
       >
         <TaskCard
           {...rest}
@@ -1373,7 +1406,6 @@ export function TaskBlock({
           height={dragged.height}
           lifted={dragged.lifted}
           minutes={minutes + (dragged.resized?.lengthen ?? 0)}
-          onPress={onPress}
           start={shown.start}
           top={rest.top + dragged.movedPt}
           width={placement.width}
@@ -1530,12 +1562,16 @@ export function AllDayBlock({
 }) {
   const surface = useEventSurface(color, reply);
   const scale = useCalendarTextScale();
+  const held = useHeldPress();
   return (
     <Pressable
       accessibilityLabel={`${title}, all day`}
       accessibilityRole="button"
-      className="active:opacity-80"
-      onPress={onPress}
+      className={held.isHeld ? "opacity-80" : "active:opacity-80"}
+      onPress={() => {
+        held.hold();
+        onPress();
+      }}
       style={{ height: ALL_DAY_BAR_PT * scale }}
     >
       <Surface
@@ -1571,6 +1607,7 @@ export function AllDayTaskBlock({
 }) {
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
+  const held = useHeldPress();
   return (
     <View
       className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border px-1 ${color ? "" : "border-foreground/20 bg-card"} ${done ? "opacity-75" : ""}`}
@@ -1590,8 +1627,11 @@ export function AllDayTaskBlock({
         accessibilityHint="Opens the task"
         accessibilityLabel={`${title}, all day${done ? ", done" : ""}`}
         accessibilityRole="button"
-        className="h-full min-w-0 flex-1 justify-center active:opacity-80"
-        onPress={onPress}
+        className={`h-full min-w-0 flex-1 justify-center ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
+        onPress={() => {
+          held.hold();
+          onPress();
+        }}
       >
         <Text
           className={`font-sans-medium text-foreground text-[10px] leading-[13px] ${done ? "line-through" : ""}`}
