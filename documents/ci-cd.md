@@ -147,6 +147,13 @@ Rerun the failed jobs, or run the workflow from the Actions tab
 markers moved. A desktop run that fails after uploading leaves a draft release;
 the rerun reuses it under the same version.
 
+Vercel restores `node_modules` from its build cache, and Bun leaves a
+package's old `.bin` link behind when a new version drops that command. Turbo
+then fails the web build on the broken link (`Package traversal error ...
+No such file or directory`); this happened when `fumadocs-mdx` 16 dropped its
+CLI. Run the workflow with **skip-vercel-build-cache** checked. That build
+saves a clean cache, so later runs don't need it.
+
 Rerunning an old run can't put a target back on older code: its jobs skip any
 target whose tag is on a newer commit. To roll back, merge a revert. It is a
 new commit on `main`, so it ships like any other change.

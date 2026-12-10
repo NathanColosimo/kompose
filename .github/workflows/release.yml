@@ -8,6 +8,11 @@ on:
   # Retry a failed run. Targets only ship what changed since their last
   # successful release, so rerunning is always safe.
   workflow_dispatch:
+    inputs:
+      skip-vercel-build-cache:
+        description: Build web without Vercel's build cache (when a stale cache breaks the build)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -125,8 +130,10 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # --force builds without Vercel's build cache.
+          FORCE: ${{ inputs.skip-vercel-build-cache && '--force' || '' }}
         run: |
-          url=$(bunx vercel@68.9.0 deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          url=$(bunx vercel@68.9.0 deploy --prod --skip-domain --yes ${FORCE:+"$FORCE"} --token "$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Staged $url" >> "$GITHUB_STEP_SUMMARY"
       # Calls a real API procedure without a session: it must load the API code
