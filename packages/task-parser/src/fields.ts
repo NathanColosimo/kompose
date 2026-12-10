@@ -334,7 +334,12 @@ function joinRanges(spans: Span[], text: string) {
   return joined.length === spans.length ? spans : joined;
 }
 
-function prepareSpans(original: Span[], text?: string) {
+/**
+ * The model's spans as the fields read them: ranges joined, a number that
+ * is the title's put back in it, a stretch the model read as a repeat made
+ * a start.
+ */
+export function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
     (span, i) => span.start < (original[i - 1]?.start ?? 0)

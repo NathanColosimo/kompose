@@ -39,7 +39,7 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   const read: ParsedTask = readingWithout(
     readOnDay(
       { ...resolveFields({ now, spans, text }), spans, tags: [] },
-      Temporal.PlainDate.from(day),
+      { day: Temporal.PlainDate.from(day), time: slot(day).startTime },
       now,
       text
     ),
@@ -51,6 +51,35 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   return {
     end: `${draft.endDate} ${draft.endTime}`,
     repeat: draft.recurrence,
+    start: `${draft.startDate} ${draft.startTime}`,
+    title,
+  };
+}
+
+/** As `reading`, with whether it takes the whole day. */
+function days(marked: string, without: string[] = []) {
+  const { spans, text } = parseMarkup(marked);
+  const day = Temporal.PlainDate.from("2026-12-02");
+  const read = readingWithout(
+    readOnDay(
+      { ...resolveFields({ now, spans, text }), spans, tags: [] },
+      { day, time: slot(day.toString()).startTime },
+      now,
+      text
+    ),
+    new Set(without),
+    now,
+    text
+  );
+  const { draft, title } = readEventTitle(
+    slot(day.toString()),
+    read,
+    timeZone,
+    text
+  );
+  return {
+    allDay: draft.allDay,
+    end: `${draft.endDate} ${draft.endTime}`,
     start: `${draft.startDate} ${draft.startTime}`,
     title,
   };
@@ -84,7 +113,9 @@ describe("readEventTitle", () => {
       start: "2026-12-05 09:00:00",
       title: "Call",
     });
-    expect(reading("[T:Night shift] [S:11:30pm-1am]", "2026-12-01")).toMatchObject({
+    expect(
+      reading("[T:Night shift] [S:11:30pm-1am]", "2026-12-01")
+    ).toMatchObject({
       end: "2026-12-02 01:00:00",
       start: "2026-12-01 23:30:00",
     });
@@ -135,23 +166,6 @@ describe("readEventTitle", () => {
 });
 
 describe("whole days and ranges in a new event's title", () => {
-  function days(marked: string) {
-    const { spans, text } = parseMarkup(marked);
-    const read = { ...resolveFields({ now, spans, text }), spans, tags: [] };
-    const { draft, title } = readEventTitle(
-      slot("2026-12-02"),
-      read,
-      timeZone,
-      text
-    );
-    return {
-      allDay: draft.allDay,
-      end: `${draft.endDate} ${draft.endTime}`,
-      start: `${draft.startDate} ${draft.startTime}`,
-      title,
-    };
-  }
-
   test("takes the whole day when it says so", () => {
     expect(days("[T:Offsite] [S:tomorrow all day]")).toEqual({
       allDay: true,
@@ -189,6 +203,117 @@ describe("whole days and ranges in a new event's title", () => {
       allDay: true,
       end: "2027-01-02 null",
       title: "OOO",
+    });
+  });
+});
+
+describe("what an event's title says that a task's doesn't", () => {
+  test("takes the whole day from all-day words the model left in the title", () => {
+    expect(days("[T:Offsite all day] [S:friday]")).toEqual({
+      allDay: true,
+      end: "2026-12-04 null",
+      start: "2026-12-04 null",
+      title: "Offsite",
+    });
+  });
+
+  test("spans weekdays in a row, once, rather than repeating on them", () => {
+    expect(days("[T:Conference] [R:mon-wed]")).toEqual({
+      allDay: true,
+      end: "2026-12-09 null",
+      start: "2026-12-07 null",
+      title: "Conference",
+    });
+  });
+
+  test("ends at a time after until", () => {
+    for (const marked of ["[T:Focus] until [S:5]", "[T:Focus till] [S:5]"]) {
+      expect(reading(marked)).toMatchObject({
+        end: "2026-12-02 17:00:00",
+        start: "2026-12-02 15:00:00",
+        title: "Focus",
+      });
+    }
+  });
+
+  test("schedules a deadline, as an event has no deadline", () => {
+    expect(reading("[T:Sync] - [U:fri 2pm]")).toMatchObject({
+      start: "2026-12-04 14:00:00",
+      title: "Sync",
+    });
+  });
+
+  test("reads an hour range the model split in two", () => {
+    expect(reading("[T:Prep 2] - [U:4pm]")).toMatchObject({
+      end: "2026-12-02 16:00:00",
+      start: "2026-12-02 14:00:00",
+      title: "Prep",
+    });
+  });
+
+  test("has dinner at 8 in the evening", () => {
+    expect(reading("[T:Dinner] at [S:8]").start).toBe("2026-12-02 20:00:00");
+    // 8 this morning is past, but tonight's isn't.
+    expect(reading("[T:Dinner] [S:8-10]")).toMatchObject({
+      end: "2026-12-02 22:00:00",
+      start: "2026-12-02 20:00:00",
+    });
+    expect(reading("[T:Dinner] [S:tonight at 8]").start).toBe(
+      "2026-12-02 20:00:00"
+    );
+    expect(reading("[T:Dinner] [S:Friday 8-10am]").start).toBe(
+      "2026-12-04 08:00:00"
+    );
+    expect(reading("[T:Drinks] [S:Friday 9-1]")).toMatchObject({
+      end: "2026-12-05 01:00:00",
+      start: "2026-12-04 21:00:00",
+    });
+    expect(reading("[T:Dinner] at [S:8 on Dec 19]").start).toBe(
+      "2026-12-19 20:00:00"
+    );
+  });
+
+  test("runs from one day to another", () => {
+    expect(days("[T:Vacation] from [S:Monday until Friday]")).toMatchObject({
+      allDay: true,
+      end: "2026-12-11 null",
+      start: "2026-12-07 null",
+    });
+    expect(reading("[T:Trip] [S:friday 4pm to monday]")).toMatchObject({
+      end: "2026-12-07 16:00:00",
+      start: "2026-12-04 16:00:00",
+    });
+    // A deadline isn't when the event ends.
+    expect(
+      reading("[T:Practice] [S:tomorrow 4pm], slides due [U:Monday]").end
+    ).toBe("2026-12-03 16:30:00");
+  });
+
+  test("keeps 1:1 in the title, not as one o'clock", () => {
+    expect(reading("[R:Weekly 1:1 Tues 2pm]")).toEqual({
+      end: "2026-12-08 14:30:00",
+      repeat: ["RRULE:FREQ=WEEKLY"],
+      start: "2026-12-08 14:00:00",
+      title: "1:1",
+    });
+  });
+
+  test("keeps a meal the model read as noon as the title", () => {
+    expect(reading("[S:Lunch on Christmas Day]")).toMatchObject({
+      start: "2026-12-25 12:00:00",
+      title: "Lunch",
+    });
+  });
+
+  test("keeps all day when the repeat is taken off, and gives it back with the day", () => {
+    expect(
+      days("[T:Offsite] [R:every Monday] [F:all day]", ["repeat"])
+    ).toMatchObject({ allDay: true, start: "2026-12-07 null" });
+    expect(days("[T:Offsite] [S:tomorrow] [F:all day]", ["start"])).toEqual({
+      allDay: false,
+      end: "2026-12-02 15:30:00",
+      start: "2026-12-02 15:00:00",
+      title: "Offsite tomorrow all day",
     });
   });
 });
@@ -266,8 +391,9 @@ describe("a repeat in a new event's title", () => {
       repeat: ["RRULE:FREQ=WEEKLY;UNTIL=20270201T045959Z"],
       title: "Review",
     });
+    // A deadline each time keeps its words.
     expect(reading("[T:Send invoice] [R:every Friday] by [U:noon]").title).toBe(
-      "Send invoice noon"
+      "Send invoice by noon"
     );
   });
 

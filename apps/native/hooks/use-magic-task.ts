@@ -107,12 +107,13 @@ export function useTitleReading({
 
 /** The model is offered no tags, so a "#tag" stays in an event's title. */
 export function useEventTitleReading({
-  day,
   isWanted,
+  slot,
   title,
   without,
 }: {
-  day: Temporal.PlainDate;
+  /** Where the event starts before its title says otherwise. */
+  slot: { day: Temporal.PlainDate; time: Temporal.PlainTime | null };
   isWanted?: boolean;
   title: string;
   without: ReadonlySet<string>;
@@ -122,7 +123,7 @@ export function useEventTitleReading({
   const now = Temporal.Now.zonedDateTimeISO();
   return readThrough(useMagicTask(text, [], isWanted), text, (task, typed) =>
     readingWithout(
-      readOnDay(task, day, now.withTimeZone(timeZone), typed),
+      readOnDay(task, slot, now.withTimeZone(timeZone), typed),
       without,
       now,
       typed
