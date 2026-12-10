@@ -29,7 +29,7 @@ function kernelModule(kernel: NativeKernel): KernelModule {
     heapBase: 16,
     memory: {
       get buffer() {
-        return bytes.buffer as ArrayBuffer;
+        return bytes.buffer;
       },
       // Doubling keeps loading the weights from copying them over and over.
       grow(pages: number) {

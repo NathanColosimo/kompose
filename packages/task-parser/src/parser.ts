@@ -3,7 +3,7 @@ import type { TaskFields } from "./fields";
 import { resolveFields } from "./fields";
 import { decodeSpans, encode, viterbi } from "./model/features";
 import type { KernelModule } from "./model/kernel";
-import { Kernel, wasmKernel } from "./model/kernel";
+import { Kernel } from "./model/kernel";
 import { createNetwork } from "./model/network";
 import { WordPiece } from "./model/tokenizer";
 import { readWeights } from "./model/weights";
@@ -55,7 +55,7 @@ interface ParseOptions {
  */
 export function createTaskParser(
   weightsFile: ArrayBuffer,
-  kernel: KernelModule = wasmKernel()
+  kernel?: KernelModule
 ) {
   const weights = readWeights(weightsFile);
   const tokenizer = new WordPiece(weights.vocab);
