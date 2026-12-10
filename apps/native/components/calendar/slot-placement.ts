@@ -4,29 +4,33 @@ interface Span {
   top: number;
 }
 
+/**
+ * `forms` are the shapes the chooser can take, most wanted first, each with
+ * its height (the gap to the slot included) and the blocks of the days it
+ * would be drawn over. When every place covers a block, the last form goes
+ * on the first side in view: it covers a block rather than the slot.
+ */
 export function chooserBarPlace({
-  barHeight,
   forms,
   slot,
   visible,
 }: {
-  /** The bar's height, with the gap between it and the slot. */
-  barHeight: number;
-  forms: Span[][];
+  forms: { blocks: Span[]; height: number }[];
   slot: Span;
   /** The part of the grid on screen. */
   visible: Span;
-}): { form: number; side: "above" | "below" } | null {
-  const sides = [
-    { bottom: slot.top, side: "above" as const, top: slot.top - barHeight },
-    {
-      bottom: slot.bottom + barHeight,
-      side: "below" as const,
-      top: slot.bottom,
-    },
-  ].filter((bar) => bar.top >= visible.top && bar.bottom <= visible.bottom);
-  for (const [form, blocks] of forms.entries()) {
-    const clear = sides.find((bar) =>
+}): { form: number; side: "above" | "below" } {
+  const sidesInView = (height: number) =>
+    [
+      { bottom: slot.top, side: "above" as const, top: slot.top - height },
+      {
+        bottom: slot.bottom + height,
+        side: "below" as const,
+        top: slot.bottom,
+      },
+    ].filter((bar) => bar.top >= visible.top && bar.bottom <= visible.bottom);
+  for (const [form, { blocks, height }] of forms.entries()) {
+    const clear = sidesInView(height).find((bar) =>
       blocks.every(
         (block) => block.bottom <= bar.top || block.top >= bar.bottom
       )
@@ -35,5 +39,9 @@ export function chooserBarPlace({
       return { form, side: clear.side };
     }
   }
-  return null;
+  const last = forms.length - 1;
+  return {
+    form: last,
+    side: sidesInView(forms[last]?.height ?? 0)[0]?.side ?? "below",
+  };
 }
