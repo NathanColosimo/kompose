@@ -196,6 +196,10 @@ closes the field without telling the app.
   402pt phone. As a pill over the calendar, it sat on the titles of the
   blocks under it.
 - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
+- **The day grid stays mounted under the Agenda and the Month view,**
+  see-through, with only its page in view drawn. Taking it down held the
+  app 45 to 60 ms, and coming back drew the grid 35 to 41 ms after the
+  choice; kept, the days commit at 9 ms.
 - **The Event / Task chooser on an empty slot is the app's own drawing**
   (`slot-chooser.tsx`), not an action sheet: iOS runs an action sheet's
   choice only after the sheet has closed, which left the calendar bare for
