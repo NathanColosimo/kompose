@@ -125,11 +125,14 @@ function withEndAfterStart(values: WhenValues): WhenValues {
 export function readEventForm({
   base,
   edits,
+  now,
   read,
   timeZone,
 }: {
   base: WhenValues;
   edits: WhenEdits;
+  /** In the app's time zone. */
+  now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
   timeZone: string;
 }): { title: string | null; values: WhenValues } {

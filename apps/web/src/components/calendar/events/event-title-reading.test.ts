@@ -17,7 +17,6 @@ import {
   whenChanged,
 } from "./event-title-reading";
 
-const timeZone = "America/New_York";
 // A Wednesday.
 const now = Temporal.ZonedDateTime.from(
   "2026-12-02T09:00:00-05:00[America/New_York]"
