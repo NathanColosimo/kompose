@@ -172,16 +172,20 @@ function CreationChooser({
       return;
     }
 
-    const request = eventCloseSaveRequestRef.current?.() ?? { type: "none" };
-    if (request.type === "invalid") {
-      // The form says why ("Ends before it starts.").
-      return;
-    }
-    if (request.type !== "create") {
-      actions.closePopover();
-      return;
-    }
     startSaving(async () => {
+      // Save can beat the reading of the title just typed.
+      await eventInteropRef.current?.settle?.();
+      const request = eventCloseSaveRequestRef.current?.() ?? {
+        type: "none",
+      };
+      if (request.type === "invalid") {
+        // The form says why ("Ends before it starts.").
+        return;
+      }
+      if (request.type !== "create") {
+        actions.closePopover();
+        return;
+      }
       const saved = await createEvent
         .mutateAsync({
           ...request.payload,

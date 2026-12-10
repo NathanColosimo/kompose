@@ -1,0 +1,134 @@
+"use client";
+
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { TagOption } from "@kompose/task-parser/parser";
+import { useAtomValue } from "jotai";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import type {
+  FieldPath,
+  FieldPathValue,
+  UseFormGetValues,
+  UseFormSetValue,
+} from "react-hook-form";
+import { useMagicTask } from "@/lib/use-magic-task";
+import type { WhenEdits, WhenValues } from "./event-title-reading";
+import { readWhen, whenChanged, whenOf } from "./event-title-reading";
+
+/** A new event's title is read without the user's tags: a "#tag" stays in it. */
+const NO_TAGS: TagOption[] = [];
+
+/**
+ * A new event's title can say when it happens ("Lunch Friday 1pm"). The
+ * form shows `base` (the slot's times) with what the title reads, and what
+ * the user set by hand over both. Off (`isWanted` false), the form is left
+ * alone and the model isn't loaded.
+ */
+export function useEventTitleReading<
+  Values extends WhenValues & { summary: string },
+>({
+  base: initialBase,
+  getValues,
+  isWanted,
+  setValue,
+  summary,
+}: {
+  base: WhenValues;
+  getValues: UseFormGetValues<Values>;
+  isWanted: boolean;
+  setValue: UseFormSetValue<Values>;
+  summary: string;
+}) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const [when, setWhen] = useState<{ base: WhenValues; edits: WhenEdits }>(
+    () => ({ base: whenOf(initialBase), edits: {} })
+  );
+  /** The title without the words read, and the text it was read from. */
+  const titleReadRef = useRef({ text: "", title: null as string | null });
+
+  const text = isWanted ? summary.trim() : "";
+  const magic = useMagicTask(text, NO_TAGS, isWanted);
+  const done = magic.parse.status === "done";
+  // While a newer text is being read, the reading is of an earlier one.
+  const reading = readWhen({
+    ...when,
+    read: magic.parse.task,
+    text: done ? text : undefined,
+    timeZone,
+  });
+
+  const show = (read: typeof reading, readText: string | null) => {
+    const changed = whenChanged(whenOf(getValues()), read.values);
+    for (const field of Object.keys(changed) as FieldPath<Values>[]) {
+      setValue(
+        field,
+        changed[field as keyof WhenEdits] as FieldPathValue<
+          Values,
+          typeof field
+        >
+      );
+    }
+    if (readText !== null) {
+      titleReadRef.current = { text: readText, title: read.title };
+    }
+  };
+  const onReading = useEffectEvent(() => show(reading, done ? text : null));
+  const readingKey = isWanted
+    ? JSON.stringify([reading.values, reading.title, done])
+    : "";
+  useEffect(() => {
+    if (readingKey) {
+      onReading();
+    }
+  }, [readingKey]);
+
+  /** Runs a change to the times by hand, which the title then leaves. */
+  const edit = useCallback(
+    (change: () => void) => {
+      const before = whenOf(getValues());
+      change();
+      const changed = whenChanged(before, whenOf(getValues()));
+      setWhen(({ base, edits }) => ({ base, edits: { ...edits, ...changed } }));
+    },
+    [getValues]
+  );
+  /** The form's times are its own now (a new slot, or the task tab's). */
+  const rebase = useCallback((values: WhenValues) => {
+    setWhen({ base: whenOf(values), edits: {} });
+  }, []);
+  /** The title to save: without the words read, when they were. */
+  const savedTitle = useCallback((typed: string) => {
+    const read = titleReadRef.current;
+    return read.title && read.text === typed.trim() ? read.title : typed;
+  }, []);
+
+  return {
+    edit,
+    rebase,
+    savedTitle,
+    /**
+     * Waits for a reading already running, not for the model's first
+     * download: until it loads, a title saves as typed.
+     */
+    async settle() {
+      if (magic.parse.status !== "reading") {
+        return;
+      }
+      const read = await magic.resolve();
+      show(
+        readWhen({
+          ...when,
+          read,
+          text,
+          timeZone,
+        }),
+        text
+      );
+    },
+  };
+}
