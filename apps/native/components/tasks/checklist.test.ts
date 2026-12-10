@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { movedTo } from "@/components/reorder/row-slots";
-import { readChecklist, writeChecklist } from "./checklist";
+import { checklistProgress, readChecklist, writeChecklist } from "./checklist";
 
 const flights = { done: false, text: "Book flights" };
 const passport = { done: true, text: "Renew passport" };
@@ -76,6 +76,15 @@ test("a task item under other notes is part of the notes", () => {
 test("a box with no text, or with no space after it, stays in the notes", () => {
   const notes = "- [ ] \n- [ ]\n-[ ] Book flights\n- [y] Book flights";
   expect(readChecklist(notes)).toEqual({ items: [], notes });
+});
+
+test("progress counts the ticked items, and is null with no checklist", () => {
+  expect(checklistProgress("- [ ] a\n- [x] b\n- [x] c\n\nnotes")).toEqual({
+    done: 2,
+    total: 3,
+  });
+  expect(checklistProgress("Just notes")).toBeNull();
+  expect(checklistProgress(null)).toBeNull();
 });
 
 test("an item dragged to another place takes its line with it, tick and all", () => {

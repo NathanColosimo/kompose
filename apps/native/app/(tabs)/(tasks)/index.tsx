@@ -40,9 +40,12 @@ import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
+import { searchTasks } from "@/components/tasks/task-search";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { Icon } from "@/components/ui/icon";
+import { NoResults } from "@/components/ui/no-results";
+import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { askDeleteTask } from "@/lib/scope-alert";
@@ -285,6 +288,7 @@ function TaskRows({
   items,
   limit,
   onShowButtons,
+  search,
   selected,
   today,
 }: {
@@ -296,6 +300,7 @@ function TaskRows({
   /** How many of `items` to draw. */
   limit: number;
   onShowButtons: (row: SwipeableMethods) => void;
+  search: string;
   selected: ReadonlySet<string> | null;
   today: Temporal.PlainDate;
 }) {
@@ -338,6 +343,7 @@ function TaskRows({
               completing={completing.has(item.task.id)}
               hiddenTagId={hiddenTagId}
               onShowButtons={onShowButtons}
+              search={search}
               selected={selected ? selected.has(item.task.id) : null}
               task={item.task}
               timeZone={timeZone}
@@ -350,7 +356,7 @@ function TaskRows({
   );
 }
 
-function useListItems(list: string) {
+function useListItems(list: string, search: string) {
   const today = useAtomValue(todayPlainDateAtom);
   const {
     tasksQuery,
@@ -365,7 +371,14 @@ function useListItems(list: string) {
 
   let items: TaskListItem[];
   let empty: React.ReactElement;
-  if (isTag) {
+  if (search) {
+    const found = searchTasks(tasksQuery.data ?? [], search);
+    items = buildSectionItems([
+      { data: found.todo, title: "To do" },
+      { data: found.done, title: "Done" },
+    ]);
+    empty = <NoResults message={`No tasks match “${search}”`} />;
+  } else if (isTag) {
     items = buildSectionItems([
       { data: tagged.overdueTasks, title: "Overdue", tone: "overdue" },
       { data: tagged.todoTasks, title: "To do" },
@@ -404,6 +417,7 @@ function TaskList({
   listTop,
   onShowButtons,
   rows,
+  search = "",
   selected,
   swap,
 }: {
@@ -416,12 +430,13 @@ function TaskList({
   listTop: number | null;
   onShowButtons: (row: SwipeableMethods) => void;
   rows: number;
+  search?: string;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
   /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
   swap: SharedValue<string | null>;
 }) {
-  const { empty, isTag, items, today } = useListItems(list);
+  const { empty, isTag, items, today } = useListItems(list, search);
 
   const laterItems = React.useDeferredValue(items);
   const laterRows = React.useDeferredValue(rows);
@@ -454,16 +469,130 @@ function TaskList({
         <TaskRows
           actions={actions}
           completing={isShown ? completing : laterCompleting}
-          hiddenTagId={isTag ? list : null}
+          hiddenTagId={isTag && !search ? list : null}
           isShown={isShown}
           items={source}
           limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
           onShowButtons={onShowButtons}
+          search={search}
           selected={isShown ? selected : laterSelected}
           today={today}
         />
       )}
     </Animated.View>
+  );
+}
+
+function TasksHeader({
+  isAllSelected,
+  isSearchOpen,
+  onCloseEmptySearch,
+  onCloseSearch,
+  onDoneSelecting,
+  onNewTask,
+  onOpenSearch,
+  onSearchText,
+  onSelect,
+  onToggleAll,
+  selectedCount,
+  tags,
+}: {
+  isAllSelected: boolean;
+  isSearchOpen: boolean;
+  onCloseEmptySearch: () => void;
+  onCloseSearch: () => void;
+  onDoneSelecting: () => void;
+  onNewTask: () => void;
+  onOpenSearch: () => void;
+  onSearchText: (text: string) => void;
+  onSelect: () => void;
+  /** Null while no task is shown. */
+  onToggleAll: (() => void) | null;
+  /** Null when not selecting. */
+  selectedCount: number | null;
+  tags: TagSelect[];
+}) {
+  const router = useRouter();
+  if (isSearchOpen) {
+    return (
+      <SearchHeader
+        label="Search tasks"
+        onBlur={onCloseEmptySearch}
+        onChangeText={onSearchText}
+        onClose={onCloseSearch}
+      />
+    );
+  }
+  if (selectedCount !== null) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            headerTitle:
+              selectedCount === 0
+                ? "Select Tasks"
+                : `${selectedCount} Selected`,
+          }}
+        />
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button
+            disabled={onToggleAll === null}
+            onPress={() => onToggleAll?.()}
+            style={BAR_BUTTON_FONT}
+          >
+            {isAllSelected ? "Deselect All" : "Select All"}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            onPress={onDoneSelecting}
+            style={BAR_BUTTON_FONT}
+          >
+            Done
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      </>
+    );
+  }
+  return (
+    <>
+      <TabTitle>Tasks</TabTitle>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+          <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
+            Select
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.Menu icon="tag" title="Tags">
+            <Stack.Toolbar.MenuAction
+              icon="plus"
+              onPress={() => router.push("/tag/new")}
+            >
+              New tag
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.Menu inline title="Edit">
+              {tags.map((tag) => (
+                <Stack.Toolbar.MenuAction
+                  key={tag.id}
+                  onPress={() => router.push(`/tag/${tag.id}`)}
+                >
+                  {tag.name}
+                </Stack.Toolbar.MenuAction>
+              ))}
+            </Stack.Toolbar.Menu>
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Button
+          accessibilityLabel="New task"
+          icon="plus"
+          onPress={onNewTask}
+        />
+        <Stack.Toolbar.Button
+          accessibilityLabel="Search tasks"
+          icon="magnifyingglass"
+          onPress={onOpenSearch}
+        />
+      </Stack.Toolbar>
+    </>
   );
 }
 
@@ -513,7 +642,17 @@ export default function TasksScreen() {
     return () => cancelIdleCallback(idle);
   }, [drawnLists, isLoaded, lists.length]);
 
+  const [searchText, setSearchText] = React.useState<string | null>(null);
+  const isSearchOpen = searchText !== null;
+  const search = searchText?.trim() ?? "";
+  const closeSearch = React.useCallback(() => setSearchText(null), []);
+  // A field left empty closes as the keyboard goes.
+  const closeEmptySearch = React.useCallback(
+    () => setSearchText((text) => (text === "" ? null : text)),
+    []
+  );
   const composer = React.useRef<TaskComposerHandle>(null);
+
   // A widget's link. Its params are cleared once read, so it works again.
   const link = useLocalSearchParams<{
     compose?: string;
@@ -523,8 +662,6 @@ export default function TasksScreen() {
   }>();
   const isLinkReady =
     Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
-  // Not a layout effect: the header re-renders with the link, and the search
-  // bar's ref is empty until its own layout effect has run.
   React.useEffect(() => {
     if (!isLinkReady) {
       return;
@@ -536,6 +673,7 @@ export default function TasksScreen() {
       view: undefined,
     });
     if (link.view === "today") {
+      setSearchText(null);
       setPicked("today");
     }
     const linked = newTaskFromLink(
@@ -589,11 +727,23 @@ export default function TasksScreen() {
     : [];
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
   // Select All is about the list on screen, drawn yet or not.
-  const shownIds = useListItems(list).items.flatMap((item) =>
+  const shownIds = useListItems(list, search).items.flatMap((item) =>
     item.type === "task" ? [item.task.id] : []
   );
   const isAllSelected =
     shownIds.length > 0 && shownIds.every((id) => selected?.has(id));
+  const selectAllShown = () =>
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of shownIds) {
+        if (isAllSelected) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+      }
+      return next;
+    });
 
   const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
   function showRowButtons(row: SwipeableMethods) {
@@ -761,25 +911,14 @@ export default function TasksScreen() {
 
   return (
     <>
-      {selected ? (
-        <Stack.Screen
-          options={{
-            headerTitle:
-              selectedTasks.length === 0
-                ? "Select Tasks"
-                : `${selectedTasks.length} Selected`,
-          }}
-        />
-      ) : (
-        <TabTitle>Tasks</TabTitle>
-      )}
-
       {/* First, so the tab bar shrinks as this scrolls. */}
       <ScrollView
         contentContainerStyle={{
           paddingBottom: 24 + (completed ? COMPLETED_NOTICE_HEIGHT : 0),
         }}
         contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         onScroll={({ nativeEvent: scroll }) => {
           const height = scroll.contentSize.height;
           const toEnd =
@@ -804,22 +943,38 @@ export default function TasksScreen() {
         removeClippedSubviews
         scrollEventThrottle={100}
       >
-        <ListChips
-          list={list}
-          onBottom={setListTop}
-          onPick={(next) => {
-            rowShowingButtons.current?.close();
-            grewAt.current = 0;
-            setMoreRows(0);
-            setPicked(next);
-            setPressedList(null);
-          }}
-          onStage={setPressedList}
-          swap={swap}
-          tags={tags}
-        />
+        {search ? null : (
+          <ListChips
+            list={list}
+            onBottom={setListTop}
+            onPick={(next) => {
+              rowShowingButtons.current?.close();
+              grewAt.current = 0;
+              setMoreRows(0);
+              setPicked(next);
+              setPressedList(null);
+            }}
+            onStage={setPressedList}
+            swap={swap}
+            tags={tags}
+          />
+        )}
+        {search ? (
+          <TaskList
+            actions={actions}
+            completing={completing}
+            isShown
+            list={list}
+            listTop={null}
+            onShowButtons={showRowButtons}
+            rows={KEPT_ROWS + moreRows}
+            search={search}
+            selected={selected}
+            swap={swap}
+          />
+        ) : null}
         {lists.map((each, index) => {
-          const isShown = each === list;
+          const isShown = !search && each === list;
           let rows = 0;
           if (isShown) {
             rows = KEPT_ROWS + moreRows;
@@ -861,97 +1016,44 @@ export default function TasksScreen() {
         />
       ) : null}
 
+      <TasksHeader
+        isAllSelected={isAllSelected}
+        isSearchOpen={isSearchOpen}
+        onCloseEmptySearch={closeEmptySearch}
+        onCloseSearch={closeSearch}
+        onDoneSelecting={() => setSelected(null)}
+        onNewTask={() => composer.current?.open()}
+        onOpenSearch={() => setSearchText("")}
+        onSearchText={setSearchText}
+        onSelect={() => {
+          rowShowingButtons.current?.close();
+          setSelected(new Set());
+        }}
+        onToggleAll={shownIds.length === 0 ? null : selectAllShown}
+        selectedCount={selected ? selectedTasks.length : null}
+        tags={tags}
+      />
       {selected ? (
-        <>
-          {/* Where iOS's Mail and Photos have them, and in the same glass
-              as the bar's other buttons. */}
-          <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button
-              disabled={shownIds.length === 0}
-              onPress={() =>
-                setSelected((current) => {
-                  const next = new Set(current);
-                  for (const id of shownIds) {
-                    if (isAllSelected) {
-                      next.delete(id);
-                    } else {
-                      next.add(id);
-                    }
-                  }
-                  return next;
-                })
-              }
-              style={BAR_BUTTON_FONT}
-            >
-              {isAllSelected ? "Deselect All" : "Select All"}
-            </Stack.Toolbar.Button>
-          </Stack.Toolbar>
-          <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button
-              onPress={() => setSelected(null)}
-              style={BAR_BUTTON_FONT}
-            >
-              Done
-            </Stack.Toolbar.Button>
-          </Stack.Toolbar>
-          <SelectionBar
-            canComplete={selectedTodo.length > 0}
-            onComplete={() => {
-              setSelected(null);
-              writeDone(selectedTodo, offerUndo(selectedTodo));
-            }}
-            onDelete={deleteSelected}
-            onPickDate={() => router.push("/pick-date")}
-            onSchedule={(date) => {
-              setSelected(null);
-              for (const task of selectedTasks) {
-                moveTo(task, date);
-              }
-            }}
-            onTag={tagSelected}
-            tags={tags}
-            tasks={selectedTasks}
-            today={today}
-          />
-        </>
-      ) : (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
-            <Stack.Toolbar.MenuAction
-              icon="checklist"
-              onPress={() => {
-                rowShowingButtons.current?.close();
-                setSelected(new Set());
-              }}
-            >
-              Select
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.Menu icon="tag" title="Tags">
-              <Stack.Toolbar.MenuAction
-                icon="plus"
-                onPress={() => router.push("/tag/new")}
-              >
-                New tag
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.Menu inline title="Edit">
-                {tags.map((tag) => (
-                  <Stack.Toolbar.MenuAction
-                    key={tag.id}
-                    onPress={() => router.push(`/tag/${tag.id}`)}
-                  >
-                    {tag.name}
-                  </Stack.Toolbar.MenuAction>
-                ))}
-              </Stack.Toolbar.Menu>
-            </Stack.Toolbar.Menu>
-          </Stack.Toolbar.Menu>
-          <Stack.Toolbar.Button
-            accessibilityLabel="New task"
-            icon="plus"
-            onPress={() => composer.current?.open()}
-          />
-        </Stack.Toolbar>
-      )}
+        <SelectionBar
+          canComplete={selectedTodo.length > 0}
+          onComplete={() => {
+            setSelected(null);
+            writeDone(selectedTodo, offerUndo(selectedTodo));
+          }}
+          onDelete={deleteSelected}
+          onPickDate={() => router.push("/pick-date")}
+          onSchedule={(date) => {
+            setSelected(null);
+            for (const task of selectedTasks) {
+              moveTo(task, date);
+            }
+          }}
+          onTag={tagSelected}
+          tags={tags}
+          tasks={selectedTasks}
+          today={today}
+        />
+      ) : null}
     </>
   );
 }

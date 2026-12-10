@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Check,
   Clock,
+  ListChecks,
   Repeat,
   Sun,
   Sunrise,
@@ -33,8 +34,11 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { checklistProgress } from "@/components/tasks/checklist";
+import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
+import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { impactHaptic } from "@/lib/haptics";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
@@ -259,6 +263,90 @@ export function TaskDetail({
   );
 }
 
+export const tagDetails = (tags: TaskSelectDecoded["tags"], search: string) =>
+  tags.map((tag) => (
+    <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
+      <TagGlyph className="text-muted-foreground" size={13} tag={tag} />
+      <Text
+        className="text-muted-foreground shrink text-[13px]"
+        numberOfLines={1}
+      >
+        <MatchText search={search} text={tag.name} />
+      </Text>
+    </View>
+  ));
+
+function TaskDetails({
+  isPastDue,
+  scheduled,
+  search,
+  tags,
+  task,
+  today,
+}: {
+  isPastDue: boolean;
+  scheduled: Temporal.ZonedDateTime | null;
+  search: string;
+  tags: TaskSelectDecoded["tags"];
+  task: TaskSelectDecoded;
+  today: Temporal.PlainDate;
+}) {
+  const checklist = checklistProgress(task.description);
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+      <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+        {formatDuration(task.durationMinutes)}
+      </TaskDetail>
+      {scheduled ? (
+        <TaskDetail icon={CalendarClock}>
+          {formatScheduledAt(scheduled, today)}
+        </TaskDetail>
+      ) : null}
+      {task.dueDate ? (
+        <TaskDetail danger={isPastDue} icon={CalendarDays}>
+          {`Due ${formatShortDate(task.dueDate)}`}
+        </TaskDetail>
+      ) : null}
+      {checklist ? (
+        <TaskDetail
+          icon={ListChecks}
+          label={`${checklist.done} of ${checklist.total} checklist items done`}
+        >
+          {`${checklist.done}/${checklist.total}`}
+        </TaskDetail>
+      ) : null}
+      {task.seriesMasterId ? (
+        <Icon
+          accessibilityLabel="Repeats"
+          as={Repeat}
+          className="text-muted-foreground"
+          size={13}
+        />
+      ) : null}
+      {tagDetails(tags, search)}
+    </View>
+  );
+}
+
+/** The notes line a search matched, when the title has no match itself. */
+function MatchedNotes({
+  search,
+  task,
+}: {
+  search: string;
+  task: TaskSelectDecoded;
+}) {
+  if (!search || matchedNotes(task.title, search)) {
+    return null;
+  }
+  const notes = matchedNotes(task.description, search);
+  return notes ? (
+    <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
+      <MatchText search={search} text={notes} />
+    </Text>
+  ) : null;
+}
+
 // The row shows the tap's answer until the list's agrees: what else a tick
 // does follows in a transition (`toggleDone`).
 function useTapped(listDone: boolean) {
@@ -276,6 +364,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hiddenTagId,
   onShowButtons,
+  search,
   selected,
   task,
   timeZone,
@@ -287,6 +376,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
   onShowButtons: (row: SwipeableMethods) => void;
+  search: string;
   /** While tasks are being selected, whether this is one. Otherwise null. */
   selected: boolean | null;
   task: TaskSelectDecoded;
@@ -422,52 +512,17 @@ export const TaskRow = React.memo(function TaskRowInner({
                 )}
                 numberOfLines={2}
               >
-                {task.title}
+                <MatchText search={search} text={task.title} />
               </Text>
-              <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-                <TaskDetail
-                  icon={Clock}
-                  label={spokenDuration(task.durationMinutes)}
-                >
-                  {formatDuration(task.durationMinutes)}
-                </TaskDetail>
-                {scheduled ? (
-                  <TaskDetail icon={CalendarClock}>
-                    {formatScheduledAt(scheduled, today)}
-                  </TaskDetail>
-                ) : null}
-                {task.dueDate ? (
-                  <TaskDetail danger={isPastDue} icon={CalendarDays}>
-                    {`Due ${formatShortDate(task.dueDate)}`}
-                  </TaskDetail>
-                ) : null}
-                {task.seriesMasterId ? (
-                  <Icon
-                    accessibilityLabel="Repeats"
-                    as={Repeat}
-                    className="text-muted-foreground"
-                    size={13}
-                  />
-                ) : null}
-                {tags.map((tag) => (
-                  <View
-                    className="max-w-full flex-row items-center gap-1"
-                    key={tag.id}
-                  >
-                    <TagGlyph
-                      className="text-muted-foreground"
-                      size={13}
-                      tag={tag}
-                    />
-                    <Text
-                      className="text-muted-foreground shrink text-[13px]"
-                      numberOfLines={1}
-                    >
-                      {tag.name}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              <MatchedNotes search={search} task={task} />
+              <TaskDetails
+                isPastDue={isPastDue}
+                scheduled={scheduled}
+                search={search}
+                tags={tags}
+                task={task}
+                today={today}
+              />
             </Pressable>
           </Link.Trigger>
           <Link.Menu>

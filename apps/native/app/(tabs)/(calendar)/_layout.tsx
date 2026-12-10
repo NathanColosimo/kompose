@@ -5,6 +5,10 @@ import {
   useTabStackOptions,
 } from "@/lib/stack-options";
 
+// The tab opens on the calendar. Without this it opens on the screen with
+// the shortest name.
+export const unstable_settings = { initialRouteName: "calendar" };
+
 export default function CalendarLayout() {
   const sheet = { ...useShortSheetScreenOptions(), headerTransparent: false };
 
