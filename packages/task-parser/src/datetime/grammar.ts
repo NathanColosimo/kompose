@@ -1660,17 +1660,22 @@ function readDayClause(
     });
     return read(null, day.length);
   }
-  // "mon-fri" is a weekly repeat's days (weekdayList); "fri 6pm - sun 6pm",
-  // with a clock at both ends, is one stretch.
-  const weekdays =
-    phrase.day?.type === "weekday" && day.value.type === "weekday";
   if (
     phrase.day &&
     RANGE_END_TYPES.has(day.value.type) &&
     !phrase.repeat &&
     !marker &&
-    !(weekdays && !(phrase.time && readTime(tokens, i + day.length, true))) &&
-    endsRange(tokens[i - 1])
+    !(
+      phrase.day.type === "weekday" &&
+      day.value.type === "weekday" &&
+      !isWeekdayStretch(tokens, i, day.length, phrase)
+    ) &&
+    // "9am mon to 5pm wed": the end's clock comes before its day.
+    endsRange(
+      phrase.end && tokens[i - 1]?.kind === "time"
+        ? tokens[i - 2]
+        : tokens[i - 1]
+    )
   ) {
     // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
     // the range.
@@ -1690,6 +1695,30 @@ function readDayClause(
     phrase.part ??= "night";
   }
   return read(null, day.length);
+}
+
+/** Range words that never list days: "mon until fri" is one stretch. */
+const STRETCH_GAPS = new Set(["until", "till", "til"]);
+
+/**
+ * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
+ * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
+ * mon to fri" and "mon until fri" are one stretch. `i` is the second day.
+ */
+function isWeekdayStretch(
+  tokens: Token[],
+  i: number,
+  length: number,
+  phrase: Phrase
+) {
+  return Boolean(
+    (phrase.day?.type === "weekday" && phrase.day.next) ||
+      phrase.end ||
+      (phrase.time &&
+        (readTime(tokens, i + length, true) ||
+          tokens[i - 2]?.kind === "time")) ||
+      STRETCH_GAPS.has(word(tokens[i - 1]) ?? "")
+  );
 }
 
 /** Days that can end a range: not "eow" or "next month". */
@@ -1819,7 +1848,21 @@ function readRepeatRule(
   if (marker === "until" || marker === "through") {
     return null;
   }
-  const repeat = readRepeat(tokens, i, repeating);
+  // "every day starting monday": the day after "starting" is where a daily
+  // or monthly repeat starts, not a day it repeats on. A weekly one takes it
+  // ("every monday [S:thursday]" is both days).
+  const startsRepeat =
+    marker === "start" && phrase.repeat && phrase.repeat.freq !== "WEEKLY";
+  let repeat = readRepeat(tokens, i, repeating && !startsRepeat);
+  // "every weekday starting monday": a day the weekly repeat has already.
+  const repeatDays = phrase.repeat?.byDay ?? [];
+  if (
+    marker === "start" &&
+    repeat?.value.byDay.length &&
+    repeat.value.byDay.every((day) => repeatDays.includes(day))
+  ) {
+    repeat = readRepeat(tokens, i, false);
+  }
   if (repeat) {
     mergeRepeat(phrase, repeat.value);
     phrase.part ??= repeat.value.part;
@@ -2036,6 +2079,14 @@ function mergeRepeat(phrase: Phrase, repeat: RepeatSpec) {
     if (current.freq === "DAILY") {
       current.freq = "WEEKLY";
     }
+  }
+  // "fri every 2 weeks": the weekday read first as every week.
+  if (
+    repeat.freq === current.freq &&
+    repeat.interval > 1 &&
+    current.interval === 1
+  ) {
+    current.interval = repeat.interval;
   }
   current.byMonthDay ??= repeat.byMonthDay;
   current.monthRule ??= repeat.monthRule;

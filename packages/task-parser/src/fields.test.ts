@@ -239,9 +239,38 @@ describe("whole days and ranges", () => {
     ["[F:OOO] [S:dec 22 - jan 2]", "2026-12-22", "2027-01-02"],
     ["[T:conference] [S:march 3 to march 6]", "2027-03-03", "2027-03-06"],
     ["[T:trip] [S:jun 3-5]", "2027-06-03", "2027-06-05"],
+    ["[T:vacation] [S:next monday to friday]", "2026-10-26", "2026-10-30"],
+    ["[T:vacation] from [S:monday until friday]", "2026-10-26", "2026-10-30"],
   ])("%s runs from its first day to its last", (marked, start, last) => {
     const { dueDate, startDate, startTime } = fields(marked);
     expect([startDate, startTime, dueDate]).toEqual([start, null, last]);
+  });
+
+  test("an hour after a cue the model left out is still a time", () => {
+    const result = fields("[T:call mom] at [S:3 on dec 19]");
+    expect([result.startDate, result.startTime]).toEqual([
+      "2026-12-19",
+      "15:00:00",
+    ]);
+  });
+
+  test("a range with a clock before each day runs from one to the other", () => {
+    const result = fields("[T:conference] [S:9am monday to 5pm wednesday]");
+    expect([
+      result.startDate,
+      result.startTime,
+      result.durationMinutes,
+    ]).toEqual(["2026-10-26", "09:00:00", 3360]);
+  });
+
+  test("a weekly repeat starts on the day after starting", () => {
+    const result = fields(
+      "[T:call] [R:every weekday at 9] starting [S:monday]"
+    );
+    expect([result.startDate, result.recurrence?.freq]).toEqual([
+      "2026-10-26",
+      "WEEKLY",
+    ]);
   });
 
   test("a repeat keeps the length of its time range", () => {
@@ -257,6 +286,7 @@ describe("whole days and ranges", () => {
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
+    ["[T:party] [S:fri 9pm-12]", "21:00:00", 180],
   ])("%s happens once, across midnight", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
@@ -265,6 +295,16 @@ describe("whole days and ranges", () => {
       result.durationMinutes,
       result.recurrence,
     ]).toEqual(["2026-10-23", time, minutes, null]);
+  });
+
+  test("a start and a deadline on two days stay a start and a deadline", () => {
+    const result = fields("[T:finish report] [S:friday at 4pm] - [U:monday]");
+    expect([
+      result.startDate,
+      result.startTime,
+      result.dueDate,
+      result.recurrence,
+    ]).toEqual(["2026-10-23", "16:00:00", "2026-10-26", null]);
   });
 });
 

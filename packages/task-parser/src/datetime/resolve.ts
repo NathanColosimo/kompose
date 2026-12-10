@@ -275,8 +275,9 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   } else if (
     end.meridiem === null &&
     Temporal.PlainTime.compare(endTime, startTime) <= 0 &&
-    end.hour < 12
+    end.hour <= 12
   ) {
+    // "9pm-1" ends at 1am, and "9pm-12" at midnight, not noon.
     endTime = endTime.add({ hours: 12 });
   }
   return { end: endTime, time: startTime };

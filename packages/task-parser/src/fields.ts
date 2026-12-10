@@ -65,6 +65,8 @@ const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
 const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
 const AND_PATTERN = /\sand\s/iu;
+const AT_CUE_PATTERN = /(?:^|\s)(?:at|@)\s*$/iu;
+const HOUR_ON_PATTERN = /^\d{1,2}(?::[0-5]\d)?\s+on\s/iu;
 
 /** Restore a cue that sits just outside the labelled schedule. */
 function withScheduleContext(span: Span, text?: string) {
@@ -78,6 +80,15 @@ function withScheduleContext(span: Span, text?: string) {
     AND_PATTERN.test(phrase)
   ) {
     return `between ${phrase}`;
+  }
+  // "at [3 on dec 19]": without its cue, 3 is just a number. Not when the
+  // cue would make a clock of a range's last day ("at 8 on dec 19-20").
+  if (
+    HOUR_ON_PATTERN.test(phrase) &&
+    AT_CUE_PATTERN.test(text.slice(0, span.start)) &&
+    !readWhen(phrase).phrase.lastDay
+  ) {
+    return `at ${phrase}`;
   }
   const dotted = DOTTED_PAIR_PATTERN.test(phrase);
   if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
@@ -280,26 +291,36 @@ function onceNotRepeat(spans: Span[]) {
 // Not "—": "tomorrow at 10 — eow" sets a deadline apart.
 const RANGE_GAP_PATTERN = /^\s*(?:[-–]|to|through|thru|till|til|until)\s*$/iu;
 
+/** Whether `text` reads as one stretch of time, not a list or a repeat. */
+function isOneStretch(text: string) {
+  const { phrase } = readWhen(text);
+  return !phrase.repeat && Boolean(phrase.end || phrase.lastDay);
+}
+
 /**
  * "[S:fri 6pm] - [U:sun 6pm]": a start and a deadline joined only by a range
- * word are one range, so its end keeps its time.
+ * word are one range, so its end keeps its time. "[S:fri 4pm] - [U:monday]"
+ * reads as two days, so it stays a start and a deadline.
  */
 function joinRanges(spans: Span[], text: string) {
   const joined: Span[] = [];
   for (const span of spans) {
     const previous = joined.at(-1);
     const gap = previous && text.slice(previous.end, span.start);
+    const range = previous && text.slice(previous.start, span.end);
     if (
       previous?.label === "S" &&
       span.label === "U" &&
       gap !== undefined &&
-      RANGE_GAP_PATTERN.test(gap)
+      RANGE_GAP_PATTERN.test(gap) &&
+      range &&
+      isOneStretch(range)
     ) {
       joined[joined.length - 1] = {
         end: span.end,
         label: "S",
         start: previous.start,
-        text: text.slice(previous.start, span.end),
+        text: range,
       };
     } else {
       joined.push(span);
