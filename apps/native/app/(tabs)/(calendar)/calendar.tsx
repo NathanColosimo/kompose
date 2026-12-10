@@ -1,8 +1,8 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
-  eventWindowsAtom,
   mobileHourHeightAtom,
+  monthWindows,
   timezoneAtom,
   todayPlainDateAtom,
   visibleDaysCountAtom,
@@ -104,6 +104,7 @@ import {
   tasksByDay,
   workoutSegmentsByDay,
 } from "@/components/calendar/day-items";
+import { eventDays } from "@/components/calendar/day-paging";
 import {
   DayStripRow,
   TIME_GUTTER_WIDTH_PT,
@@ -583,7 +584,10 @@ export default function CalendarTab() {
   const timeZone = useAtomValue(timezoneAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
-  const gridWindows = useAtomValue(eventWindowsAtom);
+  const gridWindows = useMemo(() => {
+    const { first, last } = eventDays(currentDate);
+    return monthWindows(first, last, timeZone);
+  }, [currentDate, timeZone]);
   const [view, setView] = useState<CalendarView>("days");
   const isAgenda = view === "agenda";
   const isWorkspaceMain = useWorkspaceRole() === "main";
