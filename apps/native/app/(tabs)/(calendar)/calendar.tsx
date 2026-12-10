@@ -62,10 +62,17 @@ import {
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -124,6 +131,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup } from "@/components/ui/radio";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { dayFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
@@ -486,6 +494,19 @@ export default function CalendarTab() {
   }, [showEventEditor]);
 
   const router = useRouter();
+
+  // Taken before the first paint and then cleared, so the same link works twice.
+  const { date: linkedDate } = useLocalSearchParams<{ date?: string }>();
+  useLayoutEffect(() => {
+    if (!linkedDate) {
+      return;
+    }
+    const day = dayFromLink(linkedDate);
+    if (day) {
+      setCurrentDate(day);
+    }
+    router.setParams({ date: undefined });
+  }, [linkedDate, router, setCurrentDate]);
   // The event picked from that list, opened once the list has closed.
   const [pendingAllDayEdit, setPendingAllDayEdit] =
     useState<AllDayGoogleEvent | null>(null);
