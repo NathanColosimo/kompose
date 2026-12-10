@@ -84,7 +84,7 @@ import {
   DayColumn,
   DayHeader,
   dayHeaderRowHeight,
-  HOURS,
+  HourGutter,
   HourLines,
   hasDayStats,
 } from "@/components/calendar/day-column";
@@ -150,11 +150,6 @@ const DEFAULT_SCROLL_HOUR = 7;
 /** Past the Month view's list opening (260 ms), so drawing the day's page doesn't stop it. */
 const PICK_SETTLE_MS = 400;
 const HOUR_LABEL_CLEARANCE_PX = 10;
-
-function formatHourLabel(hour: number): string {
-  const time = new Temporal.PlainTime(hour, 0);
-  return time.toLocaleString(undefined, { hour: "numeric" });
-}
 
 function slotTime(minutes: number): Temporal.PlainTime {
   return Temporal.PlainTime.from({
@@ -1037,33 +1032,16 @@ export default function CalendarTab() {
               viewportHeight={gridViewportHeight}
             >
               <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
-              {/* Time gutter */}
-              <View
-                className="border-border border-r"
-                style={{ width: TIME_GUTTER_WIDTH_PT }}
-              >
-                {HOURS.map((hour) => (
-                  <View
-                    className="justify-center pr-1"
-                    key={`gutter-${hour}`}
-                    style={{ height: hourHeight }}
-                  >
-                    {hour === 0 ? null : (
-                      <Text
-                        adjustsFontSizeToFit
-                        className="text-muted-foreground dark:text-foreground/70 text-right text-[11px]"
-                        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                        numberOfLines={1}
-                        style={{
-                          transform: [{ translateY: -hourHeight / 2 }],
-                        }}
-                      >
-                        {formatHourLabel(hour)}
-                      </Text>
-                    )}
-                  </View>
-                ))}
-              </View>
+              <HourGutter
+                daysWidth={pager.count * pager.dayWidth}
+                hourHeight={hourHeight}
+                showsNow={isWithin(today, {
+                  first: pager.date,
+                  last: pager.date.add({ days: pager.count - 1 }),
+                })}
+                timeZone={timeZone}
+                width={TIME_GUTTER_WIDTH_PT}
+              />
 
               <DragSessionContext value={dragSession}>
                 <DayStripRow pager={pager} raisedDay={lifted?.day}>

@@ -921,7 +921,7 @@ export function LiftedCard({
   );
 }
 
-const LIFTED_Z_INDEX = 1000;
+export const LIFTED_Z_INDEX = 1000;
 export const LIFTED_OPACITY = 0.9;
 /** A lifted block's time tag sits this far above it. */
 const DRAG_TIME_TAG_PT = 20;
