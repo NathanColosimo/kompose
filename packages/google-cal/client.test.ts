@@ -1,7 +1,9 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
+import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
+import { EventSchema } from "./src/schema";
 
 afterEach(() => {
   mock.restore();
@@ -85,4 +87,50 @@ test("listCalendars returns calendars from every page", async () => {
     maxResults: 250,
     pageToken: "second-page",
   });
+});
+
+test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {
+  const settings = {
+    guestsCanInviteOthers: false,
+    guestsCanModify: true,
+    guestsCanSeeOtherGuests: false,
+    reminders: {
+      overrides: [{ method: "popup", minutes: 30 }],
+      useDefault: false,
+    },
+    transparency: "transparent",
+    visibility: "private",
+  };
+  const inGoogle = EventSchema.parse({
+    ...settings,
+    end: { dateTime: "2026-12-14T10:00:00-05:00" },
+    id: "dentist",
+    start: { dateTime: "2026-12-14T09:00:00-05:00" },
+    summary: "Dentist",
+  });
+  const update = spyOn(Events.prototype, "update").mockResolvedValueOnce(
+    inGoogle
+  );
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.updateEvent(
+      "primary",
+      inGoogle.id,
+      {
+        end: inGoogle.end,
+        // An older copy than Google's, and none of the other settings.
+        reminders: { useDefault: true },
+        start: inGoogle.start,
+        summary: "Dentist, moved",
+      },
+      "this",
+      inGoogle
+    )
+  );
+
+  expect(update).toHaveBeenCalledWith(
+    "dentist",
+    expect.objectContaining({ ...settings, summary: "Dentist, moved" })
+  );
 });
