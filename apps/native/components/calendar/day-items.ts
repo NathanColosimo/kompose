@@ -46,6 +46,19 @@ export interface AllDayGoogleEvent {
   source: GoogleEventSource;
 }
 
+/** A task with a day and no time, which the all-day row shows that day. */
+export interface AllDayTask {
+  date: Temporal.PlainDate;
+  task: TaskSelectDecoded;
+}
+
+export type AllDayItem = AllDayGoogleEvent | AllDayTask;
+
+/** An all-day item's key, the same one its timed block has. */
+export function allDayKey(item: AllDayItem): string {
+  return "task" in item ? item.task.id : eventKey(item.source);
+}
+
 export interface PositionedWorkout extends DaySegment {
   details: WorkoutActivity["details"];
   end: Temporal.ZonedDateTime;
@@ -69,12 +82,14 @@ export type ByDay<T> = Map<string, T[]>;
 
 export type DayItem =
   | { item: AllDayGoogleEvent; type: "allDay" }
+  | { item: AllDayTask; type: "allDayTask" }
   | { item: PositionedGoogleEvent; type: "event" }
   | { item: TaskSegment; type: "task" }
   | { item: PositionedWorkout; type: "workout" };
 
 export interface ItemsByDay {
   allDay: ByDay<AllDayGoogleEvent>;
+  allDayTasks: ByDay<AllDayTask>;
   tasks: ByDay<TaskSegment>;
   timed: ByDay<PositionedGoogleEvent>;
   workouts: ByDay<PositionedWorkout>;
@@ -218,26 +233,36 @@ export function googleEventsByDay(
   return { allDay, timed };
 }
 
-/** Each scheduled task under every day it is on. */
-export function taskSegmentsByDay(
+export function taskMinutes(task: TaskSelectDecoded): number {
+  return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
+}
+
+/** The open ones first. */
+export function tasksByDay(
   tasks: TaskSelectDecoded[],
   timeZone: string
-): ByDay<TaskSegment> {
+): { allDay: ByDay<AllDayTask>; timed: ByDay<TaskSegment> } {
   const byDay: ByDay<TaskSegment> = new Map();
-  for (const task of tasks) {
-    if (!(task.startDate && task.startTime)) {
+  const allDay: ByDay<AllDayTask> = new Map();
+  const doneLast = [...tasks].sort(
+    (a, b) => Number(a.status === "done") - Number(b.status === "done")
+  );
+  for (const task of doneLast) {
+    if (!task.startDate) {
+      continue;
+    }
+    if (!task.startTime) {
+      addToDay(allDay, task.startDate, { date: task.startDate, task });
       continue;
     }
     const start = task.startDate.toZonedDateTime({
       plainTime: task.startTime,
       timeZone,
     });
-    const end = start.add({
-      minutes: Math.max(MIN_TASK_MINUTES, task.durationMinutes),
-    });
+    const end = start.add({ minutes: taskMinutes(task) });
     addSegments(byDay, { end, start, task }, timeZone);
   }
-  return byDay;
+  return { allDay, timed: byDay };
 }
 
 export function workoutSegmentsByDay(
@@ -276,6 +301,10 @@ export function sleepSegmentsByDay(
   return byDay;
 }
 
+/**
+ * The order a list shows them in: all-day events, tasks with no time, then
+ * the rest by when their part of the day starts, a shorter one first.
+ */
 export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
   const typed = <Type extends DayItem["type"], Item>(
     type: Type,
@@ -289,6 +318,7 @@ export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
   const { compare } = Temporal.ZonedDateTime;
   return [
     ...typed("allDay", items.allDay),
+    ...typed("allDayTask", items.allDayTasks),
     ...timed.sort(
       (a, b) =>
         compare(a.item.segmentStart, b.item.segmentStart) ||

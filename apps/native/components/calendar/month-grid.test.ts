@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { googleEventsByDay, taskSegmentsByDay } from "./day-items";
+import { googleEventsByDay, tasksByDay } from "./day-items";
 import type { MonthStrip } from "./month-grid";
 import {
   jumpedMonthStrip,
@@ -126,6 +126,23 @@ function allDay(id: string, start: string, end = start) {
   };
 }
 
+/** These events and tasks by day, as the calendar holds them. */
+function itemsOf(
+  events: ReturnType<typeof allDay>[],
+  tasks: TaskSelectDecoded[]
+) {
+  return {
+    ...googleEventsByDay(
+      events as Parameters<typeof googleEventsByDay>[0],
+      [],
+      TIME_ZONE
+    ),
+    allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
+    tasks: tasksByDay(tasks, TIME_ZONE).timed,
+    workouts: new Map(),
+  };
+}
+
 /** The week of December 2026 from `weekOf`, and what its row shows. */
 function weekShown(
   weekOf: string,
@@ -135,21 +152,8 @@ function weekShown(
 ) {
   const first = Temporal.PlainDate.from(weekOf);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const shown = weekBars(
-    week,
-    {
-      ...googleEventsByDay(
-        events as Parameters<typeof googleEventsByDay>[0],
-        [],
-        TIME_ZONE
-      ),
-      tasks: taskSegmentsByDay(tasks, TIME_ZONE),
-      workouts: new Map(),
-    },
-    lines,
-    month("2026-12")
-  );
-  return { shown, week };
+  const items = itemsOf(events, tasks);
+  return { shown: weekBars(week, items, lines, month("2026-12")), week };
 }
 
 /**
@@ -164,7 +168,7 @@ function row(...of: Parameters<typeof weekShown>) {
   return [
     ...shown.bars.map((bar) => {
       const id =
-        bar.bar.type === "task"
+        "task" in bar.bar.item
           ? bar.bar.item.task.id
           : bar.bar.item.source.event.id;
       const last = bar.column + bar.days - 1;
@@ -282,7 +286,7 @@ test("a day's dots are its first three items, the all-day ones first", () => {
   );
   const dots = shown.days.map((day) =>
     day.dots.map((dot) =>
-      dot.type === "task" ? dot.item.task.id : dot.item.source.event.id
+      "task" in dot.item ? dot.item.task.id : dot.item.source.event.id
     )
   );
   // Sunday to Saturday; the tasks are on Wednesday the 9th.

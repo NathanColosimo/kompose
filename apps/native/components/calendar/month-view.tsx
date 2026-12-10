@@ -327,7 +327,7 @@ const WeekRow = memo(function WeekRowInner({
               width: daysWide(ends.days),
             }}
           >
-            {bar.type === "task" ? (
+            {"task" in bar.item ? (
               <Bar
                 color={taskTagSwatch(bar.item.task.tags)}
                 done={bar.item.task.status === "done"}
@@ -376,7 +376,7 @@ const WeekRow = memo(function WeekRowInner({
             key={week[column]?.day}
           >
             {dots.map((dot) =>
-              dot.type === "task" ? (
+              "task" in dot.item ? (
                 <Dot
                   color={taskTagSwatch(dot.item.task.tags)}
                   key={itemKey(dot)}

@@ -1,46 +1,56 @@
 import { MenuView } from "@expo/ui/community/menu";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
-import * as Haptics from "expo-haptics";
+import { taskTagSwatch } from "@kompose/state/tag-colors";
+import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { memo, useEffect, useRef, useState } from "react";
-import type { ViewStyle } from "react-native";
+import { memo } from "react";
 import { View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
-import type { AllDayBar, AllDayLayout } from "./all-day-bars";
+import type { AllDayLayout } from "./all-day-bars";
 import {
   ALL_DAY_BAR_PT,
-  ALL_DAY_GAP_PT,
   ALL_DAY_MORE_PT,
+  allDayBarTop,
   MAX_ALL_DAY_LANES,
 } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
-import { columnUnder } from "./block-drag";
+import { EVENT_FROM_ROW_MINUTES } from "./block-drag";
 import {
   AllDayBlock,
-  DRAG_HOLD_MS,
-  LiftedCard,
+  AllDayTaskBlock,
   MAX_CALENDAR_TEXT_SCALE,
+  minDrawnMinutes,
   useCalendarTextScale,
 } from "./calendar-blocks";
+import type { Carry } from "./carry";
+import { carriedOverRowAtom, useCarryGesture } from "./carry";
 import { createGutterPt, useGoogleEventColors } from "./day-column";
-import type { AllDayGoogleEvent, ByDay, GoogleEventSource } from "./day-items";
-import { eventKey } from "./day-items";
+import type {
+  AllDayGoogleEvent,
+  AllDayItem,
+  AllDayTask,
+  ByDay,
+  GoogleEventSource,
+} from "./day-items";
+import { allDayKey, taskMinutes } from "./day-items";
 import type { DayPager } from "./day-strip";
-import { DayStripRow, TIME_GUTTER_WIDTH_PT } from "./day-strip";
-import { useGridDrag } from "./drag-session";
+import { DayStripRow } from "./day-strip";
 
 const AllDayEventBar = memo(function AllDayEventBarInner({
   continuesAfter,
   continuesBefore,
   item,
   onOpen,
-}: Pick<AllDayBar, "continuesAfter" | "continuesBefore" | "item"> & {
+}: {
+  continuesAfter: boolean;
+  continuesBefore: boolean;
+  item: AllDayGoogleEvent;
   onOpen: (source: GoogleEventSource) => void;
 }) {
   const { background } = useGoogleEventColors(item.source);
@@ -56,14 +66,7 @@ const AllDayEventBar = memo(function AllDayEventBarInner({
   );
 });
 
-/** What a hold and drag on an all-day bar does. */
-interface BarDrag {
-  /** The finger let go `days` days on from where it took the bar; null for none. */
-  onEnd: (days: number | null, putBack: () => void) => void;
-  onHold: () => void;
-}
-
-/** How much of a bar shows while another bar of its row is held. */
+/** How much of a bar shows while something carried is over the row. */
 const BEHIND_HELD_OPACITY = 0.35;
 
 function BarPlace({
@@ -71,77 +74,78 @@ function BarPlace({
   children,
   count,
   dayWidth,
+  days,
   drag,
   hidden,
+  hourHeight,
+  inset,
   style,
 }: {
+  /** Something carried is over the row. */
   behindHeld: boolean;
   children: ReactNode;
   count: number;
   dayWidth: number;
-  drag: BarDrag | undefined;
+  /** How many days it covers on its page. */
+  days: number;
+  drag:
+    | {
+        carry: Omit<Carry, "hours">;
+        /** Its length in the hours. */
+        minutes: number;
+        onEnd: (
+          change: BlockChange | null,
+          putBack: () => void,
+          rowDay: number
+        ) => void;
+        onHold: () => void;
+      }
+    | undefined;
   /** Off screen, on a page drawn ahead: VoiceOver skips it. */
   hidden: boolean;
-  style: ViewStyle & { height: number };
+  hourHeight: number;
+  /** How far in from its first day's left edge it starts. */
+  inset: number;
+  style: { height: number; left: number; top: number; width: number };
 }) {
-  const session = useGridDrag();
-  const [held, setHeld] = useState(false);
-  // From a drop until its save draws the bar on its new days.
-  const [dropped, setDropped] = useState(false);
-  const tick = () => {
-    Haptics.selectionAsync().catch(() => undefined);
+  // Its size in the hours, as a block of its own day.
+  const minutes = drag?.minutes ?? 0;
+  const hours = {
+    height:
+      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    width: dayWidth - 1 - createGutterPt(count),
   };
-  // The drop is told to the latest `onEnd`: a repeating event's series
-  // loads while its bar is held, and the drop's question needs it.
-  const latestDrag = useRef(drag);
-  useEffect(() => {
-    latestDrag.current = drag;
-  });
-  const letGo = ({ days }: BlockChange, canceled: boolean) => {
-    const moved = !canceled && days !== 0;
-    setHeld(false);
-    setDropped(moved);
-    latestDrag.current?.onEnd(moved ? days : null, () =>
-      session.undo(() => setDropped(false))
-    );
-  };
-  const hold = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-      () => undefined
-    );
-    session.listen({ onDrop: letGo, onStep: tick });
-    setHeld(true);
-    drag?.onHold();
-  };
-  const { height } = style;
-  const pan = usePanGesture({
-    activateAfterLongPress: DRAG_HOLD_MS,
-    enabled: drag !== undefined,
-    // Two fingers are a pinch, which zooms the grid.
-    maxPointers: 1,
-    onActivate: (event) => {
+  const { carried, pan } = useCarryGesture({
+    carry: drag && { ...drag.carry, hours },
+    onEnd: (change, putBack, rowDay) => drag?.onEnd(change, putBack, rowDay),
+    onHold: () => drag?.onHold(),
+    take: (event) => {
       "worklet";
-      const at = { x: event.absoluteX, y: event.absoluteY };
-      // A bar over several days moves by the day the finger is on.
-      const column = columnUnder(at.x - TIME_GUTTER_WIDTH_PT, dayWidth, count);
-      const taken = session.grab(
-        { endMinutes: 0, height, minHeight: 0, part: "days", startMinutes: 0 },
-        at,
-        TIME_GUTTER_WIDTH_PT + column * dayWidth
+      // A bar over several days is carried by the day the finger is on.
+      const rowDay = Math.min(
+        Math.max(Math.floor((event.x + inset) / dayWidth), 0),
+        days - 1
       );
-      if (taken !== null) {
-        scheduleOnRN(hold);
-      }
-    },
-    onDeactivate: (event) => {
-      "worklet";
-      session.release("days", event.canceled);
-    },
-    onUpdate: (event) => {
-      "worklet";
-      session.move("days", { x: event.absoluteX, y: event.absoluteY });
+      return {
+        block: {
+          endMinutes: minutes,
+          fromRow: true,
+          height: hours.height,
+          hours: { ...hours, left: 0 },
+          minHeight: 0,
+          row: { ...style, left: inset },
+          rowDay,
+          startMinutes: 0,
+        },
+        dayLeft: event.absoluteX - event.x - inset + rowDay * dayWidth,
+      };
     },
   });
+  // The carry layer draws it while it is carried.
+  let opacity = behindHeld ? BEHIND_HELD_OPACITY : 1;
+  if (carried) {
+    opacity = 0;
+  }
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -149,43 +153,56 @@ function BarPlace({
         style={[
           style,
           {
-            opacity: behindHeld ? BEHIND_HELD_OPACITY : 1,
-            transitionDuration: 120,
+            position: "absolute",
+            opacity,
+            // Out at once when the layer takes it.
+            transitionDuration: carried ? 0 : 120,
             transitionProperty: "opacity",
           },
-          held || dropped ? [{ zIndex: 1 }, session.style] : null,
         ]}
       >
-        <LiftedCard lifted={held}>{children}</LiftedCard>
+        {children}
       </Animated.View>
     </GestureDetector>
   );
 }
 
+function itemTitle(item: AllDayItem): string {
+  return "task" in item
+    ? item.task.title
+    : item.source.event.summary || "(No title)";
+}
 function MoreAllDay({
   count,
   date,
   items,
   onOpen,
+  onOpenTask,
 }: {
-  /** How many of the day's events have no bar. */
+  /** How many of the day's items have no bar. */
   count: number;
   date: Temporal.PlainDate;
-  items: AllDayGoogleEvent[];
+  items: AllDayItem[];
   onOpen: (source: GoogleEventSource) => void;
+  onOpenTask: (task: TaskSelectDecoded) => void;
 }) {
+  const noun = items.some((item) => "task" in item) ? "item" : "event";
   return (
     <MenuView
       actions={items.map((item) => ({
-        id: eventKey(item.source),
-        title: item.source.event.summary || "(No title)",
+        id: allDayKey(item),
+        title: itemTitle(item),
       }))}
       onPressAction={({ nativeEvent }) => {
         const picked = items.find(
-          (item) => eventKey(item.source) === nativeEvent.event
+          (item) => allDayKey(item) === nativeEvent.event
         );
         if (picked) {
-          onOpen(picked.source);
+          if ("task" in picked) {
+            onOpenTask(picked.task);
+          } else {
+            onOpen(picked.source);
+          }
         }
       }}
       // The menu's host has no size of its own.
@@ -197,8 +214,8 @@ function MoreAllDay({
       })}
     >
       <View
-        accessibilityHint="Lists every all-day event this day"
-        accessibilityLabel={`${count} more all-day ${count === 1 ? "event" : "events"}`}
+        accessibilityHint={`Lists every all-day ${noun} this day`}
+        accessibilityLabel={`${count} more all-day ${count === 1 ? noun : `${noun}s`}`}
         accessibilityRole="button"
         accessible
         className="h-full justify-center rounded px-1"
@@ -215,41 +232,55 @@ function MoreAllDay({
 }
 
 export function AllDayRow({
+  hourHeight,
   items,
   layout,
   onBarHeld,
   onBarLetGo,
   onDragEvent,
+  onDragTask,
   onOpen,
+  onOpenTask,
+  onToggleTask,
   pager,
 }: {
-  items: ByDay<AllDayGoogleEvent>;
+  hourHeight: number;
+  items: ByDay<AllDayItem>;
   layout: AllDayLayout;
+  /** The bar's first day on its page, its key, and an event's source. */
   onBarHeld: (
     day: Temporal.PlainDate,
     id: string,
-    event: GoogleEventSource
+    event?: GoogleEventSource
   ) => void;
   onBarLetGo: (lifted: boolean) => void;
+  /**
+   * `item` is as of the day the finger took its bar by; `putBack` undraws
+   * a change that isn't saved.
+   */
   onDragEvent: (
     item: AllDayGoogleEvent,
     change: BlockChange,
     putBack: () => void
   ) => void;
+  onDragTask: (
+    item: AllDayTask,
+    change: BlockChange,
+    putBack: () => void
+  ) => void;
   onOpen: (source: GoogleEventSource) => void;
+  onOpenTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded) => void;
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();
-  // The key of the event whose bar is held.
-  const [held, setHeld] = useState<string | null>(null);
+  const isOverRow = useAtomValue(carriedOverRowAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
     days.filter((day) => day.inView).map((day) => day.slot)
   );
   // Same edges as the timed cards below, inside their 1pt ring.
   const inset = { left: 1, right: createGutterPt(count) + 2 };
-  const rowTop = (lane: number) =>
-    ALL_DAY_GAP_PT + lane * (ALL_DAY_BAR_PT * scale + ALL_DAY_GAP_PT);
   return (
     <DayStripRow
       over={layout.bars.map((bar) => {
@@ -260,52 +291,90 @@ export function AllDayRow({
         const left = bar.continuesBefore ? 0 : inset.left;
         const right = bar.continuesAfter ? 0 : inset.right;
         const width = bar.days * dayWidth - left - right;
-        const { source } = bar.item;
+        const { item } = bar;
+        const id = allDayKey(item);
+        const canMove =
+          "task" in item ||
+          calendarEventEditBlockReason(
+            item.source.event,
+            item.source.accessRole
+          ) === null;
+        const minutes =
+          "task" in item ? taskMinutes(item.task) : EVENT_FROM_ROW_MINUTES;
+        const onEnd = (
+          change: BlockChange | null,
+          putBack: () => void,
+          rowDay: number
+        ) => {
+          onBarLetGo(false);
+          if (!change) {
+            return;
+          }
+          // As of the day the finger took it by, which a time is given on.
+          const date = item.date.add({ days: rowDay });
+          if ("task" in item) {
+            onDragTask({ ...item, date }, change, putBack);
+          } else {
+            onDragEvent({ ...item, date }, change, putBack);
+          }
+        };
         return (
           <BarPlace
-            behindHeld={held !== null && held !== eventKey(source)}
+            behindHeld={isOverRow}
             count={count}
+            days={bar.days}
             dayWidth={dayWidth}
             drag={
-              calendarEventEditBlockReason(source.event, source.accessRole) ===
-              null
+              canMove
                 ? {
-                    onEnd: (moved, putBack) => {
-                      setHeld(null);
-                      onBarLetGo(false);
-                      if (moved !== null) {
-                        onDragEvent(
-                          bar.item,
-                          { days: moved, lengthen: 0, minutes: 0 },
-                          putBack
-                        );
-                      }
+                    carry: {
+                      from: { day: item.date, length: minutes },
+                      id,
+                      what:
+                        "task" in item
+                          ? { task: item.task }
+                          : { source: item.source },
                     },
-                    onHold: () => {
-                      setHeld(eventKey(source));
-                      onBarHeld(bar.item.date, eventKey(source), source);
-                    },
+                    minutes,
+                    onEnd,
+                    onHold: () =>
+                      onBarHeld(
+                        item.date,
+                        id,
+                        "source" in item ? item.source : undefined
+                      ),
                   }
                 : undefined
             }
             hidden={!inView.has(bar.slot)}
+            hourHeight={hourHeight}
+            inset={left}
             // A new place once its days are saved, so a dropped bar doesn't
             // keep the drag's shift.
-            key={`${eventKey(source)}-${bar.slot}-${source.event.start.date}`}
+            key={`${id}-${bar.slot}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
             style={{
               height: ALL_DAY_BAR_PT * scale,
               left: bar.slot * dayWidth + left,
-              position: "absolute",
-              top: rowTop(bar.lane),
+              top: allDayBarTop(bar.lane, scale),
               width,
             }}
           >
-            <AllDayEventBar
-              continuesAfter={bar.continuesAfter}
-              continuesBefore={bar.continuesBefore}
-              item={bar.item}
-              onOpen={onOpen}
-            />
+            {"task" in item ? (
+              <AllDayTaskBlock
+                color={taskTagSwatch(item.task.tags)}
+                done={item.task.status === "done"}
+                onPress={() => onOpenTask(item.task)}
+                onToggleDone={() => onToggleTask(item.task)}
+                title={item.task.title}
+              />
+            ) : (
+              <AllDayEventBar
+                continuesAfter={bar.continuesAfter}
+                continuesBefore={bar.continuesBefore}
+                item={item}
+                onOpen={onOpen}
+              />
+            )}
           </BarPlace>
         );
       })}
@@ -320,7 +389,7 @@ export function AllDayRow({
                 left: inset.left,
                 position: "absolute",
                 right: inset.right,
-                top: rowTop(MAX_ALL_DAY_LANES),
+                top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
               }}
             >
               <MoreAllDay
@@ -328,6 +397,7 @@ export function AllDayRow({
                 date={day.date}
                 items={items.get(day.key) ?? []}
                 onOpen={onOpen}
+                onOpenTask={onOpenTask}
               />
             </View>
           ) : null}

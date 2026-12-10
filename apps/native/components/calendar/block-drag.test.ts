@@ -3,11 +3,16 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import {
+  allDayDates,
+  carriedChange,
+  carriedTimes,
   changedTimes,
   columnUnder,
   edgePageDirection,
   edgeScrollSpeed,
   isHeadedTo,
+  isOverAllDayRow,
+  isUnchanged,
   snapBlockMove,
   snapBlockResize,
 } from "./block-drag";
@@ -28,6 +33,7 @@ test("a drag lands on the day under the finger, of the days in view", () => {
 test("a move a day later and two hours earlier keeps the length", () => {
   const start = Temporal.ZonedDateTime.from("2026-11-23T09:00[UTC]");
   const moved = changedTimes(start, start.add({ hours: 1 }), {
+    allDay: false,
     days: 1,
     lengthen: 0,
     minutes: -120,
@@ -46,6 +52,7 @@ test("a dragged bottom edge moves the end to the nearest slot", () => {
   expect(snapBlockResize({ ...block, travelMinutes: 4 }).lengthen).toBe(0);
   const end = Temporal.ZonedDateTime.from("2026-11-23T10:20[UTC]");
   const resized = changedTimes(end.subtract({ minutes: 80 }), end, {
+    allDay: false,
     days: 0,
     lengthen: 25,
     minutes: 0,
@@ -61,7 +68,12 @@ test("a dragged top edge moves the start and keeps the end", () => {
     startMinutes: 9 * 60 + 5,
   };
   const change = snapBlockResize({ ...block, travelMinutes: -30 });
-  expect(change).toEqual({ days: 0, lengthen: 35, minutes: -35 });
+  expect(change).toEqual({
+    allDay: false,
+    days: 0,
+    lengthen: 35,
+    minutes: -35,
+  });
   expect(snapBlockResize({ ...block, travelMinutes: 4 }).minutes).toBe(0);
   const start = Temporal.ZonedDateTime.from("2026-11-23T09:05[UTC]");
   const resized = changedTimes(start, start.add({ minutes: 55 }), change);
@@ -126,4 +138,101 @@ test("a block taken near an edge waits to be dragged toward it", () => {
   expect(isHeadedTo(600, 11)).toBe(false);
   expect(isHeadedTo(600, 40)).toBe(true);
   expect(isHeadedTo(0, 40)).toBe(false);
+});
+
+test("a finger above the hours has what it carries in the all-day row, and takes it back out a little way in", () => {
+  const gridTop = 200;
+  expect(isOverAllDayRow(199, gridTop, false)).toBe(true);
+  expect(isOverAllDayRow(200, gridTop, false)).toBe(false);
+  // On the line between them it stays where it was.
+  expect(isOverAllDayRow(203, gridTop, true)).toBe(true);
+  expect(isOverAllDayRow(206, gridTop, true)).toBe(false);
+});
+
+test("a carried block is all day over the row, and has a time over the hours", () => {
+  const carried = {
+    days: 1,
+    fingerMinutes: 14 * 60 + 40,
+    startMinutes: 9 * 60,
+    travelMinutes: 62,
+  };
+  // Over the row it keeps only its day.
+  expect(carriedChange({ ...carried, fromRow: false, overRow: true })).toEqual({
+    allDay: true,
+    days: 1,
+    lengthen: 0,
+    minutes: 0,
+  });
+  // A block of the hours moves as its top moves.
+  expect(
+    carriedChange({ ...carried, fromRow: false, overRow: false }).minutes
+  ).toBe(60);
+  // A bar from the row starts at the quarter hour under the finger.
+  expect(carriedChange({ ...carried, fromRow: true, overRow: false })).toEqual({
+    allDay: false,
+    days: 1,
+    lengthen: 0,
+    minutes: 14 * 60 + 30,
+  });
+  // Never past the day's last slot.
+  expect(
+    carriedChange({
+      ...carried,
+      fingerMinutes: 24 * 60 + 20,
+      fromRow: true,
+      overRow: false,
+    }).minutes
+  ).toBe(23 * 60 + 45);
+});
+
+test("a drag that comes back to where it took the block changes nothing", () => {
+  const none = { days: 0, lengthen: 0, minutes: 0 };
+  expect(isUnchanged({ ...none, allDay: false }, false)).toBe(true);
+  expect(isUnchanged({ ...none, allDay: true }, true)).toBe(true);
+  // The same day, but out of the row or into it.
+  expect(isUnchanged({ ...none, allDay: false }, true)).toBe(false);
+  expect(isUnchanged({ ...none, allDay: true }, false)).toBe(false);
+});
+
+test("a timed event is all day on the days it covers", () => {
+  const at = (time: string) => Temporal.ZonedDateTime.from(`${time}[UTC]`);
+  const days = (start: string, end: string) => {
+    const all = allDayDates(at(start), at(end));
+    return `${all.start}..${all.end}`;
+  };
+  // Google's end is the day after the last.
+  expect(days("2026-12-07T09:00", "2026-12-07T10:00")).toBe(
+    "2026-12-07..2026-12-08"
+  );
+  expect(days("2026-12-07T22:00", "2026-12-08T02:00")).toBe(
+    "2026-12-07..2026-12-09"
+  );
+  // An end at midnight isn't on the day that starts then.
+  expect(days("2026-12-07T22:00", "2026-12-08T00:00")).toBe(
+    "2026-12-07..2026-12-08"
+  );
+  expect(days("2026-12-07T09:00", "2026-12-10T00:00")).toBe(
+    "2026-12-07..2026-12-10"
+  );
+});
+
+test("a bar carried into the hours starts at the slot it is dropped on, on the day under the finger", () => {
+  const from = { day: Temporal.PlainDate.from("2026-12-07"), length: 60 };
+  const change = { allDay: false, days: 2, lengthen: 0, minutes: 14 * 60 };
+  const times = carriedTimes(from, change, "America/New_York");
+  expect(times.start.toString()).toBe(
+    "2026-12-09T14:00:00-05:00[America/New_York]"
+  );
+  expect(times.end.toPlainTime().toString()).toBe("15:00:00");
+  // A task keeps its length.
+  const task = carriedTimes({ ...from, length: 45 }, change, "UTC");
+  expect(task.end.toPlainTime().toString()).toBe("14:45:00");
+  // A block of the hours moves by the change.
+  const start = Temporal.ZonedDateTime.from("2026-12-07T09:00[UTC]");
+  const moved = carriedTimes(
+    { end: start.add({ hours: 1 }), start, top: 9 * 60 },
+    { ...change, days: 1, minutes: 30 },
+    "UTC"
+  );
+  expect(moved.start.toPlainDateTime().toString()).toBe("2026-12-08T09:30:00");
 });

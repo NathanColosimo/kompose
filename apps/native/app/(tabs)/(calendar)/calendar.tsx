@@ -76,7 +76,6 @@ import {
 } from "@/components/calendar/all-day-bars";
 import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
-import { changedTimes } from "@/components/calendar/block-drag";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
@@ -86,6 +85,7 @@ import type {
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
+import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
   DayColumn,
   DayHeader,
@@ -95,6 +95,9 @@ import {
   hasDayStats,
 } from "@/components/calendar/day-column";
 import type {
+  AllDayItem,
+  AllDayTask,
+  ByDay,
   GoogleEventSource,
   PositionedWorkout,
   TaskSegment,
@@ -102,7 +105,7 @@ import type {
 import {
   googleEventsByDay,
   sleepSegmentsByDay,
-  taskSegmentsByDay,
+  tasksByDay,
   workoutSegmentsByDay,
 } from "@/components/calendar/day-items";
 import {
@@ -116,6 +119,7 @@ import {
   DragSessionContext,
   useDragSession,
 } from "@/components/calendar/drag-session";
+import { taskDropFields } from "@/components/calendar/drop-saves";
 import { useEventDrag } from "@/components/calendar/event-drag";
 import {
   HeaderSearch,
@@ -288,10 +292,17 @@ export default function CalendarTab() {
     () => googleEventsByDay(googleEvents, googleCalendars, timeZone),
     [googleCalendars, googleEvents, timeZone]
   );
-  const taskSegments = useMemo(
-    () => taskSegmentsByDay(tasksQuery.data ?? [], timeZone),
+  const { allDay: allDayTasksByDay, timed: taskSegments } = useMemo(
+    () => tasksByDay(tasksQuery.data ?? [], timeZone),
     [tasksQuery.data, timeZone]
   );
+  const allDayItemsByDay = useMemo(() => {
+    const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
+    for (const [day, items] of allDayTasksByDay) {
+      byDay.set(day, [...(byDay.get(day) ?? []), ...items]);
+    }
+    return byDay;
+  }, [allDayEventsByDay, allDayTasksByDay]);
   const workoutSegments = useMemo(
     () => workoutSegmentsByDay(workouts, timeZone),
     [workouts, timeZone]
@@ -303,11 +314,18 @@ export default function CalendarTab() {
   const itemsByDay = useMemo(
     () => ({
       allDay: allDayEventsByDay,
+      allDayTasks: allDayTasksByDay,
       tasks: taskSegments,
       timed: timedEventsByDay,
       workouts: workoutSegments,
     }),
-    [allDayEventsByDay, taskSegments, timedEventsByDay, workoutSegments]
+    [
+      allDayEventsByDay,
+      allDayTasksByDay,
+      taskSegments,
+      timedEventsByDay,
+      workoutSegments,
+    ]
   );
 
   const router = useRouter();
@@ -475,34 +493,17 @@ export default function CalendarTab() {
   // is on the picked day's week, whose Sunday can be in the month before.
   const isMonth = view === "month";
   const dragEvent = useEventDrag(lifted?.event ?? null);
-  // A move changes only the start, and a dragged end only the length, so a
-  // "This and following" change keeps the rest of each later occurrence. A
-  // dragged start changes both.
   const dragTask = useCallback(
     (
-      { end, start, task }: TaskSegment,
+      item: AllDayTask | TaskSegment,
       change: BlockChange,
       putBack: () => void
     ) => {
-      const dragged = changedTimes(start, end, change);
+      const { task } = item;
       const update = {
         id: task.id,
         scope: "this" as const,
-        task: {
-          ...(change.days !== 0 || change.minutes !== 0
-            ? {
-                startDate: dragged.start.toPlainDate(),
-                startTime: dragged.start.toPlainTime(),
-              }
-            : {}),
-          ...(change.lengthen === 0
-            ? {}
-            : {
-                durationMinutes: dragged.end
-                  .since(dragged.start)
-                  .total({ unit: "minutes" }),
-              }),
-        },
+        task: taskDropFields(item, change, timeZone),
       };
       if (task.seriesMasterId) {
         putBack();
@@ -511,10 +512,11 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [mutateTask]
+    [mutateTask, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const carryLayerRef = useAnimatedRef<Animated.View>();
   const gridViewportHeight = useSharedValue(0);
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
 
@@ -525,6 +527,7 @@ export default function CalendarTab() {
   const dragSession = useDragSession({
     active: dragging,
     hourHeight,
+    layerRef: carryLayerRef,
     pager,
     scrollRef,
     scrollTop: gridScrollTop,
@@ -647,7 +650,7 @@ export default function CalendarTab() {
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
   const allDay = allDayLayout({
-    byDay: allDayEventsByDay,
+    byDay: allDayItemsByDay,
     count: pager.count,
     days: pager.days,
     firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
@@ -871,153 +874,172 @@ export default function CalendarTab() {
               </DayStripRow>
             </Animated.View>
 
-            {/* All-day events row; it always shows. Over the grid, for the
+            {/* The all-day row and the hours, with what a finger carries
+              over both. */}
+            <View className="flex-1">
+              {/* All-day events row; it always shows. Over the grid, for the
               fade under it. */}
-            <Animated.View
-              className="border-border z-10 flex-row border-b"
-              style={allDayStyle}
-            >
-              <View
-                className="border-border items-end border-r pt-1.5 pr-2"
-                style={{ width: TIME_GUTTER_WIDTH_PT }}
+              <Animated.View
+                className="border-border z-10 flex-row border-b"
+                style={allDayStyle}
               >
-                <Text
-                  adjustsFontSizeToFit
-                  className="text-muted-foreground text-[10px]"
-                  maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                  numberOfLines={1}
+                <View
+                  className="border-border items-end border-r pt-1.5 pr-2"
+                  style={{ width: TIME_GUTTER_WIDTH_PT }}
                 >
-                  All day
-                </Text>
-              </View>
-              <DragSessionContext value={dragSession}>
-                <AllDayRow
-                  items={allDayEventsByDay}
-                  layout={allDay}
-                  onBarHeld={holdBlock}
-                  onBarLetGo={letGoOfBlock}
-                  onDragEvent={dragEvent}
-                  onOpen={openEvent}
-                  pager={pager}
-                />
-              </DragSessionContext>
-              {/* A block scrolled up under the row fades out below it, so
-                the last of its edge doesn't read as an all-day bar. */}
-              <View
-                className="from-background to-background/0 absolute right-0 -bottom-[7px] left-0 h-1.5 bg-linear-to-b"
-                pointerEvents="none"
-              />
-            </Animated.View>
-
-            <TimeGrid
-              hourHeight={hourHeight}
-              initialScrollTop={() => scrollOffsetRef.current}
-              key={zooms}
-              onScroll={handleScroll}
-              onZoom={zoomTo}
-              refreshControl={refreshControl()}
-              scrollEnabled={!dragging}
-              scrollRef={scrollRef}
-              scrollTop={gridScrollTop}
-              viewportHeight={gridViewportHeight}
-            >
-              <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
-              {/* Time gutter */}
-              <View
-                className="border-border border-r"
-                style={{ width: TIME_GUTTER_WIDTH_PT }}
-              >
-                {HOURS.map((hour) => (
-                  <View
-                    className="justify-center pr-1"
-                    key={`gutter-${hour}`}
-                    style={{ height: hourHeight }}
+                  <Text
+                    adjustsFontSizeToFit
+                    className="text-muted-foreground text-[10px]"
+                    maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                    numberOfLines={1}
                   >
-                    {hour === 0 ? null : (
-                      <Text
-                        adjustsFontSizeToFit
-                        className="text-muted-foreground dark:text-foreground/70 text-right text-[11px]"
-                        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                        numberOfLines={1}
-                        style={{
-                          transform: [{ translateY: -hourHeight / 2 }],
-                        }}
-                      >
-                        {formatHourLabel(hour)}
-                      </Text>
-                    )}
-                  </View>
-                ))}
-              </View>
-
-              <DragSessionContext value={dragSession}>
-                <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                  {({ key }) => (
-                    <DayColumn
-                      dayKey={key}
-                      dayWidth={pager.dayWidth}
-                      events={timedEventsByDay.get(key) ?? NO_ITEMS}
-                      hourHeight={hourHeight}
-                      isToday={key === todayKey}
-                      liftedId={lifted?.day === key ? lifted.id : null}
-                      onBlockHeld={holdBlock}
-                      onBlockLetGo={letGoOfBlock}
-                      onCreateAt={chooseSlot}
-                      onDragEvent={dragEvent}
-                      onDragTask={dragTask}
-                      onOpenEvent={openEvent}
-                      onOpenTask={openTask}
-                      onOpenWorkout={openWorkout}
-                      onToggleTask={toggleTaskDone}
-                      sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                      tasks={taskSegments.get(key) ?? NO_ITEMS}
-                      timeZone={timeZone}
-                      visibleDays={pager.count}
-                      workouts={workoutSegments.get(key) ?? NO_ITEMS}
-                    />
-                  )}
-                </DayStripRow>
-              </DragSessionContext>
-              {chosenSlot &&
-              chosenSlotColumn >= 0 &&
-              chosenSlotColumn < pager.count ? (
-                <SlotChooser
-                  column={chosenSlotColumn}
-                  dayWidth={pager.dayWidth}
-                  eventBlockedReason={eventBlockedReason}
-                  hourHeight={hourHeight}
-                  minutes={chosenSlot.minutes}
-                  onEvent={() =>
-                    openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onExisting={() =>
-                    openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onTask={() =>
-                    openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  scrollTop={chosenSlot.scrollTop}
-                  segments={Array.from({ length: pager.count }, (_, index) => {
-                    const key = pager.date.add({ days: index }).toString();
-                    return [
-                      ...(timedEventsByDay.get(key) ?? NO_ITEMS),
-                      ...(taskSegments.get(key) ?? NO_ITEMS),
-                      ...(workoutSegments.get(key) ?? NO_ITEMS),
-                    ];
-                  })}
-                  slotLabel={formatSlot(
-                    chosenSlot.day,
-                    chosenSlot.minutes,
-                    timeZone
-                  )}
-                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                    undefined,
-                    { hour: "numeric", minute: "2-digit" }
-                  )}
-                  viewportHeight={chosenSlot.viewportHeight}
+                    All day
+                  </Text>
+                </View>
+                <DragSessionContext value={dragSession}>
+                  <AllDayRow
+                    hourHeight={hourHeight}
+                    items={allDayItemsByDay}
+                    layout={allDay}
+                    onBarHeld={holdBlock}
+                    onBarLetGo={letGoOfBlock}
+                    onDragEvent={dragEvent}
+                    onDragTask={dragTask}
+                    onOpen={openEvent}
+                    onOpenTask={openTask}
+                    onToggleTask={toggleTaskDone}
+                    pager={pager}
+                  />
+                </DragSessionContext>
+                {/* A block scrolled up under the row fades out below it, so
+                the last of its edge doesn't read as an all-day bar. */}
+                <View
+                  className="from-background to-background/0 absolute right-0 -bottom-[7px] left-0 h-1.5 bg-linear-to-b"
+                  pointerEvents="none"
                 />
-              ) : null}
-            </TimeGrid>
+              </Animated.View>
+
+              <TimeGrid
+                hourHeight={hourHeight}
+                initialScrollTop={() => scrollOffsetRef.current}
+                key={zooms}
+                onScroll={handleScroll}
+                onZoom={zoomTo}
+                refreshControl={refreshControl()}
+                scrollEnabled={!dragging}
+                scrollRef={scrollRef}
+                scrollTop={gridScrollTop}
+                viewportHeight={gridViewportHeight}
+              >
+                <HourLines
+                  hourHeight={hourHeight}
+                  left={TIME_GUTTER_WIDTH_PT}
+                />
+                {/* Time gutter */}
+                <View
+                  className="border-border border-r"
+                  style={{ width: TIME_GUTTER_WIDTH_PT }}
+                >
+                  {HOURS.map((hour) => (
+                    <View
+                      className="justify-center pr-1"
+                      key={`gutter-${hour}`}
+                      style={{ height: hourHeight }}
+                    >
+                      {hour === 0 ? null : (
+                        <Text
+                          adjustsFontSizeToFit
+                          className="text-muted-foreground dark:text-foreground/70 text-right text-[11px]"
+                          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                          numberOfLines={1}
+                          style={{
+                            transform: [{ translateY: -hourHeight / 2 }],
+                          }}
+                        >
+                          {formatHourLabel(hour)}
+                        </Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+
+                <DragSessionContext value={dragSession}>
+                  <DayStripRow pager={pager} raisedDay={lifted?.day}>
+                    {({ key }) => (
+                      <DayColumn
+                        dayKey={key}
+                        dayWidth={pager.dayWidth}
+                        events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                        hourHeight={hourHeight}
+                        isToday={key === todayKey}
+                        liftedId={lifted?.day === key ? lifted.id : null}
+                        onBlockHeld={holdBlock}
+                        onBlockLetGo={letGoOfBlock}
+                        onCreateAt={chooseSlot}
+                        onDragEvent={dragEvent}
+                        onDragTask={dragTask}
+                        onOpenEvent={openEvent}
+                        onOpenTask={openTask}
+                        onOpenWorkout={openWorkout}
+                        onToggleTask={toggleTaskDone}
+                        sleeps={sleepSegments.get(key) ?? NO_ITEMS}
+                        tasks={taskSegments.get(key) ?? NO_ITEMS}
+                        timeZone={timeZone}
+                        visibleDays={pager.count}
+                        workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                      />
+                    )}
+                  </DayStripRow>
+                </DragSessionContext>
+                {chosenSlot &&
+                chosenSlotColumn >= 0 &&
+                chosenSlotColumn < pager.count ? (
+                  <SlotChooser
+                    column={chosenSlotColumn}
+                    dayWidth={pager.dayWidth}
+                    eventBlockedReason={eventBlockedReason}
+                    hourHeight={hourHeight}
+                    minutes={chosenSlot.minutes}
+                    onEvent={() =>
+                      openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                    }
+                    onExisting={() =>
+                      openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
+                    }
+                    onTask={() =>
+                      openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                    }
+                    scrollTop={chosenSlot.scrollTop}
+                    segments={Array.from(
+                      { length: pager.count },
+                      (_, index) => {
+                        const key = pager.date.add({ days: index }).toString();
+                        return [
+                          ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                          ...(taskSegments.get(key) ?? NO_ITEMS),
+                          ...(workoutSegments.get(key) ?? NO_ITEMS),
+                        ];
+                      }
+                    )}
+                    slotLabel={formatSlot(
+                      chosenSlot.day,
+                      chosenSlot.minutes,
+                      timeZone
+                    )}
+                    timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                      undefined,
+                      { hour: "numeric", minute: "2-digit" }
+                    )}
+                    viewportHeight={chosenSlot.viewportHeight}
+                  />
+                ) : null}
+              </TimeGrid>
+              <CarryLayer
+                hourHeight={hourHeight}
+                layerRef={carryLayerRef}
+                style={dragSession.carriedStyle}
+              />
+            </View>
           </View>
         </GestureDetector>
       )}
