@@ -26,7 +26,8 @@ export function eventReply(
 export function isInvitation(
   event: Pick<GoogleEvent, "attendees" | "organizer">
 ): boolean {
-  return eventReply(event) !== null && event.organizer?.self === false;
+  // Google leaves `self` out of the organizer unless it is true.
+  return eventReply(event) !== null && event.organizer?.self !== true;
 }
 
 /** Google lists rooms as guests too. */
