@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
 import {
   EventEditor,
@@ -8,12 +8,17 @@ import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
 
 export default function EventScreen() {
   const draft = useAtomValue(eventEditorDraftAtom);
+  const params = useLocalSearchParams<{ title?: string; without?: string }>();
   if (!draft) {
     return <Redirect href="/calendar" />;
   }
   // Only a new event's title is read, so only its page loads the model.
   return draft.mode === "create" ? (
-    <NewEventEditor initialDraft={draft} />
+    <NewEventEditor
+      initialDraft={draft}
+      title={params.title}
+      without={new Set(params.without?.split(","))}
+    />
   ) : (
     <EventEditor initialDraft={draft} />
   );

@@ -378,23 +378,43 @@ export function FormNotes({
   );
 }
 
+export function titleExampleHint(example: string | undefined) {
+  return example && `A day, time and length can be typed too, as in ${example}`;
+}
+
+/**
+ * `example` isn't the field's placeholder: at a title's size, an example
+ * there read as text that was typed.
+ */
 export function FormTitleReading({
   children,
+  example,
   saved,
   typed,
 }: {
   children?: React.ReactNode;
+  example?: string;
   saved: string;
   typed: string;
 }) {
   // A capital letter alone isn't worth a line.
   const savesAs =
     saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
-  if (!(savesAs || children)) {
+  const showsExample = example !== undefined && typed.trim() === "";
+  if (!(savesAs || children || showsExample)) {
     return null;
   }
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
+      {showsExample ? (
+        // The field's hint says it to VoiceOver.
+        <Text
+          accessibilityElementsHidden
+          className="text-muted-foreground text-[13px]"
+        >
+          {`Try “${example}”`}
+        </Text>
+      ) : null}
       {savesAs ? (
         <Text className="text-muted-foreground text-[13px]">
           {`Saves as “${saved}”`}

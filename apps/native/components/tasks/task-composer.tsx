@@ -47,7 +47,7 @@ import {
 
 const NOTICE_MS = 5000;
 
-const PLACEHOLDER = "Call mom tomorrow at 4 for 30m";
+export const TASK_TITLE_EXAMPLE = "Call mom tomorrow 4pm 30m";
 
 export interface TaskComposerHandle {
   /**
@@ -284,7 +284,7 @@ export function TaskComposer({
         setAdded(null);
       }}
       onExpand={expand}
-      placeholder={PLACEHOLDER}
+      placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >
       <FormTitleReading saved={savedTitle} typed={title}>

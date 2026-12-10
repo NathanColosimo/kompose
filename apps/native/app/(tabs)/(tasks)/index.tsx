@@ -11,12 +11,7 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
-import {
-  AccessibilityInfo,
-  Alert,
-  RefreshControl,
-  ScrollView,
-} from "react-native";
+import { Alert, RefreshControl, ScrollView } from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SharedValue } from "react-native-reanimated";
@@ -30,10 +25,6 @@ import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
-import {
-  COMPLETED_NOTICE_HEIGHT,
-  CompletedNotice,
-} from "@/components/tasks/completed-notice";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { SelectionBar } from "@/components/tasks/selection-bar";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
@@ -47,6 +38,11 @@ import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
+import {
+  UNDO_NOTICE_HEIGHT,
+  UndoNotice,
+  useUndoNotice,
+} from "@/components/ui/undo-notice";
 import { useColor } from "@/hooks/use-color";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { cn } from "@/lib/utils";
@@ -716,10 +712,14 @@ export default function TasksScreen() {
    * What the Undo notice says, and the tasks it is about, each with the
    * `updatedAt` it had before it was completed.
    */
-  const [completed, setCompleted] = React.useState<{
+  const {
+    hide: hideCompleted,
+    notice: completed,
+    show: showCompleted,
+  } = useUndoNotice<{
     message: string;
     tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
-  } | null>(null);
+  }>();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -777,17 +777,8 @@ export default function TasksScreen() {
           : `Completed ${tasks.length} tasks`,
       tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
     };
-    const hideNotice = () =>
-      setCompleted((current) => (current === notice ? null : current));
-    setCompleted(notice);
-    AccessibilityInfo.announceForAccessibility(
-      `${notice.message}. Undo is above the tab bar.`
-    );
-    // VoiceOver needs longer than 4 seconds to read this and reach Undo.
-    AccessibilityInfo.isScreenReaderEnabled().then((isScreenReaderOn) =>
-      setTimeout(hideNotice, isScreenReaderOn ? 20_000 : 4000)
-    );
-    return hideNotice;
+    showCompleted(notice);
+    return () => hideCompleted(notice);
   }
 
   /** Writes `tasks` as done, each its own write. */
@@ -852,7 +843,7 @@ export default function TasksScreen() {
     onToggleDone: (task) => {
       if (cancelBeat(task.id)) {
         // Tapped again within the beat: it was never written.
-        setCompleted(null);
+        hideCompleted();
       } else if (task.status === "done") {
         markTodo(task.id);
       } else {
@@ -914,7 +905,7 @@ export default function TasksScreen() {
       {/* First, so the tab bar shrinks as this scrolls. */}
       <ScrollView
         contentContainerStyle={{
-          paddingBottom: 24 + (completed ? COMPLETED_NOTICE_HEIGHT : 0),
+          paddingBottom: 24 + (completed ? UNDO_NOTICE_HEIGHT : 0),
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -1003,10 +994,11 @@ export default function TasksScreen() {
       <TaskComposer list={list} onShowList={setPicked} ref={composer} />
 
       {completed ? (
-        <CompletedNotice
-          message={completed.message}
+        <UndoNotice
+          notice={completed}
+          onDismiss={hideCompleted}
           onUndo={() => {
-            setCompleted(null);
+            hideCompleted();
             for (const task of completed.tasks) {
               if (!cancelBeat(task.id)) {
                 markTodo(task.id, task.updatedAt);

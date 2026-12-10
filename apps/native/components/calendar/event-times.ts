@@ -1,3 +1,7 @@
+import {
+  formatAllDayWhen,
+  formatEventWhen,
+} from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 
@@ -77,3 +81,13 @@ export function draftTimes(
 /** The times a timed draft with none takes (an all-day event made timed). */
 export const DEFAULT_START_TIME = Temporal.PlainTime.from("09:00");
 export const DEFAULT_END_TIME = Temporal.PlainTime.from("10:00");
+
+export function describeWhen(draft: EventDraft, timeZone: string): string {
+  if (draft.allDay || !(draft.startTime && draft.endTime)) {
+    return formatAllDayWhen(draft.startDate, draft.endDate);
+  }
+  return formatEventWhen(
+    draft.startDate.toZonedDateTime({ plainTime: draft.startTime, timeZone }),
+    draft.endDate.toZonedDateTime({ plainTime: draft.endTime, timeZone })
+  );
+}

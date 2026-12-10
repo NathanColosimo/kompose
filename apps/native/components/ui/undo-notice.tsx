@@ -1,0 +1,214 @@
+import { ChevronRight } from "lucide-react-native";
+import React from "react";
+import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  FadeInDown,
+  FadeOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { EASE_OUT } from "@/lib/easing";
+
+const ENTER = FadeInDown.duration(250).easing(EASE_OUT);
+const EXIT = FadeOutDown.duration(200).easing(EASE_OUT);
+
+export const UNDO_NOTICE_HEIGHT = 48;
+const TWO_LINE_HEIGHT = 56;
+const GAP = 8;
+export const UNDO_NOTICE_ROOM = TWO_LINE_HEIGHT + 2 * GAP;
+
+/** A drag this far, or a flick this fast (pt/s), puts the notice away. */
+const SWIPE_PT = 60;
+const SWIPE_FLICK = 500;
+
+export interface Notice {
+  detail?: string;
+  message: string;
+}
+
+/** With `isLeaving`, the keyboard up now is on its way down and counts as gone. */
+export function useKeyboardHeight(isLeaving = false) {
+  const [height, setHeight] = React.useState(() =>
+    isLeaving ? 0 : (Keyboard.metrics()?.height ?? 0)
+  );
+  React.useEffect(() => {
+    const shown = Keyboard.addListener("keyboardWillShow", (event) =>
+      setHeight(event.endCoordinates.height)
+    );
+    const hidden = Keyboard.addListener("keyboardWillHide", () => setHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return height;
+}
+
+export function useUndoNotice<T extends Notice>() {
+  const [notice, setNotice] = React.useState<T | null>(null);
+  function hide(which?: T) {
+    setNotice((current) =>
+      which === undefined || current === which ? null : current
+    );
+  }
+  function show(next: T) {
+    setNotice(next);
+    setTimeout(() => hide(next), 4000);
+  }
+  return { hide, notice, show };
+}
+
+/**
+ * Each tab's safe area ends at the top of the tab bar, so the bottom inset
+ * is the bar's height.
+ */
+export function UndoNotice({
+  isKeyboardLeaving,
+  notice: { detail, message },
+  onDismiss,
+  onOpen,
+  onUndo,
+  openHint,
+  undoHint,
+}: {
+  /** A composer just closed: the notice shows where it will rest. */
+  isKeyboardLeaving?: boolean;
+  notice: Notice;
+  onDismiss: () => void;
+  onOpen?: () => void;
+  onUndo: () => void;
+  openHint?: string;
+  undoHint?: string;
+}) {
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight(isKeyboardLeaving);
+  const swipeX = useSharedValue(0);
+  const swipeY = useSharedValue(0);
+  const swiped = useAnimatedStyle(() => ({
+    opacity: 1 - Math.min(1, Math.abs(swipeX.get()) / 200),
+    transform: [{ translateX: swipeX.get() }, { translateY: swipeY.get() }],
+  }));
+  const pan = usePanGesture({
+    activeOffsetX: [-10, 10],
+    activeOffsetY: [-10, 10],
+    onDeactivate: (event) => {
+      "worklet";
+      const out = { duration: 200, easing: EASE_OUT };
+      if (
+        Math.abs(event.translationX) > SWIPE_PT ||
+        Math.abs(event.velocityX) > SWIPE_FLICK
+      ) {
+        const way = (event.translationX || event.velocityX) > 0 ? 1 : -1;
+        swipeX.set(withTiming(way * 400, out));
+        scheduleOnRN(onDismiss);
+      } else if (event.translationY > 20 || event.velocityY > SWIPE_FLICK) {
+        swipeY.set(withTiming(UNDO_NOTICE_ROOM + insets.bottom, out));
+        scheduleOnRN(onDismiss);
+      } else {
+        const back = { dampingRatio: 0.8, duration: 400 };
+        swipeX.set(withSpring(0, back));
+        swipeY.set(withSpring(0, back));
+      }
+    },
+    onUpdate: (event) => {
+      "worklet";
+      swipeX.set(event.translationX);
+      // Up, it gives less and less.
+      swipeY.set(
+        event.translationY > 0
+          ? event.translationY
+          : -Math.sqrt(-event.translationY)
+      );
+    },
+  });
+
+  const words = (
+    <>
+      <View className="shrink">
+        <Text className="text-foreground text-[15px]" numberOfLines={1}>
+          {message}
+        </Text>
+        {detail ? (
+          <Text
+            className="text-muted-foreground text-[13px]"
+            numberOfLines={1}
+          >
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {onOpen ? (
+        <Icon
+          as={ChevronRight}
+          className="text-muted-foreground"
+          size={15}
+        />
+      ) : null}
+    </>
+  );
+  return (
+    // Entering and leaving are on the outer view, the swipe on the inner:
+    // a leaving on the swiped view started from where the notice rests.
+    <Animated.View
+      className="absolute right-4 left-4"
+      entering={ENTER}
+      exiting={EXIT}
+      pointerEvents="box-none"
+      style={{
+        bottom: Math.max(insets.bottom, keyboardHeight) + GAP,
+        transitionDuration: 250,
+        transitionProperty: "bottom",
+      }}
+    >
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          className="border-border bg-card flex-row items-center rounded-2xl shadow-lg shadow-black/20"
+          style={[
+            {
+              borderWidth: StyleSheet.hairlineWidth,
+              minHeight: detail ? TWO_LINE_HEIGHT : UNDO_NOTICE_HEIGHT,
+            },
+            swiped,
+          ]}
+        >
+          {onOpen ? (
+            <Pressable
+              accessibilityHint={openHint}
+              accessibilityLabel={[message, detail].filter(Boolean).join(", ")}
+              accessibilityRole="button"
+              className="flex-1 flex-row items-center gap-1 self-stretch py-2 pl-4 active:opacity-60"
+              onPress={onOpen}
+            >
+              {words}
+            </Pressable>
+          ) : (
+            <View
+              accessible
+              className="flex-1 flex-row items-center gap-1 py-2 pl-4"
+            >
+              {words}
+            </View>
+          )}
+          <Pressable
+            accessibilityHint={undoHint}
+            accessibilityRole="button"
+            className="justify-center self-stretch px-4 active:opacity-60"
+            onPress={onUndo}
+            style={{ minHeight: UNDO_NOTICE_HEIGHT }}
+          >
+            <Text className="font-sans-medium text-foreground text-[15px]">
+              Undo
+            </Text>
+          </Pressable>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>
+  );
+}
