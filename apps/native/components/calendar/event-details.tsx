@@ -11,7 +11,7 @@ import { useAtomValue } from "jotai";
 import { Lock, MapPin } from "lucide-react-native";
 import { Linking, Pressable, View } from "react-native";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
-import { EventGuests } from "@/components/calendar/event-guests";
+import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import {
   FormChip,
   FormHeading,
@@ -128,6 +128,8 @@ export function EventDetails({
             </FormItem>
           ) : null}
         </FormSection>
+
+        <EventReply event={source} />
 
         {description ? (
           <FormSection title="Notes">
