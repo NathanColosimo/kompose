@@ -838,7 +838,7 @@ const LIFTED_RIM_DARK = mixColor(
  * aren't eased. A black shadow can't be seen on the dark page, so there
  * the card also has a light rim.
  */
-function LiftedCard({
+export function LiftedCard({
   children,
   lifted,
   pointerEvents,
@@ -876,7 +876,7 @@ function LiftedCard({
 }
 
 /** How long a press on a block waits before it picks the block up to drag. */
-const DRAG_HOLD_MS = 400;
+export const DRAG_HOLD_MS = 400;
 const LIFTED_Z_INDEX = 1000;
 /** A lifted block's time tag sits this far above it. */
 const DRAG_TIME_TAG_PT = 20;

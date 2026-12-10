@@ -52,7 +52,11 @@ export function stripSlots(
   add(strip.center, strip.count);
   add(today, strip.count);
   if (kept) {
-    add(kept, 1);
+    const first = strip.origin.until(strip.date).days;
+    const pages = Math.floor(
+      (strip.origin.until(kept).days - first) / strip.count
+    );
+    add(strip.date.add({ days: pages * strip.count }), strip.count);
   }
   // Neighbours drawn at another day count are the wrong width; they are
   // dropped rather than redrawn before the page in view.

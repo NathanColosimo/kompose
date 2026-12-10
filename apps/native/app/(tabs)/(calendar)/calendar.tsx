@@ -769,12 +769,17 @@ export default function CalendarTab() {
                   All day
                 </Text>
               </View>
-              <AllDayRow
-                items={allDayEventsByDay}
-                layout={allDay}
-                onOpen={openEvent}
-                pager={pager}
-              />
+              <DragSessionContext value={dragSession}>
+                <AllDayRow
+                  items={allDayEventsByDay}
+                  layout={allDay}
+                  onBarHeld={holdBlock}
+                  onBarLetGo={letGoOfBlock}
+                  onDragEvent={dragEvent}
+                  onOpen={openEvent}
+                  pager={pager}
+                />
+              </DragSessionContext>
               {/* A block scrolled up under the row fades out below it, so
                 the last of its edge doesn't read as an all-day bar. */}
               <View

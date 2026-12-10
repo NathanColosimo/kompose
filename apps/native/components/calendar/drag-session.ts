@@ -17,6 +17,7 @@ import {
   columnUnder,
   edgePageDirection,
   edgeScrollSpeed,
+  isHeadedTo,
   snapBlockMove,
   snapBlockResize,
 } from "./block-drag";
@@ -46,14 +47,14 @@ interface Grab {
   /** The block's height, and the least it is drawn tall. */
   height: number;
   minHeight: number;
-  /** Its body, which moves it, or the edge a handle drags. */
-  part: "body" | BlockEdge;
+  part: "body" | "days" | BlockEdge;
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
 }
 
 interface Held extends Grab {
   /** Where the finger took it, and how far the grid was scrolled then. */
+  fingerX: number;
   fingerY: number;
   /** The grid's part on screen, down to the tab bar, in window points. */
   gridBottom: number;
@@ -63,6 +64,64 @@ interface Held extends Grab {
   slot: number;
 }
 
+/**
+ * How far down the grid the finger has carried what it holds, in points,
+ * with the grid scrolled `scrolledTo`. What it moves stays on screen however
+ * far past the grid's edge the finger is: a block's top, or the edge it
+ * drags.
+ */
+function travelInView(
+  block: Held,
+  fingerY: number,
+  scrolledTo: number,
+  hourHeight: number
+): number {
+  "worklet";
+  const edgePt =
+    ((block.part === "end" ? block.endMinutes : block.startMinutes) *
+      hourHeight) /
+    60;
+  const room =
+    block.gridBottom -
+    block.gridTop -
+    (block.part === "end" ? 0 : KEPT_IN_VIEW_PT);
+  return Math.min(
+    Math.max(
+      fingerY - block.fingerY + scrolledTo - block.scrollTop,
+      scrolledTo - edgePt
+    ),
+    scrolledTo + room - edgePt
+  );
+}
+/**
+ * What a held block does at the edges with the finger at `at`: how fast it
+ * scrolls the grid, in points a second, and which way it turns the page
+ * (-1, 0 or 1). A handle turns no page, and an all-day bar, which is above
+ * the grid, doesn't scroll it.
+ */
+function edgePull(block: Held, at: Point, screenWidth: number) {
+  "worklet";
+  const speed =
+    block.part === "days"
+      ? 0
+      : edgeScrollSpeed({
+          bottom: block.gridBottom,
+          top: block.gridTop,
+          y: at.y,
+        });
+  const side =
+    block.part === "body" || block.part === "days"
+      ? edgePageDirection({
+          left: TIME_GUTTER_WIDTH_PT,
+          right: screenWidth,
+          x: at.x,
+        })
+      : 0;
+  return {
+    direction: isHeadedTo(side, at.x - block.fingerX) ? side : 0,
+    speed: isHeadedTo(speed, at.y - block.fingerY) ? speed : 0,
+  };
+}
 interface DragListener {
   /** The finger let go, or the system took the touch away (`canceled`). */
   onDrop: (change: BlockChange, canceled: boolean) => void;
@@ -70,13 +129,6 @@ interface DragListener {
   onStep: (change: BlockChange, scrollTop: number) => void;
 }
 
-/**
- * One drag of a block on the calendar's grid, followed on the UI thread:
- * the block's 15-minute and day steps, the grid's scroll while it is held
- * near the top or bottom edge, and the page turn while it is held at a
- * side. Only one block is dragged at a time, so the grid has one session
- * and the block being dragged takes its `style`.
- */
 export function useDragSession({
   active,
   hourHeight,
@@ -142,43 +194,33 @@ export function useDragSession({
           return;
         }
         const { x, y } = finger.get();
-        // What the finger moves stays on screen, however far past the
-        // grid's edge the finger is: a block's top, or the edge it drags.
-        const edgePt =
-          ((block.part === "end" ? block.endMinutes : block.startMinutes) *
-            hourHeight) /
-          60;
-        const room =
-          block.gridBottom -
-          block.gridTop -
-          (block.part === "end" ? 0 : KEPT_IN_VIEW_PT);
-        const travelPt = Math.min(
-          Math.max(
-            y - block.fingerY + scrolled.get() - block.scrollTop,
-            scrolled.get() - edgePt
-          ),
-          scrolled.get() + room - edgePt
-        );
-        const travelMinutes = (travelPt * 60) / hourHeight;
+        const days =
+          rest.get() +
+          columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+          block.slot;
+        const travelMinutes =
+          (travelInView(block, y, scrolled.get(), hourHeight) * 60) /
+          hourHeight;
         const next =
-          block.part === "body"
-            ? {
-                days:
-                  rest.get() +
-                  columnUnder(x - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
-                  block.slot,
-                lengthen: 0,
-                minutes: snapBlockMove({
-                  startMinutes: block.startMinutes,
-                  travelMinutes,
-                }),
-              }
-            : snapBlockResize({
+          block.part === "start" || block.part === "end"
+            ? snapBlockResize({
                 edge: block.part,
                 endMinutes: block.endMinutes,
                 startMinutes: block.startMinutes,
                 travelMinutes,
-              });
+              })
+            : {
+                days,
+                lengthen: 0,
+                // An all-day bar moves by whole days only.
+                minutes:
+                  block.part === "days"
+                    ? 0
+                    : snapBlockMove({
+                        startMinutes: block.startMinutes,
+                        travelMinutes,
+                      }),
+              };
         const last = change.get();
         if (
           next.days !== last.days ||
@@ -204,6 +246,7 @@ export function useDragSession({
         turn.set({ direction: 0, heldMs: 0, waitMs: FIRST_PAGE_MS });
         held.set({
           ...block,
+          fingerX: at.x,
           fingerY: at.y,
           gridBottom: gridTop + (grid?.height ?? 0) - tabBarHeight,
           gridTop,
@@ -272,12 +315,7 @@ export function useDragSession({
       return;
     }
     const elapsedMs = timeSincePreviousFrame ?? 0;
-    const { x, y } = finger.get();
-    const speed = edgeScrollSpeed({
-      bottom: block.gridBottom,
-      top: block.gridTop,
-      y,
-    });
+    const { direction, speed } = edgePull(block, finger.get(), screenWidth);
     const next = Math.min(
       Math.max(scrolled.get() + (speed * elapsedMs) / 1000, 0),
       furthestScrollTop(hourHeight, viewportHeight.get(), tabBarHeight)
@@ -286,14 +324,6 @@ export function useDragSession({
       scrolled.set(next);
       scrollTo(scrollRef, 0, next, false);
     }
-    const direction =
-      block.part === "body"
-        ? edgePageDirection({
-            left: TIME_GUTTER_WIDTH_PT,
-            right: screenWidth,
-            x,
-          })
-        : 0;
     const waited = turn.get();
     if (direction === 0 || direction !== waited.direction) {
       turn.set({ direction, heldMs: 0, waitMs: FIRST_PAGE_MS });
