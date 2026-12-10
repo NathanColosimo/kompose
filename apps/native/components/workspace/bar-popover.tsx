@@ -21,6 +21,7 @@ import { useCalendarToggles } from "@/components/calendar/calendars-menu";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { HOVER } from "@/lib/layout";
+import { useShortcuts } from "./shortcuts";
 
 /**
  * The open Calendars popover: `x` is the middle of the button it opens
@@ -66,6 +67,11 @@ export function useCalendarsPopover() {
 export function CalendarsPopover() {
   const [popover, setPopover] = useAtom(calendarsPopoverAtom);
   const window = useWindowDimensions();
+  // As a card: Esc closes it, and the calendar's keys wait.
+  useShortcuts(
+    popover ? { close: () => setPopover(null) } : {},
+    popover !== null
+  );
   if (!popover) {
     return null;
   }

@@ -43,6 +43,7 @@ import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { listName } from "@/components/workspace/list-rail";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import {
   SidebarCarry,
   sidebarDraggingAtom,
@@ -660,6 +661,16 @@ export default function TasksScreen() {
     [setSearchText]
   );
   const composer = React.useRef<TaskComposerHandle>(null);
+  useShortcuts({
+    // The command bar's Create task: a link to this tab drew the list
+    // again in the inspector.
+    "new-task": () => {
+      if (pane && !pane.sidebarShown) {
+        pane.toggleSidebar();
+      }
+      composer.current?.open();
+    },
+  });
 
   // A widget's link. Its params are cleared once read, so it works again.
   const link = useLocalSearchParams<{

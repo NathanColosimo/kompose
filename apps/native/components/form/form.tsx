@@ -2,7 +2,7 @@ import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
-import { useNavigation, useRoute, useRouter } from "expo-router";
+import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -35,6 +35,7 @@ import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
@@ -871,6 +872,17 @@ export function EditorBar({
   onSave: () => void;
 }) {
   const noun = name.toLowerCase();
+  // ⌘↩ saves while ✓ can be pressed, and Delete asks as ••• does; neither
+  // from under a page opened over this one (a tag's tasks).
+  const isInView = useIsFocused();
+  useShortcuts(
+    isInView
+      ? {
+          ...(canSave ? { save: onSave } : {}),
+          ...(onDelete ? { delete: onDelete } : {}),
+        }
+      : {}
+  );
   return (
     <>
       <Stack.Screen

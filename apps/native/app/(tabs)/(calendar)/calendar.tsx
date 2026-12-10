@@ -3,9 +3,9 @@ import {
   currentDateAtom,
   eventWindowsAtom,
   mobileHourHeightAtom,
-  mobileVisibleDaysCountAtom,
   timezoneAtom,
   todayPlainDateAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import {
   DAY_DATA_QUERY_KEY,
@@ -136,6 +136,7 @@ import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
+import { useShortcuts } from "@/components/workspace/shortcuts";
 import { sidebarTrayAtom } from "@/components/workspace/sidebar-tray";
 import {
   SidebarToggle,
@@ -363,6 +364,37 @@ function viewWords(view: CalendarView, isWeek: boolean, count: number) {
 }
 
 /**
+ * ← and → turn a page, which the agenda hasn't. The web's ⇧← and ⇧→ go a
+ * day where the days aren't whole weeks.
+ */
+function pageKeys(
+  view: CalendarView,
+  isWeek: boolean,
+  turn: (pages: 1 | -1) => void,
+  moveOneDay: (days: 1 | -1) => void
+): Record<string, () => void> {
+  if (view === "agenda") {
+    return {};
+  }
+  const turns = { next: () => turn(1), previous: () => turn(-1) };
+  return view === "days" && !isWeek
+    ? {
+        ...turns,
+        "next-day": () => moveOneDay(1),
+        "previous-day": () => moveOneDay(-1),
+      }
+    : turns;
+}
+
+/**
+ * The day counts the calendar offers: the web's 1 to 6 in the workspace, 1
+ * to 3 where a phone's width has room for no more.
+ */
+function dayCounts(isWorkspaceMain: boolean) {
+  return isWorkspaceMain ? [1, 2, 3, 4, 5, 6] : [1, 2, 3];
+}
+
+/**
  * The calendar's buttons after its title: the workspace's View
  * (`VIEW_BUTTON_PANE_WIDTH`) and Calendars, then the phone's in its order.
  */
@@ -396,7 +428,7 @@ function CalendarButtons({
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
   // An array: the toolbar reads a menu's own children, not a fragment's.
   const views = [
-    ...[1, 2, 3].map((days) => (
+    ...dayCounts(isWorkspaceMain).map((days) => (
       <Stack.Toolbar.MenuAction
         isOn={view === "days" && count === days}
         key={days}
@@ -550,7 +582,7 @@ export default function CalendarTab() {
 
   const timeZone = useAtomValue(timezoneAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const setVisibleDaysCount = useSetAtom(mobileVisibleDaysCountAtom);
+  const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
   const gridWindows = useAtomValue(eventWindowsAtom);
   const [view, setView] = useState<CalendarView>("days");
   const isAgenda = view === "agenda";
@@ -789,6 +821,7 @@ export default function CalendarTab() {
     drawn: useGridDays(view, currentDate),
     enabled: !dragging,
     keptDay: lifted?.day,
+    maxDays: dayCounts(isWorkspaceMain).length,
     // The agenda starts at the day itself.
     week: isWeek && !isAgenda,
   });
@@ -1131,19 +1164,37 @@ export default function CalendarTab() {
     },
   };
   const title = visibleMonthsTitle(firstShown, shownCount);
+  const turn = (pages: 1 | -1) => {
+    setChosenSlot(null);
+    if (isMonth) {
+      setCurrentDate((day) => day.add({ months: pages }));
+    } else {
+      pager.page(pages);
+    }
+  };
+  const moveOneDay = (days: 1 | -1) => {
+    setChosenSlot(null);
+    setCurrentDate((day) => day.add({ days }));
+  };
+  const words = viewWords(view, isWeek, pager.count);
   const bar = useWorkspaceBar({
     isAgenda,
     onToday: goToToday,
-    onTurn: (pages) => {
-      setChosenSlot(null);
-      if (isMonth) {
-        setCurrentDate((day) => day.add({ months: pages }));
-      } else {
-        pager.page(pages);
-      }
-    },
+    onTurn: turn,
     title,
-    words: viewWords(view, isWeek, pager.count),
+    words,
+  });
+  useShortcuts({
+    ...Object.fromEntries(
+      dayCounts(isWorkspaceMain).map((days) => [
+        `days-${days}`,
+        () => shows.days(days),
+      ])
+    ),
+    week: shows.week,
+    "new-event": createFromHeader,
+    today: goToToday,
+    ...pageKeys(view, isWeek, turn, moveOneDay),
   });
   const { open: openCalendars, paneRef } = useCalendarsPopover();
 

@@ -29,12 +29,6 @@ export const visibleDaysCountAtom = atom(
   }
 );
 
-/** Cap the shared preference at three days for mobile screens. */
-export const mobileVisibleDaysCountAtom = atom(
-  (get) => Math.min(3, Math.max(1, get(visibleDaysCountAtom))) as 1 | 2 | 3,
-  (_get, set, newValue: number) => set(visibleDaysCountAtom, newValue)
-);
-
 /** In points, on the mobile time grid. Kept until the app is closed. */
 export const mobileHourHeightAtom = atom(60);
 
