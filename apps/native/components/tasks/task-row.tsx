@@ -53,7 +53,8 @@ export interface TaskRowActions {
     task: TaskSelectDecoded,
     startDate: Temporal.PlainDate | null
   ) => void;
-  onSelect: (task: TaskSelectDecoded) => void;
+  /** A list with no select mode leaves it out, and the menu has no Select. */
+  onSelect?: (task: TaskSelectDecoded) => void;
   onToggleDone: (task: TaskSelectDecoded) => void;
 }
 
@@ -564,8 +565,9 @@ export const TaskRow = React.memo(function TaskRowInner({
               </Link.MenuAction>
             </Link.Menu>
             <Link.MenuAction
+              hidden={!actions.onSelect}
               icon="checklist"
-              onPress={() => actions.onSelect(task)}
+              onPress={() => actions.onSelect?.(task)}
             >
               Select
             </Link.MenuAction>
@@ -602,7 +604,7 @@ export const TaskRow = React.memo(function TaskRowInner({
             accessibilityRole="button"
             accessibilityState={{ selected }}
             className="absolute inset-0"
-            onPress={() => actions.onSelect(task)}
+            onPress={() => actions.onSelect?.(task)}
           />
         )}
       </View>

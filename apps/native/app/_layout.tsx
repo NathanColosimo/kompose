@@ -93,6 +93,7 @@ function RootLayoutContent() {
             <Stack.Screen name="task/[id]" options={pageOptions} />
             <Stack.Screen name="tag/new" options={pageOptions} />
             <Stack.Screen name="tag/[id]" options={pageOptions} />
+            <Stack.Screen name="tag/[id]/tasks" options={pageOptions} />
             <Stack.Screen name="event" options={pageOptions} />
             <Stack.Screen
               name="schedule-task"

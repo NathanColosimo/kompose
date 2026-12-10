@@ -1,0 +1,158 @@
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
+import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { getSystemTimeZone } from "@kompose/state/temporal-utils";
+import { useRouter } from "expo-router";
+import { Stack } from "expo-router/stack";
+import { useAtomValue } from "jotai";
+import React from "react";
+import { View } from "react-native";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import Animated, { useAnimatedRef } from "react-native-reanimated";
+import type { TaskRowActions } from "@/components/tasks/task-row";
+import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
+import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
+import { useTaskTicks } from "@/components/tasks/use-task-ticks";
+import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
+import { Text } from "@/components/ui/text";
+import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { askDeleteTask } from "@/lib/scope-alert";
+import { TagGlyph } from "./tag-glyph";
+
+export function TagTasks({ tag }: { tag: TagSelect }) {
+  const router = useRouter();
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = getSystemTimeZone();
+  const { deleteTask, tasksQuery, updateTask } = useTasks();
+  const { mutate: update } = updateTask;
+  const { mutate: remove } = deleteTask;
+  const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
+
+  const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
+
+  const scroll = useAnimatedRef<Animated.ScrollView>();
+  const titleRoom = useTitleRoom();
+  const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
+  function showRowButtons(row: SwipeableMethods) {
+    if (rowShowingButtons.current !== row) {
+      rowShowingButtons.current?.close();
+    }
+    rowShowingButtons.current = row;
+  }
+
+  const actions: TaskRowActions = {
+    onDelete: (task) =>
+      askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
+    onMoveTo: (task, startDate) =>
+      update({
+        id: task.id,
+        scope: "this",
+        task: startDate ? { startDate } : { startDate: null, startTime: null },
+      }),
+    onToggleDone: toggleDone,
+  };
+
+  const sections: {
+    tasks: TaskSelectDecoded[];
+    title: string;
+    tone?: "overdue";
+  }[] = [
+    { tasks: overdueTasks, title: "Overdue", tone: "overdue" },
+    { tasks: todoTasks, title: "To do" },
+    { tasks: doneTasks, title: "Done" },
+  ];
+
+  let empty: string | null = null;
+  if (tasksQuery.isLoading) {
+    empty = "Loading tasks…";
+  } else if (sections.every((section) => section.tasks.length === 0)) {
+    empty = "No tasks with this tag yet. Tap + to add one.";
+  }
+
+  return (
+    <>
+      <Animated.ScrollView
+        className="bg-background flex-1"
+        contentContainerStyle={{
+          paddingBottom: 32 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+        }}
+        contentInset={{ bottom: titleRoom.bottomInset }}
+        contentInsetAdjustmentBehavior="automatic"
+        onContentSizeChange={titleRoom.onContentSizeChange}
+        onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        ref={scroll}
+      >
+        <View
+          className="flex-row items-center gap-3 px-5 pt-2"
+          onLayout={titleRoom.onTitleLayout}
+        >
+          <TagGlyph className="text-muted-foreground" size={24} tag={tag} />
+          <Text
+            accessibilityRole="header"
+            className="font-sans-medium flex-1 text-[26px]"
+          >
+            {tag.name}
+          </Text>
+        </View>
+        {empty ? (
+          <Text className="text-muted-foreground px-8 pt-16 text-center">
+            {empty}
+          </Text>
+        ) : null}
+        {/* One flat run of views, keyed by task, so a ticked task's row
+            moves to Done rather than being drawn again there. */}
+        {sections.flatMap(({ tasks, title, tone }) =>
+          tasks.length === 0
+            ? []
+            : [
+                <TaskSectionHeading
+                  count={tasks.length}
+                  exiting={ROW_LEAVES}
+                  key={`header-${title}`}
+                  layout={ROW_MOVES}
+                  title={title}
+                  tone={tone}
+                />,
+                ...tasks.map((task) => (
+                  <Animated.View
+                    exiting={ROW_LEAVES}
+                    key={task.id}
+                    layout={ROW_MOVES}
+                  >
+                    <TaskRow
+                      actions={actions}
+                      completing={completing.has(task.id)}
+                      hiddenTagId={tag.id}
+                      onShowButtons={showRowButtons}
+                      search=""
+                      selected={null}
+                      task={task}
+                      timeZone={timeZone}
+                      today={today}
+                    />
+                  </Animated.View>
+                )),
+              ]
+        )}
+      </Animated.ScrollView>
+      <ScrolledBar
+        rightButtons={1}
+        scrollRef={scroll}
+        title={tag.name}
+        titleBottom={titleRoom.titleBottom}
+      />
+      {undoNotice}
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel={`New task tagged ${tag.name}`}
+          icon="plus"
+          onPress={() =>
+            router.push({ params: { tagId: tag.id }, pathname: "/task/new" })
+          }
+        />
+      </Stack.Toolbar>
+    </>
+  );
+}
