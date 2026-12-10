@@ -95,8 +95,7 @@ export const EventSchema = z.object({
   outOfOfficeProperties: googleEventOpaqueObjectSchema.optional(),
   workingLocationProperties: googleEventOpaqueObjectSchema.optional(),
 
-  // Settings Kompose doesn't show. A save replaces the whole event in Google,
-  // which resets each of these it isn't sent.
+  // Settings Kompose doesn't show, read so a save can send them back.
   transparency: z.string().optional(),
   visibility: z.string().optional(),
   guestsCanInviteOthers: z.boolean().optional(),

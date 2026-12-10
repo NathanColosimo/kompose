@@ -161,15 +161,32 @@ function logGoogleEventUpdateFailure(params: {
   });
 }
 
+/**
+ * Settings Kompose doesn't show. An update replaces the whole event in Google,
+ * which resets each of these it isn't sent, so a save sends Google's own copy:
+ * the client's may be older, or from before it carried them.
+ */
+function settingsKeptInGoogle(event: Event) {
+  return {
+    guestsCanInviteOthers: event.guestsCanInviteOthers,
+    guestsCanModify: event.guestsCanModify,
+    guestsCanSeeOtherGuests: event.guestsCanSeeOtherGuests,
+    reminders: event.reminders,
+    transparency: event.transparency,
+    visibility: event.visibility,
+  };
+}
+
 function buildThisOccurrenceUpdatePayload(
   event: CreateEvent,
   currentEvent: Event
 ): CreateEvent {
+  const kept = { ...event, ...settingsKeptInGoogle(currentEvent) };
   if (!currentEvent.recurringEventId) {
-    return event;
+    return kept;
   }
 
-  const { recurrence: _recurrence, ...singleOccurrence } = event;
+  const { recurrence: _recurrence, ...singleOccurrence } = kept;
   return {
     ...singleOccurrence,
     recurringEventId: currentEvent.recurringEventId,
@@ -666,6 +683,7 @@ export function makeGoogleCalendarService(
       const payload = sanitizeEventPayload({
         ...master,
         ...event,
+        ...settingsKeptInGoogle(master),
         start: mergedStart,
         end: mergedEnd,
         recurrence,
@@ -786,6 +804,7 @@ export function makeGoogleCalendarService(
       const newSeriesPayload = sanitizeEventPayload({
         ...master,
         ...event,
+        ...settingsKeptInGoogle(master),
         recurrence,
       });
       const newSeriesConferenceDataVersion =
