@@ -3,13 +3,17 @@
 // clang and WebAssembly linker.
 
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 
-const source = new URL("../src/model/kernel.c", import.meta.url).pathname;
+// Both builds and the hash come from one copy, so an edit saved mid-build
+// can't slip in.
+const code = await readFile(new URL("../src/model/kernel.c", import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), "task-parser-kernel-"));
+const source = join(directory, "kernel.c");
+await writeFile(source, code);
 
 async function compile(features: string[]) {
   const out = join(directory, `${features.length}.wasm`);
@@ -34,14 +38,13 @@ async function compile(features: string[]) {
 
 const plainKernel = await compile(["-msimd128"]);
 const relaxedKernel = await compile(["-msimd128", "-mrelaxed-simd"]);
+await rm(directory, { recursive: true });
 await writeFile(
   new URL("../src/model/kernel-wasm.ts", import.meta.url),
   `/** Generated from kernel.c by scripts/build-kernel.ts; do not edit. */
 /** kernel.c's SHA-256: kernel.test.ts fails when the C changes without a rebuild. */
 export const KERNEL_SOURCE_SHA256 =
-  "${createHash("sha256")
-    .update(await readFile(source))
-    .digest("hex")}";
+  "${createHash("sha256").update(code).digest("hex")}";
 export const KERNEL_WASM =
   "${plainKernel}";
 /** The same kernel with relaxed SIMD's int8 dot product. */
