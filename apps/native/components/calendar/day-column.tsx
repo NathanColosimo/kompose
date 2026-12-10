@@ -28,6 +28,7 @@ import type { LucideIcon } from "lucide-react-native";
 import {
   Activity,
   CalendarDays,
+  ChevronLeft,
   Flame,
   Heart,
   HeartPulse,
@@ -639,6 +640,28 @@ function WeekDayHeader({
   );
 }
 
+function BackToWeek({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      className="absolute left-1.5 flex-row items-center rounded-full pr-2 pl-1 active:opacity-50"
+      hitSlop={8}
+      onPress={onPress}
+      style={{
+        height: DAY_HEADER_DATE_PT * useCalendarTextScale(),
+        top: DAY_HEADER_PAD_PT,
+      }}
+    >
+      <Icon as={ChevronLeft} className="text-primary" size={18} />
+      <Text
+        className="text-primary text-sm"
+        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+      >
+        Week
+      </Text>
+    </Pressable>
+  );
+}
+
 /**
  * The date is at the top, so it stays put while the row grows for the line
  * of numbers; the screen sets the row's height (`dayHeaderRowHeight`).
@@ -649,6 +672,7 @@ export const DayHeader = memo(function DayHeaderInner({
   inWeek,
   isToday,
   metrics,
+  onBackToWeek,
   onOpenDay,
   onOpenNumbers,
 }: {
@@ -658,6 +682,8 @@ export const DayHeader = memo(function DayHeaderInner({
   inWeek: boolean;
   isToday: boolean;
   metrics: DayMetrics | undefined;
+  /** On a day opened from the week, goes back to that week. */
+  onBackToWeek?: () => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
   onOpenNumbers: (dayKey: string) => void;
 }) {
@@ -675,6 +701,7 @@ export const DayHeader = memo(function DayHeaderInner({
       onPress={metrics ? () => onOpenNumbers(dayKey) : undefined}
       style={{ gap: DAY_HEADER_GAP_PT, paddingTop: DAY_HEADER_PAD_PT }}
     >
+      {onBackToWeek ? <BackToWeek onPress={onBackToWeek} /> : null}
       <View className="max-w-full flex-row items-center gap-1.5">
         <Text
           className={`text-sm ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}

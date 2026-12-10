@@ -335,6 +335,9 @@ export default function CalendarTab() {
   const [view, setView] = useState<"days" | "agenda" | "month">("days");
   const isAgenda = view === "agenda";
   const [isWeek, setWeek] = useState(false);
+  // A day opened from the week offers the way back to it, until another
+  // day count is chosen.
+  const [isFromWeek, setFromWeek] = useState(false);
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
@@ -709,11 +712,17 @@ export default function CalendarTab() {
   const openWeekDay = useCallback(
     (day: Temporal.PlainDate) => {
       setWeek(false);
+      setFromWeek(true);
       setVisibleDaysCount(1);
       setCurrentDate(day);
     },
     [setCurrentDate, setVisibleDaysCount]
   );
+  const backToWeek = useCallback(() => {
+    setChosenSlot(null);
+    setFromWeek(false);
+    setWeek(true);
+  }, []);
   const openDay = useCallback(
     (day: Temporal.PlainDate) => {
       setCurrentDate(day);
@@ -862,6 +871,7 @@ export default function CalendarTab() {
                     setChosenSlot(null);
                     setView("days");
                     setWeek(false);
+                    setFromWeek(false);
                     setVisibleDaysCount(days);
                   }}
                 >
@@ -874,6 +884,7 @@ export default function CalendarTab() {
                   setChosenSlot(null);
                   setView("days");
                   setWeek(true);
+                  setFromWeek(false);
                 }}
               >
                 Week
@@ -970,6 +981,9 @@ export default function CalendarTab() {
                   inWeek={pager.count === 7}
                   isToday={key === todayKey}
                   metrics={metricsByDay.get(key)}
+                  onBackToWeek={
+                    isFromWeek && pager.count === 1 ? backToWeek : undefined
+                  }
                   onOpenDay={openWeekDay}
                   onOpenNumbers={openDayNumbers}
                 />
