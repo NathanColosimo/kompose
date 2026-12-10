@@ -23,7 +23,6 @@ test("the user's answer is their own guest entry's, unanswered when Google has n
 });
 
 test("an invitation is someone else's event the user is a guest of", () => {
-  // Google sends `self` only on the user's own entries.
   const theirs = { email: organizer.email };
   expect(isInvitation({ attendees: [organizer, me], organizer: theirs })).toBe(
     true

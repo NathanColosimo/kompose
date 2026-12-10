@@ -295,6 +295,7 @@ function EventForm({
     (option) => calendarKey(option) === calendarKey(draft.calendar)
   );
   const calendarColor = pastelizeColor(calendar?.color);
+  const ownCalendar = calendar?.accessRole === "owner";
   const sourceEvent = draft.mode === "edit" ? draft.sourceEvent : undefined;
   const meetingLink = extractMeetingLink({
     ...sourceEvent,
@@ -317,6 +318,7 @@ function EventForm({
         draft={draft}
         mapsUrl={mapsUrl}
         meetingLink={meetingLink}
+        ownCalendar={ownCalendar}
         reason={readOnlyReason}
         repeat={repeat}
       />
@@ -358,7 +360,7 @@ function EventForm({
         rightButtons={draft.mode === "edit" ? 2 : 1}
         title={savedTitle}
       >
-        <EventReply event={sourceEvent} />
+        <EventReply event={sourceEvent} ownCalendar={ownCalendar} />
 
         <FormSection>
           <EventTimeRows

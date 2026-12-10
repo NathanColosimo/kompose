@@ -27,6 +27,7 @@ export function EventDetails({
   draft,
   mapsUrl,
   meetingLink,
+  ownCalendar,
   reason,
   repeat,
 }: {
@@ -35,6 +36,7 @@ export function EventDetails({
   draft: EventDraft;
   mapsUrl: string | null;
   meetingLink: MeetingLink | null;
+  ownCalendar: boolean;
   reason: string;
   repeat: EventRepeat;
 }) {
@@ -115,7 +117,7 @@ export function EventDetails({
           ) : null}
         </FormSection>
 
-        <EventReply event={source} />
+        <EventReply event={source} ownCalendar={ownCalendar} />
 
         {description ? (
           <FormSection title="Notes">
