@@ -25,6 +25,7 @@ import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { THEME } from "@/lib/theme";
+import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes, snapBlockMove, snapBlockResize } from "./block-drag";
 import {
@@ -782,6 +783,8 @@ function blockPadding(compact: boolean, narrow: boolean) {
 function Surface({
   children,
   compact = false,
+  continuesAfter = false,
+  continuesBefore = false,
   covered = false,
   narrow = false,
   surface,
@@ -790,6 +793,9 @@ function Surface({
   children: ReactNode;
   /** Center one line vertically, for short blocks and the all-day row. */
   compact?: boolean;
+  /** An all-day bar that goes on past its page: that end is square and open. */
+  continuesAfter?: boolean;
+  continuesBefore?: boolean;
   /** Something is drawn over the block's lower part: keep text at the top. */
   covered?: boolean;
   /** No top padding, for the tight title line. */
@@ -800,14 +806,16 @@ function Surface({
 }) {
   return (
     <View
-      className="h-full flex-row overflow-hidden rounded-[5px]"
+      className={`h-full flex-row overflow-hidden rounded-[5px] ${continuesBefore ? "rounded-l-none border-l-0" : ""} ${continuesAfter ? "rounded-r-none border-r-0" : ""}`}
       style={{
         backgroundColor: surface.fill,
         borderColor: surface.border,
         borderWidth: 1,
       }}
     >
-      <View style={{ backgroundColor: surface.bar, width: 3 }} />
+      {continuesBefore ? null : (
+        <View style={{ backgroundColor: surface.bar, width: 3 }} />
+      )}
       <View
         className={`min-w-0 flex-1 ${narrow ? "px-0.5" : "px-1.5"} ${compact && !covered ? "justify-center" : ""} ${compact && covered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
       >
@@ -1372,16 +1380,16 @@ function ResizeHandle({
   );
 }
 
-/** An all-day chip's height, before the text scale. */
-export const ALL_DAY_CHIP_PT = 20;
-
-/** An all-day event in the row above the grid. */
 export function AllDayBlock({
   color,
+  continuesAfter,
+  continuesBefore,
   onPress,
   title,
 }: {
   color: string | undefined;
+  continuesAfter: boolean;
+  continuesBefore: boolean;
   onPress: () => void;
   title: string;
 }) {
@@ -1393,9 +1401,14 @@ export function AllDayBlock({
       accessibilityRole="button"
       className="active:opacity-80"
       onPress={onPress}
-      style={{ height: ALL_DAY_CHIP_PT * scale }}
+      style={{ height: ALL_DAY_BAR_PT * scale }}
     >
-      <Surface compact surface={surface}>
+      <Surface
+        compact
+        continuesAfter={continuesAfter}
+        continuesBefore={continuesBefore}
+        surface={surface}
+      >
         <Text
           className="font-sans-medium text-foreground text-[10px] leading-[13px]"
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
