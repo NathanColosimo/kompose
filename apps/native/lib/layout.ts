@@ -1,3 +1,4 @@
+import { atom } from "jotai";
 import { createContext, use } from "react";
 import { useWindowDimensions } from "react-native";
 
@@ -26,6 +27,29 @@ export const PaneSizeContext = createContext<PaneSize | null>(null);
 export function usePaneSize(): PaneSize {
   const window = useWindowDimensions();
   return use(PaneSizeContext) ?? window;
+}
+
+/** How long the sidebar's and the inspector's slides take. */
+export const SLIDE_MS = 280;
+
+/** True in the workspace while a page is open in the inspector. */
+export const InspectorOpenContext = createContext(false);
+
+/**
+ * The calendar's bar height in the workspace, status bar included: an
+ * inspector drawn over the calendar starts under it, as iPad's Pages opens
+ * its panels under the toolbar.
+ */
+export const calendarBarHeightAtom = atom(0);
+
+/**
+ * For a page in the inspector, the key of the inspector's first page, the
+ * one with ✕; null for a page anywhere else.
+ */
+export const InspectorFirstPageContext = createContext<string | null>(null);
+
+export function useIsInInspector() {
+  return use(InspectorFirstPageContext) !== null;
 }
 
 export type WorkspaceRole = "card" | "main" | "sidebar";

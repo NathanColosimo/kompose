@@ -26,12 +26,7 @@ import {
   View,
 } from "react-native";
 import type { CSSAnimationKeyframes } from "react-native-reanimated";
-import Animated, {
-  cubicBezier,
-  FadeIn,
-  FadeOut,
-  ZoomIn,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { Avatar } from "@/components/settings/settings-list";
@@ -40,10 +35,13 @@ import { Text } from "@/components/ui/text";
 import { NoticeHost } from "@/components/ui/undo-notice";
 import { authClient } from "@/lib/auth-client";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { EASE_IN_OUT_CSS } from "@/lib/easing";
 import type { WorkspaceRole } from "@/lib/layout";
 import {
   HOVER,
+  InspectorOpenContext,
   PaneSizeContext,
+  SLIDE_MS,
   WORKSPACE_MIN_WIDTH,
   WorkspaceRoleContext,
 } from "@/lib/layout";
@@ -68,11 +66,50 @@ const CARD_MAX_HEIGHT = 660;
 /** How wide a notice is over the calendar, at most. */
 const NOTICE_MAX_WIDTH = 480;
 
-function sidebarWidth(windowWidth: number) {
+/** The sidebar's width, the rail's included; the inspector is as wide. */
+export function sidebarWidth(windowWidth: number) {
   return (
     RAIL_WIDTH +
     (windowWidth < NARROW_WINDOW_WIDTH ? NARROW_LIST_WIDTH : LIST_WIDTH)
   );
+}
+
+/**
+ * A window too narrow for the calendar beside the sidebar: the sidebar and
+ * the inspector are drawn over the calendar.
+ */
+export function isNarrowWindow(windowWidth: number) {
+  return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
+}
+
+/** A slide from `from` points over to `to`, by default where it is laid out. */
+export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
+  return {
+    from: { transform: [{ translateX: from }] },
+    to: { transform: [{ translateX: to }] },
+  };
+}
+
+/**
+ * The calendar's slide as it moves over with its width kept (the inspector
+ * taking the sidebar's place, or giving it back), with the sidebar and the
+ * inspector. A move that changes its width is laid out again at once.
+ */
+function useCalendarSlide(left: number, width: number) {
+  const [last, setLast] = useState({ left, width });
+  const [slide, setSlide] = useState<CSSAnimationKeyframes>();
+  let shown = slide;
+  if (last.left !== left || last.width !== width) {
+    shown = last.width === width ? shiftFrom(last.left - left) : undefined;
+    setLast({ left, width });
+    setSlide(shown);
+  }
+  return {
+    animationDuration: SLIDE_MS,
+    animationFillMode: "both" as const,
+    animationName: shown,
+    animationTimingFunction: EASE_IN_OUT_CSS,
+  };
 }
 
 interface WorkspacePane {
@@ -109,18 +146,20 @@ function Pane({
   width: number;
 }) {
   const size = useMemo(() => ({ height, width }), [height, width]);
+  const slide = useCalendarSlide(left ?? 0, width);
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
-          <View
+          <Animated.View
             style={[
               { height, width },
               left === undefined ? null : { left, position: "absolute" },
+              slide,
             ]}
           >
             {children}
-          </View>
+          </Animated.View>
         </PaneSizeContext>
       </WorkspaceRoleContext>
     </WorkspacePaneContext>
@@ -248,9 +287,6 @@ function useButtonsSettled(windowWidth: number, contentDrawn: boolean) {
   return settled;
 }
 
-/** The curve of the sidebar's slides in and out. */
-const EASE_IN_OUT = cubicBezier(0.4, 0, 0.2, 1);
-const SLIDE_MS = 280;
 /**
  * Hidden beside the calendar, the sidebar waits this long before it slides
  * out: started at once, the calendar's layout wider under it took the
@@ -292,10 +328,7 @@ function useSidebarOffset({
       : {
           delay: hidden && !overlay ? SLIDE_OUT_DELAY_MS : 0,
           from: last.target,
-          keyframes: {
-            from: { transform: [{ translateX: last.target }] },
-            to: { transform: [{ translateX: target }] },
-          },
+          keyframes: shiftFrom(last.target, target),
         };
     setLast(now);
     setSlide(shown);
@@ -308,7 +341,7 @@ function useSidebarOffset({
     animationDuration: SLIDE_MS,
     animationFillMode: "both" as const,
     animationName: shown?.keyframes,
-    animationTimingFunction: EASE_IN_OUT,
+    animationTimingFunction: EASE_IN_OUT_CSS,
     transform: [{ translateX: shown?.from ?? target }],
   };
 }
@@ -318,11 +351,20 @@ function useSidebarOffset({
  * (`overlay`) each keep their own choice, so a window resized across the
  * line finds the sidebar as it was left there.
  */
-function useSidebar(windowWidth: number) {
-  const overlay =
-    windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
+function useSidebar(windowWidth: number, inspectorOpen: boolean) {
+  const givesWay =
+    inspectorOpen &&
+    windowWidth - 2 * sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
+  const overlay = isNarrowWindow(windowWidth) || givesWay;
   const [shownBeside, setShownBeside] = useState(true);
   const [shownOver, setShownOver] = useState(false);
+  const [wasOpen, setWasOpen] = useState(inspectorOpen);
+  if (wasOpen !== inspectorOpen) {
+    setWasOpen(inspectorOpen);
+    if (inspectorOpen) {
+      setShownOver(false);
+    }
+  }
   const toggle = useCallback(
     () => (overlay ? setShownOver : setShownBeside)((was) => !was),
     [overlay]
@@ -334,24 +376,29 @@ function useSidebar(windowWidth: number) {
  * What sets a surface over the workspace apart: a shadow, and in dark
  * mode, where a shadow barely shows, the rim a lifted block has.
  */
-function lifted(isDark: boolean, shadow: string) {
+export function lifted(isDark: boolean, shadow: string) {
   return isDark
     ? { outlineColor: LIFTED_RIM_DARK, outlineWidth: 1 }
     : { boxShadow: shadow };
 }
 
-/** Settings, in a card over the workspace, kept drawn while closed. */
+/**
+ * Settings, in a card over the workspace, kept drawn while closed, centred
+ * left of an inspector `right` points wide.
+ */
 function SettingsCard({
   children,
   height,
   onClose,
   open,
+  right,
   width,
 }: {
   children: ReactNode;
   height: number;
   onClose: () => void;
   open: boolean;
+  right: number;
   width: number;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -376,7 +423,7 @@ function SettingsCard({
       <View
         className="absolute items-center justify-center"
         pointerEvents="box-none"
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, { right }]}
       >
         <Animated.View
           className="bg-background overflow-hidden rounded-3xl"
@@ -441,19 +488,29 @@ function WorkspaceContent({
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
-  const sidebar = useSidebar(window.width);
+  const inspectorOpen = use(InspectorOpenContext);
+  const sidebar = useSidebar(window.width, inspectorOpen);
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
   const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
-  const calendarWidth = window.width - besideWidth;
+  const inspectorWidth = inspectorOpen ? sideWidth : 0;
+  // What the inspector leaves of the calendar; in a narrow window it is
+  // drawn over the calendar, which keeps the window's width.
+  const shownWidth = window.width - besideWidth - inspectorWidth;
+  const calendarWidth = isNarrowWindow(window.width)
+    ? window.width
+    : shownWidth;
   const sidebarOffset = useSidebarOffset({
     hidden: !sidebar.shown,
     overlay: sidebar.overlay,
     width: sideWidth,
     window,
   });
-  const cardWidth = Math.min(CARD_MAX_WIDTH, window.width - 64);
+  const cardWidth = Math.min(
+    CARD_MAX_WIDTH,
+    window.width - inspectorWidth - 64
+  );
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
-  const noticeWidth = Math.min(NOTICE_MAX_WIDTH, calendarWidth);
+  const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
   // Kept while its fields are, so a column isn't drawn again for nothing.
   const panes = useMemo(() => {
     const pane = (role: WorkspaceRole): WorkspacePane => ({
@@ -476,7 +533,7 @@ function WorkspaceContent({
   return (
     <NoticeHost
       style={{
-        left: besideWidth + (calendarWidth - noticeWidth) / 2,
+        left: besideWidth + (shownWidth - noticeWidth) / 2,
         width: noticeWidth,
       }}
     >
@@ -550,6 +607,7 @@ function WorkspaceContent({
             height={cardHeight}
             onClose={closeCard}
             open={focused === "(settings)"}
+            right={inspectorWidth}
             width={cardWidth}
           >
             <Pane height={cardHeight} pane={panes.card} width={cardWidth}>

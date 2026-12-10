@@ -44,8 +44,9 @@ function stacksOf(state: State | undefined): State[] {
 
 /**
  * A stack's built pages are the routes after its focused one. One that
- * shares its name with a page open further down stays: removing by name
- * would close that page too.
+ * shares its name with a page open stays, the focused one included (an
+ * event in the inspector while another is pressed): removing by name would
+ * close that page too.
  */
 function dropUnpushed() {
   if (isPressing || !container?.isReady()) {
@@ -53,7 +54,7 @@ function dropUnpushed() {
   }
   for (const stack of stacksOf(container.getRootState())) {
     const stays = new Set(
-      stack.routes.slice(0, stack.index).map((route) => route.name)
+      stack.routes.slice(0, stack.index + 1).map((route) => route.name)
     );
     const built = stack.routes
       .slice(stack.index + 1)

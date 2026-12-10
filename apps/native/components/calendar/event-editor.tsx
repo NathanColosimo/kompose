@@ -9,7 +9,6 @@ import {
   buildGoogleMeetConferenceData,
   extractMeetingLink,
 } from "@kompose/state/meeting";
-import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
 import { ArrowUpRight, MapPin } from "lucide-react-native";
 import React from "react";
@@ -42,6 +41,7 @@ import {
   FormTitleReading,
   titleExampleHint,
 } from "@/components/form/form";
+import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventEdits, EventTitleReading } from "@/hooks/use-event-editor";
@@ -262,7 +262,6 @@ function EventForm({
   opensTyping: boolean;
   reading: EventTitleReading | null;
 }) {
-  const router = useRouter();
   const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
 
   const {
@@ -280,9 +279,10 @@ function EventForm({
   } = useEventEditor({
     editsState,
     initialDraft,
-    onClose: () => router.back(),
+    onClose: () => leave(),
     reading,
   });
+  const leave = useLeaveGuard(hasChanges);
 
   const [openPicker, setOpenPicker] = React.useState<EventPicker | null>(null);
   function togglePicker(picker: EventPicker) {

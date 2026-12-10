@@ -11,6 +11,7 @@ import React from "react";
 import { View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
+import { LeaveButton } from "@/components/form/form";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
@@ -144,6 +145,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
         titleBottom={titleRoom.titleBottom}
       />
       {undoNotice}
+      <LeaveButton />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel={`New task tagged ${tag.name}`}

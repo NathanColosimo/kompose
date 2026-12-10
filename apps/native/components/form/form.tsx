@@ -2,7 +2,7 @@ import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
-import { useNavigation, useRouter } from "expo-router";
+import { useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -17,7 +17,6 @@ import type {
   TextInputProps,
 } from "react-native";
 import {
-  Alert,
   LayoutAnimation,
   Pressable,
   StyleSheet,
@@ -31,12 +30,18 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
+import { askDiscard } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import {
+  InspectorFirstPageContext,
+  SLIDE_MS,
+  useIsInInspector,
+} from "@/lib/layout";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +83,9 @@ const BuildQueueContext = React.createContext<
  */
 function useBuildQueue() {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  // The inspector's page arrives as its column starts to slide in, and a
+  // picker built then held the slide.
+  const startWait = useIsInInspector() ? SLIDE_MS : 0;
   const waiting = React.useRef<(() => void)[]>([]);
   const isAtRest = React.useRef(false);
   const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -96,13 +104,17 @@ function useBuildQueue() {
     const unsubscribe = navigation.addListener("transitionEnd", () => {
       unsubscribe();
       isAtRest.current = true;
-      buildNext();
+      if (startWait) {
+        timer.current = setTimeout(buildNext, startWait);
+      } else {
+        buildNext();
+      }
     });
     return () => {
       unsubscribe();
       clearTimeout(timer.current);
     };
-  }, [navigation, buildNext]);
+  }, [navigation, buildNext, startWait]);
 
   return React.useCallback(
     (build: () => void) => {
@@ -810,6 +822,39 @@ export function FormWheel<TValue extends string>({
   );
 }
 
+/**
+ * A page's way out, at the left of its header. The inspector's first page
+ * has nothing under it to go back to, so it gets ✕; the guard asks first
+ * there (`useLeaveGuard`).
+ */
+export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
+  const router = useRouter();
+  const firstPage = React.use(InspectorFirstPageContext);
+  const { key } = useRoute();
+  // With nothing to lose a pushed page keeps iOS's own Back button, which
+  // starts the slide back without waiting for JavaScript.
+  if (firstPage === null ? !hasChanges : firstPage !== key) {
+    return null;
+  }
+  return (
+    <Stack.Toolbar placement="left">
+      {firstPage === null ? (
+        <Stack.Toolbar.Button
+          accessibilityLabel="Back"
+          icon="chevron.backward"
+          onPress={() => askDiscard(() => router.back())}
+        />
+      ) : (
+        <Stack.Toolbar.Button
+          accessibilityLabel="Close"
+          icon="xmark"
+          onPress={() => router.back()}
+        />
+      )}
+    </Stack.Toolbar>
+  );
+}
+
 export function EditorBar({
   canSave,
   hasChanges,
@@ -825,7 +870,6 @@ export function EditorBar({
   onDelete?: () => void;
   onSave: () => void;
 }) {
-  const router = useRouter();
   const noun = name.toLowerCase();
   return (
     <>
@@ -835,26 +879,7 @@ export function EditorBar({
           title: onDelete ? name : `New ${noun}`,
         }}
       />
-      {/* With nothing to lose the page keeps iOS's own Back button, which
-          starts the slide back without waiting for JavaScript. */}
-      {hasChanges ? (
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button
-            accessibilityLabel="Back"
-            icon="chevron.backward"
-            onPress={() =>
-              Alert.alert("Discard changes?", undefined, [
-                { style: "cancel", text: "Keep editing" },
-                {
-                  onPress: () => router.back(),
-                  style: "destructive",
-                  text: "Discard",
-                },
-              ])
-            }
-          />
-        </Stack.Toolbar>
-      ) : null}
+      <LeaveButton hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
         {onDelete ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">

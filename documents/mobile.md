@@ -118,6 +118,24 @@ from its route params and clears them:
 - **Views are the phone's**, and the workspace opens on Week.
 - **Today is in the bar**, as there is no tab bar. Where the bar has no room
   for it, the phone's round button shows in the calendar's corner.
+- **Inspector.** Root pages open in a column at the right.
+  - Every new root page must be listed in `INSPECTED`, or it covers the
+    workspace. A page opened while one is open takes its place, unless the
+    open page opens it itself; then it stacks.
+  - "Discard changes?" goes through `usePreventRemove`, in the inspector
+    only: on a phone it would take over iOS's own Back, which slides back
+    without waiting for JavaScript. A dev build runs its callback twice
+    (React re-runs expo-router's reducer); a Release build asks once.
+  - An event's draft is a global atom set before the push, so an event page
+    in the inspector holds its own event. Otherwise another event's press
+    replaced it under "Discard changes?".
+  - The root stack is a different navigator on each side of 700 pt, so an
+    open page is drawn afresh when the window crosses it, and its unsaved
+    changes are lost.
+  - A page built on press-in (`prefetchPage`) is built in the inspector only
+    where it would stack; one that replaces is drawn in another place.
+  - A form builds its pickers once the column has slid in: built during the
+    slide, they held it.
 
 ## Forms
 

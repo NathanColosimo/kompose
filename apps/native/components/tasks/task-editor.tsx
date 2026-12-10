@@ -5,7 +5,6 @@ import {
   formatDuration,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
 import { Check } from "lucide-react-native";
 import React from "react";
 import {
@@ -38,6 +37,7 @@ import {
   titleExampleHint,
   VALUE_FILL,
 } from "@/components/form/form";
+import { useLeaveGuard } from "@/components/form/leave-guard";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { readChecklist, withNotes } from "@/components/tasks/checklist";
 import { defaultStartTime } from "@/components/tasks/schedule-days";
@@ -396,7 +396,6 @@ function TaskForm({
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
-  const router = useRouter();
   const timeZone = getSystemTimeZone();
   const today = Temporal.Now.plainDateISO(timeZone);
   const { tagsQuery } = useTags();
@@ -415,10 +414,11 @@ function TaskForm({
   } = useTaskEditor({
     editsState,
     initialDraft,
-    onClose: () => router.back(),
+    onClose: () => leave(),
     reading,
     task,
   });
+  const leave = useLeaveGuard(hasChanges);
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
