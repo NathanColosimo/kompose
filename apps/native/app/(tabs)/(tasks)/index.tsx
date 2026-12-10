@@ -420,12 +420,10 @@ export default function TasksScreen() {
           accessibilityLabel="New task"
           icon="plus"
           onPress={() =>
-            // As on web: a new task starts today and is due tomorrow, with
-            // the open list's tag.
+            // A new task belongs to the list it was added from.
             router.push({
               params: {
-                dueDate: today.add({ days: 1 }).toString(),
-                startDate: today.toString(),
+                ...(isToday ? { startDate: today.toString() } : {}),
                 ...(selectedTag ? { tagId: selectedTag.id } : {}),
               },
               pathname: "/task/new",

@@ -143,7 +143,6 @@ test.each([
     "[T:clean room] [U:12]",
     { title: "Clean room 12", startDate: null, dueDate: null, startTime: null },
   ],
-  ["[T:call mom] [S:5]", { startTime: "17:00:00" }],
 ] satisfies [string, Partial<ReturnType<typeof fields>>][])(
   "%s",
   (marked, expected) => {
@@ -248,6 +247,14 @@ describe("clock context across field boundaries", () => {
 
 describe("English words in the shipped parser", () => {
   const parse = createTaskParser(shippedWeights());
+  const TAGS = [
+    "Errands",
+    "Health",
+    "Home",
+    "Reading",
+    "Side project",
+    "Work",
+  ].map((name) => ({ id: name, name }));
   test("keeps an initialism labelled as filler between title spans", () => {
     expect(parse("Call UM registrar tomorrow", { now }).title).toBe(
       "Call UM registrar"
@@ -266,8 +273,32 @@ describe("English words in the shipped parser", () => {
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
     ["set alarm for 7", "Set alarm for 7", null, null, null],
+    ["Buy stamps 3", "Buy stamps 3", null, null, null],
+    ["Buy stamps 1", "Buy stamps 1", null, null, null],
+    ["email bob 2", "Email bob 2", null, null, null],
+    ["Chapter 3", "Chapter 3", null, null, null],
+    ["iPhone 17", "IPhone 17", null, null, null],
+    ["Buy 2 lightbulbs", "Buy 2 lightbulbs", null, null, null],
+    ["Q3 review", "Q3 review", null, null, null],
+    ["Review chapter 4", "Review chapter 4", null, null, null],
+    ["call mom at 4", "Call mom", "2026-10-23", "16:00:00", null],
+    ["gym 6-7pm", "Gym", "2026-10-23", "18:00:00", null],
+    ["Buy stamps 3pm", "Buy stamps", "2026-10-23", "15:00:00", null],
+    ["Buy stamps 3 pm", "Buy stamps", "2026-10-23", "15:00:00", null],
+    ["Buy stamps 3:00", "Buy stamps", "2026-10-23", "15:00:00", null],
+    ["Buy stamps 15:00", "Buy stamps", "2026-10-23", "15:00:00", null],
+    ["Buy stamps noon", "Buy stamps", "2026-10-23", "12:00:00", null],
+    [
+      "Lunch with Ana Friday 1pm 45m",
+      "Lunch with Ana",
+      "2026-10-23",
+      "13:00:00",
+      null,
+    ],
   ] as const)("%s", (input, title, date, time, due) => {
-    const result = parse(input, { now });
+    // With tags to choose from, as the apps call it: the model then reads
+    // a lone last number as a clock more often.
+    const result = parse(input, { now, tags: TAGS });
     expect([
       result.title,
       result.startDate?.toString() ?? null,
@@ -293,3 +324,41 @@ test.each([
     ]).toEqual([date, time, null, null]);
   }
 );
+test.each([
+  ["[T:Buy stamps] [S:3]", "Buy stamps 3"],
+  ["[T:email bob] [U:2]", "Email bob 2"],
+  ["[T:Buy stamps] [M:30]", "Buy stamps 30"],
+  ["[T:Buy stamps] [S:3] [G:#errands]", "Buy stamps 3"],
+  ["[S:3]", "3"],
+])("a number alone after the title stays in it: %s", (marked, title) => {
+  const result = fields(marked);
+  expect([
+    result.title,
+    result.startDate,
+    result.startTime,
+    result.dueDate,
+    result.durationMinutes,
+  ]).toEqual([title, null, null, null, null]);
+});
+test.each([
+  ["[T:call mom] at [S:4]", "Call mom", "16:00:00", null],
+  ["[T:call mom] @[S:4]", "Call mom", "16:00:00", null],
+  ["[T:dinner] [S:tmrw] [S:7]", "Dinner", "19:00:00", null],
+  ["[T:standup] [S:9] [M:15m]", "Standup", "09:00:00", 15],
+  ["[T:stretch] for [M:20]", "Stretch", null, 20],
+  ["[T:run the backup] [S:1530]", "Run the backup", "15:30:00", null],
+])(
+  "a number with a cue or beside a time is read: %s",
+  (marked, title, time, minutes) => {
+    const result = fields(marked);
+    expect([result.title, result.startTime, result.durationMinutes]).toEqual([
+      title,
+      time,
+      minutes,
+    ]);
+  }
+);
+test("a number after the title follows a deadline's cue", () => {
+  const result = fields("[T:send report] by [U:5]");
+  expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
+});

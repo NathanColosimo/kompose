@@ -208,6 +208,38 @@ function titlePrefix(span: Span, next: Span | undefined, text: string) {
   );
 }
 
+const BARE_NUMBER = /^\d{1,2}$/u;
+const ONLY_SPACE = /^\s*$/u;
+
+function saysWhen(span: Span | undefined) {
+  return (
+    span?.label === "S" ||
+    span?.label === "U" ||
+    span?.label === "M" ||
+    span?.label === "R"
+  );
+}
+
+/**
+ * A number alone straight after the title's words is one of them ("Buy
+ * stamps 3", "Order 30"), not a clock or a length. It takes a cue between
+ * the two ("at 3", "by 5", "for 30", "b4 4") or something beside it that
+ * says when ("tmrw 3", "9 15m") to be read as one. Four digits can be a
+ * clock by themselves ("1530").
+ */
+function isTitleNumber(spans: Span[], index: number, text: string) {
+  const span = spans[index];
+  const previous = spans[index - 1];
+  return (
+    saysWhen(span) &&
+    span?.label !== "R" &&
+    BARE_NUMBER.test(span?.text.trim() ?? "") &&
+    (!previous || previous.label === "T") &&
+    ONLY_SPACE.test(text.slice(previous?.end ?? 0, span?.start)) &&
+    !saysWhen(spans[index + 1])
+  );
+}
+
 function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
@@ -218,8 +250,15 @@ function prepareSpans(original: Span[], text?: string) {
   if (!text) {
     return spans;
   }
-  for (let i = 1; i < spans.length; i += 1) {
+  for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
+    if (span && isTitleNumber(spans, i, text)) {
+      if (spans === original) {
+        spans = [...original];
+      }
+      spans[i] = { ...span, label: "T" };
+      continue;
+    }
     if (!span || spans[i - 1]?.label !== "T") {
       continue;
     }

@@ -54,6 +54,14 @@ conditions like "on the way home", and a named event a deadline hangs on
 including day.month dates ("on 12.03"). How the model was trained and evaluated
 is in `packages/task-parser/training/README.md`.
 
+A number alone straight after the title's words stays in the title: "Buy
+stamps 3" is not at 3 PM and "Order 30" is not 30 minutes long. A number is
+a time or a length with a cue before it ("at 3", "for 30"), with its own
+marker ("3pm", "3:00", "30m", "1530"), or beside something else that says
+when ("tomorrow 3", "9 15m"). The model labels such a number as a time now
+and then, so the rule is applied to its labels (`isTitleNumber` in
+`packages/task-parser/src/fields.ts`).
+
 - The desktop popup starts loading the model on mount
   (`usePreloadTaskParser`), so it's ready by the time the command bar opens.
   The dashboard waits until its tasks and tags have loaded and no other query
