@@ -1,5 +1,4 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -27,42 +26,12 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
-import {
-  eventTimeZone,
-  getDefaultRecurrenceScopeForEvent,
-  isRecurringGoogleEvent,
-  repeatChanged,
-} from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
-import {
-  EVENT_CREATE_FAILURE_MESSAGE,
-  SAVE_FAILURE_MESSAGE,
-} from "@kompose/state/held-save";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
-import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
-import {
-  chosenScope,
-  eventSaveDescription,
-  eventSaveDisabledScopes,
-  RECURRENCE_SCOPE_OPTIONS,
-  SCOPE_DIALOG_COPY,
-} from "@kompose/state/recurrence-scope-options";
-import {
-  savedSeriesRecurrence,
-  seriesEditFields,
-} from "@kompose/state/series-edit";
-import {
-  formatTimeRange,
-  nearestSlotMinutes,
-} from "@kompose/state/temporal-utils";
-import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
+import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import {
@@ -78,7 +47,7 @@ import type {
   NativeSyntheticEvent,
   ScrollViewInstance,
 } from "react-native";
-import { Keyboard, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
@@ -88,16 +57,11 @@ import {
 } from "@/components/calendar/calendar-blocks";
 import type {
   CalendarOption,
-  CreateEventDraft,
-  EditEventDraft,
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
-import { isEditEventDraft } from "@/components/calendar/calendar-editor-types";
-import { EventEditorSheet } from "@/components/calendar/calendar-event-editor-sheet";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import {
   AllDayCell,
-  AllDayEventChip,
   allDayRowHeight,
   DayColumn,
   DayHeader,
@@ -106,8 +70,7 @@ import {
   PIXELS_PER_HOUR,
 } from "@/components/calendar/day-column";
 import type {
-  AllDayGoogleEvent,
-  PositionedGoogleEvent,
+  GoogleEventSource,
   PositionedWorkout,
 } from "@/components/calendar/day-items";
 import {
@@ -120,16 +83,17 @@ import {
   TIME_GUTTER_WIDTH_PT,
   useDayPager,
 } from "@/components/calendar/day-strip";
-import { draftTimes } from "@/components/calendar/event-times";
+import { SlotChooser } from "@/components/calendar/slot-chooser";
 import type { TaskMove } from "@/components/calendar/task-drag";
 import { moveTime } from "@/components/calendar/task-drag";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle } from "@/components/tab-title";
-import { AlertDialog } from "@/components/ui/alert-dialog";
-import { BottomSheet } from "@/components/ui/bottom-sheet";
-import { Button } from "@/components/ui/button";
-import { RadioGroup } from "@/components/ui/radio";
 import { Text } from "@/components/ui/text";
+import {
+  draftFromEvent,
+  eventEditorDraftAtom,
+  newEventDraft,
+} from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { dayFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
@@ -145,277 +109,32 @@ function formatHourLabel(hour: number): string {
   return time.toLocaleString(undefined, { hour: "numeric" });
 }
 
-type EventDialog = "save" | "delete" | "simple-delete" | null;
-
-/** The create chooser's line, naming its slot ("… for Sat, Nov 7 at 11:30 AM."). */
-function createChooserCopy(
-  slot: { day: Temporal.PlainDate; minutes: number } | null,
-  timeZone: string
-): string | null {
-  if (!slot) {
-    return null;
-  }
-  return `Create an event or a scheduled task for ${formatSlot(slot.day, slot.minutes, timeZone)}.`;
+function slotTime(minutes: number): Temporal.PlainTime {
+  return Temporal.PlainTime.from({
+    hour: Math.floor(minutes / 60),
+    minute: minutes % 60,
+  });
 }
 
-/** A slot such as "Sat, Nov 7 at 11:30 AM" (the locale's wording). */
 function formatSlot(
   day: Temporal.PlainDate,
   minutes: number,
   timeZone: string
 ): string {
   return day
-    .toZonedDateTime({
-      plainTime: Temporal.PlainTime.from({
-        hour: Math.floor(minutes / 60),
-        minute: minutes % 60,
-      }),
-      timeZone,
-    })
+    .toZonedDateTime({ plainTime: slotTime(minutes), timeZone })
     .toLocaleString(undefined, {
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
       month: "short",
-      weekday: "short",
+      weekday: "long",
     });
-}
-
-/** Every all-day event on one day, from its "+N more". */
-function AllDayListSheet({
-  day,
-  itemsByDay,
-  onClose,
-  onDismissed,
-  onOpen,
-}: {
-  day: Temporal.PlainDate | null;
-  itemsByDay: Map<string, AllDayGoogleEvent[]>;
-  onClose: () => void;
-  onDismissed: () => void;
-  onOpen: (item: AllDayGoogleEvent) => void;
-}) {
-  return (
-    <BottomSheet
-      isVisible={day !== null}
-      onClose={onClose}
-      onDismissed={onDismissed}
-      snapPoints={[0.4, 0.7]}
-      title={
-        day?.toLocaleString(undefined, {
-          day: "numeric",
-          month: "long",
-          weekday: "long",
-        }) ?? "All day"
-      }
-    >
-      <View className="gap-2">
-        {(day ? (itemsByDay.get(day.toString()) ?? []) : []).map((item) => (
-          <AllDayEventChip
-            item={item}
-            key={`${item.source.accountId}-${item.source.calendarId}-${item.source.event.id}`}
-            onPress={() => onOpen(item)}
-          />
-        ))}
-      </View>
-    </BottomSheet>
-  );
-}
-
-/** A workout's details; workouts are read-only in Kompose. */
-function WorkoutSheet({
-  onClose,
-  workout,
-}: {
-  onClose: () => void;
-  workout: PositionedWorkout | null;
-}) {
-  return (
-    <BottomSheet
-      isVisible={workout !== null}
-      onClose={onClose}
-      snapPoints={[0.5, 0.8]}
-      title={workout?.title || "Workout"}
-    >
-      {workout ? (
-        <View className="gap-1.5">
-          <Text className="text-foreground">
-            {formatTimeRange(workout.start, workout.end)}
-          </Text>
-          {workoutStats(workout.details).map(({ key, name, value }) => (
-            <Text className="text-foreground" key={key}>
-              {name}: {value}
-            </Text>
-          ))}
-          {heartRateZones(workout.details)?.map(({ time, zone }) => (
-            <Text className="text-muted-foreground" key={zone}>
-              Heart rate zone {zone}: {time}
-            </Text>
-          ))}
-          <Text className="text-muted-foreground text-sm">
-            From {workout.source}. Edit workouts in the {workout.source} app.
-          </Text>
-        </View>
-      ) : null}
-    </BottomSheet>
-  );
-}
-
-/**
- * The repeat to send with an event save: only when it changed, so an empty
- * list means "Repeat: None" and leaving it out keeps the series' pattern
- * (also while the master's pattern is still loading).
- */
-function recurrenceToSend(
-  draft: EventDraft,
-  masterRecurrence: string[]
-): string[] | undefined {
-  if (draft.mode === "create") {
-    return draft.recurrence.length > 0 ? draft.recurrence : undefined;
-  }
-  const changed = repeatChanged({
-    edited: Boolean(draft.recurrenceEdited),
-    recurrence: draft.recurrence,
-    source: savedSeriesRecurrence(draft.sourceEvent, masterRecurrence),
-  });
-  return changed ? draft.recurrence : undefined;
-}
-
-/** The error toast for a failed delete, as on web. */
-const DELETE_FAILURE_MESSAGE = "Couldn't delete it. Try again.";
-
-/** For a calendar move that failed after its edits saved, as on web. */
-const SAVED_NOT_MOVED_MESSAGE =
-  "Saved your changes, but couldn't move the event to the other calendar. Save to try again.";
-
-/**
- * Delete confirmations for an event, over its editor: Cancel goes back to the
- * editor with its edits, and Delete holds "Deleting…" until it's done. A
- * failed delete keeps its dialog open for another try.
- */
-function EventDeleteDialogs({
-  dialog,
-  onCancel,
-  onConfirm,
-  onScopeChange,
-  pending,
-  scope,
-}: {
-  dialog: EventDialog;
-  onCancel: () => void;
-  onConfirm: (scope: RecurrenceScope) => void;
-  onScopeChange: (scope: RecurrenceScope) => void;
-  pending: boolean;
-  scope: RecurrenceScope;
-}) {
-  return (
-    <>
-      <AlertDialog
-        closeOnConfirm={false}
-        confirmText="Delete"
-        description={SCOPE_DIALOG_COPY.deleteEvent.description}
-        isVisible={dialog === "delete"}
-        onCancel={onCancel}
-        onConfirm={() => onConfirm(scope)}
-        pending={pending}
-        pendingText="Deleting…"
-        title={SCOPE_DIALOG_COPY.deleteEvent.title}
-      >
-        <View className="mt-2">
-          <RadioGroup
-            // The choice the delete took stays shown while it runs.
-            disabled={pending}
-            onValueChange={(value) => onScopeChange(value as RecurrenceScope)}
-            options={RECURRENCE_SCOPE_OPTIONS}
-            value={scope}
-          />
-        </View>
-      </AlertDialog>
-      <AlertDialog
-        closeOnConfirm={false}
-        confirmText="Delete"
-        description="This action cannot be undone."
-        isVisible={dialog === "simple-delete"}
-        onCancel={onCancel}
-        onConfirm={() => onConfirm("this")}
-        pending={pending}
-        pendingText="Deleting…"
-        title="Delete event"
-      />
-    </>
-  );
-}
-
-/**
- * Scope for saving a recurring event. It opens over the editor (iOS presents
- * it from the sheet's modal): Cancel goes back to the editor with the edits,
- * and Save holds "Saving…" until the save ends.
- */
-function EventSaveScopeDialog({
-  changes,
-  isVisible,
-  onCancel,
-  onConfirm,
-  onPick,
-  pending,
-  pick,
-  preferred,
-}: {
-  /** What the save changes, for the scopes it can use. */
-  changes: EventSaveChanges | null;
-  isVisible: boolean;
-  onCancel: () => void;
-  onConfirm: (scope: RecurrenceScope) => void;
-  onPick: (scope: RecurrenceScope) => void;
-  pending: boolean;
-  /** The user's own pick; null until they pick. */
-  pick: RecurrenceScope | null;
-  /** The scope the save suggests, shown once it's available. */
-  preferred: RecurrenceScope;
-}) {
-  const disabled = changes ? eventSaveDisabledScopes(changes) : {};
-  // Explain choices disabled by the edit or a pending series load.
-  const description = changes
-    ? eventSaveDescription(changes)
-    : SCOPE_DIALOG_COPY.saveEvent.description;
-  // Worked out each time: a preferred scope off for a moment (the series
-  // loading) comes back once it's on, unless the user chose another.
-  const scope = chosenScope(pick, preferred, disabled);
-  return (
-    <AlertDialog
-      closeOnConfirm={false}
-      // The chosen scope can turn off once the series loads.
-      confirmDisabled={Boolean(disabled[scope])}
-      confirmText="Save"
-      description={description}
-      isVisible={isVisible}
-      onCancel={onCancel}
-      onConfirm={() => onConfirm(scope)}
-      pending={pending}
-      title={SCOPE_DIALOG_COPY.saveEvent.title}
-    >
-      <View className="mt-2">
-        <RadioGroup
-          // The choice the save took stays shown while it runs.
-          disabled={pending}
-          onValueChange={(value) => onPick(value as RecurrenceScope)}
-          options={RECURRENCE_SCOPE_OPTIONS.map((option) => ({
-            disabled: Boolean(disabled[option.value]),
-            label: option.label,
-            value: option.value,
-          }))}
-          value={scope}
-        />
-      </View>
-    </AlertDialog>
-  );
 }
 
 export default function CalendarTab() {
   const { isDarkColorScheme } = useColorScheme();
   const queryClient = useQueryClient();
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
-  const moveEvent = useMoveGoogleEventMutation();
 
   const timeZone = useAtomValue(timezoneAtom);
   const setCurrentDate = useSetAtom(currentDateAtom);
@@ -461,38 +180,6 @@ export default function CalendarTab() {
     [workouts, timeZone]
   );
 
-  const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
-  const editingEventDraft =
-    eventDraft && isEditEventDraft(eventDraft) ? eventDraft : null;
-  const recurringMasterEvent = useRecurringEventMaster({
-    accountId: editingEventDraft?.sourceCalendar.accountId ?? "",
-    calendarId: editingEventDraft?.sourceCalendar.calendarId ?? "",
-    enabled: Boolean(editingEventDraft),
-    event: editingEventDraft?.sourceEvent ?? null,
-  });
-  const masterRecurrence = recurringMasterEvent.data?.recurrence ?? [];
-  const [eventSavePick, setEventSavePick] = useState<RecurrenceScope | null>(
-    null
-  );
-  const [eventSavePreferred, setEventSavePreferred] =
-    useState<RecurrenceScope>("this");
-  const [eventDeleteScope, setEventDeleteScope] =
-    useState<RecurrenceScope>("this");
-  const [eventDialog, setEventDialog] = useState<EventDialog>(null);
-  const [pendingEventSaveDraft, setPendingEventSaveDraft] =
-    useState<EditEventDraft | null>(null);
-
-  const showEventEditor = useCallback((draft: EventDraft | null) => {
-    setEventDialog(null);
-
-    setPendingEventSaveDraft(null);
-    setEventDraft(draft);
-  }, []);
-
-  const closeEventModal = useCallback(() => {
-    showEventEditor(null);
-  }, [showEventEditor]);
-
   const router = useRouter();
 
   // Taken before the first paint and then cleared, so the same link works twice.
@@ -507,31 +194,24 @@ export default function CalendarTab() {
     }
     router.setParams({ date: undefined });
   }, [linkedDate, router, setCurrentDate]);
-  // The event picked from that list, opened once the list has closed.
-  const [pendingAllDayEdit, setPendingAllDayEdit] =
-    useState<AllDayGoogleEvent | null>(null);
-  // The day whose full all-day list is open, from "+N more".
-  const [allDayListDay, setAllDayListDay] = useState<Temporal.PlainDate | null>(
-    null
+  const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
+  // The event page is a route of its own; it opens on this draft.
+  const openEventEditor = useCallback(
+    (draft: EventDraft) => {
+      setEventEditorDraft(draft);
+      router.push("/event");
+    },
+    [router, setEventEditorDraft]
   );
-  // The workout whose details are open; workouts are read-only.
-  const [openWorkout, setOpenWorkout] = useState<PositionedWorkout | null>(
-    null
+  const openEvent = useCallback(
+    (source: GoogleEventSource) =>
+      openEventEditor(draftFromEvent(source, timeZone)),
+    [openEventEditor, timeZone]
   );
-  const [createSlotSelection, setCreateSlotSelection] = useState<{
-    day: Temporal.PlainDate;
-    minutes: number;
-  } | null>(null);
-  // The chooser sheet animates out after the slot clears; its line keeps
-  // the last slot so it doesn't vanish mid-exit.
-  const [lastCreateSlot, setLastCreateSlot] =
-    useState<typeof createSlotSelection>(null);
-  const shownCreateSlot = createSlotSelection ?? lastCreateSlot;
-  const [pendingCreateAction, setPendingCreateAction] = useState<{
-    kind: "event" | "task";
-    day: Temporal.PlainDate;
-    minutes: number;
-  } | null>(null);
+  const openWorkout = useCallback(
+    (workout: PositionedWorkout) => router.push(`/workout/${workout.id}`),
+    [router]
+  );
 
   const allCalendarOptions = useMemo<CalendarOption[]>(
     () =>
@@ -561,50 +241,15 @@ export default function CalendarTab() {
   const defaultCalendar = visibleCalendarOptions.find((option) =>
     canWriteCalendar(option.accessRole)
   );
-  // Editing keeps the event within its account; creating can use any calendar.
-  const eventCalendarOptions = useMemo(() => {
-    if (!editingEventDraft) {
-      return allCalendarOptions;
-    }
-    return allCalendarOptions.filter(
-      (option) =>
-        option.accountId === editingEventDraft.sourceCalendar.accountId
-    );
-  }, [allCalendarOptions, editingEventDraft]);
   const openCreateEventAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
-      if (!defaultCalendar) {
-        return;
+      if (defaultCalendar) {
+        openEventEditor(
+          newEventDraft(defaultCalendar, day, nearestSlotMinutes(minutes))
+        );
       }
-      const snapped = nearestSlotMinutes(minutes);
-      const startTime = Temporal.PlainTime.from({
-        hour: Math.floor(snapped / 60),
-        minute: snapped % 60,
-        second: 0,
-      });
-      // 30 minutes, onto the next day from 11:45 PM.
-      const end = day.toPlainDateTime(startTime).add({ minutes: 30 });
-      const createDraft: CreateEventDraft = {
-        allDay: false,
-        calendar: {
-          accountId: defaultCalendar.accountId,
-          calendarId: defaultCalendar.calendarId,
-        },
-        colorId: null,
-        conferenceData: null,
-        description: "",
-        endDate: end.toPlainDate(),
-        endTime: end.toPlainTime(),
-        location: "",
-        mode: "create",
-        recurrence: [],
-        startDate: day,
-        startTime,
-        summary: "",
-      };
-      showEventEditor(createDraft);
     },
-    [defaultCalendar, showEventEditor]
+    [defaultCalendar, openEventEditor]
   );
 
   const openCreateTaskAt = useCallback(
@@ -613,10 +258,7 @@ export default function CalendarTab() {
       router.push({
         params: {
           startDate: day.toString(),
-          startTime: Temporal.PlainTime.from({
-            hour: Math.floor(snapped / 60),
-            minute: snapped % 60,
-          }).toString(),
+          startTime: slotTime(snapped).toString(),
         },
         pathname: "/task/new",
       });
@@ -624,16 +266,13 @@ export default function CalendarTab() {
     [router]
   );
 
-  const openCreateChooserAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) => {
-      const slot = { day, minutes: nearestSlotMinutes(minutes) };
-      // A fresh chooser drops any action left from one iOS never dismissed.
-      setPendingCreateAction(null);
-      setCreateSlotSelection(slot);
-      setLastCreateSlot(slot);
-    },
-    []
-  );
+  // Why a new event is off, when it is.
+  const eventBlockedReason = defaultCalendar
+    ? null
+    : eventCreationBlockedReason({
+        hasGoogleAccount: googleAccounts.length > 0,
+        loading: isLoadingCalendars,
+      });
 
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
@@ -676,358 +315,6 @@ export default function CalendarTab() {
       mutateTask(update);
     },
     [mutateTask]
-  );
-
-  const closeCreateChooser = useCallback(() => {
-    setCreateSlotSelection(null);
-  }, []);
-
-  // Runs the chosen create action once the chooser's modal is gone; a modal
-  // presented while another dismisses is swallowed on iOS.
-  const runPendingCreateAction = useCallback(() => {
-    if (pendingCreateAction === null) {
-      return;
-    }
-    if (pendingCreateAction.kind === "event") {
-      openCreateEventAt(pendingCreateAction.day, pendingCreateAction.minutes);
-    } else {
-      openCreateTaskAt(pendingCreateAction.day, pendingCreateAction.minutes);
-    }
-    setPendingCreateAction(null);
-  }, [openCreateEventAt, openCreateTaskAt, pendingCreateAction]);
-
-  const openEditTimedEvent = useCallback(
-    (item: PositionedGoogleEvent) => {
-      const editDraft: EditEventDraft = {
-        allDay: false,
-        calendar: {
-          accountId: item.source.accountId,
-          calendarId: item.source.calendarId,
-        },
-        colorId: item.source.event.colorId ?? null,
-        conferenceData: item.source.event.conferenceData ?? null,
-        description: item.source.event.description ?? "",
-        endDate: item.end.toPlainDate(),
-        endTime: item.end.toPlainTime(),
-        eventId: item.source.event.id,
-        location: item.source.event.location ?? "",
-        mode: "edit",
-        recurrence: item.source.event.recurrence ?? [],
-        sourceCalendar: {
-          accountId: item.source.accountId,
-          calendarId: item.source.calendarId,
-        },
-        sourceEvent: item.source.event,
-        startDate: item.start.toPlainDate(),
-        startTime: item.start.toPlainTime(),
-        summary: item.source.event.summary ?? "",
-      };
-      showEventEditor(editDraft);
-    },
-    [showEventEditor]
-  );
-
-  const openEditAllDayEvent = useCallback(
-    (item: AllDayGoogleEvent) => {
-      const startDate = item.source.event.start.date
-        ? Temporal.PlainDate.from(item.source.event.start.date)
-        : item.date;
-      // Google all-day events use exclusive end dates.
-      const endDateExclusive = item.source.event.end.date;
-      const rawEndDate = endDateExclusive
-        ? Temporal.PlainDate.from(endDateExclusive).subtract({ days: 1 })
-        : startDate;
-      const endDate =
-        Temporal.PlainDate.compare(rawEndDate, startDate) < 0
-          ? startDate
-          : rawEndDate;
-
-      const editDraft: EditEventDraft = {
-        allDay: true,
-        calendar: {
-          accountId: item.source.accountId,
-          calendarId: item.source.calendarId,
-        },
-        colorId: item.source.event.colorId ?? null,
-        conferenceData: item.source.event.conferenceData ?? null,
-        description: item.source.event.description ?? "",
-        endDate,
-        endTime: null,
-        eventId: item.source.event.id,
-        location: item.source.event.location ?? "",
-        mode: "edit",
-        recurrence: item.source.event.recurrence ?? [],
-        sourceCalendar: {
-          accountId: item.source.accountId,
-          calendarId: item.source.calendarId,
-        },
-        sourceEvent: item.source.event,
-        startDate,
-        startTime: null,
-        summary: item.source.event.summary ?? "",
-      };
-      showEventEditor(editDraft);
-    },
-    [showEventEditor]
-  );
-
-  const buildEventPayload = useCallback(
-    (currentDraft: EventDraft) => {
-      // An existing event keeps its own zone (Google repeats a series in
-      // its start's zone); a new one takes the app's.
-      const zone = eventTimeZone(
-        currentDraft.mode === "edit" ? currentDraft.sourceEvent : undefined,
-        timeZone
-      );
-      const { end: endPayload, start: startPayload } = draftTimes(
-        currentDraft,
-        timeZone,
-        zone,
-        currentDraft.mode === "edit" ? currentDraft.sourceEvent : undefined
-      );
-
-      return {
-        colorId: currentDraft.colorId ?? undefined,
-        conferenceData: currentDraft.conferenceData ?? undefined,
-        description: currentDraft.description.trim() || undefined,
-        end: endPayload,
-        location: currentDraft.location.trim() || undefined,
-        recurrence: recurrenceToSend(currentDraft, masterRecurrence),
-        start: startPayload,
-        summary: currentDraft.summary.trim(),
-      };
-    },
-    [masterRecurrence, timeZone]
-  );
-
-  const commitEventUpdate = useCallback(
-    async (draft: EditEventDraft, scope: RecurrenceScope) => {
-      const sourceCalendar = draft.sourceCalendar;
-      const destinationCalendarId =
-        draft.calendar.calendarId === sourceCalendar.calendarId
-          ? null
-          : draft.calendar.calendarId;
-      const formPayload = buildEventPayload(draft);
-      // For the series, only what the user changed (a field left alone is
-      // left out): a rescheduled occurrence's own title doesn't spread to
-      // it, and a field changed elsewhere since the editor opened isn't
-      // written back from this copy.
-      const eventPayload =
-        scope === "this"
-          ? formPayload
-          : {
-              ...seriesEditFields({
-                edited: formPayload,
-                occurrence: draft.sourceEvent,
-              }),
-              recurrence: formPayload.recurrence,
-            };
-      const updatedEvent = await updateEvent.mutateAsync({
-        accountId: sourceCalendar.accountId,
-        calendarId: sourceCalendar.calendarId,
-        // The editor holds on the save; the cache changes once it's in.
-        optimistic: false,
-        failureMessage: SAVE_FAILURE_MESSAGE,
-
-        event: {
-          // One occurrence keeps its other fields; a save for the series
-          // sends only its changes, so a field the editor never showed
-          // (guests, say) can't carry an old copy onto the series.
-          ...(scope === "this" ? draft.sourceEvent : { id: draft.eventId }),
-          ...eventPayload,
-          end: withEditedTime(draft.sourceEvent.end, eventPayload.end),
-          start: withEditedTime(draft.sourceEvent.start, eventPayload.start),
-        },
-        eventId: draft.eventId,
-        recurrenceScope: scope,
-      });
-
-      if (destinationCalendarId) {
-        await moveEvent.mutateAsync({
-          accountId: sourceCalendar.accountId,
-          calendarId: sourceCalendar.calendarId,
-          destinationCalendarId,
-          eventId: updatedEvent.id,
-          // The edits are in by now: a failed move mustn't say they aren't.
-          failureMessage: SAVED_NOT_MOVED_MESSAGE,
-
-          scope,
-        });
-      }
-
-      closeEventModal();
-    },
-    [buildEventPayload, closeEventModal, moveEvent, updateEvent]
-  );
-
-  /** What a save changes, for the scopes its dialog offers. */
-  const eventSaveChanges = useCallback(
-    (draft: EditEventDraft): EventSaveChanges => {
-      const occurrence = draft.sourceEvent;
-      const recurrence = recurrenceToSend(draft, masterRecurrence);
-      let originalDay: Temporal.PlainDate | undefined;
-      if (occurrence.start.date) {
-        originalDay = Temporal.PlainDate.from(occurrence.start.date);
-      } else if (occurrence.start.dateTime) {
-        originalDay = Temporal.Instant.from(occurrence.start.dateTime)
-          .toZonedDateTimeISO(timeZone)
-          .toPlainDate();
-      }
-      const dateMoved = !originalDay?.equals(draft.startDate);
-      return {
-        calendarMoved:
-          draft.calendar.calendarId !== draft.sourceCalendar.calendarId,
-        dateMoved,
-        patternChanged: recurrence !== undefined,
-        seriesRuleFailed: recurringMasterEvent.ruleFailed,
-        seriesRuleLoaded: Boolean(
-          occurrence.recurrence?.length || recurringMasterEvent.ruleReady
-        ),
-      };
-    },
-    [
-      masterRecurrence,
-      recurringMasterEvent.ruleFailed,
-      recurringMasterEvent.ruleReady,
-      timeZone,
-    ]
-  );
-
-  const isSavingEvent = [createEvent, updateEvent, moveEvent].some(
-    (mutation) => mutation.isPending
-  );
-  const saveEvent = useCallback(
-    async (draft: EventDraft) => {
-      if (!draft.summary.trim()) {
-        return;
-      }
-
-      if (draft.mode === "create") {
-        await createEvent.mutateAsync({
-          accountId: draft.calendar.accountId,
-          calendarId: draft.calendar.calendarId,
-          failureMessage: EVENT_CREATE_FAILURE_MESSAGE,
-
-          event: buildEventPayload(draft),
-        });
-        closeEventModal();
-        return;
-      }
-
-      const masterSeriesRecurrence = savedSeriesRecurrence(
-        draft.sourceEvent,
-        masterRecurrence
-      );
-      const recurring =
-        isRecurringGoogleEvent({
-          event: draft.sourceEvent,
-          masterRecurrence: masterSeriesRecurrence,
-        }) || Boolean(draft.sourceEvent.originalStartTime);
-
-      if (recurring) {
-        const changes = eventSaveChanges(draft);
-        const suggested = getDefaultRecurrenceScopeForEvent({
-          event: draft.sourceEvent,
-          masterRecurrence: masterSeriesRecurrence,
-        });
-        // The scope dialog opens over the editor, which stays open; it
-        // shows the nearest available to this until it's on.
-        setPendingEventSaveDraft(draft);
-
-        setEventSavePreferred(
-          suggested === "this" && changes.patternChanged
-            ? "following"
-            : suggested
-        );
-        setEventSavePick(null);
-        setEventDialog("save");
-        return;
-      }
-
-      await commitEventUpdate(draft, "this");
-    },
-    [
-      buildEventPayload,
-      closeEventModal,
-      commitEventUpdate,
-      createEvent,
-      eventSaveChanges,
-      masterRecurrence,
-    ]
-  );
-
-  const confirmScopedEventSave = useCallback(
-    async (scope: RecurrenceScope) => {
-      if (!pendingEventSaveDraft) {
-        return;
-      }
-      Keyboard.dismiss();
-
-      try {
-        // Closes the editor (and this dialog) when it saves.
-        await commitEventUpdate(pendingEventSaveDraft, scope);
-      } catch {
-        // Return to the sheet, keeping its draft and failure message.
-        setEventDialog(null);
-        setPendingEventSaveDraft(null);
-      }
-    },
-    [commitEventUpdate, pendingEventSaveDraft]
-  );
-
-  const requestDeleteEvent = useCallback(
-    (draft: EditEventDraft) => {
-      const recurringMasterRecurrence = savedSeriesRecurrence(
-        draft.sourceEvent,
-        masterRecurrence
-      );
-      const recurring =
-        isRecurringGoogleEvent({
-          event: draft.sourceEvent,
-          masterRecurrence: recurringMasterRecurrence,
-        }) || Boolean(draft.sourceEvent.originalStartTime);
-
-      // The dialog opens over the editor, which stays open: Cancel goes back
-      // to it with the edits.
-
-      if (recurring) {
-        setEventDeleteScope(
-          getDefaultRecurrenceScopeForEvent({
-            event: draft.sourceEvent,
-            masterRecurrence: recurringMasterRecurrence,
-          })
-        );
-        setEventDialog("delete");
-        return;
-      }
-
-      setEventDialog("simple-delete");
-    },
-    [masterRecurrence]
-  );
-
-  const isDeletingEvent = deleteEvent.isPending;
-  const confirmEventDelete = useCallback(
-    async (scope: RecurrenceScope) => {
-      if (!editingEventDraft) {
-        return;
-      }
-
-      try {
-        await deleteEvent.mutateAsync({
-          accountId: editingEventDraft.sourceCalendar.accountId,
-          calendarId: editingEventDraft.sourceCalendar.calendarId,
-          eventId: editingEventDraft.eventId,
-          failureMessage: DELETE_FAILURE_MESSAGE,
-
-          scope,
-        });
-        closeEventModal();
-      } catch {
-        // The mutation reports the error toast; keep the dialog open to retry.
-      }
-    },
-    [closeEventModal, deleteEvent, editingEventDraft]
   );
 
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -1078,6 +365,28 @@ export default function CalendarTab() {
     });
   }, []);
 
+  // The empty slot the user tapped, which shows the Event / Task chooser
+  // there, and where the grid was scrolled. Any touch outside the chooser's
+  // bar removes it (the screen's `onTouchStart`): another slot, a scroll, a
+  // page swipe.
+  const [chosenSlot, setChosenSlot] = useState<{
+    day: Temporal.PlainDate;
+    minutes: number;
+    scrollTop: number;
+  } | null>(null);
+  const chooseSlot = useCallback((day: Temporal.PlainDate, minutes: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+      () => undefined
+    );
+    setChosenSlot({
+      day,
+      // The slot under the finger, so the ghost block is drawn around it.
+      minutes: Math.floor(minutes / 15) * 15,
+      scrollTop: scrollOffsetRef.current,
+    });
+  }, []);
+  useFocusEffect(useCallback(() => () => setChosenSlot(null), []));
+
   const startOrEndTaskDrag = useCallback(
     (day: Temporal.PlainDate | null) =>
       setTaskDrag(
@@ -1101,11 +410,6 @@ export default function CalendarTab() {
     (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
     [router]
   );
-  const openAllDayList = useCallback((day: Temporal.PlainDate) => {
-    setPendingAllDayEdit(null);
-    setAllDayListDay(day);
-  }, []);
-
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
@@ -1127,7 +431,12 @@ export default function CalendarTab() {
     const to = heightFrom(Math.floor(at) + 1);
     return { height: from + (to - from) * (at - Math.floor(at)) };
   });
+  // The chooser is drawn outside the strip, so only on a day in view.
+  const chosenSlotColumn = chosenSlot
+    ? pager.date.until(chosenSlot.day).days
+    : -1;
   const goToToday = () => {
+    setChosenSlot(null);
     const days = pager.date.until(today).days;
     // The page beside this one is already drawn: slide to it.
     if (Math.abs(days) === pager.count) {
@@ -1138,14 +447,11 @@ export default function CalendarTab() {
     }
   };
 
-  function dismissEventSaveDialog() {
-    setEventDialog(null);
-
-    setPendingEventSaveDraft(null);
-  }
-
   return (
-    <View className="bg-background flex-1">
+    <View
+      className="bg-background flex-1"
+      onTouchStart={() => setChosenSlot(null)}
+    >
       <TabTitle>{visibleMonthsTitle(pager.date, pager.count)}</TabTitle>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
@@ -1161,7 +467,10 @@ export default function CalendarTab() {
               <Stack.Toolbar.MenuAction
                 isOn={pager.count === days}
                 key={days}
-                onPress={() => setVisibleDaysCount(days)}
+                onPress={() => {
+                  setChosenSlot(null);
+                  setVisibleDaysCount(days);
+                }}
               >
                 {days === 1 ? "1 day" : `${days} days`}
               </Stack.Toolbar.MenuAction>
@@ -1221,8 +530,7 @@ export default function CalendarTab() {
                 <AllDayCell
                   dayKey={key}
                   items={allDayEventsByDay.get(key) ?? NO_ITEMS}
-                  onMore={openAllDayList}
-                  onOpen={openEditAllDayEvent}
+                  onOpen={openEvent}
                   visibleDays={pager.count}
                 />
               )}
@@ -1297,11 +605,11 @@ export default function CalendarTab() {
                     }
                     events={timedEventsByDay.get(key) ?? NO_ITEMS}
                     isToday={key === todayKey}
-                    onCreateAt={openCreateChooserAt}
+                    onCreateAt={chooseSlot}
                     onMoveTask={moveTask}
-                    onOpenEvent={openEditTimedEvent}
+                    onOpenEvent={openEvent}
                     onOpenTask={openTask}
-                    onOpenWorkout={setOpenWorkout}
+                    onOpenWorkout={openWorkout}
                     onTaskDrag={startOrEndTaskDrag}
                     onToggleTask={toggleTaskDone}
                     taskDragSpan={taskDragSpan}
@@ -1312,140 +620,36 @@ export default function CalendarTab() {
                   />
                 )}
               </DayStripRow>
+              {chosenSlot &&
+              chosenSlotColumn >= 0 &&
+              chosenSlotColumn < pager.count ? (
+                <SlotChooser
+                  column={chosenSlotColumn}
+                  dayWidth={pager.dayWidth}
+                  eventBlockedReason={eventBlockedReason}
+                  minutes={chosenSlot.minutes}
+                  onEvent={() =>
+                    openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  onTask={() =>
+                    openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                  }
+                  scrollTop={chosenSlot.scrollTop}
+                  slotLabel={formatSlot(
+                    chosenSlot.day,
+                    chosenSlot.minutes,
+                    timeZone
+                  )}
+                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                    undefined,
+                    { hour: "numeric", minute: "2-digit" }
+                  )}
+                />
+              ) : null}
             </View>
           </ScrollView>
         </View>
       </GestureDetector>
-
-      {eventDraft ? (
-        <EventEditorSheet
-          calendarOptions={eventCalendarOptions}
-          draft={eventDraft}
-          isSaving={isSavingEvent || isDeletingEvent}
-          masterFailed={recurringMasterEvent.ruleFailed}
-          masterLoading={recurringMasterEvent.ruleUnavailable}
-          masterRecurrence={masterRecurrence}
-          onClose={closeEventModal}
-          onDelete={requestDeleteEvent}
-          onRetryMaster={recurringMasterEvent.retry}
-          onSubmit={(draft) => {
-            // The sheet holds ("Saving…") until the save ends; a failure
-            // leaves it open with the draft.
-            // Typing after this point wouldn't be saved: close the keyboard.
-            Keyboard.dismiss();
-
-            saveEvent(draft).catch(() => null);
-          }}
-          overlay={
-            <>
-              <EventDeleteDialogs
-                dialog={eventDialog}
-                onCancel={() => setEventDialog(null)}
-                onConfirm={(scope) => {
-                  confirmEventDelete(scope).catch(() => null);
-                }}
-                onScopeChange={setEventDeleteScope}
-                pending={isDeletingEvent}
-                scope={eventDeleteScope}
-              />
-              <EventSaveScopeDialog
-                changes={
-                  pendingEventSaveDraft
-                    ? eventSaveChanges(pendingEventSaveDraft)
-                    : null
-                }
-                isVisible={eventDialog === "save"}
-                onCancel={dismissEventSaveDialog}
-                onConfirm={(scope) => {
-                  confirmScopedEventSave(scope).catch(() => null);
-                }}
-                onPick={setEventSavePick}
-                pending={isSavingEvent}
-                pick={eventSavePick}
-                preferred={eventSavePreferred}
-              />
-            </>
-          }
-        />
-      ) : null}
-
-      <AllDayListSheet
-        day={allDayListDay}
-        itemsByDay={allDayEventsByDay}
-        onClose={() => setAllDayListDay(null)}
-        onDismissed={() => {
-          // Open the chosen event only once the list's modal is gone; a modal
-          // presented while another dismisses is swallowed on iOS.
-          if (pendingAllDayEdit) {
-            openEditAllDayEvent(pendingAllDayEdit);
-            setPendingAllDayEdit(null);
-          }
-        }}
-        onOpen={(e) => {
-          setPendingAllDayEdit(e);
-          setAllDayListDay(null);
-        }}
-      />
-
-      <WorkoutSheet
-        onClose={() => setOpenWorkout(null)}
-        workout={openWorkout}
-      />
-
-      <BottomSheet
-        isVisible={createSlotSelection !== null}
-        onClose={closeCreateChooser}
-        onDismissed={runPendingCreateAction}
-        snapPoints={[0.34, 0.42]}
-        title="Create"
-      >
-        <Text className="text-muted-foreground mb-3 text-sm">
-          {createChooserCopy(shownCreateSlot, timeZone)}
-        </Text>
-        <View className="gap-3">
-          <Button
-            disabled={!defaultCalendar}
-            onPress={() => {
-              if (!createSlotSelection) {
-                return;
-              }
-              setPendingCreateAction({
-                day: createSlotSelection.day,
-                kind: "event",
-                minutes: createSlotSelection.minutes,
-              });
-              closeCreateChooser();
-            }}
-            variant="outline"
-          >
-            New event
-          </Button>
-          <Button
-            onPress={() => {
-              if (!createSlotSelection) {
-                return;
-              }
-              setPendingCreateAction({
-                day: createSlotSelection.day,
-                kind: "task",
-                minutes: createSlotSelection.minutes,
-              });
-              closeCreateChooser();
-            }}
-            variant="outline"
-          >
-            New task
-          </Button>
-          {defaultCalendar ? null : (
-            <Text className="text-muted-foreground text-xs">
-              {eventCreationBlockedReason({
-                hasGoogleAccount: googleAccounts.length > 0,
-                loading: isLoadingCalendars,
-              })}
-            </Text>
-          )}
-        </View>
-      </BottomSheet>
     </View>
   );
 }

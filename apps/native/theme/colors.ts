@@ -1,26 +1,4 @@
-import { Platform } from "react-native";
 import { THEME } from "@/lib/theme";
-
-export const Fonts = Platform.select({
-  default: {
-    mono: "monospace",
-    rounded: "normal",
-    sans: "Sentient-Regular",
-    serif: "Sentient-Italic",
-  },
-  ios: {
-    mono: "ui-monospace",
-    rounded: "ui-rounded",
-    sans: "Sentient-Regular",
-    serif: "Sentient-Italic",
-  },
-  web: {
-    mono: "SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-    rounded: "'SF Pro Rounded', sans-serif",
-    sans: "'Sentient', serif",
-    serif: "'Sentient', serif",
-  },
-});
 
 const lightColors = {
   accent: THEME.light.accent,

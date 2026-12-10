@@ -3,8 +3,9 @@
 `apps/native` is the iPhone app. This note holds what its code and comments
 don't say: rules for new code, what was tried and dropped, and limits that
 are deliberate. Why an odd piece of code is the way it is, is in the comment
-on it; read that before simplifying it. The task page has
-[mobile-task-editor.md](./mobile-task-editor.md).
+on it; read that before simplifying it. The task and event pages have
+[mobile-task-editor.md](./mobile-task-editor.md) and
+[mobile-event-editor.md](./mobile-event-editor.md).
 
 ## Architecture
 
@@ -53,14 +54,10 @@ The project uses BNA UI as its component library for utility-class-styled primit
    ```
 3. Adjust generated component APIs to match app conventions (`Icon as={...}`, shared `Text` variants, theme hooks).
 
- What opens over a screen is native: a pushed page, a short sheet, a native
-menu, or `Alert`, not a view the app draws.
 
-## Implementation
-
-### Modal dismissal
-
-A sheet or dialog close handler finishes its exit animation before notifying the parent. When visibility changes afterward, an already-transparent modal hides immediately instead of animating again. Parent-driven closes still animate normally. The chooser and all-day list open their next sheet from `onDismissed`.
+What opens over a screen is native: a pushed page, a short sheet, a native
+menu, or `Alert`, not a view the app draws. The one chooser the app draws
+itself is the calendar's slot chooser (see "Calendar tab").
 
 ## Navigation and pages
 
@@ -89,6 +86,9 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - **Saves are optimistic.** ✓ closes the page at once, and a failed write
   rolls back and shows the app's error alert. Nothing holds a page open to
   wait for a save.
+- **Something small that only shows is a short sheet**
+  (`useShortSheetScreenOptions`), a short choice is a native menu, and a
+  question is a native `Alert` (`lib/scope-alert.ts`).
 
 ### Links
 
@@ -180,11 +180,6 @@ Example:
   ...
 />
 ```
-
-## Editor behavior
-
-See [mobile-event-popover.md](./mobile-event-popover.md) for the event
-editor's layout, creation flow, and recurrence scope prompts.
 
 ## Dependency baseline
 

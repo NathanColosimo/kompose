@@ -30,7 +30,7 @@ Parsing:
 
 ## UI usage
 - Web popover: `apps/web/src/components/calendar/events/event-edit-popover.tsx`
-- Native event sheet: `apps/native/components/calendar/calendar-event-editor-sheet.tsx`
+- Native event page: `apps/native/components/calendar/event-editor.tsx`
 
 Both UIs show suggestions as the user types and allow selection to fill the location field.
 
