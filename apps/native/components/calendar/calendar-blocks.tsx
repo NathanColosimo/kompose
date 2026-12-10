@@ -109,7 +109,7 @@ export interface BlockDetail {
 }
 
 /** Title, time, and details as one sentence for VoiceOver. */
-function describeBlock(
+export function describeBlock(
   title: string,
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
