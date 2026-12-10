@@ -256,6 +256,7 @@ describe("whole days and ranges", () => {
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
+    ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
   ])("%s happens once, across midnight", (marked, time, minutes) => {
     const result = fields(marked);
     expect([

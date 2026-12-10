@@ -277,6 +277,37 @@ function onceNotRepeat(spans: Span[]) {
     : spans;
 }
 
+// Not "—": "tomorrow at 10 — eow" sets a deadline apart.
+const RANGE_GAP_PATTERN = /^\s*(?:[-–]|to|through|thru|till|til|until)\s*$/iu;
+
+/**
+ * "[S:fri 6pm] - [U:sun 6pm]": a start and a deadline joined only by a range
+ * word are one range, so its end keeps its time.
+ */
+function joinRanges(spans: Span[], text: string) {
+  const joined: Span[] = [];
+  for (const span of spans) {
+    const previous = joined.at(-1);
+    const gap = previous && text.slice(previous.end, span.start);
+    if (
+      previous?.label === "S" &&
+      span.label === "U" &&
+      gap !== undefined &&
+      RANGE_GAP_PATTERN.test(gap)
+    ) {
+      joined[joined.length - 1] = {
+        end: span.end,
+        label: "S",
+        start: previous.start,
+        text: text.slice(previous.start, span.end),
+      };
+    } else {
+      joined.push(span);
+    }
+  }
+  return joined.length === spans.length ? spans : joined;
+}
+
 function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
@@ -288,6 +319,7 @@ function prepareSpans(original: Span[], text?: string) {
   if (!text) {
     return spans;
   }
+  spans = joinRanges(spans, text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
