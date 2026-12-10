@@ -154,6 +154,7 @@ import {
   saveFacts,
 } from "./event-edit-utils";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
+import { useEventTitleReading } from "./use-event-title-reading";
 
 interface EventEditPopoverProps {
   accountId: string;
@@ -2261,6 +2262,23 @@ export function EventEditForm({
   const { control, setValue, getValues } = useForm<EventFormValues>({
     defaultValues: initialValues,
   });
+  const {
+    edit: editTitleTimes,
+    rebase: rebaseTitleTimes,
+    savedTitle,
+    settle: settleTitle,
+  } = useEventTitleReading({
+    base: initialValues,
+    getValues,
+    isWanted: isCreateMode,
+    setValue,
+    summary: useWatch({ control, name: "summary" }),
+  });
+  /** A change to the times by hand, which the title then leaves alone. */
+  const editWhen = (change: () => void) => {
+    hasUserEditedRef.current = true;
+    editTitleTimes(change);
+  };
   // A move or resize while the editor is open updates its times, keeping
   // any other unsaved edits, so Save can't write the old times back.
   const scheduleKey = `${initialStartDate?.getTime()}|${initialEndDate?.getTime()}`;
@@ -2270,13 +2288,14 @@ export function EventEditForm({
       return;
     }
     lastScheduleKeyRef.current = scheduleKey;
+    rebaseTitleTimes(initialValues);
     setValue("startDate", initialValues.startDate);
     setValue("startTime", initialValues.startTime);
     setValue("endDate", initialValues.endDate);
     setValue("endTime", initialValues.endTime);
     setValue("startMoment", initialValues.startMoment);
     setValue("endMoment", initialValues.endMoment);
-  }, [initialValues, scheduleKey, setValue]);
+  }, [initialValues, scheduleKey, setValue, rebaseTitleTimes]);
   // An occurrence's pattern lives on its master, which may load after the
   // editor opened: show it then, unless the user has already changed it.
   useEffect(() => {
@@ -2396,15 +2415,12 @@ export function EventEditForm({
     date?: Temporal.PlainDate;
     time?: Temporal.PlainTime;
   }) => {
-    hasUserEditedRef.current = true;
-    const before = getValues();
-    applyMovedStart(before, setValue, next, timeZone);
+    editWhen(() => applyMovedStart(getValues(), setValue, next, timeZone));
   };
 
   const handleTimeChange = (field: "startTime" | "endTime", value: string) => {
     if (!value) {
-      hasUserEditedRef.current = true;
-      setValue(field, "", { shouldDirty: true });
+      editWhen(() => setValue(field, "", { shouldDirty: true }));
       return;
     }
     const [hours, minutes] = value.split(":").map(Number);
@@ -2416,13 +2432,12 @@ export function EventEditForm({
       moveStart({ time: new Temporal.PlainTime(hours, minutes) });
       return;
     }
-    hasUserEditedRef.current = true;
-    setValue(
-      field,
-      `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
-      {
-        shouldDirty: true,
-      }
+    editWhen(() =>
+      setValue(
+        field,
+        `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
+        { shouldDirty: true }
+      )
     );
   };
 
@@ -2488,7 +2503,7 @@ export function EventEditForm({
         pendingConferenceRef.current ?? pendingConference;
       if (isCreateMode) {
         return buildCreatePayload(
-          values,
+          { ...values, summary: savedTitle(values.summary) },
           clampToStartIfNeeded,
           resolvedConference,
           calendar?.calendar.timeZone
@@ -2517,6 +2532,7 @@ export function EventEditForm({
       calendar?.calendar.timeZone,
       masterQuery.data,
       pendingConference,
+      savedTitle,
     ]
   );
 
@@ -2551,8 +2567,9 @@ export function EventEditForm({
       setValue("location", "", { shouldDirty: true });
       setValue("colorId", undefined, { shouldDirty: true });
       setValue("recurrence", [], { shouldDirty: true });
+      rebaseTitleTimes(getValues());
     },
-    [setValue]
+    [getValues, setValue, rebaseTitleTimes]
   );
 
   const getSharedFields = useCallback(
@@ -2560,11 +2577,11 @@ export function EventEditForm({
     [getValues]
   );
 
-  useImperativeHandle(
-    createInteropRef,
-    () => ({ applySharedFields, getSharedFields }),
-    [applySharedFields, getSharedFields]
-  );
+  useImperativeHandle(createInteropRef, () => ({
+    applySharedFields,
+    getSharedFields,
+    settle: settleTitle,
+  }));
 
   const repeatStart = buildTemporalPayload(
     getValues(),
@@ -2664,20 +2681,22 @@ export function EventEditForm({
           }
         }}
         onRecurrenceChange={(rule) => {
-          hasUserEditedRef.current = true;
           recurrenceEditedRef.current = true;
           // Keep recurrence lines the repeat editor does not edit.
-          setValue(
-            "recurrence",
-            setPrimaryRecurrenceRule(getValues("recurrence"), rule),
-            { shouldDirty: true }
+          editWhen(() =>
+            setValue(
+              "recurrence",
+              setPrimaryRecurrenceRule(getValues("recurrence"), rule),
+              { shouldDirty: true }
+            )
           );
         }}
         onRetryRecurrence={masterQuery.retry}
-        onToggleAllDay={() => {
-          hasUserEditedRef.current = true;
-          setValue("allDay", !watchedValues.allDay, { shouldDirty: true });
-        }}
+        onToggleAllDay={() =>
+          editWhen(() =>
+            setValue("allDay", !watchedValues.allDay, { shouldDirty: true })
+          )
+        }
         recurrenceFailed={masterQuery.ruleFailed}
         recurrenceLoading={recurrenceLoading}
         recurrenceRule={recurrenceRule}
@@ -2725,9 +2744,10 @@ export function EventEditForm({
                       next,
                       watchedValues.endDate ?? null
                     );
-                    hasUserEditedRef.current = true;
-                    field.onChange(clamped.start);
-                    setValue("endDate", clamped.end, { shouldDirty: true });
+                    editWhen(() => {
+                      field.onChange(clamped.start);
+                      setValue("endDate", clamped.end, { shouldDirty: true });
+                    });
                   }}
                   selected={field.value ?? undefined}
                 />
@@ -2769,9 +2789,12 @@ export function EventEditForm({
                       watchedValues.startDate ?? null,
                       next
                     );
-                    hasUserEditedRef.current = true;
-                    field.onChange(clamped.end);
-                    setValue("startDate", clamped.start, { shouldDirty: true });
+                    editWhen(() => {
+                      field.onChange(clamped.end);
+                      setValue("startDate", clamped.start, {
+                        shouldDirty: true,
+                      });
+                    });
                   }}
                   selected={field.value ?? undefined}
                 />
