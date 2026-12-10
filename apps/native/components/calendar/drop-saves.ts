@@ -82,6 +82,9 @@ export function taskDropFields(
   change: BlockChange,
   timeZone: string
 ) {
+  if (change.tray) {
+    return { startDate: null, startTime: null };
+  }
   if (change.allDay) {
     const day = "date" in was ? was.date : was.segmentStart.toPlainDate();
     return { startDate: day.add({ days: change.days }), startTime: null };

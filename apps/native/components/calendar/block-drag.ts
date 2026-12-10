@@ -19,16 +19,52 @@ export interface BlockChange {
    * which had no time, they count from midnight.
    */
   minutes: number;
+  /** Over the tray, which takes a task's day and time. The other fields are then as they were. */
+  tray?: true;
 }
 
-/** Whether a drag left the block it took as it was: `fromRow` if a bar. */
-export function isUnchanged(change: BlockChange, fromRow: boolean): boolean {
+/** A block carried over the tray, or a task taken from it and not moved. */
+export const INTO_TRAY: BlockChange = {
+  allDay: false,
+  days: 0,
+  lengthen: 0,
+  minutes: 0,
+  tray: true,
+};
+
+/** The change a drag starts with: none, where the block was taken from. */
+export function unmoved(from: {
+  fromRow: boolean;
+  fromTray?: boolean;
+}): BlockChange {
+  "worklet";
+  return from.fromTray
+    ? INTO_TRAY
+    : { allDay: from.fromRow, days: 0, lengthen: 0, minutes: 0 };
+}
+
+export function isSameChange(a: BlockChange, b: BlockChange): boolean {
+  "worklet";
   return (
-    change.allDay === fromRow &&
-    change.days === 0 &&
-    change.minutes === 0 &&
-    change.lengthen === 0
+    a.tray === b.tray &&
+    a.allDay === b.allDay &&
+    a.days === b.days &&
+    a.minutes === b.minutes &&
+    a.lengthen === b.lengthen
   );
+}
+
+export function isUnchanged(
+  change: BlockChange,
+  from: { fromRow: boolean; fromTray?: boolean }
+): boolean {
+  return isSameChange(change, unmoved(from));
+}
+
+/** The areas are the hours, the all-day row and the tray. */
+export function isOtherArea(a: BlockChange, b: BlockChange): boolean {
+  "worklet";
+  return a.tray !== b.tray || a.allDay !== b.allDay;
 }
 
 /** A block's top edge, which is its start, or its bottom, which is its end. */
@@ -84,6 +120,27 @@ export function snapBlockMove({
   const slot =
     Math.round((startMinutes + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
   return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES) - startMinutes;
+}
+
+/**
+ * Open, the tray starts at the grid's bottom on screen. Closed, it is only
+ * its button, at the tab bar's left.
+ */
+export function isOverTray({
+  buttonRight,
+  gridBottom,
+  isOpen,
+  x,
+  y,
+}: {
+  buttonRight: number;
+  gridBottom: number;
+  isOpen: boolean;
+  x: number;
+  y: number;
+}): boolean {
+  "worklet";
+  return y > gridBottom && (isOpen || x < buttonRight);
 }
 
 /** A finger back in the hours has to come this far below the all-day row. */
@@ -273,6 +330,28 @@ export function edgePageDirection({
     return -1;
   }
   return x > right - EDGE_PAGE_ZONE_PT ? 1 : 0;
+}
+
+/** How far above the grid's bottom the corner over the closed tray's button reaches. */
+const TRAY_BUTTON_CORNER_PT = 2 * EDGE_SCROLL_ZONE_PT;
+
+/**
+ * The grid's bottom left corner, over the closed tray's button, where a
+ * slow drag down to the button lingers.
+ */
+export function isOverTrayButtonCorner({
+  bottom,
+  left,
+  x,
+  y,
+}: {
+  bottom: number;
+  left: number;
+  x: number;
+  y: number;
+}): boolean {
+  "worklet";
+  return x < left + EDGE_PAGE_ZONE_PT && y > bottom - TRAY_BUTTON_CORNER_PT;
 }
 
 /** A finger is headed to an edge once it has moved this far toward it. */

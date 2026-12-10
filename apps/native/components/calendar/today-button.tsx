@@ -21,6 +21,20 @@ const TAB_BAR_WIDTH_PT = 274;
 const SIZE_PT = 48;
 const MARGIN_PT = 6;
 
+export function useBesideTabBar() {
+  // The tab bar is over the screen's bottom inset, at its top.
+  const { bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // The room beside the tab bar, which is centred.
+  const beside = (width - TAB_BAR_WIDTH_PT) / 2;
+  const size = Math.min(SIZE_PT, beside - 2 * MARGIN_PT);
+  return {
+    bottom: bottom - (TAB_BAR_HEIGHT_PT + size) / 2,
+    side: (beside - size) / 2,
+    size,
+  };
+}
+
 /** Stays mounted, so a transition starts from where the last one got to. Null `way` hides it. */
 export function TodayButton({
   day,
@@ -32,9 +46,7 @@ export function TodayButton({
   onPress: () => void;
   way: TodayWay | null;
 }) {
-  // The tab bar is over the screen's bottom inset, at its top.
-  const { bottom } = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { bottom, side, size } = useBesideTabBar();
   const foreground = useColor("foreground");
   const reducedMotion = useReducedMotion();
   // The way it last pointed, which it keeps while it fades out.
@@ -43,9 +55,6 @@ export function TodayButton({
     setDrawnWay(way);
   }
   const isShown = way !== null;
-  // The room beside the tab bar, which is centred.
-  const beside = (width - TAB_BAR_WIDTH_PT) / 2;
-  const size = Math.min(SIZE_PT, beside - 2 * MARGIN_PT);
   const chevron = (
     <Image
       color={foreground}
@@ -61,9 +70,9 @@ export function TodayButton({
       className="absolute"
       pointerEvents={isShown ? "box-none" : "none"}
       style={{
-        bottom: bottom - (TAB_BAR_HEIGHT_PT + size) / 2,
+        bottom,
         opacity: isShown ? 1 : 0,
-        right: (beside - size) / 2,
+        right: side,
         transform: [{ scale: isShown || reducedMotion ? 1 : 0.9 }],
         transitionDuration: isShown ? 180 : 120,
         transitionProperty: ["opacity", "transform"],
