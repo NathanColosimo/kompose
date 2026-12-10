@@ -593,6 +593,20 @@ export function splitRepeatTime(span: Span): Span[] {
   return [span];
 }
 
+/**
+ * Whether the start names no day of its own: a time alone ("at 3pm",
+ * "11pm-1am") or nothing, so an event's slot can give the day. "This
+ * afternoon" and "tonight" are today's.
+ */
+export function startNamesNoDay(
+  spans: Span[],
+  now: Temporal.ZonedDateTime,
+  text?: string
+) {
+  const { phrase } = collectFields(spans, now, text).startPieces;
+  return !(phrase.day || phrase.repeat || phrase.start || phrase.today);
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   now,

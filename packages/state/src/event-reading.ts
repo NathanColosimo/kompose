@@ -1,6 +1,7 @@
 import {
   deadlineEndsRepeat,
   resolveFields,
+  startNamesNoDay,
   titleWithout,
 } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -63,24 +64,33 @@ function repeatRule(
 }
 
 /**
- * A repeat with no start of its own counts from `day`, not from today. Read
+ * A repeat with no start of its own counts from `day`, not from today, and
+ * a time alone ("Call at 9am") is on `day` when that isn't today. Read
  * before any chip is taken off, so taking off the repeat leaves the day it
  * gave.
  */
 export function readOnDay(
   read: ParsedTask,
   day: Temporal.PlainDate,
-  timeZone: string,
+  /** In the app's time zone. */
+  now: Temporal.ZonedDateTime,
   text?: string
 ): ParsedTask {
   const labels = new Set(read.spans.map((span) => span.label));
-  if (!labels.has("R") || labels.has("S")) {
+  const dayStart = day.toZonedDateTime(now.timeZoneId);
+  const repeatsFromDay = labels.has("R") && !labels.has("S");
+  // Today, a time already past still means tomorrow.
+  const timeOnDay =
+    labels.has("S") &&
+    !day.equals(now.toPlainDate()) &&
+    startNamesNoDay(read.spans, dayStart, text);
+  if (!(repeatsFromDay || timeOnDay)) {
     return read;
   }
   return {
     ...read,
     ...resolveFields({
-      now: day.toZonedDateTime(timeZone),
+      now: dayStart,
       spans: read.spans,
       text,
     }),

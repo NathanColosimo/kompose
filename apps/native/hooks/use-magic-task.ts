@@ -121,6 +121,11 @@ export function useEventTitleReading({
   const text = title.trim();
   const now = Temporal.Now.zonedDateTimeISO();
   return readThrough(useMagicTask(text, [], isWanted), text, (task, typed) =>
-    readingWithout(readOnDay(task, day, timeZone, typed), without, now, typed)
+    readingWithout(
+      readOnDay(task, day, now.withTimeZone(timeZone), typed),
+      without,
+      now,
+      typed
+    )
   );
 }

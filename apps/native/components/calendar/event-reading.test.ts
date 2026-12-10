@@ -40,7 +40,7 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
     readOnDay(
       { ...resolveFields({ now, spans, text }), spans, tags: [] },
       Temporal.PlainDate.from(day),
-      timeZone,
+      now,
       text
     ),
     new Set(without),
@@ -76,6 +76,23 @@ describe("readEventTitle", () => {
       end: "2026-12-02 10:30:00",
       start: "2026-12-02 10:00:00",
       title: "Dentist",
+    });
+  });
+
+  test("puts a time alone on the slot's day, except that today's past times are tomorrow's", () => {
+    expect(reading("[T:Call] at [S:9am]", "2026-12-05")).toMatchObject({
+      start: "2026-12-05 09:00:00",
+      title: "Call",
+    });
+    expect(reading("[T:Night shift] [S:11:30pm-1am]", "2026-12-01")).toMatchObject({
+      end: "2026-12-02 01:00:00",
+      start: "2026-12-01 23:30:00",
+    });
+    expect(reading("[T:Call] at [S:8am]")).toMatchObject({
+      start: "2026-12-03 08:00:00",
+    });
+    expect(reading("[T:Call] [S:tomorrow 9am]", "2026-12-05")).toMatchObject({
+      start: "2026-12-03 09:00:00",
     });
   });
 
