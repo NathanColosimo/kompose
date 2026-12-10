@@ -19,15 +19,15 @@ import { InvalidTaskError, TaskNotFoundError } from "./errors";
 type TaskInsertRow = typeof taskTable.$inferInsert;
 
 type SystemManagedTaskField = "createdAt" | "updatedAt";
-type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField> & {
+type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
   createdAt?: never;
   tagIds?: string[];
   updatedAt?: never;
 };
-type TaskUpdateInput = Omit<TaskUpdate, SystemManagedTaskField> & {
+/** An `updatedAt` given here is written as is; without one the column's `$onUpdate` stamps now. */
+type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
   createdAt?: never;
   tagIds?: string[];
-  updatedAt?: never;
 };
 
 function stripSystemManagedTaskFields<
@@ -920,8 +920,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return yield* Effect.fail(new TaskNotFoundError({ taskId }));
       }
 
-      const { tagIds, ...unsafeDbInput } = input;
-      const dbInput = stripSystemManagedTaskFields(unsafeDbInput);
+      const { createdAt: _createdAt, tagIds, ...dbInput } = input;
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
