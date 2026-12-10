@@ -259,6 +259,16 @@ export function TaskDetail({
   );
 }
 
+// The row shows the tap's answer until the list's agrees: what else a tick
+// does follows in a transition (`toggleDone`).
+function useTapped(listDone: boolean) {
+  const [tapped, setTapped] = React.useState<boolean | null>(null);
+  if (tapped !== null && tapped === listDone) {
+    setTapped(null);
+  }
+  return [tapped ?? listDone, setTapped] as const;
+}
+
 // Memoized: each chip tap tells a list's rows whether it is on screen, and
 // no row's own props change then.
 export const TaskRow = React.memo(function TaskRowInner({
@@ -292,7 +302,7 @@ export const TaskRow = React.memo(function TaskRowInner({
           timeZone,
         })
       : null;
-  const isDone = completing || task.status === "done";
+  const [isDone, setTapped] = useTapped(completing || task.status === "done");
   const isPastDue =
     !isDone &&
     task.dueDate !== null &&
@@ -334,7 +344,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   /** From the circle or the menu. A swipe has given its own tap by then. */
   function toggleDone() {
     impactHaptic("Light");
-    actions.onToggleDone(task);
+    setTapped(!isDone);
+    React.startTransition(() => actions.onToggleDone(task));
   }
 
   return (
