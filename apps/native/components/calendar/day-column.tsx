@@ -91,6 +91,9 @@ const PINNED_TITLE_BLOCK_PT = 80;
 
 /** Free strip on the right of each day for tapping to create; wider when there's room. */
 export function createGutterPt(visibleDays: number): number {
+  if (visibleDays >= 7) {
+    return 4;
+  }
   return visibleDays >= 3 ? 10 : 16;
 }
 
@@ -459,6 +462,38 @@ function DayNumber({ day, isToday }: { day: number; isToday: boolean }) {
   );
 }
 
+function WeekDayHeader({
+  day,
+  isToday,
+  onOpenDay,
+}: {
+  day: Temporal.PlainDate;
+  isToday: boolean;
+  onOpenDay: (day: Temporal.PlainDate) => void;
+}) {
+  const textScale = useCalendarTextScale();
+  return (
+    <Pressable
+      accessibilityHint="Opens this day"
+      accessibilityLabel={dayHeaderLabel(day, undefined, isToday)}
+      accessibilityRole="button"
+      accessible
+      className={`border-border active:bg-foreground/10 flex-1 flex-row items-start justify-center gap-1 border-r ${isToday ? "bg-foreground/[0.03]" : ""}`}
+      onPress={() => onOpenDay(day)}
+      style={{ paddingTop: DAY_HEADER_PAD_PT }}
+    >
+      <Text
+        className={`text-[12px] ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
+        maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+        style={{ lineHeight: DAY_HEADER_DATE_PT * textScale }}
+      >
+        {day.toLocaleString(undefined, { weekday: "narrow" })}
+      </Text>
+      <DayNumber day={day.day} isToday={isToday} />
+    </Pressable>
+  );
+}
+
 /**
  * The date is at the top, so it stays put while the row grows for the line
  * of numbers; the screen sets the row's height (`dayHeaderRowHeight`).
@@ -466,18 +501,25 @@ function DayNumber({ day, isToday }: { day: number; isToday: boolean }) {
 export const DayHeader = memo(function DayHeaderInner({
   dayKey,
   dayWidth,
+  inWeek,
   isToday,
   metrics,
+  onOpenDay,
   onOpenNumbers,
 }: {
   /** YYYY-MM-DD. */
   dayKey: string;
   dayWidth: number;
+  inWeek: boolean;
   isToday: boolean;
   metrics: DayMetrics | undefined;
+  onOpenDay: (day: Temporal.PlainDate) => void;
   onOpenNumbers: (dayKey: string) => void;
 }) {
   const day = Temporal.PlainDate.from(dayKey);
+  if (inWeek) {
+    return <WeekDayHeader day={day} isToday={isToday} onOpenDay={onOpenDay} />;
+  }
   return (
     <Pressable
       accessibilityHint={metrics ? "Opens this day's numbers" : undefined}

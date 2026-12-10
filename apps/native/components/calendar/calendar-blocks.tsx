@@ -282,6 +282,12 @@ function isTight(textMinutes: number) {
  */
 const NARROW_BLOCK_PT = 72;
 
+/**
+ * Narrower than this (a day of the week view), a block sets its title
+ * smaller still, with less padding, so a word of six letters fits a line.
+ */
+const SLIM_BLOCK_PT = 48;
+
 /** Narrower than this, times drop AM/PM (the 3-day view on a phone). */
 const CLOCK_TIME_BLOCK_PT = 120;
 
@@ -305,20 +311,49 @@ function blockWidths(width: number) {
     bare: width < BARE_BLOCK_PT,
     clockTime: width < CLOCK_TIME_BLOCK_PT,
     narrow: width < NARROW_BLOCK_PT,
+    slim: width < SLIM_BLOCK_PT,
     wide: width >= WIDE_BLOCK_PT,
   };
 }
 
-function titleLines(minutes: number, narrow: boolean, scale: number): number {
+function sidePadding(
+  { narrow, slim }: { narrow: boolean; slim: boolean },
+  wide: string
+) {
+  if (slim) {
+    return "pl-0.5 pr-px";
+  }
+  return narrow ? "px-0.5" : wide;
+}
+
+/**
+ * Title lines that fit. A narrow block drops its time line and padding: its
+ * lines have its visible minutes (points, at 60pt an hour) less 6pt, the
+ * 1pt gap below it, its ring, border, and 1pt top padding.
+ */
+function titleLines(
+  minutes: number,
+  { line, narrow }: { line: number; narrow: boolean },
+  scale: number
+): number {
   const lines = narrow
-    ? (minutes - 6) / (12 * scale)
+    ? (minutes - 6) / (line * scale)
     : (minutes - BLOCK_CHROME_PT) / (14 * scale);
   return Math.max(1, Math.floor(lines));
 }
 
-/** The title's line: 12pt in a thin or narrow block, 14pt otherwise. */
-function titleLinePt(tight: boolean, narrow: boolean) {
-  return tight || narrow ? 12 : 14;
+/** A narrow block's 10pt keeps short words ("Lunch", "Dentist") whole on a line. */
+function titleType(
+  tight: boolean,
+  { narrow, slim }: { narrow: boolean; slim: boolean }
+) {
+  if (slim) {
+    return { line: 11, narrow, size: 9 };
+  }
+  if (narrow) {
+    return { line: 12, narrow, size: 10 };
+  }
+  return { line: tight ? 12 : 14, narrow, size: 11 };
 }
 
 /** `BlockTitle` with no word that fits before an ellipsis: iOS cuts it. */
@@ -338,34 +373,31 @@ function titleLinesLaidOut(kept: number, maxLines: number) {
 /** Keeps a title's words whole; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
   maxLines,
-  narrow,
   oneLine,
   onLines,
   scale,
   struck,
-  tight,
   title,
+  type,
 }: {
   maxLines: number;
-  narrow: boolean;
   oneLine: boolean;
   /** The lines the title takes, for fitting what goes under it. */
   onLines?: (lines: number) => void;
   scale: number;
   struck: boolean;
-  tight: boolean;
   title: string;
+  type: ReturnType<typeof titleType>;
 }) {
   // A narrow block's long words may break at a hyphen from the start, and
   // another's once its first word is too long for a line (larger text).
-  const [hyphenated, setHyphenated] = useState(narrow);
+  const [hyphenated, setHyphenated] = useState(type.narrow);
   // With the breaks set in it so far (`breakAtSoftHyphen`).
   const [broken, setBroken] = useState<string | null>(null);
   const text = broken ?? (hyphenated ? hyphenate(title) : title);
   const words = titleWords(text);
   // How many of its words are drawn whole, or how iOS cuts it.
   const [kept, setKept] = useState(words.length);
-  const linePt = titleLinePt(tight, narrow);
   if (kept === NOT_DRAWN) {
     return null;
   }
@@ -374,7 +406,7 @@ function BlockTitle({
       className={oneLine ? "max-w-full" : "shrink"}
       // `scroll` clips as `hidden` does, but Yoga lays the text out at its
       // own height: under `hidden` the extra line never shows up.
-      style={{ maxHeight: maxLines * linePt * scale, overflow: "scroll" }}
+      style={{ maxHeight: maxLines * type.line * scale, overflow: "scroll" }}
     >
       <Text
         allowFontScaling={false}
@@ -405,9 +437,7 @@ function BlockTitle({
           // The ellipsis can push the last word kept off its line.
           setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
         }}
-        // A narrow block's smaller title keeps short words ("Lunch",
-        // "Dentist") whole on a line.
-        style={blockType(narrow ? 10 : 11, linePt, scale)}
+        style={blockType(type.size, type.line, scale)}
       >
         {kept <= 0 || kept === words.length ? text : cutTitle(words, kept)}
       </Text>
@@ -558,7 +588,8 @@ function BlockText({
   title,
   width,
 }: BlockTextProps) {
-  const { clockTime, narrow, wide } = blockWidths(width);
+  const widths = blockWidths(width);
+  const { clockTime, narrow, wide } = widths;
   // Secondary text at AA contrast on every Google color in both themes.
   const { isDarkColorScheme } = useColorScheme();
   const meta = isDarkColorScheme ? "text-foreground/70" : "text-foreground/80";
@@ -568,7 +599,8 @@ function BlockText({
   );
   // A block whose height bounds it to one line grows that line only as far
   // as its room, so the line is never clipped or covered.
-  const line = titleLinePt(tight, narrow);
+  const type = titleType(tight, widths);
+  const { line } = type;
   const scale =
     room === undefined
       ? calendarScale
@@ -577,7 +609,7 @@ function BlockText({
   // lines (titleLines) and the time is left out.
   const isShort =
     !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const maxTitleLines = isShort ? 1 : titleLines(minutes, narrow, scale);
+  const maxTitleLines = isShort ? 1 : titleLines(minutes, type, scale);
   // Until the title is laid out, assume it takes its lines up to three,
   // which few titles pass, so the time under it rarely shows a frame late.
   const [titleLineCount, setTitleLineCount] = useState(
@@ -621,13 +653,12 @@ function BlockText({
           // The words that fit are found again for another title or room.
           key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
           maxLines={maxTitleLines}
-          narrow={narrow}
           oneLine={isShort}
           onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}
           scale={scale}
           struck={struck}
-          tight={tight}
           title={title}
+          type={type}
         />
         {isShort ? (
           <Text
@@ -810,9 +841,9 @@ function Surface({
   continuesAfter = false,
   continuesBefore = false,
   covered = false,
-  narrow = false,
   surface,
   tight = false,
+  widths = { narrow: false, slim: false },
 }: {
   children: ReactNode;
   /** Center one line vertically, for short blocks and the all-day row. */
@@ -824,9 +855,8 @@ function Surface({
   covered?: boolean;
   /** No top padding, for the tight title line. */
   tight?: boolean;
-  /** Narrow: less padding, for whole words and more title lines. */
-  narrow?: boolean;
   surface: ReturnType<typeof useEventSurface>;
+  widths?: { narrow: boolean; slim: boolean };
 }) {
   return (
     <View
@@ -842,7 +872,7 @@ function Surface({
         <View style={{ backgroundColor: surface.bar, width: 3 }} />
       )}
       <View
-        className={`min-w-0 flex-1 ${narrow ? "px-0.5" : "px-1.5"} ${compact && !covered ? "justify-center" : ""} ${compact && covered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        className={`min-w-0 flex-1 ${sidePadding(widths, "px-1.5")} ${compact && !covered ? "justify-center" : ""} ${compact && covered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, widths.narrow)}`}
       >
         {children}
       </View>
@@ -1085,9 +1115,9 @@ export function EventCard({
       <Surface
         compact={textMinutes < COMPACT_MINUTES}
         covered={textMinutes < drawn}
-        narrow={widths.narrow}
         surface={surface}
         tight={isTight(textMinutes)}
+        widths={widths}
       >
         <PinnedText
           className={`min-w-0 flex-1 ${surface.declined ? "opacity-60" : ""}`}
@@ -1294,11 +1324,12 @@ export function TaskCard({
   const isCovered = textMinutes < drawn;
   const tight = isTight(textMinutes);
   const surface = useEventSurface(color);
-  const { narrow } = blockWidths(width);
+  const widths = blockWidths(width);
+  const { narrow } = widths;
   return (
     <LiftedCard lifted={lifted}>
       <View
-        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
         style={taskCardStyle(color, surface)}
       >
         <PinnedText
@@ -1553,6 +1584,7 @@ export function AllDayBlock({
   onPress,
   reply,
   title,
+  width,
 }: {
   color: string | undefined;
   continuesAfter: boolean;
@@ -1560,8 +1592,11 @@ export function AllDayBlock({
   onPress: () => void;
   reply: EventReply | null;
   title: string;
+  /** The bar's width: one of the week's days sets its title smaller. */
+  width: number;
 }) {
   const surface = useEventSurface(color, reply);
+  const widths = blockWidths(width);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
   return (
@@ -1580,9 +1615,10 @@ export function AllDayBlock({
         continuesAfter={continuesAfter}
         continuesBefore={continuesBefore}
         surface={surface}
+        widths={widths}
       >
         <Text
-          className={`font-sans-medium text-foreground text-[10px] leading-[13px] ${surface.declined ? "line-through opacity-60" : ""}`}
+          className={`font-sans-medium text-foreground leading-[13px] ${widths.slim ? "text-[9px]" : "text-[10px]"} ${surface.declined ? "line-through opacity-60" : ""}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           numberOfLines={1}
         >
@@ -1599,31 +1635,39 @@ export function AllDayTaskBlock({
   onPress,
   onToggleDone,
   title,
+  width,
 }: {
   color: string | undefined;
   done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
   title: string;
+  /** The bar's width: in one of the week's days it has no checkbox. */
+  width: number;
 }) {
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
+  const widths = blockWidths(width);
   return (
     <View
-      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border px-1 ${color ? "" : "border-foreground/20 bg-card"} ${done ? "opacity-75" : ""}`}
+      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${done ? "opacity-75" : ""}`}
       style={[
         { height: ALL_DAY_BAR_PT * scale },
         taskCardStyle(color, surface),
       ]}
     >
-      <TaskCheckbox
-        compact
-        done={done}
-        onToggle={onToggleDone}
-        tight
-        title={title}
-      />
+      {/* A week's day gives the checkbox's room to the title, as a narrow
+          block does; done is in the editor. */}
+      {widths.slim ? null : (
+        <TaskCheckbox
+          compact
+          done={done}
+          onToggle={onToggleDone}
+          tight
+          title={title}
+        />
+      )}
       <Pressable
         accessibilityHint="Opens the task"
         accessibilityLabel={`${title}, all day${done ? ", done" : ""}`}
@@ -1635,7 +1679,7 @@ export function AllDayTaskBlock({
         }}
       >
         <Text
-          className={`font-sans-medium text-foreground text-[10px] leading-[13px] ${done ? "line-through" : ""}`}
+          className={`font-sans-medium text-foreground leading-[13px] ${widths.slim ? "text-[9px]" : "text-[10px]"} ${done ? "line-through" : ""}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           numberOfLines={1}
         >

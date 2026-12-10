@@ -51,7 +51,7 @@ function CarriedShape({
   carried: { change, dropped, from, hours, scrollTop },
   hourHeight,
 }: {
-  bar: (lifted: boolean) => ReactNode;
+  bar: (width: number) => ReactNode;
   block: (shape: CardShape) => ReactNode;
   carried: Carried;
   hourHeight: number;
@@ -66,7 +66,7 @@ function CarriedShape({
     return (
       <>
         <LiftedCard lifted={lifted} pointerEvents="none">
-          {bar(lifted)}
+          {bar(hours.width)}
         </LiftedCard>
         {/* Above it would be under the day headers. */}
         <TimeTag below blockHeight={ALL_DAY_BAR_PT * scale} label="All day" />
@@ -115,7 +115,7 @@ function CarriedEvent({
   const reply = eventReply(source.event);
   return (
     <CarriedShape
-      bar={() => (
+      bar={(width) => (
         <AllDayBlock
           color={background}
           continuesAfter={false}
@@ -123,6 +123,7 @@ function CarriedEvent({
           onPress={noop}
           reply={reply}
           title={title}
+          width={width}
         />
       )}
       block={(shape) => (
@@ -153,13 +154,14 @@ function CarriedTask({
   const done = task.status === "done";
   return (
     <CarriedShape
-      bar={() => (
+      bar={(width) => (
         <AllDayTaskBlock
           color={color}
           done={done}
           onPress={noop}
           onToggleDone={noop}
           title={task.title}
+          width={width}
         />
       )}
       block={(shape) => (
