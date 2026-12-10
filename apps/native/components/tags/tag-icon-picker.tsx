@@ -1,6 +1,6 @@
 import { tagIconNames } from "@kompose/api/routers/tag/contract";
 import { View } from "react-native";
-import { Button } from "@/components/ui/button";
+import { FormChoice, FormChoiceGrid, VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { TagIconName } from "./tag-icon-map";
@@ -13,30 +13,31 @@ interface TagIconPickerProps {
 
 export function TagIconPicker({ value, onChange }: TagIconPickerProps) {
   return (
-    <View className="flex-row flex-wrap gap-2">
+    <FormChoiceGrid>
       {tagIconNames.map((name) => {
-        const IconComponent = tagIconMap[name];
         const isActive = value === name;
         return (
-          <Button
-            accessibilityLabel={`Select ${name} icon`}
+          <FormChoice
+            accessibilityLabel={`${name} icon`}
             key={name}
             onPress={() => onChange(name)}
-            size="icon"
-            style={{ height: 36, width: 36 }}
-            variant={isActive ? "secondary" : "outline"}
+            selected={isActive}
           >
-            <Icon
-              as={IconComponent}
+            <View
               className={cn(
-                "text-muted-foreground",
-                isActive && "text-foreground"
+                "flex-1 items-center justify-center rounded-full",
+                isActive ? "bg-foreground" : VALUE_FILL
               )}
-              size={16}
-            />
-          </Button>
+            >
+              <Icon
+                as={tagIconMap[name]}
+                className={isActive ? "text-background" : "text-foreground"}
+                size={20}
+              />
+            </View>
+          </FormChoice>
         );
       })}
-    </View>
+    </FormChoiceGrid>
   );
 }

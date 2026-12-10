@@ -20,13 +20,14 @@ import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { TagManagerPopover } from "@/components/tags/tag-manager-popover";
+import { tagIconMap } from "@/components/tags/tag-icon-map";
 import {
   COMPLETED_NOTICE_HEIGHT,
   CompletedNotice,
 } from "@/components/tasks/completed-notice";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { askDeleteTask } from "@/lib/scope-alert";
@@ -153,7 +154,16 @@ function ListChips({
             key={tag.id}
             onPress={() => pick(tag.id)}
           >
-            <TagGlyph className="text-muted-foreground" size={15} tag={tag} />
+            {active ? (
+              // The tag's own ink is too dark to see on the dark chip.
+              <Icon
+                as={tagIconMap[tag.icon]}
+                className="text-background"
+                size={15}
+              />
+            ) : (
+              <TagGlyph className="text-muted-foreground" size={15} tag={tag} />
+            )}
             <Text className={cn("text-[15px]", active && "text-background")}>
               {tag.name}
             </Text>
@@ -196,7 +206,6 @@ export default function TasksScreen() {
     doneTasks: tagDoneTasks,
   } = useTagTaskSections(selectedTag?.id ?? null);
 
-  const [isTagManagerOpen, setIsTagManagerOpen] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
   function handleRefresh() {
@@ -389,11 +398,24 @@ export default function TasksScreen() {
       ) : null}
 
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Manage tags"
-          icon="tag"
-          onPress={() => setIsTagManagerOpen(true)}
-        />
+        <Stack.Toolbar.Menu accessibilityLabel="Tags" icon="tag">
+          <Stack.Toolbar.MenuAction
+            icon="plus"
+            onPress={() => router.push("/tag/new")}
+          >
+            New tag
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.Menu inline title="Edit">
+            {tags.map((tag) => (
+              <Stack.Toolbar.MenuAction
+                key={tag.id}
+                onPress={() => router.push(`/tag/${tag.id}`)}
+              >
+                {tag.name}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
           accessibilityLabel="New task"
           icon="plus"
@@ -411,13 +433,6 @@ export default function TasksScreen() {
           }
         />
       </Stack.Toolbar>
-
-      <TagManagerPopover
-        onChange={(tagId) => setList(tagId ?? "inbox")}
-        onOpenChange={setIsTagManagerOpen}
-        open={isTagManagerOpen}
-        value={selectedTag?.id ?? null}
-      />
     </>
   );
 }
