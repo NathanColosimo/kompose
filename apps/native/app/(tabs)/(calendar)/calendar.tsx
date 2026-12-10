@@ -43,6 +43,7 @@ import type {
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
+  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -145,6 +146,8 @@ import { askTaskSaveScope } from "@/lib/scope-alert";
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
 const DEFAULT_SCROLL_HOUR = 7;
+/** Past the Month view's list opening (260 ms), so drawing the day's page doesn't stop it. */
+const PICK_SETTLE_MS = 400;
 const HOUR_LABEL_CLEARANCE_PX = 10;
 
 function formatHourLabel(hour: number): string {
@@ -262,6 +265,31 @@ function wayToToday({
     return "left";
   }
   return days >= count ? "right" : null;
+}
+
+function useGridDays(
+  view: "days" | "agenda" | "month",
+  day: Temporal.PlainDate
+): "around" | "page" | "none" {
+  const dayKey = day.toString();
+  const [readyDay, setReadyDay] = useState(dayKey);
+  if (view !== "month" && readyDay !== dayKey) {
+    setReadyDay(dayKey);
+  }
+  useEffect(() => {
+    if (view !== "month" || readyDay === dayKey) {
+      return;
+    }
+    const timer = setTimeout(
+      () => startTransition(() => setReadyDay(dayKey)),
+      PICK_SETTLE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [dayKey, readyDay, view]);
+  if (view === "days") {
+    return "around";
+  }
+  return view === "agenda" || readyDay === dayKey ? "page" : "none";
 }
 
 type TabsNavigation = NavigationProp<
@@ -506,7 +534,7 @@ export default function CalendarTab() {
   } | null>(null);
   const [dragging, setDragging] = useAtom(blockDraggingAtom);
   const pager = useDayPager({
-    drawn: view === "days",
+    drawn: useGridDays(view, currentDate),
     enabled: !dragging,
     keptDay: lifted?.day,
   });
@@ -1098,6 +1126,7 @@ export default function CalendarTab() {
           onOpenTask={openTask}
           onOpenWorkout={openWorkout}
           onToggleTask={toggleTaskDone}
+          tasks={tasksQuery.data}
           today={today}
         />
       ) : null}

@@ -56,8 +56,8 @@ export function useDayPager({
   enabled,
   keptDay,
 }: {
-  /** Whether the strip is on screen, not another view in its place. */
-  drawn: boolean;
+  /** The pages drawn: the one in view and those around it, only the one in view, or none. */
+  drawn: "around" | "page" | "none";
   enabled: boolean;
   /** A day (YYYY-MM-DD) that stays drawn however far the strip is paged. */
   keptDay?: string;
@@ -83,17 +83,21 @@ export function useDayPager({
   }
   // A strip that comes back on screen draws its page in view first, as a
   // first draw does: its neighbours are no longer there to be kept.
-  const settled = useDeferredValue<DayStrip | null>(drawn ? strip : null, null);
+  const settled = useDeferredValue<DayStrip | null>(
+    drawn === "around" ? strip : null,
+    null
+  );
   const firstInView = strip.origin.until(strip.date).days;
   const today = useAtomValue(todayPlainDateAtom);
-  const slots = drawn
-    ? stripSlots(
-        strip,
-        settled,
-        today,
-        keptDay ? Temporal.PlainDate.from(keptDay) : undefined
-      )
-    : [];
+  const slots =
+    drawn === "none"
+      ? []
+      : stripSlots(
+          strip,
+          settled,
+          today,
+          keptDay ? Temporal.PlainDate.from(keptDay) : undefined
+        );
   const days: StripDay[] = slots.map((slot) => {
     const day = strip.origin.add({ days: slot });
     return {

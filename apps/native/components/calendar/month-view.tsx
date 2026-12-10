@@ -63,14 +63,17 @@ import { MonthDayList } from "./month-day-list";
 import type { MonthStrip, WeekBar } from "./month-grid";
 import {
   jumpedMonthStrip,
+  lastLoadedDay,
   MONTH_WEEKS,
   monthDate,
   monthGridWeeks,
   monthStripSlots,
   monthsBetween,
   monthsToLoad,
+  nextPlannedDays,
   weekBars,
 } from "./month-grid";
+import { slotTasks } from "./slot-tasks";
 import { visibleMonthsTitle } from "./visible-months";
 
 const WEEKDAY_ROW_PT = 28;
@@ -90,6 +93,10 @@ const LIST_CLOSE_PART = 0.4;
 const LIST_CLOSE_PT_PER_S = 600;
 const PRESS_DELAY_MS = 100;
 const HELD_TAP_MS = 60_000;
+/** The most days after an empty one its list shows. */
+const NEXT_DAYS = 3;
+/** The most tasks with no day an empty day lists, with nothing after it. */
+const UNDATED_TASKS = 5;
 const OPEN_DAY_MS = 200;
 const OPEN_DAY_SCALE = 1.12;
 
@@ -428,6 +435,7 @@ export function MonthView({
   onOpenTask,
   onOpenWorkout,
   onToggleTask,
+  tasks,
   today,
 }: {
   items: ItemsByDay;
@@ -437,6 +445,8 @@ export function MonthView({
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
+  /** Every task, for those with no day an empty day lists. */
+  tasks: TaskSelectDecoded[] | undefined;
   today: Temporal.PlainDate;
 }) {
   const store = useStore();
@@ -456,10 +466,7 @@ export function MonthView({
   const smallRowHeight = CELL_PADDING_PT + DAY_NUMBER_PT * scale + DOTS_ROOM_PT;
   const shrink = rowHeight - smallRowHeight;
 
-  const [list, setList] = useState(() => ({
-    date,
-    isOpen: month.equals(today.toPlainYearMonth()),
-  }));
+  const [list, setList] = useState(() => ({ date, isOpen: true }));
   let isOpen = list.isOpen;
   if (!list.date.equals(date)) {
     // The date was set from outside (Today, a picked date): list that day.
@@ -494,8 +501,7 @@ export function MonthView({
       today
     );
     setDate(next);
-    // Another month has the whole grid.
-    setList({ date: next, isOpen: false });
+    setList((current) => ({ date: next, isOpen: current.isOpen }));
     // The month being left stays drawn with its neighbours until the strip
     // comes to rest on the new one.
     setStrip((current) => ({
@@ -737,6 +743,13 @@ export function MonthView({
 
   const todayKey = today.toString();
   const weekdays = weeks[0] ?? [];
+  const dayRows = dayItemsInOrder(dateKey, items);
+  const planned =
+    dayRows.length === 0 ? nextPlannedDays(date, items, NEXT_DAYS) : [];
+  const undated =
+    dayRows.length === 0 && planned.length === 0
+      ? slotTasks(tasks ?? [], today).inbox.slice(0, UNDATED_TASKS)
+      : [];
   return (
     // Over the day view, which stays built under it.
     <Animated.View className="bg-background flex-1" exiting={zoomIntoDay}>
@@ -824,8 +837,11 @@ export function MonthView({
             onOpenTask={onOpenTask}
             onOpenWorkout={onOpenWorkout}
             onToggleTask={onToggleTask}
-            rows={dayItemsInOrder(dateKey, items)}
+            planned={planned}
+            plannedThrough={lastLoadedDay(date)}
+            rows={dayRows}
             today={today}
+            undated={undated}
           />
         </Animated.View>
       </View>
