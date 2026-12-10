@@ -68,6 +68,18 @@ recurrence back (best effort).
   (location, colour, repeat, all-day and meeting on the event; tags, links,
   due date and repeat on the task).
 - An event needs a title to save.
+- **The Event tab reads its title** with the command bar's parser
+  ([command-bar.md](./command-bar.md#create-task)): "Lunch Friday 1pm",
+  "Offsite tomorrow all day", "Standup every weekday 9:30" set the day,
+  time, all day and repeat, and the event saves without those words. A
+  time, day, all-day or repeat the user sets by hand wins over the title,
+  and back from the Task tab a time set by hand on either tab stays while
+  the title gives all day and the repeat again. A place or a person stays
+  in the title: the model has no labels for them, so filling Location or
+  guests would need new training data. Save waits for a reading already
+  running, but not for the model's first download: until the model loads,
+  the title saves as typed. The iPhone's composer reads the same way
+  (`packages/state/src/event-reading.ts`).
 - **An event create waits for the server** ("Saving…", read-only) and keeps
   a failed draft. A task create closes at once and is optimistic.
 - With no calendar to write to, it opens on Task and its Event tab says why
