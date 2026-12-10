@@ -17,7 +17,7 @@ const config: KnipConfig = {
     "packages/db/src/schema/*.ts": ["exports", "types"],
     "packages/whoop/src/schema.ts": ["exports"],
   },
-  ignoreBinaries: ["portless", "jq"],
+  ignoreBinaries: ["portless", "jq", "uvx"],
   workspaces: {
     // electron-vite builds the preload as its own bundle, which main.ts loads by path.
     "apps/electron": {
