@@ -79,9 +79,8 @@ static f32x4 exponential(f32x4 x) {
   i32x4 power = (i32x4)(whole + (12582912.0f + 127.0f)) << 23;
   return (1.0f +
           f * (0.6931471805599453f +
-               f * (0.2402265f +
-                    f * (0.05550411f +
-                         f * (0.009618129f + f * 0.001333355f))))) *
+               f * (0.2402265f + f * (0.05550411f + f * (0.009618129f +
+                                                         f * 0.001333355f))))) *
          (f32x4)power;
 }
 
@@ -89,12 +88,12 @@ static f32x4 exponential(f32x4 x) {
 static f32x4 gelu(f32x4 v) {
   f32x4 z = __builtin_elementwise_abs(v) * 0.7071067811865476f;
   f32x4 t = 1.0f / (1.0f + 0.3275911f * z);
-  f32x4 erf = 1.0f - (t * (0.254829592f +
-                           t * (-0.284496736f +
-                                t * (1.421413741f +
-                                     t * (-1.453152027f +
-                                          t * 1.061405429f))))) *
-                         exponential(-(z * z));
+  f32x4 erf =
+      1.0f -
+      (t * (0.254829592f + t * (-0.284496736f +
+                                t * (1.421413741f + t * (-1.453152027f +
+                                                         t * 1.061405429f))))) *
+          exponential(-(z * z));
   // erf takes the sign bit of v, even when rounding left it just below zero.
   erf = (f32x4)((i32x4)erf | ((i32x4)v & (int32_t)0x80000000));
   return (0.5f * v) * (1.0f + erf);
@@ -119,8 +118,8 @@ void task_parser_pack(const int8_t *weight, int8_t *packed, int32_t rows,
   int32_t tiled = padded(rows);
   int32_t *row_sums = (int32_t *)(packed + (size_t)tiled * cols) + tiled;
   for (int32_t r = 0; r < tiled; r += 1) {
-    int8_t *out = packed + (size_t)(r / ROW_TILE) * ROW_TILE * cols +
-                  (r % ROW_TILE) * 4;
+    int8_t *out =
+        packed + (size_t)(r / ROW_TILE) * ROW_TILE * cols + (r % ROW_TILE) * 4;
     int32_t sum = 0;
     for (int32_t c = 0; c < cols; c += 1) {
       int8_t value = r < rows ? weight[(size_t)r * cols + c] : 0;
@@ -185,9 +184,8 @@ static i32x4 dot4(i32x4 acc, i8x16 w, i8x16 x) {
 #endif
 }
 
-static void tiles_simd128(const int8_t *w, const uint8_t *q0,
-                          const uint8_t *q1, int32_t cols, int32_t *sums0,
-                          int32_t *sums1) {
+static void tiles_simd128(const int8_t *w, const uint8_t *q0, const uint8_t *q1,
+                          int32_t cols, int32_t *sums0, int32_t *sums1) {
   tile_pair(dot4, w, q0, q1, cols, sums0, sums1);
 }
 
@@ -197,14 +195,15 @@ static TilePair choose_tiles(void) { return tiles_simd128; }
 
 /** NEON without a dot product (A12 and older): int16 products, paired. */
 static i32x4 dot4_neon(i32x4 acc, i8x16 w, i8x16 x) {
-  int16x8_t low = vmull_s8(vget_low_s8((int8x16_t)w), vget_low_s8((int8x16_t)x));
+  int16x8_t low =
+      vmull_s8(vget_low_s8((int8x16_t)w), vget_low_s8((int8x16_t)x));
   int16x8_t high = vmull_high_s8((int8x16_t)w, (int8x16_t)x);
   return acc + (i32x4)vpaddq_s32(vpaddlq_s16(low), vpaddlq_s16(high));
 }
 
 /** NEON's int8 dot product (A13 and later). */
 __attribute__((target("dotprod"))) static i32x4 dot4_sdot(i32x4 acc, i8x16 w,
-                                                           i8x16 x) {
+                                                          i8x16 x) {
   return (i32x4)vdotq_s32((int32x4_t)acc, (int8x16_t)w, (int8x16_t)x);
 }
 
@@ -254,9 +253,9 @@ static void dequantize(const int32_t *sums, float step, float mid,
     __builtin_memcpy(&sum, sums + i, sizeof sum);
     __builtin_memcpy(&row_sum, row_sums + i, sizeof row_sum);
     f32x4 centered = __builtin_convertvector(sum - LEVELS * row_sum, f32x4);
-    f32x4 value = (centered * step + mid * __builtin_convertvector(row_sum, f32x4)) *
-                      load4(scales + i) +
-                  load4(bias + i);
+    f32x4 shift = mid * __builtin_convertvector(row_sum, f32x4);
+    f32x4 value =
+        (centered * step + shift) * load4(scales + i) + load4(bias + i);
     store4(target + i, value);
   }
   // A tile past the last row leaves those values out.
@@ -307,9 +306,8 @@ void task_parser_linear(const float *x, int32_t n, const int8_t *packed,
     mids[t] = mid;
     uint8_t *q = quantized + (size_t)t * cols;
     for (int32_t c = 0; c < cols; c += 4) {
-      // Adding 1.5 · 2²³ rounds to the nearest integer, ties to even, and
-      // leaves it in the low mantissa bits.
-      // 0x4B400000 is 1.5 · 2²³'s bits.
+      // Adding 1.5 · 2²³ (bits 0x4B400000) rounds to the nearest integer,
+      // ties to even, and leaves it in the low mantissa bits.
       i32x4 level = (i32x4)((load4(row + c) - mid) * inverse + 12582912.0f) -
                     (0x4B400000 - LEVELS);
       u8x4 bytes = __builtin_convertvector(level, u8x4);
@@ -325,7 +323,8 @@ void task_parser_linear(const float *x, int32_t n, const int8_t *packed,
       // An odd last token pairs with itself.
       int32_t pair = t + 1 < n ? 2 : 1;
       chosen_tiles(tile, quantized + (size_t)t * cols,
-            quantized + (size_t)(t + pair - 1) * cols, cols, sums[0], sums[1]);
+                   quantized + (size_t)(t + pair - 1) * cols, cols, sums[0],
+                   sums[1]);
       for (int32_t k = 0; k < pair; k += 1) {
         dequantize(sums[k], steps[t + k], mids[t + k], scales + r0,
                    row_sums + r0, bias + r0, out + (size_t)(t + k) * rows + r0,

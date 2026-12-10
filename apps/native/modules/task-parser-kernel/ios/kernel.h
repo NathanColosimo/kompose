@@ -15,6 +15,6 @@ void task_parser_linear(const float *x, int32_t n, const int8_t *packed,
 void task_parser_attention(const float *qkv, int32_t n, int32_t dim,
                            int32_t heads, float *out);
 
-void task_parser_layer_norm(float *x, int32_t n, int32_t dim,
-                            const float *gain, const float *bias,
-                            float epsilon, const float *residual);
+void task_parser_layer_norm(float *x, int32_t n, int32_t dim, const float *gain,
+                            const float *bias, float epsilon,
+                            const float *residual);
