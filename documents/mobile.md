@@ -81,17 +81,6 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
   - Reads directly from the normal granular task/account/calendar/event caches.
 
-### Settings + Theming
-
-- Layout: `apps/native/app/(tabs)/(settings)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(settings)/index.tsx`
-  - Theme toggle and auth UI
-- Theme toggle component: `apps/native/components/mode-toggle.tsx`
-- Color scheme hook (derived from the Uniwind theme, with SecureStore persistence):
-  - `apps/native/lib/color-scheme-context.tsx`
-- React Navigation theme tokens:
-  - `apps/native/lib/theme.ts`
-
 ## Navigation and pages
 
 - **Only one screen may answer `/`.** Tasks is `/`, the calendar
@@ -138,6 +127,13 @@ from. Settings pages are made of the same `FormSection` cards.
 picked from, in forms and in sheets. It replaced SwiftUI's graphical
 `DatePicker`, which always draws some day as chosen (an unset date had to
 be set to today for its calendar to open) and is set in the system font.
+
+## Settings
+
+- `connections/[plugin].tsx` draws any plugin from `@kompose/plugins`. What
+  the phone knows about each one is a table keyed by plugin ID,
+  `pluginSettings` in `components/settings/plugin-settings.ts`. A new
+  plugin adds a row there.
 
 ## Auth + RPC
 
@@ -240,7 +236,7 @@ The app reads HealthKit and sends each day's nutrition totals to the server. Wha
 
 - **`modules/apple-health`** is a local Expo module in Swift, linked from the `modules` folder with no package of its own. It has two functions: `requestAuthorization` and `dailySums`, which runs one `HKStatisticsCollectionQuery` with daily buckets. Kompose's metric names stay in `lib/apple-health.ts`.
 - **`app.json`** has the HealthKit entitlement and two purpose strings. `NSHealthShareUsageDescription` is the one the permission sheet shows. `NSHealthUpdateUsageDescription` is never shown, because the app asks to read only, but App Store Connect rejects a binary that has the entitlement without it (ITMS-90683). All three change the app's fingerprint, so they ship in a new binary.
-- **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health row then says to check both in the Health app. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
+- **A sync that sends nothing says why in Settings.** HealthKit reads as empty both when it holds no nutrition and when the user refused access, so the Apple Health page then says to check both in the Health app, and its row in the Settings list shows a warning mark. A read or upload that fails shows its error there. The note lives in memory on the phone (`appleHealthSyncProblemAtom`) and clears when a sync sends numbers.
 - **The module is null on Android** (`requireOptionalNativeModule`), where Settings says to connect on an iPhone.
 - **To test in the simulator:** open the Health app, Browse, Nutrition, pick a type such as Protein, and Add Data. The simulator can't show another app as the source, and has no background delivery.
 
