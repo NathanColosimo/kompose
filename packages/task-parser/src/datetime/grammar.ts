@@ -1611,14 +1611,7 @@ function readClause(
     phrase[shift.value.field] += shift.value.days;
     return read(null, shift.length);
   }
-  const lastDay = readLastMonthDay(tokens, phrase, i);
-  if (lastDay) {
-    // "every weekday 8:30am, nov 2-20" repeats until the 20th.
-    if (phrase.repeat) {
-      phrase.repeat.until ??= lastDay;
-    } else {
-      phrase.lastDay = lastDay;
-    }
+  if (readLastMonthDay(tokens, phrase, i)) {
     return read("range", 1);
   }
   const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
@@ -1717,13 +1710,10 @@ function endsRange(token: Token | undefined) {
 
 /**
  * The last day of "dec 19-21" or "dec 19 through 21": a bare day of the
- * month after a date's range word, not the clock "21".
+ * month after a date's range word, not the clock "21". In a repeat
+ * ("every weekday 8:30am, nov 2-20") it's where the repeat ends.
  */
-function readLastMonthDay(
-  tokens: Token[],
-  phrase: Phrase,
-  i: number
-): DaySpec | null {
+function readLastMonthDay(tokens: Token[], phrase: Phrase, i: number) {
   // A repeat's "starting nov 2-20" holds its first day in `start`.
   const day = phrase.day ?? phrase.start;
   const token = tokens[i];
@@ -1738,9 +1728,15 @@ function readLastMonthDay(
     !endsRange(tokens[i - 1]) ||
     (readTime(tokens, i, true)?.length ?? 1) > 1
   ) {
-    return null;
+    return false;
   }
-  return { ...day, day: token.value };
+  const lastDay = { ...day, day: token.value };
+  if (phrase.repeat) {
+    phrase.repeat.until ??= lastDay;
+  } else {
+    phrase.lastDay = lastDay;
+  }
+  return true;
 }
 
 /** "starting", "until": where the next day goes. */
