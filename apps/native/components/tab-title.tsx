@@ -1,12 +1,15 @@
 import { Stack } from "expo-router/stack";
+import { useWindowDimensions } from "react-native";
 import { Text } from "@/components/ui/text";
 
+const BUTTONS_WIDTH = 240;
+
 /**
- * A tab's title, at the left of its header row. A native title is centred on
- * a bar with no buttons and left-aligned on one with them, so this is a bar
- * item instead.
+ * A bar item, not the native title: iOS centres that on a bar with no
+ * buttons and left-aligns it on one with them.
  */
 export function TabTitle({ children }: { children: string }) {
+  const { width } = useWindowDimensions();
   return (
     <>
       <Stack.Screen options={{ headerTitle: "", title: children }} />
@@ -14,8 +17,10 @@ export function TabTitle({ children }: { children: string }) {
         <Stack.Toolbar.View hidesSharedBackground>
           <Text
             accessibilityRole="header"
+            adjustsFontSizeToFit
             className="font-sans-medium text-xl"
             numberOfLines={1}
+            style={{ maxWidth: width - BUTTONS_WIDTH }}
           >
             {children}
           </Text>
