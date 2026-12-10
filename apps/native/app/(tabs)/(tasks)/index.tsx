@@ -5,7 +5,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import React from "react";
 import {
@@ -25,6 +25,7 @@ import {
   COMPLETED_NOTICE_HEIGHT,
   CompletedNotice,
 } from "@/components/tasks/completed-notice";
+import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
 import { Icon } from "@/components/ui/icon";
@@ -205,6 +206,50 @@ export default function TasksScreen() {
     todoTasks: tagTodoTasks,
     doneTasks: tagDoneTasks,
   } = useTagTaskSections(selectedTag?.id ?? null);
+
+  // A widget's link. Its params are cleared once read, so it works again.
+  const link = useLocalSearchParams<{
+    compose?: string;
+    start?: string;
+    tag?: string;
+    view?: string;
+  }>();
+  const isLinkReady =
+    Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
+  // Not a layout effect: the header re-renders with the link, and the search
+  // bar's ref is empty until its own layout effect has run.
+  React.useEffect(() => {
+    if (!isLinkReady) {
+      return;
+    }
+    // Before a page opens: this clears the params of the route on top.
+    router.setParams({
+      compose: undefined,
+      start: undefined,
+      tag: undefined,
+      view: undefined,
+    });
+    if (link.view === "today") {
+      setList("today");
+    }
+    const params = newTaskParamsFromLink(
+      { compose: link.compose, start: link.start, tag: link.tag },
+      Temporal.Now.zonedDateTimeISO(timeZone),
+      tagsQuery.data?.map((tag) => tag.id) ?? []
+    );
+    if (params) {
+      router.push({ params: { ...params }, pathname: "/task/new" });
+    }
+  }, [
+    isLinkReady,
+    link.compose,
+    link.start,
+    link.tag,
+    link.view,
+    router,
+    tagsQuery.data,
+    timeZone,
+  ]);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
