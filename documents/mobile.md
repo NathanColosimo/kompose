@@ -130,6 +130,11 @@ thread, and React draws the next neighbours only once it has landed.
   stable. Don't make a turn set state that they read: a redraw before the
   strip moved is what made paging slow.
 
+### Blocks
+
+`calendar-blocks.tsx` draws a block, and `block-fit.ts` decides what fits
+it; its tests hold the cases.
+
 ## Settings
 
 - `connections/[plugin].tsx` draws any plugin from `@kompose/plugins`. What

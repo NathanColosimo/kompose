@@ -52,12 +52,10 @@ function shownMinutes(minutes: number, uncoveredMinutes: number | undefined) {
   return { drawn, text: Math.min(drawn, uncoveredMinutes ?? drawn) };
 }
 
-/** Blocks shorter than this show only their title. */
+/** Blocks shorter than this show only their title, on one line. */
 const TITLE_ONLY_MINUTES = 45;
 /** Blocks at least this long also list their details. */
 const DETAILS_MINUTES = 60;
-/** Blocks at least this long let the title wrap to two lines. */
-const TWO_LINE_TITLE_MINUTES = 90;
 /**
  * Points around a block's text: the gap below it, its ring, border and
  * vertical padding.
@@ -75,6 +73,11 @@ function minutesFor(atDefault: number, linesPt: number, scale: number) {
 
 /** Blocks shorter than this center one line with no vertical padding. */
 const COMPACT_MINUTES = 30;
+
+/** `scale` already holds the system text size, so these texts turn the system's scaling off. */
+function blockType(size: number, line: number, scale: number) {
+  return { fontSize: size * scale, lineHeight: line * scale };
+}
 
 export interface BlockDetail {
   icon: LucideIcon;
@@ -118,6 +121,8 @@ interface BlockPosition {
   columnIndex?: number;
   columnSpan?: number;
   height: number;
+  /** How far past its top and bottom a short block takes touches. */
+  hitSlop?: { bottom: number; top: number };
   /** Indent level from the collision layout; see ItemLayout.stackDepth. */
   stackDepth?: number;
   top: number;
@@ -190,6 +195,8 @@ interface BlockTextProps {
   /** Fit the title on one 12pt line, for a thin block or strip. */
   tight?: boolean;
   title: string;
+  /** Wide enough for the larger text; see `WIDE_BLOCK_PT`. */
+  wide?: boolean;
 }
 
 /**
@@ -242,10 +249,28 @@ const CLOCK_TIME_BLOCK_PT = 120;
 const SLIVER_BLOCK_PT = 44;
 
 /**
- * Title lines that fit. A narrow block drops its time line and padding and
- * sets the title on 12pt lines, as many as its visible minutes hold (60pt
- * an hour, less 6pt: the 1pt gap below it, its ring, border, and 1pt top
- * padding), up to three.
+ * A block at least this wide (one with the 1-day view's column to itself)
+ * sets its text larger: the default sizes are for a 3-day column.
+ */
+const WIDE_BLOCK_PT = 200;
+/** As large as still shows the time in a 45-minute block (`minutesFor`). */
+const WIDE_TYPE_SCALE = 1.15;
+
+function blockWidths(width: number) {
+  return {
+    clockTime: width < CLOCK_TIME_BLOCK_PT,
+    narrow: width < NARROW_BLOCK_PT,
+    sliver: width < SLIVER_BLOCK_PT,
+    wide: width >= WIDE_BLOCK_PT,
+  };
+}
+
+/**
+ * Title lines that fit a block taller than one line, up to three: the title
+ * wraps before it is cut, and the time and details under it take what is
+ * left. A narrow block drops its time line and padding and sets the title
+ * on 12pt lines, as many as its visible minutes hold (60pt an hour, less
+ * 6pt: the 1pt gap below it, its ring, border, and 1pt top padding).
  */
 function titleLines(
   minutes: number,
@@ -256,13 +281,15 @@ function titleLines(
   if (sliver) {
     return 1;
   }
-  if (narrow) {
-    return Math.min(3, Math.max(1, Math.floor((minutes - 6) / (12 * scale))));
-  }
-  // Two title lines, the time and a detail line.
-  return minutes >= minutesFor(TWO_LINE_TITLE_MINUTES, 28 + 13 + 15, scale)
-    ? 2
-    : 1;
+  const lines = narrow
+    ? (minutes - 6) / (12 * scale)
+    : (minutes - BLOCK_CHROME_PT) / (14 * scale);
+  return Math.min(3, Math.max(1, Math.floor(lines)));
+}
+
+/** The title's line: 12pt in a thin or narrow block, 14pt otherwise. */
+function titleLinePt(tight: boolean, narrow: boolean) {
+  return tight || narrow ? 12 : 14;
 }
 
 /** A block's title: one line in a short block, as many as fit when narrow. */
@@ -286,14 +313,10 @@ function BlockTitle({
   tight: boolean;
   title: string;
 }) {
-  const leading = tight || narrow ? "leading-[12px]" : "leading-[14px]";
-  const color = struck
-    ? "text-muted-foreground line-through"
-    : "text-foreground";
   return (
     <Text
-      className={`font-sans-medium text-[11px] ${leading} ${oneLine ? "max-w-full" : "shrink"} ${color}`}
-      maxFontSizeMultiplier={scale}
+      allowFontScaling={false}
+      className={`font-sans-medium text-foreground ${oneLine ? "max-w-full" : "shrink"} ${struck ? "line-through" : ""}`}
       numberOfLines={maxLines}
       onTextLayout={
         onLines
@@ -301,6 +324,9 @@ function BlockTitle({
               onLines(Math.min(event.nativeEvent.lines.length, maxLines))
           : undefined
       }
+      // A narrow block's smaller title keeps short words ("Lunch",
+      // "Dentist") whole on a line.
+      style={blockType(narrow ? 10 : 11, titleLinePt(tight, narrow), scale)}
     >
       {/* Narrow blocks break long words at a soft hyphen ("Road-map")
           rather than cutting them to an ellipsis. */}
@@ -336,9 +362,10 @@ function BlockTimeRow({
       style={{ height: 13 * scale }}
     >
       <Text
-        className={`max-w-full text-[10px] leading-[13px] ${meta}`}
-        maxFontSizeMultiplier={scale}
+        allowFontScaling={false}
+        className={`max-w-full ${meta}`}
         numberOfLines={1}
+        style={blockType(10, 13, scale)}
       >
         {text}
       </Text>
@@ -354,11 +381,17 @@ function BlockTimeRow({
  * a detail that needs its label is one item, shown whole or not at all. A
  * detail with a short value (a workout's strain) shows the icon and value.
  */
-function inlineDetails(details: BlockDetail[], meta: string, scale: number) {
+function inlineDetails(
+  details: BlockDetail[],
+  meta: string,
+  scale: number,
+  linePt: number
+) {
   const label = (text: string) => (
     <Text
-      className={`text-[10px] leading-[13px] ${meta}`}
-      maxFontSizeMultiplier={scale}
+      allowFontScaling={false}
+      className={meta}
+      style={blockType(10, linePt, scale)}
     >
       {text}
     </Text>
@@ -367,14 +400,14 @@ function inlineDetails(details: BlockDetail[], meta: string, scale: number) {
     if (short || needsLabel) {
       return [
         <View className="flex-row items-center gap-0.5" key={text}>
-          <Icon as={icon} className={meta} size={10} />
+          <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
       ];
     }
     return [
       <View key={`${text}-icon`}>
-        <Icon as={icon} className={meta} size={10} />
+        <Icon as={icon} className={meta} size={10 * scale} />
       </View>,
       <View className="-ml-0.5" key={text}>
         {label(text)}
@@ -410,11 +443,12 @@ function BlockRest({
     <>
       {details.slice(0, rows).map(({ icon, label }) => (
         <View className="mt-0.5 flex-row items-center gap-1" key={label}>
-          <Icon as={icon} className={meta} size={10} />
+          <Icon as={icon} className={meta} size={10 * scale} />
           <Text
-            className={`flex-1 text-[10px] leading-[13px] ${meta}`}
-            maxFontSizeMultiplier={scale}
+            allowFontScaling={false}
+            className={`flex-1 ${meta}`}
             numberOfLines={1}
+            style={blockType(10, 13, scale)}
           >
             {label}
           </Text>
@@ -422,9 +456,10 @@ function BlockRest({
       ))}
       {description && descriptionLines > 0 ? (
         <Text
-          className={`mt-0.5 text-[10px] leading-[13px] ${meta}`}
-          maxFontSizeMultiplier={scale}
+          allowFontScaling={false}
+          className={`mt-0.5 ${meta}`}
           numberOfLines={descriptionLines}
+          style={blockType(10, 13, scale)}
         >
           {description}
         </Text>
@@ -450,45 +485,55 @@ function BlockText({
   struck = false,
   tight = false,
   title,
+  wide = false,
 }: BlockTextProps) {
   // Secondary text at AA contrast on every Google color in both themes.
   const { isDarkColorScheme } = useColorScheme();
   const meta = isDarkColorScheme ? "text-foreground/70" : "text-foreground/80";
-  const calendarScale = useCalendarTextScale();
+  const calendarScale = Math.min(
+    useCalendarTextScale() * (wide ? WIDE_TYPE_SCALE : 1),
+    MAX_CALENDAR_TEXT_SCALE
+  );
   // A block whose height bounds it to one line grows that line only as far
   // as its room, so the line is never clipped or covered.
-  const line = tight || narrow ? 12 : 14;
+  const line = titleLinePt(tight, narrow);
   const scale =
     room === undefined
       ? calendarScale
       : Math.min(calendarScale, Math.max(1, room / line));
   // Short blocks keep one line, unless narrow: then the title takes the
   // lines (titleLines) and the time is left out.
-  // The title and time line, then a detail line (13pt and a 2pt gap).
-  const showsTime = minutes >= minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const showsDetails =
-    minutes >= minutesFor(DETAILS_MINUTES, 14 + 13 + 15, scale);
-  const isShort = !(showsTime || narrow);
-  const maxTitleLines = titleLines(minutes, narrow, sliver, scale);
+  const isShort =
+    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
+  const maxTitleLines = isShort
+    ? 1
+    : titleLines(minutes, narrow, sliver, scale);
   // Until the title is laid out, assume it takes all its lines.
   const [titleLineCount, setTitleLineCount] = useState(maxTitleLines);
-  const fitsRest = showsTime && !narrow;
-  const inline = inlineDetails(details, meta, scale);
+  const titlePt = Math.min(titleLineCount, maxTitleLines) * 14;
+  // Under the title's lines: the time line, then a detail line (13pt and a
+  // 2pt gap), where there is room for each.
+  const fitsRest =
+    !(isShort || narrow) &&
+    minutes >= minutesFor(TITLE_ONLY_MINUTES, titlePt + 13, scale);
+  const showsDetails =
+    minutes >= minutesFor(DETAILS_MINUTES, titlePt + 13 + 15, scale);
+  // Beside the title they share its line, so nothing sits lower and is cut
+  // off by a thin block's edge.
+  const inline = inlineDetails(details, meta, scale, isShort ? line : 13);
   return (
     <View className="min-w-0 flex-1">
       {/* Short blocks keep one line: the time and details wrap onto a
           hidden second line when they don't fit beside the whole title. */}
       <View
         className={`flex-row items-center gap-x-1 ${isShort ? "flex-wrap overflow-hidden" : ""}`}
-        style={isShort ? { height: (tight ? 12 : 14) * scale } : undefined}
+        style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle
           maxLines={maxTitleLines}
           narrow={narrow}
           oneLine={isShort}
-          onLines={
-            fitsRest && maxTitleLines > 1 ? setTitleLineCount : undefined
-          }
+          onLines={maxTitleLines > 1 && !narrow ? setTitleLineCount : undefined}
           scale={scale}
           struck={struck}
           tight={tight}
@@ -496,8 +541,9 @@ function BlockText({
         />
         {isShort ? (
           <Text
-            className={`text-[10px] leading-[13px] ${meta}`}
-            maxFontSizeMultiplier={scale}
+            allowFontScaling={false}
+            className={meta}
+            style={blockType(10, line, scale)}
           >
             {start.toLocaleString(undefined, {
               hour: "numeric",
@@ -524,11 +570,7 @@ function BlockText({
           details={showsDetails ? details : []}
           meta={meta}
           // What's left under the title and time (minutes are points).
-          roomPt={
-            minutes -
-            BLOCK_CHROME_PT -
-            (Math.min(titleLineCount, maxTitleLines) * 14 + 13) * scale
-          }
+          roomPt={minutes - BLOCK_CHROME_PT - (titlePt + 13) * scale}
           scale={scale}
         />
       ) : null}
@@ -571,7 +613,7 @@ function Surface({
   covered?: boolean;
   /** No top padding, for the tight title line. */
   tight?: boolean;
-  /** Narrow: less padding, for more title lines (see titleLines). */
+  /** Narrow: less padding, for whole words and more title lines. */
   narrow?: boolean;
   surface: ReturnType<typeof useEventSurface>;
 }) {
@@ -586,7 +628,7 @@ function Surface({
     >
       <View style={{ backgroundColor: surface.bar, width: 3 }} />
       <View
-        className={`min-w-0 flex-1 px-1.5 ${compact && !covered ? "justify-center" : ""} ${compact && covered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        className={`min-w-0 flex-1 ${narrow ? "px-0.5" : "px-1.5"} ${compact && !covered ? "justify-center" : ""} ${compact && covered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
       >
         {children}
       </View>
@@ -619,6 +661,7 @@ export function EventBlock({
   );
   const surface = useEventSurface(color);
   const placement = positionStyle(position);
+  const widths = blockWidths(placement.width);
   return (
     <Pressable
       accessibilityLabel={describeBlock(title, start, end, details)}
@@ -626,6 +669,7 @@ export function EventBlock({
       // The background ring keeps whatever is underneath from showing
       // through the gap between side-by-side blocks.
       className={`bg-background absolute rounded-md p-px ${onPress ? "active:opacity-80" : ""}`}
+      hitSlop={position.hitSlop}
       onPress={(event) => {
         event.stopPropagation();
         onPress?.();
@@ -636,18 +680,16 @@ export function EventBlock({
         <Surface
           compact={textMinutes < COMPACT_MINUTES}
           covered={textMinutes < drawn}
-          narrow={placement.width < NARROW_BLOCK_PT}
+          narrow={widths.narrow}
           surface={surface}
           tight={isTight(textMinutes)}
         >
           <BlockText
-            clockTime={placement.width < CLOCK_TIME_BLOCK_PT}
+            {...widths}
             details={details}
             end={end}
             minutes={textMinutes}
-            narrow={placement.width < NARROW_BLOCK_PT}
             room={textRoom(textMinutes, drawn, placement.height)}
-            sliver={placement.width < SLIVER_BLOCK_PT}
             start={start}
             tight={isTight(textMinutes)}
             title={title}
@@ -756,7 +798,8 @@ export function TaskBlock({
   const tight = isTight(textMinutes);
   const placement = positionStyle(position);
   const surface = useEventSurface(color);
-  const narrow = placement.width < NARROW_BLOCK_PT;
+  const widths = blockWidths(placement.width);
+  const { narrow } = widths;
   // Where the drag has moved the task so far; null when it isn't dragged.
   const [move, setMove] = useState<TaskMove | null>(null);
   // Where the finger picked the block up, from the block's left edge.
@@ -797,13 +840,16 @@ export function TaskBlock({
   // While dragged, the block sits and reads where it would drop.
   const shownStart = move ? moveTime(start, move) : start;
   const shownEnd = move ? moveTime(end, move) : end;
+  // A done task is the whole block faded, its title struck through in the
+  // text colour: muted text under the fade fell to 2:1 against the block.
   // The checkbox and the editor are sibling controls, so VoiceOver reaches
   // both; the outer press area only catches taps on the card's padding.
   return (
     <GestureDetector gesture={pan}>
       <Pressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${done ? "opacity-60" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${done ? "opacity-75" : ""}`}
+        hitSlop={position.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
           onPress();
@@ -823,7 +869,7 @@ export function TaskBlock({
         ]}
       >
         <View
-          className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border px-1 ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+          className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${narrow ? "px-0.5" : "px-1"} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
           style={
             color
               ? {
@@ -858,14 +904,12 @@ export function TaskBlock({
           >
             <View className="min-w-0 flex-1" pointerEvents="none">
               <BlockText
-                clockTime={placement.width < CLOCK_TIME_BLOCK_PT}
+                {...widths}
                 description={description}
                 details={details}
                 end={shownEnd}
                 minutes={textMinutes}
-                narrow={narrow}
                 room={textRoom(textMinutes, drawn, placement.height)}
-                sliver={placement.width < SLIVER_BLOCK_PT}
                 start={shownStart}
                 struck={done}
                 tight={tight}
