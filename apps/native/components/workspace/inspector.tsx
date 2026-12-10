@@ -30,7 +30,9 @@ import {
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
+import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
+import { Shortcuts, useShortcuts } from "./shortcuts";
 import { isNarrowWindow, lifted, shiftFrom, sidebarWidth } from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
@@ -56,7 +58,7 @@ function InspectorContent(
     NativeStackNavigatorCreateProps
   >
 ) {
-  const { state } = props;
+  const { actions, state } = props;
   const window = useWindowDimensions();
   const barHeight = useAtomValue(calendarBarHeightAtom);
   const { isDarkColorScheme } = useColorScheme();
@@ -66,6 +68,7 @@ function InspectorContent(
   const over = isNarrowWindow(window.width);
   const top = over ? barHeight : 0;
   const slideIn = useMemo(() => shiftFrom(width), [width]);
+  useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={page !== undefined}>
@@ -103,6 +106,7 @@ function InspectorContent(
           </InspectorFirstPageContext>
         </Animated.View>
       ) : null}
+      <CommandBar />
     </>
   );
 }
@@ -127,8 +131,10 @@ export function InspectorStack({
     [children]
   );
   return (
-    <IsWithinNativeNavigator value>
-      <InspectorNavigator {...props}>{screens}</InspectorNavigator>
-    </IsWithinNativeNavigator>
+    <Shortcuts>
+      <IsWithinNativeNavigator value>
+        <InspectorNavigator {...props}>{screens}</InspectorNavigator>
+      </IsWithinNativeNavigator>
+    </Shortcuts>
   );
 }

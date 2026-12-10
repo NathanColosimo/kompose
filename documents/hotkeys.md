@@ -22,6 +22,25 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `Shift+←` | Navigate back 1 day                    |
 | `Shift+→` | Navigate forward 1 day                 |
 
+## iPad (native app)
+
+The workspace (a window at least 700 pt wide) answers the global hotkeys
+above from a hardware keyboard, and `⌘↩` in a page that can be saved; the
+phone layout has none. The table is `KEYS` in
+`apps/native/components/workspace/shortcuts.tsx`. Where it differs from the
+web:
+
+- `4` - `6` have no view to show, and `r` and `s` no right sidebar to toggle.
+- `←` and `→` turn a page of the view shown (a month in Month, nothing in
+  the agenda); `Shift+←` and `Shift+→` move a day only where the days aren't
+  whole weeks.
+- `Esc` closes the open page, Settings or the Calendars popover. Backspace
+  deletes nothing: a page's Delete is its button.
+- A key with no modifier is a focused text field's, so the keys are
+  withheld while one is typed in. While Settings, the Calendars popover or
+  the command bar is open only its own keys are answered, in its fields
+  too, as inside the web's dialogs.
+
 ## Contextual Hotkeys
 
 These hotkeys only work in specific contexts.

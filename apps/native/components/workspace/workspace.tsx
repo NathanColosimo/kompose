@@ -7,7 +7,7 @@ import {
   appendMissingPlaceholderTabRoutes,
 } from "expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes";
 import { Stack } from "expo-router/stack";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { Settings } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
 import {
@@ -41,6 +41,7 @@ import {
 } from "@/components/calendar/drag-session";
 import { carriedOverTrayAtom } from "@/components/calendar/task-tray";
 import { Avatar } from "@/components/settings/settings-list";
+import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { NoticeHost } from "@/components/ui/undo-notice";
@@ -58,6 +59,7 @@ import {
 } from "@/lib/layout";
 import { CalendarsPopover } from "./bar-popover";
 import { ListRail, RAIL_WIDTH } from "./list-rail";
+import { useShortcuts } from "./shortcuts";
 import { SidebarDropArea, sidebarDropAtom } from "./sidebar-tray";
 
 /** The sidebar's list, beside the rail of lists at its left. */
@@ -467,6 +469,34 @@ function SettingsCard({
   );
 }
 
+function useWorkspaceShortcuts(
+  sidebar: { overlay: boolean; shown: boolean; toggle: () => void },
+  settings: { close: () => void; isOpen: boolean }
+) {
+  const setPicked = useSetAtom(pickedListAtom);
+  const setTaskSearch = useSetAtom(taskSearchAtom);
+  // As the rail picks a list: a search left in the sidebar ends.
+  const showList = (list: string) => () => {
+    setPicked(list);
+    setTaskSearch(null);
+  };
+  useShortcuts({
+    inbox: showList("inbox"),
+    // The event composer opens in the calendar, under a sidebar over it.
+    "new-event": () => {
+      if (sidebar.overlay && sidebar.shown) {
+        sidebar.toggle();
+      }
+    },
+    sidebar: sidebar.toggle,
+    today: showList("today"),
+  });
+  useShortcuts(
+    settings.isOpen ? { close: settings.close } : {},
+    settings.isOpen
+  );
+}
+
 function WorkspaceContent({
   actions,
   descriptors,
@@ -542,6 +572,10 @@ function WorkspaceContent({
   );
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
   const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
+  useWorkspaceShortcuts(sidebar, {
+    close: closeCard,
+    isOpen: focused === "(settings)",
+  });
   // Kept while its fields are, so a column isn't drawn again for nothing.
   const panes = useMemo(() => {
     const pane = (role: WorkspaceRole): WorkspacePane => ({

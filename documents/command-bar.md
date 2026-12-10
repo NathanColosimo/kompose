@@ -81,6 +81,13 @@ platform-neutral half of the hook (the queries, `MagicParse`, `resolve`) is
 `useMagicParse` in `packages/state/src/hooks/use-magic-task.ts`; each
 platform passes it the query that loads its model.
 
+### On the iPad
+
+`⌘K` opens the bar over the workspace
+(`apps/native/components/workspace/command-bar.tsx`). A task found opens as
+its page in the inspector. Create task opens the sidebar's composer, the
+quick-add above, instead of a second one inside the bar.
+
 ### URL detection
 
 The model returns the input's URLs as `links: string[]`. On task creation, `tasks.parseLink` is called for each URL to build the `links: LinkMeta[]` array. Auto-fill (title, duration) uses the first link's metadata only. Each link is displayed as a separate badge showing its provider name.
