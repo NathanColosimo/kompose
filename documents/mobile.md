@@ -268,6 +268,21 @@ it; its tests hold the cases.
   depends on its height. That is too slow to redo on each frame of a pinch,
   so a pinch sets one transform on the laid-out grid, and on release the
   screen draws a new `TimeGrid` (a new `key`) at the new hour height.
+- **Blocks that overlap sit side by side in lanes** (`stacks: false` in the
+  shared collision layout), never one over another. One that finds every
+  lane taken is hidden behind the last lane's block and counted on its
+  "+N". A hidden block can't be dragged from the grid; its editor moves it.
+- Tried and dropped for busy times:
+  - stacking a block that starts inside another over it, indented, as the
+    web does: in a narrow day the long block showed only an edge, and the
+    lanes inside it were too narrow to read;
+  - a "+N" tile beside the drawn columns: it took its width from every
+    block of the group;
+  - lanes kept for the blocks that covered the most time: they left short
+    blocks as a "+N" alone in an empty half hour.
+- **"+N" opens a native menu** (`MoreMenu` in `more-blocks.tsx`). A list
+  the app drew opened 100 to 220 ms sooner, and was dropped for the code it
+  took: the tap is rare.
 - Not built: carrying an all-day bar in the lane it would land in. Lanes
   are laid out again when the item is saved, so a preview would lay the
   whole row out on every step of a drag.

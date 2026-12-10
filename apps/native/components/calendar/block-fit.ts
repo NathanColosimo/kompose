@@ -197,3 +197,150 @@ export function minBlockHeight({
   const next = Math.min(...tops.filter((other) => other > top));
   return Math.min(SHORT_BLOCK_PT, next - top - gap);
 }
+
+/** Narrower than this (side by side on a busy day), a block shows its title, not the time. */
+export const NARROW_BLOCK_PT = 72;
+
+/**
+ * Narrower than this (a day of the week view), a block sets its title
+ * smaller still, so a word of six letters fits a line.
+ */
+export const SLIM_BLOCK_PT = 48;
+
+/** Beside a narrow block's title: its ring, border, colour bar and padding. */
+const NARROW_CHROME_PT = 11;
+/**
+ * Seven letters of a narrow block's 10pt type. With the chrome, two lanes
+ * side by side in a 3-day column have this on a 375pt phone.
+ */
+const MIN_LANE_TITLE_PT = 35;
+export const MORE_BADGE_PT = { height: 16, width: 20 };
+
+/** One at least, which a day of the week's 44pt is. `scale` is the text scale. */
+export function laneCount(width: number, scale: number): number {
+  return Math.max(
+    1,
+    Math.floor(width / (NARROW_CHROME_PT + MIN_LANE_TITLE_PT * scale))
+  );
+}
+
+/**
+ * A block longer than this that would hide others may be drawn as a rail:
+ * a flight over a morning of meetings. A 3-hour summit keeps its title.
+ */
+export const RAIL_MINUTES = 180;
+/** A rail's bar, and the room it keeps at the day's left with its gap. */
+export const RAIL_BAR_PT = 4;
+export const RAIL_PT = 7;
+
+/**
+ * The advance widths of the titles' face (Sentient Medium), in thousandths
+ * of its size, from the font file.
+ */
+const ADVANCES = new Map(
+  [
+    ..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-' :&,./()",
+  ].map((letter, index) => [
+    letter,
+    [
+      552, 622, 527, 631, 552, 381, 574, 659, 328, 316, 630, 328, 965, 659, 604,
+      635, 622, 456, 471, 384, 646, 556, 828, 585, 559, 519, 731, 682, 705, 766,
+      664, 630, 751, 833, 385, 375, 730, 617, 988, 796, 770, 660, 770, 708, 594,
+      662, 779, 724, 1037, 707, 672, 635, 643, 426, 540, 523, 580, 517, 616,
+      489, 591, 606, 392, 239, 240, 304, 822, 275, 275, 452, 361, 362,
+    ][index] ?? 0,
+  ])
+);
+/** A letter not in `ADVANCES`: a wide one, so a title is never thought to fit when it doesn't. */
+const OTHER_ADVANCE = 800;
+
+export function titleTextWidth(text: string, size: number): number {
+  let thousandths = 0;
+  for (const letter of text) {
+    thousandths += ADVANCES.get(letter) ?? OTHER_ADVANCE;
+  }
+  return (thousandths * size) / 1000;
+}
+
+const SOFT_HYPHEN = "\u00AD";
+
+/**
+ * Whether a lane `width` points wide shows the first word of `title`, or
+ * each piece of it where it may break at a hyphen ("Quar-", "terly").
+ */
+export function laneTitleFits(
+  title: string,
+  width: number,
+  scale: number
+): boolean {
+  if (width >= NARROW_BLOCK_PT) {
+    return true;
+  }
+  const size = (width < SLIM_BLOCK_PT ? 9 : 10) * scale;
+  const [first = ""] = titleWords(hyphenate(title));
+  const pieces = first.split(SOFT_HYPHEN);
+  return pieces.every(
+    (piece, index) =>
+      titleTextWidth(index < pieces.length - 1 ? `${piece}-` : piece, size) <=
+      width - NARROW_CHROME_PT
+  );
+}
+
+interface Frame {
+  bottom: number;
+  top: number;
+}
+
+/** Room for a line of a slim block above a badge: 11pt and its padding. */
+const BADGE_LINE_ROOM_PT = 13;
+/** A badge over this much of a block's text from its top squeezes it. */
+const BADGE_TEXT_COMFORT_PT = 56;
+
+/** A badge over a block's first line: only where nothing else will do. */
+const COVERS_FIRST_LINE = 1000;
+
+function badgeCost(top: number, block: Frame): number {
+  const above = top - block.top;
+  // A short block's text has all of it the badge leaves at its foot.
+  const comfort = Math.min(
+    BADGE_TEXT_COMFORT_PT,
+    block.bottom - block.top - MORE_BADGE_PT.height
+  );
+  return above < BADGE_LINE_ROOM_PT
+    ? COVERS_FIRST_LINE
+    : Math.max(0, comfort - above);
+}
+
+/**
+ * Where a block's "+N" goes: between `from`, where the first block hidden
+ * behind it starts, and its foot, at the earliest place that costs its
+ * text least.
+ */
+export function badgeTop(block: Frame, from: number): number {
+  const last = Math.max(block.top, block.bottom - MORE_BADGE_PT.height);
+  const first = Math.min(Math.max(from, block.top), last);
+  const candidates = [
+    first,
+    block.top + BADGE_LINE_ROOM_PT,
+    block.top + BADGE_TEXT_COMFORT_PT,
+    last,
+  ]
+    .filter((top) => top >= first && top <= last)
+    .sort((a, b) => a - b);
+  let best = first;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (const top of candidates) {
+    const cost = badgeCost(top, block);
+    if (cost < bestCost) {
+      best = top;
+      bestCost = cost;
+    }
+  }
+  return best;
+}
+
+/** Undefined where the badge is too near the block's top for a line above it. */
+export function textAboveBadge(block: Frame, top: number): number | undefined {
+  const above = top - block.top;
+  return above >= BADGE_LINE_ROOM_PT && block.bottom > top ? above : undefined;
+}

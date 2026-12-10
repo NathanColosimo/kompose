@@ -1,17 +1,17 @@
-import { MenuView } from "@expo/ui/community/menu";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { memo } from "react";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
+import { formatLongDay } from "@/lib/time-format";
 import type { AllDayLayout } from "./all-day-bars";
 import {
   ALL_DAY_BAR_PT,
@@ -30,7 +30,11 @@ import {
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedOverRowAtom, useCarryGesture } from "./carry";
-import { createGutterPt, useGoogleEventColors } from "./day-column";
+import {
+  createGutterPt,
+  MoreEventRow,
+  useGoogleEventColors,
+} from "./day-column";
 import type {
   AllDayGoogleEvent,
   AllDayItem,
@@ -41,6 +45,7 @@ import type {
 import { allDayKey, taskMinutes } from "./day-items";
 import type { DayPager } from "./day-strip";
 import { DayStripRow } from "./day-strip";
+import { MoreMenu, MoreRow } from "./more-blocks";
 
 const AllDayEventBar = memo(function AllDayEventBarInner({
   continuesAfter,
@@ -170,70 +175,64 @@ function BarPlace({
   );
 }
 
-function itemTitle(item: AllDayItem): string {
-  return "task" in item
-    ? item.task.title
-    : item.source.event.summary || "(No title)";
-}
 function MoreAllDay({
   count,
-  date,
+  day,
   isShort,
   items,
   onOpen,
   onOpenTask,
+  style,
 }: {
   /** How many of the day's items have no bar. */
   count: number;
-  date: Temporal.PlainDate;
+  day: Temporal.PlainDate;
   /** "+2" alone, in a week's narrow day. */
   isShort: boolean;
   items: AllDayItem[];
   onOpen: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
+  style: ComponentProps<typeof MoreMenu>["style"];
 }) {
   const noun = items.some((item) => "task" in item) ? "item" : "event";
   return (
-    <MenuView
-      actions={items.map((item) => ({
-        id: allDayKey(item),
-        title: itemTitle(item),
-      }))}
-      onPressAction={({ nativeEvent }) => {
-        const picked = items.find(
-          (item) => allDayKey(item) === nativeEvent.event
-        );
-        if (picked) {
-          if ("task" in picked) {
-            onOpenTask(picked.task);
-          } else {
-            onOpen(picked.source);
-          }
-        }
-      }}
-      // The menu's host has no size of its own.
-      style={{ height: "100%" }}
-      title={date.toLocaleString(undefined, {
-        day: "numeric",
-        month: "long",
-        weekday: "long",
-      })}
+    <MoreMenu
+      badge={
+        <View className="h-full justify-center px-1">
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {isShort ? `+${count}` : `+${count} more`}
+          </Text>
+        </View>
+      }
+      heading={formatLongDay(day)}
+      hint={`Lists every all-day ${noun} this day`}
+      label={`${count} more all-day ${count === 1 ? noun : `${noun}s`}`}
+      style={style}
     >
-      <View
-        accessibilityHint={`Lists every all-day ${noun} this day`}
-        accessibilityLabel={`${count} more all-day ${count === 1 ? noun : `${noun}s`}`}
-        accessibilityRole="button"
-        accessible
-        className="h-full justify-center rounded px-1"
-      >
-        <Text
-          className="text-muted-foreground text-[10px]"
-          maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-        >
-          {isShort ? `+${count}` : `+${count} more`}
-        </Text>
-      </View>
-    </MenuView>
+      {items.map((item) =>
+        "task" in item ? (
+          <MoreRow
+            color={taskTagSwatch(item.task.tags)}
+            done={item.task.status === "done"}
+            key={allDayKey(item)}
+            onPress={() => onOpenTask(item.task)}
+            time="All day"
+            title={item.task.title}
+          />
+        ) : (
+          <MoreEventRow
+            key={allDayKey(item)}
+            onPress={() => onOpen(item.source)}
+            source={item.source}
+            time="All day"
+            title={eventTitle(item.source.event)}
+          />
+        )
+      )}
+    </MoreMenu>
   );
 }
 
@@ -391,24 +390,21 @@ export function AllDayRow({
       {(day) => (
         <View className="border-border h-full border-r">
           {layout.hidden[day.slot] ? (
-            <View
+            <MoreAllDay
+              count={layout.hidden[day.slot] ?? 0}
+              day={day.date}
+              isShort={count === 7}
+              items={items.get(day.key) ?? []}
+              onOpen={onOpen}
+              onOpenTask={onOpenTask}
               style={{
                 height: ALL_DAY_MORE_PT * scale,
                 left: inset.left,
-                position: "absolute",
-                right: inset.right,
                 top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
+                // The day's width, less its border and the bars' edges.
+                width: dayWidth - 1 - inset.left - inset.right,
               }}
-            >
-              <MoreAllDay
-                count={layout.hidden[day.slot] ?? 0}
-                date={day.date}
-                isShort={count === 7}
-                items={items.get(day.key) ?? []}
-                onOpen={onOpen}
-                onOpenTask={onOpenTask}
-              />
-            </View>
+            />
           ) : null}
         </View>
       )}
