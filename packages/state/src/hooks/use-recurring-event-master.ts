@@ -2,6 +2,7 @@
 
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useStateConfig } from "../config";
 import { getGoogleEventMastersByCalendarQueryKey } from "../google-calendar-query-keys";
 
@@ -65,6 +66,12 @@ export function useRecurringEventMaster(params: {
     staleTime: 5 * 60 * 1000,
   });
   const ready = seriesRuleReady(query);
+  const { refetch } = query;
+  // The same function every render: the calendar passes what it builds on
+  // this to every day it draws.
+  const retry = useCallback(() => {
+    refetch().catch(() => undefined);
+  }, [refetch]);
   // Only the fields callers read: spreading the query would track (and
   // re-render on) every one of its fields.
   return {
@@ -83,9 +90,7 @@ export function useRecurringEventMaster(params: {
     /** Its fetch waits for the network: it loads once back online. */
     rulePaused: enabled && query.isPaused,
     /** Load the series again (after it failed). */
-    retry: () => {
-      query.refetch().catch(() => undefined);
-    },
+    retry,
   };
 }
 

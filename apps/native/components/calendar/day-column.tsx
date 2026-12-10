@@ -39,7 +39,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { formatLongDay, formatShortDate } from "@/lib/time-format";
-import type { BlockMove } from "./block-drag";
+import type { BlockChange } from "./block-drag";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
@@ -218,6 +218,11 @@ function TimedGoogleEventBlock({
     />
   );
 }
+
+type DayBlock =
+  | { id: string; segment: PositionedGoogleEvent; type: "google-event" }
+  | { id: string; segment: TaskSegment; type: "task" }
+  | { id: string; segment: PositionedWorkout; type: "workout" };
 
 function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   const details: BlockDetail[] = [];
@@ -554,10 +559,12 @@ export const DayColumn = memo(function DayColumnInner({
   events,
   hourHeight,
   isToday,
-  onBlockDrag,
+  liftedId,
+  onBlockHeld,
+  onBlockLetGo,
   onCreateAt,
-  onMoveEvent,
-  onMoveTask,
+  onDragEvent,
+  onDragTask,
   onOpenEvent,
   onOpenTask,
   onOpenWorkout,
@@ -580,20 +587,26 @@ export const DayColumn = memo(function DayColumnInner({
   events: PositionedGoogleEvent[];
   hourHeight: number;
   isToday: boolean;
-  onBlockDrag: (
-    day: Temporal.PlainDate | null,
+  /** A task's id or an event's key. */
+  liftedId: string | null;
+  /** With the event, whose series then loads. */
+  onBlockHeld: (
+    day: Temporal.PlainDate,
+    id: string,
     event?: GoogleEventSource
   ) => void;
+  /** `lifted`: the drag changed nothing, so the block stays lifted. */
+  onBlockLetGo: (lifted: boolean) => void;
   onCreateAt: (day: Temporal.PlainDate, minutes: number) => void;
-  onMoveEvent: (
+  /** `putBack` undraws a change that isn't saved. */
+  onDragEvent: (
     event: PositionedGoogleEvent,
-    move: BlockMove,
+    change: BlockChange,
     putBack: () => void
   ) => void;
-  onMoveTask: (
-    task: TaskSelectDecoded,
-    start: Temporal.ZonedDateTime,
-    move: BlockMove,
+  onDragTask: (
+    task: TaskSegment,
+    change: BlockChange,
     putBack: () => void
   ) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
@@ -655,18 +668,27 @@ export const DayColumn = memo(function DayColumnInner({
     })
   );
   const dragOf = (
-    segment: DaySegment,
-    onDrop: (move: BlockMove, putBack: () => void) => void,
+    id: string,
+    segment: DayBlock["segment"],
+    onDrop: (change: BlockChange, putBack: () => void) => void,
     event?: GoogleEventSource
   ): BlockDrag => ({
     dayWidth,
-    onEnd: (move, putBack) => {
-      onBlockDrag(null);
-      if (move) {
-        onDrop(move, putBack);
+    // An overnight item's start is dragged on the day it starts, and its
+    // end on the day it ends.
+    edges: [
+      ...(segment.segmentStart.equals(segment.start) ? ["start" as const] : []),
+      ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
+    ],
+    endMinutes: segmentEndMinutes(segment),
+    lifted: liftedId === id,
+    onEnd: (change, putBack) => {
+      onBlockLetGo(change === null);
+      if (change) {
+        onDrop(change, putBack);
       }
     },
-    onStart: () => onBlockDrag(day, event),
+    onHold: () => onBlockHeld(day, id, event),
     scrollTop: dragScrollTop ?? 0,
     span: () => dragSpan(day),
     startMinutes: minutesFromMidnight(segment.segmentStart),
@@ -706,8 +728,9 @@ export const DayColumn = memo(function DayColumnInner({
                 event.source.accessRole
               ) === null
                 ? dragOf(
+                    eventKey(event.source),
                     event,
-                    (move, putBack) => onMoveEvent(event, move, putBack),
+                    (change, putBack) => onDragEvent(event, change, putBack),
                     event.source
                   )
                 : undefined
@@ -715,9 +738,9 @@ export const DayColumn = memo(function DayColumnInner({
             hitSlop={slops.get(eventKey(event.source))}
             hourHeight={hourHeight}
             item={event}
-            // With its start, so a moved event is a new block; see
+            // With its times, so a dragged event is a new block; see
             // `BlockDrag.onEnd`.
-            key={`${eventKey(event.source)}-${event.start.epochMilliseconds}`}
+            key={`${eventKey(event.source)}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
             onPress={() => onOpenEvent(event.source)}
             {...layouts.get(eventKey(event.source))}
           />
@@ -757,14 +780,14 @@ export const DayColumn = memo(function DayColumnInner({
               description={task.description}
               details={taskDetails(task)}
               done={task.status === "done"}
-              drag={dragOf(segment, (move, putBack) =>
-                onMoveTask(task, start, move, putBack)
+              drag={dragOf(task.id, segment, (change, putBack) =>
+                onDragTask(segment, change, putBack)
               )}
               end={end}
               height={blockHeight(minutes, hourHeight)}
               hitSlop={slops.get(task.id)}
               hourHeight={hourHeight}
-              key={`${task.id}-${start.epochMilliseconds}`}
+              key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               minutes={minutes}
               onPress={() => onOpenTask(task)}
               onToggleDone={() => onToggleTask(task)}

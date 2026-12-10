@@ -11,20 +11,11 @@ import { useAtomValue } from "jotai";
 import { useCallback } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { askEventSaveScope } from "@/lib/scope-alert";
-import type { BlockMove } from "./block-drag";
-import { moveTime } from "./block-drag";
+import type { BlockChange } from "./block-drag";
+import { changedTimes } from "./block-drag";
 import type { GoogleEventSource, PositionedGoogleEvent } from "./day-items";
 
-const MOVE_FAILED = "Couldn't move the event.";
-
-/**
- * Saves a timed event where a drag on the grid dropped it. One event changes
- * on screen at once and goes back if the save fails. A repeating event
- * first asks which events move, with the question the event editor asks for
- * a new time (see documents/mobile-event-editor.md); its series loads while
- * it is `held`, since the question needs it.
- */
-export function useEventMove(held: GoogleEventSource | null) {
+export function useEventDrag(held: GoogleEventSource | null) {
   const timeZone = useAtomValue(timezoneAtom);
   const {
     updateEvent: { mutate },
@@ -38,12 +29,12 @@ export function useEventMove(held: GoogleEventSource | null) {
   return useCallback(
     (
       { end, source, start }: PositionedGoogleEvent,
-      by: BlockMove,
-      /** Draws the block where it was again, for a move that isn't saved. */
+      by: BlockChange,
+      /** Draws the block as it was again, for a change that isn't saved. */
       putBack: () => void
     ) => {
       const { accountId, calendarId, event } = source;
-      const movedStart = moveTime(start, by);
+      const dragged = changedTimes(start, end, by);
       // An event keeps its own zone, which Google repeats a series in.
       const zone = eventTimeZone(event, timeZone);
       const at = (time: Temporal.ZonedDateTime) => ({
@@ -51,8 +42,8 @@ export function useEventMove(held: GoogleEventSource | null) {
         timeZone: zone,
       });
       const times = {
-        end: withEditedTime(event.end, at(moveTime(end, by))),
-        start: withEditedTime(event.start, at(movedStart)),
+        end: withEditedTime(event.end, at(dragged.end)),
+        start: withEditedTime(event.start, at(dragged.start)),
       };
       const save = (scope: RecurrenceScope) =>
         mutate(
@@ -66,7 +57,10 @@ export function useEventMove(held: GoogleEventSource | null) {
                 ? { ...event, ...times }
                 : { id: event.id, ...times },
             eventId: event.id,
-            failureMessage: MOVE_FAILED,
+            failureMessage:
+              by.lengthen === 0
+                ? "Couldn't move the event."
+                : "Couldn't change the event's length.",
             recurrenceScope: scope,
           },
           { onError: putBack }
@@ -75,14 +69,14 @@ export function useEventMove(held: GoogleEventSource | null) {
         save("this");
         return;
       }
-      // The answer may be Cancel, and a move of the series shows only once
-      // it has saved: the block waits where it was.
+      // The answer may be Cancel, and a change to the series shows only
+      // once it has saved: the block waits as it was.
       putBack();
 
       askEventSaveScope(
         {
           calendarMoved: false,
-          dateMoved: !movedStart.toPlainDate().equals(start.toPlainDate()),
+          dateMoved: !dragged.start.toPlainDate().equals(start.toPlainDate()),
           patternChanged: false,
           seriesRuleFailed: ruleFailed,
           seriesRuleLoaded: Boolean(event.recurrence?.length || ruleReady),
