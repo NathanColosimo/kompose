@@ -28,6 +28,7 @@ import {
 import { newTaskParamsFromLink } from "@/components/tasks/new-task-link";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { TaskRow } from "@/components/tasks/task-row";
+import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
@@ -39,6 +40,12 @@ interface TaskSection {
   title: string;
   tone?: "overdue";
 }
+
+/** How many days from today a task added from a list starts, if it has a day. */
+const NEW_TASK_STARTS_IN_DAYS: Record<string, number | undefined> = {
+  today: 0,
+  upcoming: 1,
+};
 
 /** How long a row stays, checked, after it is marked done. */
 const COMPLETE_BEAT_MS = 300;
@@ -108,9 +115,9 @@ function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
 }
 
 /**
- * The chips that pick the list: Inbox, Today, and one per tag. A tapped
- * chip turns dark in the next frame; the rows, which take longer to build,
- * follow in a transition.
+ * The chips that pick the list: Inbox, Today, Upcoming, and one per tag. A
+ * tapped chip turns dark in the next frame; the rows, which take longer to
+ * build, follow in a transition.
  */
 function ListChips({
   list,
@@ -138,13 +145,20 @@ function ListChips({
     >
       <FormChip
         // A tag deleted while its list is open leaves the inbox on screen.
-        active={chosen !== "today" && !tags.some((tag) => tag.id === chosen)}
+        active={
+          chosen !== "today" &&
+          chosen !== "upcoming" &&
+          !tags.some((tag) => tag.id === chosen)
+        }
         onPress={() => pick("inbox")}
       >
         Inbox
       </FormChip>
       <FormChip active={chosen === "today"} onPress={() => pick("today")}>
         Today
+      </FormChip>
+      <FormChip active={chosen === "upcoming"} onPress={() => pick("upcoming")}>
+        Upcoming
       </FormChip>
       {tags.map((tag) => {
         const active = tag.id === chosen;
@@ -175,6 +189,14 @@ function ListChips({
   );
 }
 
+function EmptyMessage({ children }: { children: string }) {
+  return (
+    <Text className="text-muted-foreground px-8 pt-16 text-center">
+      {children}
+    </Text>
+  );
+}
+
 export default function TasksScreen() {
   const timeZone = getSystemTimeZone();
   const today = Temporal.Now.plainDateISO(timeZone);
@@ -195,7 +217,7 @@ export default function TasksScreen() {
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
-  /** The list on screen: "inbox", "today", or a tag's ID. */
+  /** The list on screen: "inbox", "today", "upcoming", or a tag's ID. */
   const [list, setList] = React.useState("inbox");
   // A tag deleted while its list is open leaves the inbox on screen.
   const selectedTag = tags.find((tag) => tag.id === list) ?? null;
@@ -349,20 +371,25 @@ export default function TasksScreen() {
   };
 
   let items: TaskListItem[];
-  let emptyMessage: string;
+  let empty: React.ReactElement;
   if (selectedTag) {
     items = buildSectionItems(
       buildTagSections(tagOverdueTasks, tagTodoTasks, tagDoneTasks)
     );
-    emptyMessage = "No tasks with this tag yet.";
+    empty = <EmptyMessage>No tasks with this tag yet.</EmptyMessage>;
   } else if (isToday) {
     items = buildSectionItems(
       buildTodaySections(overdueTasks, plannedTasks, unplannedTasks, doneTasks)
     );
-    emptyMessage = "Nothing planned for today.";
+    empty = <EmptyMessage>Nothing planned for today.</EmptyMessage>;
+  } else if (list === "upcoming") {
+    items = buildSectionItems(upcomingSections(tasksQuery.data ?? [], today));
+    empty = <EmptyMessage>Nothing planned after today.</EmptyMessage>;
   } else {
     items = inboxTasks.map((task) => ({ task, type: "task" }));
-    emptyMessage = "Your inbox is empty. Tap + to add a task.";
+    empty = (
+      <EmptyMessage>Your inbox is empty. Tap + to add a task.</EmptyMessage>
+    );
   }
 
   return (
@@ -381,9 +408,11 @@ export default function TasksScreen() {
           item.type === "header" ? `header-${item.title}` : item.task.id
         }
         ListEmptyComponent={
-          <Text className="text-muted-foreground px-8 pt-16 text-center">
-            {tasksQuery.isLoading ? "Loading tasks…" : emptyMessage}
-          </Text>
+          tasksQuery.isLoading ? (
+            <EmptyMessage>Loading tasks…</EmptyMessage>
+          ) : (
+            empty
+          )
         }
         ListHeaderComponent={
           <ListChips list={list} onPick={setList} tags={tags} />
@@ -464,16 +493,19 @@ export default function TasksScreen() {
         <Stack.Toolbar.Button
           accessibilityLabel="New task"
           icon="plus"
-          onPress={() =>
+          onPress={() => {
             // A new task belongs to the list it was added from.
+            const startsIn = NEW_TASK_STARTS_IN_DAYS[list];
             router.push({
               params: {
-                ...(isToday ? { startDate: today.toString() } : {}),
+                ...(startsIn === undefined
+                  ? {}
+                  : { startDate: today.add({ days: startsIn }).toString() }),
                 ...(selectedTag ? { tagId: selectedTag.id } : {}),
               },
               pathname: "/task/new",
-            })
-          }
+            });
+          }}
         />
       </Stack.Toolbar>
     </>
