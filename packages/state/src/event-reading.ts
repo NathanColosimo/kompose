@@ -1,9 +1,3 @@
-import type { EventRecurrencePattern } from "@kompose/state/google-event-recurrence";
-import {
-  buildGoogleEventRecurrenceRule,
-  recurrenceUntilValue,
-  weekdayCodeOf,
-} from "@kompose/state/google-event-recurrence";
 import {
   deadlineEndsRepeat,
   resolveFields,
@@ -11,9 +5,24 @@ import {
 } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
-import type { Label } from "@kompose/task-parser/spans";
+import type { Label, Span } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
-import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import type { EventRecurrencePattern } from "./google-event-recurrence";
+import {
+  buildGoogleEventRecurrenceRule,
+  recurrenceUntilValue,
+  weekdayCodeOf,
+} from "./google-event-recurrence";
+
+/** When a new event happens: what typing its title can change. */
+export interface EventTimes {
+  allDay: boolean;
+  endDate: Temporal.PlainDate;
+  endTime: Temporal.PlainTime | null;
+  recurrence: string[];
+  startDate: Temporal.PlainDate;
+  startTime: Temporal.PlainTime | null;
+}
 
 /**
  * Days that are the start's own are left out of the rule, as the Repeat
@@ -78,18 +87,34 @@ export function readOnDay(
   };
 }
 
+/** "OOO dec 22 - jan 2": the filler is all the title there is. */
+function titleOf(spans: Span[], dropped: Label[], text?: string) {
+  return (
+    titleWithout(spans, dropped, text) ||
+    titleWithout(
+      spans.map(
+        (span): Span => (span.label === "F" ? { ...span, label: "T" } : span)
+      ),
+      dropped,
+      text
+    )
+  );
+}
+
 /**
- * `text` is the title as typed, when `read` is of it. A reading that leaves
- * no title isn't one, and `title` is null: "Lunch" alone is the title, not
- * noon.
+ * `initial` with the day, time, length and repeat read from its title, and
+ * the title without them. `text` is the title as typed, when `read` is of
+ * it. A reading that leaves no title isn't one, and `title` is null: "Lunch"
+ * alone is the title, not noon.
  */
-export function readEventTitle(
-  initial: EventDraft,
+export function readEventTitle<Draft extends EventTimes>(
+  initial: Draft,
   read: ParsedTask | null,
   timeZone: string,
   text?: string
-): { draft: EventDraft; title: string | null } {
-  if (!(read && initial.startTime && initial.endTime)) {
+): { draft: Draft; title: string | null } {
+  const timed = initial.startTime && initial.endTime;
+  if (!(read && (timed || read.allDay))) {
     return { draft: initial, title: null };
   }
   const dropped: Label[] = ["S", "M"];
@@ -99,30 +124,49 @@ export function readEventTitle(
       dropped.push("U");
     }
   }
-  const title = titleWithout(read.spans, dropped, text);
+  const title = titleOf(read.spans, dropped, text);
   if (!title) {
     return { draft: initial, title: null };
   }
 
+  const startDate = read.startDate ?? initial.startDate;
+  const rule = read.recurrence
+    ? repeatRule(read.recurrence, startDate, timeZone)
+    : null;
+  const recurrence = rule ? [rule] : initial.recurrence;
+  if (read.allDay) {
+    const last = read.dueDate ?? startDate;
+    return {
+      draft: {
+        ...initial,
+        allDay: true,
+        endDate:
+          Temporal.PlainDate.compare(last, startDate) > 0 ? last : startDate,
+        endTime: null,
+        recurrence,
+        startDate,
+        startTime: null,
+      },
+      title,
+    };
+  }
+  if (!(initial.startTime && initial.endTime)) {
+    return { draft: initial, title: null };
+  }
   const minutes =
     read.durationMinutes ??
     initial.startDate
       .toPlainDateTime(initial.startTime)
       .until(initial.endDate.toPlainDateTime(initial.endTime))
       .total("minutes");
-  const start = (read.startDate ?? initial.startDate).toPlainDateTime(
-    read.startTime ?? initial.startTime
-  );
+  const start = startDate.toPlainDateTime(read.startTime ?? initial.startTime);
   const end = start.add({ minutes });
-  const rule = read.recurrence
-    ? repeatRule(read.recurrence, start.toPlainDate(), timeZone)
-    : null;
   return {
     draft: {
       ...initial,
       endDate: end.toPlainDate(),
       endTime: end.toPlainTime(),
-      recurrence: rule ? [rule] : initial.recurrence,
+      recurrence,
       startDate: start.toPlainDate(),
       startTime: start.toPlainTime(),
     },

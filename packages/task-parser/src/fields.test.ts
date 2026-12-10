@@ -229,8 +229,13 @@ describe("whole days and ranges", () => {
     ["[T:offsite] [S:tomorrow all day]", "2026-10-24"],
     ["[T:offsite] [S:all-day monday]", "2026-10-26"],
   ])("%s takes the whole day without repeating", (marked, date) => {
-    const { recurrence, startDate, startTime } = fields(marked);
-    expect([startDate, startTime, recurrence]).toEqual([date, null, null]);
+    const { allDay, recurrence, startDate, startTime } = fields(marked);
+    expect([allDay, startDate, startTime, recurrence]).toEqual([
+      true,
+      date,
+      null,
+      null,
+    ]);
   });
 
   test.each([
@@ -242,8 +247,13 @@ describe("whole days and ranges", () => {
     ["[T:vacation] [S:next monday to friday]", "2026-10-26", "2026-10-30"],
     ["[T:vacation] from [S:monday until friday]", "2026-10-26", "2026-10-30"],
   ])("%s runs from its first day to its last", (marked, start, last) => {
-    const { dueDate, startDate, startTime } = fields(marked);
-    expect([startDate, startTime, dueDate]).toEqual([start, null, last]);
+    const { allDay, dueDate, startDate, startTime } = fields(marked);
+    expect([allDay, startDate, startTime, dueDate]).toEqual([
+      true,
+      start,
+      null,
+      last,
+    ]);
   });
 
   test("an hour after a cue the model left out is still a time", () => {

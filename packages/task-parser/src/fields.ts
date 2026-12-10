@@ -19,6 +19,11 @@ import type { Label, Span } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
+  /**
+   * The start takes whole days: "all day", or a range of days ("dec 19-21")
+   * that's due on its last. An event's, not a task's.
+   */
+  allDay: boolean;
   description: string | null;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number | null;
@@ -632,6 +637,7 @@ export function resolveFields({
   const due = resolvePieces(duePieces, dueFrom);
 
   return {
+    allDay: takesWholeDays(anchor),
     description: sentence(cleanField(prose.D)) || null,
     dueDate: due?.date ?? anchor?.lastDay ?? null,
     durationMinutes:
@@ -691,6 +697,11 @@ function repeatEndCue(due: Span | undefined, text?: string) {
     return null;
   }
   return cue === "through" || cue === "thru" ? "through" : "until";
+}
+
+/** "all day", or a range of days with no time ("dec 19-21"). */
+function takesWholeDays(when: ReturnType<typeof resolveWhen>) {
+  return Boolean(when?.allDay || (when?.lastDay && !when.time));
 }
 
 /** Minutes in an explicit time range ("2-2:30"). */

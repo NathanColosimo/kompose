@@ -63,6 +63,7 @@ function draft(text: string, task: ParsedTask | null): TaskDraft {
     return task;
   }
   return {
+    allDay: false,
     description: null,
     dueDate: null,
     durationMinutes: null,

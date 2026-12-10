@@ -14,6 +14,7 @@ import {
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
+import { readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import {
   calendarEventEditBlockReason,
@@ -49,7 +50,6 @@ import type {
   EditEventDraft,
   EventDraft,
 } from "@/components/calendar/calendar-editor-types";
-import { readEventTitle } from "@/components/calendar/event-reading";
 import { draftTimes } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
