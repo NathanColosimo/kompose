@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Kernel } from "./kernel";
+import { Kernel, wasmKernel } from "./kernel";
 import type { Int8Matrix } from "./weights";
 
 function random(seed: number) {
@@ -45,7 +45,7 @@ function reference() {
 
 /** x · Wᵀ + bias through a kernel (placing takes the matrix's data). */
 function kernelLinear(relaxed: boolean) {
-  const kernel = new Kernel({ relaxed });
+  const kernel = new Kernel(wasmKernel({ relaxed }));
   const linear = kernel.linear({ ...weight }, bias);
   kernel.view(kernel.scratch, x.length).set(x);
   return kernel.view(linear(kernel.scratch, n), n * rows);

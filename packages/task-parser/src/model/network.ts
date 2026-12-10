@@ -92,13 +92,7 @@ function tagSimilarity(words: Matrix, input: Encoded, scores: Float32Array) {
   });
 }
 
-/** The encoder's operations: kernel.ts, or the phone's native module. */
-export type EncoderKernel = Pick<
-  Kernel,
-  "attention" | "linear" | "norm" | "scratch" | "view"
->;
-
-function embedding(weights: Weights, kernel: EncoderKernel) {
+function embedding(weights: Weights, kernel: Kernel) {
   const words = tensor(weights, "words.weight");
   const specials = tensor(weights, "specials.weight");
   const shapes = tensor(weights, "shapes.weight");
@@ -132,7 +126,7 @@ function embedding(weights: Weights, kernel: EncoderKernel) {
 }
 
 /** Prepare the ELECTRA encoder and the span and tag heads once per model. */
-export function createNetwork(weights: Weights, kernel: EncoderKernel) {
+export function createNetwork(weights: Weights, kernel: Kernel) {
   const { dim, heads, layers } = weights.config;
   const embed = embedding(weights, kernel);
   const words = tensor(weights, "words.weight");

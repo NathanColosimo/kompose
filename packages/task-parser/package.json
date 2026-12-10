@@ -17,7 +17,6 @@
   "devDependencies": {
     "@kompose/config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "wabt": "1.0.39"
+    "typescript": "catalog:"
   }
 }

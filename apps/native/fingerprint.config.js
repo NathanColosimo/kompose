@@ -5,9 +5,18 @@
  * script runs in an EAS build, so editing one shouldn't ship a binary.
  * A file that fails to load is silently ignored; check the change with
  * `npx expo-updates fingerprint:generate --platform ios`.
+ * The task parser kernel's C is shared with the web, outside the local module
+ * that compiles it (modules/task-parser-kernel/ios/kernel.c includes it).
  * @type {import('@expo/fingerprint').Config}
  */
 module.exports = {
+  extraSources: [
+    {
+      filePath: "../../packages/task-parser/src/model/kernel.c",
+      reasons: ["taskParserKernel"],
+      type: "file",
+    },
+  ],
   sourceSkips: [
     "AutolinkingConfigPaths",
     "EasJson",
