@@ -1666,6 +1666,7 @@ function readDayClause(
     phrase.day?.type === "weekday" && day.value.type === "weekday";
   if (
     phrase.day &&
+    RANGE_END_TYPES.has(day.value.type) &&
     !phrase.repeat &&
     !marker &&
     !(weekdays && !(phrase.time && readTime(tokens, i + day.length, true))) &&
@@ -1691,6 +1692,13 @@ function readDayClause(
   return read(null, day.length);
 }
 
+/** Days that can end a range: not "eow" or "next month". */
+const RANGE_END_TYPES = new Set<DaySpec["type"]>([
+  "date",
+  "monthDay",
+  "relative",
+  "weekday",
+]);
 const RANGE_GAPS = new Set([
   "to",
   "-",
