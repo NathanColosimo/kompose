@@ -73,14 +73,6 @@ A sheet or dialog close handler finishes its exit animation before notifying the
   - `packages/state/src/atoms/google-data.ts` (calendars per account)
   - `packages/state/src/hooks/use-google-events.ts` (imported via `@kompose/state/hooks`)
 
-### Calendar implementation
-
-- Layout: `apps/native/app/(tabs)/(calendar)/_layout.tsx`
-- Screen: `apps/native/app/(tabs)/(calendar)/index.tsx`
-  - Includes time gutter, day columns, event/task blocks, and create/edit modals.
-  - Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
-  - Reads directly from the normal granular task/account/calendar/event caches.
-
 ## Navigation and pages
 
 - **Only one screen may answer `/`.** Tasks is `/`, the calendar
@@ -130,6 +122,22 @@ from. Settings pages are made of the same `FormSection` cards.
 picked from, in forms and in sheets. It replaced SwiftUI's graphical
 `DatePicker`, which always draws some day as chosen (an unset date had to
 be set to today for its calendar to open) and is set in the system font.
+
+## Calendar tab
+
+### Views
+
+- Pull-to-refresh waits for its own requests to settle and restores the scroll position. Background fetches do not control its spinner or scroll restoration.
+
+### Paging
+
+`day-strip.tsx` is the pager: a drag moves one strip of days on the UI
+thread, and React draws the next neighbours only once it has landed.
+
+- **A page turn draws no day again.** A day's header and column are
+  memoized and take their day as a `YYYY-MM-DD` string; keep their props
+  stable. Don't make a turn set state that they read: a redraw before the
+  strip moved is what made paging slow.
 
 ## Settings
 

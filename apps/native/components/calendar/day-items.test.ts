@@ -1,0 +1,103 @@
+/// <reference types="bun" />
+
+import { expect, test } from "bun:test";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
+import { Temporal } from "temporal-polyfill";
+import type { DaySegment } from "./day-items";
+import {
+  googleEventsByDay,
+  segmentEndMinutes,
+  taskSegmentsByDay,
+} from "./day-items";
+
+const TIME_ZONE = "America/New_York";
+
+function googleEvent(
+  start: GoogleEventWithSource["event"]["start"],
+  end: GoogleEventWithSource["event"]["end"]
+): GoogleEventWithSource {
+  return { accountId: "a", calendarId: "c", event: { end, id: "e", start } };
+}
+
+/** A timed event's parts, by day. */
+function timedParts(start: string, end: string) {
+  return googleEventsByDay(
+    [googleEvent({ dateTime: start }, { dateTime: end })],
+    [],
+    TIME_ZONE
+  ).timed;
+}
+
+/** Each day's parts as "HH:MM–HH:MM", by day. */
+function parts(byDay: Map<string, DaySegment[]>) {
+  return Object.fromEntries(
+    [...byDay].map(([day, segments]) => [
+      day,
+      segments.map(
+        ({ segmentEnd, segmentStart }) =>
+          `${segmentStart.toPlainTime().toString().slice(0, 5)}–${segmentEnd.toPlainTime().toString().slice(0, 5)}`
+      ),
+    ])
+  );
+}
+
+test("an overnight event is on both days, cut at midnight", () => {
+  const timed = timedParts(
+    "2026-12-02T22:00:00-05:00",
+    "2026-12-03T01:30:00-05:00"
+  );
+  expect(parts(timed)).toEqual({
+    "2026-12-02": ["22:00–00:00"],
+    "2026-12-03": ["00:00–01:30"],
+  });
+  const [first] = timed.get("2026-12-02") ?? [];
+  expect(first && segmentEndMinutes(first)).toBe(24 * 60);
+});
+
+test("an event that ends at midnight is not on the next day", () => {
+  const timed = timedParts(
+    "2026-12-02T23:00:00-05:00",
+    "2026-12-03T00:00:00-05:00"
+  );
+  expect([...timed.keys()]).toEqual(["2026-12-02"]);
+});
+
+test("a zero-length event at midnight is a point on its own day", () => {
+  const timed = timedParts(
+    "2026-12-03T00:00:00-05:00",
+    "2026-12-03T00:00:00-05:00"
+  );
+  expect(parts(timed)).toEqual({ "2026-12-03": ["00:00–00:00"] });
+});
+
+test("an all-day event is on each day up to its exclusive end", () => {
+  const { allDay, timed } = googleEventsByDay(
+    [googleEvent({ date: "2026-12-11" }, { date: "2026-12-13" })],
+    [],
+    TIME_ZONE
+  );
+  expect([...allDay.keys()]).toEqual(["2026-12-11", "2026-12-12"]);
+  expect(timed.size).toBe(0);
+});
+
+test("a task is at least fifteen minutes long, and unscheduled ones are left out", () => {
+  const task = (fields: Partial<TaskSelectDecoded>) =>
+    fields as TaskSelectDecoded;
+  const byDay = taskSegmentsByDay(
+    [
+      task({
+        durationMinutes: 5,
+        startDate: Temporal.PlainDate.from("2026-12-02"),
+        startTime: Temporal.PlainTime.from("09:00"),
+      }),
+      task({
+        durationMinutes: 30,
+        startDate: Temporal.PlainDate.from("2026-12-02"),
+        startTime: null,
+      }),
+    ],
+    TIME_ZONE
+  );
+  expect(parts(byDay)).toEqual({ "2026-12-02": ["09:00–09:15"] });
+});

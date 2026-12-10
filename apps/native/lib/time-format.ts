@@ -22,6 +22,15 @@ export function formatShortDate(date: Temporal.PlainDate): string {
   return date.toLocaleString(undefined, { day: "numeric", month: "short" });
 }
 
+/** "Wednesday, December 9". */
+export function formatLongDay(date: Temporal.PlainDate): string {
+  return date.toLocaleString(undefined, {
+    day: "numeric",
+    month: "long",
+    weekday: "long",
+  });
+}
+
 export function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
