@@ -23,7 +23,7 @@ export function formatShortDate(date: Temporal.PlainDate): string {
   return date.toLocaleString(undefined, { day: "numeric", month: "short" });
 }
 
-function plural(count: number, unit: string): string {
+export function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
