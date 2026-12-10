@@ -51,6 +51,8 @@ import { RefreshControl, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import type { BlockMove } from "@/components/calendar/block-drag";
+import { moveTime } from "@/components/calendar/block-drag";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,
@@ -83,9 +85,8 @@ import {
   TIME_GUTTER_WIDTH_PT,
   useDayPager,
 } from "@/components/calendar/day-strip";
+import { useEventMove } from "@/components/calendar/event-move";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
-import type { TaskMove } from "@/components/calendar/task-drag";
-import { moveTime } from "@/components/calendar/task-drag";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
@@ -284,20 +285,21 @@ export default function CalendarTab() {
     [mutateTask]
   );
 
-  // The day a task is being dragged from, and where the grid was scrolled;
-  // the grid holds still meanwhile.
-  const [taskDrag, setTaskDrag] = useState<{
+  const [blockDrag, setBlockDrag] = useState<{
     day: string;
+    event: GoogleEventSource | null;
     scrollTop: number;
   } | null>(null);
-  const pager = useDayPager({ enabled: taskDrag === null });
+  const pager = useDayPager({ enabled: blockDrag === null });
+  const moveEvent = useEventMove(blockDrag?.event ?? null);
   // Only the start changes, so a "This and following" move keeps each
   // later occurrence's own length.
   const moveTask = useCallback(
     (
       task: TaskSelectDecoded,
       start: Temporal.ZonedDateTime,
-      move: TaskMove
+      move: BlockMove,
+      putBack: () => void
     ) => {
       const target = moveTime(start, move);
       const update = {
@@ -309,10 +311,11 @@ export default function CalendarTab() {
         },
       };
       if (task.seriesMasterId) {
+        putBack();
         askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
         return;
       }
-      mutateTask(update);
+      mutateTask(update, { onError: putBack });
     },
     [mutateTask]
   );
@@ -387,16 +390,20 @@ export default function CalendarTab() {
   }, []);
   useFocusEffect(useCallback(() => () => setChosenSlot(null), []));
 
-  const startOrEndTaskDrag = useCallback(
-    (day: Temporal.PlainDate | null) =>
-      setTaskDrag(
-        day && { day: day.toString(), scrollTop: scrollOffsetRef.current }
+  const startOrEndBlockDrag = useCallback(
+    (day: Temporal.PlainDate | null, event: GoogleEventSource | null = null) =>
+      setBlockDrag(
+        day && {
+          day: day.toString(),
+          event,
+          scrollTop: scrollOffsetRef.current,
+        }
       ),
     []
   );
   // Read when a drag moves, so a day already drawn isn't drawn again each
   // time the days in view change.
-  const taskDragSpan = useCallback(
+  const dragSpan = useCallback(
     (day: Temporal.PlainDate) => {
       const daysBefore = store.get(currentDateAtom).until(day).days;
       return {
@@ -553,7 +560,7 @@ export default function CalendarTab() {
                 tintColor={isDarkColorScheme ? "#fafafa" : "#0a0a0a"}
               />
             }
-            scrollEnabled={taskDrag === null}
+            scrollEnabled={blockDrag === null}
             scrollEventThrottle={16}
             // iOS scrolls to the top on taps in the navigation bar, which
             // here would jump the day to midnight whenever a header control
@@ -595,24 +602,25 @@ export default function CalendarTab() {
                 ))}
               </View>
 
-              <DayStripRow pager={pager} raisedDay={taskDrag?.day}>
+              <DayStripRow pager={pager} raisedDay={blockDrag?.day}>
                 {({ key }) => (
                   <DayColumn
                     dayKey={key}
                     dayWidth={pager.dayWidth}
                     dragScrollTop={
-                      taskDrag?.day === key ? taskDrag.scrollTop : null
+                      blockDrag?.day === key ? blockDrag.scrollTop : null
                     }
+                    dragSpan={dragSpan}
                     events={timedEventsByDay.get(key) ?? NO_ITEMS}
                     isToday={key === todayKey}
+                    onBlockDrag={startOrEndBlockDrag}
                     onCreateAt={chooseSlot}
+                    onMoveEvent={moveEvent}
                     onMoveTask={moveTask}
                     onOpenEvent={openEvent}
                     onOpenTask={openTask}
                     onOpenWorkout={openWorkout}
-                    onTaskDrag={startOrEndTaskDrag}
                     onToggleTask={toggleTaskDone}
-                    taskDragSpan={taskDragSpan}
                     tasks={taskSegments.get(key) ?? NO_ITEMS}
                     timeZone={timeZone}
                     visibleDays={pager.count}
