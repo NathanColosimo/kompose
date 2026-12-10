@@ -70,6 +70,8 @@ itself is the calendar's slot chooser (see "Calendar tab").
   that is the screen's first child.
 - **A tab's bar has room for its title and three buttons.** Given a fourth,
   iOS folds the buttons into a menu.
+- **A native bar button has an action or a menu, not both,** so the
+  calendar's + has no long-press menu.
 
 ### Pages, sheets and menus
 
