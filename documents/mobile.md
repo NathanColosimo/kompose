@@ -101,6 +101,17 @@ A sheet or dialog close handler finishes its exit animation before notifying the
 - React Navigation theme tokens:
   - `apps/native/lib/theme.ts`
 
+## Navigation and pages
+
+- **Only one screen may answer `/`.** Tasks is `/`, the calendar
+  `/calendar`, Settings and its pages `/settings/…`. A group in parentheses
+  adds nothing to the address, so when all three tabs had an `index.tsx`,
+  `/` matched them all and a link to the app opened the calendar.
+
+### Links
+
+Every address works as a `kompose://` link, and any app can open one.
+
 ## Auth + RPC
 
 - Better Auth client: `apps/native/lib/auth-client.ts`
