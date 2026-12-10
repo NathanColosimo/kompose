@@ -11,8 +11,8 @@ import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
 
 /**
- * Fetch Google events for each selected calendar in each of `windows` (the
- * month windows from `eventWindowsAtom`), one query per calendar and month.
+ * Fetch Google events for each selected calendar in each of `windows`
+ * (month windows, from `monthWindows`), one query per calendar and month.
  */
 export function useGoogleEvents({
   visibleCalendars,
@@ -31,36 +31,27 @@ export function useGoogleEvents({
     [visibleCalendars, windows]
   );
 
-  // Structural sharing keeps the events array stable when data is unchanged,
-  // avoiding unnecessary calendar layout work on refetch.
+  // Keyed by query: TanStack Query merges a combined result into the last
+  // one by position, so in a list a month added in front left every event a
+  // new copy, and every day of the calendar was drawn again. Keyed, each
+  // query's events keep their identity, and the result stays the same object
+  // while nothing changed.
   const combine = useCallback(
-    (queries: UseQueryResult<GoogleEvent[]>[]) => {
-      // An event that crosses a month boundary is in both months' results.
-      const events = new Map<string, GoogleEventWithSource>();
-      queries.forEach((query, index) => {
-        const source = sources[index];
-        if (!(source && query.data)) {
-          return;
-        }
-        const { accountId, calendarId } = source.calendar;
-        for (const event of query.data) {
-          events.set(`${accountId}:${calendarId}:${event.id}`, {
-            accountId,
-            calendarId,
-            event,
-          });
-        }
-      });
-      return {
-        events: [...events.values()],
-        isFetching: queries.some((query) => query.isFetching),
-        isLoading: queries.some((query) => query.isLoading),
-      };
-    },
+    (queries: UseQueryResult<GoogleEvent[]>[]) =>
+      Object.fromEntries(
+        sources.map(({ calendar, window }, index) => [
+          getGoogleEventsQueryKey(calendar, window).join("\u0000"),
+          {
+            accountId: calendar.accountId,
+            calendarId: calendar.calendarId,
+            events: queries[index]?.data,
+          },
+        ])
+      ),
     [sources]
   );
 
-  return useQueries({
+  const byQuery = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
       queryFn: async () =>
@@ -76,4 +67,21 @@ export function useGoogleEvents({
       staleTime: 60_000,
     })),
   });
+
+  return useMemo(() => {
+    // An event that crosses a month boundary is in both months' results.
+    const events = new Map<string, GoogleEventWithSource>();
+    for (const { accountId, calendarId, events: listed } of Object.values(
+      byQuery
+    )) {
+      for (const event of listed ?? []) {
+        events.set(`${accountId}:${calendarId}:${event.id}`, {
+          accountId,
+          calendarId,
+          event,
+        });
+      }
+    }
+    return { events: [...events.values()] };
+  }, [byQuery]);
 }
