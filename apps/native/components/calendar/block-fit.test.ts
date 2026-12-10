@@ -1,7 +1,20 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { fitBlockRest, lineBottoms, wholeLinesHeight } from "./block-fit";
+import {
+  breakAtSoftHyphen,
+  cutTitle,
+  fitBlockRest,
+  hyphenate,
+  isStub,
+  lineBottoms,
+  minBlockHeight,
+  wholeLinesHeight,
+  wholeWordsThatFit,
+} from "./block-fit";
+
+/** A title's soft hyphens shown as "-". */
+const shown = (title: string) => hyphenate(title).replaceAll("\u00AD", "-");
 
 test("a row that doesn't fit whole is left out", () => {
   expect(fitBlockRest({ detailCount: 2, roomPt: 20, scale: 1 })).toEqual({
@@ -43,6 +56,19 @@ test("no room shows nothing", () => {
   });
 });
 
+test("a short block is drawn a line tall when nothing starts under it", () => {
+  // A 15-minute block at 9:30, 14pt tall, and the next block at 10:00.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570, 600] })).toBe(22);
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570] })).toBe(22);
+});
+
+test("a short block stops at the block that starts right under it", () => {
+  // The next block starts at 9:45: no more room than the 15 minutes.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [570, 585] })).toBe(14);
+  // One that started earlier, or at the same time, is beside it or under it.
+  expect(minBlockHeight({ gap: 1, top: 570, tops: [435, 570, 570] })).toBe(22);
+});
+
 test("text with less room than its lines shows the whole lines that fit", () => {
   // Two title lines, the time, one detail row.
   const bottoms = lineBottoms({
@@ -59,4 +85,102 @@ test("text with less room than its lines shows the whole lines that fit", () => 
   expect(wholeLinesHeight(50, bottoms)).toBe(41);
   // One line of title always shows.
   expect(wholeLinesHeight(6, bottoms)).toBe(14);
+});
+
+test("a title that fits its lines with every word whole is drawn as it is", () => {
+  expect(wholeWordsThatFit(["Lunch ", "with ", "Sam"], 4)).toBeNull();
+  expect(wholeWordsThatFit(["Follow-", "up call"], 2)).toBeNull();
+});
+
+test("a title with more lines than it may take keeps the words on those lines", () => {
+  expect(
+    wholeWordsThatFit(["Design ", "review — ", "mobile ", "nav and more"], 3)
+  ).toBe(4);
+});
+
+test("a title is cut before a word too long for a line", () => {
+  expect(
+    wholeWordsThatFit(["Design ", "review — ", "mobile ", "navigat", "ion"], 5)
+  ).toBe(4);
+  // The last line it may take ends inside the word.
+  expect(wholeWordsThatFit(["Team ", "offsi", "te plan"], 2)).toBe(1);
+});
+
+test("no word fits when the first is too long for a line", () => {
+  expect(wholeWordsThatFit(["Dent", "ist"], 3)).toBe(0);
+});
+
+test("a word broken at a soft hyphen is whole", () => {
+  expect(
+    wholeWordsThatFit(["Quar\u00AD", "terly ", "plan\u00AD", "ning"], 4)
+  ).toBeNull();
+});
+
+test("a word broken at a soft hyphen onto the line out of sight is cut", () => {
+  expect(
+    wholeWordsThatFit(["Quar\u00AD", "terly ", "plan\u00AD", "ning"], 3)
+  ).toBe(1);
+});
+
+test("a word broken at a set break is whole", () => {
+  expect(wholeWordsThatFit(["plan-\u200B", "ning"], 2)).toBeNull();
+  expect(wholeWordsThatFit(["Deep plan-\u200B", "ning"], 1)).toBe(1);
+});
+
+test("a word iOS breaks past a soft hyphen breaks at the hyphen instead", () => {
+  const text = "Quar\u00ADter\u00ADly plan\u00ADning";
+  expect(
+    breakAtSoftHyphen(text, [
+      "Quar\u00AD",
+      "ter\u00ADly ",
+      "plan\u00ADn",
+      "ing",
+    ])
+  ).toBe("Quar\u00ADter\u00ADly plan-\u200Bning");
+});
+
+test("a title iOS broke only at soft hyphens and spaces needs no break set", () => {
+  expect(
+    breakAtSoftHyphen("Quar\u00ADter\u00ADly", ["Quar\u00AD", "ter\u00ADly"])
+  ).toBeNull();
+  // A word too long for a line before its first soft hyphen: nothing to set.
+  expect(breakAtSoftHyphen("Standup", ["Stan", "dup"])).toBeNull();
+});
+
+test("a first word with too few letters on its line is a stub", () => {
+  expect(isStub("Ro")).toBe(true);
+  expect(isStub("Stand")).toBe(true);
+  expect(isStub("Standu")).toBe(false);
+  expect(isStub("Re\u00ADfa")).toBe(true);
+});
+
+test("long words break between syllables", () => {
+  expect(shown("Quarterly planning")).toBe("Quar-ter-ly plan-ning");
+  expect(shown("Refactor calendar grid")).toBe("Refac-tor cal-en-dar grid");
+  expect(shown("Farmers market")).toBe("Farm-ers mar-ket");
+  expect(shown("Prototype")).toBe("Pro-to-type");
+  expect(shown("Morning run")).toBe("Morn-ing run");
+});
+
+test("a word with no break in the patterns stays whole", () => {
+  expect(shown("Standup")).toBe("Standup");
+  expect(shown("Roadmap review")).toBe("Roadmap re-view");
+});
+
+test("short words and names stay whole", () => {
+  expect(shown("Call mom")).toBe("Call mom");
+  expect(shown("Lunch with Sam")).toBe("Lunch with Sam");
+  expect(shown("Flight to SFO (UA 512)")).toBe("Flight to SFO (UA 512)");
+  expect(shown("1:1 with Priya")).toBe("1:1 with Priya");
+});
+
+test("an ellipsis alone on a line doesn't fit", () => {
+  expect(wholeWordsThatFit(["Lunch ", "with", "…"], 3)).toBe(1);
+});
+
+test("a cut title ends after a word, not a dash", () => {
+  const words = ["Design", "review", "—", "mobile", "navigation"];
+  expect(cutTitle(words, 4)).toBe("Design review — mobile…");
+  expect(cutTitle(words, 3)).toBe("Design review…");
+  expect(cutTitle(words, 0)).toBe("Design…");
 });

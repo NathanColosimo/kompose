@@ -154,6 +154,24 @@ thread, and React draws the next neighbours only once it has landed.
 `calendar-blocks.tsx` draws a block, and `block-fit.ts` decides what fits
 it; its tests hold the cases.
 
+- **A title keeps its words whole** (`BlockTitle`). Left to itself iOS
+  cuts the last line mid-word and breaks a long word anywhere, with no
+  hyphen. So:
+  - words go from the title's end until what is left fits;
+  - a long word breaks at a soft hyphen ("Quar-", "terly"), and a word cut
+    there counts as whole;
+  - a first word too long for its line, with no break that fits, is cut on
+    one line ("Stan…");
+  - where that leaves fewer than six letters ("R…", `isStub`), the block
+    draws no title, only its colour;
+  - where no word fits before the ellipsis, iOS ends the line itself.
+- Tried and dropped for titles:
+  - hyphenation rules of our own: they broke "plann-ing" and "Stan-dup".
+    The breaks are the `hyphen` package's TeX patterns;
+  - iOS's own hyphenation (`NSParagraphStyle.hyphenationFactor`): React
+    Native's `Text` can't reach it;
+  - each title stepped down in size until its longest word fits: a day's
+    titles at three sizes read as three kinds of thing.
 - **Blocks are laid out in JavaScript,** because which text fits a block
   depends on its height. That is too slow to redo on each frame of a pinch,
   so a pinch sets one transform on the laid-out grid, and on release the
