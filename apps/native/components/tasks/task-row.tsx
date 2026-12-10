@@ -23,7 +23,9 @@ import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeabl
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
   Extrapolation,
+  FadeOut,
   interpolate,
+  LinearTransition,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
@@ -47,6 +49,10 @@ export interface TaskRowActions {
   ) => void;
   onToggleDone: (task: TaskSelectDecoded) => void;
 }
+
+const ROW_MOVE_MS = 180;
+export const ROW_MOVES = LinearTransition.duration(ROW_MOVE_MS);
+export const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
 
 const SWIPE_ACTION_WIDTH = 72;
 const SWIPE_CIRCLE = 36;
@@ -254,7 +260,7 @@ export function TaskDetail({
 
 // Memoized: each chip tap tells a list's rows whether it is on screen, and
 // no row's own props change then.
-export function TaskRow({
+export const TaskRow = React.memo(function TaskRowInner({
   actions,
   completing,
   hiddenTagId,
@@ -503,4 +509,4 @@ export function TaskRow({
       </View>
     </ReanimatedSwipeable>
   );
-}
+});

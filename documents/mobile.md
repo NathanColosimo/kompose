@@ -129,6 +129,26 @@ picked from, in forms and in sheets. It replaced SwiftUI's graphical
 `DatePicker`, which always draws some day as chosen (an unset date had to
 be set to today for its calendar to open) and is set in the system font.
 
+## Tasks tab
+
+### Lists are kept built
+
+Building a screen of rows holds the app for 35 to 70 ms, so every list's
+rows are built ahead and a chip only changes which list shows (`TaskList`
+in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
+
+- **No row renders when a chip is tapped.** `TaskRow` is memoized, and the
+  screen passes it mutation functions, not mutation objects, which are new
+  on every render.
+- Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
+  its views out again and restarts its effects, so the rows came 50 to 150
+  ms after the chip), and fading the rows in (it read as a blink).
+
+### Rows
+
+- Rows have `layout` and `exiting` animations and no `entering`: it would
+  also run on the rows a list builds after it is shown.
+
 ## Calendar tab
 
 ### Views
