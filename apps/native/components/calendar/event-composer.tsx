@@ -103,14 +103,14 @@ export function EventComposer({
   }>({ plus: EMPTY_DRAFT, slot: null });
 
   const startDay = start?.day ?? today;
+  const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
   const reading = useEventTitleReading({
-    day: startDay,
     // The model loads with the first open, not with the calendar.
     isWanted: composer.isOpen,
+    slot: { day: initialDraft.startDate, time: initialDraft.startTime },
     title: summary,
     without,
   });
-  const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
   const { calendarMenu, canSave, draft, repeat, save, savedTitle } =
     useEventEditor({
       editsState,
@@ -227,9 +227,10 @@ export function EventComposer({
   const readsWhen =
     savedTitle !== summary.trim() &&
     Boolean(
-      reading.parse.task?.spans.some(
-        ({ label }) => label === "S" || label === "M"
-      )
+      reading.parse.task?.allDay ||
+        reading.parse.task?.spans.some(
+          ({ label }) => label === "S" || label === "M"
+        )
     );
   const repeatWords = repeat.read && repeat.words;
   const { notice } = added;

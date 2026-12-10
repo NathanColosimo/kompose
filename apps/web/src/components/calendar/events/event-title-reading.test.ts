@@ -16,7 +16,6 @@ import {
   whenChanged,
 } from "./event-title-reading";
 
-const timeZone = "America/New_York";
 // A Wednesday.
 const now = Temporal.ZonedDateTime.from(
   "2026-12-02T09:00:00-05:00[America/New_York]"
@@ -56,9 +55,9 @@ function reading(marked: string, edits: WhenEdits = {}) {
   const { title, values } = readWhen({
     base: slot,
     edits,
+    now,
     read,
     text,
-    timeZone,
   });
   return { ...shown(values), moments: values.startMoment, title };
 }

@@ -334,7 +334,12 @@ function joinRanges(spans: Span[], text: string) {
   return joined.length === spans.length ? spans : joined;
 }
 
-function prepareSpans(original: Span[], text?: string) {
+/**
+ * The model's spans as the fields read them: ranges joined, a number that
+ * is the title's put back in it, a stretch the model read as a repeat made
+ * a start.
+ */
+export function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
     (span, i) => span.start < (original[i - 1]?.start ?? 0)
@@ -591,6 +596,20 @@ export function splitRepeatTime(span: Span): Span[] {
     }
   }
   return [span];
+}
+
+/**
+ * Whether the start names no day of its own: a time alone ("at 3pm",
+ * "11pm-1am") or nothing, so an event's slot can give the day. "This
+ * afternoon" and "tonight" are today's.
+ */
+export function startNamesNoDay(
+  spans: Span[],
+  now: Temporal.ZonedDateTime,
+  text?: string
+) {
+  const { phrase } = collectFields(spans, now, text).startPieces;
+  return !(phrase.day || phrase.repeat || phrase.start || phrase.today);
 }
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */

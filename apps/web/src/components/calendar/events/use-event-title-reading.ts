@@ -16,6 +16,7 @@ import type {
   UseFormGetValues,
   UseFormSetValue,
 } from "react-hook-form";
+import { Temporal } from "temporal-polyfill";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
@@ -65,9 +66,9 @@ export function useEventTitleReading<
   // While a newer text is being read, the reading is of an earlier one.
   const reading = readWhen({
     ...when,
+    now: Temporal.Now.zonedDateTimeISO(timeZone),
     read: magic.parse.task,
     text: done ? text : undefined,
-    timeZone,
   });
 
   const show = (read: typeof reading, readText: string | null) => {
@@ -149,9 +150,9 @@ export function useEventTitleReading<
       show(
         readWhen({
           ...when,
+          now: Temporal.Now.zonedDateTimeISO(timeZone),
           read,
           text,
-          timeZone,
         }),
         text
       );

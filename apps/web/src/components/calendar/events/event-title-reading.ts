@@ -152,22 +152,29 @@ function withEndAfterStart(values: WhenValues): WhenValues {
 export function readWhen({
   base,
   edits,
+  now,
   read,
   text,
-  timeZone,
 }: {
   base: WhenValues;
   edits: WhenEdits;
+  /** In the app's time zone. */
+  now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
   text?: string;
-  timeZone: string;
 }): { title: string | null; values: WhenValues } {
   const times = timesOf(base);
   const { draft, title } = times
     ? readEventTitle(
         times,
-        read && readOnDay(read, times.startDate, timeZone, text),
-        timeZone,
+        read &&
+          readOnDay(
+            read,
+            { day: times.startDate, time: times.startTime },
+            now,
+            text
+          ),
+        now.timeZoneId,
         text
       )
     : { draft: null, title: null };
