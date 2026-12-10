@@ -60,6 +60,7 @@ import {
   RAIL_PT,
   textAboveBadge,
 } from "./block-fit";
+import type { BlockMenuOf } from "./block-menu";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
@@ -753,6 +754,7 @@ export const DayColumn = memo(function DayColumnInner({
   hourHeight,
   isToday,
   liftedId,
+  menuOf,
   onBlockHeld,
   onBlockLetGo,
   onCreateAt,
@@ -777,6 +779,8 @@ export const DayColumn = memo(function DayColumnInner({
   isToday: boolean;
   /** A task's id or an event's key. */
   liftedId: string | null;
+  /** In the workspace, the menu of a block that can be picked up. */
+  menuOf?: BlockMenuOf;
   /** With the event, whose series then loads. */
   onBlockHeld: (
     day: Temporal.PlainDate,
@@ -986,6 +990,12 @@ export const DayColumn = memo(function DayColumnInner({
     const allDay =
       "source" in what ? allDayDates(segment.start, segment.end) : null;
     const days = allDay ? allDay.start.until(allDay.end).days : 1;
+    // An overnight item's start is dragged on the day it starts, and its
+    // end on the day it ends.
+    const edges = [
+      ...(segment.segmentStart.equals(segment.start) ? ["start" as const] : []),
+      ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
+    ];
     return {
       carry: {
         from: {
@@ -996,16 +1006,10 @@ export const DayColumn = memo(function DayColumnInner({
         id,
         what,
       },
-      // An overnight item's start is dragged on the day it starts, and its
-      // end on the day it ends.
-      edges: [
-        ...(segment.segmentStart.equals(segment.start)
-          ? ["start" as const]
-          : []),
-        ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
-      ],
+      edges,
       endMinutes: segmentEndMinutes(segment),
       lifted: liftedId === id,
+      menu: menuOf?.(what, edges.length > 0 ? { day: dayKey, id } : undefined),
       onEnd: (change, putBack) => {
         onBlockLetGo(change === null);
         if (change) {

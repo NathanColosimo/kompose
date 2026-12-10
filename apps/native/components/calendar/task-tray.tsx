@@ -135,6 +135,7 @@ export function TrayCarry({
   className,
   grid: { count, dayWidth, firstDay, hourHeight, onDrop, onHold, onLetGo },
   enabled = true,
+  onPutBack,
   task,
   width,
 }: {
@@ -143,6 +144,8 @@ export function TrayCarry({
   className?: string;
   enabled?: boolean;
   grid: TrayGrid;
+  /** Let go with nothing changed: back over the tray, or canceled. */
+  onPutBack?: () => void;
   task: TaskSelectDecoded;
   width?: number;
 }) {
@@ -178,6 +181,7 @@ export function TrayCarry({
     onEnd: (change, putBack) => {
       onLetGo();
       if (!change) {
+        onPutBack?.();
         return;
       }
       // Dropped on the day it has already, with no time, it is as it was.

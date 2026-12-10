@@ -1,6 +1,7 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
+import { useRef } from "react";
 import { View } from "react-native";
 import { carriedAtom } from "@/components/calendar/carry";
 import type { DragSession } from "@/components/calendar/drag-session";
@@ -14,9 +15,11 @@ import {
   TrayCarry,
   trayDropAtom,
 } from "@/components/calendar/task-tray";
+import { RowMenuContext } from "@/components/tasks/task-row";
 import { Text } from "@/components/ui/text";
 import { useSurfaceClass } from "@/lib/layout";
 import { cn } from "@/lib/utils";
+import type { BlockMenuHandle } from "@/modules/key-commands";
 
 /**
  * What a task carried out of the sidebar needs of the workspace's calendar,
@@ -44,7 +47,8 @@ export const sidebarDropAtom = atom((get) =>
 
 /**
  * A row of the workspace's sidebar, which a hold carries onto the calendar
- * as a tray chip is carried. Anywhere else, the row as it is.
+ * as a tray chip is carried; let go where it was, it shows the row's menu.
+ * Anywhere else, the row as it is.
  */
 export function SidebarCarry({
   children,
@@ -57,6 +61,7 @@ export function SidebarCarry({
   // The row's own height and colour: the chip's card, `h-full`, collapses
   // a list's rows.
   const surface = useSurfaceClass();
+  const menu = useRef<BlockMenuHandle>(null);
   if (!tray) {
     return children;
   }
@@ -69,9 +74,14 @@ export function SidebarCarry({
         // A new day or time draws it anew, which ends the carry of the
         // task: the calendar draws it now.
         key={`${task.startDate} ${task.startTime}`}
+        onPutBack={() => menu.current?.present().catch(() => undefined)}
         task={task}
       >
-        {children}
+        {/* With no grid in view, nothing carries the row: a hold opens
+            iOS's own menu. */}
+        <RowMenuContext value={tray.enabled ? menu : null}>
+          {children}
+        </RowMenuContext>
       </TrayCarry>
     </DragSessionContext>
   );

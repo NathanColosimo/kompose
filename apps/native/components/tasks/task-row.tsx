@@ -46,7 +46,8 @@ import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
-import type { BlockMenuItem } from "@/modules/key-commands";
+import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
+import { BlockMenu } from "@/modules/key-commands";
 
 export interface TaskRowActions {
   onDelete: (task: TaskSelectDecoded) => void;
@@ -65,13 +66,13 @@ export const ROW_MOVES = LinearTransition.duration(ROW_MOVE_MS);
 export const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
 
 /** An item of a row's or a block's menu, and what picking it does. */
-type MenuAction = BlockMenuItem & {
+export type MenuAction = BlockMenuItem & {
   icon: React.ComponentProps<typeof Link.MenuAction>["icon"];
   run: () => void;
 };
 
 /** A task's Mark as done, or as not done, in a row's or a block's menu. */
-function doneAction(isDone: boolean, run: () => void): MenuAction {
+export function doneAction(isDone: boolean, run: () => void): MenuAction {
   return {
     icon: isDone ? "arrow.uturn.backward.circle" : "checkmark.circle",
     id: "done",
@@ -79,6 +80,14 @@ function doneAction(isDone: boolean, run: () => void): MenuAction {
     title: isDone ? "Mark as not done" : "Mark as done",
   };
 }
+
+/**
+ * A row's menu in the workspace's sidebar, where a hold carries the row
+ * before iOS's long-press menu can open: `SidebarCarry` opens it from code
+ * when the row is let go where it was, and a secondary click opens it.
+ */
+export const RowMenuContext =
+  React.createContext<React.RefObject<BlockMenuHandle | null> | null>(null);
 
 /** One of a row's menu's items, as the phone's long-press menu lists it. */
 function linkAction(item: MenuAction) {
@@ -530,7 +539,7 @@ export const TaskRow = React.memo(function TaskRowInner({
     ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
     : { date: today, icon: Sun, label: "Today" };
   const { days, rest } = rowMenu(task, actions, canMove, today);
-  const inSidebar = useWorkspaceRole() === "sidebar";
+  const menuRef = React.use(RowMenuContext);
 
   function run(action: () => void) {
     swipeable.current?.close();
@@ -562,7 +571,7 @@ export const TaskRow = React.memo(function TaskRowInner({
     React.startTransition(() => actions.onToggleDone(task));
   }
 
-  return (
+  const row = (
     <ReanimatedSwipeable
       animationOptions={SWIPE_SPRING}
       enabled={selected === null}
@@ -655,9 +664,7 @@ export const TaskRow = React.memo(function TaskRowInner({
               />
             </Pressable>
           </Link.Trigger>
-          {/* In the sidebar a hold carries the row onto the calendar; iOS's
-              menu would take that hold. */}
-          {inSidebar ? null : (
+          {menuRef ? null : (
             <Link.Menu>
               {linkAction(doneAction(isDone, toggleDone))}
               <Link.Menu inline>{days.map(linkAction)}</Link.Menu>
@@ -695,5 +702,21 @@ export const TaskRow = React.memo(function TaskRowInner({
         )}
       </View>
     </ReanimatedSwipeable>
+  );
+  if (!menuRef) {
+    return row;
+  }
+  // While tasks are being selected, it has none, as the phone's row.
+  const items =
+    selected === null ? [doneAction(isDone, toggleDone), ...days, ...rest] : [];
+  return (
+    <BlockMenu
+      items={items}
+      onSelect={(id) => items.find((item) => item.id === id)?.run()}
+      ref={menuRef}
+      title={task.title}
+    >
+      {row}
+    </BlockMenu>
   );
 });

@@ -7,7 +7,7 @@ import {
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { createContext, use, useEffect, useRef, useState } from "react";
 import type { GestureResponderEvent } from "react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -28,6 +28,8 @@ import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { THEME } from "@/lib/theme";
+import type { BlockMenuHandle } from "@/modules/key-commands";
+import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes, isUnchanged } from "./block-drag";
@@ -46,6 +48,7 @@ import {
   wholeLinesHeight,
   wholeWordsThatFit,
 } from "./block-fit";
+import type { BlockMenuSpec } from "./block-menu";
 import type { Carry } from "./carry";
 import { useCarryGesture } from "./carry";
 import type { Grab } from "./drag-session";
@@ -950,6 +953,8 @@ export interface BlockDrag {
   endMinutes: number;
   /** Held, or held and let go where it was. */
   lifted: boolean;
+  /** In the workspace, its menu, which a block let go where it was shows. */
+  menu?: BlockMenuSpec;
   /**
    * `change` is null when the drag changed nothing. A changed block stays
    * drawn as it was dropped until its save draws it there (as a new block:
@@ -976,6 +981,7 @@ function useBlockDrag(
   const placement = positionStyle(position);
   const { hourHeight, minHeight = 0 } = position;
   const session = useGridDrag();
+  const menu = useCardMenu(drag?.menu);
   const [resized, setResized] = useState<BlockChange | null>(null);
   // How far the grid was scrolled at the block's last step.
   const [scrollTop, setScrollTop] = useState(0);
@@ -998,7 +1004,12 @@ function useBlockDrag(
       ...drag.carry,
       hours: { height: taken.hours.height, width: placement.width },
     },
-    onEnd: (change, putBack) => drag?.onEnd(change, putBack),
+    onEnd: (change, putBack) => {
+      drag?.onEnd(change, putBack);
+      if (!change) {
+        menu.open();
+      }
+    },
     onHold: () => drag?.onHold(),
     take: (event) => {
       "worklet";
@@ -1043,19 +1054,22 @@ function useBlockDrag(
   const shown = resized ? changedTimes(times.start, times.end, resized) : times;
   const liftedParts = drag?.lifted && {
     blockHeight: height,
-    handles: drag.edges.map(
-      (edge): ResizeHandleProps => ({
-        blockHeight: height,
-        edge,
-        onGrab: (at) => {
-          "worklet";
-          const scrolledTo = session.grab({ ...taken, part: edge }, at);
-          if (scrolledTo !== null) {
-            scheduleOnRN(holdHandle, scrolledTo);
-          }
-        },
-      })
-    ),
+    // While its menu is open the block shows no handles: Resize gives them.
+    handles: menu.isOpen
+      ? []
+      : drag.edges.map(
+          (edge): ResizeHandleProps => ({
+            blockHeight: height,
+            edge,
+            onGrab: (at) => {
+              "worklet";
+              const scrolledTo = session.grab({ ...taken, part: edge }, at);
+              if (scrolledTo !== null) {
+                scheduleOnRN(holdHandle, scrolledTo);
+              }
+            },
+          })
+        ),
     label: formatTimeRange(shown.start, shown.end),
     visibleTop: top - scrollTop,
   };
@@ -1070,6 +1084,7 @@ function useBlockDrag(
       width: placement.width,
     },
     liftedParts,
+    menu,
     pan: carried.pan,
     placement: { ...placement, height },
     style: [
@@ -1085,6 +1100,53 @@ function useBlockDrag(
       carried.carried ? { opacity: 0 } : null,
     ],
   };
+}
+
+/**
+ * A block's menu (`BlockMenu`) in the workspace, with what `open` shows
+ * beside the block from code; without `spec`, none.
+ */
+export function useCardMenu(spec: BlockMenuSpec | undefined) {
+  const ref = useRef<BlockMenuHandle>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const open = () => {
+    if (spec) {
+      setIsOpen(true);
+      ref.current?.present().catch(() => setIsOpen(false));
+    }
+  };
+  return { close: () => setIsOpen(false), isOpen, open, ref, spec };
+}
+
+/** A block's card in its menu (`useCardMenu`), which a secondary click opens too. */
+export function CardMenu({
+  children,
+  menu: { close, ref, spec },
+}: {
+  children: ReactElement;
+  menu: ReturnType<typeof useCardMenu>;
+}) {
+  if (!spec) {
+    return children;
+  }
+  const putDown = () => {
+    close();
+    spec.putDown();
+  };
+  return (
+    <BlockMenu
+      items={spec.items}
+      onDismiss={putDown}
+      onSelect={(id) => {
+        putDown();
+        spec.items.find((item) => item.id === id)?.run();
+      }}
+      ref={ref}
+      title={spec.title}
+    >
+      {children}
+    </BlockMenu>
+  );
 }
 
 interface CardProps
@@ -1202,7 +1264,9 @@ export function EventBlock({
         // Held in the style: an opacity class here never reached the screen.
         style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
-        <EventCard {...rest} {...dragged.card} />
+        <CardMenu menu={dragged.menu}>
+          <EventCard {...rest} {...dragged.card} />
+        </CardMenu>
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>
@@ -1387,7 +1451,9 @@ export function TaskBlock({
         // Held in the style: an opacity class here never reached the screen.
         style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
-        <TaskCard {...rest} done={done} {...dragged.card} />
+        <CardMenu menu={dragged.menu}>
+          <TaskCard {...rest} done={done} {...dragged.card} />
+        </CardMenu>
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>

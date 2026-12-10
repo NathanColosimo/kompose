@@ -36,17 +36,12 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
-  RECURRENCE_SCOPE_OPTIONS,
-  SCOPE_DIALOG_COPY,
-} from "@kompose/state/recurrence-scope-options";
-import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
-import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CalendarOption,
@@ -58,7 +53,7 @@ import { readEventTitle } from "@/components/calendar/event-reading";
 import { draftTimes } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
-import { askEventSaveScope, askScope } from "@/lib/scope-alert";
+import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
@@ -227,7 +222,7 @@ function recurrenceToSend(
 // happen rather than what's still in the editor.
 const CREATE_FAILED = "Couldn't create the event.";
 const SAVE_FAILED = "Couldn't save your changes to the event.";
-const DELETE_FAILED = "Couldn't delete the event.";
+export const DELETE_FAILED = "Couldn't delete the event.";
 const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
 
@@ -515,20 +510,7 @@ export function useEventEditor({
       });
       onClose();
     };
-    if (repeats(draft)) {
-      askScope({
-        destructive: true,
-        message: SCOPE_DIALOG_COPY.deleteEvent.description,
-        onPick: deleteIn,
-        options: RECURRENCE_SCOPE_OPTIONS,
-        title: SCOPE_DIALOG_COPY.deleteEvent.title,
-      });
-      return;
-    }
-    Alert.alert("Delete event?", "This can't be undone.", [
-      { style: "cancel", text: "Cancel" },
-      { onPress: () => deleteIn("this"), style: "destructive", text: "Delete" },
-    ]);
+    askDeleteEvent(repeats(draft), deleteIn);
   }
 
   // The day the repeat's unstated days count from: the start, in the

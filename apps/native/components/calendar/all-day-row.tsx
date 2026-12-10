@@ -4,7 +4,7 @@ import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { memo } from "react";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -21,12 +21,15 @@ import {
 } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { EVENT_FROM_ROW_MINUTES } from "./block-drag";
+import type { BlockMenuOf, BlockMenuSpec } from "./block-menu";
 import {
   AllDayBlock,
   AllDayTaskBlock,
+  CardMenu,
   MAX_CALENDAR_TEXT_SCALE,
   minDrawnMinutes,
   useCalendarTextScale,
+  useCardMenu,
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedOverRowAtom, useCarryGesture } from "./carry";
@@ -91,7 +94,7 @@ function BarPlace({
 }: {
   /** Something carried is over the row. */
   behindHeld: boolean;
-  children: ReactNode;
+  children: ReactElement;
   count: number;
   dayWidth: number;
   /** How many days it covers on its page. */
@@ -99,6 +102,7 @@ function BarPlace({
   drag:
     | {
         carry: Omit<Carry, "hours">;
+        menu?: BlockMenuSpec;
         /** Its length in the hours. */
         minutes: number;
         onEnd: (
@@ -123,9 +127,15 @@ function BarPlace({
       (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
     width: dayWidth - 1 - createGutterPt(count),
   };
+  const menu = useCardMenu(drag?.menu);
   const { carried, pan } = useCarryGesture({
     carry: drag && { ...drag.carry, hours },
-    onEnd: (change, putBack, rowDay) => drag?.onEnd(change, putBack, rowDay),
+    onEnd: (change, putBack, rowDay) => {
+      drag?.onEnd(change, putBack, rowDay);
+      if (!change) {
+        menu.open();
+      }
+    },
     onHold: () => drag?.onHold(),
     take: (event) => {
       "worklet";
@@ -169,7 +179,7 @@ function BarPlace({
           },
         ]}
       >
-        {children}
+        <CardMenu menu={menu}>{children}</CardMenu>
       </Animated.View>
     </GestureDetector>
   );
@@ -240,6 +250,7 @@ export function AllDayRow({
   hourHeight,
   items,
   layout,
+  menuOf,
   onBarHeld,
   onBarLetGo,
   onDragEvent,
@@ -252,6 +263,8 @@ export function AllDayRow({
   hourHeight: number;
   items: ByDay<AllDayItem>;
   layout: AllDayLayout;
+  /** In the workspace, the menu of a bar that can be picked up. */
+  menuOf?: BlockMenuOf;
   /** The bar's first day on its page, its key, and an event's source. */
   onBarHeld: (
     day: Temporal.PlainDate,
@@ -298,6 +311,8 @@ export function AllDayRow({
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
         const id = allDayKey(item);
+        const what =
+          "task" in item ? { task: item.task } : { source: item.source };
         const canMove =
           "task" in item ||
           calendarEventEditBlockReason(
@@ -335,11 +350,9 @@ export function AllDayRow({
                     carry: {
                       from: { day: item.date, length: minutes },
                       id,
-                      what:
-                        "task" in item
-                          ? { task: item.task }
-                          : { source: item.source },
+                      what,
                     },
+                    menu: menuOf?.(what),
                     minutes,
                     onEnd,
                     onHold: () =>
