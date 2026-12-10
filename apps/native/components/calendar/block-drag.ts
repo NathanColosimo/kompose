@@ -21,19 +21,13 @@ export function moveTime(
   return time.add({ days: move.days }).add({ minutes: move.minutes });
 }
 
-/**
- * Where a dragged block lands: the visible day under the finger, and the
- * 15-minute slot nearest its moved top. The grid is 60pt an hour, so the
- * finger's vertical travel in points is minutes. Under half a slot of
- * travel keeps the time as it was.
- */
 export function snapBlockMove({
   dayWidth,
   daysAfter,
   daysBefore,
   fingerX,
   startMinutes,
-  translationY,
+  travelMinutes,
 }: {
   dayWidth: number;
   /** Visible days after the block's day. */
@@ -44,15 +38,16 @@ export function snapBlockMove({
   fingerX: number;
   /** Minutes from midnight to the block's top on its day. */
   startMinutes: number;
-  translationY: number;
+  /** The finger's travel down the grid, in minutes at the grid's hour height. */
+  travelMinutes: number;
 }): BlockMove {
   const days = Math.min(
     Math.max(Math.floor(fingerX / dayWidth), -daysBefore),
     daysAfter
   );
   const minutes =
-    Math.round(translationY / SLOT_MINUTES) === 0
+    Math.round(travelMinutes / SLOT_MINUTES) === 0
       ? 0
-      : nearestSlotMinutes(startMinutes + translationY) - startMinutes;
+      : nearestSlotMinutes(startMinutes + travelMinutes) - startMinutes;
   return { days, minutes };
 }

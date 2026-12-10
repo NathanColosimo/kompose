@@ -1,0 +1,145 @@
+import type { ReactElement, ReactNode } from "react";
+import { useState } from "react";
+import type {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  RefreshControlProps,
+} from "react-native";
+import { View } from "react-native";
+import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
+import type { AnimatedRef } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useScrollOffset,
+  useSharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+/** A pinch takes an hour's height between these, in points. */
+const MIN_HOUR_HEIGHT_PT = 40;
+const MAX_HOUR_HEIGHT_PT = 120;
+
+/** Where a pinch has taken the grid: the scroll keeps the hour under the fingers there. */
+interface Zoom {
+  hourHeight: number;
+  scrollTop: number;
+}
+
+/**
+ * A pinch only transforms the laid-out grid. On release the screen has to
+ * draw a new `TimeGrid` (a new `key`) at `onZoom`'s height and scroll.
+ */
+export function TimeGrid({
+  children,
+  hourHeight,
+  initialScrollTop,
+  onScroll,
+  onZoom,
+  refreshControl,
+  scrollEnabled,
+  scrollRef,
+}: {
+  /** The grid, 24 hours tall. */
+  children: ReactNode;
+  /** The height the grid is laid out at. */
+  hourHeight: number;
+  /** How far the grid starts scrolled; read once, as it is laid out. */
+  initialScrollTop: () => number;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onZoom: (hourHeight: number, scrollTop: number) => void;
+  refreshControl: ReactElement<RefreshControlProps>;
+  scrollEnabled: boolean;
+  scrollRef: AnimatedRef<Animated.ScrollView>;
+}) {
+  // Kept as it was first given: a new `contentOffset` would scroll the grid.
+  const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
+  const scrollTop = useScrollOffset(scrollRef, useSharedValue(contentOffset.y));
+  const viewportHeight = useSharedValue(0);
+  // Set from a pinch's first move until the new grid replaces this one.
+  const zoom = useSharedValue<Zoom | null>(null);
+  const pinchStartHeight = useSharedValue(hourHeight);
+  /** The time under the fingers when the pinch began, in hours from midnight. */
+  const anchorHour = useSharedValue(0);
+
+  const pinch = usePinchGesture({
+    onActivate: (event) => {
+      "worklet";
+      // A second pinch before the new grid is drawn goes on from the first.
+      const from = zoom.get() ?? { hourHeight, scrollTop: scrollTop.get() };
+      pinchStartHeight.set(from.hourHeight);
+      anchorHour.set((from.scrollTop + event.focalY) / from.hourHeight);
+    },
+    onDeactivate: () => {
+      "worklet";
+      const to = zoom.get();
+      if (to) {
+        scheduleOnRN(onZoom, to.hourHeight, to.scrollTop);
+      }
+    },
+    onUpdate: (event) => {
+      "worklet";
+      const height = Math.min(
+        Math.max(pinchStartHeight.get() * event.scale, MIN_HOUR_HEIGHT_PT),
+        MAX_HOUR_HEIGHT_PT
+      );
+      // The anchor hour stays under the fingers, as far as the grid's ends
+      // let it scroll.
+      const furthest = Math.max(0, 24 * height - viewportHeight.get());
+      zoom.set({
+        hourHeight: height,
+        scrollTop: Math.min(
+          Math.max(anchorHour.get() * height - event.focalY, 0),
+          furthest
+        ),
+      });
+    },
+  });
+
+  const zoomStyle = useAnimatedStyle(() => {
+    const to = zoom.get();
+    if (!to) {
+      return { transform: [{ translateY: 0 }, { scaleY: 1 }] };
+    }
+    const scale = to.hourHeight / hourHeight;
+    // Drawn where a grid laid out at the new height and scrolled to its
+    // place would be, wherever this one is scrolled (two fingers scroll it
+    // too). The scale is about the grid's middle, 12 hours down.
+    return {
+      transform: [
+        {
+          translateY:
+            scrollTop.get() - to.scrollTop - 12 * hourHeight * (1 - scale),
+        },
+        { scaleY: scale },
+      ],
+    };
+  });
+
+  return (
+    <GestureDetector gesture={pinch}>
+      <View
+        className="flex-1"
+        onLayout={(event) =>
+          viewportHeight.set(event.nativeEvent.layout.height)
+        }
+      >
+        <Animated.ScrollView
+          className="flex-1"
+          contentOffset={contentOffset}
+          onScroll={onScroll}
+          ref={scrollRef}
+          refreshControl={refreshControl}
+          scrollEnabled={scrollEnabled}
+          scrollEventThrottle={16}
+          // iOS scrolls to the top on a tap in the navigation bar, which
+          // here would jump the day to midnight.
+          scrollsToTop={false}
+        >
+          <Animated.View className="flex-row" style={zoomStyle}>
+            {children}
+          </Animated.View>
+        </Animated.ScrollView>
+      </View>
+    </GestureDetector>
+  );
+}

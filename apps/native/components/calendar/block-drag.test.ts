@@ -12,7 +12,7 @@ test("a drag lands on the day under the finger and the nearest slot", () => {
       ...threeDays,
       fingerX: 115,
       startMinutes: 9 * 60,
-      translationY: 52,
+      travelMinutes: 52,
     })
   ).toEqual({ days: 1, minutes: 45 });
   expect(
@@ -20,7 +20,7 @@ test("a drag lands on the day under the finger and the nearest slot", () => {
       ...threeDays,
       fingerX: 96,
       startMinutes: 9 * 60,
-      translationY: -6,
+      travelMinutes: -6,
     })
   ).toEqual({ days: 0, minutes: 0 });
 });
@@ -34,11 +34,11 @@ test("a move a day later and two hours earlier lands there", () => {
 
 test("a drag lands on a slot, and a hold without one keeps the time", () => {
   const offGrid = { ...threeDays, fingerX: 50, startMinutes: 23 * 60 + 50 };
-  expect(snapBlockMove({ ...offGrid, translationY: -15 })).toEqual({
+  expect(snapBlockMove({ ...offGrid, travelMinutes: -15 })).toEqual({
     days: 0,
     minutes: -20,
   });
-  expect(snapBlockMove({ ...offGrid, translationY: 3 })).toEqual({
+  expect(snapBlockMove({ ...offGrid, travelMinutes: 3 })).toEqual({
     days: 0,
     minutes: 0,
   });
@@ -50,7 +50,7 @@ test("a drag stays on the visible days", () => {
       ...threeDays,
       fingerX: -350,
       startMinutes: 9 * 60,
-      translationY: 0,
+      travelMinutes: 0,
     })
   ).toEqual({ days: -1, minutes: 0 });
 });
