@@ -88,9 +88,13 @@ export interface RepeatSpec {
 }
 
 export interface Phrase {
+  /** "all day": the whole day, so no time. */
+  allDay?: boolean;
   businessShift: number;
   day?: DaySpec;
   end?: TimeSpec;
+  /** The last of a range of days: the 21st of "dec 19-21". */
+  lastDay?: DaySpec;
   /** "later this week", "after lunch" alone, "2 weeks after I finish". */
   needsDate?: boolean;
   /** "eod": the day, explicitly with no time. */
@@ -1529,6 +1533,12 @@ function readIdiom(
   marker: Marker
 ): Read<null> {
   const first = tokens[i];
+  // "all day", "all-day": not "every day".
+  const dash = is(tokens[i + 1], "-") ? 1 : 0;
+  if (is(first, "all") && is(tokens[i + 1 + dash], "day")) {
+    phrase.allDay = true;
+    return read(null, 2 + dash);
+  }
   const the = is(first, "the") ? 1 : 0;
   if (wordsAt(tokens, i + the, "week", "after", "next")) {
     placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
@@ -1601,6 +1611,16 @@ function readClause(
     phrase[shift.value.field] += shift.value.days;
     return read(null, shift.length);
   }
+  const lastDay = readLastMonthDay(tokens, phrase, i);
+  if (lastDay) {
+    // "every weekday 8:30am, nov 2-20" repeats until the 20th.
+    if (phrase.repeat) {
+      phrase.repeat.until ??= lastDay;
+    } else {
+      phrase.lastDay = lastDay;
+    }
+    return read("range", 1);
+  }
   const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
   if (afterTime) {
     return read(null, afterTime);
@@ -1647,6 +1667,22 @@ function readDayClause(
     });
     return read(null, day.length);
   }
+  // "mon-fri" is a weekly repeat's days (weekdayList); "fri 6pm - sun 6pm",
+  // with a clock at both ends, is one stretch.
+  const weekdays =
+    phrase.day?.type === "weekday" && day.value.type === "weekday";
+  if (
+    phrase.day &&
+    !phrase.repeat &&
+    !marker &&
+    !(weekdays && !(phrase.time && readTime(tokens, i + day.length, true))) &&
+    endsRange(tokens[i - 1])
+  ) {
+    // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
+    // the range.
+    phrase.lastDay ??= day.value;
+    return read("range", day.length);
+  }
   placeDay(phrase, day.value, marker);
   // "labor day weekend", "july 4th weekend"
   if (
@@ -1660,6 +1696,51 @@ function readDayClause(
     phrase.part ??= "night";
   }
   return read(null, day.length);
+}
+
+const RANGE_GAPS = new Set([
+  "to",
+  "-",
+  "–",
+  "—",
+  "through",
+  "thru",
+  "until",
+  "till",
+  "til",
+]);
+
+/** Whether `token` joins a range's first day to its last. */
+function endsRange(token: Token | undefined) {
+  return RANGE_GAPS.has(word(token) ?? "");
+}
+
+/**
+ * The last day of "dec 19-21" or "dec 19 through 21": a bare day of the
+ * month after a date's range word, not the clock "21".
+ */
+function readLastMonthDay(
+  tokens: Token[],
+  phrase: Phrase,
+  i: number
+): DaySpec | null {
+  // A repeat's "starting nov 2-20" holds its first day in `start`.
+  const day = phrase.day ?? phrase.start;
+  const token = tokens[i];
+  if (
+    day?.type !== "date" ||
+    phrase.lastDay ||
+    token?.kind !== "number" ||
+    !Number.isInteger(token.value) ||
+    token.value < 1 ||
+    token.value > 31 ||
+    token.value <= day.day ||
+    !endsRange(tokens[i - 1]) ||
+    (readTime(tokens, i, true)?.length ?? 1) > 1
+  ) {
+    return null;
+  }
+  return { ...day, day: token.value };
 }
 
 /** "starting", "until": where the next day goes. */
@@ -1758,7 +1839,13 @@ function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
     return zone.length;
   }
   const text = word(tokens[i]) ?? "";
-  if (phrase.end || !RANGE_WORDS.has(text)) {
+  if (
+    phrase.end ||
+    !RANGE_WORDS.has(text) ||
+    // "9am and 3pm" are two times; "between 9 and 3" is a range.
+    (text === "and" &&
+      !tokens.slice(0, i).some((token) => is(token, "between")))
+  ) {
     return null;
   }
   const end = readTime(tokens, i + 1, true);
