@@ -2264,6 +2264,7 @@ export function EventEditForm({
   });
   const {
     edit: editTitleTimes,
+    fromTaskTab: titleTimesFromTaskTab,
     rebase: rebaseTitleTimes,
     savedTitle,
     settle: settleTitle,
@@ -2542,6 +2543,9 @@ export function EventEditForm({
     [buildCloseSaveRequest, getValues]
   );
 
+  // The times handed to the Task tab: a reading that lands while it's open
+  // isn't what the Task tab hands back.
+  const handedToTaskRef = useRef<EventFormValues | null>(null);
   const applySharedFields = useCallback(
     (fields: CalendarCreateSharedFields) => {
       const nextStartDate = fields.startDate ?? null;
@@ -2552,6 +2556,7 @@ export function EventEditForm({
         fields.durationMinutes
       );
 
+      const shown = handedToTaskRef.current ?? getValues();
       hasUserEditedRef.current = true;
       pendingConferenceRef.current = null;
       setPendingConference(null);
@@ -2567,15 +2572,15 @@ export function EventEditForm({
       setValue("location", "", { shouldDirty: true });
       setValue("colorId", undefined, { shouldDirty: true });
       setValue("recurrence", [], { shouldDirty: true });
-      rebaseTitleTimes(getValues());
+      titleTimesFromTaskTab(shown, getValues());
     },
-    [getValues, setValue, rebaseTitleTimes]
+    [getValues, setValue, titleTimesFromTaskTab]
   );
 
-  const getSharedFields = useCallback(
-    () => getSharedFieldsFromEventValues(getValues()),
-    [getValues]
-  );
+  const getSharedFields = useCallback(() => {
+    handedToTaskRef.current = getValues();
+    return getSharedFieldsFromEventValues(handedToTaskRef.current);
+  }, [getValues]);
 
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields,

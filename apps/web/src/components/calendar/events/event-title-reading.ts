@@ -34,8 +34,9 @@ export function whenOf(values: WhenValues): WhenValues {
 }
 
 function sameValue(a: WhenValues[keyof WhenValues], b: typeof a) {
+  // A slot's date holds its time ("1:45 AM"), a picked one midnight.
   if (a instanceof Date && b instanceof Date) {
-    return a.getTime() === b.getTime();
+    return pickerDateToTemporal(a).equals(pickerDateToTemporal(b));
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.join("\n") === b.join("\n");
@@ -49,6 +50,34 @@ export function whenChanged(before: WhenValues, after: WhenValues): WhenEdits {
     WHEN_FIELDS.filter((field) => !sameValue(before[field], after[field])).map(
       (field) => [field, after[field]]
     )
+  );
+}
+
+const TIME_FIELDS = [
+  "endDate",
+  "endTime",
+  "startDate",
+  "startTime",
+] as const satisfies readonly (keyof WhenValues)[];
+
+/**
+ * The hand-set times after the task tab hands `values` back to a form that
+ * showed `shown`: the ones set here that came back as they were, and the
+ * ones changed there. The rest (all day, the repeat, which the task tab
+ * doesn't keep) the title reads again.
+ */
+export function editsAfterTaskTab(
+  edits: WhenEdits,
+  shown: WhenValues,
+  values: WhenValues
+): WhenEdits {
+  const changed = whenChanged(shown, values);
+  return Object.fromEntries(
+    TIME_FIELDS.filter(
+      (field) =>
+        field in changed ||
+        (field in edits && sameValue(edits[field], values[field]))
+    ).map((field) => [field, values[field]])
   );
 }
 
@@ -96,31 +125,22 @@ function valuesOf(times: EventTimes, base: WhenValues): WhenValues {
   };
 }
 
-/** An end the user set before the title moved the start can't come first. */
+/**
+ * An end the user set by hand keeps its time when the title moves the start
+ * to another day, and goes to that day. An end before the start that day is
+ * the user's to fix: the form says so.
+ */
 function withEndAfterStart(values: WhenValues): WhenValues {
   if (!(values.startDate && values.endDate)) {
     return values;
   }
   const start = pickerDateToTemporal(values.startDate);
-  const endDate =
-    Temporal.PlainDate.compare(pickerDateToTemporal(values.endDate), start) < 0
-      ? values.startDate
-      : values.endDate;
-  const endsEarlyThatDay =
-    !values.allDay &&
-    values.endTime !== "" &&
-    pickerDateToTemporal(endDate).equals(start) &&
-    // "HH:mm" sorts as text.
-    values.endTime < values.startTime;
-  if (endDate === values.endDate && !endsEarlyThatDay) {
+  if (
+    Temporal.PlainDate.compare(pickerDateToTemporal(values.endDate), start) >= 0
+  ) {
     return values;
   }
-  return {
-    ...values,
-    endDate,
-    endMoment: undefined,
-    endTime: endsEarlyThatDay ? values.startTime : values.endTime,
-  };
+  return { ...values, endDate: values.startDate, endMoment: undefined };
 }
 
 /**
@@ -154,8 +174,12 @@ export function readWhen({
   if (!(draft && title)) {
     return { title: null, values: { ...base, ...edits } };
   }
+  const fromTitle = valuesOf(draft, base);
+  const values = { ...fromTitle, ...edits };
   return {
     title,
-    values: withEndAfterStart({ ...valuesOf(draft, base), ...edits }),
+    values: whenChanged(base, fromTitle).startDate
+      ? withEndAfterStart(values)
+      : values,
   };
 }
