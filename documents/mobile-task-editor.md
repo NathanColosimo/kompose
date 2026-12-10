@@ -32,3 +32,21 @@ what the first open of a launch does, and how ⤢ hands the draft to the page.
   `InputAccessoryView` was tried first, when the editor was a modal screen:
   opened with its field focused it never showed, and the field couldn't be
   focused again. It hasn't been tried on the page.
+
+## Checklist
+
+A task's checklist has no table or column: it is the Markdown task items
+that its notes (`description`) start with
+(`apps/native/components/tasks/checklist.ts`). The web app shows them as
+the text they are, and whatever else writes `description` writes the
+checklist with it.
+
+```
+- [x] Renew passport
+- [ ] Book flights
+
+Budget is in the shared sheet.
+```
+
+Not built: an item of several lines (pasted line breaks become spaces), and
+showing the checklist on the web as anything but text.

@@ -844,7 +844,7 @@ function Surface({
   );
 }
 
-const LIFTED_RIM_DARK = mixColor(
+export const LIFTED_RIM_DARK = mixColor(
   THEME.dark.foreground,
   THEME.dark.background,
   0.6
