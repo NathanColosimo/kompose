@@ -366,13 +366,18 @@ the same model as the web's command bar
 ([command-bar.md](./command-bar.md#create-task)), on the phone, with no
 network (`hooks/use-magic-task.ts`).
 
-- **The model's math is C** (`modules/task-parser-kernel`, a local Expo
-  module), because Hermes has no WebAssembly. The same math in TypeScript
-  took 240 to 650 ms a parse in Hermes. In C a parse takes 7 ms without
-  tags and 18 ms with ten, so it runs on every change with no debounce.
-- **The C gives the WebAssembly kernel's results bit for bit:** it repeats
-  that kernel's float32 steps in the same order. `kernel.parity.test.ts`
-  compiles it with Bun and checks.
+- **The model's math is C** (`packages/task-parser/src/model/kernel.c`),
+  shared with the web, which compiles it to WebAssembly
+  (`scripts/build-kernel.ts`). Hermes has no WebAssembly, so a local Expo
+  module (`modules/task-parser-kernel`) compiles the same file into the app:
+  its `ios/kernel.c` includes it, and `fingerprint.config.js` lists it so a
+  change ships in a new binary. The same math in TypeScript took 240 to 650
+  ms a parse in Hermes; in C it runs on every change with no debounce.
+- **Every build gives the same results bit for bit.** Only the int8 dot
+  product differs by target (WebAssembly's relaxed or plain SIMD, NEON's
+  `sdot` on A13 and later, NEON int16 products before that), and it sums
+  integers exactly. The float steps are the same code, with fused
+  multiply-adds off.
 - **The weights** (`packages/task-parser/task-parser.bin`, 14 MB, Git LFS)
   are a Metro asset. Run `git lfs pull` before a local build, or Metro
   bundles the pointer file and `useMagicTask` reports `off`. It reports

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Kernel } from "./kernel";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Kernel, wasmKernel } from "./kernel";
+import { KERNEL_SOURCE_SHA256 } from "./kernel-wasm";
 import type { Int8Matrix } from "./weights";
 
 function random(seed: number) {
@@ -45,13 +48,21 @@ function reference() {
 
 /** x · Wᵀ + bias through a kernel (placing takes the matrix's data). */
 function kernelLinear(relaxed: boolean) {
-  const kernel = new Kernel({ relaxed });
+  const kernel = new Kernel(wasmKernel({ relaxed }));
   const linear = kernel.linear({ ...weight }, bias);
   kernel.view(kernel.scratch, x.length).set(x);
   return kernel.view(linear(kernel.scratch, n), n * rows);
 }
 
 describe("int8 kernel", () => {
+  // The phone compiles kernel.c itself, so stale WebAssembly would make the
+  // web and the phone disagree.
+  test("the WebAssembly is built from the current kernel.c", () => {
+    const source = readFileSync(new URL("kernel.c", import.meta.url));
+    expect(createHash("sha256").update(source).digest("hex")).toBe(
+      KERNEL_SOURCE_SHA256
+    );
+  });
   test("relaxed and plain SIMD give the same sums", () => {
     expect(kernelLinear(true)).toEqual(kernelLinear(false));
   });

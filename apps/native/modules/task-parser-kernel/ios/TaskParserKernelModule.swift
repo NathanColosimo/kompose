@@ -1,40 +1,52 @@
 import ExpoModulesCore
 
-/// The functions run on the JavaScript thread: a whole parse is a few
-/// milliseconds.
+/// The task parser's kernel (`kernel.c`) for JavaScript. Each function takes
+/// the kernel's memory, then byte offsets into it, as the WebAssembly build's
+/// exports take offsets into theirs (`../index.ts`). The functions run on the
+/// JavaScript thread: a whole parse is a few milliseconds.
 public class TaskParserKernelModule: Module {
   public func definition() -> ModuleDefinition {
     Name("TaskParserKernel")
 
+    Function("pack") { (memory: Uint8Array, weight: Int, packed: Int, rows: Int, cols: Int) in
+      task_parser_pack(
+        bytes(memory, weight), bytes(memory, packed), Int32(rows), Int32(cols))
+    }
+
     Function("linear") {
       (
-        x: Float32Array, n: Int, weight: Int8Array, scales: Float32Array,
-        bias: Float32Array, gelu: Bool, out: Float32Array
+        memory: Uint8Array, x: Int, n: Int, packed: Int, rows: Int, cols: Int,
+        gelu: Bool, out: Int
       ) in
-      let rows = scales.length
       task_parser_linear(
-        floats(x), Int32(n), weight.rawPointer.assumingMemoryBound(to: Int8.self),
-        floats(scales), floats(bias), Int32(rows), Int32(weight.length / rows),
-        gelu, floats(out))
+        floats(memory, x), Int32(n), bytes(memory, packed), Int32(rows),
+        Int32(cols), gelu, floats(memory, out))
     }
 
     Function("attention") {
-      (qkv: Float32Array, n: Int, dim: Int, heads: Int, out: Float32Array) in
-      task_parser_attention(floats(qkv), Int32(n), Int32(dim), Int32(heads), floats(out))
+      (memory: Uint8Array, qkv: Int, n: Int, dim: Int, heads: Int, out: Int) in
+      task_parser_attention(
+        floats(memory, qkv), Int32(n), Int32(dim), Int32(heads), floats(memory, out))
     }
 
     Function("layerNorm") {
       (
-        x: Float32Array, n: Int, gain: Float32Array, bias: Float32Array,
-        epsilon: Double, residual: Float32Array?
+        memory: Uint8Array, x: Int, n: Int, dim: Int, gain: Int, bias: Int,
+        epsilon: Double, residual: Int
       ) in
+      // Offset 0 is below the kernel's heap, so it means no residual.
       task_parser_layer_norm(
-        floats(x), Int32(n), Int32(gain.length), floats(gain), floats(bias),
-        Float(epsilon), residual.map { UnsafePointer(floats($0)) })
+        floats(memory, x), Int32(n), Int32(dim), floats(memory, gain),
+        floats(memory, bias), Float(epsilon),
+        residual == 0 ? nil : UnsafePointer(floats(memory, residual)))
     }
   }
 }
 
-private func floats(_ array: Float32Array) -> UnsafeMutablePointer<Float> {
-  array.rawPointer.assumingMemoryBound(to: Float.self)
+private func floats(_ memory: Uint8Array, _ offset: Int) -> UnsafeMutablePointer<Float> {
+  memory.rawPointer.advanced(by: offset).assumingMemoryBound(to: Float.self)
+}
+
+private func bytes(_ memory: Uint8Array, _ offset: Int) -> UnsafeMutablePointer<Int8> {
+  memory.rawPointer.advanced(by: offset).assumingMemoryBound(to: Int8.self)
 }

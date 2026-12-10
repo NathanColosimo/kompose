@@ -2,8 +2,8 @@ import { Temporal } from "temporal-polyfill";
 import type { TaskFields } from "./fields";
 import { resolveFields } from "./fields";
 import { decodeSpans, encode, viterbi } from "./model/features";
+import type { KernelModule } from "./model/kernel";
 import { Kernel } from "./model/kernel";
-import type { EncoderKernel } from "./model/network";
 import { createNetwork } from "./model/network";
 import { WordPiece } from "./model/tokenizer";
 import { readWeights } from "./model/weights";
@@ -50,16 +50,16 @@ interface ParseOptions {
 /**
  * A parser over weights from training/model/export.py. A parse takes about
  * 5 ms on an M-series chip, nearly all of it the model (WebAssembly SIMD);
- * dates resolve in microseconds. The phone app passes its native `kernel`:
- * Hermes has no WebAssembly.
+ * dates resolve in microseconds. The phone app passes kernel.c compiled
+ * into its native module: Hermes has no WebAssembly.
  */
 export function createTaskParser(
   weightsFile: ArrayBuffer,
-  kernel: EncoderKernel = new Kernel()
+  kernel?: KernelModule
 ) {
   const weights = readWeights(weightsFile);
   const tokenizer = new WordPiece(weights.vocab);
-  const forward = createNetwork(weights, kernel);
+  const forward = createNetwork(weights, new Kernel(kernel));
 
   return function parse(
     text: string,
