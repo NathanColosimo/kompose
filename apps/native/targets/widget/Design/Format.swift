@@ -16,8 +16,15 @@ extension Agenda {
   }
 
   /// "Tue"
-  func weekday(_ date: Date) -> String {
-    var style = Date.FormatStyle.dateTime.weekday(.abbreviated)
+  func weekday(_ date: Date, wide: Bool = false) -> String {
+    var style = Date.FormatStyle.dateTime.weekday(wide ? .wide : .abbreviated)
+    style.timeZone = calendar.timeZone
+    return date.formatted(style)
+  }
+
+  /// "Dec 2"
+  func monthDay(_ date: Date) -> String {
+    var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
     style.timeZone = calendar.timeZone
     return date.formatted(style)
   }
