@@ -2,7 +2,6 @@
 
 import type { ClientTaskInsertDecoded } from "@kompose/api/routers/task/contract";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { CalendarIcon, Plus, X } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -39,28 +38,26 @@ const EMPTY_TAG_IDS: string[] = [];
 
 const buildDefaultValues = (
   tagIds: string[],
-  defaultStartDate?: Temporal.PlainDate
-) => {
-  const startDate = defaultStartDate ?? todayPlainDate();
-
-  return {
-    description: "",
-    dueDate: startDate.add({ days: 1 }),
-    durationMinutes: 30,
-    recurrence: null,
-    startDate,
-    startTime: null,
-    tagIds,
-    title: "",
-  };
-};
+  startDate: Temporal.PlainDate | null
+) => ({
+  description: "",
+  // An Inbox task has no dates, as on the phone: due tomorrow, it would
+  // turn overdue and leave the Inbox.
+  dueDate: startDate?.add({ days: 1 }) ?? null,
+  durationMinutes: 30,
+  recurrence: null,
+  startDate,
+  startTime: null,
+  tagIds,
+  title: "",
+});
 
 export function CreateTaskForm({
   defaultTagIds = EMPTY_TAG_IDS,
   defaultStartDate,
 }: {
   defaultTagIds?: string[];
-  defaultStartDate?: Temporal.PlainDate;
+  defaultStartDate: Temporal.PlainDate | null;
 }) {
   const fieldId = useId();
   const [open, setOpen] = useState(false);

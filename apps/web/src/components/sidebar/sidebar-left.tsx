@@ -398,6 +398,13 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
     setActiveViewSelection(defaultSidebarLeftViewSelection);
   }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
 
+  // A new task lands in the open list: the Inbox holds tasks without a
+  // start date, and a tag's list starts them today.
+  let newTaskStartDate: Temporal.PlainDate | null = today;
+  if (activeViewSelection.type === "base") {
+    newTaskStartDate = activeViewSelection.id === "today" ? currentDate : null;
+  }
+
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
     (tagsQuery.data === undefined && tagsQuery.error == null);
@@ -536,12 +543,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
               <CreateTaskForm
-                defaultStartDate={
-                  activeViewSelection.type === "base" &&
-                  activeViewSelection.id === "today"
-                    ? currentDate
-                    : undefined
-                }
+                defaultStartDate={newTaskStartDate}
                 defaultTagIds={
                   activeViewSelection.type === "tag"
                     ? [activeViewSelection.tagId]
