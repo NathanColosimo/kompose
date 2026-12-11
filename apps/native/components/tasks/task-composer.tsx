@@ -232,8 +232,17 @@ export function TaskComposer({
     open: (linked) => {
       if (linked) {
         setLinkedGiven(linked.given);
-        setEdits({ title: linked.text });
-        setWithout(new Set());
+        if (linked.text) {
+          setEdits({ title: linked.text });
+          setWithout(new Set());
+        } else {
+          // A link that brings no text, like a widget's, keeps what is typed
+          // and the chips tapped off it, except the start and tags it brings.
+          const brought = new Set(["start", ...linked.given.tagIds]);
+          setWithout(
+            (parts) => new Set([...parts].filter((part) => !brought.has(part)))
+          );
+        }
       }
       composer.open();
     },
