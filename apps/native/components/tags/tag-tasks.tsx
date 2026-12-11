@@ -19,8 +19,17 @@ import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { usePaneSize } from "@/lib/layout";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
+
+/**
+ * A screenful of rows: building all of a busy tag's held its page 850 ms
+ * before the slide. More are built as the end comes into view, or at once
+ * where these don't fill the page.
+ */
+const FIRST_ROWS = 12;
+const MORE_ROWS = 30;
 
 export function TagTasks({ tag }: { tag: TagSelect }) {
   const router = useRouter();
@@ -34,6 +43,8 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
 
   const scroll = useAnimatedRef<Animated.ScrollView>();
+  const [drawnRows, setDrawnRows] = React.useState(FIRST_ROWS);
+  const { height: paneHeight } = usePaneSize();
   const titleRoom = useTitleRoom();
   const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
   function showRowButtons(row: SwipeableMethods) {
@@ -72,6 +83,42 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
     empty = "No tasks with this tag yet. Tap + to add one.";
   }
 
+  // One flat run of views, keyed by task, so a ticked task's row moves to
+  // Done rather than being drawn again there.
+  const rows = sections.flatMap(({ tasks, title, tone }) =>
+    tasks.length === 0
+      ? []
+      : [
+          <TaskSectionHeading
+            count={tasks.length}
+            exiting={ROW_LEAVES}
+            key={`header-${title}`}
+            layout={ROW_MOVES}
+            title={title}
+            tone={tone}
+          />,
+          ...tasks.map((task) => (
+            <Animated.View
+              exiting={ROW_LEAVES}
+              key={task.id}
+              layout={ROW_MOVES}
+            >
+              <TaskRow
+                actions={actions}
+                completing={completing.has(task.id)}
+                hiddenTagId={tag.id}
+                onShowButtons={showRowButtons}
+                search=""
+                selected={null}
+                task={task}
+                timeZone={timeZone}
+                today={today}
+              />
+            </Animated.View>
+          )),
+        ]
+  );
+
   return (
     <>
       <Animated.ScrollView
@@ -81,7 +128,20 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
         }}
         contentInset={{ bottom: titleRoom.bottomInset }}
         contentInsetAdjustmentBehavior="automatic"
-        onContentSizeChange={titleRoom.onContentSizeChange}
+        onContentSizeChange={(width, height) => {
+          titleRoom.onContentSizeChange(width, height);
+          if (height < paneHeight && drawnRows < rows.length) {
+            setDrawnRows(drawnRows + MORE_ROWS);
+          }
+        }}
+        onScroll={({ nativeEvent: scrolled }) => {
+          const view = scrolled.layoutMeasurement.height;
+          const toEnd =
+            scrolled.contentSize.height - scrolled.contentOffset.y - view;
+          if (toEnd < view && drawnRows < rows.length) {
+            setDrawnRows(drawnRows + MORE_ROWS);
+          }
+        }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
         ref={scroll}
       >
@@ -102,41 +162,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
             {empty}
           </Text>
         ) : null}
-        {/* One flat run of views, keyed by task, so a ticked task's row
-            moves to Done rather than being drawn again there. */}
-        {sections.flatMap(({ tasks, title, tone }) =>
-          tasks.length === 0
-            ? []
-            : [
-                <TaskSectionHeading
-                  count={tasks.length}
-                  exiting={ROW_LEAVES}
-                  key={`header-${title}`}
-                  layout={ROW_MOVES}
-                  title={title}
-                  tone={tone}
-                />,
-                ...tasks.map((task) => (
-                  <Animated.View
-                    exiting={ROW_LEAVES}
-                    key={task.id}
-                    layout={ROW_MOVES}
-                  >
-                    <TaskRow
-                      actions={actions}
-                      completing={completing.has(task.id)}
-                      hiddenTagId={tag.id}
-                      onShowButtons={showRowButtons}
-                      search=""
-                      selected={null}
-                      task={task}
-                      timeZone={timeZone}
-                      today={today}
-                    />
-                  </Animated.View>
-                )),
-              ]
-        )}
+        {rows.slice(0, drawnRows)}
       </Animated.ScrollView>
       <ScrolledBar
         rightButtons={1}
