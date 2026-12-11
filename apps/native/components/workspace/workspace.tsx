@@ -105,24 +105,34 @@ export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
 }
 
 /**
- * The calendar's slide as it moves over with its width kept (the inspector
- * taking the sidebar's place, or giving it back), with the sidebar and the
- * inspector. A move that changes its width is laid out again at once.
+ * The calendar's offset from the window's left edge. It slides there when
+ * it moves over with its width kept (the inspector taking the sidebar's
+ * place, or giving it back), with the sidebar and the inspector. A move that
+ * changes its width is laid out again at once. An offset, not `left`, as for
+ * the sidebar: the slide was drawn a frame before the new `left`, and the
+ * calendar showed a sidebar's width out of place.
  */
-function useCalendarSlide(left: number, width: number) {
+function useCalendarOffset(left: number, width: number) {
   const [last, setLast] = useState({ left, width });
-  const [slide, setSlide] = useState<CSSAnimationKeyframes>();
+  const [slide, setSlide] = useState<{
+    from: number;
+    keyframes: CSSAnimationKeyframes;
+  }>();
   let shown = slide;
   if (last.left !== left || last.width !== width) {
-    shown = last.width === width ? shiftFrom(last.left - left) : undefined;
+    shown =
+      last.width === width
+        ? { from: last.left, keyframes: shiftFrom(last.left, left) }
+        : undefined;
     setLast({ left, width });
     setSlide(shown);
   }
   return {
     animationDuration: SLIDE_MS,
     animationFillMode: "both" as const,
-    animationName: shown,
+    animationName: shown?.keyframes,
     animationTimingFunction: EASE_IN_OUT_CSS,
+    transform: [{ translateX: shown?.from ?? left }],
   };
 }
 
@@ -160,7 +170,7 @@ function Pane({
   width: number;
 }) {
   const size = useMemo(() => ({ height, width }), [height, width]);
-  const slide = useCalendarSlide(left ?? 0, width);
+  const offset = useCalendarOffset(left ?? 0, width);
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
@@ -168,8 +178,7 @@ function Pane({
           <Animated.View
             style={[
               { height, width },
-              left === undefined ? null : { left, position: "absolute" },
-              slide,
+              left === undefined ? null : [{ position: "absolute" }, offset],
             ]}
           >
             {children}
