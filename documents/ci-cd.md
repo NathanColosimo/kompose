@@ -286,6 +286,12 @@ gh variable set TURBO_TEAM --body nathan-colosimo
      Choose `production`, sign in to Apple, then "Build Credentials" and "All:
      Set up all the required credentials". Reuse the certificate and the
      profile. It reports the old profile as no longer valid and updates it.
+- **A new app extension needs the same run.** The widget extension
+  (`apps/native/targets/widget`) is its own
+  identifier, `com.nathancolosimo.kompose.widgets`, with its own provisioning
+  profile, and shares the App Group `group.com.nathancolosimo.kompose` with
+  the app. Tick App Groups on both identifiers and assign the group, then run
+  the command above; it sets up credentials for each target in turn.
 - **Keep `EXPO_NO_CAPABILITY_SYNC=1` on any EAS command you run signed in to
   Apple.** Without it EAS tries to switch off Sign In with Apple, because the
   app's entitlements don't list it (the app signs in with Apple through the
