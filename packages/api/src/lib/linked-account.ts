@@ -76,6 +76,27 @@ export const getLinkedAccount = Effect.fn("getLinkedAccount")(
 
 export type LinkedAccount = Effect.Success<ReturnType<typeof getLinkedAccount>>;
 
+/** The provider's IDs of the accounts the user has linked. */
+export const listLinkedAccountIds = Effect.fn("listLinkedAccountIds")(
+  function* (params: { providerId: PluginProvider; userId: string }) {
+    yield* Effect.annotateCurrentSpan("userId", params.userId);
+
+    const db = yield* Database;
+    const rows = yield* db
+      .select({ accountId: account.accountId })
+      .from(account)
+      .where(
+        and(
+          eq(account.providerId, params.providerId),
+          eq(account.userId, params.userId)
+        )
+      )
+      .pipe(Effect.orDie);
+
+    return rows.map((row) => row.accountId);
+  }
+);
+
 /** Fetch a token for the exact linkage checked before the cache lookup. */
 export const getLinkedAccessToken = Effect.fn("getLinkedAccessToken")(
   function* (link: LinkedAccount) {

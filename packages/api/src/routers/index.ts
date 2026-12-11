@@ -29,6 +29,9 @@ export const appRouter = app.router({
   tasks: app.tasks.lazy(async () => ({
     default: (await import("./task/router")).taskRouter,
   })),
+  widgets: app.widgets.lazy(async () => ({
+    default: (await import("./widgets/router")).widgetsRouter,
+  })),
 });
 
 export type AppRouterClient = RouterClient<typeof appRouter>;

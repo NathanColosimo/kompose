@@ -15,10 +15,18 @@ export interface TaskPresentationContext {
   today: Temporal.PlainDate;
 }
 
+/** A date view's sections, in the order the Today list shows them. */
+export const TODAY_SECTION_ORDER = [
+  "overdue",
+  "unplanned",
+  "planned",
+  "done",
+] as const;
+
 export interface TaskPresentation {
   destination: TaskSearchDestination;
   inbox: boolean;
-  section: "planned" | "unplanned" | "overdue" | "done" | null;
+  section: (typeof TODAY_SECTION_ORDER)[number] | null;
 }
 
 function getSearchDestination(

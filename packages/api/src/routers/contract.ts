@@ -7,6 +7,7 @@ import { pluginsContract } from "./plugins/contract";
 import { syncContract } from "./sync/contract";
 import { tagContract } from "./tag/contract";
 import { taskContract } from "./task/contract";
+import { widgetsContract } from "./widgets/contract";
 
 /** Every procedure the apps can call. */
 export const appContract = {
@@ -19,4 +20,5 @@ export const appContract = {
   sync: syncContract,
   tags: tagContract,
   tasks: taskContract,
+  widgets: widgetsContract,
 };
