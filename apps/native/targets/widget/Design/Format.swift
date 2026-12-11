@@ -32,4 +32,23 @@ extension Agenda {
   static func timeLeft(until end: Date) -> Text {
     Text("\(Text(.currentDate, format: .offset(to: end, allowedFields: [.hour, .minute], maxFieldCount: 2, sign: .never))) left")
   }
+
+  /// "45 min", "2h", "1h 45m".
+  static func span(_ seconds: TimeInterval) -> String {
+    let minutes = max(1, Int((seconds / 60).rounded(.up)))
+    if minutes < 60 {
+      return "\(minutes) min"
+    }
+    let rest = minutes % 60
+    return rest == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(rest)m"
+  }
+
+  /// A task's place in the day: its start time when it has one, else how long
+  /// it takes.
+  func meta(_ task: Snapshot.TaskItem) -> String {
+    if let start = task.start, isToday(start) {
+      return time(start)
+    }
+    return Self.span(Double(task.durationMinutes) * 60)
+  }
 }
