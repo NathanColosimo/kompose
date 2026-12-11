@@ -455,8 +455,11 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
   );
 
   return (
+    // While the panel folds or unfolds, its lists keep their full width (all
+    // but the container's 1px border) and are clipped, so no text rewraps.
+    // Clipped, not hidden: scrolling a row into view can't shift the strip.
     <Sidebar
-      className="overflow-hidden *:data-[sidebar=sidebar]:flex-row"
+      className="overflow-clip *:data-[sidebar=sidebar]:min-w-[calc(var(--sidebar-width)-1px)] *:data-[sidebar=sidebar]:flex-row"
       collapsible="icon"
       mobile="inline"
       {...props}
