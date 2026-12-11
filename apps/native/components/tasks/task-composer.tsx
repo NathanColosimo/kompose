@@ -39,7 +39,7 @@ import { useTitleReading } from "@/hooks/use-magic-task";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
-import { prefetchPage } from "@/lib/page-prefetch";
+import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import {
   formatDayLabel,
   formatPlainTime,
@@ -47,6 +47,8 @@ import {
 } from "@/lib/time-format";
 
 const NOTICE_MS = 5000;
+/** By this long after the composer opens, its keyboard is up. */
+const KEYBOARD_UP_MS = 700;
 
 export const TASK_TITLE_EXAMPLE = "Call mom tomorrow 4pm 30m";
 
@@ -265,6 +267,25 @@ export function TaskComposer({
     composer.handOff(clear);
   }
 
+  // The page's first build of a launch took ~150 ms after ⤢ was let go:
+  // the slide waited, and the keyboard fell in one frame as it began. Built
+  // and taken down once the keyboard is up, the build at press-in is in time.
+  const isPageWarm = React.useRef(false);
+  React.useEffect(() => {
+    if (!composer.isOpen || isPageWarm.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (isPageWarm.current) {
+        return;
+      }
+      isPageWarm.current = true;
+      prefetchPage({ pathname: "/task/new" });
+      endPagePress();
+    }, KEYBOARD_UP_MS);
+    return () => clearTimeout(timer);
+  }, [composer.isOpen]);
+
   const chips = chipsFor({
     draft,
     readMinutes: reading.parse.task?.durationMinutes ?? null,
@@ -289,7 +310,10 @@ export function TaskComposer({
         setAdded(null);
       }}
       onExpand={expand}
-      onExpandPressIn={() => prefetchPage(expandedPage())}
+      onExpandPressIn={() => {
+        isPageWarm.current = true;
+        prefetchPage(expandedPage());
+      }}
       placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >

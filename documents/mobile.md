@@ -68,13 +68,15 @@ A press that opens a page builds it as the finger comes down
   a route that is built early starts again from what it is pushed with
   (`app/task/[id].tsx` keys its editor by the task), or reads what it shows
   from an atom the press-in sets (`eventEditorDraftAtom`).
-- Dropped, for the code each took. All three helped only the first page of
-  a launch:
+- **The task composer builds its full page once, after the keyboard is up.**
+  Built on ⤢ instead, the first one's ~140 ms of main-thread work froze the
+  keyboard and caret, then dropped the keyboard in one frame. Kept for that
+  freeze: it saves only ~30 ms of the wait.
+- Dropped, for the code each took. Both helped only the first page of a
+  launch:
   - a warm-up after launch that mounted one text field, text view and menu
     out of sight (a first New task answered at 635 to 660 ms with it, 675
     to 775 without);
-  - the New task page kept built while the composer was open (46 ms on the
-    first ⤢);
   - a form's menus built after its page had slid in (35 to 55 ms).
 
 ### Links

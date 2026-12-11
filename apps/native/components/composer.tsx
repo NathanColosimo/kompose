@@ -107,9 +107,12 @@ export function useComposer() {
           : withTiming(lastKeyboardHeight, { duration: 200, easing: EASE_OUT })
       );
     });
-    const hides = Keyboard.addListener("keyboardWillHide", () =>
-      lift.set(withSpring(0, KEYBOARD_SPRING))
-    );
+    const hides = Keyboard.addListener("keyboardWillHide", () => {
+      // Handed off, the card holds still as the page slides over it.
+      if (!isHandingOff.current) {
+        lift.set(withSpring(0, KEYBOARD_SPRING));
+      }
+    });
     return () => {
       shows.remove();
       hides.remove();

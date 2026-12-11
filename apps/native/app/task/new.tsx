@@ -21,6 +21,9 @@ export default function NewTaskScreen() {
         startTime: startDate ? timeFromLink(params.startTime) : null,
         tagIds: params.tagId ? [params.tagId] : [],
       })}
+      // A push reuses a page built ahead (the composer's warm-up, or a
+      // press-in) with the push's params: the editor starts again from them.
+      key={JSON.stringify(params)}
       title={params.title}
       without={new Set(params.without?.split(","))}
     />
