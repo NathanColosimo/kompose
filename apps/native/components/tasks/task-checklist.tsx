@@ -1,7 +1,9 @@
-import { Menu, Plus } from "lucide-react-native";
+import { Check, Menu, Plus, Trash2, Undo2 } from "lucide-react-native";
 import React from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated from "react-native-reanimated";
 import {
   FormItem,
@@ -13,7 +15,8 @@ import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import type { ChecklistItem } from "@/components/tasks/checklist";
 import { readChecklist, writeChecklist } from "@/components/tasks/checklist";
-import { ROW_MOVES } from "@/components/tasks/task-row";
+import { FullSwipe, SWIPE_SPRING } from "@/components/tasks/swipe-actions";
+import { ROW_LEAVES, ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
@@ -49,6 +52,66 @@ function writtenItems(rows: Row[], adding: string): ChecklistItem[] {
   );
 }
 
+/**
+ * An item a swipe to the right ticks, or unticks, and one to the left
+ * deletes, as a task's row in a list.
+ */
+function SwipedItem({
+  children,
+  done,
+  enabled,
+  onDelete,
+  onTick,
+}: {
+  children: React.ReactNode;
+  done: boolean;
+  enabled: boolean;
+  onDelete: () => void;
+  onTick: () => void;
+}) {
+  const swipeable = React.useRef<SwipeableMethods>(null);
+  return (
+    <ReanimatedSwipeable
+      animationOptions={SWIPE_SPRING}
+      enabled={enabled}
+      onSwipeableWillOpen={(direction) => {
+        if (direction === "right") {
+          // The item stays: it comes back ticked.
+          onTick();
+          swipeable.current?.close();
+          return;
+        }
+        onDelete();
+      }}
+      overshootFriction={8}
+      ref={swipeable}
+      renderLeftActions={(opened, moved) => (
+        <FullSwipe
+          icon={done ? Undo2 : Check}
+          label={done ? "Not done" : "Done"}
+          moved={moved}
+          opened={opened}
+          side="left"
+        />
+      )}
+      renderRightActions={(opened, moved) => (
+        <FullSwipe
+          className="bg-destructive"
+          icon={Trash2}
+          label="Delete"
+          moved={moved}
+          opened={opened}
+          side="right"
+          tint="text-white"
+        />
+      )}
+    >
+      {/* Over what a swipe uncovers. */}
+      <View className="bg-card">{children}</View>
+    </ReanimatedSwipeable>
+  );
+}
+
 /** An item is one line: pasted line breaks become spaces. */
 function oneLine(text: string) {
   return text.replace(/\s*\n\s*/gu, " ").trimStart();
@@ -69,6 +132,8 @@ export function TaskChecklist({
   const textColor = useColor("text");
   const [rows, setRows] = React.useState(() => rowsFor(items));
   const [adding, setAdding] = React.useState("");
+  /** An item was just swiped away: the rest close up over it. */
+  const [isClosingUp, setIsClosingUp] = React.useState(false);
 
   // The checklist changed from outside this card: the task was changed on
   // another device while its page was open.
@@ -85,6 +150,7 @@ export function TaskChecklist({
   }
 
   function change(nextRows: Row[], nextAdding: string, tell = onChange) {
+    setIsClosingUp(false);
     setRows(nextRows);
     setAdding(nextAdding);
     const next = writeChecklist(writtenItems(nextRows, nextAdding), notes);
@@ -186,14 +252,32 @@ export function TaskChecklist({
         <Animated.View ref={containerRef}>
           {drawn.map((row) => (
             <Animated.View
+              exiting={ROW_LEAVES}
               key={row.key}
-              // Only a drag slides the rows: an item that grows a line as
-              // it is typed moves the rest of the page at once.
-              layout={order ? ROW_MOVES : undefined}
+              // Only a drag or a swiped-away item slides the rows: an item
+              // that grows a line as it is typed moves the rest of the page
+              // at once.
+              layout={order || isClosingUp ? ROW_MOVES : undefined}
               onLayout={(event) => onRowLayout(row.key, event)}
               style={row.key === heldId ? HELD_ROW : undefined}
             >
-              {itemRow(row)}
+              <SwipedItem
+                done={row.done}
+                enabled={!order}
+                onDelete={() => {
+                  change(
+                    rows.filter((each) => each.key !== row.key),
+                    adding,
+                    onArrange
+                  );
+                  setIsClosingUp(true);
+                }}
+                onTick={() =>
+                  changeRow(row.key, { done: !row.done }, onArrange)
+                }
+              >
+                {itemRow(row)}
+              </SwipedItem>
             </Animated.View>
           ))}
           {held ? (
