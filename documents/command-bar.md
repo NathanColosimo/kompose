@@ -120,6 +120,6 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
   `Control+Space` and `Alt+Space`. Electron's `globalShortcut` registers
   them and `conf` saves the choice. A failed registration keeps the old
   shortcut.
-- On the web, the dialog shell is mounted eagerly and the command bar's
-  content is lazy-loaded on first open, so a dashboard visit doesn't pay
-  for it.
+- On the web, the command bar's content ships with the dashboard (about
+  6 KB gzipped). Loaded on first open instead, it left the first ⌘K a
+  dimmed page without controls for about 300 ms.
