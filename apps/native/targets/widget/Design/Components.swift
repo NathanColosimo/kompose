@@ -60,6 +60,7 @@ struct Pill: View {
 struct TaskRow: View {
   @Environment(\.theme) private var theme
   let task: Snapshot.TaskItem
+  var meta: String?
 
   var body: some View {
     Toggle(isOn: task.isDone, intent: SetTaskDoneIntent(taskID: task.id, done: !task.isDone)) {
@@ -67,6 +68,9 @@ struct TaskRow: View {
         Text(task.title).font(.serif(13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         if let color = task.color {
           Circle().fill(theme.dot(color)).frame(width: 6, height: 6).widgetAccentable()
+        }
+        if let meta {
+          Text(meta).font(.label(10.5)).foregroundStyle(theme.muted)
         }
       }
     }
@@ -88,6 +92,64 @@ private struct CheckboxStyle: ToggleStyle {
         .strikethrough(configuration.isOn, color: theme.muted.opacity(0.6))
     }
     .contentShape(.rect)
+  }
+}
+
+/// An event or scheduled task as the calendar draws it: tinted fill and
+/// border, color bar.
+struct BlockSurface<Content: View>: View {
+  @Environment(\.theme) private var theme
+  let color: String?
+  var barWidth: CGFloat = 3
+  var radius: CGFloat = 5
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    let surface = theme.surface(color)
+    content
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(.leading, barWidth)
+      .background(surface.fill)
+      .overlay(alignment: .leading) {
+        Rectangle().fill(surface.bar).frame(width: barWidth).widgetAccentable()
+      }
+      .clipShape(.rect(cornerRadius: radius))
+      .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(surface.border, lineWidth: 1) }
+  }
+}
+
+/// A ring that fills clockwise from the top.
+struct ProgressRing: View {
+  @Environment(\.theme) private var theme
+  let value: Double
+  private let lineWidth: CGFloat = 7
+
+  var body: some View {
+    ZStack {
+      Circle().stroke(theme.line, lineWidth: lineWidth)
+      if value > 0 {
+        Circle()
+          .trim(from: 0, to: min(1, value))
+          .stroke(theme.ink, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+          .rotationEffect(.degrees(-90))
+          .widgetAccentable()
+      }
+    }
+    .padding(lineWidth / 2)
+  }
+}
+
+/// The round "+" that opens the new-task sheet.
+struct AddButton: View {
+  @Environment(\.theme) private var theme
+  var size: CGFloat = 26
+
+  var body: some View {
+    Image(systemName: "plus")
+      .font(.system(size: size * 0.46, weight: .semibold))
+      .foregroundStyle(theme.isAccented ? theme.ink : theme.background)
+      .frame(width: size, height: size)
+      .background(theme.isAccented ? Color.white.opacity(0.28) : theme.ink, in: .circle)
   }
 }
 
