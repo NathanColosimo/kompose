@@ -7,8 +7,8 @@ import {
   frame,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";

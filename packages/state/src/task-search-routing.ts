@@ -1,10 +1,9 @@
-import { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
-
 import type {
   TaskSearchDestination,
   TaskSearchSidebarView,
-} from "./task-presentation";
+} from "@kompose/api/routers/task/presentation";
+import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 
 export interface CommandBarTaskOpenRequest {
   date?: Temporal.PlainDate;

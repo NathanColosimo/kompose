@@ -1,6 +1,8 @@
 "use client";
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
   nowZonedDateTimeAtom,
@@ -8,8 +10,6 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import type { TaskSearchDestination } from "@kompose/state/task-presentation";
-import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,

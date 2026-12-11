@@ -1,11 +1,11 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
 import { CalendarCheck } from "lucide-react";
 import { memo, useCallback } from "react";

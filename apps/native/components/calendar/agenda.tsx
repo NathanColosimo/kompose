@@ -1,7 +1,7 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { monthWindows } from "@kompose/state/atoms/current-date";
 import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   createContext,

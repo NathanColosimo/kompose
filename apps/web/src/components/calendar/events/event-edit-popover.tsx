@@ -1,15 +1,15 @@
 "use client";
 
 import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import type { MeetingLink } from "@kompose/google-cal/meeting";
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import {
   describeEventRecurrence,
@@ -45,11 +45,7 @@ import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { getMapsSearchUrl } from "@kompose/state/locations";
-import type { MeetingLink } from "@kompose/state/meeting";
-import {
-  buildGoogleMeetConferenceData,
-  extractMeetingLink,
-} from "@kompose/state/meeting";
+import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,

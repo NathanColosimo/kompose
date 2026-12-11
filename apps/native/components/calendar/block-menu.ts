@@ -2,8 +2,8 @@ import type {
   DeleteScope,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
-import { eventTitle } from "@kompose/state/google-event-title";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";

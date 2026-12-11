@@ -1,4 +1,7 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   DayMetrics,
   WorkoutActivity,
@@ -7,15 +10,10 @@ import {
   describeDayMetrics,
   shortCalories,
 } from "@kompose/state/atoms/day-data";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import {
   formatClockTime,
   formatDuration,
