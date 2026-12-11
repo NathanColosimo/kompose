@@ -44,6 +44,12 @@ import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
 const CHIP_WIDTH_PT = 136;
+/**
+ * The chips built as the tray opens, a few screens' worth: building every
+ * task's held the tray 1.2 s with 540 tasks. More come as the end nears.
+ */
+const FIRST_CHIPS = 12;
+const MORE_CHIPS = 30;
 /** The tray's gap to the tab bar under it, and to the screen's sides. */
 const TRAY_MARGIN_PT = 8;
 const MAX_TRAY_TEXT_SCALE = 1.3;
@@ -317,6 +323,7 @@ function TrayCard({
   const drop = useAtomValue(trayDropAtom);
   // Closed, it covers nothing.
   useEffect(() => () => height.set(0), [height]);
+  const [drawnChips, setDrawnChips] = useState(FIRST_CHIPS);
   const idleHint = tasks.length > 0 ? "Hold and drag to a day or time" : null;
   const hint = drop ? DROP_HINTS[drop] : idleHint;
   return (
@@ -358,12 +365,21 @@ function TrayCard({
         <ScrollView
           contentContainerClassName="gap-2 px-3 pb-3"
           horizontal
+          onScroll={({ nativeEvent: scrolled }) => {
+            const view = scrolled.layoutMeasurement.width;
+            const toEnd =
+              scrolled.contentSize.width - scrolled.contentOffset.x - view;
+            if (toEnd < view && drawnChips < tasks.length) {
+              setDrawnChips(drawnChips + MORE_CHIPS);
+            }
+          }}
           scrollEnabled={!dragging}
+          scrollEventThrottle={100}
           showsHorizontalScrollIndicator={false}
           // An event can't go in it, so its tasks stand back.
           style={{ opacity: drop === "event" ? EVENT_OVER_OPACITY : 1 }}
         >
-          {tasks.map((task) => (
+          {tasks.slice(0, drawnChips).map((task) => (
             <TrayChip
               grid={grid}
               // A new day draws a new chip, which ends the carry of the
