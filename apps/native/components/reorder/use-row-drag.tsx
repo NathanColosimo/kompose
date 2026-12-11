@@ -31,6 +31,12 @@ import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
 
 const PICK_UP_PT = 4;
+/**
+ * A handle held still this long picks its row up, so the row lifts before
+ * it moves. `GestureStateManager.activate` from a timer or the next frame
+ * was tried: the gesture only became active with the finger's next move.
+ */
+const PICK_UP_HOLD_MS = 150;
 const LIFT_MS = 120;
 // Longer than the other rows take to make room, so the dropped row's place
 // is still when it lands in it.
@@ -226,12 +232,16 @@ export function useRowDrag({
   }
 
   const gesture = usePanGesture({
+    activateAfterLongPress: PICK_UP_HOLD_MS,
     enabled,
     manualActivation: true,
     maxPointers: 1,
     onActivate: () => {
       "worklet";
       const down = touch.get();
+      // Picked up by a hold, a finger's first move is the drag's, whichever
+      // way it goes.
+      touch.set({ ...down, isDown: false });
       scrolled.set(scroll.offset.get());
       finger.set(down.restY);
       ended.set(null);
