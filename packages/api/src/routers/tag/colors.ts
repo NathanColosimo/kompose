@@ -1,7 +1,4 @@
-import type {
-  TagColorName,
-  TagSelect,
-} from "@kompose/api/routers/tag/contract";
+import type { TagColorName, TagSelect } from "./contract";
 
 /**
  * Tag swatches: pastels at one OKLCH lightness and chroma (about 0.80 and

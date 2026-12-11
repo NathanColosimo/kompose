@@ -1,5 +1,5 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import type { TaskSelectDecoded } from "./contract";
 
 export type TaskSearchSidebarView = "inbox" | "today";
 

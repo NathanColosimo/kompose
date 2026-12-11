@@ -1,7 +1,5 @@
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";

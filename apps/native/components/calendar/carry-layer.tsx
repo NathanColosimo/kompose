@@ -1,8 +1,8 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";

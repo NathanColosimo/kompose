@@ -1,10 +1,10 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
