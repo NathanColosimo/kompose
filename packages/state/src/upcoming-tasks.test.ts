@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { upcomingSections } from "./upcoming-tasks";
+import { upcomingDays } from "./upcoming-tasks";
 
 const today = Temporal.PlainDate.from("2026-12-02");
 
@@ -19,12 +19,10 @@ const task = (
 });
 
 const titles = (tasks: ReturnType<typeof task>[]) =>
-  upcomingSections(tasks, today).map((section) =>
-    section.data.map((each) => each.title)
-  );
+  upcomingDays(tasks, today).map((day) => day.tasks.map((each) => each.title));
 
 test("groups the tasks that start after today by day, soonest first", () => {
-  const sections = upcomingSections(
+  const days = upcomingDays(
     [
       task("Dentist", "2026-12-09"),
       task("Meal prep", "2026-12-03"),
@@ -32,9 +30,11 @@ test("groups the tasks that start after today by day, soonest first", () => {
     ],
     today
   );
-  expect(sections.map((section) => section.data.length)).toEqual([1, 2]);
-  expect(sections[0]?.title).toBe("Tomorrow");
-  expect(sections[1]?.title).toContain("9");
+  expect(days.map((day) => day.date.toString())).toEqual([
+    "2026-12-03",
+    "2026-12-09",
+  ]);
+  expect(days.map((day) => day.tasks.length)).toEqual([1, 2]);
 });
 
 test("leaves out today, the past, undated tasks, and done tasks", () => {

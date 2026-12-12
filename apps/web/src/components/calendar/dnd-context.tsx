@@ -43,6 +43,7 @@ import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
 import {
   calendarCollisionDetection,
@@ -124,7 +125,7 @@ interface PendingGoogleUpdate {
 interface SidebarDropData {
   activeTab?: string;
   sidebarTargetDate?: Temporal.PlainDate;
-  sidebarView?: "inbox" | "today";
+  sidebarView?: SidebarLeftBaseViewId;
 }
 
 type ActiveGoogleEventData = Extract<

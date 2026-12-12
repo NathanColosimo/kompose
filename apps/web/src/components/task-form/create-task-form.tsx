@@ -41,13 +41,17 @@ const EMPTY_TAG_IDS: string[] = [];
 
 const buildDefaultValues = (
   tagIds: string[],
-  defaultStartDate?: Temporal.PlainDate
+  defaultStartDate?: Temporal.PlainDate,
+  defaultDueDate?: Temporal.PlainDate | null
 ) => {
   const startDate = defaultStartDate ?? todayPlainDate();
 
   return {
     description: "",
-    dueDate: startDate.add({ days: 1 }),
+    dueDate:
+      defaultDueDate === undefined
+        ? startDate.add({ days: 1 })
+        : defaultDueDate,
     durationMinutes: 30,
     recurrence: null,
     startDate,
@@ -58,9 +62,12 @@ const buildDefaultValues = (
 };
 
 export function CreateTaskForm({
+  defaultDueDate,
   defaultTagIds = EMPTY_TAG_IDS,
   defaultStartDate,
 }: {
+  /** Null for none; the day after the start when left out. */
+  defaultDueDate?: Temporal.PlainDate | null;
   defaultTagIds?: string[];
   defaultStartDate?: Temporal.PlainDate;
 }) {
@@ -72,7 +79,11 @@ export function CreateTaskForm({
 
   const { register, handleSubmit, control, reset, setValue } =
     useForm<ClientTaskInsertDecoded>({
-      defaultValues: buildDefaultValues(defaultTagIds, defaultStartDate),
+      defaultValues: buildDefaultValues(
+        defaultTagIds,
+        defaultStartDate,
+        defaultDueDate
+      ),
     });
 
   const startDate = useWatch({ control, name: "startDate" });
@@ -86,7 +97,9 @@ export function CreateTaskForm({
     setOpen(nextOpen);
     if (nextOpen) {
       submitted.current = false;
-      reset(buildDefaultValues(defaultTagIds, defaultStartDate));
+      reset(
+        buildDefaultValues(defaultTagIds, defaultStartDate, defaultDueDate)
+      );
     }
   };
 
