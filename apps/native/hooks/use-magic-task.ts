@@ -6,6 +6,7 @@ import {
   useMagicParse,
 } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { readingWithout } from "@kompose/state/reading-without";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { createTaskParser } from "@kompose/task-parser/parser";
 import weightsAsset from "@kompose/task-parser/task-parser.bin";
@@ -15,7 +16,6 @@ import { useAtomValue } from "jotai";
 import React from "react";
 import { Temporal } from "temporal-polyfill";
 import { readOnDay } from "@/components/calendar/event-reading";
-import { readingWithout } from "@/components/tasks/reading-without";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import kernel from "@/modules/task-parser-kernel";
