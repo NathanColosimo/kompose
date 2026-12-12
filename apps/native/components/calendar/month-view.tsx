@@ -11,6 +11,7 @@ import type {
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
+import { slotTasks } from "@kompose/state/slot-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
@@ -74,7 +75,6 @@ import {
   nextPlannedDays,
   weekBars,
 } from "./month-grid";
-import { slotTasks } from "./slot-tasks";
 import { visibleMonthsTitle } from "./visible-months";
 
 const WEEKDAY_ROW_PT = 28;
