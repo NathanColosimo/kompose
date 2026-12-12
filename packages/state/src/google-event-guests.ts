@@ -34,3 +34,27 @@ export function isInvitation(
 export function eventPeople(attendees: GoogleEvent["attendees"]): EventGuest[] {
   return (attendees ?? []).filter((guest) => !guest.resource);
 }
+
+/** Google's `responseStatus` values, in words. */
+const ANSWERED: Record<string, string> = {
+  accepted: "Going",
+  declined: "Not going",
+  tentative: "Maybe",
+};
+
+export function guestAnswer(guest: EventGuest) {
+  return guest.organizer
+    ? "Organizer"
+    : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
+}
+
+/** On a shared calendar the reply belongs to its owner. */
+export function invitationAnswer(
+  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined,
+  ownCalendar: boolean
+) {
+  if (!(ownCalendar && event && isInvitation(event))) {
+    return null;
+  }
+  return ANSWERED[eventReply(event) ?? ""] ?? "Not answered";
+}
