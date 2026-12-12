@@ -10,11 +10,12 @@ import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
 import { CalendarCheck, ListChecks } from "lucide-react";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
+import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
 import { PIXELS_PER_HOUR } from "../constants";
@@ -151,6 +152,7 @@ export const TaskEvent = memo(function TaskEventInner({
   });
 
   const { updateTask } = useTasks();
+  const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusToggle = useCallback(
     (e: React.MouseEvent) => {
@@ -195,89 +197,96 @@ export const TaskEvent = memo(function TaskEventInner({
     // other. The button's ::after stretches over the block, so a click
     // anywhere opens it, and it reaches the block's right edge, where the
     // editor opens.
-    <div
-      className={cn(
-        "group bg-background pointer-events-auto relative cursor-grab rounded-md p-px",
-        BLOCK_RAISE_CLASS,
-        // The editor's trigger is the inner button, so raise on its state.
-        "has-[:focus-visible]:z-50 has-[[data-state=open]]:z-50",
-        isDragging || isMoving ? "opacity-0" : "",
-        isDone ? "opacity-60" : ""
-      )}
-      ref={setNodeRef}
-      style={style}
-      {...ownPresses(listeners)}
+    <TaskActionMenu
+      editorButtonRef={editorButtonRef}
+      surface="calendar"
+      task={task}
     >
       <div
         className={cn(
-          "@container relative flex h-full gap-1.5 overflow-hidden rounded-[5px] pr-1.5",
-          surface.className,
-          isShort ? "items-center py-0" : "items-start py-1"
+          "group bg-background pointer-events-auto relative cursor-grab rounded-md p-px",
+          BLOCK_RAISE_CLASS,
+          // The editor's trigger is the inner button, so raise on its state.
+          "has-[:focus-visible]:z-50 has-[[data-state=open]]:z-50",
+          isDragging || isMoving ? "opacity-0" : "",
+          isDone ? "opacity-60" : ""
         )}
-        style={surface.style}
+        ref={setNodeRef}
+        style={style}
+        {...ownPresses(listeners)}
       >
-        {/* Narrow blocks give the checkbox's room to the title; the editor
-            has Done too. */}
-        <span
+        <div
           className={cn(
-            "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-            isShort ? null : "mt-px"
+            "@container relative flex h-full gap-1.5 overflow-hidden rounded-[5px] pr-1.5",
+            surface.className,
+            isShort ? "items-center py-0" : "items-start py-1"
           )}
+          style={surface.style}
         >
-          <Checkbox
-            aria-label={`Done: ${task.title}`}
-            checked={isDone}
-            className="border-foreground/60 size-3.5 cursor-pointer"
-            onClick={handleStatusToggle}
-          />
-        </span>
-        <TaskEditPopover
-          align="start"
-          side="right"
-          surface="calendar"
-          task={task}
-        >
-          <button
-            // A column, so its text starts at the top as in any block (a
-            // button centers its content); a short block centers its own.
-            // dnd-kit's drag instructions (set on DndContext).
-            aria-describedby={attributes["aria-describedby"]}
-            className="focus-visible:after:ring-ring/60 flex h-full min-w-0 flex-1 cursor-grab flex-col text-left after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
-            type="button"
+          {/* Narrow blocks give the checkbox's room to the title; the editor
+            has Done too. */}
+          <span
+            className={cn(
+              "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
+              isShort ? null : "mt-px"
+            )}
           >
-            <BlockContent
-              description={checklist.notes}
-              details={taskDetails(task, checklist.items)}
-              end={segmentEnd}
-              shownEnd={taskStart.add({ minutes: task.durationMinutes })}
-              shownStart={taskStart}
-              start={segmentStart}
-              struck={isDone}
-              title={task.title}
-              uncoveredMinutes={layout?.uncoveredMinutes}
+            <Checkbox
+              aria-label={`Done: ${task.title}`}
+              checked={isDone}
+              className="border-foreground/60 size-3.5 cursor-pointer"
+              onClick={handleStatusToggle}
             />
-          </button>
-        </TaskEditPopover>
+          </span>
+          <TaskEditPopover
+            align="start"
+            side="right"
+            surface="calendar"
+            task={task}
+          >
+            <button
+              // A column, so its text starts at the top as in any block (a
+              // button centers its content); a short block centers its own.
+              // dnd-kit's drag instructions (set on DndContext).
+              aria-describedby={attributes["aria-describedby"]}
+              className="focus-visible:after:ring-ring/60 flex h-full min-w-0 flex-1 cursor-grab flex-col text-left after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
+              ref={editorButtonRef}
+              type="button"
+            >
+              <BlockContent
+                description={checklist.notes}
+                details={taskDetails(task, checklist.items)}
+                end={segmentEnd}
+                shownEnd={taskStart.add({ minutes: task.durationMinutes })}
+                shownStart={taskStart}
+                start={segmentStart}
+                struck={isDone}
+                title={task.title}
+                uncoveredMinutes={layout?.uncoveredMinutes}
+              />
+            </button>
+          </TaskEditPopover>
+        </div>
+        {isFirstSegment ? (
+          <div
+            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+            ref={setStartHandleRef}
+            {...startAttributes}
+            {...ownPresses(startListeners)}
+            {...GRIP_PROPS}
+          />
+        ) : null}
+        {isLastSegment ? (
+          <div
+            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+            ref={setEndHandleRef}
+            {...endAttributes}
+            {...ownPresses(endListeners)}
+            {...GRIP_PROPS}
+          />
+        ) : null}
       </div>
-      {isFirstSegment ? (
-        <div
-          className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-          ref={setStartHandleRef}
-          {...startAttributes}
-          {...startListeners}
-          {...GRIP_PROPS}
-        />
-      ) : null}
-      {isLastSegment ? (
-        <div
-          className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-          ref={setEndHandleRef}
-          {...endAttributes}
-          {...endListeners}
-          {...GRIP_PROPS}
-        />
-      ) : null}
-    </div>
+    </TaskActionMenu>
   );
 });
 

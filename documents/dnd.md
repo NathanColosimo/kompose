@@ -39,6 +39,9 @@ The slot under a drag is worked out from geometry in
   (`ownPresses` in `dnd/helpers.ts`). The task editor is rendered from
   them, and React bubbles a portal's events to its React parents, so a
   press inside the editor would otherwise start dragging the task.
+  Control-click doesn't drag either: on a Mac it's a right-click with the
+  primary button, and it opens the task's menu. dnd-kit already ignores
+  the other buttons.
 - A move keeps the duration.
 - A resize is at least 15 minutes and stays on the edge's own day
   (`resizedRange`): an end at midnight belongs to the day before, so an
