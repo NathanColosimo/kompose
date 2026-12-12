@@ -430,7 +430,11 @@ function SleepBand({
   );
 }
 
-export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+/** Given `today`, a due date before it on a task not done is `danger`. */
+export function taskDetails(
+  task: TaskSelectDecoded,
+  today?: Temporal.PlainDate
+): BlockDetail[] {
   const details: BlockDetail[] = [];
   const [first, ...rest] = task.tags;
   if (first) {
@@ -441,6 +445,10 @@ export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   }
   if (task.dueDate) {
     details.push({
+      danger:
+        today !== undefined &&
+        task.status !== "done" &&
+        Temporal.PlainDate.compare(task.dueDate, today) < 0,
       icon: CalendarDays,
       label: `Due ${formatShortDate(task.dueDate)}`,
       needsLabel: true,

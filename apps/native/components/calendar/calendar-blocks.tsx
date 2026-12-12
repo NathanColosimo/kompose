@@ -132,6 +132,8 @@ function blockType(size: number, line: number, scale: number) {
 }
 
 export interface BlockDetail {
+  /** Drawn in the warning colour in a list's row: a due date passed. */
+  danger?: boolean;
   icon: LucideIcon;
   label: string;
   /**
