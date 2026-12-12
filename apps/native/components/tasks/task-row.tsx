@@ -21,20 +21,16 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
-import type { SharedValue } from "react-native-reanimated";
-import Animated, {
-  Extrapolation,
-  FadeOut,
-  interpolate,
-  LinearTransition,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useDerivedValue,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { checklistProgress } from "@/components/tasks/checklist";
+import {
+  FullSwipe,
+  SWIPE_ACTION_WIDTH,
+  SWIPE_SPRING,
+  SwipeAction,
+} from "@/components/tasks/swipe-actions";
 import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -150,15 +146,6 @@ function rowMenu(
   return { days, rest };
 }
 
-const SWIPE_ACTION_WIDTH = 72;
-const SWIPE_CIRCLE = 36;
-/**
- * How far across the row a swipe to the right goes before letting go ticks
- * the task. The swipeable opens a side as wide as the row from half of it.
- */
-const TICK_SWIPE = 0.5;
-// T3 Code's.
-const SWIPE_SPRING = { damping: 26, mass: 0.7, stiffness: 330 };
 /**
  * A row's measures. In the workspace's sidebar it is drawn at the web's
  * size, nearer the calendar's beside it, so more of the list is in view.
@@ -188,176 +175,6 @@ const ROW_SIZES = {
 
 function useRowSize() {
   return ROW_SIZES[useWorkspaceRole() === "sidebar" ? "sidebar" : "list"];
-}
-
-/** How a swipe action comes in: `shown` goes 0 to 1, `from` is its side. */
-function actionEntry(shown: number, from: -1 | 1) {
-  "worklet";
-  return {
-    opacity: shown,
-    transform: [
-      { translateX: from * 22 * (1 - shown) },
-      { scale: 0.8 + 0.2 * shown },
-    ],
-  };
-}
-
-function ActionLabel({ children }: { children: string }) {
-  return (
-    <Text
-      className="text-muted-foreground text-xs"
-      maxFontSizeMultiplier={1.2}
-      numberOfLines={1}
-    >
-      {children}
-    </Text>
-  );
-}
-
-/**
- * `shownFrom` and `shownBy`: how far the row's side has opened (0 to 1) when
- * the button starts to show and when it is whole.
- */
-function SwipeAction({
-  className,
-  icon,
-  label,
-  onPress,
-  opened,
-  shownBy,
-  shownFrom,
-  tint,
-}: {
-  className: string;
-  icon: LucideIcon;
-  label: string;
-  onPress: () => void;
-  opened: SharedValue<number>;
-  shownBy: number;
-  shownFrom: number;
-  tint: string;
-}) {
-  const style = useAnimatedStyle(() =>
-    actionEntry(
-      interpolate(
-        opened.get(),
-        [shownFrom, shownBy],
-        [0, 1],
-        Extrapolation.CLAMP
-      ),
-      1
-    )
-  );
-  return (
-    <Pressable
-      accessibilityElementsHidden
-      accessible={false}
-      className="justify-center active:opacity-70"
-      onPress={onPress}
-      style={{ width: SWIPE_ACTION_WIDTH }}
-    >
-      <Animated.View className="items-center gap-0.5" style={style}>
-        <View
-          className={cn(
-            "size-9 items-center justify-center rounded-full",
-            className
-          )}
-        >
-          <Icon as={icon} className={tint} size={18} />
-        </View>
-        <ActionLabel>{label}</ActionLabel>
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-/**
- * What a swipe to the right uncovers, as wide as the row: a circle that
- * stretches after the row, and whose icon jumps to its far end once letting
- * go ticks the task. There is nothing to tap. `moved` is how far the row has
- * gone, in points; `opened` is that as a share of the row.
- */
-function TickSwipe({
-  icon,
-  label,
-  moved,
-  opened,
-}: {
-  icon: LucideIcon;
-  label: string;
-  moved: SharedValue<number>;
-  opened: SharedValue<number>;
-}) {
-  const stretch = useDerivedValue(() =>
-    Math.max(moved.get() - SWIPE_ACTION_WIDTH, 0)
-  );
-  const entry = useAnimatedStyle(() =>
-    actionEntry(
-      interpolate(
-        moved.get(),
-        [SWIPE_ACTION_WIDTH * 0.2, SWIPE_ACTION_WIDTH],
-        [0, 1],
-        Extrapolation.CLAMP
-      ),
-      -1
-    )
-  );
-  const pill = useAnimatedStyle(() => ({
-    width: SWIPE_CIRCLE + stretch.get(),
-  }));
-  const iconPlace = useAnimatedStyle(() => {
-    // In the middle of the pill, then at its far end.
-    const along = interpolate(
-      opened.get(),
-      [TICK_SWIPE, TICK_SWIPE + 0.05],
-      [0.5, 1],
-      Extrapolation.CLAMP
-    );
-    return { transform: [{ translateX: stretch.get() * along }] };
-  });
-  const labelPlace = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      opened.get(),
-      [TICK_SWIPE - 0.06, TICK_SWIPE],
-      [1, 0],
-      Extrapolation.CLAMP
-    ),
-    transform: [{ translateX: stretch.get() / 2 }],
-  }));
-  useAnimatedReaction(
-    () => opened.get() >= TICK_SWIPE,
-    (isArmed, wasArmed) => {
-      if (isArmed && wasArmed === false) {
-        scheduleOnRN(impactHaptic, "Medium");
-      }
-    }
-  );
-  return (
-    <View accessibilityElementsHidden className="w-full justify-center">
-      <Animated.View
-        className="items-center gap-0.5"
-        style={[{ width: SWIPE_ACTION_WIDTH }, entry]}
-      >
-        <Animated.View
-          className="bg-foreground h-9 self-start rounded-full"
-          style={[
-            { marginLeft: (SWIPE_ACTION_WIDTH - SWIPE_CIRCLE) / 2 },
-            pill,
-          ]}
-        >
-          <Animated.View
-            className="size-9 items-center justify-center"
-            style={iconPlace}
-          >
-            <Icon as={icon} className="text-background" size={18} />
-          </Animated.View>
-        </Animated.View>
-        <Animated.View style={labelPlace}>
-          <ActionLabel>{label}</ActionLabel>
-        </Animated.View>
-      </Animated.View>
-    </View>
-  );
 }
 
 export function TaskDetail({
@@ -594,11 +411,12 @@ export const TaskRow = React.memo(function TaskRowInner({
       overshootFriction={8}
       ref={swipeable}
       renderLeftActions={(opened, moved) => (
-        <TickSwipe
+        <FullSwipe
           icon={swipeUndoes ? Undo2 : Check}
           label={swipeUndoes ? "Not done" : "Done"}
           moved={moved}
           opened={opened}
+          side="left"
         />
       )}
       renderRightActions={(opened) => (
