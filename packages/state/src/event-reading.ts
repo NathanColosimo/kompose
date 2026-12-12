@@ -1,28 +1,17 @@
-import {
-  deadlineEndsRepeat,
-  prepareSpans,
-  resolveFields,
-  startNamesNoDay,
-  titleWithout,
-} from "@kompose/task-parser/fields";
+import { deadlineEndsRepeat, resolveFields } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
-import type { Label, Span } from "@kompose/task-parser/spans";
-import { readWhen } from "@kompose/task-parser/when";
+import type { Label } from "@kompose/task-parser/spans";
+import { untilMinutes } from "@kompose/task-parser/when";
 import { Temporal } from "temporal-polyfill";
-import {
-  eventSpans,
-  titleInWhen,
-  titleWithoutSpans,
-} from "./event-title-spans";
+import { eventSpans, titleWithoutSpans } from "./event-title-spans";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
   recurrenceUntilValue,
+  WEEKDAY_CODES,
   weekdayCodeOf,
 } from "./google-event-recurrence";
-
-type Weekday = Extract<TaskRecurrence, { freq: "WEEKLY" }>["byDay"][number];
 
 /** When a new event happens: what typing its title can change. */
 export interface EventTimes {
@@ -90,8 +79,6 @@ function repeatRule(
   });
 }
 
-const WEEKDAY_ORDER: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-
 const FIRST_WEEKDAY_PATTERN = /\b(?<day>mo|tu|we|th|fr|sa|su)/iu;
 
 /**
@@ -100,122 +87,90 @@ const FIRST_WEEKDAY_PATTERN = /\b(?<day>mo|tu|we|th|fr|sa|su)/iu;
  * whole days, not a weekly repeat. Their first weekday (1 is Monday), and
  * how many.
  */
-function daysInARow(read: ParsedTask, spans: Span[]) {
-  const repeat = read.recurrence;
+function daysInARow({ recurrence: repeat, spans, startTime }: ParsedTask) {
   if (
     repeat?.freq !== "WEEKLY" ||
     repeat.interval !== 1 ||
     repeat.count ||
-    read.startTime ||
+    startTime ||
     repeat.byDay.length < 2 ||
     spans.some(({ label }) => label === "R")
   ) {
     return null;
   }
-  const days = new Set(repeat.byDay);
-  // The day before the first isn't in the run; in a whole week ("mon-sun"),
-  // the first is the first named.
-  const named = FIRST_WEEKDAY_PATTERN.exec(
-    spans.map((span) => (span.label === "S" ? span.text : "")).join(" ")
-  )?.groups?.day?.toUpperCase();
-  const first =
-    days.size === 7
-      ? WEEKDAY_ORDER.indexOf(named as Weekday)
-      : WEEKDAY_ORDER.findIndex(
-          (day, index) =>
-            days.has(day) && !days.has(WEEKDAY_ORDER.at(index - 1) ?? day)
-        );
-  const inARow = Array.from(
-    { length: days.size },
-    (_, offset) => WEEKDAY_ORDER[(first + offset) % 7]
-  ).every((day) => day && days.has(day));
-  return first >= 0 && inARow ? { count: days.size, weekday: first + 1 } : null;
-}
-
-/** "until 5" from `start`, in minutes: to the first such time after it. */
-function untilMinutes(until: Span, start: Temporal.PlainTime) {
-  const time = readWhen(until.text).phrase.time;
-  if (!time) {
-    return null;
+  const days = new Set<string>(repeat.byDay);
+  // In a whole week ("mon-sun"), the first day is the first named.
+  if (days.size === 7) {
+    const schedule = spans
+      .filter((span) => span.label === "S")
+      .map((span) => span.text)
+      .join(" ");
+    const named =
+      FIRST_WEEKDAY_PATTERN.exec(schedule)?.groups?.day?.toUpperCase();
+    const first = WEEKDAY_CODES.indexOf(named ?? "");
+    return first < 0 ? null : { count: 7, weekday: first + 1 };
   }
-  let hour = time.hour;
-  if (time.meridiem === "pm" && hour < 12) {
-    hour += 12;
-  } else if (time.meridiem === "am" && hour === 12) {
-    hour = 0;
-  }
-  const from = Temporal.PlainDate.from("2000-01-01").toPlainDateTime(start);
-  let end = from.with({ hour: hour % 24, minute: time.minute });
-  // A bare "5" is whichever 5 comes next.
-  const step = time.meridiem === null ? 12 : 24;
-  while (Temporal.PlainDateTime.compare(end, from) <= 0) {
-    end = end.add({ hours: step });
-  }
-  return from.until(end).total("minutes");
+  // A single run has exactly one day whose predecessor is absent.
+  const starts = WEEKDAY_CODES.filter(
+    (day, index) =>
+      days.has(day) && !days.has(WEEKDAY_CODES.at(index - 1) ?? day)
+  );
+  return starts.length === 1 && starts[0]
+    ? { count: days.size, weekday: WEEKDAY_CODES.indexOf(starts[0]) + 1 }
+    : null;
 }
 
 /**
- * The event `read` says, for a slot that starts on `slot.day` at
- * `slot.time`. `text` is the title as typed, when `read` is of it; the
- * title is then read as an event's (see `eventSpans`). A repeat with no
- * start of its own counts from the slot's day, not from today, and so does
- * a time alone ("Call at 9am") when that day isn't today. Read before any
- * chip is taken off, so taking off the repeat leaves the day it gave.
+ * Apply event conventions to the model's spans before removing chips.
+ * Taking off a repeat must leave the start day it supplied.
  */
 export function readOnDay(
   read: ParsedTask,
-  day: Temporal.PlainDate,
-  timeZone: string
+  slot: Pick<EventTimes, "startDate" | "startTime">,
+  now: Temporal.ZonedDateTime
 ): ParsedTask {
-  const event =
-    text === undefined
-      ? { allDay: false, spans: read.spans, until: null }
-      : eventSpans(read.spans, text);
+  const { text } = read;
+  const event = eventSpans(read.spans, text);
   const { spans } = event;
-  const labels = new Set(spans.map((span) => span.label));
-  const dayStart = slot.day.toZonedDateTime(now.timeZoneId);
-  const repeatsFromDay = labels.has("R") && !labels.has("S");
-  // Today, a time already past still means tomorrow.
-  const timeOnDay =
-    labels.has("S") &&
-    !slot.day.equals(now.toPlainDate()) &&
-    startNamesNoDay(spans, dayStart, text);
-  const from = repeatsFromDay || timeOnDay ? dayStart : now;
-  let reading: ParsedTask =
-    text === undefined && from === now
-      ? read
-      : { ...read, ...resolveFields({ now: from, spans, text }), spans };
+  const fields = resolveFields({
+    now,
+    spans,
+    text,
+    defaultDay: slot.startDate,
+  });
+  let reading = { ...read, ...fields, spans };
   if (event.allDay) {
     reading = { ...reading, allDay: true, startTime: null };
   }
-  return {
-    ...read,
-    spans,
-    ...resolveFields({
-      now: dayStart,
-      spans: read.spans,
-      text: read.text,
-    }),
-  };
-}
-
-/** "OOO dec 22 - jan 2": the filler is all the title there is. */
-function titleOf(spans: Span[], dropped: Label[], text: string) {
-  return (
-    titleWithout(spans, dropped, text) ||
-    titleWithout(
-      spans.map(
-        (span): Span => (span.label === "F" ? { ...span, label: "T" } : span)
-      ),
-      dropped,
-      text
-    );
+  const row = daysInARow(reading);
+  if (row) {
+    const today = now.toPlainDate();
+    const startDate = today.add({
+      days: (row.weekday - today.dayOfWeek + 7) % 7,
+    });
+    reading = {
+      ...reading,
+      allDay: true,
+      dueDate: startDate.add({ days: row.count - 1 }),
+      recurrence: null,
+      startDate,
+    };
   }
-  // The spans are an event's already, from `readOnDay`.
-  const labels = new Set(dropped);
-  const title = titleWithoutSpans(text, spans, labels);
-  const [whole] = spans.filter((span) => labels.has(span.label));
-  return title || (whole ? titleInWhen(whole, now) : "");
+  const start = reading.startTime ?? slot.startTime;
+  const minutes =
+    event.until && start && !reading.durationMinutes
+      ? untilMinutes(event.until.text, start)
+      : null;
+  if (event.until && minutes) {
+    reading = {
+      ...reading,
+      durationMinutes: minutes,
+      spans: [...reading.spans, { ...event.until, label: "M" as const }].sort(
+        (a, b) => a.start - b.start
+      ),
+    };
+  }
+  return reading;
 }
 
 /**

@@ -6,6 +6,7 @@ import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormGetValues, UseFormSetValue } from "react-hook-form";
+import { Temporal } from "temporal-polyfill";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { EventFormValues } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
@@ -45,7 +46,11 @@ export function useEventTitleReading({
   const applied = useRef<{ text: string; title: string | null } | null>(null);
   const show = useCallback(
     (read: ParsedTask | null) => {
-      const { values, title } = readEventForm({ ...when, read, timeZone });
+      const { values, title } = readEventForm({
+        ...when,
+        read,
+        now: Temporal.Now.zonedDateTimeISO(timeZone),
+      });
       const changed = whenChanged(getValues(), values);
       for (const field of WHEN_FIELDS) {
         if (field in changed) {

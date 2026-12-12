@@ -3,7 +3,12 @@ import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
 
 export type EventRecurrenceFrequency =
-  "none" | "custom" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+  | "none"
+  | "custom"
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "YEARLY";
 
 type EventRecurrenceEnd =
   | { type: "none" }
@@ -176,7 +181,9 @@ export function buildGoogleEventRecurrenceRule(
 }
 
 /** RRULE weekday codes by dayOfWeek (1 Monday to 7 Sunday). */
-const WEEKDAY_CODES = GOOGLE_EVENT_WEEKDAYS.map((weekday) => weekday.value);
+export const WEEKDAY_CODES = GOOGLE_EVENT_WEEKDAYS.map(
+  (weekday) => weekday.value
+);
 
 /**
  * BYDAY days in week order, Monday first as the app's weeks are, however

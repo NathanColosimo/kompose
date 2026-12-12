@@ -110,7 +110,7 @@ export function EventComposer({
   const reading = useEventTitleReading({
     // The model loads with the first open, not with the calendar.
     isWanted: composer.isOpen,
-    slot: { day: initialDraft.startDate, time: initialDraft.startTime },
+    slot: initialDraft,
     title: summary,
     without,
   });

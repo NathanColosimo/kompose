@@ -52,7 +52,7 @@ function reading(marked: string, edits: WhenEdits = {}) {
     base: slot,
     edits,
     read: parsedTask(text, now, spans, [], []),
-    timeZone,
+    now,
   });
   return { ...shown(values), moments: values.startMoment, title };
 }

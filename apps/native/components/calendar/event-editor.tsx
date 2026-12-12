@@ -237,7 +237,7 @@ export function NewEventEditor({
     title ? { summary: title } : {}
   );
   const reading = useEventTitleReading({
-    slot: { day: initialDraft.startDate, time: initialDraft.startTime },
+    slot: initialDraft,
     title: editsState[0].summary ?? "",
     without,
   });

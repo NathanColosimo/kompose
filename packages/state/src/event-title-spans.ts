@@ -1,4 +1,5 @@
-import { prepareSpans } from "@kompose/task-parser/fields";
+import { oneOffRepeat, prepareSpans } from "@kompose/task-parser/fields";
+import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Label, Span } from "@kompose/task-parser/spans";
 import { isClockOnly, readWhen, resolveWhen } from "@kompose/task-parser/when";
 import type { Temporal } from "temporal-polyfill";
@@ -21,8 +22,6 @@ const ALL_DAY_PATTERN = new RegExp(ALL_DAY, "giu");
 /** "1:1" is a meeting, not one o'clock. */
 const ONE_ON_ONE_PATTERN = /\b1\s?(?::|-on-|on)\s?1\b/giu;
 const ALL_DAY_WORDS_PATTERN = new RegExp(`^${ALL_DAY}$`, "iu");
-/** The plural is a repeat ("Fridays"), though the model's tokens say "friday". */
-const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
 const UNTIL_CUE_PATTERN =
   /(?:\buntil|\btill?|\bto|\bthrough|\bthru|\bend(?:s|ing)?(?:\s+at)?)\s*$/iu;
 const UNTIL_WORD_PATTERN = /^(?:until|'?till?|'?til)\s/iu;
@@ -348,13 +347,7 @@ export function eventSpans(original: Span[], text: string): EventSpans {
       : span
   );
 
-  const repeats = spans.filter(({ label }) => label === "R");
-  const repeatText = repeats.map((span) => span.text).join(" ");
-  if (
-    repeats.length &&
-    !readWhen(repeatText).phrase.repeat &&
-    !PLURAL_DAY_PATTERN.test(repeatText)
-  ) {
+  if (oneOffRepeat(spans)) {
     spans = relabel(spans, "R", "S");
   }
 
@@ -409,24 +402,24 @@ function withDots(span: Span, text: string): Span {
  * filler that asks or says "all day". Other filler ("OOO") stays.
  */
 export function titleWithoutSpans(
-  text: string,
-  spans: Span[],
-  dropped: ReadonlySet<Label>
+  { text, spans }: ParsedTask,
+  dropped: ReadonlySet<Label>,
+  day: Temporal.PlainDate,
+  timeZone: string
 ): string {
-  const removed = spans
-    .filter(
-      (span) =>
-        dropped.has(span.label) ||
-        (span.label === "F" &&
-          (REQUEST_PATTERN.test(span.text.trim()) || isAllDayWords(span.text)))
-    )
-    .sort((a, b) => a.start - b.start);
+  const removed = spans.filter(
+    (span) =>
+      dropped.has(span.label) ||
+      (span.label === "F" &&
+        (REQUEST_PATTERN.test(span.text.trim()) || isAllDayWords(span.text)))
+  );
   if (!removed.length) {
     return text.trim();
   }
   let title = "";
   let at = 0;
-  for (const span of removed.map((each) => withDots(each, text))) {
+  for (const each of removed) {
+    const span = withDots(each, text);
     if (span.start >= at) {
       title += text.slice(at, span.start).replace(LEADING_CUE_PATTERN, " ");
     }
@@ -434,6 +427,11 @@ export function titleWithoutSpans(
   }
   title += text.slice(at);
   const tidy = tidyTitle(title);
+  // A name can hide inside a single schedule span ("Lunch on Christmas Day").
+  if (!tidy) {
+    const whole = removed.find((span) => dropped.has(span.label));
+    return whole ? titleInWhen(whole, day.toZonedDateTime(timeZone)) : "";
+  }
   // "Wednesday all day training" is "Training", but "lunch fri" stays
   // "lunch", and "Friday iPhone repair" keeps its "iPhone".
   return UPPER_START_PATTERN.test(text.trimStart()) &&
@@ -473,7 +471,7 @@ const MEAL_PATTERN = /^(?:breakfast|brunch|lunch|lunchtime|dinner|supper)$/iu;
  * it ("Christmas Day lunch"); else the words that change nothing about when,
  * "standup" in "[R:Daily standup 9am]".
  */
-export function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
+function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
   const resolve = (text: string) => resolveWhen(text, { now });
   const full = resolve(span.text);
   const sameDay = (text: string) => {
@@ -494,32 +492,26 @@ export function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
     );
   };
   const words = [...span.text.matchAll(WORD_PATTERN)];
-  let lead = "";
-  for (const word of words.slice(1)) {
-    const before = span.text.slice(0, word.index);
-    if (saysWhen(before)) {
-      break;
+  // Try the beginning first, then the end ("Christmas Day lunch").
+  const breaks = words.slice(1).map((word) => word.index);
+  const edgeTitle = (side: "before" | "after") => {
+    let title = "";
+    for (const index of side === "before" ? breaks : breaks.toReversed()) {
+      const before = span.text.slice(0, index);
+      const after = span.text.slice(index);
+      const candidate = side === "before" ? before : after;
+      if (saysWhen(candidate)) {
+        break;
+      }
+      if (sameDay(side === "before" ? after : before)) {
+        title = candidate;
+      }
     }
-    if (sameDay(span.text.slice(word.index))) {
-      lead = before;
-    }
-  }
-  if (tidyTitle(lead)) {
-    return tidyTitle(lead);
-  }
-  // "Christmas Day lunch": the words after the date.
-  let tail = "";
-  for (const word of words.slice(1).toReversed()) {
-    const after = span.text.slice(word.index);
-    if (saysWhen(after)) {
-      break;
-    }
-    if (sameDay(span.text.slice(0, word.index))) {
-      tail = after;
-    }
-  }
-  if (tidyTitle(tail)) {
-    return tidyTitle(tail);
+    return tidyTitle(title);
+  };
+  const edge = edgeTitle("before") || edgeTitle("after");
+  if (edge) {
+    return edge;
   }
   const reading = JSON.stringify(full);
   return tidyTitle(

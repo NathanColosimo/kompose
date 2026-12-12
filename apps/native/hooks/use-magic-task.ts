@@ -1,4 +1,5 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { EventTimes } from "@kompose/state/event-reading";
 import { readOnDay } from "@kompose/state/event-reading";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import type { MagicParser } from "@kompose/state/hooks/use-magic-task";
@@ -101,15 +102,15 @@ export function useEventTitleReading({
   without,
 }: {
   /** Where the event starts before its title says otherwise. */
-  slot: { day: Temporal.PlainDate; time: Temporal.PlainTime | null };
+  slot: Pick<EventTimes, "startDate" | "startTime">;
   isWanted?: boolean;
   title: string;
   without: ReadonlySet<string>;
 }): EventTitleReading {
   const timeZone = useAtomValue(timezoneAtom);
   const text = title.trim();
-  const now = Temporal.Now.zonedDateTimeISO();
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
   return readThrough(useMagicTask(text, [], isWanted), (task) =>
-    readingWithout(readOnDay(task, day, timeZone), without, now)
+    readingWithout(readOnDay(task, slot, now), without, now)
   );
 }

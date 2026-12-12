@@ -38,7 +38,7 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   const { spans, text } = parseMarkup(marked);
   const initial = slot(day);
   const task = parsedTask(text, now, spans, [], []);
-  const read = readOnDay(task, initial.startDate, timeZone);
+  const read = readOnDay(task, initial, now);
   const { draft, title } = readEventTitle(
     initial,
     readingWithout(read, new Set(without), now),
@@ -48,35 +48,6 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
     allDay: draft.allDay,
     end: `${draft.endDate} ${draft.endTime}`,
     repeat: draft.recurrence,
-    start: `${draft.startDate} ${draft.startTime}`,
-    title,
-  };
-}
-
-/** As `reading`, with whether it takes the whole day. */
-function days(marked: string, without: string[] = []) {
-  const { spans, text } = parseMarkup(marked);
-  const day = Temporal.PlainDate.from("2026-12-02");
-  const read = readingWithout(
-    readOnDay(
-      { ...resolveFields({ now, spans, text }), spans, tags: [] },
-      { day, time: slot(day.toString()).startTime },
-      now,
-      text
-    ),
-    new Set(without),
-    now,
-    text
-  );
-  const { draft, title } = readEventTitle(
-    slot(day.toString()),
-    read,
-    timeZone,
-    text
-  );
-  return {
-    allDay: draft.allDay,
-    end: `${draft.endDate} ${draft.endTime}`,
     start: `${draft.startDate} ${draft.startTime}`,
     title,
   };
@@ -219,8 +190,9 @@ describe("whole days and ranges in a new event's title", () => {
 
 describe("what an event's title says that a task's doesn't", () => {
   test("takes the whole day from all-day words the model left in the title", () => {
-    expect(days("[T:Offsite all day] [S:friday]")).toEqual({
+    expect(reading("[T:Offsite all day] [S:friday]")).toEqual({
       allDay: true,
+      repeat: [],
       end: "2026-12-04 null",
       start: "2026-12-04 null",
       title: "Offsite",
@@ -228,8 +200,9 @@ describe("what an event's title says that a task's doesn't", () => {
   });
 
   test("spans weekdays in a row, once, rather than repeating on them", () => {
-    expect(days("[T:Conference] [R:mon-wed]")).toEqual({
+    expect(reading("[T:Conference] [R:mon-wed]")).toEqual({
       allDay: true,
+      repeat: [],
       end: "2026-12-09 null",
       start: "2026-12-07 null",
       title: "Conference",
@@ -284,7 +257,7 @@ describe("what an event's title says that a task's doesn't", () => {
   });
 
   test("runs from one day to another", () => {
-    expect(days("[T:Vacation] from [S:Monday until Friday]")).toMatchObject({
+    expect(reading("[T:Vacation] from [S:Monday until Friday]")).toMatchObject({
       allDay: true,
       end: "2026-12-11 null",
       start: "2026-12-07 null",
@@ -301,6 +274,7 @@ describe("what an event's title says that a task's doesn't", () => {
 
   test("keeps 1:1 in the title, not as one o'clock", () => {
     expect(reading("[R:Weekly 1:1 Tues 2pm]")).toEqual({
+      allDay: false,
       end: "2026-12-08 14:30:00",
       repeat: ["RRULE:FREQ=WEEKLY"],
       start: "2026-12-08 14:00:00",
@@ -317,10 +291,15 @@ describe("what an event's title says that a task's doesn't", () => {
 
   test("keeps all day when the repeat is taken off, and gives it back with the day", () => {
     expect(
-      days("[T:Offsite] [R:every Monday] [F:all day]", ["repeat"])
+      reading("[T:Offsite] [R:every Monday] [F:all day]", "2026-12-02", [
+        "repeat",
+      ])
     ).toMatchObject({ allDay: true, start: "2026-12-07 null" });
-    expect(days("[T:Offsite] [S:tomorrow] [F:all day]", ["start"])).toEqual({
+    expect(
+      reading("[T:Offsite] [S:tomorrow] [F:all day]", "2026-12-02", ["start"])
+    ).toEqual({
       allDay: false,
+      repeat: [],
       end: "2026-12-02 15:30:00",
       start: "2026-12-02 15:00:00",
       title: "Offsite tomorrow all day",
