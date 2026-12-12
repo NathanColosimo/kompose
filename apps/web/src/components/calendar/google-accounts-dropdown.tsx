@@ -1,9 +1,7 @@
 "use client";
 
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type {
   CalendarWithSource,
   GoogleAccount,

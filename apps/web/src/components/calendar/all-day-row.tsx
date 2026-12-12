@@ -1,10 +1,8 @@
 "use client";
 
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { AllDayGoogleEvent } from "@kompose/state/day-items";

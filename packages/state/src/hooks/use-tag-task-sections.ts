@@ -1,4 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -7,8 +9,6 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import type { TaskPresentationContext } from "../task-presentation";
-import { deriveTaskPresentation } from "../task-presentation";
 import { useTasks } from "./use-tasks";
 
 const isTagged = (task: TaskSelectDecoded, tagId: string): boolean =>

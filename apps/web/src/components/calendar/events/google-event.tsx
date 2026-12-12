@@ -1,15 +1,13 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { extractMeetingLink } from "@kompose/state/meeting";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";

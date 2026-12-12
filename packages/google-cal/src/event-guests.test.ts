@@ -5,7 +5,7 @@ import {
   guestAnswer,
   invitationAnswer,
   isInvitation,
-} from "./google-event-guests";
+} from "./event-guests";
 
 const organizer = { email: "priya@example.com", organizer: true };
 const me = {

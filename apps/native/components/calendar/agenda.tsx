@@ -1,4 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AgendaRow } from "@kompose/state/agenda-rows";
 import {
   AGENDA_PAGE_DAYS,
@@ -17,8 +19,6 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement, ReactNode } from "react";

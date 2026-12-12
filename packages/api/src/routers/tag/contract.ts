@@ -27,7 +27,7 @@ export const tagIconNames = [
 
 export const tagIconSchema = z.enum(tagIconNames);
 
-/** The tag palette. Each app maps a name to its swatch; see tag-colors.ts in @kompose/state. */
+/** The tag palette. Each name's swatch is in colors.ts. */
 export const tagColorNames = [
   "rose",
   "coral",

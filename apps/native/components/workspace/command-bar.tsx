@@ -1,11 +1,11 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
-import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";

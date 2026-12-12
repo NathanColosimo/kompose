@@ -1,10 +1,10 @@
-import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { EventGuest } from "@kompose/state/google-event-guests";
+import type { EventGuest } from "@kompose/google-cal/event-guests";
 import {
   eventPeople,
   guestAnswer,
   invitationAnswer,
-} from "@kompose/state/google-event-guests";
+} from "@kompose/google-cal/event-guests";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { View } from "react-native";
 import { FormItem, FormRow, FormSection } from "@/components/form/form";
 import { Text } from "@/components/ui/text";

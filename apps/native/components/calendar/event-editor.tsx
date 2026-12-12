@@ -1,14 +1,10 @@
+import { pastelizeColor } from "@kompose/google-cal/colors";
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import {
-  normalizedGoogleColorsAtomFamily,
-  pastelizeColor,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
-import {
-  buildGoogleMeetConferenceData,
-  extractMeetingLink,
-} from "@kompose/state/meeting";
+import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import { useAtomValue } from "jotai";
 import { ArrowUpRight, MapPin } from "lucide-react-native";
 import React from "react";

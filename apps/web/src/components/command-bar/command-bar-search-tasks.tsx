@@ -1,6 +1,8 @@
 "use client";
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
   nowZonedDateTimeAtom,
@@ -10,8 +12,6 @@ import {
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
-import type { TaskSearchDestination } from "@kompose/state/task-presentation";
-import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
 import {
   createCommandBarTaskOpenRequest,
