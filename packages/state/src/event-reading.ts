@@ -4,7 +4,8 @@ import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
 import type { Label } from "@kompose/task-parser/spans";
 import { untilMinutes } from "@kompose/task-parser/when";
 import { Temporal } from "temporal-polyfill";
-import { eventSpans, titleWithoutSpans } from "./event-title-spans";
+import { titleWithoutSpans } from "./event-title";
+import { eventSpans } from "./event-title-spans";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,

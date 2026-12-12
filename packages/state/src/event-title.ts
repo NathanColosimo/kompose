@@ -2,6 +2,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Label, Span } from "@kompose/task-parser/spans";
 import { readWhen, resolveWhen } from "@kompose/task-parser/when";
 import type { Temporal } from "temporal-polyfill";
+import { isAllDayWords } from "./event-title-spans";
 
 /** Asking words, not part of what the event is called. */
 const REQUEST_PATTERN =
@@ -41,7 +42,7 @@ function withDots(span: Span, text: string): Span {
 
 /**
  * The title as typed, with the spans labelled `dropped` taken out, and the
- * filler that asks. Other filler ("OOO") stays.
+ * filler that asks or says "all day". Other filler ("OOO") stays.
  */
 export function titleWithoutSpans(
   { text, spans }: ParsedTask,
@@ -52,7 +53,8 @@ export function titleWithoutSpans(
   const removed = spans.filter(
     (span) =>
       dropped.has(span.label) ||
-      (span.label === "F" && REQUEST_PATTERN.test(span.text.trim()))
+      (span.label === "F" &&
+        (REQUEST_PATTERN.test(span.text.trim()) || isAllDayWords(span.text)))
   );
   if (!removed.length) {
     return text.trim();
