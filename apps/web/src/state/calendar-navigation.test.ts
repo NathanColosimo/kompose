@@ -5,7 +5,12 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
-import { calendarRangeAtom, moveCalendarAtom } from "./calendar-navigation";
+import {
+  calendarRangeAtom,
+  calendarViewAtom,
+  createEventRequestedAtom,
+  moveCalendarAtom,
+} from "./calendar-navigation";
 import { dashboardViewportWidthAtom } from "./sidebar";
 
 test("paging uses the days that fit without changing the chosen view", () => {
@@ -33,4 +38,16 @@ test("a full week keeps the selected weekday when paging across years", () => {
   store.set(moveCalendarAtom, 1);
   expect(store.get(currentDateAtom).toString()).toBe("2027-01-07");
   expect(store.get(calendarRangeAtom).end.toString()).toBe("2027-01-09");
+});
+
+test("Agenda ignores page keys and creation restores the chosen grid", () => {
+  const store = createStore();
+  store.set(calendarViewAtom, 3);
+  store.set(calendarViewAtom, "Agenda");
+  const start = store.get(currentDateAtom);
+  store.set(moveCalendarAtom, 1);
+  store.set(moveCalendarAtom, -1, true);
+  expect(store.get(currentDateAtom)).toBe(start);
+  store.set(createEventRequestedAtom, Date.now());
+  expect(store.get(calendarViewAtom)).toBe(3);
 });

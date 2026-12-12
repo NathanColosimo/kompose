@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  currentDateAtom,
-  eventWindowsAtom,
-} from "@kompose/state/atoms/current-date";
+import { eventWindowsAtom } from "@kompose/state/atoms/current-date";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
@@ -11,7 +8,9 @@ import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Agenda } from "@/components/calendar/agenda";
 import { DaysView } from "@/components/calendar/days-view";
+import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -35,10 +34,12 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import {
+  agendaStartAtom,
   calendarRangeAtom,
   calendarViewAtom,
   goToTodayAtom,
   moveCalendarAtom,
+  selectedDateAtom,
 } from "@/state/calendar-navigation";
 
 export default function Page() {
@@ -55,11 +56,13 @@ export default function Page() {
       <main className="min-h-0 flex-1">
         {hydrated ? <DashboardCalendarGrid /> : <CalendarGridPlaceholder />}
       </main>
+      <RecurringDeleteDialog />
     </div>
   );
 }
 
 function DashboardCalendarToolbar() {
+  const view = useAtomValue(calendarViewAtom);
   const requestEvent = useRequestCreateEvent();
   const goToToday = useSetAtom(goToTodayAtom);
   const move = useSetAtom(moveCalendarAtom);
@@ -71,24 +74,29 @@ function DashboardCalendarToolbar() {
         <Button onClick={goToToday} size="lg" variant="outline">
           Today
         </Button>
-        <Button
-          aria-label="Previous days"
-          className="text-muted-foreground"
-          onClick={() => move(-1)}
-          size="icon-lg"
-          variant="ghost"
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          aria-label="Next days"
-          className="text-muted-foreground"
-          onClick={() => move(1)}
-          size="icon-lg"
-          variant="ghost"
-        >
-          <ChevronRight />
-        </Button>
+        {view === "Agenda" ? null : (
+          <>
+            {" "}
+            <Button
+              aria-label="Previous days"
+              className="text-muted-foreground"
+              onClick={() => move(-1)}
+              size="icon-lg"
+              variant="ghost"
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              aria-label="Next days"
+              className="text-muted-foreground"
+              onClick={() => move(1)}
+              size="icon-lg"
+              variant="ghost"
+            >
+              <ChevronRight />
+            </Button>
+          </>
+        )}
         <DatePopover />
       </div>
 
@@ -104,9 +112,12 @@ function DashboardCalendarToolbar() {
   );
 }
 
-const views = [1, 2, 3, 4, 5, 6, 7];
+const views = [1, 2, 3, 4, 5, 6, 7, "Agenda"] as const;
 
-function viewName(days: number) {
+function viewName(days: number | "Agenda") {
+  if (typeof days === "string") {
+    return days;
+  }
   if (days === 7) {
     return "Week";
   }
@@ -132,9 +143,11 @@ function ViewMenu() {
               value={String(days)}
             >
               {viewName(days)}
-              <DropdownMenuShortcut>
-                {days === 7 ? "7 / W" : days}
-              </DropdownMenuShortcut>
+              {typeof days === "number" ? (
+                <DropdownMenuShortcut>
+                  {days === 7 ? "7 / W" : days}
+                </DropdownMenuShortcut>
+              ) : null}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -144,6 +157,10 @@ function ViewMenu() {
 }
 
 function DashboardCalendarGrid() {
+  const start = useAtomValue(agendaStartAtom);
+  return start ? <Agenda key={start.toString()} start={start} /> : <TimeGrid />;
+}
+function TimeGrid() {
   const windows = useAtomValue(eventWindowsAtom);
   const visibleGoogleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const { tasksQuery } = useTasks();
@@ -210,7 +227,7 @@ function withMutedYears(parts: Intl.DateTimeRangeFormatPart[]) {
 const PICKER_YEAR_SPAN = 100;
 
 function DatePopover() {
-  const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
+  const [currentDate, setCurrentDate] = useAtom(selectedDateAtom);
   const { start, end } = useAtomValue(calendarRangeAtom);
   const [open, setOpen] = useState(false);
   const selectedDate = temporalToPickerDate(currentDate);

@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { itemKey } from "@kompose/state/agenda-rows";
 import type {
   DayItem,
   GoogleEventSource,
@@ -18,7 +19,6 @@ import {
   plural,
 } from "@/lib/time-format";
 import { DayHeading, DayItemRow, TaskRow } from "./agenda";
-import { itemKey } from "./agenda-rows";
 
 const CLOSE_PULL_PT = 48;
 

@@ -22,6 +22,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `Shift+←` | Navigate back 1 day except in a full week                    |
 | `Shift+→` | Navigate forward 1 day except in a full week                 |
 
+Agenda has no pages. Calendar arrows, including Shift with an arrow, leave it in place.
+
 ## iPad (native app)
 
 The workspace (a window at least 700 pt wide) answers the global hotkeys

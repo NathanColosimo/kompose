@@ -20,7 +20,7 @@ import type {
 } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { eventKey, googleEventsByDay } from "@kompose/state/day-items";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -47,7 +47,6 @@ import {
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { GoogleCalendarEvent } from "./events/google-event";
-import { RecurringDeleteDialog } from "./events/recurring-delete-dialog";
 import { SleepBand } from "./events/sleep-band";
 import { TaskEvent } from "./events/task-event";
 import { WorkoutEvent } from "./events/workout-event";
@@ -60,6 +59,9 @@ import { TimeGutter } from "./time-grid/time-gutter";
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
+const gridScrollAtom = atom(
+  DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE
+);
 
 const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
 
@@ -172,7 +174,7 @@ interface DaysViewProps {
 }
 
 /**
- * DaysView - Displays 1-7 days starting from the current date.
+ * DaysView - Displays the visible days around the selected date.
  * Provides the event creation context for click-and-drag event creation.
  */
 export const DaysView = memo(function DaysViewComponent({
@@ -204,15 +206,17 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   // Event creation context for click-and-drag
   const { actions } = useEventCreation();
 
-  // Scroll vertically to 7am on mount for a sensible default view. Hour
-  // labels sit centered on their line, so stop a little above it to show
-  // the whole "7 AM" label.
+  const store = useStore();
   useLayoutEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop =
-        DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE;
+    const grid = scrollRef.current;
+    if (!grid) {
+      return;
     }
-  }, []);
+    grid.scrollTop = store.get(gridScrollAtom);
+    return () => {
+      store.set(gridScrollAtom, grid.scrollTop);
+    };
+  }, [store]);
 
   useLayoutEffect(() => {
     const grid = scrollRef.current;
@@ -558,7 +562,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 
       {/* Event creation popover - shows after click-and-drag */}
       <EventCreationPopover />
-      <RecurringDeleteDialog />
     </div>
   );
 });

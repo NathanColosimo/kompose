@@ -1,4 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { AgendaRow } from "@kompose/state/agenda-rows";
+import { AGENDA_PAGE_DAYS, agendaRows } from "@kompose/state/agenda-rows";
 import { monthWindows } from "@kompose/state/atoms/current-date";
 import type {
   DayItem,
@@ -45,8 +47,6 @@ import {
   formatPlainTime,
   formatShortDate,
 } from "@/lib/time-format";
-import type { AgendaRow } from "./agenda-rows";
-import { AGENDA_PAGE_DAYS, agendaRows } from "./agenda-rows";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   describeBlock,

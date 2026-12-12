@@ -1,18 +1,17 @@
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
-import { currentDateAtom } from "@kompose/state/atoms/current-date";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { atom } from "jotai";
+import { selectedDateAtom, showGridAtom } from "./calendar-navigation";
 import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 
 /** Shows the task's day or sidebar view, then asks its edit popover to open. */
 export const applyCommandBarTaskOpenRequestAtom = atom(
   null,
   (_get, set, request: CommandBarTaskOpenRequest) => {
-    if (
-      (request.target === "calendar" || request.target === "sidebar") &&
-      request.date
-    ) {
-      set(currentDateAtom, request.date);
+    if (request.target === "calendar") {
+      set(showGridAtom, request.date);
+    } else if (request.date) {
+      set(selectedDateAtom, request.date);
     }
 
     if (request.target === "sidebar" && request.sidebarView) {

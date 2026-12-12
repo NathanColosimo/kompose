@@ -9,15 +9,55 @@ import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
 import { dashboardResponsiveLayoutAtom } from "./sidebar";
 
-// Drilling into a day leaves the saved count alone.
+// Temporary views don't overwrite the saved day count.
+
+export const agendaTopAtom = atom<Temporal.PlainDate | null>(null);
+export const agendaStartAtom = atom((get) =>
+  get(agendaTopAtom) ? get(currentDateAtom) : null
+);
 const fromWeekAtom = atom(false);
+
+export const selectedDateAtom = atom(
+  (get) => get(currentDateAtom),
+  (get, set, date: Temporal.PlainDate) => {
+    set(currentDateAtom, date);
+    if (get(agendaStartAtom)) {
+      set(agendaTopAtom, date);
+      set(scrollToNowRequestedAtom, true);
+    }
+  }
+);
+
 export const calendarViewAtom = atom(
-  (get) => (get(fromWeekAtom) ? 1 : get(visibleDaysCountAtom)),
-  (_get, set, view: number) => {
+  (get) => {
+    if (get(agendaStartAtom)) {
+      return "Agenda" as const;
+    }
+    return get(fromWeekAtom) ? 1 : get(visibleDaysCountAtom);
+  },
+  (get, set, view: number | "Agenda") => {
     set(fromWeekAtom, false);
+    if (view === "Agenda") {
+      const today = get(todayPlainDateAtom);
+      set(agendaTopAtom, today);
+      set(currentDateAtom, today);
+      return;
+    }
+    set(agendaTopAtom, null);
     set(visibleDaysCountAtom, view);
   }
 );
+
+export const showGridAtom = atom(
+  null,
+  (_get, set, date?: Temporal.PlainDate) => {
+    set(agendaTopAtom, null);
+    if (date) {
+      set(currentDateAtom, date);
+    }
+  }
+);
+
 export const toggleWeekDayAtom = atom(
   null,
   (get, set, date: Temporal.PlainDate) => {
@@ -34,8 +74,13 @@ export const weekHeaderAtom = atom((get) => {
 
 export const calendarRangeAtom = atom((get) => {
   const selected = get(currentDateAtom);
+  const view = get(calendarViewAtom);
+  if (view === "Agenda") {
+    const top = get(agendaTopAtom) ?? selected;
+    return { start: top, end: top, days: [] };
+  }
   const count = Math.min(
-    get(calendarViewAtom),
+    view,
     get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout
   );
   const start = count === 7 ? weekOf(selected) : selected;
@@ -47,7 +92,7 @@ export const moveCalendarAtom = atom(
   null,
   (get, set, direction: 1 | -1, byDay = false) => {
     const count = get(calendarRangeAtom).days.length;
-    if (byDay && count === 7) {
+    if (!count || (byDay && count === 7)) {
       return;
     }
     const step = byDay ? 1 : count;
@@ -67,14 +112,23 @@ export const scrollToNowRequestedAtom = atom(false);
  * hour when today is visible, else 9 AM on the first visible day. Holds the
  * time it was made (Date.now()), so one left waiting goes stale.
  */
-export const createEventRequestedAtom = atom<number | null>(null);
+const creationTimeAtom = atom<number | null>(null);
+export const createEventRequestedAtom = atom(
+  (get) => get(creationTimeAtom),
+  (_get, set, time: number | null) => {
+    if (time !== null) {
+      set(showGridAtom);
+    }
+    set(creationTimeAtom, time);
+  }
+);
 
 /** A request waiting longer than this (calendars never loaded) is dropped. */
 export const CREATE_EVENT_REQUEST_TTL_MS = 10_000;
 
 export const goToTodayAtom = atom(null, (get, set) => {
   set(todayTickAtom, (tick) => tick + 1);
-  set(currentDateAtom, get(todayPlainDateAtom));
+  set(selectedDateAtom, get(todayPlainDateAtom));
   // A fresh request also scrolls when today is already selected.
   set(scrollToNowRequestedAtom, true);
 });

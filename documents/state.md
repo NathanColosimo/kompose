@@ -85,9 +85,10 @@ file's own comments.
 `atoms/day-data.ts` reads what the user's plugins recorded about the
 visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
 
-- One month-anchored query with ±7 days of padding, only while the user has
-  a connection to a plugin with `dayData` (`hasDayDataAtom`). The previous
-  month stays on screen while the next loads.
+- The hours grid reads one month with ±7 days of padding. The previous
+  month stays on screen while the next loads. Longer lists fetch workouts
+  a month at a time when a day-data plugin is connected. The days endpoint
+  accepts at most 62 days per request.
 - Linking or unlinking refetches it (`refreshDayData`), since a
   connection's days are stored and deleted with it.
 - On the web the day headers keep their stats row while `hasDayDataAtom` is

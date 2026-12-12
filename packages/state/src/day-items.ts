@@ -63,6 +63,7 @@ export interface PositionedWorkout extends DaySegment {
   details: WorkoutActivity["details"];
   end: Temporal.ZonedDateTime;
   id: string;
+  pluginId: WorkoutActivity["pluginId"];
   start: Temporal.ZonedDateTime;
   /** The provider's name for it, such as its sport. */
   title: string | null;
@@ -273,6 +274,7 @@ export function workoutSegmentsByDay(
   for (const workout of workouts) {
     const item = {
       details: workout.details,
+      pluginId: workout.pluginId,
       end: zoned(workout.endAt, timeZone),
       id: workout.id,
       start: zoned(workout.startAt, timeZone),
