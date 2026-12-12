@@ -203,7 +203,7 @@ export function TaskChecklist({
           ) : null}
         </Animated.View>
       </GestureDetector>
-      <FormItem className="flex-row items-start gap-3 px-4">
+      <FormItem className="flex-row items-start gap-3 px-4" revealWhenFocused>
         <View
           className="items-center justify-center pt-2"
           style={{ height: 44, width: CIRCLE }}
