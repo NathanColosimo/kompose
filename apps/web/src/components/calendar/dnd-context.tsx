@@ -56,6 +56,7 @@ import {
   buildGoogleResizeUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
+  buildTaskUnscheduleUpdate,
 } from "./dnd/drop-handlers";
 import {
   clipToDay,
@@ -289,32 +290,14 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         sidebarData?.sidebarView === "today" ||
         sidebarData?.activeTab === "Today";
 
-      if (shouldMoveToDateSidebar) {
-        const targetDate =
-          sidebarData?.sidebarTargetDate ?? Temporal.Now.plainDateISO(timeZone);
-
-        updateTask.mutate({
-          id: task.id,
-          scope: "this",
-          task: {
-            durationMinutes: task.durationMinutes,
-            startDate: targetDate,
-            startTime: null,
-          },
-        });
-        return;
+      const startDate = shouldMoveToDateSidebar
+        ? (sidebarData?.sidebarTargetDate ??
+          Temporal.Now.plainDateISO(timeZone))
+        : null;
+      const update = buildTaskUnscheduleUpdate(task, startDate);
+      if (update) {
+        updateTask.mutate(update);
       }
-
-      updateTask.mutate({
-        id: task.id,
-        // Unscheduling affects just this occurrence
-        scope: "this",
-        task: {
-          durationMinutes: task.durationMinutes,
-          startDate: null,
-          startTime: null,
-        },
-      });
     },
     [updateTask, timeZone]
   );

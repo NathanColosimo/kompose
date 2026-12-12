@@ -42,6 +42,34 @@ export function buildTaskMoveUpdate(
   };
 }
 
+/**
+ * A drop on the sidebar's list: Today's day without a time, or no day for
+ * any other list. A task already there returns null, as a save would still
+ * move it to the top of the Inbox.
+ */
+export function buildTaskUnscheduleUpdate(
+  task: TaskSelectDecoded,
+  startDate: Temporal.PlainDate | null
+) {
+  const sameDay =
+    startDate === null
+      ? task.startDate === null
+      : Boolean(task.startDate?.equals(startDate));
+  if (sameDay && task.startTime === null) {
+    return null;
+  }
+  return {
+    id: task.id,
+    // Just this occurrence.
+    scope: "this" as const,
+    task: {
+      durationMinutes: task.durationMinutes,
+      startDate,
+      startTime: null,
+    },
+  };
+}
+
 export function buildTaskResizeUpdate({
   task,
   targetDateTime,

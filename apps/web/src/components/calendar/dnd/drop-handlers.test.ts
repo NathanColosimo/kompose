@@ -9,6 +9,7 @@ import {
   buildGoogleResizeUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
+  buildTaskUnscheduleUpdate,
 } from "./drop-handlers";
 
 const zoned = (iso: string) => Temporal.ZonedDateTime.from(iso);
@@ -120,5 +121,16 @@ describe("drops back where they started", () => {
         timeZone: "America/New_York",
       })
     ).toBeNull();
+  });
+
+  test("on the sidebar list the task is already in, build no update", () => {
+    // A save would still bump the task to the top of the Inbox.
+    const inboxTask = { ...task, startDate: null, startTime: null };
+    const unplannedTask = { ...task, startTime: null };
+    expect(buildTaskUnscheduleUpdate(inboxTask, null)).toBeNull();
+    expect(
+      buildTaskUnscheduleUpdate(unplannedTask, start.toPlainDate())
+    ).toBeNull();
+    expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
   });
 });
