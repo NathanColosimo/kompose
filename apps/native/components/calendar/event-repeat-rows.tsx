@@ -9,6 +9,7 @@ import {
   weekdayCodeOf,
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 import type { EventPicker } from "@/components/calendar/calendar-editor-types";
 import { DayPicker } from "@/components/form/day-picker";
@@ -24,7 +25,6 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
-import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS: readonly {
   label: string;

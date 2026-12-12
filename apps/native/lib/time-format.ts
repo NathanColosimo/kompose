@@ -49,26 +49,3 @@ export function dateToPlainTime(date: Date): Temporal.PlainTime {
 export function formatPlainTime(time: Temporal.PlainTime): string {
   return time.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
 }
-
-/** "Today", "Tomorrow", "Yesterday", or "Wed, Dec 3" (with the year when it isn't this one). */
-export function formatDayLabel(
-  date: Temporal.PlainDate,
-  today: Temporal.PlainDate
-): string {
-  const { days } = today.until(date);
-  if (days === 0) {
-    return "Today";
-  }
-  if (days === 1) {
-    return "Tomorrow";
-  }
-  if (days === -1) {
-    return "Yesterday";
-  }
-  return date.toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    weekday: "short",
-    year: date.year === today.year ? undefined : "numeric",
-  });
-}

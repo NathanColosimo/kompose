@@ -6,7 +6,10 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { searchTasks } from "@kompose/state/task-search";
-import { getSystemTimeZone } from "@kompose/state/temporal-utils";
+import {
+  formatDayLabel,
+  getSystemTimeZone,
+} from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
@@ -53,7 +56,6 @@ import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
-import { formatDayLabel } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {

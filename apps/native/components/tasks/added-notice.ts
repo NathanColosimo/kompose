@@ -1,6 +1,7 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
-import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
+import { formatPlainTime } from "@/lib/time-format";
 
 const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
 

@@ -1,19 +1,19 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
-import {
-  googleCalendarsDataAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
-import { getGoogleEventsByCalendarQueryKey } from "@kompose/state/google-calendar-query-keys";
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
-import { orpc } from "@/utils/orpc";
-import { searchRows } from "./event-search";
+import { timezoneAtom } from "../atoms/current-date";
+import type { GoogleEventWithSource } from "../atoms/google-data";
+import {
+  googleCalendarsDataAtom,
+  resolvedVisibleCalendarIdsAtom,
+} from "../atoms/google-data";
+import { useStateConfig } from "../config";
+import { searchRows } from "../event-search";
+import { getGoogleEventsByCalendarQueryKey } from "../google-calendar-query-keys";
+import { startOfDayZoned } from "../temporal-utils";
 
 const TYPING_PAUSE_MS = 250;
 /** Events are searched this many months before and after this month. */
@@ -33,6 +33,7 @@ function typingPause(signal: AbortSignal): Promise<void> {
 const NO_EVENTS: GoogleEventWithSource[] = [];
 
 export function useEventSearch(query: string, today: Temporal.PlainDate) {
+  const { orpc } = useStateConfig();
   const timeZone = useAtomValue(timezoneAtom);
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
@@ -61,7 +62,11 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
           ? result.data.map((event) => ({ ...calendar, event }))
           : [];
       }),
-      isAnswered: queries.every((result) => result.data !== undefined),
+      // A calendar whose search failed is answered too, so the others'
+      // events still show beside its error.
+      isAnswered: queries.every(
+        (result) => result.data !== undefined || result.error !== null
+      ),
       refetch: () => {
         for (const result of queries) {
           result.refetch();

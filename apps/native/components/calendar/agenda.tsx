@@ -10,6 +10,7 @@ import type {
 } from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   createContext,
@@ -41,7 +42,6 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { useWorkspaceRole } from "@/lib/layout";
 import {
-  formatDayLabel,
   formatLongDay,
   formatPlainTime,
   formatShortDate,
