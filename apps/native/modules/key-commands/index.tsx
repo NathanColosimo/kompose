@@ -125,7 +125,10 @@ export function BlockMenu({
       present: () =>
         new Promise<void>((resolve, reject) => {
           const menu = view.current;
-          if (!(menu && box.current)) {
+          // With no items (a row while tasks are selected) nothing opens,
+          // so nothing would close a strip set up beside it, and the next
+          // `present` would find the strip there and never open.
+          if (itemCount === 0 || !(menu && box.current)) {
             resolve();
             return;
           }
