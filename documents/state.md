@@ -158,9 +158,8 @@ all read it.
   for a task with both scheduling fields, then Inbox. Other overdue tasks
   open today's sidebar with an explicit date, before their own start date is
   considered. Remaining unfinished dated untimed tasks open their own date.
-  Completed untimed tasks updated today open today's sidebar; other
-  completed untimed tasks have no destination (search excludes completed and
-  recurring tasks today).
+  Completed untimed tasks open the local date of their last update, the
+  same date used by Done.
 - **Order:** Inbox sorts by newest update. Date sections keep query order.
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and

@@ -41,11 +41,11 @@ function getSearchDestination(
   if (inbox) {
     return { kind: "sidebar", view: "inbox" };
   }
-  if (overdue || completedDate?.equals(today)) {
+  if (overdue || completedDate) {
     // Sidebar "today" follows the selected date, so navigation must set it.
-    return { date: today, kind: "sidebar", view: "today" };
+    return { date: completedDate ?? today, kind: "sidebar", view: "today" };
   }
-  if (task.status !== "done" && task.startDate) {
+  if (task.startDate) {
     return { date: task.startDate, kind: "sidebar", view: "today" };
   }
   return {
