@@ -5,6 +5,7 @@ import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import { readingWithout } from "./reading-without";
+import { resolvedTitle, withReading } from "./task-reading";
 
 // A Wednesday.
 const now = Temporal.ZonedDateTime.from(
@@ -100,4 +101,27 @@ test("a repeat taken off keeps a time read as part of it, on the repeat's day", 
   expect(read.startDate?.toString()).toBe("2026-12-07");
   expect(read.startTime?.toString()).toBe("09:00:00");
   expect(read.durationMinutes).toBe(15);
+});
+
+test("a reading adds tags to the initial tag and preserves the chosen slot time", () => {
+  const { read } = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
+  const draft = withReading(
+    {
+      description: "",
+      dueDate: null,
+      durationMinutes: 45,
+      links: [],
+      recurrence: null,
+      startDate: now.toPlainDate(),
+      startTime: now.toPlainTime(),
+      tagIds: ["home"],
+      title: "Call Sam tomorrow #work",
+    },
+    read,
+    {}
+  );
+  expect(draft.startDate?.toString()).toBe("2026-12-03");
+  expect(draft.startTime).toEqual(now.toPlainTime());
+  expect(draft.tagIds).toEqual(["home", "tag-work"]);
+  expect(resolvedTitle(draft, read)).toBe("Call Sam");
 });

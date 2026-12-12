@@ -5,7 +5,6 @@ import type {
   ClientTaskInsertDecoded,
   LinkMeta,
 } from "@kompose/api/routers/task/contract";
-import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
@@ -28,7 +27,7 @@ import {
   RepeatIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useTransition } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +38,7 @@ import {
 } from "@/components/ui/command";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
+import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
 
 const TAG_QUERY_PATTERN = /#(?<tagQuery>[^#]*)$/u;
@@ -192,24 +192,7 @@ export function CommandBarCreateTask({
   // Links alone are enough to create a task — the title will come from metadata
   const isValid = parsed.title.length > 0 || parsed.links.length > 0;
 
-  const [debouncedUrls, setDebouncedUrls] = useState<string[]>([]);
-  const urlText = parsed.links.join("\n");
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedUrls(urlText ? urlText.split("\n") : []);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [urlText]);
-  const linkQueries = useLinkMetadata(
-    debouncedUrls.filter((url) => parsed.links.includes(url))
-  );
-  const linkMetaMap: Record<string, LinkMeta> = {};
-  for (const { url, data } of linkQueries) {
-    if (data) {
-      linkMetaMap[url] = data;
-    }
-  }
-
+  const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const firstLinkMeta =
     parsed.links.length > 0 ? linkMetaMap[parsed.links[0]] : undefined;
 

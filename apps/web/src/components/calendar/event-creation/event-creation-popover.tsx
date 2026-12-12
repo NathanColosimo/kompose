@@ -2,6 +2,7 @@
 
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import type { TaskFormValues } from "@kompose/state/task-reading";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -18,7 +19,6 @@ import {
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
-import type { TaskFormValues } from "../../task-form/task-edit-popover";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";

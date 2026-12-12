@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readingWithout } from "@kompose/state/reading-without";
 import { resolveFields } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
 import { readEventTitle, readOnDay } from "@/components/calendar/event-reading";
-import { readingWithout } from "@/components/tasks/reading-without";
 
 const timeZone = "America/New_York";
 // A Wednesday.
