@@ -1,10 +1,10 @@
 /// <reference types="bun" />
 
+import { describe, expect, test } from "bun:test";
 import {
   currentDateAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
-import { describe, expect, test } from "bun:test";
 import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { turnPageAtom, visibleDaysAtom } from "./calendar-navigation";
