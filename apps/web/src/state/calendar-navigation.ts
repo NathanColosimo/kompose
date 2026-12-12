@@ -2,8 +2,34 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
   todayTickAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { atom } from "jotai";
+import { dashboardResponsiveLayoutAtom } from "./sidebar";
+
+/**
+ * The days the calendar draws, from the selected date. The toolbar's title,
+ * its arrows, the arrow keys and keyboard creation all read this, so they
+ * agree with the grid. A window without room for the chosen count shows
+ * as many days as fit.
+ */
+export const visibleDaysAtom = atom((get) => {
+  const first = get(currentDateAtom);
+  const count = Math.max(
+    1,
+    Math.min(
+      get(visibleDaysCountAtom),
+      get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout
+    )
+  );
+  return Array.from({ length: count }, (_, i) => first.add({ days: i }));
+});
+
+/** ‹ and › (and ← →): the page before or after, by the days shown. */
+export const turnPageAtom = atom(null, (get, set, pages: 1 | -1) => {
+  const days = get(visibleDaysAtom).length * pages;
+  set(currentDateAtom, (date) => date.add({ days }));
+});
 
 /**
  * One-shot request, consumed by the calendar grid once rendered. It holds no
