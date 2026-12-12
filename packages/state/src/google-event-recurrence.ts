@@ -3,12 +3,7 @@ import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
 
 export type EventRecurrenceFrequency =
-  | "none"
-  | "custom"
-  | "DAILY"
-  | "WEEKLY"
-  | "MONTHLY"
-  | "YEARLY";
+  "none" | "custom" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
 type EventRecurrenceEnd =
   | { type: "none" }
