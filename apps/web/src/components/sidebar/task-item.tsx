@@ -7,16 +7,16 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock } from "lucide-react";
-import { memo, useCallback } from "react";
+import { memo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import { TaskMenu } from "@/components/task-form/task-menu";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
@@ -44,17 +44,6 @@ export const TaskItem = memo(function TaskItemInner({
     id: `task-${task.id}`,
   });
 
-  const { updateTask } = useTasks();
-
-  const handleStatusToggle = useCallback(() => {
-    const newStatus = task.status === "done" ? "todo" : "done";
-    updateTask.mutate({
-      id: task.id,
-      scope: "this",
-      task: { status: newStatus },
-    });
-  }, [task.id, task.status, updateTask]);
-
   const scheduledZdt =
     task.startDate && task.startTime
       ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
@@ -72,88 +61,95 @@ export const TaskItem = memo(function TaskItemInner({
   // button's ::after stretches over the row, so a click anywhere opens it,
   // and the button reaches the row's right edge, where the editor opens.
   return (
-    <div
-      className={cn(
-        "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
-        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-        // Hide original when dragging - DragOverlay shows the preview
-        isDragging ? "opacity-0" : ""
-      )}
-      ref={setNodeRef}
-      {...ownPresses(listeners)}
-    >
-      <Checkbox
-        aria-label={`Done: ${task.title}`}
-        checked={isDone}
-        className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
-        onClick={handleStatusToggle}
-      />
-
-      <TaskEditPopover surface="sidebar" task={task}>
-        <button
-          // dnd-kit's drag instructions (set on DndContext).
-          aria-describedby={attributes["aria-describedby"]}
-          className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
-          type="button"
+    <TaskMenu surface="sidebar" task={task}>
+      {({ trigger, toggleDone }) => (
+        <div
+          className={cn(
+            "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
+            "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            // Hide original when dragging - DragOverlay shows the preview
+            isDragging ? "opacity-0" : ""
+          )}
+          ref={setNodeRef}
+          {...ownPresses(listeners)}
         >
-          <span
-            className={cn(
-              "text-sm leading-snug",
-              isDone ? "text-muted-foreground line-through" : ""
-            )}
-          >
-            {task.title}
-          </span>
+          <Checkbox
+            aria-label={`Done: ${task.title}`}
+            checked={isDone}
+            className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+            onClick={toggleDone}
+          />
 
-          <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
-            <span className="flex items-center gap-1">
-              <Clock className="size-3" />
-              {formatDuration(task.durationMinutes)}
-            </span>
-
-            {progress && (
-              <span>
-                {progress.done}/{progress.total}
-              </span>
-            )}
-            {scheduledZdt ? (
-              <span className="flex items-center gap-1">
-                <CalendarClock className="size-3" />
-                {formatScheduledAt(scheduledZdt, today)}
-              </span>
-            ) : null}
-
-            {task.dueDate ? (
+          <TaskEditPopover surface="sidebar" task={task}>
+            <button
+              // dnd-kit's drag instructions (set on DndContext).
+              aria-describedby={attributes["aria-describedby"]}
+              className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
+              ref={trigger}
+              type="button"
+            >
               <span
                 className={cn(
-                  "flex items-center gap-1",
-                  isPastDue ? "text-destructive" : ""
+                  "text-sm leading-snug",
+                  isDone ? "text-muted-foreground line-through" : ""
                 )}
               >
-                <CalendarDays className="size-3" />
-                Due{" "}
-                {formatPlainDate(task.dueDate, {
-                  day: "numeric",
-                  month: "short",
-                })}
-                {/* Tag and Inbox lists have no Overdue heading to say so. */}
-                {isPastDue ? <span className="sr-only">(overdue)</span> : null}
+                {task.title}
               </span>
-            ) : null}
-            {task.tags
-              .filter((tag) => tag.id !== hiddenTagId)
-              .map((tag) => (
-                <span
-                  className="bg-foreground/[0.06] flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 leading-5"
-                  key={tag.id}
-                >
-                  <TagGlyph className="size-3 shrink-0" tag={tag} />
-                  <span className="truncate">{tag.name}</span>
+
+              <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
+                <span className="flex items-center gap-1">
+                  <Clock className="size-3" />
+                  {formatDuration(task.durationMinutes)}
                 </span>
-              ))}
-          </span>
-        </button>
-      </TaskEditPopover>
-    </div>
+
+                {progress && (
+                  <span>
+                    {progress.done}/{progress.total}
+                  </span>
+                )}
+                {scheduledZdt ? (
+                  <span className="flex items-center gap-1">
+                    <CalendarClock className="size-3" />
+                    {formatScheduledAt(scheduledZdt, today)}
+                  </span>
+                ) : null}
+
+                {task.dueDate ? (
+                  <span
+                    className={cn(
+                      "flex items-center gap-1",
+                      isPastDue ? "text-destructive" : ""
+                    )}
+                  >
+                    <CalendarDays className="size-3" />
+                    Due{" "}
+                    {formatPlainDate(task.dueDate, {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                    {/* Tag and Inbox lists have no Overdue heading to say so. */}
+                    {isPastDue ? (
+                      <span className="sr-only">(overdue)</span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {task.tags
+                  .filter((tag) => tag.id !== hiddenTagId)
+                  .map((tag) => (
+                    <span
+                      className="bg-foreground/[0.06] flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 leading-5"
+                      key={tag.id}
+                    >
+                      <TagGlyph className="size-3 shrink-0" tag={tag} />
+                      <span className="truncate">{tag.name}</span>
+                    </span>
+                  ))}
+              </span>
+            </button>
+          </TaskEditPopover>
+        </div>
+      )}
+    </TaskMenu>
   );
 });

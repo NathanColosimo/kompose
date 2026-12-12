@@ -1,5 +1,5 @@
 import type { DraggableSyntheticListeners } from "@dnd-kit/core";
-import type { SyntheticEvent } from "react";
+import type { PointerEvent } from "react";
 import { Temporal } from "temporal-polyfill";
 import { clampZonedDateTime, getDayBoundsZoned } from "@/lib/temporal-utils";
 import type { DragDirection } from "./types";
@@ -20,7 +20,11 @@ export function ownPresses(
   return Object.fromEntries(
     Object.entries(listeners).map(([name, handler]) => [
       name,
-      (event: SyntheticEvent) => {
+      (event: PointerEvent) => {
+        // A Mac can report Control-click as a primary press before contextmenu.
+        if (event.button !== 0 || event.ctrlKey) {
+          return;
+        }
         // A press's target is always a node; the event type says less.
         if (event.currentTarget.contains(event.target as Node)) {
           handler(event);

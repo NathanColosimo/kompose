@@ -140,17 +140,22 @@ describe("ownPresses", () => {
   const child = {};
   const inEditor = {};
   const row = { contains: (other: unknown) => other === child };
-  const pressesReaching = (target: object) => {
+  const pressesReaching = (target: object, button = 0, ctrlKey = false) => {
     const reached: unknown[] = [];
     const listeners = ownPresses({
       onPointerDown: (event: unknown) => reached.push(event),
     });
-    listeners?.onPointerDown?.({ currentTarget: row, target });
+    listeners?.onPointerDown?.({ currentTarget: row, target, button, ctrlKey });
     return reached.length;
   };
 
   test("passes a press inside the element to its drag listener", () => {
     expect(pressesReaching(child)).toBe(1);
+  });
+
+  test("a menu press cannot drag a task or its resize handle", () => {
+    expect(pressesReaching(child, 2)).toBe(0);
+    expect(pressesReaching(child, 0, true)).toBe(0);
   });
 
   test("drops a press that bubbled up from an editor's portal", () => {

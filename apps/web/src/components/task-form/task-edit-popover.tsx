@@ -63,17 +63,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
@@ -105,6 +95,7 @@ import type {
 } from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
+import { TaskDeleteContent } from "./task-delete-content";
 import { TaskNotes } from "./task-notes";
 import { taskReadingAfterEdits } from "./task-reading";
 
@@ -243,6 +234,7 @@ export function TaskEditPopover({
         align={align}
         className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
+        onContextMenu={(e) => e.stopPropagation()}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           handleCancel();
@@ -623,7 +615,9 @@ function TaskEditForm({
             </TooltipTrigger>
             <TooltipContent>Delete</TooltipContent>
           </Tooltip>
-          <AlertDialogContent
+          <TaskDeleteContent
+            confirmDelete={confirmDelete}
+            isRecurring={isRecurring}
             // Opened with Backspace, focus goes back to the editor it came
             // from. (Radix would send it to the trash icon, whose tooltip
             // would then take the next Escape.) Opened from the icon, it
@@ -636,38 +630,7 @@ function TaskEditForm({
               deleteFromKeyRef.current = false;
               editorRef.current?.focus();
             }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete task?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {isRecurring
-                  ? SCOPE_DIALOG_COPY.deleteTask.description
-                  : SCOPE_DIALOG_COPY.deleteTaskAlone.description}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter
-              className={isRecurring ? "flex-col gap-2 sm:flex-col" : ""}
-            >
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              {isRecurring ? (
-                <>
-                  <AlertDialogAction onClick={() => confirmDelete("this")}>
-                    Only this occurrence
-                  </AlertDialogAction>
-                  <AlertDialogAction
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    onClick={() => confirmDelete("following")}
-                  >
-                    This and following
-                  </AlertDialogAction>
-                </>
-              ) : (
-                <AlertDialogAction onClick={() => confirmDelete("this")}>
-                  Delete
-                </AlertDialogAction>
-              )}
-            </AlertDialogFooter>
-          </AlertDialogContent>
+          />
         </AlertDialog>
         <TaskDoneButton
           disabled={repeatBlocked}
