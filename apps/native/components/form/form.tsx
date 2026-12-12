@@ -17,6 +17,7 @@ import type {
   TextInputProps,
 } from "react-native";
 import {
+  Keyboard,
   LayoutAnimation,
   Pressable,
   StyleSheet,
@@ -167,10 +168,11 @@ export function FormScroll({
       }
       const frame = view.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
+      const bottom = Keyboard.metrics()?.screenY ?? frame.bottom;
       // A row taller than the screen shows from its top, under the bar.
       const by = Math.min(
         rect.top - frame.top - headerHeight,
-        rect.bottom + 16 - frame.bottom
+        rect.bottom + 16 - Math.min(frame.bottom, bottom)
       );
       if (by > 0) {
         view.scrollTo({ animated: true, y: view.scrollTop + by });
@@ -183,23 +185,20 @@ export function FormScroll({
       <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
         contentContainerClassName="gap-5 px-4 pt-1"
-        // Not `grow`: as tall as the screen, the content would always have
-        // the bars' height to scroll.
+        // Leave room to scroll the title away in the content. Changing
+        // contentInset as a checklist grows overwrites iOS's keyboard inset.
         contentContainerStyle={{
-          minHeight: height - headerHeight - insets.bottom,
+          minHeight:
+            height - headerHeight - insets.bottom + titleRoom.titleBottom,
           paddingBottom: Math.max(16 - insets.bottom, 0),
         }}
         // Not iOS's own insets ("automatic"): when the keyboard's frame
         // changed, React Native then put a page at its top up under the bar.
-        contentInset={{
-          bottom: insets.bottom + titleRoom.bottomInset,
-          top: headerHeight,
-        }}
+        contentInset={{ bottom: insets.bottom, top: headerHeight }}
         contentInsetAdjustmentBehavior="never"
         contentOffset={{ x: 0, y: -headerHeight }}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={titleRoom.onContentSizeChange}
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
         scrollToOverflowEnabled
@@ -261,12 +260,25 @@ export function FormSection({
 export function FormItem({
   children,
   className,
+  revealWhenFocused,
 }: {
   children: React.ReactNode;
   className?: string;
+  revealWhenFocused?: boolean;
 }) {
+  const reveal = React.useContext(RevealContext);
+  function onLayout({ currentTarget }: LayoutChangeEvent) {
+    const field = TextInput.State.currentlyFocusedInput();
+    if (
+      field &&
+      typeof currentTarget !== "number" &&
+      currentTarget.contains(field)
+    ) {
+      reveal(currentTarget);
+    }
+  }
   return (
-    <View>
+    <View onLayout={revealWhenFocused ? onLayout : undefined}>
       <View
         className="bg-border ml-4"
         style={{ height: StyleSheet.hairlineWidth }}
