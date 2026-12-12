@@ -300,9 +300,12 @@ function TaskRows({
 }) {
   const timeZone = getSystemTimeZone();
   // Only the list on screen animates: a hidden row that kept its exit
-  // would fade out over the list that replaces it.
-  const moves = isShown ? ROW_MOVES : undefined;
-  const leaves = isShown ? ROW_LEAVES : undefined;
+  // would fade out over the list that replaces it. Search results don't:
+  // each letter typed replaces them, and the rows a query dropped faded
+  // out over the new results, or over "No results".
+  const animates = isShown && !search;
+  const moves = animates ? ROW_MOVES : undefined;
+  const leaves = animates ? ROW_LEAVES : undefined;
   const row = (task: TaskSelectDecoded) => (
     <TaskRow
       actions={actions}
