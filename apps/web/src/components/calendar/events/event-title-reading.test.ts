@@ -1,8 +1,7 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
-import { resolveFields } from "@kompose/task-parser/fields";
-import type { ParsedTask } from "@kompose/task-parser/parser";
+import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -48,16 +47,10 @@ function shown(values: WhenValues) {
 
 function reading(marked: string, edits: WhenEdits = {}) {
   const { spans, text } = parseMarkup(marked);
-  const read: ParsedTask = {
-    ...resolveFields({ now, spans, text }),
-    spans,
-    tags: [],
-  };
   const { title, values } = readWhen({
     base: slot,
     edits,
-    read,
-    text,
+    read: parsedTask(text, now, spans, [], []),
     timeZone,
   });
   return { ...shown(values), moments: values.startMoment, title };

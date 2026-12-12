@@ -6,17 +6,11 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import type { TemporalFormValues } from "./event-edit-utils";
+import type { EventFormValues } from "./event-edit-utils";
+import { eventFormRange } from "./event-edit-utils";
 
-/** The fields a new event's typed title can set: when it happens. */
-export interface WhenValues extends TemporalFormValues {
-  recurrence: string[];
-}
-
-/** The ones the user set by hand, which the title's reading leaves alone. */
-export type WhenEdits = Partial<WhenValues>;
-
-const WHEN_FIELDS = [
+/** The only fields a title reading can write to the form. */
+export const WHEN_FIELDS = [
   "allDay",
   "endDate",
   "endMoment",
@@ -25,13 +19,10 @@ const WHEN_FIELDS = [
   "startDate",
   "startMoment",
   "startTime",
-] as const satisfies readonly (keyof WhenValues)[];
+] as const satisfies readonly (keyof EventFormValues)[];
 
-export function whenOf(values: WhenValues): WhenValues {
-  return Object.fromEntries(
-    WHEN_FIELDS.map((field) => [field, values[field]])
-  ) as unknown as WhenValues;
-}
+export type WhenValues = Pick<EventFormValues, (typeof WHEN_FIELDS)[number]>;
+export type WhenEdits = Partial<WhenValues>;
 
 function sameValue(a: WhenValues[keyof WhenValues], b: typeof a) {
   // A slot's date holds its time ("1:45 AM"), a picked one midnight.
@@ -79,23 +70,6 @@ export function editsAfterTaskTab(
         (field in edits && sameValue(edits[field], values[field]))
     ).map((field) => [field, values[field]])
   );
-}
-
-function timesOf(values: WhenValues): EventTimes | null {
-  if (!values.startDate) {
-    return null;
-  }
-  const time = (value: string) =>
-    !values.allDay && value ? Temporal.PlainTime.from(value) : null;
-  const startDate = pickerDateToTemporal(values.startDate);
-  return {
-    allDay: values.allDay,
-    endDate: values.endDate ? pickerDateToTemporal(values.endDate) : startDate,
-    endTime: time(values.endTime),
-    recurrence: values.recurrence,
-    startDate,
-    startTime: time(values.startTime),
-  };
 }
 
 /**
@@ -146,35 +120,33 @@ function withEndAfterStart(values: WhenValues): WhenValues {
 /**
  * When a new event happens: `base` (the slot's times) with what its title
  * reads, then the user's own `edits`. `title` is the title without the
- * words read, or null when nothing was. `text` is the title as typed, when
- * `read` is of it.
+ * words read, or null when nothing was.
  */
 export function readWhen({
   base,
   edits,
   read,
-  text,
   timeZone,
 }: {
   base: WhenValues;
   edits: WhenEdits;
   read: ParsedTask | null;
-  text?: string;
   timeZone: string;
 }): { title: string | null; values: WhenValues } {
-  const times = timesOf(base);
-  const { draft, title } = times
-    ? readEventTitle(
-        times,
-        read && readOnDay(read, times.startDate, timeZone, text),
-        timeZone,
-        text
-      )
-    : { draft: null, title: null };
-  if (!(draft && title)) {
+  if (!(base.startDate && read)) {
     return { title: null, values: { ...base, ...edits } };
   }
-  const fromTitle = valuesOf(draft, base);
+  const times = {
+    ...eventFormRange(base, base.startDate),
+    allDay: base.allDay,
+    recurrence: base.recurrence,
+  };
+  const { draft, title } = readEventTitle(
+    times,
+    readOnDay(read, times.startDate, timeZone),
+    timeZone
+  );
+  const fromTitle = title ? valuesOf(draft, base) : base;
   const values = { ...fromTitle, ...edits };
   return {
     title,

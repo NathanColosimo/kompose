@@ -146,7 +146,7 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
-import type { TemporalFormValues } from "./event-edit-utils";
+import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
   eventForScope,
@@ -171,16 +171,6 @@ interface EventEditPopoverProps {
   readOnlyReason?: string | null;
   side?: "top" | "right" | "bottom" | "left";
   start: Date;
-}
-
-interface EventFormValues extends TemporalFormValues {
-  colorId?: string;
-  description: string;
-  location: string;
-  recurrence: string[];
-  selectedAccountId: string;
-  selectedCalendarId: string;
-  summary: string;
 }
 
 export type CloseSaveRequest =

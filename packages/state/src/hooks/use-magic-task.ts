@@ -68,18 +68,19 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
 export function useMagicParse(
   parserQuery: ParserQuery,
   text: string,
-  tags: TagOption[]
+  tags: TagOption[],
+  isWanted = true
 ) {
   const queryClient = useQueryClient();
-  const { data: parser } = useQuery(parserQuery);
+  const { data: parser } = useQuery({ ...parserQuery, enabled: isWanted });
   const query = useQuery({
     ...parseQuery(parserQuery, text, tags),
-    enabled: parser !== undefined && text !== "",
+    enabled: isWanted && parser !== undefined && text !== "",
     placeholderData: keepPreviousData,
   });
 
   const resolve = async (): Promise<ParsedTask | null> => {
-    if (!text) {
+    if (!(isWanted && text)) {
       return null;
     }
     try {
@@ -90,7 +91,7 @@ export function useMagicParse(
   };
 
   let parse: MagicParse = { status: "off", task: null };
-  if (parser && text && !query.isError) {
+  if (isWanted && parser && text && !query.isError) {
     const task = query.data ?? null;
     const done = task && !(query.isFetching || query.isPlaceholderData);
     parse = { status: done ? "done" : "reading", task };

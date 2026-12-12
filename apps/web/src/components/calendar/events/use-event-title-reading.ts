@@ -1,160 +1,99 @@
 "use client";
 
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import type { TagOption } from "@kompose/task-parser/parser";
+import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
-import type {
-  FieldPath,
-  FieldPathValue,
-  UseFormGetValues,
-  UseFormSetValue,
-} from "react-hook-form";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { UseFormGetValues, UseFormSetValue } from "react-hook-form";
 import { useMagicTask } from "@/lib/use-magic-task";
+import type { EventFormValues } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
   editsAfterTaskTab,
   readWhen,
+  WHEN_FIELDS,
   whenChanged,
-  whenOf,
 } from "./event-title-reading";
 
-/** A new event's title is read without the user's tags: a "#tag" stays in it. */
+/** No task tags. "#work" stays in the event name. */
 const NO_TAGS: TagOption[] = [];
 
-/**
- * A new event's title can say when it happens ("Lunch Friday 1pm"). The
- * form shows `base` (the slot's times) with what the title reads, and what
- * the user set by hand over both. Off (`isWanted` false), the form is left
- * alone and the model isn't loaded.
- */
-export function useEventTitleReading<
-  Values extends WhenValues & { summary: string },
->({
-  base: initialBase,
+export function useEventTitleReading({
+  base,
   getValues,
   isWanted,
   setValue,
   summary,
 }: {
   base: WhenValues;
-  getValues: UseFormGetValues<Values>;
+  getValues: UseFormGetValues<EventFormValues>;
   isWanted: boolean;
-  setValue: UseFormSetValue<Values>;
+  setValue: UseFormSetValue<EventFormValues>;
   summary: string;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
-  // `version` counts new bases, after which the same reading shows again.
-  const [{ version, ...when }, setWhen] = useState<{
-    base: WhenValues;
-    edits: WhenEdits;
-    version: number;
-  }>(() => ({ base: whenOf(initialBase), edits: {}, version: 0 }));
-  /** The title without the words read, and the text it was read from. */
-  const titleReadRef = useRef({ text: "", title: null as string | null });
-
-  const text = isWanted ? summary.trim() : "";
-  const magic = useMagicTask(text, NO_TAGS, isWanted);
-  const done = magic.parse.status === "done";
-  // While a newer text is being read, the reading is of an earlier one.
-  const reading = readWhen({
-    ...when,
-    read: magic.parse.task,
-    text: done ? text : undefined,
-    timeZone,
+  const [when, setWhen] = useState<{ base: WhenValues; edits: WhenEdits }>({
+    base,
+    edits: {},
   });
+  const text = isWanted ? summary.trim() : "";
+  const { parse, resolve } = useMagicTask(text, NO_TAGS, isWanted);
 
-  const show = (read: typeof reading, readText: string | null) => {
-    const changed = whenChanged(whenOf(getValues()), read.values);
-    for (const field of Object.keys(changed) as FieldPath<Values>[]) {
-      setValue(
-        field,
-        changed[field as keyof WhenEdits] as FieldPathValue<
-          Values,
-          typeof field
-        >
-      );
-    }
-    if (readText !== null) {
-      titleReadRef.current = { text: readText, title: read.title };
-    }
-  };
-  const onReading = useEffectEvent(() => show(reading, done ? text : null));
-  // With the text: an earlier text may read the same ("at 1pm", "1pm").
-  const readingKey = isWanted
-    ? JSON.stringify([version, text, reading.values, reading.title, done])
-    : "";
-  useEffect(() => {
-    if (readingKey) {
-      onReading();
-    }
-  }, [readingKey]);
-
-  /** Runs a change to the times by hand, which the title then leaves. */
-  const edit = useCallback(
-    (change: () => void) => {
-      const before = whenOf(getValues());
-      change();
-      const changed = whenChanged(before, whenOf(getValues()));
-      setWhen(({ base, edits, ...rest }) => ({
-        ...rest,
-        base,
-        edits: { ...edits, ...changed },
-      }));
+  // Save can run before React renders the result of resolve(). Keep the
+  // title paired with the times actually applied to React Hook Form.
+  const applied = useRef<{ text: string; title: string | null } | null>(null);
+  const show = useCallback(
+    (read: ParsedTask | null) => {
+      const { values, title } = readWhen({ ...when, read, timeZone });
+      const changed = whenChanged(getValues(), values);
+      for (const field of WHEN_FIELDS) {
+        if (field in changed) {
+          setValue(field, values[field]);
+        }
+      }
+      applied.current = read && { text: read.text, title };
     },
-    [getValues]
+    [getValues, setValue, timeZone, when]
   );
-  /** The form's times are a moved slot's now. */
+
+  useEffect(() => {
+    if (isWanted) {
+      show(parse.task);
+    }
+  }, [isWanted, parse.task, show]);
+
   const rebase = useCallback((values: WhenValues) => {
-    setWhen(({ version: last }) => ({
-      base: whenOf(values),
-      edits: {},
-      version: last + 1,
-    }));
+    setWhen({ base: values, edits: {} });
   }, []);
-  /** The task tab handed back `values`, over the times this form `shown`. */
   const fromTaskTab = useCallback((shown: WhenValues, values: WhenValues) => {
-    setWhen(({ edits, version: last }) => ({
-      base: whenOf(values),
-      edits: editsAfterTaskTab(edits, whenOf(shown), whenOf(values)),
-      version: last + 1,
+    setWhen(({ edits }) => ({
+      base: values,
+      edits: editsAfterTaskTab(edits, shown, values),
     }));
   }, []);
-  /** The title to save: without the words read, when they were. */
   const savedTitle = useCallback((typed: string) => {
-    const read = titleReadRef.current;
-    return read.title && read.text === typed.trim() ? read.title : typed;
+    const read = applied.current;
+    return read?.text === typed.trim() ? (read.title ?? typed) : typed;
   }, []);
 
   return {
-    edit,
+    edit(change: () => void) {
+      const before = getValues();
+      change();
+      const changed = whenChanged(before, getValues());
+      setWhen((current) => ({
+        ...current,
+        edits: { ...current.edits, ...changed },
+      }));
+    },
     fromTaskTab,
     rebase,
     savedTitle,
-    /**
-     * Waits for a reading already running, not for the model's first
-     * download: until it loads, a title saves as typed.
-     */
+    /** Wait for inference already in flight, never the first model download. */
     async settle() {
-      if (magic.parse.status !== "reading") {
-        return;
+      if (parse.status === "reading") {
+        show(await resolve());
       }
-      const read = await magic.resolve();
-      show(
-        readWhen({
-          ...when,
-          read,
-          text,
-          timeZone,
-        }),
-        text
-      );
     },
   };
 }
