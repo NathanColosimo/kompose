@@ -152,9 +152,9 @@ function CurrentTimeIndicator({
       style={{ top: `${topPosition}px`, transform: "translateY(-50%)" }}
     >
       {part === "dot" ? (
-        <div className="size-2.5 shrink-0 rounded-full bg-red-500" />
+        <div className="bg-now size-2.5 shrink-0 rounded-full" />
       ) : (
-        <div className="h-0.5 flex-1 bg-red-500" />
+        <div className="bg-now h-0.5 flex-1" />
       )}
     </div>
   );
