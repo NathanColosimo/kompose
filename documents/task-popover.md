@@ -6,7 +6,8 @@ and the task side of the calendar's create popover. It is
 
 - `TaskEditPopover` always has a task. Creating goes through the create
   popover instead.
-- `TaskCreateForm` is the Task tab of `EventCreationPopover`. It has no
+- `TaskCreateForm` also runs in the sidebar dialog. In the Task tab of
+  `EventCreationPopover` it has no
   buttons of its own: the create popover's Save calls it through
   `submitRef`, and the two tabs swap title, description, date, time and
   duration through `createInteropRef`. See

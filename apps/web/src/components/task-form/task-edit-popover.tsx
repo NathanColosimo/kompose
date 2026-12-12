@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  ClientTaskInsertDecoded,
   DeleteScope,
   LinkMeta,
   TaskRecurrence,
@@ -11,6 +10,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
+import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -23,11 +23,14 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import type { TaskFormValues } from "@kompose/state/task-reading";
+import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
+import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
 import {
   CalendarCheck,
@@ -51,8 +54,12 @@ import {
   useRef,
   useState,
 } from "react";
-import type { UseFormReturn, UseFormSetValue } from "react-hook-form";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import type {
+  FieldPathValue,
+  UseFormReturn,
+  UseFormSetValue,
+} from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
@@ -90,6 +97,8 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
+import { useMagicTask } from "@/lib/use-magic-task";
+import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
 import type {
@@ -99,19 +108,7 @@ import type {
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
-
-/** Form state uses Temporal types, convert to native Date only at picker boundary */
-export interface TaskFormValues {
-  description: string;
-  dueDate: Temporal.PlainDate | null;
-  durationMinutes: number;
-  links: LinkMeta[];
-  recurrence: TaskRecurrence | null;
-  startDate: Temporal.PlainDate | null;
-  startTime: Temporal.PlainTime | null;
-  tagIds: string[];
-  title: string;
-}
+import { taskReadingAfterEdits } from "./task-reading";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -161,40 +158,6 @@ function buildTaskEditValues(
     startTime: task.startTime ?? null,
     tagIds: task.tags.map((tag) => tag.id),
     title: task.title ?? "",
-  };
-}
-
-function buildTaskCreatePayload(
-  values: TaskFormValues
-): ClientTaskInsertDecoded | null {
-  let title = values.title.trim();
-  if (!title && values.links.length > 0) {
-    const first = values.links[0];
-    title = first.title ?? new URL(first.url).hostname;
-  }
-
-  if (!title) {
-    return null;
-  }
-
-  return {
-    // Not trimmed at the start: notes that begin with a task item keep the
-    // blank line that says they aren't a checklist.
-    description: values.description.trimEnd() || null,
-    dueDate: values.dueDate,
-    durationMinutes:
-      Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
-        ? Math.round(values.durationMinutes)
-        : 30,
-    isException: false,
-    links: values.links,
-    recurrence: values.recurrence,
-    seriesMasterId: null,
-    startDate: values.startDate,
-    startTime: values.startTime,
-    status: "todo",
-    tagIds: values.tagIds,
-    title,
   };
 }
 
@@ -618,7 +581,12 @@ function TaskEditForm({
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
-      <TaskFields form={form} onArrangeChecklist={arrangeChecklist} />
+      <TaskFields
+        editForm={form}
+        onArrangeChecklist={arrangeChecklist}
+        setField={(name, value) => setValue(name, value, { shouldDirty: true })}
+        values={form.watch()}
+      />
 
       <Separator />
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
@@ -733,124 +701,188 @@ function TaskEditForm({
   );
 }
 
-/** The task side of the create popover. */
 export function TaskCreateForm({
   createInteropRef,
   initialValues,
   submitRef,
+  onCreated,
 }: {
-  createInteropRef: React.Ref<CalendarCreateFormInterop>;
+  createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
-  /** Whether the create popover may close after submitting. */
-  submitRef: React.Ref<() => boolean>;
+  submitRef?: React.Ref<() => boolean>;
+  onCreated?: () => void;
 }) {
   const submitted = useRef(false);
   const { createTask } = useTasks();
-  const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskCreateValues(initialValues),
-  });
-  const { getValues, handleSubmit, setValue } = form;
+  const { tagsQuery } = useTags();
+  const [initial, setInitial] = useState(() =>
+    buildTaskCreateValues(initialValues)
+  );
+  const [edits, setEdits] = useState<Partial<TaskFormValues>>({});
+  const text = (edits.title ?? initial.title).trim();
+  const magic = useMagicTask(
+    text,
+    (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name }))
+  );
+  const { linkMetaMap, linkQueries } = useTaskLinkMetadata(
+    edits.links?.map((link) => link.url) ?? magic.parse.task?.links ?? []
+  );
 
-  const submit = useCallback(
-    (values: TaskFormValues): boolean => {
-      if (values.recurrence && !values.startDate) {
-        return false;
-      }
-      const payload = buildTaskCreatePayload(values);
-      if (!payload) {
-        return true;
-      }
-      if (!submitted.current) {
-        submitted.current = true;
-        createTask.mutate(payload);
-      }
-      return true;
+  function resolveDraft(parsed: ParsedTask | null, typed?: string) {
+    const read = parsed && taskReadingAfterEdits(parsed, edits, typed);
+    const values = { ...withReading(initial, read, linkMetaMap), ...edits };
+    if (edits.links) {
+      values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
+      const first = values.links[0];
+      values.durationMinutes =
+        edits.durationMinutes ??
+        read?.durationMinutes ??
+        (first && getLinkDurationMinutes(first)) ??
+        initial.durationMinutes;
+    }
+    const title = resolvedTitle(values, read) || text;
+    return { values, title };
+  }
+  const { values, title } = resolveDraft(
+    magic.parse.task,
+    magic.parse.status === "done" ? text : undefined
+  );
+  const blocked = Boolean(values.recurrence && !values.startDate);
+  const canCreate = Boolean(text || values.links.length) && !blocked;
+
+  function submit() {
+    if (!canCreate || submitted.current) {
+      return !blocked;
+    }
+    submitted.current = true;
+    function create(parsed: ParsedTask | null) {
+      const final = resolveDraft(parsed, text);
+      createTask.mutate({
+        ...final.values,
+        // Preserve the leading blank line that distinguishes notes from a checklist.
+        description: final.values.description.trimEnd() || null,
+        title: final.title,
+      });
+    }
+    if (magic.parse.status === "done") {
+      create(magic.parse.task);
+    } else {
+      magic.resolve().then(create);
+    }
+    onCreated?.();
+    return true;
+  }
+
+  useHotkeys(
+    "mod+enter",
+    (e) => {
+      e.preventDefault();
+      submit();
     },
-    [createTask]
+    { enabled: Boolean(onCreated), enableOnFormTags: true },
+    [submit]
   );
-
-  useImperativeHandle(submitRef, () => () => submit(getValues()), [
-    getValues,
-    submit,
-  ]);
-
-  const applySharedFields = useCallback(
-    (fields: CalendarCreateSharedFields) => {
-      setValue("title", fields.title, { shouldDirty: true });
-      setValue("description", fields.description, { shouldDirty: true });
-      setValue(
-        "startDate",
-        fields.startDate ? pickerDateToTemporal(fields.startDate) : null,
-        { shouldDirty: true }
+  useImperativeHandle(submitRef, () => submit);
+  useImperativeHandle(createInteropRef, () => ({
+    applySharedFields(fields: CalendarCreateSharedFields) {
+      setInitial(
+        buildTaskCreateValues({
+          title: fields.title,
+          description: fields.description,
+          startDate: fields.startDate
+            ? pickerDateToTemporal(fields.startDate)
+            : null,
+          startTime: fields.startTime
+            ? Temporal.PlainTime.from(fields.startTime)
+            : null,
+          durationMinutes: Math.max(5, Math.round(fields.durationMinutes)),
+        })
       );
-      setValue(
-        "startTime",
-        fields.startTime ? Temporal.PlainTime.from(fields.startTime) : null,
-        { shouldDirty: true }
-      );
-      setValue(
-        "durationMinutes",
-        Math.max(5, Math.round(fields.durationMinutes)),
-        {
-          shouldDirty: true,
-        }
-      );
-      setValue("dueDate", null, { shouldDirty: true });
-      setValue("links", [], { shouldDirty: true });
-      setValue("tagIds", [], { shouldDirty: true });
-      setValue("recurrence", null, { shouldDirty: true });
+      setEdits({});
     },
-    [setValue]
-  );
-
-  const getSharedFields = useCallback(
-    () => getSharedFieldsFromTaskValues(getValues()),
-    [getValues]
-  );
-
-  useImperativeHandle(
-    createInteropRef,
-    () => ({ applySharedFields, getSharedFields }),
-    [applySharedFields, getSharedFields]
-  );
+    getSharedFields: () => getSharedFieldsFromTaskValues(values),
+  }));
 
   return (
-    <form className="space-y-3" onSubmit={handleSubmit(submit)}>
-      <TaskFields form={form} />
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <TaskFields
+        loadingLinks={linkQueries.some((query) => query.isPending)}
+        savedTitle={
+          magic.parse.status === "reading" &&
+          magic.parse.task?.spans.every((span) => span.label === "T")
+            ? text
+            : title
+        }
+        setField={(name, value) =>
+          setEdits((current) => ({ ...current, [name]: value }))
+        }
+        values={values}
+      />
+      {onCreated && (
+        <div className="flex justify-end">
+          <Button disabled={!canCreate} type="submit">
+            Create
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
 
-/** The task's fields, shared by the editor and the create popover. */
 function TaskFields({
-  form: { control, getValues, setValue },
   onArrangeChecklist,
+  values,
+  setField,
+  savedTitle,
+  loadingLinks,
+  editForm,
 }: {
-  form: UseFormReturn<TaskFormValues>;
-  /** A checklist item ticked or moved; otherwise it's an edit like any other. */
+  values: TaskFormValues;
+  setField: <K extends keyof TaskFormValues>(
+    name: K,
+    value: FieldPathValue<TaskFormValues, K>
+  ) => void;
   onArrangeChecklist?: (description: string) => void;
+  savedTitle?: string;
+  loadingLinks?: boolean;
+  editForm?: UseFormReturn<TaskFormValues>;
 }) {
   const { parseLink } = useTasks();
-  const title = useWatch({ control, name: "title" });
-  const description = useWatch({ control, name: "description" });
-  const setDescription = (next: string) =>
-    setValue("description", next, { shouldDirty: true });
-  // Separate watch for startDate to preserve Temporal.PlainDate type (useWatch returns deeply partial)
-  const startDate = useWatch({ control, name: "startDate" });
-  // Separate watch for links to preserve array type
-  const links = useWatch({ control, name: "links" });
-  const recurrence = useWatch({ control, name: "recurrence" });
-
+  const setDescription = (next: string) => setField("description", next);
+  const {
+    description,
+    startDate,
+    startTime,
+    dueDate,
+    durationMinutes,
+    links,
+    recurrence,
+  } = values;
   return (
     <>
-      <Input
-        onChange={(e) =>
-          setValue("title", e.target.value, { shouldDirty: true })
-        }
-        placeholder="Task title"
-        value={title}
-      />
-
+      <div>
+        <Input
+          onChange={(e) => setField("title", e.target.value)}
+          placeholder="Task title"
+          value={values.title}
+        />
+        {savedTitle !== undefined && (
+          <p
+            className="text-muted-foreground h-5 truncate pt-1 text-xs"
+            title={savedTitle}
+          >
+            {savedTitle && savedTitle !== values.title.trim()
+              ? `Saves as ${savedTitle}`
+              : null}
+          </p>
+        )}
+      </div>
       <TaskChecklist
         description={description}
         onArrange={onArrangeChecklist ?? setDescription}
@@ -868,183 +900,132 @@ function TaskFields({
 
       {/* Row 1: Start date, time, duration (calendar scheduling) */}
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
-        <Controller
-          control={control}
-          name="startDate"
-          render={({ field }) => (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  className={cn(
-                    "justify-start gap-2 text-left text-xs font-medium",
-                    !field.value && "text-muted-foreground"
-                  )}
-                  variant="outline"
-                >
-                  <CalendarClock className="size-4 shrink-0" />
-                  <span className="truncate">
-                    {field.value
-                      ? `Start: ${formatPlainDate(field.value, {
-                          day: "numeric",
-                          month: "short",
-                        })}`
-                      : "Schedule"}
-                  </span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  onSelect={(date) => {
-                    const start = date ? pickerDateToTemporal(date) : null;
-                    field.onChange(start);
-                    if (!start) {
-                      setValue("startTime", null, { shouldDirty: true });
-                    }
-                    const repeat = getValues("recurrence");
-                    if (
-                      start &&
-                      repeat?.until &&
-                      Temporal.PlainDate.compare(
-                        start,
-                        Temporal.PlainDate.from(repeat.until)
-                      ) > 0
-                    ) {
-                      setValue(
-                        "recurrence",
-                        { ...repeat, until: start.toString() },
-                        { shouldDirty: true }
-                      );
-                    }
-                  }}
-                  selected={
-                    field.value ? temporalToPickerDate(field.value) : undefined
-                  }
-                />
-                {field.value && (
-                  <div className="border-t p-2">
-                    <Button
-                      className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                      onClick={() => {
-                        field.onChange(null);
-                        setValue("startTime", null, { shouldDirty: true });
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <X className="size-4" />
-                      Clear date
-                    </Button>
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="startTime"
-          render={({ field }) => {
-            const value = field.value
-              ? `${String(field.value.hour).padStart(2, "0")}:${String(
-                  field.value.minute
-                ).padStart(2, "0")}`
-              : "";
-
-            return (
-              <TimePicker
-                onChange={(nextValue) => {
-                  const [hours, minutes] = nextValue.split(":").map(Number);
-                  field.onChange(
-                    Temporal.PlainTime.from({ hour: hours, minute: minutes })
-                  );
-                }}
-                placeholder="Time"
-                value={value}
-              />
-            );
-          }}
-        />
-
-        <Controller
-          control={control}
-          name="durationMinutes"
-          render={({ field }) => (
-            <DurationPicker
-              onChange={(minutes) => field.onChange(minutes)}
-              value={field.value}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              className={cn(
+                "justify-start gap-2 text-left text-xs font-medium",
+                !startDate && "text-muted-foreground"
+              )}
+              variant="outline"
+            >
+              <CalendarClock className="size-4 shrink-0" />
+              <span className="truncate">
+                {startDate
+                  ? `Start: ${formatPlainDate(startDate, {
+                      day: "numeric",
+                      month: "short",
+                    })}`
+                  : "Schedule"}
+              </span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0">
+            <Calendar
+              mode="single"
+              onSelect={(date) => {
+                const start = date ? pickerDateToTemporal(date) : null;
+                setField("startDate", start);
+                if (!start) {
+                  setField("startTime", null);
+                }
+                if (
+                  start &&
+                  recurrence?.until &&
+                  Temporal.PlainDate.compare(
+                    start,
+                    Temporal.PlainDate.from(recurrence.until)
+                  ) > 0
+                ) {
+                  setField("recurrence", {
+                    ...recurrence,
+                    until: start.toString(),
+                  });
+                }
+              }}
+              selected={startDate ? temporalToPickerDate(startDate) : undefined}
             />
-          )}
+            {startDate && (
+              <div className="border-t p-2">
+                <Button
+                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
+                  onClick={() => {
+                    setField("startDate", null);
+                    setField("startTime", null);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <X className="size-4" />
+                  Clear date
+                </Button>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
+
+        <TimePicker
+          onChange={(time) =>
+            setField("startTime", time ? Temporal.PlainTime.from(time) : null)
+          }
+          value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
+        />
+        <DurationPicker
+          onChange={(minutes) => setField("durationMinutes", minutes)}
+          value={durationMinutes}
         />
       </div>
 
       {/* Row 2: Due date and Recurrence */}
       <div className="grid grid-cols-2 gap-2">
-        <Controller
-          control={control}
-          name="dueDate"
-          render={({ field }) => (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  className={cn(
-                    "justify-start gap-2 text-left text-xs font-medium",
-                    !field.value && "text-muted-foreground"
-                  )}
-                  variant="outline"
-                >
-                  <CalendarCheck className="size-4 shrink-0" />
-                  {field.value
-                    ? `Due: ${formatPlainDate(field.value, {
-                        day: "numeric",
-                        month: "short",
-                      })}`
-                    : "Due date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  onSelect={(date) =>
-                    field.onChange(date ? pickerDateToTemporal(date) : null)
-                  }
-                  selected={
-                    field.value === undefined || field.value === null
-                      ? undefined
-                      : temporalToPickerDate(field.value)
-                  }
-                />
-                {field.value && (
-                  <div className="border-t p-2">
-                    <Button
-                      className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                      onClick={() => field.onChange(null)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <X className="size-4" />
-                      Clear date
-                    </Button>
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="recurrence"
-          render={({ field }) => (
-            <RecurrenceEditor
-              onChange={field.onChange}
-              referenceDate={startDate}
-              value={field.value}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              className={cn(
+                "justify-start gap-2 text-left text-xs font-medium",
+                !dueDate && "text-muted-foreground"
+              )}
+              variant="outline"
+            >
+              <CalendarCheck className="size-4 shrink-0" />
+              {dueDate
+                ? `Due: ${formatPlainDate(dueDate, {
+                    day: "numeric",
+                    month: "short",
+                  })}`
+                : "Due date"}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0">
+            <Calendar
+              mode="single"
+              onSelect={(date) =>
+                setField("dueDate", date ? pickerDateToTemporal(date) : null)
+              }
+              selected={dueDate ? temporalToPickerDate(dueDate) : undefined}
             />
-          )}
+            {dueDate && (
+              <div className="border-t p-2">
+                <Button
+                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
+                  onClick={() => setField("dueDate", null)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <X className="size-4" />
+                  Clear date
+                </Button>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
+
+        <RecurrenceEditor
+          onChange={(value) => setField("recurrence", value)}
+          referenceDate={startDate}
+          value={recurrence}
         />
       </div>
       {recurrence && !startDate ? (
@@ -1056,7 +1037,7 @@ function TaskFields({
       <Separator />
 
       <LinkListEditor
-        isParsing={parseLink.isPending}
+        isParsing={loadingLinks ?? parseLink.isPending}
         links={links}
         onAddLink={(url) => {
           // Insert an unknown placeholder immediately so the link
@@ -1066,17 +1047,18 @@ function TaskFields({
             provider: "unknown",
             url,
           };
-          const currentLinks = getValues("links") ?? [];
-          const isFirstLink = currentLinks.length === 0;
-          setValue("links", dedupeLinks([...currentLinks, placeholder]), {
-            shouldDirty: true,
-          });
+          const isFirstLink = links.length === 0;
+          setField("links", dedupeLinks([...links, placeholder]));
 
+          if (!editForm) {
+            return;
+          }
           // mutate()'s onSuccess fires only for the latest call, so a second link
           // would leave the first a placeholder. A failed parse keeps it too.
           parseLink
             .mutateAsync(url)
             .then((meta) => {
+              const { getValues, setValue } = editForm;
               const latest = getValues("links") ?? [];
               setValue(
                 "links",
@@ -1096,21 +1078,16 @@ function TaskFields({
             })
             .catch(() => undefined);
         }}
-        onRemoveLink={(index) => {
-          setValue(
+        onRemoveLink={(index) =>
+          setField(
             "links",
-            links.filter((_, i) => i !== index),
-            { shouldDirty: true }
-          );
-        }}
+            links.filter((_, i) => i !== index)
+          )
+        }
       />
-
-      <Controller
-        control={control}
-        name="tagIds"
-        render={({ field }) => (
-          <TagPicker onChange={field.onChange} value={field.value ?? []} />
-        )}
+      <TagPicker
+        onChange={(ids) => setField("tagIds", ids)}
+        value={values.tagIds}
       />
     </>
   );

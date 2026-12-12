@@ -47,7 +47,9 @@ export function TagPicker({ id: triggerId, value, onChange }: TagPickerProps) {
           ))}
         </div>
       ) : (
-        <div className="text-muted-foreground text-xs">No tags selected.</div>
+        <div className="text-muted-foreground text-xs leading-5">
+          No tags selected.
+        </div>
       )}
 
       <Popover>
