@@ -23,3 +23,14 @@ test("paging uses the days that fit without changing the chosen view", () => {
   expect(store.get(currentDateAtom).equals(end)).toBe(true);
   expect(store.get(visibleDaysCountAtom)).toBe(7);
 });
+
+test("a full week keeps the selected weekday when paging across years", () => {
+  const store = createStore();
+  store.set(currentDateAtom, Temporal.PlainDate.from("2026-12-31"));
+  store.set(dashboardViewportWidthAtom, 1440);
+  expect(store.get(calendarRangeAtom).start.toString()).toBe("2026-12-27");
+  store.set(moveCalendarAtom, 1, true);
+  store.set(moveCalendarAtom, 1);
+  expect(store.get(currentDateAtom).toString()).toBe("2027-01-07");
+  expect(store.get(calendarRangeAtom).end.toString()).toBe("2027-01-09");
+});

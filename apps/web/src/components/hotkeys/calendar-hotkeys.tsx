@@ -1,11 +1,14 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { visibleDaysCountAtom } from "@kompose/state/atoms/current-date";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { goToTodayAtom, moveCalendarAtom } from "@/state/calendar-navigation";
+import {
+  calendarViewAtom,
+  goToTodayAtom,
+  moveCalendarAtom,
+} from "@/state/calendar-navigation";
 import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
@@ -42,7 +45,7 @@ export function CalendarHotkeys() {
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
   const move = useSetAtom(moveCalendarAtom);
-  const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
+  const setView = useSetAtom(calendarViewAtom);
 
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
@@ -61,15 +64,15 @@ export function CalendarHotkeys() {
 
   useHotkeys("c", requestCreateEvent, hotkeyOptions, [requestCreateEvent]);
 
-  useHotkeys("1", () => setVisibleDaysCount(1), hotkeyOptions, []);
-  useHotkeys("2", () => setVisibleDaysCount(2), hotkeyOptions, []);
-  useHotkeys("3", () => setVisibleDaysCount(3), hotkeyOptions, []);
-  useHotkeys("4", () => setVisibleDaysCount(4), hotkeyOptions, []);
-  useHotkeys("5", () => setVisibleDaysCount(5), hotkeyOptions, []);
-  useHotkeys("6", () => setVisibleDaysCount(6), hotkeyOptions, []);
-  useHotkeys("7", () => setVisibleDaysCount(7), hotkeyOptions, []);
+  useHotkeys("1", () => setView(1), hotkeyOptions, []);
+  useHotkeys("2", () => setView(2), hotkeyOptions, []);
+  useHotkeys("3", () => setView(3), hotkeyOptions, []);
+  useHotkeys("4", () => setView(4), hotkeyOptions, []);
+  useHotkeys("5", () => setView(5), hotkeyOptions, []);
+  useHotkeys("6", () => setView(6), hotkeyOptions, []);
+  useHotkeys("7", () => setView(7), hotkeyOptions, []);
 
-  useHotkeys("w", () => setVisibleDaysCount(7), hotkeyOptions, []);
+  useHotkeys("w", () => setView(7), hotkeyOptions, []);
 
   useHotkeys(
     "t",

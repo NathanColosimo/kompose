@@ -4,15 +4,41 @@ import {
   todayTickAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
+import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
+import type { Temporal } from "temporal-polyfill";
 import { dashboardResponsiveLayoutAtom } from "./sidebar";
 
+// Drilling into a day leaves the saved count alone.
+const fromWeekAtom = atom(false);
+export const calendarViewAtom = atom(
+  (get) => (get(fromWeekAtom) ? 1 : get(visibleDaysCountAtom)),
+  (_get, set, view: number) => {
+    set(fromWeekAtom, false);
+    set(visibleDaysCountAtom, view);
+  }
+);
+export const toggleWeekDayAtom = atom(
+  null,
+  (get, set, date: Temporal.PlainDate) => {
+    set(currentDateAtom, date);
+    set(fromWeekAtom, !get(fromWeekAtom));
+  }
+);
+export const weekHeaderAtom = atom((get) => {
+  if (get(fromWeekAtom)) {
+    return "back";
+  }
+  return get(calendarViewAtom) === 7 ? "week" : null;
+});
+
 export const calendarRangeAtom = atom((get) => {
-  const start = get(currentDateAtom);
+  const selected = get(currentDateAtom);
   const count = Math.min(
-    get(visibleDaysCountAtom),
+    get(calendarViewAtom),
     get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout
   );
+  const start = count === 7 ? weekOf(selected) : selected;
   const days = Array.from({ length: count }, (_, i) => start.add({ days: i }));
   return { start, end: start.add({ days: count - 1 }), days };
 });
@@ -20,7 +46,11 @@ export const calendarRangeAtom = atom((get) => {
 export const moveCalendarAtom = atom(
   null,
   (get, set, direction: 1 | -1, byDay = false) => {
-    const step = byDay ? 1 : get(calendarRangeAtom).days.length;
+    const count = get(calendarRangeAtom).days.length;
+    if (byDay && count === 7) {
+      return;
+    }
+    const step = byDay ? 1 : count;
     set(currentDateAtom, get(currentDateAtom).add({ days: direction * step }));
   }
 );

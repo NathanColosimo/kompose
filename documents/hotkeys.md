@@ -11,7 +11,7 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `⌘K`      | Open command bar (works in inputs too) |
 | `c`       | New event at the next half hour today (9 AM tomorrow once today is over; else 9 AM on the first visible day); also "Create event" in the command bar. Without a Google calendar, the create popover's Event tab says why. The grid's time slots are mouse-only, so this is the keyboard and screen-reader path. |
 | `1` - `7` | Set visible days count (1-7 days)      |
-| `w`       | Week view (7 days)                     |
+| `w`       | Week view (Sunday through Saturday when seven days fit, also **7**)                     |
 | `t`       | Go to today and switch sidebar to Today |
 | `i`       | Switch sidebar to Inbox                |
 | `l`       | Toggle left sidebar                    |
@@ -19,8 +19,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `s`       | Toggle both sidebars (synced)          |
 | `←`       | Navigate back by visible days count    |
 | `→`       | Navigate forward by visible days count |
-| `Shift+←` | Navigate back 1 day                    |
-| `Shift+→` | Navigate forward 1 day                 |
+| `Shift+←` | Navigate back 1 day except in a full week                    |
+| `Shift+→` | Navigate forward 1 day except in a full week                 |
 
 ## iPad (native app)
 

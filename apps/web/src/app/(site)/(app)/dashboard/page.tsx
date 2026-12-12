@@ -3,7 +3,6 @@
 import {
   currentDateAtom,
   eventWindowsAtom,
-  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -36,6 +35,7 @@ import {
 } from "@/lib/temporal-utils";
 import {
   calendarRangeAtom,
+  calendarViewAtom,
   goToTodayAtom,
   moveCalendarAtom,
 } from "@/state/calendar-navigation";
@@ -108,7 +108,7 @@ function viewName(days: number) {
 }
 
 function ViewMenu() {
-  const [view, setView] = useAtom(visibleDaysCountAtom);
+  const [view, setView] = useAtom(calendarViewAtom);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
