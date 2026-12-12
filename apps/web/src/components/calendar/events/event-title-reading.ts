@@ -125,13 +125,14 @@ function withEndAfterStart(values: WhenValues): WhenValues {
 export function readEventForm({
   base,
   edits,
+  now,
   read,
-  timeZone,
 }: {
   base: WhenValues;
   edits: WhenEdits;
+  /** In the app's time zone. */
+  now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
-  timeZone: string;
 }): { title: string | null; values: WhenValues } {
   if (!base.startDate) {
     return { title: null, values: { ...base, ...edits } };
@@ -143,8 +144,8 @@ export function readEventForm({
   };
   const { draft, title } = readEventTitle(
     times,
-    read && readOnDay(read, times.startDate, timeZone),
-    timeZone
+    read && readOnDay(read, times, now),
+    now.timeZoneId
   );
   const fromTitle = title ? valuesOf(draft, base) : base;
   const moved =
@@ -160,7 +161,7 @@ export function readEventForm({
                 ? Temporal.PlainTime.from(edits.startTime)
                 : undefined,
           },
-          timeZone
+          now.timeZoneId
         )
       : null;
   const values = { ...fromTitle, ...moved, ...edits };

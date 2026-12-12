@@ -1,4 +1,5 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { EventTimes } from "@kompose/state/event-reading";
 import { readOnDay } from "@kompose/state/event-reading";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
 import type { MagicParser } from "@kompose/state/hooks/use-magic-task";
@@ -95,20 +96,21 @@ export function useTitleReading({
 
 /** The model is offered no tags, so a "#tag" stays in an event's title. */
 export function useEventTitleReading({
-  day,
   isWanted,
+  slot,
   title,
   without,
 }: {
-  day: Temporal.PlainDate;
+  /** Where the event starts before its title says otherwise. */
+  slot: Pick<EventTimes, "startDate" | "startTime">;
   isWanted?: boolean;
   title: string;
   without: ReadonlySet<string>;
 }): EventTitleReading {
   const timeZone = useAtomValue(timezoneAtom);
   const text = title.trim();
-  const now = Temporal.Now.zonedDateTimeISO();
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
   return readThrough(useMagicTask(text, [], isWanted), (task) =>
-    readingWithout(readOnDay(task, day, timeZone), without, now)
+    readingWithout(readOnDay(task, slot, now), without, now)
   );
 }

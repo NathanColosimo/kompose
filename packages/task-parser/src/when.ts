@@ -5,7 +5,7 @@
 import type { Temporal } from "temporal-polyfill";
 import type { Phrase } from "./datetime/grammar";
 import { parsePhrase } from "./datetime/grammar";
-import { resolvePhrase } from "./datetime/resolve";
+import { clockOf, resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
 
 /**
@@ -44,4 +44,17 @@ export function isClockOnly(phrase: Phrase): boolean {
 export function readWhen(text: string) {
   const tokens = tokenize(text);
   return { text, tokens, phrase: parsePhrase(tokens) };
+}
+
+/** "until 5" from `start`, in minutes: to the first such time after it. */
+export function untilMinutes(text: string, start: Temporal.PlainTime) {
+  const time = readWhen(text).phrase.time;
+  if (!time) {
+    return null;
+  }
+  // A bare "5" is whichever 5 comes next. Explicit clocks recur every 24 hours.
+  const cycle = (time.meridiem === null ? 12 : 24) * 60;
+  const end = clockOf(time, undefined);
+  const minutes = start.until(end).total("minutes");
+  return ((minutes % cycle) + cycle) % cycle || cycle;
 }

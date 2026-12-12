@@ -266,22 +266,32 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
 /** "Fridays", "tuesday nights": the tokenizer reads some plurals as one day. */
 const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
 
+/** The model marked a repeat but the words may name a single time or range. */
+export function oneOffRepeat(spans: Span[]) {
+  const text = spans
+    .filter(({ label }) => label === "R")
+    .map((span) => span.text)
+    .join(" ");
+  if (!text || PLURAL_DAY_PATTERN.test(text)) {
+    return null;
+  }
+  const when = readWhen(text);
+  return when.phrase.repeat ? null : when;
+}
+
 /**
  * Repeat spans that name one stretch of time and no repeat ("10:30pm til
  * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
  * ranges across midnight or days as repeats.
  */
 function onceNotRepeat(spans: Span[]) {
-  const repeats = spans.filter(({ label }) => label === "R");
-  if (!repeats.length) {
+  const when = oneOffRepeat(spans);
+  const day = when?.phrase.day;
+  if (!day) {
     return spans;
   }
-  const text = repeats.map((span) => span.text).join(" ");
-  const { phrase, tokens } = readWhen(text);
-  const { day, lastDay } = phrase;
-  if (!day || phrase.repeat || PLURAL_DAY_PATTERN.test(text)) {
-    return spans;
-  }
+  const { phrase, tokens } = when;
+  const { lastDay } = phrase;
   // "fri 7am through dec 18" still repeats until the 18th.
   const stretch = lastDay
     ? lastDay.type === day.type
@@ -334,6 +344,11 @@ function joinRanges(spans: Span[], text: string) {
   return joined;
 }
 
+/**
+ * The model's spans as the fields read them: ranges joined, a number that
+ * is the title's put back in it, a stretch the model read as a repeat made
+ * a start.
+ */
 export function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
@@ -532,6 +547,7 @@ function collectFields(
     index = offset?.lastIndex ?? index;
   }
   return {
+    hasStart,
     prose,
     links: (text ? spans : original)
       .filter(({ label }) => label === "L")
@@ -569,22 +585,40 @@ export function splitRepeatTime(span: Span): Span[] {
   return [span];
 }
 
+/** Anchor a repeat with no start, or a clock with no day, to the selected
+ * day. A clock already past on today's slot still means tomorrow. */
+function scheduleAnchor(
+  { hasStart, startPieces, prose }: ReturnType<typeof collectFields>,
+  now: Temporal.ZonedDateTime,
+  selected?: Temporal.PlainDate
+) {
+  if (!selected) {
+    return now;
+  }
+  const { day, repeat, start, today } = startPieces.phrase;
+  const onSlot = hasStart
+    ? !(day || repeat || start || today || selected.equals(now.toPlainDate()))
+    : !!prose.R;
+  return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
-  now,
+  defaultDay,
+  now: reference,
   spans: original,
   text,
 }: {
+  /** A selected day anchors a time or repeat with no start day of its own. */
+  defaultDay?: Temporal.PlainDate;
   now: Temporal.ZonedDateTime;
   spans: Span[];
   /** The input, so split fields keep their punctuation. */
   text?: string;
 }): TaskFields {
-  const { prose, links, startPieces, duePieces, dueSpan } = collectFields(
-    original,
-    now,
-    text
-  );
+  const fields = collectFields(original, reference, text);
+  const { prose, links, startPieces, duePieces, dueSpan } = fields;
+  const now = scheduleAnchor(fields, reference, defaultDay);
   const repeatText = cleanField(prose.R);
   const repeat = repeatText
     ? resolveRepeat(

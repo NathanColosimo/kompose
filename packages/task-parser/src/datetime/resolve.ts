@@ -233,7 +233,10 @@ function resolveDay(
 }
 
 /** A clock time, with am/pm inferred from the day part or the 1-7 pm rule. */
-function clockOf(time: TimeSpec, part: Phrase["part"]): Temporal.PlainTime {
+export function clockOf(
+  time: TimeSpec,
+  part: Phrase["part"]
+): Temporal.PlainTime {
   const { meridiem } = time;
   let hour = time.hour % 24;
   if (meridiem !== "24") {
