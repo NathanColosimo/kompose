@@ -20,6 +20,30 @@ function fields(marked: string, at = now) {
   };
 }
 
+test("keeps the event a deadline refers to", () => {
+  expect(
+    fields(
+      "[T:finish charcoal study of the old church doorway] before [U:monday's critique]"
+    )
+  ).toMatchObject({
+    dueDate: "2026-10-26",
+    title: "Finish charcoal study of the old church doorway before critique",
+  });
+  expect(
+    fields(
+      "[T:Pick up cold-pressed watercolor paper] before [U:Tuesday]'s [T:class]"
+    ).title
+  ).toBe("Pick up cold-pressed watercolor paper before class");
+});
+
+test("keeps consecutive note labels with their values", () => {
+  expect(
+    fields(
+      "[T:Grant packet ready] [R:every Friday]. Owner: [D:Imani]. Approval: [D:Rosa]."
+    ).description
+  ).toBe("Owner: Imani. Approval: Rosa");
+});
+
 test.each([
   [
     "[F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring passports] [G:#family]",
@@ -240,6 +264,14 @@ describe("whole days and ranges", () => {
 
   test.each([
     ["[T:weekend trip] [S:dec 19-21]", "2026-12-19", "2026-12-21"],
+    [
+      "[T:maintenance] [S:between Friday and Sunday]",
+      "2026-10-23",
+      "2026-10-25",
+    ],
+    ["[T:out] from [S:Friday to next Wednesday]", "2026-10-23", "2026-10-28"],
+    ["[T:offsite] [S:19 to 21 December]", "2026-12-19", "2026-12-21"],
+    ["[T:ski lessons] [S:Jan 16 and 17]", "2027-01-16", "2027-01-17"],
     ["[T:visit] [S:dec 19 through 21]", "2026-12-19", "2026-12-21"],
     ["[F:OOO] [S:dec 22 - jan 2]", "2026-12-22", "2027-01-02"],
     ["[T:conference] [S:march 3 to march 6]", "2027-03-03", "2027-03-06"],
@@ -271,6 +303,22 @@ describe("whole days and ranges", () => {
       result.startTime,
       result.durationMinutes,
     ]).toEqual(["2026-10-26", "09:00:00", 3360]);
+  });
+
+  test("a day before its month leaves room for the end clock", () => {
+    const result = fields(
+      "[T:Jules visiting] [S:19 December 9 am to 21 December 5 pm]"
+    );
+    expect(result.durationMinutes).toBe(3360);
+  });
+
+  test("a clock range split before the named day keeps both clocks", () => {
+    const result = fields("[T:swim] [S:7:15 am] — [S:8:30 am tmr]");
+    expect([
+      result.startDate,
+      result.startTime,
+      result.durationMinutes,
+    ]).toEqual(["2026-10-24", "07:15:00", 75]);
   });
 
   test("a weekly repeat starts on the day after starting", () => {

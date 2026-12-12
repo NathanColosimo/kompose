@@ -11,6 +11,12 @@ import { $ } from "bun";
 // Both builds and the hash come from one copy, so an edit saved mid-build
 // can't slip in.
 const code = await readFile(new URL("../src/model/kernel.c", import.meta.url));
+// The JS allocator and the C packer must agree on the padded row count.
+const rowTile = /^#define ROW_TILE (?<rows>\d+)$/mu.exec(code.toString())
+  ?.groups?.rows;
+if (!rowTile) {
+  throw new Error("Missing ROW_TILE in kernel.c");
+}
 const directory = await mkdtemp(join(tmpdir(), "task-parser-kernel-"));
 const source = join(directory, "kernel.c");
 await writeFile(source, code);
@@ -45,6 +51,7 @@ await writeFile(
 /** kernel.c's SHA-256: kernel.test.ts fails when the C changes without a rebuild. */
 export const KERNEL_SOURCE_SHA256 =
   "${createHash("sha256").update(code).digest("hex")}";
+export const ROW_TILE = ${rowTile};
 export const KERNEL_WASM =
   "${plainKernel}";
 /** The same kernel with relaxed SIMD's int8 dot product. */

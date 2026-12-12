@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Kernel, wasmKernel } from "./kernel";
-import { KERNEL_SOURCE_SHA256 } from "./kernel-wasm";
+import { KERNEL_SOURCE_SHA256, ROW_TILE } from "./kernel-wasm";
 import type { Int8Matrix } from "./weights";
 
 function random(seed: number) {
@@ -15,7 +15,8 @@ function random(seed: number) {
 
 const next = random(7);
 const n = 13;
-const rows = 18;
+// Exercise both a complete tile and the padded final tile.
+const rows = ROW_TILE + 2;
 const cols = 64;
 const x = Float32Array.from({ length: n * cols }, () => next() * 6 - 2);
 const weight: Int8Matrix = {
