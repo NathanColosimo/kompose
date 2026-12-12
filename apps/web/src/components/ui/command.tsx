@@ -106,7 +106,7 @@ function CommandInput({
       >
         <CommandPrimitive.Input
           className={cn(
-            "w-full text-xs/relaxed outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full text-xs/relaxed outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
             isLarge && "text-sm/relaxed",
             className
           )}

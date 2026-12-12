@@ -33,37 +33,37 @@
   /* biome-ignore lint/suspicious/noDuplicateSelectors: The earlier roots are in separate Uniwind platform media blocks. */
   :root {
     @variant light {
-      --color-background: hsl(42.3529 27.8689% 88.0392%);
+      --color-background: hsl(60 6.6667% 97.0588%);
       --color-foreground: hsl(0 0% 11.7647%);
-      --color-card: hsl(41.25 42.1053% 92.5490%);
+      --color-card: hsl(0 0% 100%);
       --color-card-foreground: hsl(0 0% 11.7647%);
-      --color-popover: hsl(41.25 42.1053% 92.5490%);
+      --color-popover: hsl(0 0% 100%);
       --color-popover-foreground: hsl(0 0% 11.7647%);
       --color-primary: hsl(0 0% 18.0392%);
-      --color-primary-foreground: hsl(52 23.0769% 87.2549%);
-      --color-secondary: hsl(42 20.4082% 80.7843%);
+      --color-primary-foreground: hsl(0 0% 100%);
+      --color-secondary: hsl(60 2.7027% 92.7451%);
       --color-secondary-foreground: hsl(0 0% 18.0392%);
-      --color-muted: hsl(41.7391 19.3277% 76.6667%);
-      --color-muted-foreground: hsl(40 6.8182% 34.5098%);
-      --color-accent: hsl(52 23.0769% 87.2549%);
+      --color-muted: hsl(60 2.1277% 90.7843%);
+      --color-muted-foreground: hsl(60 1.1364% 34.5098%);
+      --color-accent: hsl(60 3.2258% 87.8431%);
       --color-accent-foreground: hsl(0 0% 18.0392%);
-      --color-destructive: hsl(0 72% 42%);
+      --color-destructive: hsl(355.909 61.6822% 41.9608%);
       --color-destructive-foreground: hsl(0 0% 100%);
-      --color-border: hsl(41.7391 20.3540% 77.8431%);
-      --color-input: hsl(41.7391 20.3540% 77.8431%);
+      --color-border: hsl(60 2.6316% 85.098%);
+      --color-input: hsl(60 2.5641% 77.0588%);
       --color-ring: hsl(0 0% 18.0392%);
-      --color-chart-1: hsl(11.1377 86.5285% 62.1569%);
+      --color-chart-1: hsl(10.1887 69.4323% 55.098%);
       --color-chart-2: hsl(0 0% 11.7647%);
-      --color-chart-3: hsl(40 6.8182% 34.5098%);
-      --color-chart-4: hsl(38.4 12.5628% 60.9804%);
-      --color-chart-5: hsl(41.7391 19.3277% 76.6667%);
-      --color-sidebar: hsl(42 26.3158% 85.0980%);
+      --color-chart-3: hsl(60 1.1364% 34.5098%);
+      --color-chart-4: hsl(60 0.8772% 44.7059%);
+      --color-chart-5: hsl(60 1.2766% 53.9216%);
+      --color-sidebar: hsl(60 3.2258% 93.9216%);
       --color-sidebar-foreground: hsl(0 0% 11.7647%);
       --color-sidebar-primary: hsl(0 0% 18.0392%);
-      --color-sidebar-primary-foreground: hsl(52 23.0769% 87.2549%);
-      --color-sidebar-accent: hsl(52 23.0769% 87.2549%);
+      --color-sidebar-primary-foreground: hsl(0 0% 100%);
+      --color-sidebar-accent: hsl(60 3.2258% 87.8431%);
       --color-sidebar-accent-foreground: hsl(0 0% 18.0392%);
-      --color-sidebar-border: hsl(41.7391 20.3540% 77.8431%);
+      --color-sidebar-border: hsl(60 2.6316% 85.098%);
       --color-sidebar-ring: hsl(0 0% 18.0392%);
     }
 
@@ -79,7 +79,7 @@
       --color-secondary: hsl(0 0% 13.3333%);
       --color-secondary-foreground: hsl(52.9412 15.5963% 78.6275%);
       --color-muted: hsl(0 0% 16.4706%);
-      --color-muted-foreground: hsl(38.1818 4.6414% 53.5294%);
+      --color-muted-foreground: hsl(38.1818 5.641% 61.7647%);
       --color-accent: hsl(0 0% 21.1765%);
       --color-accent-foreground: hsl(52.9412 15.5963% 78.6275%);
       --color-destructive: hsl(0 84.2365% 60.1961%);
