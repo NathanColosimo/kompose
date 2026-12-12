@@ -56,6 +56,11 @@ struct Agenda {
 
   var next: Snapshot.Block? { upcoming.first }
 
+  /// Today's blocks that haven't ended, soonest first.
+  var remainingToday: [Snapshot.Block] {
+    blocks(onDay: 0).filter { $0.end > now && $0.done != true }
+  }
+
   func isToday(_ date: Date) -> Bool {
     calendar.isDate(date, inSameDayAs: now)
   }
