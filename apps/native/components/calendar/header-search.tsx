@@ -1,4 +1,10 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type {
+  AllDayGoogleEvent,
+  ByDay,
+  GoogleEventSource,
+  PositionedGoogleEvent,
+} from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { MapPin, TextAlignStart } from "lucide-react-native";
@@ -16,12 +22,6 @@ import { EASE_OUT } from "@/lib/easing";
 import { DayHeading, EventRow } from "./agenda";
 import type { BlockDetail } from "./calendar-blocks";
 import { eventDetails } from "./calendar-blocks";
-import type {
-  AllDayGoogleEvent,
-  ByDay,
-  GoogleEventSource,
-  PositionedGoogleEvent,
-} from "./day-items";
 import type { SearchRow } from "./event-search";
 import { comingRows, foundBy } from "./event-search";
 import { useEventSearch } from "./use-event-search";

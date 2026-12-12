@@ -3,6 +3,12 @@ import {
   currentDateAtom,
   monthWindows,
 } from "@kompose/state/atoms/current-date";
+import type {
+  GoogleEventSource,
+  ItemsByDay,
+  PositionedWorkout,
+} from "@kompose/state/day-items";
+import { dayItemsInOrder } from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
@@ -47,12 +53,6 @@ import {
   useEventSurface,
 } from "./calendar-blocks";
 import { useGoogleEventColors } from "./day-column";
-import type {
-  GoogleEventSource,
-  ItemsByDay,
-  PositionedWorkout,
-} from "./day-items";
-import { dayItemsInOrder } from "./day-items";
 import { releasePage } from "./day-paging";
 import {
   LANDED_PT,
