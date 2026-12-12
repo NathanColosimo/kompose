@@ -4,17 +4,18 @@ import {
   todayTickAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
+import { monthDate } from "@kompose/state/month-grid";
 import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
 import { dashboardResponsiveLayoutAtom } from "./sidebar";
 
 /**
- * What fills the calendar area: the hours grid over `visibleDaysAtom`, or
- * the agenda from the selected date. Not saved; the day count is, and
- * comes back when the agenda is left.
+ * What fills the calendar area: the hours grid over `visibleDaysAtom`, the
+ * agenda from the selected date, or the selected date's month. Not saved;
+ * the day count is, and comes back when the agenda or month is left.
  */
-export const calendarViewAtom = atom<"agenda" | "days">("days");
+export const calendarViewAtom = atom<"agenda" | "days" | "month">("days");
 
 /** The day count that means Week, Sunday to Saturday (`7` and `w`). */
 export const WEEK_DAYS = 7;
@@ -38,9 +39,21 @@ export const visibleDaysAtom = atom((get) => {
   return Array.from({ length: count }, (_, i) => first.add({ days: i }));
 });
 
-/** ‹ and › (and ← →): the page before or after, by the days shown. */
+/**
+ * ‹ and › (and ← →): the page before or after, by the days shown, or a
+ * month, which opens on today in this month and on the 1st in another.
+ */
 export const turnPageAtom = atom(null, (get, set, pages: 1 | -1) => {
-  if (get(calendarViewAtom) === "agenda") {
+  const view = get(calendarViewAtom);
+  if (view === "agenda") {
+    return;
+  }
+  if (view === "month") {
+    const month = get(currentDateAtom).toPlainYearMonth();
+    set(
+      currentDateAtom,
+      monthDate(month.add({ months: pages }), get(todayPlainDateAtom))
+    );
     return;
   }
   const days = get(visibleDaysAtom).length * pages;
@@ -50,7 +63,7 @@ export const turnPageAtom = atom(null, (get, set, pages: 1 | -1) => {
 /** ⇧← and ⇧→: a day back or on, where the days shown aren't the week. */
 export const moveDayAtom = atom(null, (get, set, days: 1 | -1) => {
   if (
-    get(calendarViewAtom) === "agenda" ||
+    get(calendarViewAtom) !== "days" ||
     get(visibleDaysAtom).length === WEEK_DAYS
   ) {
     return;
@@ -95,10 +108,33 @@ export const showAgendaAtom = atom(null, (get, set) => {
   set(currentDateAtom, get(todayPlainDateAtom));
 });
 
-/** The days the toolbar's title names: those drawn, or the agenda's top one. */
+/** The View menu's Month: the selected date's. */
+export const showMonthAtom = atom(null, (_get, set) => {
+  set(calendarViewAtom, "month");
+  set(openedFromWeekAtom, false);
+});
+
+/** A day opened from the month: that day alone in the hours grid. */
+export const openDayFromMonthAtom = atom(
+  null,
+  (_get, set, day: Temporal.PlainDate) => {
+    set(calendarViewAtom, "days");
+    set(currentDateAtom, day);
+    set(visibleDaysCountAtom, 1);
+  }
+);
+
+/**
+ * The days the toolbar's title names: those drawn, the agenda's top one,
+ * or the selected date, whose month is shown.
+ */
 export const titleDaysAtom = atom((get) => {
-  if (get(calendarViewAtom) === "days") {
+  const view = get(calendarViewAtom);
+  if (view === "days") {
     return get(visibleDaysAtom);
+  }
+  if (view === "month") {
+    return [get(currentDateAtom)];
   }
   const start = get(currentDateAtom);
   const top = get(agendaTopDayAtom);

@@ -15,6 +15,7 @@ import { AgendaView } from "@/components/calendar/agenda-view";
 import { DaysView } from "@/components/calendar/days-view";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
+import { MonthView } from "@/components/calendar/month-view";
 import { ViewMenu } from "@/components/calendar/view-menu";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -56,8 +57,11 @@ export default function Page() {
   );
 }
 
-/** What ‹ and › turn, by the number of days shown. */
-function pageUnit(count: number) {
+/** What ‹ and › turn: a month, or by the number of days shown. */
+function pageUnit(view: string, count: number) {
+  if (view === "month") {
+    return "month";
+  }
   if (count === 1) {
     return "day";
   }
@@ -68,9 +72,10 @@ function DashboardCalendarToolbar() {
   const requestEvent = useRequestCreateEvent();
   const goToToday = useSetAtom(goToTodayAtom);
   const turnPage = useSetAtom(turnPageAtom);
-  const unit = pageUnit(useAtomValue(visibleDaysAtom).length);
+  const view = useAtomValue(calendarViewAtom);
+  const unit = pageUnit(view, useAtomValue(visibleDaysAtom).length);
   // The agenda scrolls through its days and has no pages, as on the iPad.
-  const hasPages = useAtomValue(calendarViewAtom) === "days";
+  const hasPages = view !== "agenda";
 
   return (
     <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -120,7 +125,13 @@ function DashboardCalendarGrid() {
   const view = useAtomValue(calendarViewAtom);
   return (
     <>
-      {view === "agenda" ? <AgendaView /> : <DashboardDaysView />}
+      {
+        {
+          agenda: <AgendaView />,
+          days: <DashboardDaysView />,
+          month: <MonthView />,
+        }[view]
+      }
       {/* Deleting a repeating event asks which ones, from either view. */}
       <RecurringDeleteDialog />
     </>

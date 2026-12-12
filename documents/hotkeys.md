@@ -10,19 +10,22 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | --------- | -------------------------------------- |
 | `⌘K`      | Open command bar (works in inputs too) |
 | `c`       | New event at the next half hour today (9 AM tomorrow once today is over; else 9 AM on the first visible day); also "Create event" in the command bar. Without a Google calendar, the create popover's Event tab says why. The grid's time slots are mouse-only, so this is the keyboard and screen-reader path. |
-| `1` - `6` | Show 1 to 6 days from the selected date (also leaves the agenda) |
+| `1` - `6` | Show 1 to 6 days from the selected date (also leaves the agenda or month) |
 | `7`, `w`  | Week, Sunday to Saturday around the selected date |
 | `t`       | Go to today and switch sidebar to Today |
 | `i`       | Switch sidebar to Inbox                |
 | `l`       | Toggle left sidebar                    |
 | `r`       | Toggle right sidebar                   |
 | `s`       | Toggle both sidebars (synced)          |
-| `←`       | Navigate back by visible days count (nothing in the agenda) |
-| `→`       | Navigate forward by visible days count (nothing in the agenda) |
-| `Shift+←` | Navigate back 1 day (not in Week)      |
-| `Shift+→` | Navigate forward 1 day (not in Week)   |
+| `←`       | Navigate back by visible days count (a month in Month, nothing in the agenda) |
+| `→`       | Navigate forward by visible days count (a month in Month, nothing in the agenda) |
+| `Shift+←` | Navigate back 1 day (not in Week or Month) |
+| `Shift+→` | Navigate forward 1 day (not in Week or Month) |
 
-In the agenda, `Space` on a task's row ticks it, and `Enter` opens it.
+In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
+Month, the arrow keys move the selected day by a day or a week once a day
+has focus; `Enter` lists its items under the grid, and on the day listed
+opens it; `Esc` closes the list.
 
 ## iPad (native app)
 
