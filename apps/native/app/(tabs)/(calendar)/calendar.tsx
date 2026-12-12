@@ -886,7 +886,10 @@ export default function CalendarTab() {
       firstDay: Temporal.PlainDate.from(firstDayKey),
       hourHeight,
       onDrop: dragTask,
-      onHold: () => setDragging(true),
+      onHold: () => {
+        setChosenSlot(null);
+        setDragging(true);
+      },
       onLetGo: () => setDragging(false),
     }),
     [
