@@ -4,9 +4,15 @@ import { errorMessage, isUnauthorized } from "@kompose/state/errors";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
-import { QueryCache, QueryClient } from "@tanstack/react-query";
+import { notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+
+// TanStack tells components about a cache write in a setTimeout by default,
+// so a frame could paint between an input's own state change and the
+// optimistic write it made: a dropped calendar block showed at its old place
+// for a frame. In a microtask, both render before the next paint.
+notifyManager.setScheduler(queueMicrotask);
 
 interface CreateAppQueryClientOptions {
   suppressToasts: boolean;
