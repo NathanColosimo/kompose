@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useState } from "react";
+import { createContext, useLayoutEffect, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -43,7 +43,8 @@ interface Zoom {
 
 /**
  * A pinch only transforms the laid-out grid. On release the screen has to
- * draw a new `TimeGrid` (a new `key`) at `onZoom`'s height and scroll.
+ * draw a new `TimeGrid` (a new `key`) at `onZoom`'s height and scroll, and
+ * leave `scrollTop` alone until it has.
  */
 export function TimeGrid({
   children,
@@ -79,6 +80,12 @@ export function TimeGrid({
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
   useScrollOffset(scrollRef, scrollTop);
+  // `scrollTop` follows scroll events only. Set here, once this grid has
+  // replaced the last one: set sooner, the outgoing grid read the new
+  // offset against its own scroll and drew other hours until this one came.
+  useLayoutEffect(() => {
+    scrollTop.set(contentOffset.y);
+  }, [contentOffset, scrollTop]);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);

@@ -912,7 +912,6 @@ export default function CalendarTab() {
   const [zooms, setZooms] = useState(0);
   const zoomTo = (height: number, scrollTop: number) => {
     scrollOffsetRef.current = scrollTop;
-    gridScrollTop.set(scrollTop);
     setHourHeight(height);
     setZooms((count) => count + 1);
   };
