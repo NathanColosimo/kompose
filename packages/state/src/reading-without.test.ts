@@ -104,7 +104,7 @@ test("a repeat taken off keeps a time read as part of it, on the repeat's day", 
 });
 
 test("a reading adds tags to the initial tag and preserves the chosen slot time", () => {
-  const { read } = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
+  const read = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
   const draft = withReading(
     {
       description: "",
