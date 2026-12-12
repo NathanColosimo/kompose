@@ -13,6 +13,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useState } from "react";
 import { DaysView } from "@/components/calendar/days-view";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
+import { ViewMenu } from "@/components/calendar/view-menu";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -25,8 +26,11 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { goToTodayAtom } from "@/state/calendar-navigation";
-import { effectiveVisibleDaysCountAtom } from "@/state/sidebar";
+import {
+  goToTodayAtom,
+  turnPageAtom,
+  visibleDaysAtom,
+} from "@/state/calendar-navigation";
 
 export default function Page() {
   const [hydrated, setHydrated] = useState(false);
@@ -47,17 +51,8 @@ export default function Page() {
 }
 
 function DashboardCalendarToolbar() {
-  const setCurrentDate = useSetAtom(currentDateAtom);
   const goToToday = useSetAtom(goToTodayAtom);
-  const navigationStep = useAtomValue(effectiveVisibleDaysCountAtom);
-
-  const goToPreviousPeriod = useCallback(() => {
-    setCurrentDate((prev) => prev.subtract({ days: navigationStep }));
-  }, [navigationStep, setCurrentDate]);
-
-  const goToNextPeriod = useCallback(() => {
-    setCurrentDate((prev) => prev.add({ days: navigationStep }));
-  }, [navigationStep, setCurrentDate]);
+  const turnPage = useSetAtom(turnPageAtom);
 
   return (
     <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -69,7 +64,7 @@ function DashboardCalendarToolbar() {
         <Button
           aria-label="Previous days"
           className="text-muted-foreground"
-          onClick={goToPreviousPeriod}
+          onClick={() => turnPage(-1)}
           size="icon-lg"
           variant="ghost"
         >
@@ -78,7 +73,7 @@ function DashboardCalendarToolbar() {
         <Button
           aria-label="Next days"
           className="text-muted-foreground"
-          onClick={goToNextPeriod}
+          onClick={() => turnPage(1)}
           size="icon-lg"
           variant="ghost"
         >
@@ -88,6 +83,7 @@ function DashboardCalendarToolbar() {
       </div>
 
       <div className="ml-auto flex items-center">
+        <ViewMenu />
         <GoogleAccountsDropdown />
       </div>
     </header>
@@ -162,15 +158,16 @@ const PICKER_YEAR_SPAN = 100;
 
 function DatePopover() {
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const visibleDaysCount = useAtomValue(effectiveVisibleDaysCountAtom);
+  const visibleDays = useAtomValue(visibleDaysAtom);
   const [open, setOpen] = useState(false);
 
   const selectedDate = temporalToPickerDate(currentDate);
+  const firstVisibleDate = temporalToPickerDate(visibleDays[0] ?? currentDate);
   const lastVisibleDate = temporalToPickerDate(
-    currentDate.add({ days: visibleDaysCount - 1 })
+    visibleDays.at(-1) ?? currentDate
   );
   const visibleMonths = monthYearFormat.formatRange(
-    selectedDate,
+    firstVisibleDate,
     lastVisibleDate
   );
   // react-day-picker's dropdown stops at the end of the current year by default.
@@ -199,13 +196,16 @@ function DatePopover() {
           {/* Narrow toolbars use short month names so the range end stays visible. */}
           <span className="hidden truncate @md:inline" title={visibleMonths}>
             {withMutedYears(
-              monthYearFormat.formatRangeToParts(selectedDate, lastVisibleDate)
+              monthYearFormat.formatRangeToParts(
+                firstVisibleDate,
+                lastVisibleDate
+              )
             )}
           </span>
           <span className="truncate @md:hidden" title={visibleMonths}>
             {withMutedYears(
               shortMonthYearFormat.formatRangeToParts(
-                selectedDate,
+                firstVisibleDate,
                 lastVisibleDate
               )
             )}
