@@ -470,7 +470,7 @@ describe("time boundaries", () => {
     ).toBe("done");
     expect(
       destinationKey(deriveTaskPresentation(task, context).destination)
-    ).toBe("unmapped");
+    ).toBe(`sidebar:today:${past}`);
     expect(getTagTaskSections([task], tag.id, context).doneTasks).toEqual([
       task,
     ]);

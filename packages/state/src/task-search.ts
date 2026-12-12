@@ -1,6 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { readChecklist } from "@kompose/state/checklist";
-import { fold, matchParts } from "@kompose/state/match-parts";
+import { readChecklist } from "./checklist";
+import { fold, matchParts } from "./match-parts";
 
 type SearchableTask = Pick<
   TaskSelectDecoded,
