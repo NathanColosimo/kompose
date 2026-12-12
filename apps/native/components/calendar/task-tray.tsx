@@ -36,6 +36,7 @@ import {
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
+import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
 import { taskMinutes } from "./day-items";
@@ -115,8 +116,11 @@ export interface TrayGrid {
   /** Days in view, which sets a block's room in its day. */
   count: number;
   dayWidth: number;
-  /** The first day in view, which the drag counts its days from. */
-  firstDay: Temporal.PlainDate;
+  /**
+   * The first day in view, which the drag counts its days from. Read when a
+   * task is taken, so the rows aren't drawn again each time the page turns.
+   */
+  firstDay: () => Temporal.PlainDate;
   hourHeight: number;
   /** A drop on the grid: `item` with its day, the first in view when taken. */
   onDrop: (
@@ -127,6 +131,24 @@ export interface TrayGrid {
   onHold: () => void;
   /** The finger let go, before `onDrop`, which a drop back on the tray skips. */
   onLetGo: () => void;
+}
+
+/**
+ * A task carried from the tray, from the first day in view as it is taken.
+ * Outside the component: the React Compiler can't compile a getter.
+ */
+function trayCarry(
+  firstDay: () => Temporal.PlainDate,
+  minutes: number,
+  carry: Omit<Carry, "from" | "fromTray">
+): Carry {
+  return {
+    ...carry,
+    get from() {
+      return { day: firstDay(), length: minutes };
+    },
+    fromTray: true,
+  };
 }
 
 /** A tray's chip, or a row of the workspace's sidebar, the tray there. */
@@ -167,16 +189,10 @@ export function TrayCarry({
   };
   // The page turns under a drag, so the drop counts from the day in view
   // when the task was taken.
-  const takenOn = useRef(firstDay);
+  const takenOn = useRef(firstDay());
   const { carried, pan } = useCarryGesture({
     carry: enabled
-      ? {
-          from: { day: firstDay, length: minutes },
-          fromTray: true,
-          hours,
-          id: task.id,
-          what: { task },
-        }
+      ? trayCarry(firstDay, minutes, { hours, id: task.id, what: { task } })
       : undefined,
     onEnd: (change, putBack) => {
       onLetGo();
@@ -196,7 +212,7 @@ export function TrayCarry({
       onDrop({ date: takenOn.current, task }, change, putBack);
     },
     onHold: () => {
-      takenOn.current = firstDay;
+      takenOn.current = firstDay();
       onHold();
     },
     take: () => {

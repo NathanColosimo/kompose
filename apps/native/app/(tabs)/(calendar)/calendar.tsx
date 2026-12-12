@@ -880,27 +880,22 @@ export default function CalendarTab() {
     viewportHeight: gridViewportHeight,
   });
   // What a task carried out of the tray, or the workspace's sidebar, needs
-  // of the grid. Kept while its fields are, as the sidebar's rows read it;
-  // the week's first day is a new object each drawing.
-  const firstDayKey = pager.date.toString();
+  // of the grid. Kept while its fields are, as the sidebar's rows read it.
+  const firstDay = useRef(pager.date);
+  useLayoutEffect(() => {
+    firstDay.current = pager.date;
+  });
   const trayGrid = useMemo<TrayGrid>(
     () => ({
       count: pager.count,
       dayWidth: pager.dayWidth,
-      firstDay: Temporal.PlainDate.from(firstDayKey),
+      firstDay: () => firstDay.current,
       hourHeight,
       onDrop: dragTask,
       onHold: () => setDragging(true),
       onLetGo: () => setDragging(false),
     }),
-    [
-      dragTask,
-      firstDayKey,
-      hourHeight,
-      pager.count,
-      pager.dayWidth,
-      setDragging,
-    ]
+    [dragTask, hourHeight, pager.count, pager.dayWidth, setDragging]
   );
   const isGridShown = view === "days";
   useEffect(() => {
