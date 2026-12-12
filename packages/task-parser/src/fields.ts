@@ -74,18 +74,16 @@ function withScheduleContext(span: Span, text?: string) {
   if (!text) {
     return phrase;
   }
+  const prefix = text.slice(0, span.start);
   // "between [12 and 1:30]": without its cue, "and" lists two times.
-  if (
-    BETWEEN_CUE_PATTERN.test(text.slice(0, span.start)) &&
-    AND_PATTERN.test(phrase)
-  ) {
+  if (BETWEEN_CUE_PATTERN.test(prefix) && AND_PATTERN.test(phrase)) {
     return `between ${phrase}`;
   }
   // "at [3 on dec 19]": without its cue, 3 is just a number. Not when the
   // cue would make a clock of a range's last day ("at 8 on dec 19-20").
   if (
     HOUR_ON_PATTERN.test(phrase) &&
-    AT_CUE_PATTERN.test(text.slice(0, span.start)) &&
+    AT_CUE_PATTERN.test(prefix) &&
     !readWhen(phrase).phrase.lastDay
   ) {
     return `at ${phrase}`;
@@ -94,7 +92,6 @@ function withScheduleContext(span: Span, text?: string) {
   if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
     return phrase;
   }
-  const prefix = text.slice(0, span.start);
   const cue = (dotted ? DOTTED_CUE_PATTERN : RANGE_CUE_PATTERN).exec(prefix)
     ?.groups?.cue;
   if (cue) {
@@ -277,11 +274,14 @@ function onceNotRepeat(spans: Span[]) {
   const text = repeats.map((span) => span.text).join(" ");
   const { phrase, tokens } = readWhen(text);
   const { day, lastDay } = phrase;
+  if (!day || phrase.repeat || PLURAL_DAY_PATTERN.test(text)) {
+    return spans;
+  }
   // "fri 7am through dec 18" still repeats until the 18th.
   const stretch = lastDay
-    ? lastDay.type === day?.type
+    ? lastDay.type === day.type
     : crossesMidnight(phrase) && !hasWeekdayList(tokens);
-  return !phrase.repeat && day && stretch && !PLURAL_DAY_PATTERN.test(text)
+  return stretch
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
       )
@@ -326,7 +326,7 @@ function joinRanges(spans: Span[], text: string) {
       joined.push(span);
     }
   }
-  return joined.length === spans.length ? spans : joined;
+  return joined;
 }
 
 function prepareSpans(original: Span[], text?: string) {
@@ -340,13 +340,11 @@ function prepareSpans(original: Span[], text?: string) {
   if (!text) {
     return spans;
   }
+  // joinRanges owns the array. Replacing a span here leaves the model output intact.
   spans = joinRanges(spans, text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
-      if (spans === original) {
-        spans = [...original];
-      }
       spans[i] = { ...span, label: "T" };
       continue;
     }
@@ -356,9 +354,6 @@ function prepareSpans(original: Span[], text?: string) {
     const prefix = titlePrefix(span, spans[i + 1], text);
     if (!prefix) {
       continue;
-    }
-    if (spans === original) {
-      spans = [...original];
     }
     spans[i] = {
       start: span.start,
