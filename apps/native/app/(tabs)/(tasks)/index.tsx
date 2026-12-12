@@ -299,10 +299,10 @@ function TaskRows({
   today: Temporal.PlainDate;
 }) {
   const timeZone = getSystemTimeZone();
-  // Only the list on screen animates: a hidden row that kept its exit
-  // would fade out over the list that replaces it.
-  const moves = isShown ? ROW_MOVES : undefined;
-  const leaves = isShown ? ROW_LEAVES : undefined;
+  // Exiting rows would linger over the next list or search result.
+  const animate = isShown && !search;
+  const moves = animate ? ROW_MOVES : undefined;
+  const leaves = animate ? ROW_LEAVES : undefined;
   const row = (task: TaskSelectDecoded) => (
     <TaskRow
       actions={actions}

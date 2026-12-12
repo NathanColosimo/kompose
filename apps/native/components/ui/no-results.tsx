@@ -28,6 +28,7 @@ export function NoResults({ message }: { message: string }) {
           top === null
             ? undefined
             : windowHeight - top - Math.max(insets.bottom, keyboardHeight),
+        opacity: top === null ? 0 : 1,
         transitionDuration: 250,
         transitionProperty: "height",
       }}
