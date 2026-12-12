@@ -2,24 +2,13 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { EventGuest } from "@kompose/state/google-event-guests";
 import {
   eventPeople,
-  eventReply,
-  isInvitation,
+  guestAnswer,
+  invitationAnswer,
 } from "@kompose/state/google-event-guests";
 import { View } from "react-native";
 import { FormItem, FormRow, FormSection } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 
-/** Google's `responseStatus` values, in words. */
-const ANSWERED: Record<string, string> = {
-  accepted: "Going",
-  declined: "Not going",
-  tentative: "Maybe",
-};
-
-/**
- * The user's answer to an invitation, as Google has it. Only on a calendar
- * they own: on one shared with them, the answer is its owner's.
- */
 export function EventReply({
   event,
   ownCalendar,
@@ -27,17 +16,18 @@ export function EventReply({
   event: GoogleEvent | undefined;
   ownCalendar: boolean;
 }) {
-  if (!(ownCalendar && event && isInvitation(event))) {
+  const answer = invitationAnswer(event, ownCalendar);
+  if (!answer) {
     return null;
   }
-  const organizer = event.organizer?.displayName ?? event.organizer?.email;
+  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
   return (
     <FormSection footer={organizer ? `Invited by ${organizer}` : undefined}>
       <FormRow
         label="Your answer"
         trailing={
           <Text className="text-muted-foreground pr-1 text-[15px]">
-            {ANSWERED[eventReply(event) ?? ""] ?? "Not answered"}
+            {answer}
           </Text>
         }
       />
@@ -47,9 +37,7 @@ export function EventReply({
 
 function GuestRow({ guest }: { guest: EventGuest }) {
   const name = guest.displayName ?? guest.email ?? "Guest";
-  const answer = guest.organizer
-    ? "Organizer"
-    : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
+  const answer = guestAnswer(guest);
   return (
     <View
       accessibilityLabel={`${guest.self ? "You" : name}, ${answer}`}
