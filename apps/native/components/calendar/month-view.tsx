@@ -12,6 +12,14 @@ import type {
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
+import type { WeekBar } from "@kompose/state/month-grid";
+import {
+  MONTH_WEEKS,
+  monthDate,
+  monthGridWeeks,
+  nextPlannedDays,
+  weekBars,
+} from "@kompose/state/month-grid";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -62,18 +70,13 @@ import {
   SETTLE_SPRING,
 } from "./day-strip";
 import { MonthDayList } from "./month-day-list";
-import type { MonthStrip, WeekBar } from "./month-grid";
+import type { MonthStrip } from "./month-grid";
 import {
   jumpedMonthStrip,
   lastLoadedDay,
-  MONTH_WEEKS,
-  monthDate,
-  monthGridWeeks,
   monthStripSlots,
   monthsBetween,
   monthsToLoad,
-  nextPlannedDays,
-  weekBars,
 } from "./month-grid";
 import { visibleMonthsTitle } from "./visible-months";
 

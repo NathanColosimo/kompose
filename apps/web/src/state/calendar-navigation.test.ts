@@ -13,9 +13,11 @@ import {
   calendarViewAtom,
   chooseDayCountAtom,
   moveDayAtom,
+  openDayFromMonthAtom,
   openDayFromWeekAtom,
   openedFromWeekAtom,
   showAgendaAtom,
+  showMonthAtom,
   titleDaysAtom,
   turnPageAtom,
   visibleDaysAtom,
@@ -120,5 +122,20 @@ describe("calendar navigation", () => {
     store.set(agendaTopDayAtom, { day: later, start: today });
     store.set(showAgendaAtom);
     expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+  });
+
+  test("the month turns by months, opening on the 1st, and opens a day alone", () => {
+    const store = storeShowing(WEEK_DAYS, 1600);
+    store.set(currentDateAtom, date("2026-01-31"));
+    store.set(showMonthAtom);
+    store.set(turnPageAtom, 1);
+    expect(store.get(currentDateAtom).toString()).toBe("2026-02-01");
+    expect(store.get(titleDaysAtom).map(String)).toEqual(["2026-02-01"]);
+    store.set(moveDayAtom, 1);
+    expect(store.get(currentDateAtom).toString()).toBe("2026-02-01");
+
+    store.set(openDayFromMonthAtom, date("2026-02-12"));
+    expect(store.get(calendarViewAtom)).toBe("days");
+    expect(store.get(visibleDaysAtom).map(String)).toEqual(["2026-02-12"]);
   });
 });
