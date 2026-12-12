@@ -1,4 +1,7 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AllDayLayout } from "@kompose/state/all-day-bars";
 import { MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import type {
@@ -10,9 +13,6 @@ import type {
 } from "@kompose/state/day-items";
 import { allDayKey, taskMinutes } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement } from "react";
 import { memo } from "react";

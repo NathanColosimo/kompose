@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "exports": {
     "./client": "./src/client.ts",
+    "./colors": "./src/colors.ts",
+    "./event-guests": "./src/event-guests.ts",
+    "./event-span": "./src/event-span.ts",
+    "./event-title": "./src/event-title.ts",
+    "./meeting": "./src/meeting.ts",
     "./recurrence-utils": "./src/recurrence-utils.ts",
     "./schema": "./src/schema.ts"
   },
@@ -13,6 +18,7 @@
   },
   "dependencies": {
     "effect": "catalog:",
+    "temporal-polyfill": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

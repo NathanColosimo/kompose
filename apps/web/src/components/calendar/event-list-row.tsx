@@ -1,13 +1,11 @@
 "use client";
 
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { DayItem } from "@kompose/state/day-items";
 import { foundBy } from "@kompose/state/event-search";
-import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
 import {
   formatTimeRange,
   startOfDayZoned,

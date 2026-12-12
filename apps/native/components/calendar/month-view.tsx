@@ -1,4 +1,7 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
@@ -10,8 +13,6 @@ import type {
   PositionedWorkout,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
-import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
   MONTH_WEEKS,
@@ -21,7 +22,6 @@ import {
   weekBars,
 } from "@kompose/state/month-grid";
 import { slotTasks } from "@kompose/state/slot-tasks";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";

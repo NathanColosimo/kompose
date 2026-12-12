@@ -1,5 +1,5 @@
+import { tagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import { tagSwatch } from "@kompose/state/tag-colors";
 import { tagIconMap } from "./tag-icon-map";
 
 /** A tag's icon, drawn in the tag's color when it has one. */

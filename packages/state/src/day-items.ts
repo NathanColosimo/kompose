@@ -1,5 +1,6 @@
 import type { Activity } from "@kompose/api/routers/days/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { googleEventSpan } from "@kompose/google-cal/event-span";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type { WorkoutActivity } from "./atoms/day-data";
@@ -212,34 +213,21 @@ function placeEvent(
   };
   placedEvents.set(event, placed);
   const source = eventSource({ accountId, calendarId, event }, calendar);
-  const startDateTime = event.start.dateTime;
-  const endDateTime = event.end.dateTime;
-
-  if (event.start.date && !startDateTime && !endDateTime) {
-    // End dates are exclusive: a trip from the 11th to the 13th shows
-    // on the 11th and 12th.
-    const date = Temporal.PlainDate.from(event.start.date);
-    const endDate = event.end.date
-      ? Temporal.PlainDate.from(event.end.date)
-      : date.add({ days: 1 });
+  const span = googleEventSpan(event, timeZone);
+  if (span?.allDay) {
     for (
-      let day = date;
-      Temporal.PlainDate.compare(day, endDate) < 0;
+      let day = span.start;
+      Temporal.PlainDate.compare(day, span.end) < 0;
       day = day.add({ days: 1 })
     ) {
-      addToDay(placed.allDay, day, { date, source });
+      addToDay(placed.allDay, day, { date: span.start, source });
     }
-    return placed;
-  }
-  if (!(startDateTime && endDateTime)) {
-    return placed;
-  }
-  try {
-    const start = zoned(startDateTime, timeZone);
-    const end = zoned(endDateTime, timeZone);
-    addSegments(placed.timed, { end, source, start }, timeZone);
-  } catch {
-    // Skip unparseable events.
+  } else if (span) {
+    addSegments(
+      placed.timed,
+      { end: span.end, source, start: span.start },
+      timeZone
+    );
   }
   return placed;
 }

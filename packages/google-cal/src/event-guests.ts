@@ -1,4 +1,4 @@
-import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { Event as GoogleEvent } from "./schema";
 
 export type EventGuest = NonNullable<GoogleEvent["attendees"]>[number];
 

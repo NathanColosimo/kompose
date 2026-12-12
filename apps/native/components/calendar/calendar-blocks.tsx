@@ -1,7 +1,7 @@
+import type { EventReply } from "@kompose/google-cal/event-guests";
+import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { readChecklist } from "@kompose/state/checklist";
-import type { EventReply } from "@kompose/state/google-event-guests";
-import { extractMeetingLink } from "@kompose/state/meeting";
 import {
   formatClockRange,
   formatClockTime,

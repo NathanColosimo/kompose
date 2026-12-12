@@ -1,9 +1,9 @@
+import { pastelizeColor } from "@kompose/google-cal/colors";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { pastelizeColor } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import {
   googleAccountsDataAtom,

@@ -1,5 +1,5 @@
+import { tagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import { tagSwatch } from "@kompose/state/tag-colors";
 import { Icon } from "@/components/ui/icon";
 import { mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";

@@ -1,5 +1,9 @@
 "use client";
 
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
@@ -7,18 +11,13 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
+import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type {
   DayItem,
   GoogleEventSource,
   ItemsByDay,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
-import { eventReply } from "@kompose/state/google-event-guests";
-import { eventTitle } from "@kompose/state/google-event-title";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
   MONTH_WEEKS,
@@ -26,7 +25,6 @@ import {
   nextPlannedDays,
   weekBars,
 } from "@kompose/state/month-grid";
-import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";

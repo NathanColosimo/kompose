@@ -127,7 +127,7 @@ after an explicit `reconnect` event. The connection's lifecycle is in
 
 ## Task presentation rules
 
-`deriveTaskPresentation(task, ctx)` in `task-presentation.ts` is the one
+`deriveTaskPresentation(task, ctx)` is the one
 place that decides where a task shows: its Inbox membership, its section for
 a date, and where search opens it. Date sections, tag sections and search
 all read it.

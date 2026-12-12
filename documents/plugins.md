@@ -28,7 +28,7 @@ So these are not plugins, and have no plugin interface:
 | --- | --- | --- |
 | Link previews (Spotify, YouTube, Substack) | Nothing to link: they use Kompose's own keys, and a user never sees them as a choice | The link parser's own list of providers. See [`link-parsing.md`](./link-parsing.md) |
 | Place search | One provider, with Kompose's key | The `maps` router. See [`maps.md`](./maps.md) |
-| Meeting links | One table of hosts | `packages/state/src/meeting.ts`. See [`meeting-links.md`](./meeting-links.md) |
+| Meeting links | One table of hosts | `packages/google-cal/src/meeting.ts`. See [`meeting-links.md`](./meeting-links.md) |
 | Creating a Meet link | Part of writing a Google Calendar event | `buildGoogleMeetConferenceData` in `packages/state/src/meeting.ts` |
 
 A service can be a plugin and also be in one of these lists. When a preview needs the user's own account, such as a private GitHub pull request or a private Notion page, that service is a plugin for the linked account, and its entry in the link parser's list fetches with that account's token. Spotify, YouTube, and Substack stay in the list only. No preview needs an account yet, so the link parser takes only the URL today.

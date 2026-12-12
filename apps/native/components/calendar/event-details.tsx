@@ -1,7 +1,7 @@
+import { eventTitle } from "@kompose/google-cal/event-title";
+import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
-import { eventTitle } from "@kompose/state/google-event-title";
-import type { MeetingLink } from "@kompose/state/meeting";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin } from "lucide-react-native";
