@@ -60,10 +60,9 @@ recurrence back (best effort).
 
 ## Create mode
 
-- The popover has `Event` and `Task` tabs with Save and Cancel in its
-  header; the forms have no buttons of their own. It opens on `Event` the
-  first time, and after that on whichever the user last chose.
-- **Switching tabs keeps** the title, description, start date and time, and
+- The popover remembers the last choice of `Event` or `Task`, initially
+  `Event`. Picking an existing task leaves both drafts and that choice alone.
+- **Switching between Event and Task keeps** the title, description, start date and time, and
   duration. Everything else goes back to the target form's defaults
   (location, colour, repeat, all-day and meeting on the event; tags, links,
   due date and repeat on the task).

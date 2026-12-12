@@ -23,6 +23,7 @@ import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
+import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
 
 type CreationMode = "event" | "task";
@@ -82,6 +83,7 @@ function CreationChooser({
   const [forcedTask, setForcedTask] = useState(
     () => eventUnavailableReason !== null
   );
+  const [picking, setPicking] = useState(false);
   const shownMode: CreationMode = forcedTask ? "task" : mode;
   const eventCloseSaveRequestRef = useRef<(() => CloseSaveRequest) | null>(
     null
@@ -125,6 +127,7 @@ function CreationChooser({
   );
 
   const handleModeChange = (nextMode: string) => {
+    setPicking(nextMode === "pick");
     if (nextMode !== "event" && nextMode !== "task") {
       return;
     }
@@ -161,7 +164,7 @@ function CreationChooser({
   const handleSave = useCallback(() => {
     // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
     // would drop the draft.
-    if (isSaving || eventBlocked) {
+    if (isSaving || eventBlocked || picking) {
       return;
     }
     if (shownMode === "task") {
@@ -195,7 +198,7 @@ function CreationChooser({
         actions.closePopover();
       }
     });
-  }, [actions, createEvent, eventBlocked, isSaving, shownMode]);
+  }, [actions, createEvent, eventBlocked, isSaving, picking, shownMode]);
 
   useHotkeys(
     "mod+enter",
@@ -257,12 +260,13 @@ function CreationChooser({
           <Tabs
             className="gap-3"
             onValueChange={handleModeChange}
-            value={shownMode}
+            value={picking ? "pick" : shownMode}
           >
-            <div className="flex items-center gap-2">
-              <TabsList className="grid grid-cols-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <TabsList>
                 <TabsTrigger value="event">Event</TabsTrigger>
                 <TabsTrigger value="task">Task</TabsTrigger>
+                <TabsTrigger value="pick">Pick a task</TabsTrigger>
               </TabsList>
               <div className="ml-auto flex gap-2">
                 <Button
@@ -273,14 +277,16 @@ function CreationChooser({
                 >
                   Cancel
                 </Button>
-                <Button
-                  disabled={eventBlocked}
-                  onClick={handleSave}
-                  size="sm"
-                  type="button"
-                >
-                  {isSaving ? "Saving…" : "Save"}
-                </Button>
+                {!picking && (
+                  <Button
+                    disabled={eventBlocked}
+                    onClick={handleSave}
+                    size="sm"
+                    type="button"
+                  >
+                    {isSaving ? "Saving…" : "Save"}
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -320,6 +326,12 @@ function CreationChooser({
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
                 submitRef={taskSubmitRef}
+              />
+            </TabsContent>
+            <TabsContent value="pick">
+              <SlotTaskPicker
+                onPick={actions.closePopover}
+                start={popoverTimes.start}
               />
             </TabsContent>
           </Tabs>
