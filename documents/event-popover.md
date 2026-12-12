@@ -4,7 +4,7 @@ The inline editor for Google Calendar events, in **create** and **edit**
 modes: `apps/web/src/components/calendar/events/event-edit-popover.tsx`.
 Create mode runs inside `EventCreationPopover`
 (`components/calendar/event-creation/event-creation-popover.tsx`), which
-opens after a click and drag on the grid, from the **c** key, or from the
+opens after a click and drag on the grid, from **New event**, the **c** key, or from the
 command bar.
 
 ## Saving (edit mode)
@@ -61,8 +61,9 @@ recurrence back (best effort).
 ## Create mode
 
 - The popover has `Event` and `Task` tabs with Save and Cancel in its
-  header; the forms have no buttons of their own. It opens on `Event` the
-  first time, and after that on whichever the user last chose.
+  header; the forms have no buttons of their own. A slot click opens on
+  `Event` the first time, and after that on whichever the user last chose.
+  Explicit event requests open on `Event`.
 - A third tab, **Pick a task**, lists the tasks still to do with no time, in
   the phone's groups (`packages/state/src/slot-tasks.ts`), with a search.
   Choosing one schedules it at the slot with its own length; there is no

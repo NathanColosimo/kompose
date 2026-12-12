@@ -35,7 +35,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
       };
     }
 
-    if (state.showPopover && popoverTimes) {
+    if (state.popover && popoverTimes) {
       const startDate = popoverTimes.start.toPlainDate();
       if (!startDate.equals(columnDate)) {
         return null;
@@ -67,13 +67,12 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     endDateTime,
     hoverDateTime,
     columnDate,
-    state.showPopover,
+    state.popover,
     popoverTimes,
   ]);
 
   // Register preview element when popover should be shown (for positioning)
-  const isPopoverPreview =
-    previewData?.type === "creating" && state.showPopover;
+  const isPopoverPreview = previewData?.type === "creating" && state.popover;
   useEffect(() => {
     if (isPopoverPreview && previewRef.current) {
       actions.setPreviewElement(previewRef.current);
