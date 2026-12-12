@@ -8,9 +8,8 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { goToTodayAtom } from "@/state/calendar-navigation";
+import { goToTodayAtom, turnPageAtom } from "@/state/calendar-navigation";
 import {
-  effectiveVisibleDaysCountAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
   sidebarRightViewAtom,
@@ -50,7 +49,7 @@ export function CalendarHotkeys() {
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
   const setCurrentDate = useSetAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
-  const navigationStep = useAtomValue(effectiveVisibleDaysCountAtom);
+  const turnPage = useSetAtom(turnPageAtom);
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
@@ -129,19 +128,8 @@ export function CalendarHotkeys() {
     [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
   );
 
-  useHotkeys(
-    "ArrowLeft",
-    () => setCurrentDate((date) => date.subtract({ days: navigationStep })),
-    hotkeyOptions,
-    [navigationStep, setCurrentDate]
-  );
-
-  useHotkeys(
-    "ArrowRight",
-    () => setCurrentDate((date) => date.add({ days: navigationStep })),
-    hotkeyOptions,
-    [navigationStep, setCurrentDate]
-  );
+  useHotkeys("ArrowLeft", () => turnPage(-1), hotkeyOptions, [turnPage]);
+  useHotkeys("ArrowRight", () => turnPage(1), hotkeyOptions, [turnPage]);
 
   useHotkeys(
     "shift+ArrowLeft",
