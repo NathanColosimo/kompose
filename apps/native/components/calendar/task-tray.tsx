@@ -9,6 +9,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { taskMinutes } from "@kompose/state/day-items";
+import { slotTasks } from "@kompose/state/slot-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
@@ -42,7 +43,6 @@ import {
 import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
-import { slotTasks } from "./slot-tasks";
 import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
