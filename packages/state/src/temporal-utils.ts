@@ -42,6 +42,25 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A shared Intl.DateTimeFormat for these options. Making one takes about
+ * 0.2 ms in Hermes, and a calendar page turn formats over a hundred times.
+ */
+function dateTimeFormat(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const key = `${locale}\n${JSON.stringify(options)}`;
+  let format = formats.get(key);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(locale, options);
+    formats.set(key, format);
+  }
+  return format;
+}
+
 function formatParts(
   format: Intl.DateTimeFormat,
   epochMilliseconds: number,
@@ -156,7 +175,7 @@ export function formatTimeRange(
     .toPlainDate()
     .until(end.toPlainDate(), { largestUnit: "days" }).days;
   const withDate = rangeShowsDates(start, end);
-  const format = new Intl.DateTimeFormat(locale, {
+  const format = dateTimeFormat(locale, {
     day: withDate ? "numeric" : undefined,
     month: withDate ? "short" : undefined,
     hour: "numeric",
@@ -183,7 +202,7 @@ export function formatClockTime(
   locale?: string
 ): string {
   return formatParts(
-    new Intl.DateTimeFormat(locale, {
+    dateTimeFormat(locale, {
       hour: "numeric",
       minute: "2-digit",
       timeZone: time.timeZoneId,

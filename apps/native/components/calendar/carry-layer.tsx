@@ -129,6 +129,7 @@ function CarriedEvent({
       block={(shape) => (
         <EventCard
           {...shape}
+          carried
           color={background}
           details={eventDetails(source.event)}
           reply={reply}
@@ -167,6 +168,7 @@ function CarriedTask({
       block={(shape) => (
         <TaskCard
           {...shape}
+          carried
           color={color}
           description={task.description}
           details={taskDetails(task)}
