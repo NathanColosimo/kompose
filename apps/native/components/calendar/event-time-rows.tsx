@@ -1,4 +1,4 @@
-import { moveEventStart } from "@kompose/state/temporal-utils";
+import { formatDayLabel, moveEventStart } from "@kompose/state/temporal-utils";
 import { Switch } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import type {
@@ -18,7 +18,7 @@ import {
   FormTimePicker,
 } from "@/components/form/form";
 import { useColor } from "@/hooks/use-color";
-import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
+import { formatPlainTime } from "@/lib/time-format";
 
 export function EventTimeRows({
   draft,

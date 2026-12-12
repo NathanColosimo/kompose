@@ -1,6 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
-import { formatDayLabel } from "@/lib/time-format";
 
 type DatedTask = Pick<
   TaskSelectDecoded,

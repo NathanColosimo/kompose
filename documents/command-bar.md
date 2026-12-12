@@ -7,6 +7,7 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 | Action | Description |
 | ------ | ----------- |
 | Search tasks | Search open tasks by title or description. Select one to go to it and open its editor. |
+| Search events | Search the visible calendars' events. Select one to open its editor. In the in-page bar only. |
 | Create task | Quick task creation from free text, read by an on-device model |
 | Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
 
@@ -34,6 +35,30 @@ inert (see [task-popover.md](./task-popover.md#phone-widths)). "Create
 event", the **c** key, and opening a task on the calendar (from search or
 the desktop popup) fold the list first, so their popovers anchor on screen.
 Opening an Inbox or Today task opens that list.
+
+## Search Events Behavior
+
+The phone's event search (`packages/state/src/event-search.ts` and
+`hooks/use-event-search.ts`), in the in-page bar:
+
+- With nothing typed it lists the next 14 days from real today, whatever
+  the calendar shows, including what is under way. Those months are the
+  grid's own queries.
+- Typing searches the titles, places and notes of the visible calendars'
+  events from 12 months before this month to 12 after
+  (`googleCal.events.list` with `query`), after a 250 ms pause. Matches
+  are grouped by the day they start, coming days first, then the past ones
+  under Earlier, latest first.
+- A calendar whose search fails is reported above the results; the other
+  calendars' events still show.
+- **The editor opens beside the selected row, over the results**, not on
+  the grid: the event may be outside the days shown, in an all-day
+  overflow, or a repeating occurrence elsewhere. The editor is rendered
+  from the row, so its keys are stopped before the list's (which would
+  move the selection or pick a row). Closing it gives the search field
+  its focus back.
+- The desktop popup has no Search events: it has no editor to open, and
+  sends only tasks to the main window.
 
 ## Create Task
 
