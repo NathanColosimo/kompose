@@ -10,6 +10,7 @@ import {
   getTaskRecurrenceIntervalLabel,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
 import {
@@ -23,7 +24,6 @@ import {
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import type { TaskDraft } from "@/hooks/use-task-editor";
-import { formatDayLabel } from "@/lib/time-format";
 
 const FREQUENCY_OPTIONS = [
   { label: "Never", value: "NONE" },

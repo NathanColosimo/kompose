@@ -336,3 +336,26 @@ export function moveEventStart(
     endTime: end.toPlainTime(),
   };
 }
+
+/** "Today", "Tomorrow", "Yesterday", or "Wed, Dec 3" (with the year when it isn't this one). */
+export function formatDayLabel(
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate
+): string {
+  const { days } = today.until(date);
+  if (days === 0) {
+    return "Today";
+  }
+  if (days === 1) {
+    return "Tomorrow";
+  }
+  if (days === -1) {
+    return "Yesterday";
+  }
+  return date.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    weekday: "short",
+    year: date.year === today.year ? undefined : "numeric",
+  });
+}

@@ -4,9 +4,14 @@ import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
+import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
 
-type CommandBarView = "root" | "search-tasks" | "create-task";
+export type CommandBarView =
+  | "root"
+  | "search-tasks"
+  | "search-events"
+  | "create-task";
 
 interface CommandBarContentProps {
   className?: string;
@@ -84,6 +89,8 @@ export function CommandBarContent({
   let placeholder = "Type a command…";
   if (view === "search-tasks") {
     placeholder = "Search tasks…";
+  } else if (view === "search-events") {
+    placeholder = "Search events…";
   } else if (view === "create-task") {
     placeholder = "Task title =duration >due ~start…";
   }
@@ -105,7 +112,7 @@ export function CommandBarContent({
       <CommandList>
         {view === "root" && (
           <CommandBarRoot
-            canCreateEvent={selectionMode === "local"}
+            hasCalendar={selectionMode === "local"}
             onNavigate={navigateToView}
           />
         )}
@@ -113,6 +120,12 @@ export function CommandBarContent({
           <CommandBarSearchTasks
             search={search}
             selectionMode={selectionMode}
+          />
+        )}
+        {view === "search-events" && (
+          <CommandBarSearchEvents
+            onEditorClosed={() => inputRef.current?.focus()}
+            search={search}
           />
         )}
         {view === "create-task" && (

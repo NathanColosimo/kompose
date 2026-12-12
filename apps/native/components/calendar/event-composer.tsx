@@ -5,6 +5,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { CalendarClock, ChevronsUpDown, Repeat } from "lucide-react-native";
@@ -34,7 +35,7 @@ import {
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
 import { prefetchPage } from "@/lib/page-prefetch";
-import { formatDayLabel, formatPlainTime } from "@/lib/time-format";
+import { formatPlainTime } from "@/lib/time-format";
 
 export const EVENT_TITLE_EXAMPLE = "Lunch with Ana Fri 1pm 45m";
 
