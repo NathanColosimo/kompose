@@ -9,8 +9,14 @@ import {
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
+import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Inbox } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Inbox,
+} from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
@@ -32,7 +38,10 @@ import {
 } from "@/components/ui/sidebar";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import type { SidebarLeftBaseViewId } from "@/state/sidebar";
+import type {
+  SidebarLeftBaseViewId,
+  SidebarLeftViewSelection,
+} from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
   isNarrowViewportAtom,
@@ -61,6 +70,12 @@ const navMain: SidebarNavItem[] = [
     icon: <CalendarClock />,
     id: "today",
     title: "Today",
+    type: "base",
+  },
+  {
+    icon: <CalendarRange />,
+    id: "upcoming",
+    title: "Upcoming",
     type: "base",
   },
 ];
@@ -108,6 +123,31 @@ function formatDateSidebarTitle(
       ? { day: "numeric", month: "short" }
       : { day: "numeric", month: "short", year: "numeric" }
   );
+}
+
+/**
+ * A new task lands in the open list: the Inbox holds tasks without a start
+ * date, a tag's list starts them today, and Upcoming's + makes a task for
+ * tomorrow with no due date, as on the phone.
+ */
+function newTaskDefaults(
+  selection: SidebarLeftViewSelection,
+  currentDate: Temporal.PlainDate,
+  today: Temporal.PlainDate
+): ComponentProps<typeof CreateTaskForm> {
+  if (selection.type === "tag") {
+    return { defaultStartDate: today, defaultTagIds: [selection.tagId] };
+  }
+  switch (selection.id) {
+    case "inbox":
+      return { defaultStartDate: null };
+    case "today":
+      return { defaultStartDate: currentDate };
+    case "upcoming":
+      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
+    default:
+      return selection.id satisfies never;
+  }
 }
 
 function formatDateSidebarEmptyMessage(dateTitle: string) {
@@ -209,6 +249,22 @@ function renderInboxContent(inboxTasks: TaskSelectDecoded[]) {
   );
 }
 
+/** By real today, whatever day the calendar shows. */
+function renderUpcomingContent(
+  days: { date: Temporal.PlainDate; tasks: TaskSelectDecoded[] }[],
+  today: Temporal.PlainDate
+) {
+  return renderTaskSections({
+    // A drop here unschedules, as on every list but Today.
+    emptyHint: "Use + above to add a task for tomorrow.",
+    emptyMessage: "Nothing planned or due after today.",
+    sections: days.map(({ date, tasks }) => ({
+      label: formatDateSidebarTitle(date, today),
+      tasks,
+    })),
+  });
+}
+
 function renderTodayContent({
   dateTitle,
   overdueTasks,
@@ -269,7 +325,9 @@ function getSidebarContent({
   tagDoneTasks,
   tagOverdueTasks,
   tagTodoTasks,
+  today,
   unplannedTasks,
+  upcomingTasks,
 }: {
   activeItem: SidebarNavItem | null;
   dateTitle: string;
@@ -282,7 +340,9 @@ function getSidebarContent({
   tagDoneTasks: TaskSelectDecoded[];
   tagOverdueTasks: TaskSelectDecoded[];
   tagTodoTasks: TaskSelectDecoded[];
+  today: Temporal.PlainDate;
   unplannedTasks: TaskSelectDecoded[];
+  upcomingTasks: TaskSelectDecoded[];
 }) {
   if (isLoading) {
     return renderSidebarLoadingContent();
@@ -320,6 +380,8 @@ function getSidebarContent({
         plannedTasks,
         unplannedTasks,
       });
+    case "upcoming":
+      return renderUpcomingContent(upcomingDays(upcomingTasks, today), today);
     default:
       return null;
   }
@@ -398,13 +460,6 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
     setActiveViewSelection(defaultSidebarLeftViewSelection);
   }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
 
-  // A new task lands in the open list: the Inbox holds tasks without a
-  // start date, and a tag's list starts them today.
-  let newTaskStartDate: Temporal.PlainDate | null = today;
-  if (activeViewSelection.type === "base") {
-    newTaskStartDate = activeViewSelection.id === "today" ? currentDate : null;
-  }
-
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
     (tagsQuery.data === undefined && tagsQuery.error == null);
@@ -442,7 +497,9 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
         tagDoneTasks,
         tagOverdueTasks,
         tagTodoTasks,
+        today,
         unplannedTasks,
+        upcomingTasks: tasksQuery.data ?? [],
       }),
     [
       activeItem,
@@ -457,6 +514,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,
+      today,
       unplannedTasks,
     ]
   );
@@ -546,12 +604,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
               <CreateTaskForm
-                defaultStartDate={newTaskStartDate}
-                defaultTagIds={
-                  activeViewSelection.type === "tag"
-                    ? [activeViewSelection.tagId]
-                    : []
-                }
+                {...newTaskDefaults(activeViewSelection, currentDate, today)}
               />
               {/* In a narrow window the list fills the view; this is the
                   visible way to the calendar, from any page. */}

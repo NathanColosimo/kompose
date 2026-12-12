@@ -40,12 +40,14 @@ const EMPTY_TAG_IDS: string[] = [];
 
 const buildDefaultValues = (
   tagIds: string[],
-  startDate: Temporal.PlainDate | null
+  startDate: Temporal.PlainDate | null,
+  dueDate: Temporal.PlainDate | null | undefined
 ) => ({
   description: "",
   // An Inbox task has no dates, as on the phone: due tomorrow, it would
   // turn overdue and leave the Inbox.
-  dueDate: startDate?.add({ days: 1 }) ?? null,
+  dueDate:
+    dueDate === undefined ? (startDate?.add({ days: 1 }) ?? null) : dueDate,
   durationMinutes: 30,
   recurrence: null,
   startDate,
@@ -55,9 +57,12 @@ const buildDefaultValues = (
 });
 
 export function CreateTaskForm({
+  defaultDueDate,
   defaultTagIds = EMPTY_TAG_IDS,
   defaultStartDate,
 }: {
+  /** Null for none; the day after the start when left out. */
+  defaultDueDate?: Temporal.PlainDate | null;
   defaultTagIds?: string[];
   defaultStartDate: Temporal.PlainDate | null;
 }) {
@@ -69,7 +74,11 @@ export function CreateTaskForm({
 
   const { register, handleSubmit, control, reset, setValue } =
     useForm<ClientTaskInsertDecoded>({
-      defaultValues: buildDefaultValues(defaultTagIds, defaultStartDate),
+      defaultValues: buildDefaultValues(
+        defaultTagIds,
+        defaultStartDate,
+        defaultDueDate
+      ),
     });
 
   const startDate = useWatch({ control, name: "startDate" });
@@ -83,7 +92,9 @@ export function CreateTaskForm({
     setOpen(nextOpen);
     if (nextOpen) {
       submitted.current = false;
-      reset(buildDefaultValues(defaultTagIds, defaultStartDate));
+      reset(
+        buildDefaultValues(defaultTagIds, defaultStartDate, defaultDueDate)
+      );
     }
   };
 
