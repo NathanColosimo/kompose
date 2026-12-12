@@ -330,6 +330,9 @@ describe("repeats", () => {
       { ...weekly(["SU"]), count: 4 },
     ],
     ["every sunday starting next week", "2026-11-08", weekly(["SU"])],
+    // The day after "starting" is the start, not a day it repeats on.
+    ["every day starting monday", "2026-11-02", daily()],
+    ["fri 2pm every 2 weeks", "2026-10-30", weekly(["FR"], 2)],
     [
       "every evening this week",
       "2026-10-27",

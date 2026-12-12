@@ -88,9 +88,13 @@ export interface RepeatSpec {
 }
 
 export interface Phrase {
+  /** "all day": the whole day, so no time. */
+  allDay?: boolean;
   businessShift: number;
   day?: DaySpec;
   end?: TimeSpec;
+  /** The last of a range of days: the 21st of "dec 19-21". */
+  lastDay?: DaySpec;
   /** "later this week", "after lunch" alone, "2 weeks after I finish". */
   needsDate?: boolean;
   /** "eod": the day, explicitly with no time. */
@@ -1529,6 +1533,12 @@ function readIdiom(
   marker: Marker
 ): Read<null> {
   const first = tokens[i];
+  // "all day", "all-day": not "every day".
+  const dash = is(tokens[i + 1], "-") ? 1 : 0;
+  if (is(first, "all") && is(tokens[i + 1 + dash], "day")) {
+    phrase.allDay = true;
+    return read(null, 2 + dash);
+  }
   const the = is(first, "the") ? 1 : 0;
   if (wordsAt(tokens, i + the, "week", "after", "next")) {
     placeDay(phrase, { amount: 14, type: "offset", unit: "day" }, marker);
@@ -1601,6 +1611,9 @@ function readClause(
     phrase[shift.value.field] += shift.value.days;
     return read(null, shift.length);
   }
+  if (readLastMonthDay(tokens, phrase, i)) {
+    return read("range", 1);
+  }
   const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
   if (afterTime) {
     return read(null, afterTime);
@@ -1647,6 +1660,28 @@ function readDayClause(
     });
     return read(null, day.length);
   }
+  if (
+    phrase.day &&
+    RANGE_END_TYPES.has(day.value.type) &&
+    !phrase.repeat &&
+    !marker &&
+    !(
+      phrase.day.type === "weekday" &&
+      day.value.type === "weekday" &&
+      !isWeekdayStretch(tokens, i, day.length, phrase)
+    ) &&
+    // "9am mon to 5pm wed": the end's clock comes before its day.
+    endsRange(
+      phrase.end && tokens[i - 1]?.kind === "time"
+        ? tokens[i - 2]
+        : tokens[i - 1]
+    )
+  ) {
+    // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
+    // the range.
+    phrase.lastDay ??= day.value;
+    return read("range", day.length);
+  }
   placeDay(phrase, day.value, marker);
   // "labor day weekend", "july 4th weekend"
   if (
@@ -1660,6 +1695,85 @@ function readDayClause(
     phrase.part ??= "night";
   }
   return read(null, day.length);
+}
+
+/** Range words that never list days: "mon until fri" is one stretch. */
+const STRETCH_GAPS = new Set(["until", "till", "til"]);
+
+/**
+ * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
+ * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
+ * mon to fri" and "mon until fri" are one stretch. `i` is the second day.
+ */
+function isWeekdayStretch(
+  tokens: Token[],
+  i: number,
+  length: number,
+  phrase: Phrase
+) {
+  return Boolean(
+    (phrase.day?.type === "weekday" && phrase.day.next) ||
+      phrase.end ||
+      (phrase.time &&
+        (readTime(tokens, i + length, true) ||
+          tokens[i - 2]?.kind === "time")) ||
+      STRETCH_GAPS.has(word(tokens[i - 1]) ?? "")
+  );
+}
+
+/** Days that can end a range: not "eow" or "next month". */
+const RANGE_END_TYPES = new Set<DaySpec["type"]>([
+  "date",
+  "monthDay",
+  "relative",
+  "weekday",
+]);
+const RANGE_GAPS = new Set([
+  "to",
+  "-",
+  "–",
+  "—",
+  "through",
+  "thru",
+  "until",
+  "till",
+  "til",
+]);
+
+/** Whether `token` joins a range's first day to its last. */
+function endsRange(token: Token | undefined) {
+  return RANGE_GAPS.has(word(token) ?? "");
+}
+
+/**
+ * The last day of "dec 19-21" or "dec 19 through 21": a bare day of the
+ * month after a date's range word, not the clock "21". In a repeat
+ * ("every weekday 8:30am, nov 2-20") it's where the repeat ends.
+ */
+function readLastMonthDay(tokens: Token[], phrase: Phrase, i: number) {
+  // A repeat's "starting nov 2-20" holds its first day in `start`.
+  const day = phrase.day ?? phrase.start;
+  const token = tokens[i];
+  if (
+    day?.type !== "date" ||
+    phrase.lastDay ||
+    token?.kind !== "number" ||
+    !Number.isInteger(token.value) ||
+    token.value < 1 ||
+    token.value > 31 ||
+    token.value <= day.day ||
+    !endsRange(tokens[i - 1]) ||
+    (readTime(tokens, i, true)?.length ?? 1) > 1
+  ) {
+    return false;
+  }
+  const lastDay = { ...day, day: token.value };
+  if (phrase.repeat) {
+    phrase.repeat.until ??= lastDay;
+  } else {
+    phrase.lastDay = lastDay;
+  }
+  return true;
 }
 
 /** "starting", "until": where the next day goes. */
@@ -1734,7 +1848,21 @@ function readRepeatRule(
   if (marker === "until" || marker === "through") {
     return null;
   }
-  const repeat = readRepeat(tokens, i, repeating);
+  // "every day starting monday": the day after "starting" is where a daily
+  // or monthly repeat starts, not a day it repeats on. A weekly one takes it
+  // ("every monday [S:thursday]" is both days).
+  const startsRepeat =
+    marker === "start" && phrase.repeat && phrase.repeat.freq !== "WEEKLY";
+  let repeat = readRepeat(tokens, i, repeating && !startsRepeat);
+  // "every weekday starting monday": a day the weekly repeat has already.
+  const repeatDays = phrase.repeat?.byDay ?? [];
+  if (
+    marker === "start" &&
+    repeat?.value.byDay.length &&
+    repeat.value.byDay.every((day) => repeatDays.includes(day))
+  ) {
+    repeat = readRepeat(tokens, i, false);
+  }
   if (repeat) {
     mergeRepeat(phrase, repeat.value);
     phrase.part ??= repeat.value.part;
@@ -1758,7 +1886,13 @@ function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
     return zone.length;
   }
   const text = word(tokens[i]) ?? "";
-  if (phrase.end || !RANGE_WORDS.has(text)) {
+  if (
+    phrase.end ||
+    !RANGE_WORDS.has(text) ||
+    // "9am and 3pm" are two times; "between 9 and 3" is a range.
+    (text === "and" &&
+      !tokens.slice(0, i).some((token) => is(token, "between")))
+  ) {
     return null;
   }
   const end = readTime(tokens, i + 1, true);
@@ -1945,6 +2079,14 @@ function mergeRepeat(phrase: Phrase, repeat: RepeatSpec) {
     if (current.freq === "DAILY") {
       current.freq = "WEEKLY";
     }
+  }
+  // "fri every 2 weeks": the weekday read first as every week.
+  if (
+    repeat.freq === current.freq &&
+    repeat.interval > 1 &&
+    current.interval === 1
+  ) {
+    current.interval = repeat.interval;
   }
   current.byMonthDay ??= repeat.byMonthDay;
   current.monthRule ??= repeat.monthRule;
