@@ -51,3 +51,17 @@ test("Agenda ignores page keys and creation restores the chosen grid", () => {
   store.set(createEventRequestedAtom, Date.now());
   expect(store.get(calendarViewAtom)).toBe(3);
 });
+
+test("Month advances past the 31st without skipping February", () => {
+  const store = createStore();
+  store.set(currentDateAtom, Temporal.PlainDate.from("2024-01-31"));
+  store.set(calendarViewAtom, "Month");
+  store.set(moveCalendarAtom, 1);
+  expect(store.get(currentDateAtom).toPlainYearMonth().toString()).toBe(
+    "2024-02"
+  );
+  store.set(moveCalendarAtom, 1, true);
+  expect(store.get(currentDateAtom).toPlainYearMonth().toString()).toBe(
+    "2024-02"
+  );
+});

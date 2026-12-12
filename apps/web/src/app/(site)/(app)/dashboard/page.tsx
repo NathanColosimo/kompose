@@ -12,6 +12,7 @@ import { Agenda } from "@/components/calendar/agenda";
 import { DaysView } from "@/components/calendar/days-view";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
+import { MonthView } from "@/components/calendar/month-view";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -76,9 +77,8 @@ function DashboardCalendarToolbar() {
         </Button>
         {view === "Agenda" ? null : (
           <>
-            {" "}
             <Button
-              aria-label="Previous days"
+              aria-label={view === "Month" ? "Previous month" : "Previous days"}
               className="text-muted-foreground"
               onClick={() => move(-1)}
               size="icon-lg"
@@ -87,7 +87,7 @@ function DashboardCalendarToolbar() {
               <ChevronLeft />
             </Button>
             <Button
-              aria-label="Next days"
+              aria-label={view === "Month" ? "Next month" : "Next days"}
               className="text-muted-foreground"
               onClick={() => move(1)}
               size="icon-lg"
@@ -112,9 +112,9 @@ function DashboardCalendarToolbar() {
   );
 }
 
-const views = [1, 2, 3, 4, 5, 6, 7, "Agenda"] as const;
+const views = [1, 2, 3, 4, 5, 6, 7, "Agenda", "Month"] as const;
 
-function viewName(days: number | "Agenda") {
+function viewName(days: number | "Agenda" | "Month") {
   if (typeof days === "string") {
     return days;
   }
@@ -129,7 +129,12 @@ function ViewMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button className="gap-1.5" size="lg" variant="ghost">
+        <Button
+          className="gap-1.5"
+          id="calendar-view"
+          size="lg"
+          variant="ghost"
+        >
           {viewName(view)}
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
@@ -158,6 +163,9 @@ function ViewMenu() {
 
 function DashboardCalendarGrid() {
   const start = useAtomValue(agendaStartAtom);
+  if (useAtomValue(calendarViewAtom) === "Month") {
+    return <MonthView />;
+  }
   return start ? <Agenda key={start.toString()} start={start} /> : <TimeGrid />;
 }
 function TimeGrid() {

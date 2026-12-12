@@ -32,7 +32,7 @@ import { BlockContent, eventColor } from "./block-content";
  * A task block's surface: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-function taskSurface(task: TaskSelectDecoded) {
+export function taskSurface(task: TaskSelectDecoded) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {

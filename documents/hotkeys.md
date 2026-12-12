@@ -22,7 +22,7 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `Shift+←` | Navigate back 1 day except in a full week                    |
 | `Shift+→` | Navigate forward 1 day except in a full week                 |
 
-Agenda has no pages. Calendar arrows, including Shift with an arrow, leave it in place.
+Month pages by month. Inside the month grid, arrows move focus by a day or a week and Escape closes the list. Agenda has no pages. Calendar arrows, including Shift with an arrow, leave it in place.
 
 ## iPad (native app)
 

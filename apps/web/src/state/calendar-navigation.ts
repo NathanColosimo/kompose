@@ -4,6 +4,7 @@ import {
   todayTickAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
+import { monthDate } from "@kompose/state/month-grid";
 import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
@@ -15,7 +16,10 @@ export const agendaTopAtom = atom<Temporal.PlainDate | null>(null);
 export const agendaStartAtom = atom((get) =>
   get(agendaTopAtom) ? get(currentDateAtom) : null
 );
-const fromWeekAtom = atom(false);
+const temporaryViewAtom = atom<"Month" | "week-day" | "month-day" | null>(null);
+export const openMonthDayAtom = atom(null, (_get, set) => {
+  set(temporaryViewAtom, "month-day");
+});
 
 export const selectedDateAtom = atom(
   (get) => get(currentDateAtom),
@@ -33,10 +37,14 @@ export const calendarViewAtom = atom(
     if (get(agendaStartAtom)) {
       return "Agenda" as const;
     }
-    return get(fromWeekAtom) ? 1 : get(visibleDaysCountAtom);
+    const temporary = get(temporaryViewAtom);
+    if (temporary === "Month") {
+      return temporary;
+    }
+    return temporary ? 1 : get(visibleDaysCountAtom);
   },
-  (get, set, view: number | "Agenda") => {
-    set(fromWeekAtom, false);
+  (get, set, view: number | "Agenda" | "Month") => {
+    set(temporaryViewAtom, view === "Month" ? "Month" : null);
     if (view === "Agenda") {
       const today = get(todayPlainDateAtom);
       set(agendaTopAtom, today);
@@ -44,13 +52,18 @@ export const calendarViewAtom = atom(
       return;
     }
     set(agendaTopAtom, null);
-    set(visibleDaysCountAtom, view);
+    if (view !== "Month") {
+      set(visibleDaysCountAtom, view);
+    }
   }
 );
 
 export const showGridAtom = atom(
   null,
-  (_get, set, date?: Temporal.PlainDate) => {
+  (get, set, date?: Temporal.PlainDate) => {
+    if (get(temporaryViewAtom) === "Month") {
+      set(temporaryViewAtom, null);
+    }
     set(agendaTopAtom, null);
     if (date) {
       set(currentDateAtom, date);
@@ -62,11 +75,14 @@ export const toggleWeekDayAtom = atom(
   null,
   (get, set, date: Temporal.PlainDate) => {
     set(currentDateAtom, date);
-    set(fromWeekAtom, !get(fromWeekAtom));
+    set(
+      temporaryViewAtom,
+      get(temporaryViewAtom) === "week-day" ? null : "week-day"
+    );
   }
 );
 export const weekHeaderAtom = atom((get) => {
-  if (get(fromWeekAtom)) {
+  if (get(temporaryViewAtom) === "week-day") {
     return "back";
   }
   return get(calendarViewAtom) === 7 ? "week" : null;
@@ -75,6 +91,9 @@ export const weekHeaderAtom = atom((get) => {
 export const calendarRangeAtom = atom((get) => {
   const selected = get(currentDateAtom);
   const view = get(calendarViewAtom);
+  if (view === "Month") {
+    return { start: selected, end: selected, days: [] };
+  }
   if (view === "Agenda") {
     const top = get(agendaTopAtom) ?? selected;
     return { start: top, end: top, days: [] };
@@ -91,6 +110,15 @@ export const calendarRangeAtom = atom((get) => {
 export const moveCalendarAtom = atom(
   null,
   (get, set, direction: 1 | -1, byDay = false) => {
+    if (get(calendarViewAtom) === "Month") {
+      if (!byDay) {
+        const month = get(currentDateAtom)
+          .toPlainYearMonth()
+          .add({ months: direction });
+        set(currentDateAtom, monthDate(month, get(todayPlainDateAtom)));
+      }
+      return;
+    }
     const count = get(calendarRangeAtom).days.length;
     if (!count || (byDay && count === 7)) {
       return;
@@ -130,5 +158,7 @@ export const goToTodayAtom = atom(null, (get, set) => {
   set(todayTickAtom, (tick) => tick + 1);
   set(selectedDateAtom, get(todayPlainDateAtom));
   // A fresh request also scrolls when today is already selected.
-  set(scrollToNowRequestedAtom, true);
+  if (get(calendarViewAtom) !== "Month") {
+    set(scrollToNowRequestedAtom, true);
+  }
 });
