@@ -3,6 +3,7 @@ import type { EventReply } from "@kompose/state/google-event-guests";
 import { extractMeetingLink } from "@kompose/state/meeting";
 import {
   formatClockRange,
+  formatClockTime,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react-native";
@@ -447,8 +448,9 @@ function BlockTimeRow({
   scale: number;
   start: Temporal.ZonedDateTime;
 }) {
+  const [fit, setFit] = useState<"range" | "start" | "none">("range");
   // An overnight range keeps AM/PM (and dates when it needs them).
-  const text =
+  const range =
     clockTime && start.toPlainDate().equals(end.toPlainDate())
       ? formatClockRange(start, end)
       : formatTimeRange(start, end);
@@ -457,14 +459,23 @@ function BlockTimeRow({
       className="flex-row flex-wrap items-center gap-x-1 overflow-hidden"
       style={{ height: 13 * scale }}
     >
-      <Text
-        allowFontScaling={false}
-        className={`max-w-full ${meta}`}
-        numberOfLines={1}
-        style={blockType(10, 13, scale)}
-      >
-        {text}
-      </Text>
+      {fit === "none" ? null : (
+        <View className="max-w-full" style={{ overflow: "scroll" }}>
+          <Text
+            allowFontScaling={false}
+            className={meta}
+            numberOfLines={2}
+            onTextLayout={({ nativeEvent }) => {
+              if (nativeEvent.lines.length > 1) {
+                setFit(fit === "range" ? "start" : "none");
+              }
+            }}
+            style={blockType(10, 13, scale)}
+          >
+            {fit === "range" ? range : formatClockTime(start)}
+          </Text>
+        </View>
+      )}
       {children}
     </View>
   );
@@ -671,6 +682,7 @@ function BlockText({
         <BlockTimeRow
           clockTime={clockTime}
           end={end}
+          key={`${width}:${scale}:${start.epochMilliseconds}:${end.epochMilliseconds}`}
           meta={meta}
           scale={scale}
           start={start}
