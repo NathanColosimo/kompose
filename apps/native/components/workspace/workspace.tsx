@@ -76,7 +76,8 @@ const MIN_CALENDAR_BESIDE_SIDEBAR = 540;
 const FOOTER_HEIGHT = 57;
 /** The settings card, centred over the workspace. */
 const CARD_MAX_WIDTH = 620;
-const CARD_MAX_HEIGHT = 660;
+/** Shows Settings down to its version line at the default text size. */
+const CARD_MAX_HEIGHT = 692;
 /** How wide a notice is over the calendar, at most. */
 const NOTICE_MAX_WIDTH = 480;
 
