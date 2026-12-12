@@ -1296,7 +1296,11 @@ export default function CalendarTab() {
             </DayStripRow>
           </Animated.View>
 
-          <View className="flex-1">
+          {/* Shown once the first tasks are in: the all-day row grows to
+              fit theirs, and drawn before, it moved every hour down. */}
+          <View
+            className={tasksQuery.isPending ? "flex-1 opacity-0" : "flex-1"}
+          >
             {/* Over the grid, for the fade under it. */}
             <Animated.View
               className="border-border z-10 flex-row border-b"
