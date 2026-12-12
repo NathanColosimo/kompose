@@ -26,14 +26,7 @@ import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   Popover,
@@ -346,9 +339,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );
-  const headerContainerRef = useRef<HTMLDivElement>(null);
-  const [headerHeight, setHeaderHeight] = useState(49);
-
   // Event creation context for click-and-drag
   const { actions } = useEventCreation();
 
@@ -423,21 +413,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
     timeZone,
     visibleDays,
   ]);
-
-  // Track header height (dates + all-day row) to align the gutter corner
-  useLayoutEffect(() => {
-    const node = headerContainerRef.current;
-    if (!node) {
-      return;
-    }
-
-    const measure = () => setHeaderHeight(node.offsetHeight || 49);
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
 
   // Every scheduled task in the list (all history, plus recurring occurrences)
   // would otherwise go through time-zone math for each visible day.
@@ -569,15 +544,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   const dayColumnWidth = `${100 / visibleDays.length}%`;
 
   return (
-    <div className="flex h-full">
-      {/* Fixed time gutter column */}
-      <div className="bg-background flex w-16 shrink-0 flex-col border-r">
-        {/* Corner above the gutter: the time zone, and a label for the
-            all-day row. Its height matches the header block. */}
-        <div
-          className="text-muted-foreground flex shrink-0 flex-col border-b text-[10px]"
-          style={{ height: headerHeight }}
-        >
+    <div className="flex h-full flex-col">
+      <div className="bg-background z-10 flex shrink-0 border-b">
+        <div className="text-muted-foreground flex w-16 shrink-0 flex-col border-r text-[10px]">
           <span
             className={cn(
               "flex shrink-0 items-center justify-end pr-2",
@@ -592,81 +561,68 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
             All day
           </span>
         </div>
-        {/* Time gutter - scrolls vertically with the body */}
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <TimeGutterSynced scrollRef={scrollRef} />
+        <div className="min-w-0 flex-1">
+          <div className="flex">
+            {visibleDays.map((day) => {
+              const dayKey = day.toString();
+              return (
+                <DayHeader
+                  date={day}
+                  key={dayKey}
+                  metrics={metricsByDay.get(dayKey)}
+                  showStatsRow={showStatsRow}
+                  width={dayColumnWidth}
+                />
+              );
+            })}
+          </div>
+
+          <div className="border-border bg-background/80 flex border-t">
+            {visibleDays.map((day) => {
+              const dayKey = day.toString();
+              const dayAllDay = allDayEventsByDay.get(dayKey) ?? [];
+
+              return (
+                <div
+                  className="border-border flex min-h-7 flex-col items-start gap-1 overflow-hidden border-r py-1 pl-px last:border-r-0"
+                  key={`${dayKey}-all-day`}
+                  // Same edges as the timed blocks below (blockHorizontalStyle).
+                  style={{
+                    paddingRight: COLUMN_FREE_STRIP + 1,
+                    width: dayColumnWidth,
+                  }}
+                >
+                  {dayAllDay
+                    .slice(0, MAX_ALL_DAY_EVENTS)
+                    .map((item: AllDayGoogleEvent) => (
+                      <AllDayEventChip
+                        item={item}
+                        key={`${item.accountId}-${item.calendarId}-${item.event.id}`}
+                        timeZone={timeZone}
+                      />
+                    ))}
+                  {dayAllDay.length > MAX_ALL_DAY_EVENTS ? (
+                    <AllDayOverflow
+                      day={day}
+                      items={dayAllDay}
+                      timeZone={timeZone}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Main area with vertical scrolling only */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header row */}
-        <div
-          className="bg-background sticky top-0 z-10 shrink-0 overflow-hidden border-b"
-          ref={(node) => {
-            headerContainerRef.current = node;
-          }}
-        >
-          <div className="flex flex-col" style={{ width: "100%" }}>
-            <div className="flex">
-              {visibleDays.map((day) => {
-                const dayKey = day.toString();
-                return (
-                  <DayHeader
-                    date={day}
-                    key={dayKey}
-                    metrics={metricsByDay.get(dayKey)}
-                    showStatsRow={showStatsRow}
-                    width={dayColumnWidth}
-                  />
-                );
-              })}
-            </div>
-
-            <div className="border-border bg-background/80 flex border-t">
-              {visibleDays.map((day) => {
-                const dayKey = day.toString();
-                const dayAllDay = allDayEventsByDay.get(dayKey) ?? [];
-
-                return (
-                  <div
-                    className="border-border flex min-h-7 flex-col items-start gap-1 overflow-hidden border-r py-1 pl-px last:border-r-0"
-                    key={`${dayKey}-all-day`}
-                    // Same edges as the timed blocks below (blockHorizontalStyle).
-                    style={{
-                      paddingRight: COLUMN_FREE_STRIP + 1,
-                      width: dayColumnWidth,
-                    }}
-                  >
-                    {dayAllDay
-                      .slice(0, MAX_ALL_DAY_EVENTS)
-                      .map((item: AllDayGoogleEvent) => (
-                        <AllDayEventChip
-                          item={item}
-                          key={`${item.accountId}-${item.calendarId}-${item.event.id}`}
-                          timeZone={timeZone}
-                        />
-                      ))}
-                    {dayAllDay.length > MAX_ALL_DAY_EVENTS ? (
-                      <AllDayOverflow
-                        day={day}
-                        items={dayAllDay}
-                        timeZone={timeZone}
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Scrollable day columns - vertical only */}
-        <div
-          className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
-          ref={scrollRef}
-        >
-          <div className="flex w-full">
+      {/* Scrollable day columns - vertical only */}
+      <div
+        className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
+        ref={scrollRef}
+      >
+        <div className="flex">
+          <TimeGutter />
+          <div className="flex min-w-0 flex-1">
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               const dayTaskSegments = taskSegmentsByDay.get(dayKey) ?? [];
@@ -781,49 +737,14 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
             })}
           </div>
         </div>
-
-        {/* Event creation popover - shows after click-and-drag */}
-        <EventCreationPopover />
-        <RecurringDeleteDialog />
       </div>
+
+      {/* Event creation popover - shows after click-and-drag */}
+      <EventCreationPopover />
+      <RecurringDeleteDialog />
     </div>
   );
 });
-
-/**
- * TimeGutterSynced - Time gutter that syncs its vertical scroll with the main scroll area.
- */
-function TimeGutterSynced({
-  scrollRef,
-}: {
-  scrollRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const gutterRef = useRef<HTMLDivElement>(null);
-
-  // Sync vertical scroll position with main scroll area
-  useEffect(() => {
-    const scrollContainer = scrollRef.current;
-    if (!scrollContainer) {
-      return;
-    }
-
-    const handleScroll = () => {
-      if (gutterRef.current) {
-        gutterRef.current.scrollTop = scrollContainer.scrollTop;
-      }
-    };
-
-    handleScroll();
-    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener("scroll", handleScroll);
-  }, [scrollRef]);
-
-  return (
-    <div className="h-full overflow-hidden" ref={gutterRef}>
-      <TimeGutter />
-    </div>
-  );
-}
 
 DaysView.displayName = "DaysView";
 
