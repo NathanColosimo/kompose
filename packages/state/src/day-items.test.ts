@@ -2,8 +2,8 @@
 
 import { expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
 import { Temporal } from "temporal-polyfill";
+import type { GoogleEventWithSource } from "./atoms/google-data";
 import type { DaySegment } from "./day-items";
 import {
   googleEventsByDay,

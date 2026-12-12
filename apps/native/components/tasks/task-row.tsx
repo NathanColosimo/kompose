@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { checklistProgress } from "@kompose/state/checklist";
 import {
   formatDuration,
   formatScheduledAt,
@@ -34,7 +35,6 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { checklistProgress } from "@/components/tasks/checklist";
 import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";

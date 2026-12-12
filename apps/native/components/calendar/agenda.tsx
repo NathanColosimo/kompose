@@ -1,5 +1,13 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { monthWindows } from "@kompose/state/atoms/current-date";
+import type {
+  DayItem,
+  DaySegment,
+  GoogleEventSource,
+  ItemsByDay,
+  PositionedWorkout,
+  TaskSegment,
+} from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -51,14 +59,6 @@ import {
   WORKOUT_COLOR,
   workoutDetails,
 } from "./day-column";
-import type {
-  DayItem,
-  DaySegment,
-  GoogleEventSource,
-  ItemsByDay,
-  PositionedWorkout,
-  TaskSegment,
-} from "./day-items";
 import { visibleMonthsTitle } from "./visible-months";
 
 /** Room for "12:30 PM" at the largest text size the time takes. */

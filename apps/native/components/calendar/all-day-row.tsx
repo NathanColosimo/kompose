@@ -1,4 +1,12 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  AllDayGoogleEvent,
+  AllDayItem,
+  AllDayTask,
+  ByDay,
+  GoogleEventSource,
+} from "@kompose/state/day-items";
+import { allDayKey, taskMinutes } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
@@ -38,14 +46,6 @@ import {
   MoreEventRow,
   useGoogleEventColors,
 } from "./day-column";
-import type {
-  AllDayGoogleEvent,
-  AllDayItem,
-  AllDayTask,
-  ByDay,
-  GoogleEventSource,
-} from "./day-items";
-import { allDayKey, taskMinutes } from "./day-items";
 import type { DayPager } from "./day-strip";
 import { DayStripRow } from "./day-strip";
 import { MoreMenu, MoreRow } from "./more-blocks";

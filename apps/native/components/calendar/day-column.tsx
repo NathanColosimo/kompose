@@ -12,6 +12,19 @@ import {
   resolveGoogleEventColors,
 } from "@kompose/state/atoms/google-colors";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
+import type {
+  DaySegment,
+  GoogleEventSource,
+  PositionedGoogleEvent,
+  PositionedWorkout,
+  SleepSegment,
+  TaskSegment,
+} from "@kompose/state/day-items";
+import {
+  eventKey,
+  minutesFromMidnight,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
@@ -73,15 +86,6 @@ import {
   TaskBlock,
   useCalendarTextScale,
 } from "./calendar-blocks";
-import type {
-  DaySegment,
-  GoogleEventSource,
-  PositionedGoogleEvent,
-  PositionedWorkout,
-  SleepSegment,
-  TaskSegment,
-} from "./day-items";
-import { eventKey, minutesFromMidnight, segmentEndMinutes } from "./day-items";
 import { MoreBlocks, MoreRow } from "./more-blocks";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);

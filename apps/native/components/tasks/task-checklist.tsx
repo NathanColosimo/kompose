@@ -1,3 +1,5 @@
+import type { ChecklistItem } from "@kompose/state/checklist";
+import { readChecklist, writeChecklist } from "@kompose/state/checklist";
 import { Menu, Plus } from "lucide-react-native";
 import React from "react";
 import { Keyboard, View } from "react-native";
@@ -11,8 +13,6 @@ import {
 } from "@/components/form/form";
 import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
-import type { ChecklistItem } from "@/components/tasks/checklist";
-import { readChecklist, writeChecklist } from "@/components/tasks/checklist";
 import { ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
