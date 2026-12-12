@@ -1,12 +1,13 @@
 import {
   deadlineEndsRepeat,
+  prepareSpans,
   resolveFields,
-  titleWithout,
 } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
-import type { Label, Span } from "@kompose/task-parser/spans";
+import type { Label } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
+import { titleWithoutSpans } from "./event-title";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
@@ -90,32 +91,20 @@ export function readOnDay(
   day: Temporal.PlainDate,
   timeZone: string
 ): ParsedTask {
-  const labels = new Set(read.spans.map((span) => span.label));
+  const spans = prepareSpans(read.spans, read.text);
+  const labels = new Set(spans.map((span) => span.label));
   if (!labels.has("R") || labels.has("S")) {
-    return read;
+    return { ...read, spans };
   }
   return {
     ...read,
+    spans,
     ...resolveFields({
       now: day.toZonedDateTime(timeZone),
-      spans: read.spans,
+      spans,
       text: read.text,
     }),
   };
-}
-
-/** "OOO dec 22 - jan 2": the filler is all the title there is. */
-function titleOf(spans: Span[], dropped: Label[], text: string) {
-  return (
-    titleWithout(spans, dropped, text) ||
-    titleWithout(
-      spans.map(
-        (span): Span => (span.label === "F" ? { ...span, label: "T" } : span)
-      ),
-      dropped,
-      text
-    )
-  );
 }
 
 /**
@@ -128,18 +117,17 @@ export function readEventTitle<Draft extends EventTimes>(
   read: ParsedTask | null,
   timeZone: string
 ): { draft: Draft; title: string | null } {
-  const timed = initial.startTime && initial.endTime;
-  if (!(read && (timed || read.allDay))) {
+  if (!read) {
     return { draft: initial, title: null };
   }
-  const dropped: Label[] = ["S", "M"];
+  const dropped = new Set<Label>(["S", "M"]);
   if (read.recurrence) {
-    dropped.push("R");
+    dropped.add("R");
     if (read.recurrence.until && deadlineEndsRepeat(read.spans, read.text)) {
-      dropped.push("U");
+      dropped.add("U");
     }
   }
-  const title = titleOf(read.spans, dropped, read.text);
+  const title = titleWithoutSpans(read, dropped, initial.startDate, timeZone);
   if (!title) {
     return { draft: initial, title: null };
   }

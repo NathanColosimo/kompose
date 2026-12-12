@@ -54,6 +54,14 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
 }
 
 describe("readEventTitle", () => {
+  test("leaves out the request and the words introducing the schedule", () => {
+    expect(
+      reading(
+        "[F:remind me to] [T:have lunch with Ana] on [S:friday at 1pm] for [M:45m]"
+      ).title
+    ).toBe("have lunch with Ana");
+  });
+
   test("sets the day, the start and the length, and keeps the rest as the title", () => {
     expect(reading("[T:Lunch with Ana] [S:Friday 1pm] [M:45m]")).toEqual({
       allDay: false,
@@ -236,7 +244,7 @@ describe("a repeat in a new event's title", () => {
       title: "Review",
     });
     expect(reading("[T:Send invoice] [R:every Friday] by [U:noon]").title).toBe(
-      "Send invoice noon"
+      "Send invoice by noon"
     );
   });
 
