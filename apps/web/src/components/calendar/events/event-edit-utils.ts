@@ -23,8 +23,18 @@ export interface TemporalFormValues {
   startTime: string;
 }
 
+export interface EventFormValues extends TemporalFormValues {
+  colorId?: string;
+  description: string;
+  location: string;
+  recurrence: string[];
+  selectedAccountId: string;
+  selectedCalendarId: string;
+  summary: string;
+}
+
 /** The form's range as Temporal values, for moves and validation. */
-function eventFormRange(values: TemporalFormValues, startDate: Date) {
+export function eventFormRange(values: TemporalFormValues, startDate: Date) {
   const time = (value: string) =>
     !values.allDay && value ? Temporal.PlainTime.from(value) : null;
   const start = pickerDateToTemporal(startDate);

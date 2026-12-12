@@ -52,6 +52,9 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
       return parser.parse({ now: Temporal.Now.zonedDateTimeISO(), tags, text });
     },
     queryKey: [PARSER_QUERY_SCOPE, "parse", minute, tags, text],
+    // The model runs here, so it parses offline too; paused, a Save that
+    // waits for the reading would wait for the network.
+    networkMode: "always",
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -65,18 +68,19 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
 export function useMagicParse(
   parserQuery: ParserQuery,
   text: string,
-  tags: TagOption[]
+  tags: TagOption[],
+  isWanted = true
 ) {
   const queryClient = useQueryClient();
-  const { data: parser } = useQuery(parserQuery);
+  const { data: parser } = useQuery({ ...parserQuery, enabled: isWanted });
   const query = useQuery({
     ...parseQuery(parserQuery, text, tags),
-    enabled: parser !== undefined && text !== "",
+    enabled: isWanted && parser !== undefined && text !== "",
     placeholderData: keepPreviousData,
   });
 
   const resolve = async (): Promise<ParsedTask | null> => {
-    if (!text) {
+    if (!(isWanted && text)) {
       return null;
     }
     try {
@@ -87,7 +91,7 @@ export function useMagicParse(
   };
 
   let parse: MagicParse = { status: "off", task: null };
-  if (parser && text && !query.isError) {
+  if (isWanted && parser && text && !query.isError) {
     const task = query.data ?? null;
     const done = task && !(query.isFetching || query.isPlaceholderData);
     parse = { status: done ? "done" : "reading", task };
