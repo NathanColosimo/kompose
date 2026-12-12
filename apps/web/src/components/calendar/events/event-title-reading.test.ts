@@ -1,6 +1,7 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
+import { mergeEventEdits } from "@kompose/state/event-reading";
 import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
@@ -8,10 +9,11 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
+import { moveEventFormStart } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
   editsAfterTaskTab,
-  readWhen,
+  readEventForm,
   whenChanged,
 } from "./event-title-reading";
 
@@ -47,7 +49,7 @@ function shown(values: WhenValues) {
 
 function reading(marked: string, edits: WhenEdits = {}) {
   const { spans, text } = parseMarkup(marked);
-  const { title, values } = readWhen({
+  const { title, values } = readEventForm({
     base: slot,
     edits,
     read: parsedTask(text, now, spans, [], []),
@@ -56,7 +58,7 @@ function reading(marked: string, edits: WhenEdits = {}) {
   return { ...shown(values), moments: values.startMoment, title };
 }
 
-describe("readWhen", () => {
+describe("readEventForm", () => {
   test("moves the slot to the day and time typed, and keeps the rest as the title", () => {
     expect(reading("[T:Lunch with Ana] [S:Friday 1pm] [M:45m]")).toEqual({
       allDay: false,
@@ -84,6 +86,45 @@ describe("readWhen", () => {
       start: "2026-12-19 15:00",
       title: "Ski trip",
     });
+  });
+
+  test("a picked start day keeps the number of days typed", () => {
+    expect(
+      reading("[T:Ski trip] [S:dec 19-21]", { startDate: day("2026-12-23") })
+    ).toMatchObject({
+      allDay: true,
+      start: "2026-12-23 15:00",
+      end: "2026-12-25 15:30",
+    });
+  });
+
+  test("changing the title to an overnight range replaces the picker's end clock", () => {
+    const initial = { ...slot, startTime: "22:00", endTime: "23:00" };
+    const picked = moveEventFormStart(
+      initial,
+      {
+        date: Temporal.PlainDate.from("2026-12-23"),
+        time: Temporal.PlainTime.from("22:30"),
+      },
+      now.timeZoneId
+    );
+    const edits = mergeEventEdits(
+      {},
+      whenChanged(initial, { ...initial, ...picked })
+    );
+    expect(reading("[T:Maintenance] [S:10pm-1am]", edits)).toMatchObject({
+      start: "2026-12-23 22:30",
+      end: "2026-12-24 01:30",
+    });
+  });
+
+  test("a picked end date keeps the clock from the moved range", () => {
+    expect(
+      reading("[T:Maintenance] [S:10am-11am]", {
+        startTime: "13:00",
+        endDate: day("2026-12-03"),
+      })
+    ).toMatchObject({ start: "2026-12-02 13:00", end: "2026-12-03 14:00" });
   });
 
   test("a repeat is the event's rule", () => {

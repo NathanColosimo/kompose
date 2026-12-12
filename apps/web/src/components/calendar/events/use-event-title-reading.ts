@@ -1,6 +1,7 @@
 "use client";
 
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { mergeEventEdits } from "@kompose/state/event-reading";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import type { EventFormValues } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
   editsAfterTaskTab,
-  readWhen,
+  readEventForm,
   WHEN_FIELDS,
   whenChanged,
 } from "./event-title-reading";
@@ -44,7 +45,7 @@ export function useEventTitleReading({
   const applied = useRef<{ text: string; title: string | null } | null>(null);
   const show = useCallback(
     (read: ParsedTask | null) => {
-      const { values, title } = readWhen({ ...when, read, timeZone });
+      const { values, title } = readEventForm({ ...when, read, timeZone });
       const changed = whenChanged(getValues(), values);
       for (const field of WHEN_FIELDS) {
         if (field in changed) {
@@ -83,7 +84,7 @@ export function useEventTitleReading({
       const changed = whenChanged(before, getValues());
       setWhen((current) => ({
         ...current,
-        edits: { ...current.edits, ...changed },
+        edits: mergeEventEdits(current.edits, changed),
       }));
     },
     fromTaskTab,

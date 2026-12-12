@@ -7,7 +7,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import type { EventFormValues } from "./event-edit-utils";
-import { eventFormRange } from "./event-edit-utils";
+import { eventFormRange, moveEventFormStart } from "./event-edit-utils";
 
 /** The only fields a title reading can write to the form. */
 export const WHEN_FIELDS = [
@@ -122,7 +122,7 @@ function withEndAfterStart(values: WhenValues): WhenValues {
  * reads, then the user's own `edits`. `title` is the title without the
  * words read, or null when nothing was.
  */
-export function readWhen({
+export function readEventForm({
   base,
   edits,
   read,
@@ -133,7 +133,7 @@ export function readWhen({
   read: ParsedTask | null;
   timeZone: string;
 }): { title: string | null; values: WhenValues } {
-  if (!(base.startDate && read)) {
+  if (!base.startDate) {
     return { title: null, values: { ...base, ...edits } };
   }
   const times = {
@@ -143,11 +143,27 @@ export function readWhen({
   };
   const { draft, title } = readEventTitle(
     times,
-    readOnDay(read, times.startDate, timeZone),
+    read && readOnDay(read, times.startDate, timeZone),
     timeZone
   );
   const fromTitle = title ? valuesOf(draft, base) : base;
-  const values = { ...fromTitle, ...edits };
+  const moved =
+    edits.startDate || edits.startTime
+      ? moveEventFormStart(
+          fromTitle,
+          {
+            date: edits.startDate
+              ? pickerDateToTemporal(edits.startDate)
+              : undefined,
+            time:
+              !fromTitle.allDay && edits.startTime
+                ? Temporal.PlainTime.from(edits.startTime)
+                : undefined,
+          },
+          timeZone
+        )
+      : null;
+  const values = { ...fromTitle, ...moved, ...edits };
   return {
     title,
     values: whenChanged(base, fromTitle).startDate
