@@ -439,42 +439,45 @@ function BlockTitle({
  */
 function BlockTimeRow({
   children,
-  clockTime,
+  clockTime = false,
   end,
+  line = TIME_PT,
   meta,
   scale,
   start,
 }: {
   children: ReactNode;
-  clockTime: boolean;
-  end: Temporal.ZonedDateTime;
+  clockTime?: boolean;
+  end?: Temporal.ZonedDateTime;
+  line?: number;
   meta: string;
   scale: number;
   start: Temporal.ZonedDateTime;
 }) {
   const forms = [
-    // An overnight range keeps AM/PM (and dates when it needs them).
-    clockTime && start.toPlainDate().equals(end.toPlainDate())
-      ? formatClockRange(start, end)
-      : formatTimeRange(start, end),
     clockTime
       ? formatClockTime(start)
       : start.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" }),
   ];
+  if (end) {
+    // An overnight range keeps AM/PM (and dates when it needs them).
+    forms.unshift(
+      clockTime && start.toPlainDate().equals(end.toPlainDate())
+        ? formatClockRange(start, end)
+        : formatTimeRange(start, end)
+    );
+  }
   // The first of `forms` laid out on one line; the row hides a second.
   const [form, setForm] = useState(0);
   const text = forms[form];
-  return (
-    <View
-      className="flex-row flex-wrap items-center gap-x-1 overflow-hidden"
-      style={{ height: 13 * scale }}
-    >
+  const content = (
+    <>
       {text === undefined ? null : (
         // Clipped as the title is (`BlockTitle`), so a second line is laid
         // out and counted.
         <View
           className="max-w-full"
-          style={{ maxHeight: 13 * scale, overflow: "scroll" }}
+          style={{ maxHeight: line * scale, overflow: "scroll" }}
         >
           <Text
             allowFontScaling={false}
@@ -484,13 +487,25 @@ function BlockTimeRow({
                 setForm(form + 1);
               }
             }}
-            style={blockType(10, 13, scale)}
+            style={blockType(10, line, scale)}
           >
             {text}
           </Text>
         </View>
       )}
       {children}
+    </>
+  );
+  // Beside a title, details drop out with the time that precedes them.
+  if (!end) {
+    return text === undefined ? null : content;
+  }
+  return (
+    <View
+      className="flex-row flex-wrap items-center gap-x-1 overflow-hidden"
+      style={{ height: line * scale }}
+    >
+      {content}
     </View>
   );
 }
@@ -679,18 +694,16 @@ function BlockText({
           type={type}
         />
         {isShort ? (
-          <Text
-            allowFontScaling={false}
-            className={meta}
-            style={blockType(10, line, scale)}
+          <BlockTimeRow
+            key={`${start.epochMilliseconds}\n${width}\n${scale}`}
+            line={line}
+            meta={meta}
+            scale={scale}
+            start={start}
           >
-            {start.toLocaleString(undefined, {
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-          </Text>
+            {inline}
+          </BlockTimeRow>
         ) : null}
-        {isShort ? inline : null}
       </View>
       {fitsRest ? (
         <BlockTimeRow
