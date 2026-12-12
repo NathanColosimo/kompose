@@ -1,3 +1,4 @@
+import { edgeScrollSpeed, isHeadedTo } from "@kompose/state/edge-scroll";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
@@ -20,7 +21,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { edgeScrollSpeed, isHeadedTo } from "@/components/calendar/block-drag";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";

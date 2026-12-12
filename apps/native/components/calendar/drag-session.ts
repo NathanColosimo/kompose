@@ -1,3 +1,4 @@
+import { edgeScrollSpeed, isHeadedTo } from "@kompose/state/edge-scroll";
 import { atom } from "jotai";
 import { createContext, use, useEffect, useMemo, useRef } from "react";
 import type Animated from "react-native-reanimated";
@@ -19,9 +20,7 @@ import {
   carriedChange,
   columnUnder,
   edgePageDirection,
-  edgeScrollSpeed,
   INTO_TRAY,
-  isHeadedTo,
   isOtherArea,
   isOverAllDayRow,
   isOverTray,
