@@ -235,24 +235,25 @@ function ItemRow({
           </Text>
           {details.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
-              {details.map((detail) => (
-                <View
-                  className="max-w-full flex-row items-center gap-1"
-                  key={detail.label}
-                >
-                  <Icon
-                    as={detail.icon}
-                    className="text-muted-foreground"
-                    size={13}
-                  />
-                  <Text
-                    className="text-muted-foreground shrink text-[13px]"
-                    numberOfLines={1}
+              {details.map((detail) => {
+                const tint = detail.danger
+                  ? "text-destructive"
+                  : "text-muted-foreground";
+                return (
+                  <View
+                    className="max-w-full flex-row items-center gap-1"
+                    key={detail.label}
                   >
-                    <MatchText search={search} text={detail.label} />
-                  </Text>
-                </View>
-              ))}
+                    <Icon as={detail.icon} className={tint} size={13} />
+                    <Text
+                      className={`shrink text-[13px] ${tint}`}
+                      numberOfLines={1}
+                    >
+                      <MatchText search={search} text={detail.label} />
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           ) : null}
         </View>
@@ -310,13 +311,15 @@ export function TaskRow({
   onToggleTask,
   task,
   times,
+  today,
 }: {
   onOpenTask: (task: TaskSelectDecoded) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
   task: TaskSelectDecoded;
   times: TaskSegment | "allDay" | null;
+  today: Temporal.PlainDate;
 }) {
-  const details = taskDetails(task);
+  const details = taskDetails(task, today);
   const isDone = task.status === "done";
   let timeLines: string[] = [];
   if (times === "allDay") {
@@ -370,12 +373,14 @@ export function DayItemRow({
   onOpenWorkout,
   onToggleTask,
   row,
+  today,
 }: {
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
   row: DayItem;
+  today: Temporal.PlainDate;
 }) {
   const { isDarkColorScheme } = useColorScheme();
   if (row.type === "task" || row.type === "allDayTask") {
@@ -385,6 +390,7 @@ export function DayItemRow({
         onToggleTask={onToggleTask}
         task={row.item.task}
         times={row.type === "task" ? row.item : "allDay"}
+        today={today}
       />
     );
   }
@@ -548,6 +554,7 @@ export function Agenda({
         onOpenWorkout={onOpenWorkout}
         onToggleTask={onToggleTask}
         row={row}
+        today={today}
       />
     );
   };

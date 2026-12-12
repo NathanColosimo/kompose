@@ -132,6 +132,7 @@ function blockType(size: number, line: number, scale: number) {
 }
 
 export interface BlockDetail {
+  danger?: boolean;
   icon: LucideIcon;
   label: string;
   /**

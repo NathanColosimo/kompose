@@ -68,6 +68,7 @@ export function MonthDayList({
       onOpenWorkout={onOpenWorkout}
       onToggleTask={onToggleTask}
       row={row}
+      today={today}
     />
   );
   return (
@@ -178,6 +179,7 @@ export function MonthDayList({
                     onToggleTask={onToggleTask}
                     task={task}
                     times={null}
+                    today={today}
                   />
                 ))}
               </>
