@@ -9,21 +9,22 @@ import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "./helpers";
-import type { DayColumnDropData } from "./types";
+import type { DayColumnDropData, PreviewRect } from "./types";
 
 const SLOTS_PER_DAY = (24 * 60) / MINUTES_STEP;
 
 /** The 15-minute slot a drag targets within a day column droppable. */
 export interface DropSlot {
   column: DayColumnDropData;
-  /** The column droppable's measured rect; dnd-kit keeps it scroll-adjusted. */
-  columnRect: ClientRect;
   /** 0 = midnight. */
   index: number;
+  pointer: { x: number; y: number } | null;
 }
 
 /** The slot under the current calendar drag, for the column highlight. */
-export const dropSlotAtom = atom<DropSlot | null>(null);
+export const dropSlotAtom = atom<
+  (DropSlot & { preview: PreviewRect | null }) | null
+>(null);
 
 function clampSlot(index: number): number {
   return Math.min(Math.max(index, 0), SLOTS_PER_DAY - 1);
@@ -74,7 +75,7 @@ function detectAsSlots(
     const top = columnRect.top + index * SLOT_HEIGHT;
     slots.set(id, {
       column: data.current as DayColumnDropData,
-      columnRect,
+      pointer: args.pointerCoordinates,
       index,
     });
     droppableRects.set(id, {

@@ -12,9 +12,7 @@ export interface DayColumnDropData {
 
 export interface PreviewRect {
   height: number;
-  left: number;
   top: number;
-  width: number;
 }
 
 export type DragData =

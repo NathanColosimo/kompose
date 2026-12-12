@@ -183,7 +183,7 @@ export const TaskEvent = memo(function TaskEventInner({
     // editor opens.
     <div
       className={cn(
-        "group bg-background pointer-events-auto relative cursor-grab rounded-md p-px",
+        "group bg-background pointer-events-auto relative cursor-grab rounded-md p-px select-none",
         BLOCK_RAISE_CLASS,
         // The editor's trigger is the inner button, so raise on its state.
         "has-[:focus-visible]:z-50 has-[[data-state=open]]:z-50",

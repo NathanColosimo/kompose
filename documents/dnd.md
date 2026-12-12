@@ -48,13 +48,14 @@ The slot under a drag is worked out from geometry in
 
 ## Preview
 
-- `handleDragMove` (dnd-kit's `onDragMove`) reads the slot from the top
-  collision and builds the preview (`computePreviewForDrag`). It skips
-  moves whose slot and column rect are unchanged. `onDragOver` isn't used:
-  it fires only when the hovered column changes.
-- The hovered slot is written to `dropSlotAtom`, and each column draws one
-  highlight that re-renders only when its own slot changes.
-- The preview follows the same snapping and clamping as the drop.
+- Draggable blocks disable text selection because Chromium otherwise scrolls
+  at the edge even during a horizontal drag. Only the grid scrolls.
+  dnd-kit's collision pointer
+  stays in viewport coordinates, while its move delta includes scrolling.
+  A scroll triggers another move even with a stationary pointer.
+- `onDragMove` writes the winning slot and its preview together. The column
+  draws both in grid coordinates, so they scroll together. The drop uses
+  that same slot, even if another collision has arrived at release.
 
 ## Saving a drop
 

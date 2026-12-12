@@ -38,6 +38,7 @@ import {
 } from "@/state/calendar-navigation";
 import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
+import { useDragScroll } from "./dnd/use-drag-scroll";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
 import {
@@ -200,6 +201,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const scrollRef = useRef<HTMLDivElement>(null);
+  useDragScroll(scrollRef);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );

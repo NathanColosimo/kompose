@@ -176,7 +176,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       className={cn(
         "group bg-background pointer-events-auto relative rounded-md p-px",
         BLOCK_RAISE_CLASS,
-        isEditable ? "cursor-grab" : "cursor-default opacity-90",
+        isEditable ? "cursor-grab select-none" : "cursor-default opacity-90",
         isDragging || isMoving ? "opacity-0" : ""
       )}
       ref={setNodeRef}

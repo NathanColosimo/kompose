@@ -1,5 +1,6 @@
 "use client";
 
+import { useDndContext } from "@dnd-kit/core";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -41,6 +42,11 @@ const hotkeyOptions = {
  * See documents/hotkeys.md for the full bindings.
  */
 export function CalendarHotkeys() {
+  // Paging mid-drag would unmount the source and replace its drop targets.
+  return useDndContext().active ? null : <Shortcuts />;
+}
+
+function Shortcuts() {
   const [sidebarLeftOpen, setSidebarLeftOpen] = useAtom(sidebarLeftOpenAtom);
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);

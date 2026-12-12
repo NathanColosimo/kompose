@@ -110,24 +110,31 @@ function DayColumnDropTarget({
     data: { date, timeZone, type: "day-column" } satisfies DayColumnDropData,
     id: `day-column-${date}`,
   });
-  const highlightIndexAtom = useMemo(
+  const highlightAtom = useMemo(
     () =>
       atom((get) => {
         const slot = get(dropSlotAtom);
-        return slot?.column.date.equals(date) ? slot.index : null;
+        return slot?.column.date.equals(date) ? slot : null;
       }),
     [date]
   );
-  const highlightIndex = useAtomValue(highlightIndexAtom);
+  const highlight = useAtomValue(highlightAtom);
 
   return (
     <div className="pointer-events-none absolute inset-0" ref={setNodeRef}>
-      {highlightIndex === null ? null : (
+      {highlight === null ? null : (
         <div
           className="bg-primary/10 absolute inset-x-0"
-          style={{ height: SLOT_HEIGHT, top: highlightIndex * SLOT_HEIGHT }}
+          style={{ height: SLOT_HEIGHT, top: highlight.index * SLOT_HEIGHT }}
         />
       )}
+      {highlight?.preview ? (
+        <div
+          aria-hidden
+          className="border-primary/70 bg-primary/10 absolute left-0 z-10 rounded-md border-2"
+          style={{ ...highlight.preview, right: COLUMN_FREE_STRIP }}
+        />
+      ) : null}
     </div>
   );
 }
