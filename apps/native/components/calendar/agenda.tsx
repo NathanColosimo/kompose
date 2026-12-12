@@ -31,6 +31,7 @@ import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { useColorScheme } from "@/lib/color-scheme-context";
+import { useWorkspaceRole } from "@/lib/layout";
 import {
   formatDayLabel,
   formatLongDay,
@@ -533,6 +534,10 @@ export function Agenda({
   }, [listRef, topDay]);
 
   const scrollOffset = useScrollOffset(listRef);
+  // The workspace's bar has the calendar's sidebar button and Today in the
+  // title's place (`SidebarToggle`). A bar shows one set of left items, the
+  // one set last, so a resize that set the title again replaced them.
+  const hasTitle = useWorkspaceRole() !== "main";
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
@@ -554,12 +559,14 @@ export function Agenda({
 
   return (
     <AgendaScrollContext value={scrollOffset}>
-      <TabTitle>
-        {visibleMonthsTitle(
-          Temporal.PlainYearMonth.from(topMonth).toPlainDate({ day: 1 }),
-          1
-        )}
-      </TabTitle>
+      {hasTitle ? (
+        <TabTitle>
+          {visibleMonthsTitle(
+            Temporal.PlainYearMonth.from(topMonth).toPlainDate({ day: 1 }),
+            1
+          )}
+        </TabTitle>
+      ) : null}
       <FlatList
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
