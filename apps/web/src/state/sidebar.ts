@@ -12,8 +12,7 @@ export type SidebarLeftBaseViewId = "inbox" | "today";
  * Tag selections store only the tag id and rehydrate against live tag data.
  */
 type SidebarLeftViewSelection =
-  | { type: "base"; id: SidebarLeftBaseViewId }
-  | { type: "tag"; tagId: string };
+  { type: "base"; id: SidebarLeftBaseViewId } | { type: "tag"; tagId: string };
 
 /** Also used when a persisted tag selection no longer exists. */
 export const defaultSidebarLeftViewSelection: SidebarLeftViewSelection = {
