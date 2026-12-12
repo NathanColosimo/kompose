@@ -99,6 +99,13 @@ export function CalendarHotkeys() {
     [setSidebarLeftViewSelection]
   );
 
+  useHotkeys(
+    "u",
+    () => setSidebarLeftViewSelection({ id: "upcoming", type: "base" }),
+    hotkeyOptions,
+    [setSidebarLeftViewSelection]
+  );
+
   useHotkeys("l", () => setSidebarLeftOpen((prev) => !prev), hotkeyOptions, [
     setSidebarLeftOpen,
   ]);

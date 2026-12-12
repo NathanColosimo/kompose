@@ -14,6 +14,7 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `w`       | Week view (7 days)                     |
 | `t`       | Go to today and switch sidebar to Today |
 | `i`       | Switch sidebar to Inbox                |
+| `u`       | Switch sidebar to Upcoming             |
 | `l`       | Toggle left sidebar                    |
 | `r`       | Toggle right sidebar                   |
 | `s`       | Toggle both sidebars (synced)          |
