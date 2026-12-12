@@ -23,9 +23,11 @@ import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
+import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
 
 type CreationMode = "event" | "task";
+const PICK = "pick";
 function buildInitialSharedFields(start: Date, end: Date) {
   const durationMinutes = Math.max(
     15,
@@ -83,6 +85,9 @@ function CreationChooser({
     () => eventUnavailableReason !== null
   );
   const shownMode: CreationMode = forcedTask ? "task" : mode;
+  // Picking an existing task isn't remembered as the last choice, and
+  // leaves both drafts as they are.
+  const [isPicking, setIsPicking] = useState(false);
   const eventCloseSaveRequestRef = useRef<(() => CloseSaveRequest) | null>(
     null
   );
@@ -125,6 +130,7 @@ function CreationChooser({
   );
 
   const handleModeChange = (nextMode: string) => {
+    setIsPicking(nextMode === PICK);
     if (nextMode !== "event" && nextMode !== "task") {
       return;
     }
@@ -160,8 +166,8 @@ function CreationChooser({
 
   const handleSave = useCallback(() => {
     // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
-    // would drop the draft.
-    if (isSaving || eventBlocked) {
+    // would drop the draft. Picking a task saves it on the pick.
+    if (isSaving || eventBlocked || isPicking) {
       return;
     }
     if (shownMode === "task") {
@@ -195,7 +201,17 @@ function CreationChooser({
         actions.closePopover();
       }
     });
-  }, [actions, createEvent, eventBlocked, isSaving, shownMode]);
+  }, [actions, createEvent, eventBlocked, isPicking, isSaving, shownMode]);
+
+  // Typing goes to the title, or the search, the first thing to fill in.
+  const focusFirstField = () =>
+    contentRef.current
+      ?.querySelector<HTMLInputElement>(
+        '[role="tabpanel"][data-state="active"] input'
+      )
+      // On open, Popper hasn't placed the content yet; scrolling to it then
+      // would jump the page.
+      ?.focus({ preventScroll: true });
 
   useHotkeys(
     "mod+enter",
@@ -235,16 +251,9 @@ function CreationChooser({
           e.preventDefault();
           handleCancel();
         }}
-        // Typing goes to the title, the first thing to fill in.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          contentRef.current
-            ?.querySelector<HTMLInputElement>(
-              '[role="tabpanel"][data-state="active"] input'
-            )
-            // Popper hasn't placed the content yet; scrolling to it now
-            // would jump the page.
-            ?.focus({ preventScroll: true });
+          focusFirstField();
         }}
         ref={contentRef}
         // A phone has no room beside the slot, and Radix only slides a side
@@ -257,12 +266,15 @@ function CreationChooser({
           <Tabs
             className="gap-3"
             onValueChange={handleModeChange}
-            value={shownMode}
+            value={isPicking ? PICK : shownMode}
           >
-            <div className="flex items-center gap-2">
-              <TabsList className="grid grid-cols-2">
+            {/* Wraps the buttons under the choices on a phone. */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* A click focuses its tab, after the panel's own focus. */}
+              <TabsList onClick={focusFirstField}>
                 <TabsTrigger value="event">Event</TabsTrigger>
                 <TabsTrigger value="task">Task</TabsTrigger>
+                <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
               </TabsList>
               <div className="ml-auto flex gap-2">
                 <Button
@@ -273,14 +285,16 @@ function CreationChooser({
                 >
                   Cancel
                 </Button>
-                <Button
-                  disabled={eventBlocked}
-                  onClick={handleSave}
-                  size="sm"
-                  type="button"
-                >
-                  {isSaving ? "Saving…" : "Save"}
-                </Button>
+                {isPicking ? null : (
+                  <Button
+                    disabled={eventBlocked}
+                    onClick={handleSave}
+                    size="sm"
+                    type="button"
+                  >
+                    {isSaving ? "Saving…" : "Save"}
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -320,6 +334,13 @@ function CreationChooser({
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
                 submitRef={taskSubmitRef}
+              />
+            </TabsContent>
+
+            <TabsContent className="mt-0" value={PICK}>
+              <SlotTaskPicker
+                onPicked={actions.closePopover}
+                start={popoverTimes.start}
               />
             </TabsContent>
           </Tabs>
