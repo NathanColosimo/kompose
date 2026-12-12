@@ -3,6 +3,7 @@ import {
   todayPlainDateAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
+import { weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useDeferredValue, useState } from "react";
@@ -22,7 +23,7 @@ import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
-import { jumpedStrip, releasePage, stripSlots, weekOf } from "./day-paging";
+import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
 export const TIME_GUTTER_WIDTH_PT = 56;
 

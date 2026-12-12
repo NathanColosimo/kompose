@@ -30,6 +30,7 @@ import {
   goToTodayAtom,
   turnPageAtom,
   visibleDaysAtom,
+  WEEK_DAYS,
 } from "@/state/calendar-navigation";
 
 export default function Page() {
@@ -50,9 +51,18 @@ export default function Page() {
   );
 }
 
+/** What ‹ and › turn, by the number of days shown. */
+function pageUnit(count: number) {
+  if (count === 1) {
+    return "day";
+  }
+  return count === WEEK_DAYS ? "week" : "days";
+}
+
 function DashboardCalendarToolbar() {
   const goToToday = useSetAtom(goToTodayAtom);
   const turnPage = useSetAtom(turnPageAtom);
+  const unit = pageUnit(useAtomValue(visibleDaysAtom).length);
 
   return (
     <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -62,7 +72,7 @@ function DashboardCalendarToolbar() {
           Today
         </Button>
         <Button
-          aria-label="Previous days"
+          aria-label={`Previous ${unit}`}
           className="text-muted-foreground"
           onClick={() => turnPage(-1)}
           size="icon-lg"
@@ -71,7 +81,7 @@ function DashboardCalendarToolbar() {
           <ChevronLeft />
         </Button>
         <Button
-          aria-label="Next days"
+          aria-label={`Next ${unit}`}
           className="text-muted-foreground"
           onClick={() => turnPage(1)}
           size="icon-lg"

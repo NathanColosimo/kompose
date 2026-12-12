@@ -16,11 +16,6 @@ export interface DayStrip {
   origin: Temporal.PlainDate;
 }
 
-/** Weeks start on Sunday: Hermes has no `Intl.Locale` to ask for the region's first weekday. */
-export function weekOf(day: Temporal.PlainDate): Temporal.PlainDate {
-  return day.subtract({ days: day.dayOfWeek % 7 });
-}
-
 /** The new date takes the old one's slot, so the strip shows it without moving. */
 export function jumpedStrip(
   strip: DayStrip,
