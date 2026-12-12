@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readEventTitle, readOnDay } from "@kompose/state/event-reading";
 import { readingWithout } from "@kompose/state/reading-without";
-import { resolveFields } from "@kompose/task-parser/fields";
-import type { ParsedTask } from "@kompose/task-parser/parser";
+import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
-import { readEventTitle, readOnDay } from "@/components/calendar/event-reading";
+import { withEventEdits } from "@/components/calendar/event-times";
 
 const timeZone = "America/New_York";
 // A Wednesday.
@@ -36,19 +36,16 @@ function slot(day: string): CreateEventDraft {
  */
 function reading(marked: string, day = "2026-12-02", without: string[] = []) {
   const { spans, text } = parseMarkup(marked);
-  const read: ParsedTask = readingWithout(
-    readOnDay(
-      { ...resolveFields({ now, spans, text }), spans, tags: [] },
-      Temporal.PlainDate.from(day),
-      timeZone,
-      text
-    ),
-    new Set(without),
-    now,
-    text
+  const initial = slot(day);
+  const task = parsedTask(text, now, spans, [], []);
+  const read = readOnDay(task, initial.startDate, timeZone);
+  const { draft, title } = readEventTitle(
+    initial,
+    readingWithout(read, new Set(without), now),
+    timeZone
   );
-  const { draft, title } = readEventTitle(slot(day), read, timeZone, text);
   return {
+    allDay: draft.allDay,
     end: `${draft.endDate} ${draft.endTime}`,
     repeat: draft.recurrence,
     start: `${draft.startDate} ${draft.startTime}`,
@@ -57,8 +54,17 @@ function reading(marked: string, day = "2026-12-02", without: string[] = []) {
 }
 
 describe("readEventTitle", () => {
+  test("leaves out the request and the words introducing the schedule", () => {
+    expect(
+      reading(
+        "[F:remind me to] [T:have lunch with Ana] on [S:friday at 1pm] for [M:45m]"
+      ).title
+    ).toBe("have lunch with Ana");
+  });
+
   test("sets the day, the start and the length, and keeps the rest as the title", () => {
     expect(reading("[T:Lunch with Ana] [S:Friday 1pm] [M:45m]")).toEqual({
+      allDay: false,
       end: "2026-12-04 13:45:00",
       repeat: [],
       start: "2026-12-04 13:00:00",
@@ -108,6 +114,7 @@ describe("readEventTitle", () => {
 
   test("reads nothing from a title that would be empty", () => {
     expect(reading("[S:Lunch]")).toEqual({
+      allDay: false,
       end: "2026-12-02 15:30:00",
       repeat: [],
       start: "2026-12-02 15:00:00",
@@ -117,9 +124,55 @@ describe("readEventTitle", () => {
   });
 });
 
+describe("whole days and ranges in a new event's title", () => {
+  test("takes the whole day when it says so", () => {
+    expect(reading("[T:Offsite] [S:tomorrow all day]")).toEqual({
+      allDay: true,
+      repeat: [],
+      end: "2026-12-03 null",
+      start: "2026-12-03 null",
+      title: "Offsite",
+    });
+  });
+
+  test("runs from the first day of a range to its last", () => {
+    expect(reading("[T:Trip to Vermont] [S:dec 19-21]")).toEqual({
+      allDay: true,
+      repeat: [],
+      end: "2026-12-21 null",
+      start: "2026-12-19 null",
+      title: "Trip to Vermont",
+    });
+  });
+
+  test("ends past midnight, or days later, at the range's end", () => {
+    expect(reading("[T:Karaoke] [R:10:30pm til 1am fri]")).toMatchObject({
+      allDay: false,
+      end: "2026-12-05 01:00:00",
+      start: "2026-12-04 22:30:00",
+      title: "Karaoke",
+    });
+    expect(reading("[T:Hackathon] [S:fri 6pm] - [U:sun 6pm]")).toMatchObject({
+      end: "2026-12-06 18:00:00",
+      start: "2026-12-04 18:00:00",
+      title: "Hackathon",
+    });
+  });
+
+  test("keeps the filler as the title when it's all there is", () => {
+    expect(reading("[F:OOO] [S:dec 22 - jan 2]")).toMatchObject({
+      allDay: true,
+      repeat: [],
+      end: "2027-01-02 null",
+      title: "OOO",
+    });
+  });
+});
+
 describe("a repeat in a new event's title", () => {
   test("repeats on the weekdays named, from the first of them", () => {
     expect(reading("[T:Standup] [R:every weekday 9am] [M:15m]")).toEqual({
+      allDay: false,
       end: "2026-12-02 09:15:00",
       repeat: ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"],
       start: "2026-12-02 09:00:00",
@@ -191,7 +244,7 @@ describe("a repeat in a new event's title", () => {
       title: "Review",
     });
     expect(reading("[T:Send invoice] [R:every Friday] by [U:noon]").title).toBe(
-      "Send invoice noon"
+      "Send invoice by noon"
     );
   });
 
@@ -211,6 +264,7 @@ describe("a repeat in a new event's title", () => {
         "duration",
       ])
     ).toEqual({
+      allDay: false,
       end: "2026-12-02 15:30:00",
       repeat: [],
       start: "2026-12-02 15:00:00",
@@ -220,6 +274,7 @@ describe("a repeat in a new event's title", () => {
 
   test("keeps the time when the repeat is taken off", () => {
     const standup = {
+      allDay: false,
       end: "2026-12-02 09:15:00",
       repeat: [],
       start: "2026-12-02 09:00:00",
@@ -253,4 +308,41 @@ describe("a repeat in a new event's title", () => {
       reading("[T:Standup] [R:every tuesday 9am]", "2026-12-07", ["repeat"])
     ).toMatchObject({ repeat: [], start: "2026-12-08 09:00:00" });
   });
+});
+
+test("a picked start moves the range unless the user also set its end", () => {
+  const draft = {
+    ...slot("2026-12-19"),
+    allDay: true,
+    endDate: Temporal.PlainDate.from("2026-12-21"),
+    endTime: null,
+    startTime: null,
+  };
+  const startDate = Temporal.PlainDate.from("2026-12-23");
+  expect(withEventEdits(draft, { startDate }).endDate.toString()).toBe(
+    "2026-12-25"
+  );
+  const endDate = startDate.add({ days: 1 });
+  expect(withEventEdits(draft, { startDate, endDate }).endDate).toBe(endDate);
+});
+
+test("a picked start time moves both the end date and the end clock", () => {
+  const draft = {
+    ...slot("2026-12-23"),
+    startTime: Temporal.PlainTime.from("22:00"),
+    endTime: Temporal.PlainTime.from("23:00"),
+  };
+  const moved = withEventEdits(draft, {
+    startTime: Temporal.PlainTime.from("23:30"),
+  });
+  expect(moved.endDate.toString()).toBe("2026-12-24");
+  expect(moved.endTime?.toString()).toBe("00:30:00");
+
+  const endDate = Temporal.PlainDate.from("2026-12-25");
+  const extended = withEventEdits(draft, {
+    startTime: moved.startTime,
+    endDate,
+  });
+  expect(extended.endDate).toBe(endDate);
+  expect(extended.endTime?.toString()).toBe("00:30:00");
 });

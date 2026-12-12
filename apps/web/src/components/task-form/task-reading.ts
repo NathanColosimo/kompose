@@ -7,8 +7,7 @@ import { Temporal } from "temporal-polyfill";
 // value keeps the new value without putting the old one in the title.
 export function taskReadingAfterEdits(
   parsed: ParsedTask,
-  edits: Partial<TaskFormValues>,
-  text?: string
+  edits: Partial<TaskFormValues>
 ) {
   const without = new Set<string>();
   if (edits.startDate === null) {
@@ -31,5 +30,5 @@ export function taskReadingAfterEdits(
       without.add(tag.id);
     }
   }
-  return readingWithout(parsed, without, Temporal.Now.zonedDateTimeISO(), text);
+  return readingWithout(parsed, without, Temporal.Now.zonedDateTimeISO());
 }

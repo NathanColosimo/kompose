@@ -19,6 +19,11 @@ import type { Label, Span } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
+  /**
+   * The start takes whole days: "all day", or a range of days ("dec 19-21")
+   * that's due on its last. An event's, not a task's.
+   */
+  allDay: boolean;
   description: string | null;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number | null;
@@ -329,7 +334,7 @@ function joinRanges(spans: Span[], text: string) {
   return joined;
 }
 
-function prepareSpans(original: Span[], text?: string) {
+export function prepareSpans(original: Span[], text?: string) {
   // Both the model and the markup reader already return spans in text order.
   let spans = original.some(
     (span, i) => span.start < (original[i - 1]?.start ?? 0)
@@ -538,25 +543,6 @@ function collectFields(
 }
 
 /**
- * The title for a form that has only some of a task's fields: what was read
- * as `fields` and the filler go, and everything else read stays in it.
- */
-export function titleWithout(original: Span[], fields: Label[], text?: string) {
-  const dropped = new Set<Label>(["F", ...fields]);
-  const spans = prepareSpans(original, text);
-  let title = "";
-  let previous: Span | undefined;
-  for (const each of spans) {
-    const span: Span = dropped.has(each.label) ? each : { ...each, label: "T" };
-    if (span.label === "T") {
-      title += (title ? proseJoiner(span, previous, text) : "") + span.text;
-    }
-    previous = span;
-  }
-  return sentence(cleanField(title).replace(LEADING_TO_PATTERN, ""));
-}
-
-/**
  * "every weekday 9am" as the repeat "every weekday" and the start "9am":
  * the model reads both as one repeat. A repeat with no time comes back whole.
  */
@@ -627,6 +613,7 @@ export function resolveFields({
   const due = resolvePieces(duePieces, dueFrom);
 
   return {
+    allDay: takesWholeDays(anchor),
     description: sentence(cleanField(prose.D)) || null,
     dueDate: due?.date ?? anchor?.lastDay ?? null,
     durationMinutes:
@@ -686,6 +673,11 @@ function repeatEndCue(due: Span | undefined, text?: string) {
     return null;
   }
   return cue === "through" || cue === "thru" ? "through" : "until";
+}
+
+/** "all day", or a range of days with no time ("dec 19-21"). */
+function takesWholeDays(when: ReturnType<typeof resolveWhen>) {
+  return Boolean(when?.allDay || (when?.lastDay && !when.time));
 }
 
 /** Minutes in an explicit time range ("2-2:30"). */

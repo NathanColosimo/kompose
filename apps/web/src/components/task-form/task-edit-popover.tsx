@@ -695,8 +695,8 @@ export function TaskCreateForm({
     edits.links?.map((link) => link.url) ?? magic.parse.task?.links ?? []
   );
 
-  function resolveDraft(parsed: ParsedTask | null, typed?: string) {
-    const read = parsed && taskReadingAfterEdits(parsed, edits, typed);
+  function resolveDraft(parsed: ParsedTask | null) {
+    const read = parsed && taskReadingAfterEdits(parsed, edits);
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
@@ -710,10 +710,7 @@ export function TaskCreateForm({
     const title = resolvedTitle(values, read) || text;
     return { values, title };
   }
-  const { values, title } = resolveDraft(
-    magic.parse.task,
-    magic.parse.status === "done" ? text : undefined
-  );
+  const { values, title } = resolveDraft(magic.parse.task);
   const blocked = Boolean(values.recurrence && !values.startDate);
   const canCreate = Boolean(text || values.links.length) && !blocked;
 
@@ -723,7 +720,7 @@ export function TaskCreateForm({
     }
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
-      const final = resolveDraft(parsed, text);
+      const final = resolveDraft(parsed);
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,

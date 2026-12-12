@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { resolveFields, splitRepeatTime, titleWithout } from "./fields";
+import { resolveFields, splitRepeatTime } from "./fields";
 import { createTaskParser } from "./parser";
 import { parseMarkup, toMarkup } from "./spans";
 import { shippedWeights } from "./test-fixtures";
@@ -229,8 +229,13 @@ describe("whole days and ranges", () => {
     ["[T:offsite] [S:tomorrow all day]", "2026-10-24"],
     ["[T:offsite] [S:all-day monday]", "2026-10-26"],
   ])("%s takes the whole day without repeating", (marked, date) => {
-    const { recurrence, startDate, startTime } = fields(marked);
-    expect([startDate, startTime, recurrence]).toEqual([date, null, null]);
+    const { allDay, recurrence, startDate, startTime } = fields(marked);
+    expect([allDay, startDate, startTime, recurrence]).toEqual([
+      true,
+      date,
+      null,
+      null,
+    ]);
   });
 
   test.each([
@@ -242,8 +247,13 @@ describe("whole days and ranges", () => {
     ["[T:vacation] [S:next monday to friday]", "2026-10-26", "2026-10-30"],
     ["[T:vacation] from [S:monday until friday]", "2026-10-26", "2026-10-30"],
   ])("%s runs from its first day to its last", (marked, start, last) => {
-    const { dueDate, startDate, startTime } = fields(marked);
-    expect([startDate, startTime, dueDate]).toEqual([start, null, last]);
+    const { allDay, dueDate, startDate, startTime } = fields(marked);
+    expect([allDay, startDate, startTime, dueDate]).toEqual([
+      true,
+      start,
+      null,
+      last,
+    ]);
   });
 
   test("an hour after a cue the model left out is still a time", () => {
@@ -448,36 +458,6 @@ test.each([
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
   expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
-});
-
-describe("titleWithout", () => {
-  function title(marked: string) {
-    const { spans, text } = parseMarkup(marked);
-    return titleWithout(spans, ["S", "M"], text);
-  }
-
-  test("drops the fields named, their linking words and the filler", () => {
-    expect(
-      title(
-        "[F:remind me to] [T:have lunch with Ana] on [S:friday at 1pm] for [M:45m]"
-      )
-    ).toBe("Have lunch with Ana");
-  });
-
-  test("keeps everything else that was read, in the order typed", () => {
-    expect(
-      title(
-        "[T:dentist] [S:tomorrow 3-4pm] [D:high priority], [G:#health] by [U:friday]"
-      )
-    ).toBe("Dentist high priority, #health friday");
-    expect(title("[T:standup] [R:every monday] [M:15m]")).toBe(
-      "Standup every monday"
-    );
-  });
-
-  test("is empty when only the fields named were read", () => {
-    expect(title("[S:lunch]")).toBe("");
-  });
 });
 
 describe("splitRepeatTime", () => {

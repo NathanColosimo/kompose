@@ -29,6 +29,9 @@ interface EventDraftBase {
   summary: string;
 }
 
+/** Only fields set by hand. The rest follow the event or the typed title. */
+export type EventEdits = Partial<EventDraftBase>;
+
 export interface CreateEventDraft extends EventDraftBase {
   mode: "create";
 }

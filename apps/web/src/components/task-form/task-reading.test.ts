@@ -15,11 +15,11 @@ test("a cleared date and tag return to the title, a replaced duration stays out"
     [{ id: "work", name: "Work" }],
     [-9]
   );
-  const read = taskReadingAfterEdits(
-    parsed,
-    { startDate: null, durationMinutes: 45, tagIds: [] },
-    text
-  );
+  const read = taskReadingAfterEdits(parsed, {
+    startDate: null,
+    durationMinutes: 45,
+    tagIds: [],
+  });
   expect(read.title).toBe("Call Sam tomorrow 3pm #work");
   expect(read.startTime).toBeNull();
   expect(read.tags).toEqual([]);

@@ -19,18 +19,18 @@ const tags = [
 /** A reading from marked-up text; the tag classifier picks no tag itself. */
 function reading(marked: string) {
   const { spans, text } = parseMarkup(marked);
-  return { read: parsedTask(text, now, spans, tags, [-9, -9]), text };
+  return parsedTask(text, now, spans, tags, [-9, -9]);
 }
 const without = (marked: string, ...fields: string[]) => {
-  const { read, text } = reading(marked);
-  return readingWithout(read, new Set(fields), now, text);
+  const read = reading(marked);
+  return readingWithout(read, new Set(fields), now);
 };
 
 const CALL_MOM = "[T:Call mom] [S:tomorrow 3pm] [M:30m] [G:#health]";
 
 test("with nothing taken off, the reading is unchanged", () => {
-  const { read, text } = reading(CALL_MOM);
-  expect(readingWithout(read, new Set(), now, text)).toBe(read);
+  const read = reading(CALL_MOM);
+  expect(readingWithout(read, new Set(), now)).toBe(read);
 });
 
 test("a start taken off leaves no day or time, and its words in the title", () => {
@@ -104,7 +104,7 @@ test("a repeat taken off keeps a time read as part of it, on the repeat's day", 
 });
 
 test("a reading adds tags to the initial tag and preserves the chosen slot time", () => {
-  const { read } = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
+  const read = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
   const draft = withReading(
     {
       description: "",

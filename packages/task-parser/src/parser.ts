@@ -19,6 +19,8 @@ export interface ParsedTask extends TaskFields {
   spans: Span[];
   /** Chosen tags, most confident first. */
   tags: (TagOption & { confidence: number })[];
+  /** Exactly what the model read. Live previews can lag behind typing. */
+  text: string;
 }
 
 /**
@@ -110,7 +112,7 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen };
+  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

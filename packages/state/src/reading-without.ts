@@ -20,17 +20,16 @@ export type ReadField = keyof typeof FIELD_LABELS;
 
 /**
  * `without` holds `ReadField`s and tag IDs, whose words are title again.
- * `text` is what was read, when `read` is of it.
  */
 export function readingWithout(
   read: ParsedTask,
   without: ReadonlySet<string>,
-  now: Temporal.ZonedDateTime,
-  text?: string
+  now: Temporal.ZonedDateTime
 ): ParsedTask {
   if (without.size === 0) {
     return read;
   }
+  const { text } = read;
   const labels = new Set<Label>(
     Object.entries(FIELD_LABELS).flatMap(([field, each]) =>
       without.has(field) ? each : []
@@ -57,9 +56,6 @@ export function readingWithout(
     ) {
       return span;
     }
-    if (text === undefined) {
-      return { ...span, label: "T" as const };
-    }
     // From the end of the span before: a cue word between the two was
     // left out of both, and goes back with the words it led.
     const start = sorted[index - 1]?.end ?? 0;
@@ -81,5 +77,6 @@ export function readingWithout(
     startDate: start.startDate,
     startTime: start.startTime,
     tags,
+    text,
   };
 }
