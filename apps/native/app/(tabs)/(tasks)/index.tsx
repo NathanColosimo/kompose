@@ -841,6 +841,7 @@ export default function TasksScreen() {
     <>
       {/* First, so the tab bar shrinks as this scrolls. */}
       <ScrollView
+        automaticallyAdjustKeyboardInsets={isSearchOpen}
         contentContainerStyle={{
           paddingBottom: 24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
         }}
