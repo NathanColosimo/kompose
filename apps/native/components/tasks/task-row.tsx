@@ -1,5 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { checklistProgress } from "@kompose/state/checklist";
+import { matchedNotes } from "@kompose/state/task-search";
 import {
   formatDuration,
   formatScheduledAt,
@@ -31,7 +32,6 @@ import {
   SWIPE_SPRING,
   SwipeAction,
 } from "@/components/tasks/swipe-actions";
-import { matchedNotes } from "@/components/tasks/task-search";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";

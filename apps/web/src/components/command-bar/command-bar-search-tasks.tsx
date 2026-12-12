@@ -7,9 +7,12 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { fold, matchParts } from "@kompose/state/match-parts";
 import type { TaskSearchDestination } from "@kompose/state/task-presentation";
 import { deriveTaskPresentation } from "@kompose/state/task-presentation";
+import { matchedNotes, searchTasks } from "@kompose/state/task-search";
 import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
@@ -18,13 +21,13 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarClockIcon,
   CalendarIcon,
+  CircleCheckIcon,
   CircleDotIcon,
   CircleIcon,
   InboxIcon,
 } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
 import {
   CommandEmpty,
   CommandGroup,
@@ -41,6 +44,8 @@ interface CommandBarSearchTasksProps {
 
 function getStatusIcon(status: "todo" | "in_progress" | "done") {
   switch (status) {
+    case "done":
+      return CircleCheckIcon;
     case "in_progress":
       return CircleDotIcon;
     default:
@@ -90,28 +95,75 @@ function TaskLocationIndicator({
   );
 }
 
+function highlight(text: string, search: string) {
+  let offset = 0;
+  return matchParts(text, search).map((part) => {
+    offset += part.text.length;
+    return part.isMatch ? (
+      <mark
+        className="bg-primary/15 text-foreground rounded-sm font-medium"
+        key={offset}
+      >
+        {part.text}
+      </mark>
+    ) : (
+      part.text
+    );
+  });
+}
+
 function TaskSearchResult({
+  search,
   destination,
   onSelect,
   task,
   today,
 }: {
   destination: TaskSearchDestination;
-  onSelect: (task: TaskSelectDecoded) => Promise<void>;
+  search: string;
+  onSelect: (
+    taskId: string,
+    destination: TaskSearchDestination
+  ) => Promise<void>;
   task: TaskSelectDecoded;
   today: Temporal.PlainDate;
 }) {
+  const wanted = fold(search.trim());
+  const tag =
+    wanted && task.tags.find((each) => fold(each.name).includes(wanted));
+  const notes =
+    wanted &&
+    !fold(task.title).includes(wanted) &&
+    matchedNotes(task.description, search);
+  const progress = checklistProgress(task.description);
   const StatusIcon = getStatusIcon(task.status);
   const handleSelect = useCallback(() => {
-    onSelect(task).catch((error) => {
+    onSelect(task.id, destination).catch((error) => {
       console.warn("Failed to open task from command bar.", error);
     });
-  }, [onSelect, task]);
+  }, [onSelect, task.id, destination]);
 
   return (
     <CommandItem onSelect={handleSelect} value={`task:${task.id}`}>
       <StatusIcon className="text-muted-foreground" />
-      <span className="flex-1 truncate">{task.title}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{highlight(task.title, search)}</span>
+        {notes && (
+          <span className="text-muted-foreground block truncate text-xs">
+            {highlight(notes, search)}
+          </span>
+        )}
+      </span>
+      {tag && (
+        <span className="max-w-24 truncate text-xs">
+          {highlight(tag.name, search)}
+        </span>
+      )}
+      {progress && (
+        <span className="text-muted-foreground text-xs tabular-nums">
+          {progress.done}/{progress.total}
+        </span>
+      )}
       <TaskLocationIndicator destination={destination} today={today} />
     </CommandItem>
   );
@@ -158,47 +210,21 @@ export function CommandBarSearchTasks({
     applyCommandBarTaskOpenRequestAtom
   );
 
-  const filteredTasks = useMemo(() => {
-    if (!tasks) {
-      return [];
-    }
-
-    const searchable = tasks.filter(
-      (task: TaskSelectDecoded) =>
-        task.status !== "done" && task.seriesMasterId === null
+  const { todo, done } = useMemo(() => {
+    const searchable = (tasks ?? []).filter(
+      (task) => task.seriesMasterId === null
     );
-
-    if (!search.trim()) {
-      return searchable;
-    }
-
-    const query = search.trim().toLowerCase();
-    return searchable.filter(
-      (task: TaskSelectDecoded) =>
-        task.title.toLowerCase().includes(query) ||
-        task.description?.toLowerCase().includes(query)
-    );
+    return search.trim()
+      ? searchTasks(searchable, search)
+      : { todo: searchable.filter((task) => task.status !== "done"), done: [] };
   }, [tasks, search]);
 
   const handleSelectTask = useCallback(
-    async (task: TaskSelectDecoded) => {
-      const { destination } = deriveTaskPresentation(task, {
-        now,
-        timeZone,
-        today,
-      });
-
-      const request =
-        destination.kind === "unmapped"
-          ? {
-              requestId: uuidv7(),
-              target: "sidebar" as const,
-              taskId: task.id,
-            }
-          : createCommandBarTaskOpenRequest({
-              destination,
-              taskId: task.id,
-            });
+    async (taskId: string, destination: TaskSearchDestination) => {
+      if (destination.kind === "unmapped") {
+        return;
+      }
+      const request = createCommandBarTaskOpenRequest({ taskId, destination });
 
       if (selectionMode === "desktop-popup" && isDesktopRuntime()) {
         await desktopBridge().openTask(
@@ -211,21 +237,14 @@ export function CommandBarSearchTasks({
 
       setCommandBarOpen(false);
     },
-    [
-      now,
-      selectionMode,
-      applyCommandBarTaskOpenRequest,
-      setCommandBarOpen,
-      timeZone,
-      today,
-    ]
+    [selectionMode, applyCommandBarTaskOpenRequest, setCommandBarOpen]
   );
 
   if (isLoading) {
     return <CommandEmpty>Loading tasks…</CommandEmpty>;
   }
 
-  if (filteredTasks.length === 0) {
+  if (todo.length === 0 && done.length === 0) {
     return (
       <CommandEmpty>
         {search ? "No tasks found." : "No tasks yet."}
@@ -233,25 +252,31 @@ export function CommandBarSearchTasks({
     );
   }
 
-  return (
-    <CommandGroup heading="Tasks">
-      {filteredTasks.map((task) => {
-        const { destination } = deriveTaskPresentation(task, {
-          now,
-          timeZone,
-          today,
-        });
-
-        return (
+  function group(heading: string, matches: TaskSelectDecoded[]) {
+    if (!matches.length) {
+      return null;
+    }
+    return (
+      <CommandGroup heading={heading}>
+        {matches.map((task) => (
           <TaskSearchResult
-            destination={destination}
+            destination={
+              deriveTaskPresentation(task, { now, timeZone, today }).destination
+            }
             key={task.id}
             onSelect={handleSelectTask}
+            search={search}
             task={task}
             today={today}
           />
-        );
-      })}
-    </CommandGroup>
+        ))}
+      </CommandGroup>
+    );
+  }
+  return (
+    <>
+      {group("Tasks", todo)}
+      {group("Done", done)}
+    </>
   );
 }
