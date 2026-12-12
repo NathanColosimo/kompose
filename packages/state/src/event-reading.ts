@@ -25,6 +25,24 @@ export interface EventTimes {
 }
 
 /**
+ * Moving the start in either picker also moves the end. Until the user
+ * edits the end, derive all of it from the latest reading. Keeping even
+ * just the old clock can add a day when the new range crosses midnight.
+ */
+export function mergeEventEdits<
+  T extends Partial<Record<keyof EventTimes | "endMoment", unknown>>,
+>(edits: Partial<T>, changed: Partial<T>): Partial<T> {
+  if (
+    (changed.startDate || changed.startTime) &&
+    !("allDay" in changed || "endDate" in edits || "endTime" in edits)
+  ) {
+    const { endDate, endTime, endMoment, ...manual } = changed;
+    return { ...edits, ...manual };
+  }
+  return { ...edits, ...changed };
+}
+
+/**
  * Days that are the start's own are left out of the rule, as the Repeat
  * rows leave them, so moving the start moves the series.
  */

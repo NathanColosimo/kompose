@@ -5,6 +5,7 @@ import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import type { CreateEventDraft } from "@/components/calendar/calendar-editor-types";
+import { withEventEdits } from "@/components/calendar/event-times";
 
 const timeZone = "America/New_York";
 // A Wednesday.
@@ -299,4 +300,41 @@ describe("a repeat in a new event's title", () => {
       reading("[T:Standup] [R:every tuesday 9am]", "2026-12-07", ["repeat"])
     ).toMatchObject({ repeat: [], start: "2026-12-08 09:00:00" });
   });
+});
+
+test("a picked start moves the range unless the user also set its end", () => {
+  const draft = {
+    ...slot("2026-12-19"),
+    allDay: true,
+    endDate: Temporal.PlainDate.from("2026-12-21"),
+    endTime: null,
+    startTime: null,
+  };
+  const startDate = Temporal.PlainDate.from("2026-12-23");
+  expect(withEventEdits(draft, { startDate }).endDate.toString()).toBe(
+    "2026-12-25"
+  );
+  const endDate = startDate.add({ days: 1 });
+  expect(withEventEdits(draft, { startDate, endDate }).endDate).toBe(endDate);
+});
+
+test("a picked start time moves both the end date and the end clock", () => {
+  const draft = {
+    ...slot("2026-12-23"),
+    startTime: Temporal.PlainTime.from("22:00"),
+    endTime: Temporal.PlainTime.from("23:00"),
+  };
+  const moved = withEventEdits(draft, {
+    startTime: Temporal.PlainTime.from("23:30"),
+  });
+  expect(moved.endDate.toString()).toBe("2026-12-24");
+  expect(moved.endTime?.toString()).toBe("00:30:00");
+
+  const endDate = Temporal.PlainDate.from("2026-12-25");
+  const extended = withEventEdits(draft, {
+    startTime: moved.startTime,
+    endDate,
+  });
+  expect(extended.endDate).toBe(endDate);
+  expect(extended.endTime?.toString()).toBe("00:30:00");
 });
