@@ -4,7 +4,7 @@ Keyboard shortcuts of the web app, with `react-hotkeys-hook`. The global ones ar
 
 ## Global Hotkeys
 
-These hotkeys work anywhere in the app, except when typing in input fields (unless noted), inside a dialog or popover (the command bar, an editor), or on a key another control already handled (arrow keys on a popover's tabs).
+These hotkeys work anywhere in the app, except when typing in input fields (unless noted), inside a dialog, popover or menu (the command bar, an editor, a task's right-click menu or its delete question), or on a key another control already handled (arrow keys on a popover's tabs).
 
 | Key       | Action                                 |
 | --------- | -------------------------------------- |
