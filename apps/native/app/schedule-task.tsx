@@ -137,7 +137,12 @@ function ScheduleTask({
     </View>
   );
   if (query) {
-    empty = <NoResults message={`No unscheduled tasks match “${query}”`} />;
+    empty = (
+      <NoResults
+        message={`No unscheduled tasks match “${query}”`}
+        pinned={SLOT_LINE_PT}
+      />
+    );
   } else if (isPending) {
     empty = <View />;
   }
