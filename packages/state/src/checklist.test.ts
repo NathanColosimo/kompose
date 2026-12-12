@@ -1,7 +1,14 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { checklistProgress, readChecklist, writeChecklist } from "./checklist";
+import {
+  checklistProgress,
+  oneLine,
+  readChecklist,
+  sameItems,
+  writeChecklist,
+  writtenItems,
+} from "./checklist";
 
 const flights = { done: false, text: "Book flights" };
 const passport = { done: true, text: "Renew passport" };
@@ -102,4 +109,26 @@ test("items written in another order take their lines with them, tick and all", 
   ).toBe(
     "- [x] Renew passport\n- [ ] Pack\n- [ ] Book flights\n\nLisbon in March."
   );
+});
+
+test("an editor writes the item being added, and not a row whose text was cleared", () => {
+  const cleared = { done: true, text: "  " };
+  expect(writtenItems([flights, cleared], "Pack")).toEqual([
+    flights,
+    { done: false, text: "Pack" },
+  ]);
+  expect(writtenItems([flights], " ")).toEqual([flights]);
+});
+
+test("pasted line breaks in an item become spaces", () => {
+  expect(oneLine("  Book\n  flights\r\nto Lisbon")).toBe(
+    "Book flights to Lisbon"
+  );
+});
+
+test("the same items are the same text, ticks and order", () => {
+  expect(sameItems([flights, passport], [flights, passport])).toBe(true);
+  expect(sameItems([flights, passport], [passport, flights])).toBe(false);
+  expect(sameItems([flights], [{ ...flights, done: true }])).toBe(false);
+  expect(sameItems([flights], [])).toBe(false);
 });
