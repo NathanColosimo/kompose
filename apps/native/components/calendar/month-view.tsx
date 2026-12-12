@@ -127,6 +127,7 @@ function Bar({
   continuesBefore,
   done = false,
   height,
+  isTask = false,
   title,
 }: {
   color: string | undefined;
@@ -134,16 +135,18 @@ function Bar({
   continuesBefore: boolean;
   done?: boolean;
   height: number;
+  isTask?: boolean;
   title: string;
 }) {
   const surface = useEventSurface(color);
+  const neutral = isTask && !color;
   const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
   return (
     <View
-      className={`flex-row overflow-hidden ${done ? "opacity-60" : ""}`}
+      className={`flex-row overflow-hidden ${neutral ? "border-foreground/20 bg-card items-center border" : ""} ${done ? "opacity-60" : ""}`}
       style={{
-        backgroundColor: surface.fill,
+        ...(neutral ? {} : { backgroundColor: surface.fill }),
         borderBottomLeftRadius: startRadius,
         borderBottomRightRadius: endRadius,
         borderTopLeftRadius: startRadius,
@@ -151,7 +154,7 @@ function Bar({
         height,
       }}
     >
-      {continuesBefore ? null : (
+      {neutral || continuesBefore ? null : (
         <View style={{ backgroundColor: surface.bar, width: 2 }} />
       )}
       <Text
@@ -345,6 +348,7 @@ const WeekRow = memo(function WeekRowInner({
                 color={taskTagSwatch(bar.item.task.tags)}
                 done={bar.item.task.status === "done"}
                 height={barHeight}
+                isTask
                 title={bar.item.task.title}
                 {...ends}
               />
