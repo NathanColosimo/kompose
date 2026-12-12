@@ -39,10 +39,10 @@
       "@tanstack/query-core": "^5.108.7",
       "@tanstack/react-query": "^5.108.7",
       "@tanstack/react-query-devtools": "^5.108.7",
-      "@types/node": "^26.6.11",
+      "@types/node": "^26.6.12",
       "@types/react": "~19.3.3",
       "@types/react-dom": "~19.3.0",
-      "@vercel/functions": "^3.12.2",
+      "@vercel/functions": "^4.0.0",
       "better-auth": "1.7.30",
       "drizzle-kit": "1.0.0-rc.6",
       "drizzle-orm": "1.0.0-rc.6",
@@ -96,7 +96,7 @@
     "react-native-screens": "4.31.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@effect/language-service": "^0.87.5",
     "@types/bun": "^1.4.5",
     "knip": "^6.55.0",
