@@ -64,10 +64,12 @@ and their composers have
 A press that opens a page builds it as the finger comes down
 (`lib/page-prefetch.ts`), so the push only slides it in.
 
-- **A push reuses a built page of the same route whatever its params.** So
-  a route that is built early starts again from what it is pushed with
-  (`app/task/[id].tsx` keys its editor by the task), or reads what it shows
-  from an atom the press-in sets (`eventEditorDraftAtom`).
+- **A push reuses a built page of the same route and hands it the pushed
+  params.** A dynamic route reuses only a page built for the same path, so a
+  press-in on one task doesn't serve a push of another. A route that is
+  built early starts again from what it is pushed with (`app/task/[id].tsx`
+  keys its editor by the task), or reads what it shows from an atom the
+  press-in sets (`eventEditorDraftAtom`).
 - Dropped, for the code each took. All three helped only the first page of
   a launch:
   - a warm-up after launch that mounted one text field, text view and menu
