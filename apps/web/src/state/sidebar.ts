@@ -1,7 +1,3 @@
-import {
-  currentDateAtom,
-  visibleDaysCountAtom,
-} from "@kompose/state/atoms/current-date";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
@@ -217,22 +213,4 @@ export const toggleSidebarRightAtom = atom(null, (get, set, open?: boolean) => {
     return;
   }
   set(sidebarRightDockRequestedAtom, nextOpen);
-});
-
-/** Rendered days and every period-navigation control must share this count. */
-export const effectiveVisibleDaysCountAtom = atom((get) =>
-  Math.max(
-    1,
-    Math.min(
-      get(visibleDaysCountAtom),
-      get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout
-    )
-  )
-);
-
-export const effectiveVisibleDaysAtom = atom((get) => {
-  const start = get(currentDateAtom);
-  return Array.from({ length: get(effectiveVisibleDaysCountAtom) }, (_, i) =>
-    start.add({ days: i })
-  );
 });

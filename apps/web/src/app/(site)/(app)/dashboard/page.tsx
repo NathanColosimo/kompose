@@ -3,6 +3,7 @@
 import {
   currentDateAtom,
   eventWindowsAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -16,6 +17,14 @@ import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dr
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -25,8 +34,11 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { goToTodayAtom } from "@/state/calendar-navigation";
-import { effectiveVisibleDaysCountAtom } from "@/state/sidebar";
+import {
+  calendarRangeAtom,
+  goToTodayAtom,
+  moveCalendarAtom,
+} from "@/state/calendar-navigation";
 
 export default function Page() {
   const [hydrated, setHydrated] = useState(false);
@@ -47,17 +59,8 @@ export default function Page() {
 }
 
 function DashboardCalendarToolbar() {
-  const setCurrentDate = useSetAtom(currentDateAtom);
   const goToToday = useSetAtom(goToTodayAtom);
-  const navigationStep = useAtomValue(effectiveVisibleDaysCountAtom);
-
-  const goToPreviousPeriod = useCallback(() => {
-    setCurrentDate((prev) => prev.subtract({ days: navigationStep }));
-  }, [navigationStep, setCurrentDate]);
-
-  const goToNextPeriod = useCallback(() => {
-    setCurrentDate((prev) => prev.add({ days: navigationStep }));
-  }, [navigationStep, setCurrentDate]);
+  const move = useSetAtom(moveCalendarAtom);
 
   return (
     <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -69,7 +72,7 @@ function DashboardCalendarToolbar() {
         <Button
           aria-label="Previous days"
           className="text-muted-foreground"
-          onClick={goToPreviousPeriod}
+          onClick={() => move(-1)}
           size="icon-lg"
           variant="ghost"
         >
@@ -78,7 +81,7 @@ function DashboardCalendarToolbar() {
         <Button
           aria-label="Next days"
           className="text-muted-foreground"
-          onClick={goToNextPeriod}
+          onClick={() => move(1)}
           size="icon-lg"
           variant="ghost"
         >
@@ -88,9 +91,49 @@ function DashboardCalendarToolbar() {
       </div>
 
       <div className="ml-auto flex items-center">
+        <ViewMenu />
         <GoogleAccountsDropdown />
       </div>
     </header>
+  );
+}
+
+const views = [1, 2, 3, 4, 5, 6, 7];
+
+function viewName(days: number) {
+  if (days === 7) {
+    return "Week";
+  }
+  return days === 1 ? "Day" : `${days} days`;
+}
+
+function ViewMenu() {
+  const [view, setView] = useAtom(visibleDaysCountAtom);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button className="gap-1.5" size="lg" variant="ghost">
+          {viewName(view)}
+          <ChevronDown className="text-muted-foreground size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuRadioGroup value={String(view)}>
+          {views.map((days) => (
+            <DropdownMenuRadioItem
+              key={days}
+              onSelect={() => setView(days)}
+              value={String(days)}
+            >
+              {viewName(days)}
+              <DropdownMenuShortcut>
+                {days === 7 ? "7 / W" : days}
+              </DropdownMenuShortcut>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -162,15 +205,13 @@ const PICKER_YEAR_SPAN = 100;
 
 function DatePopover() {
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const visibleDaysCount = useAtomValue(effectiveVisibleDaysCountAtom);
+  const { start, end } = useAtomValue(calendarRangeAtom);
   const [open, setOpen] = useState(false);
-
   const selectedDate = temporalToPickerDate(currentDate);
-  const lastVisibleDate = temporalToPickerDate(
-    currentDate.add({ days: visibleDaysCount - 1 })
-  );
+  const firstVisibleDate = temporalToPickerDate(start);
+  const lastVisibleDate = temporalToPickerDate(end);
   const visibleMonths = monthYearFormat.formatRange(
-    selectedDate,
+    firstVisibleDate,
     lastVisibleDate
   );
   // react-day-picker's dropdown stops at the end of the current year by default.
@@ -199,13 +240,16 @@ function DatePopover() {
           {/* Narrow toolbars use short month names so the range end stays visible. */}
           <span className="hidden truncate @md:inline" title={visibleMonths}>
             {withMutedYears(
-              monthYearFormat.formatRangeToParts(selectedDate, lastVisibleDate)
+              monthYearFormat.formatRangeToParts(
+                firstVisibleDate,
+                lastVisibleDate
+              )
             )}
           </span>
           <span className="truncate @md:hidden" title={visibleMonths}>
             {withMutedYears(
               shortMonthYearFormat.formatRangeToParts(
-                selectedDate,
+                firstVisibleDate,
                 lastVisibleDate
               )
             )}

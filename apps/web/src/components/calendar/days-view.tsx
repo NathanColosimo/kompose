@@ -50,10 +50,11 @@ import {
 import { cn } from "@/lib/utils";
 import {
   CREATE_EVENT_REQUEST_TTL_MS,
+  calendarRangeAtom,
   createEventRequestedAtom,
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
-import { effectiveVisibleDaysAtom } from "@/state/sidebar";
+
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
@@ -338,7 +339,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   tasks,
   googleEvents = EMPTY_GOOGLE_EVENTS,
 }: DaysViewProps) {
-  const visibleDays = useAtomValue(effectiveVisibleDaysAtom);
+  const { days: visibleDays } = useAtomValue(calendarRangeAtom);
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const scrollRef = useRef<HTMLDivElement>(null);

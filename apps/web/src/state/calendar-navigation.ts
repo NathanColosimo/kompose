@@ -2,8 +2,28 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
   todayTickAtom,
+  visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { atom } from "jotai";
+import { dashboardResponsiveLayoutAtom } from "./sidebar";
+
+export const calendarRangeAtom = atom((get) => {
+  const start = get(currentDateAtom);
+  const count = Math.min(
+    get(visibleDaysCountAtom),
+    get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout
+  );
+  const days = Array.from({ length: count }, (_, i) => start.add({ days: i }));
+  return { start, end: start.add({ days: count - 1 }), days };
+});
+
+export const moveCalendarAtom = atom(
+  null,
+  (get, set, direction: 1 | -1, byDay = false) => {
+    const step = byDay ? 1 : get(calendarRangeAtom).days.length;
+    set(currentDateAtom, get(currentDateAtom).add({ days: direction * step }));
+  }
+);
 
 /**
  * One-shot request, consumed by the calendar grid once rendered. It holds no

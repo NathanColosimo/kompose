@@ -1,16 +1,12 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import {
-  currentDateAtom,
-  visibleDaysCountAtom,
-} from "@kompose/state/atoms/current-date";
+import { visibleDaysCountAtom } from "@kompose/state/atoms/current-date";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { goToTodayAtom } from "@/state/calendar-navigation";
+import { goToTodayAtom, moveCalendarAtom } from "@/state/calendar-navigation";
 import {
-  effectiveVisibleDaysCountAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
   sidebarRightViewAtom,
@@ -28,7 +24,7 @@ function isForAnotherControl(e: KeyboardEvent): boolean {
   return (
     e.defaultPrevented ||
     (e.target instanceof Element &&
-      e.target.closest('[role="dialog"]') !== null)
+      e.target.closest('[role="dialog"], [role="menu"]') !== null)
   );
 }
 
@@ -45,9 +41,9 @@ export function CalendarHotkeys() {
   const [sidebarLeftOpen, setSidebarLeftOpen] = useAtom(sidebarLeftOpenAtom);
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
-  const setCurrentDate = useSetAtom(currentDateAtom);
+  const move = useSetAtom(moveCalendarAtom);
   const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
-  const navigationStep = useAtomValue(effectiveVisibleDaysCountAtom);
+
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
@@ -112,33 +108,10 @@ export function CalendarHotkeys() {
     [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
   );
 
-  useHotkeys(
-    "ArrowLeft",
-    () => setCurrentDate((date) => date.subtract({ days: navigationStep })),
-    hotkeyOptions,
-    [navigationStep, setCurrentDate]
-  );
-
-  useHotkeys(
-    "ArrowRight",
-    () => setCurrentDate((date) => date.add({ days: navigationStep })),
-    hotkeyOptions,
-    [navigationStep, setCurrentDate]
-  );
-
-  useHotkeys(
-    "shift+ArrowLeft",
-    () => setCurrentDate((date) => date.subtract({ days: 1 })),
-    hotkeyOptions,
-    [setCurrentDate]
-  );
-
-  useHotkeys(
-    "shift+ArrowRight",
-    () => setCurrentDate((date) => date.add({ days: 1 })),
-    hotkeyOptions,
-    [setCurrentDate]
-  );
+  useHotkeys("ArrowLeft", () => move(-1), hotkeyOptions, [move]);
+  useHotkeys("ArrowRight", () => move(1), hotkeyOptions, [move]);
+  useHotkeys("shift+ArrowLeft", () => move(-1, true), hotkeyOptions, [move]);
+  useHotkeys("shift+ArrowRight", () => move(1, true), hotkeyOptions, [move]);
 
   return null;
 }
