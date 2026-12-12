@@ -9,16 +9,20 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import {
+  calendarViewAtom,
   chooseDayCountAtom,
+  showAgendaAtom,
   visibleDaysAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
 
 const DAY_COUNTS = [1, 2, 3, 4, 5, 6, WEEK_DAYS];
+const AGENDA = "agenda";
 
 function viewName(count: number) {
   if (count === 1) {
@@ -32,22 +36,26 @@ function viewName(count: number) {
  * window can make fewer than the choice checked in the menu.
  */
 export function ViewMenu() {
+  const view = useAtomValue(calendarViewAtom);
   const chosenCount = useAtomValue(visibleDaysCountAtom);
   const chooseDayCount = useSetAtom(chooseDayCountAtom);
+  const showAgenda = useSetAtom(showAgendaAtom);
   const shownCount = useAtomValue(visibleDaysAtom).length;
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button className="gap-1.5" size="lg" variant="ghost">
-          {viewName(shownCount)}
+          {view === AGENDA ? "Agenda" : viewName(shownCount)}
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">
         <DropdownMenuRadioGroup
-          onValueChange={(value) => chooseDayCount(Number(value))}
-          value={String(chosenCount)}
+          onValueChange={(value) =>
+            value === AGENDA ? showAgenda() : chooseDayCount(Number(value))
+          }
+          value={view === AGENDA ? AGENDA : String(chosenCount)}
         >
           {DAY_COUNTS.map((count) => (
             <DropdownMenuRadioItem key={count} value={String(count)}>
@@ -56,6 +64,9 @@ export function ViewMenu() {
               <Kbd className="ml-auto">{count === WEEK_DAYS ? "W" : count}</Kbd>
             </DropdownMenuRadioItem>
           ))}
+          <DropdownMenuSeparator />
+          {/* No key, as on the iPad. */}
+          <DropdownMenuRadioItem value={AGENDA}>Agenda</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -47,7 +48,6 @@ import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
 import { formatLongDay, plural } from "@/lib/time-format";
-import { itemKey } from "./agenda-rows";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   useCalendarTextScale,

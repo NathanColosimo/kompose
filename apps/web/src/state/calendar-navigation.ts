@@ -9,6 +9,13 @@ import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
 import { dashboardResponsiveLayoutAtom } from "./sidebar";
 
+/**
+ * What fills the calendar area: the hours grid over `visibleDaysAtom`, or
+ * the agenda from the selected date. Not saved; the day count is, and
+ * comes back when the agenda is left.
+ */
+export const calendarViewAtom = atom<"agenda" | "days">("days");
+
 /** The day count that means Week, Sunday to Saturday (`7` and `w`). */
 export const WEEK_DAYS = 7;
 
@@ -33,13 +40,19 @@ export const visibleDaysAtom = atom((get) => {
 
 /** ‹ and › (and ← →): the page before or after, by the days shown. */
 export const turnPageAtom = atom(null, (get, set, pages: 1 | -1) => {
+  if (get(calendarViewAtom) === "agenda") {
+    return;
+  }
   const days = get(visibleDaysAtom).length * pages;
   set(currentDateAtom, (date) => date.add({ days }));
 });
 
 /** ⇧← and ⇧→: a day back or on, where the days shown aren't the week. */
 export const moveDayAtom = atom(null, (get, set, days: 1 | -1) => {
-  if (get(visibleDaysAtom).length === WEEK_DAYS) {
+  if (
+    get(calendarViewAtom) === "agenda" ||
+    get(visibleDaysAtom).length === WEEK_DAYS
+  ) {
     return;
   }
   set(currentDateAtom, (date) => date.add({ days }));
@@ -50,6 +63,7 @@ export const openedFromWeekAtom = atom(false);
 
 /** The View menu and the number keys. */
 export const chooseDayCountAtom = atom(null, (_get, set, count: number) => {
+  set(calendarViewAtom, "days");
   set(openedFromWeekAtom, false);
   set(visibleDaysCountAtom, count);
 });
@@ -63,6 +77,33 @@ export const openDayFromWeekAtom = atom(
     set(openedFromWeekAtom, true);
   }
 );
+
+/**
+ * The day of the agenda's top row, with the date its list starts from: a
+ * list from another date hasn't scrolled yet.
+ */
+export const agendaTopDayAtom = atom<{
+  day: Temporal.PlainDate;
+  start: Temporal.PlainDate;
+} | null>(null);
+
+/** The View menu's Agenda: a new list from today, as on the phone. */
+export const showAgendaAtom = atom(null, (get, set) => {
+  set(calendarViewAtom, "agenda");
+  set(agendaTopDayAtom, null);
+  set(openedFromWeekAtom, false);
+  set(currentDateAtom, get(todayPlainDateAtom));
+});
+
+/** The days the toolbar's title names: those drawn, or the agenda's top one. */
+export const titleDaysAtom = atom((get) => {
+  if (get(calendarViewAtom) === "days") {
+    return get(visibleDaysAtom);
+  }
+  const start = get(currentDateAtom);
+  const top = get(agendaTopDayAtom);
+  return [top?.start.equals(start) ? top.day : start];
+});
 
 /**
  * One-shot request, consumed by the calendar grid once rendered. It holds no
