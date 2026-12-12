@@ -44,6 +44,7 @@ import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { PIXELS_PER_HOUR } from "./constants";
+import type { DropSlot } from "./dnd/day-column-slots";
 import {
   calendarCollisionDetection,
   dropSlotAtom,
@@ -57,6 +58,7 @@ import {
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
 } from "./dnd/drop-handlers";
+import { startEdgeScroll } from "./dnd/edge-scroll";
 import {
   clipToDay,
   durationInMinutes,
@@ -191,9 +193,18 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   const [drag, dispatch] = useReducer(dragReducer, initialDragState);
   const { activeTask, activeGoogleEvent, isResizing, previewRect } = drag;
   const previewFrameRef = useRef<number | null>(null);
-  const pendingPreviewRef = useRef<PreviewRect | null>(null);
+  const pendingPreviewRef = useRef<{
+    rect: PreviewRect | null;
+    slot: DropSlot;
+  } | null>(null);
+  // The slot the drawn preview shows, which a drop saves: while the grid
+  // scrolls under the pointer, the drop's own collisions can be a frame
+  // ahead of what's drawn.
+  const shownSlotRef = useRef<DropSlot | null>(null);
   // Drop target the preview was last computed for; skips unchanged moves.
   const lastDropTargetKeyRef = useRef<string | null>(null);
+  /** Stops the drag's edge scrolling (startEdgeScroll). */
+  const stopEdgeScrollRef = useRef<(() => void) | null>(null);
   const setDropSlot = useSetAtom(dropSlotAtom);
   const setMovingItemKey = useSetAtom(movingItemKeyAtom);
 
@@ -242,16 +253,20 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const clearPreview = useCallback(() => {
     pendingPreviewRef.current = null;
+    shownSlotRef.current = null;
     dispatch({ rect: null, type: "set-preview" });
     setDropSlot(null);
   }, [setDropSlot]);
 
   const resetDragState = useCallback(() => {
+    stopEdgeScrollRef.current?.();
+    stopEdgeScrollRef.current = null;
     dispatch({ type: "reset" });
     setDropSlot(null);
     setMovingItemKey(null);
     lastDropTargetKeyRef.current = null;
     pendingPreviewRef.current = null;
+    shownSlotRef.current = null;
     if (previewFrameRef.current !== null) {
       cancelAnimationFrame(previewFrameRef.current);
       previewFrameRef.current = null;
@@ -401,6 +416,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       const { active } = event;
       const data = active.data.current as DragData | undefined;
       setMovingItemKey(data ? movingItemKey(data) : null);
+      if (event.activatorEvent instanceof PointerEvent) {
+        stopEdgeScrollRef.current = startEdgeScroll(
+          event.activatorEvent.clientY
+        );
+      }
 
       if (
         (data?.type === "task" || data?.type === "task-resize") &&
@@ -489,6 +509,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
+      const slot = shownSlotRef.current;
 
       resetDragState();
 
@@ -508,7 +529,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      const slot = getDropSlot(event.collisions);
       if (slot) {
         handleSlotDrop(data, slotDateTime(slot));
       }
@@ -726,16 +746,17 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       lastDropTargetKeyRef.current = targetKey;
       setDropSlot(slot);
 
-      pendingPreviewRef.current = computePreviewForDrag(
-        data,
-        slotDateTime(slot),
-        columnRect
-      );
+      pendingPreviewRef.current = {
+        rect: computePreviewForDrag(data, slotDateTime(slot), columnRect),
+        slot,
+      };
 
       if (previewFrameRef.current === null) {
         previewFrameRef.current = requestAnimationFrame(() => {
           previewFrameRef.current = null;
-          dispatch({ rect: pendingPreviewRef.current, type: "set-preview" });
+          const pending = pendingPreviewRef.current;
+          dispatch({ rect: pending?.rect ?? null, type: "set-preview" });
+          shownSlotRef.current = pending?.slot ?? null;
           pendingPreviewRef.current = null;
         });
       }

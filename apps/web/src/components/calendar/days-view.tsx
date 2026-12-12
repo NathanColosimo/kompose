@@ -606,6 +606,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
         {/* Scrollable day columns - vertical only */}
         <div
           className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
+          // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
+          data-hours-scroller=""
           ref={scrollRef}
         >
           <div className="flex w-full">
