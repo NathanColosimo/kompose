@@ -4,7 +4,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import type { ReadField } from "@kompose/state/reading-without";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -40,11 +40,7 @@ import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import {
-  formatDayLabel,
-  formatPlainTime,
-  spokenDuration,
-} from "@/lib/time-format";
+import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 
 const NOTICE_MS = 5000;
 /** By this long after the composer opens, its keyboard is up. */

@@ -37,8 +37,8 @@ export function useGoogleEvents({
   // query's events keep their identity, and the result stays the same object
   // while nothing changed.
   const combine = useCallback(
-    (queries: UseQueryResult<GoogleEvent[]>[]) =>
-      Object.fromEntries(
+    (queries: UseQueryResult<GoogleEvent[]>[]) => ({
+      byQuery: Object.fromEntries(
         sources.map(({ calendar, window }, index) => [
           getGoogleEventsQueryKey(calendar, window).join("\u0000"),
           {
@@ -48,10 +48,12 @@ export function useGoogleEvents({
           },
         ])
       ),
+      isLoading: queries.some((query) => query.isLoading),
+    }),
     [sources]
   );
 
-  const byQuery = useQueries({
+  const { byQuery, isLoading } = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
       queryFn: async () =>
@@ -68,20 +70,21 @@ export function useGoogleEvents({
     })),
   });
 
-  return useMemo(() => {
+  const events = useMemo(() => {
     // An event that crosses a month boundary is in both months' results.
-    const events = new Map<string, GoogleEventWithSource>();
+    const byId = new Map<string, GoogleEventWithSource>();
     for (const { accountId, calendarId, events: listed } of Object.values(
       byQuery
     )) {
       for (const event of listed ?? []) {
-        events.set(`${accountId}:${calendarId}:${event.id}`, {
+        byId.set(`${accountId}:${calendarId}:${event.id}`, {
           accountId,
           calendarId,
           event,
         });
       }
     }
-    return { events: [...events.values()] };
+    return [...byId.values()];
   }, [byQuery]);
+  return { events, isLoading };
 }

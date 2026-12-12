@@ -3,6 +3,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
+  formatDayLabel,
   formatDuration,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
@@ -55,11 +56,7 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import {
-  formatDayLabel,
-  formatPlainTime,
-  spokenDuration,
-} from "@/lib/time-format";
+import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type OpenPicker = "startDate" | "startTime" | "dueDate" | "duration" | "until";
