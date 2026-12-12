@@ -1,9 +1,9 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
 import { Temporal } from "temporal-polyfill";
 import { allDayLayout } from "./all-day-bars";
+import type { AllDayGoogleEvent, ByDay } from "./day-items";
 
 const FIRST = Temporal.PlainDate.from("2026-12-02");
 
