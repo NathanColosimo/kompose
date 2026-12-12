@@ -57,7 +57,6 @@ import {
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { GoogleCalendarEvent } from "./events/google-event";
-import { RecurringDeleteDialog } from "./events/recurring-delete-dialog";
 import { SleepBand } from "./events/sleep-band";
 import { TaskEvent } from "./events/task-event";
 import { WorkoutEvent } from "./events/workout-event";
@@ -70,7 +69,7 @@ import { TimeGutter } from "./time-grid/time-gutter";
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
-/** Where the grid was scrolled when it unmounted, as for a visit to Settings. */
+/** Where the grid was scrolled when it unmounted, for Settings or another view. */
 let lastScrollTop: number | null = null;
 const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
 
@@ -314,7 +313,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   const { actions } = useEventCreation();
 
   // Scroll vertically to 7am on the first mount for a sensible default
-  // view; coming back from another page keeps the earlier scroll. Hour
+  // view; coming back from another page or view keeps the earlier scroll. Hour
   // labels sit centered on their line, so stop a little above it to show
   // the whole "7 AM" label.
   useLayoutEffect(() => {
@@ -728,7 +727,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 
         {/* Event creation popover - shows after click-and-drag */}
         <EventCreationPopover />
-        <RecurringDeleteDialog />
       </div>
     </div>
   );

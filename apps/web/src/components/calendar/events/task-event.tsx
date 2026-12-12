@@ -47,7 +47,7 @@ function taskSurface(task: TaskSelectDecoded) {
 }
 
 /** The task's first tag, plus a count of the rest, its due date and checklist. */
-function taskDetails(
+export function taskDetails(
   task: TaskSelectDecoded,
   checklist: ChecklistItem[]
 ): BlockDetail[] {
