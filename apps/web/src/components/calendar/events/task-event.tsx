@@ -44,7 +44,7 @@ function taskSurface(task: TaskSelectDecoded) {
 }
 
 /** The task's first tag, plus a count of the rest, then its due date. */
-function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
   const details: BlockDetail[] = [];
   const [first, ...rest] = task.tags;
   if (first) {

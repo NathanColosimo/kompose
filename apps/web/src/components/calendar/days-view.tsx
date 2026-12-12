@@ -57,7 +57,6 @@ import {
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { GoogleCalendarEvent } from "./events/google-event";
-import { RecurringDeleteDialog } from "./events/recurring-delete-dialog";
 import { SleepBand } from "./events/sleep-band";
 import { TaskEvent } from "./events/task-event";
 import { WorkoutEvent } from "./events/workout-event";
@@ -70,6 +69,8 @@ import { TimeGutter } from "./time-grid/time-gutter";
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
+/** Where the grid was scrolled when another view replaced it. */
+let leftAtScrollTop: number | null = null;
 const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
 
 type PositionedGoogleEvent = GoogleEventWithSource & {
@@ -311,14 +312,20 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   // Event creation context for click-and-drag
   const { actions } = useEventCreation();
 
-  // Scroll vertically to 7am on mount for a sensible default view. Hour
-  // labels sit centered on their line, so stop a little above it to show
-  // the whole "7 AM" label.
+  // Back from another view, the grid is where it was left. The first
+  // time, it starts at 7am; hour labels sit centered on their line, so it
+  // stops a little above it to show the whole "7 AM" label.
   useLayoutEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop =
-        DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE;
+    const grid = scrollRef.current;
+    if (!grid) {
+      return;
     }
+    grid.scrollTop =
+      leftAtScrollTop ??
+      DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE;
+    return () => {
+      leftAtScrollTop = grid.scrollTop;
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -719,7 +726,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 
         {/* Event creation popover - shows after click-and-drag */}
         <EventCreationPopover />
-        <RecurringDeleteDialog />
       </div>
     </div>
   );

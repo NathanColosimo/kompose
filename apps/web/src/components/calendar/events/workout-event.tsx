@@ -2,20 +2,13 @@
 
 import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
 import type { ItemLayout } from "@kompose/state/collision-utils";
-import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
-import { memo, useId } from "react";
+import { memo } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   isoStringToZonedDateTime,
   minutesFromMidnight,
 } from "@/lib/temporal-utils";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import {
@@ -23,10 +16,12 @@ import {
   blockHorizontalStyle,
   blockStackStyle,
 } from "../event-position";
-import { BlockContent, eventColor } from "./block-content";
-import { WORKOUT_STAT_ICONS, WorkoutDetails } from "./workout-details";
-
-const WORKOUT_COLOR = eventColor("var(--workout)");
+import { BlockContent } from "./block-content";
+import {
+  WORKOUT_COLOR,
+  WORKOUT_STAT_ICONS,
+  WorkoutPopover,
+} from "./workout-details";
 
 interface WorkoutEventProps {
   /** Calendar date this column represents — used for clamping cross-day workouts */
@@ -84,8 +79,6 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
   const top = (startMinutes / 60) * PIXELS_PER_HOUR;
   const height = Math.max(20, (durationMinutes / 60) * PIXELS_PER_HOUR);
 
-  const titleId = useId();
-  const narrowWindow = useIsMobile();
   const label = title || "Workout";
   const blockDetails = workoutBlockStats(details).map((stat) => ({
     icon: WORKOUT_STAT_ICONS[stat.key],
@@ -107,8 +100,14 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
         ...blockStackStyle(layout?.zIndex),
       }}
     >
-      <Popover>
-        <PopoverTrigger
+      <WorkoutPopover
+        details={details}
+        end={workoutEnd}
+        source={source}
+        start={workoutStart}
+        title={label}
+      >
+        <button
           className={cn(
             "event-surface focus-visible:ring-ring/60 block h-full w-full cursor-pointer overflow-hidden rounded-[5px] pr-1.5 pl-2 text-left outline-none focus-visible:ring-2",
             Math.min(
@@ -119,6 +118,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
               : "py-1"
           )}
           style={WORKOUT_COLOR}
+          type="button"
         >
           <BlockContent
             details={blockDetails}
@@ -129,25 +129,8 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
             title={label}
             uncoveredMinutes={layout?.uncoveredMinutes}
           />
-        </PopoverTrigger>
-        <PopoverContent
-          align={narrowWindow ? "center" : "start"}
-          aria-labelledby={titleId}
-          className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
-          collisionPadding={8}
-          // Focus stays on the block, and its text names the workout.
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          side={narrowWindow ? "bottom" : "right"}
-        >
-          <WorkoutDetails
-            details={details}
-            source={source}
-            time={formatTimeRange(workoutStart, workoutEnd)}
-            title={label}
-            titleId={titleId}
-          />
-        </PopoverContent>
-      </Popover>
+        </button>
+      </WorkoutPopover>
     </div>
   );
 });
