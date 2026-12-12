@@ -1,6 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { formatDayLabel } from "@/lib/time-format";
 
 type DatedTask = Pick<
   TaskSelectDecoded,
@@ -8,13 +7,14 @@ type DatedTask = Pick<
 >;
 
 /**
- * In a day, tasks with no time come first (those that start, then those
- * due), as Today lists them, then the rest by time.
+ * Unfinished tasks that start, or with no start are due, after `today`,
+ * by day. In a day, tasks with no time come first (those that start, then
+ * those due), as Today lists them, then the rest by time.
  */
-export function upcomingSections<Task extends DatedTask>(
+export function upcomingDays<Task extends DatedTask>(
   tasks: readonly Task[],
   today: Temporal.PlainDate
-): { data: Task[]; title: string }[] {
+): { date: Temporal.PlainDate; tasks: Task[] }[] {
   const upcoming: { date: Temporal.PlainDate; task: Task }[] = [];
   for (const task of tasks) {
     const date = task.startDate ?? task.dueDate;
@@ -38,15 +38,14 @@ export function upcomingSections<Task extends DatedTask>(
       )
   );
 
-  const sections: { data: Task[]; title: string }[] = [];
-  let day: Temporal.PlainDate | null = null;
+  const days: { date: Temporal.PlainDate; tasks: Task[] }[] = [];
   for (const { date, task } of upcoming) {
-    if (day?.equals(date)) {
-      sections.at(-1)?.data.push(task);
+    const last = days.at(-1);
+    if (last?.date.equals(date)) {
+      last.tasks.push(task);
     } else {
-      sections.push({ data: [task], title: formatDayLabel(date, today) });
-      day = date;
+      days.push({ date, tasks: [task] });
     }
   }
-  return sections;
+  return days;
 }

@@ -5,13 +5,13 @@ import {
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
-export type SidebarLeftBaseViewId = "inbox" | "today";
+export type SidebarLeftBaseViewId = "inbox" | "today" | "upcoming";
 
 /**
  * Persisted selection for the left sidebar.
  * Tag selections store only the tag id and rehydrate against live tag data.
  */
-type SidebarLeftViewSelection =
+export type SidebarLeftViewSelection =
   | { type: "base"; id: SidebarLeftBaseViewId }
   | { type: "tag"; tagId: string };
 
