@@ -20,6 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
+import { readChecklist } from "@/components/tasks/checklist";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
@@ -1390,7 +1391,7 @@ export function TaskCard({
           >
             <View className="min-w-0 flex-1">
               <BlockText
-                description={description}
+                description={description && readChecklist(description).notes}
                 details={details}
                 end={end}
                 minutes={textMinutes}
