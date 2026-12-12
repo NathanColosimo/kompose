@@ -1,3 +1,4 @@
+import { EDGE_SCROLL_ZONE } from "@kompose/state/edge-scroll";
 import { Temporal } from "temporal-polyfill";
 
 /** A dragged block (a task or an event) snaps to this many minutes. */
@@ -278,41 +279,6 @@ export function snapBlockResize({
     : { allDay: false, days: 0, lengthen: to - from, minutes: 0 };
 }
 
-/** A held block scrolls the grid from this near its top or bottom edge. */
-const EDGE_SCROLL_ZONE_PT = 64;
-/** The scroll's speed where the zone starts and at the edge itself, in points a second. */
-const EDGE_SCROLL_SLOWEST = 90;
-const EDGE_SCROLL_FASTEST = 600;
-
-/**
- * In points a second, negative toward midnight. Slow where the zone starts,
- * so a block can be eased the last quarter hour, and fastest at the edge
- * and past it.
- */
-export function edgeScrollSpeed({
-  bottom,
-  top,
-  y,
-}: {
-  bottom: number;
-  top: number;
-  y: number;
-}): number {
-  "worklet";
-  const into = Math.max(
-    top + EDGE_SCROLL_ZONE_PT - y,
-    y - (bottom - EDGE_SCROLL_ZONE_PT)
-  );
-  if (into <= 0) {
-    return 0;
-  }
-  const depth = Math.min(into / EDGE_SCROLL_ZONE_PT, 1);
-  const speed =
-    EDGE_SCROLL_SLOWEST +
-    (EDGE_SCROLL_FASTEST - EDGE_SCROLL_SLOWEST) * depth * depth;
-  return y < (top + bottom) / 2 ? -speed : speed;
-}
-
 /** A held block pages the days from this near the left or right edge. */
 const EDGE_PAGE_ZONE_PT = 24;
 
@@ -333,7 +299,7 @@ export function edgePageDirection({
 }
 
 /** How far above the grid's bottom the corner over the closed tray's button reaches. */
-const TRAY_BUTTON_CORNER_PT = 2 * EDGE_SCROLL_ZONE_PT;
+const TRAY_BUTTON_CORNER_PT = 2 * EDGE_SCROLL_ZONE;
 
 /**
  * The grid's bottom left corner, over the closed tray's button, where a
@@ -352,17 +318,4 @@ export function isOverTrayButtonCorner({
 }): boolean {
   "worklet";
   return x < left + EDGE_PAGE_ZONE_PT && y > bottom - TRAY_BUTTON_CORNER_PT;
-}
-
-/** A finger is headed to an edge once it has moved this far toward it. */
-const TOWARD_EDGE_PT = 12;
-
-/**
- * `direction` is negative for up or left. A block taken near an edge and
- * held still neither scrolls nor pages: it has to be dragged toward the
- * edge first.
- */
-export function isHeadedTo(direction: number, travel: number): boolean {
-  "worklet";
-  return direction !== 0 && travel * Math.sign(direction) >= TOWARD_EDGE_PT;
 }
