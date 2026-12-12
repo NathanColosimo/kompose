@@ -38,8 +38,8 @@ how ⤢ hands the draft to the page.
 
 A task's checklist has no table or column: it is the Markdown task items
 that its notes (`description`) start with
-(`packages/state/src/checklist.ts`). The web app shows them as
-the text they are, and whatever else writes `description` writes the
+(`packages/state/src/checklist.ts`). The web's task editors read and write
+them the same way, and whatever else writes `description` writes the
 checklist with it.
 
 ```
@@ -49,5 +49,4 @@ checklist with it.
 Budget is in the shared sheet.
 ```
 
-Not built: an item of several lines (pasted line breaks become spaces), and
-showing the checklist on the web as anything but text.
+Not built: an item of several lines (pasted line breaks become spaces).

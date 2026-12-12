@@ -6,13 +6,14 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Clock } from "lucide-react";
+import { CalendarClock, CalendarDays, Clock, ListChecks } from "lucide-react";
 import { memo, useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
@@ -60,6 +61,7 @@ export const TaskItem = memo(function TaskItemInner({
       : null;
 
   const isDone = task.status === "done";
+  const checklist = checklistProgress(task.description);
   const isPastDue =
     !isDone &&
     task.dueDate !== null &&
@@ -131,6 +133,13 @@ export const TaskItem = memo(function TaskItemInner({
                 })}
                 {/* Tag and Inbox lists have no Overdue heading to say so. */}
                 {isPastDue ? <span className="sr-only">(overdue)</span> : null}
+              </span>
+            ) : null}
+            {checklist ? (
+              <span className="flex items-center gap-1">
+                <ListChecks className="size-3" />
+                <span className="sr-only">Checklist</span>
+                {checklist.done}/{checklist.total}
               </span>
             ) : null}
             {task.tags
