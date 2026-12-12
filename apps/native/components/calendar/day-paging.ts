@@ -3,6 +3,21 @@ import type { Temporal } from "temporal-polyfill";
 /** Two, so a second swipe that starts before the first has settled still finds its page drawn. */
 const PAGES_AROUND = 2;
 
+/**
+ * The days whose events are loaded around the picked day: each day a page
+ * drawn around its week can show, so a turn lands on a page whose events
+ * are there. A week for each page drawn either side, one for the page a turn
+ * leaves drawn until it settles, and six because the week can start six
+ * days before the picked day.
+ */
+export function eventDays(picked: Temporal.PlainDate) {
+  const days = (PAGES_AROUND + 1) * 7 + 6;
+  return {
+    first: picked.subtract({ days }),
+    last: picked.add({ days }),
+  };
+}
+
 const FLING_POINTS_PER_SECOND = 400;
 
 export interface DayStrip {
