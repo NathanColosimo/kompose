@@ -50,9 +50,13 @@ import {
 import { cn } from "@/lib/utils";
 import {
   CREATE_EVENT_REQUEST_TTL_MS,
+  chooseDayCountAtom,
   createEventRequestedAtom,
+  openDayFromWeekAtom,
+  openedFromWeekAtom,
   scrollToNowRequestedAtom,
   visibleDaysAtom,
+  WEEK_DAYS,
 } from "@/state/calendar-navigation";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
@@ -566,6 +570,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 
   // Each day column width as percentage of the parent container
   const dayColumnWidth = `${100 / visibleDays.length}%`;
+  const isWeek = visibleDays.length === WEEK_DAYS;
+  const openDayFromWeek = useSetAtom(openDayFromWeekAtom);
+  const chooseDayCount = useSetAtom(chooseDayCountAtom);
+  const backToWeek =
+    useAtomValue(openedFromWeekAtom) && visibleDays.length === 1
+      ? () => chooseDayCount(WEEK_DAYS)
+      : undefined;
 
   return (
     <div className="flex h-full">
@@ -615,6 +626,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                     date={day}
                     key={dayKey}
                     metrics={metricsByDay.get(dayKey)}
+                    onBackToWeek={backToWeek}
+                    onOpenDay={isWeek ? openDayFromWeek : undefined}
                     showStatsRow={showStatsRow}
                     width={dayColumnWidth}
                   />

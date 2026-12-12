@@ -1,14 +1,16 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import {
-  currentDateAtom,
-  visibleDaysCountAtom,
-} from "@kompose/state/atoms/current-date";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { goToTodayAtom, turnPageAtom } from "@/state/calendar-navigation";
+import {
+  chooseDayCountAtom,
+  goToTodayAtom,
+  moveDayAtom,
+  turnPageAtom,
+  WEEK_DAYS,
+} from "@/state/calendar-navigation";
 import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
@@ -44,9 +46,9 @@ export function CalendarHotkeys() {
   const [sidebarLeftOpen, setSidebarLeftOpen] = useAtom(sidebarLeftOpenAtom);
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
-  const setCurrentDate = useSetAtom(currentDateAtom);
-  const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
+  const chooseDayCount = useSetAtom(chooseDayCountAtom);
   const turnPage = useSetAtom(turnPageAtom);
+  const moveDay = useSetAtom(moveDayAtom);
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
@@ -64,15 +66,15 @@ export function CalendarHotkeys() {
 
   useHotkeys("c", requestCreateEvent, hotkeyOptions, [requestCreateEvent]);
 
-  useHotkeys("1", () => setVisibleDaysCount(1), hotkeyOptions, []);
-  useHotkeys("2", () => setVisibleDaysCount(2), hotkeyOptions, []);
-  useHotkeys("3", () => setVisibleDaysCount(3), hotkeyOptions, []);
-  useHotkeys("4", () => setVisibleDaysCount(4), hotkeyOptions, []);
-  useHotkeys("5", () => setVisibleDaysCount(5), hotkeyOptions, []);
-  useHotkeys("6", () => setVisibleDaysCount(6), hotkeyOptions, []);
-  useHotkeys("7", () => setVisibleDaysCount(7), hotkeyOptions, []);
-
-  useHotkeys("w", () => setVisibleDaysCount(7), hotkeyOptions, []);
+  useHotkeys(
+    ["1", "2", "3", "4", "5", "6"],
+    (_event, { hotkey }) => chooseDayCount(Number(hotkey)),
+    hotkeyOptions,
+    [chooseDayCount]
+  );
+  useHotkeys(["7", "w"], () => chooseDayCount(WEEK_DAYS), hotkeyOptions, [
+    chooseDayCount,
+  ]);
 
   useHotkeys(
     "t",
@@ -114,19 +116,8 @@ export function CalendarHotkeys() {
   useHotkeys("ArrowLeft", () => turnPage(-1), hotkeyOptions, [turnPage]);
   useHotkeys("ArrowRight", () => turnPage(1), hotkeyOptions, [turnPage]);
 
-  useHotkeys(
-    "shift+ArrowLeft",
-    () => setCurrentDate((date) => date.subtract({ days: 1 })),
-    hotkeyOptions,
-    [setCurrentDate]
-  );
-
-  useHotkeys(
-    "shift+ArrowRight",
-    () => setCurrentDate((date) => date.add({ days: 1 })),
-    hotkeyOptions,
-    [setCurrentDate]
-  );
+  useHotkeys("shift+ArrowLeft", () => moveDay(-1), hotkeyOptions, [moveDay]);
+  useHotkeys("shift+ArrowRight", () => moveDay(1), hotkeyOptions, [moveDay]);
 
   return null;
 }

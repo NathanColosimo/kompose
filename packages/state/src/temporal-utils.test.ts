@@ -10,6 +10,7 @@ import {
   formatTimeRange,
   moveEventStart,
   nearestSlotMinutes,
+  weekOf,
 } from "./temporal-utils";
 
 const zone = "America/New_York";
@@ -372,4 +373,12 @@ describe("moveEventStart", () => {
       "2026-11-01 00:00:00 → 2026-11-01 03:00:00"
     );
   });
+});
+
+test("a week starts on its Sunday", () => {
+  const weekOfDay = (date: string) =>
+    weekOf(Temporal.PlainDate.from(date)).toString();
+  expect(weekOfDay("2026-12-09")).toBe("2026-12-06");
+  expect(weekOfDay("2026-12-06")).toBe("2026-12-06");
+  expect(weekOfDay("2026-12-12")).toBe("2026-12-06");
 });

@@ -10,8 +10,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | --------- | -------------------------------------- |
 | `⌘K`      | Open command bar (works in inputs too) |
 | `c`       | New event at the next half hour today (9 AM tomorrow once today is over; else 9 AM on the first visible day); also "Create event" in the command bar. Without a Google calendar, the create popover's Event tab says why. The grid's time slots are mouse-only, so this is the keyboard and screen-reader path. |
-| `1` - `7` | Set visible days count (1-7 days)      |
-| `w`       | Week view (7 days)                     |
+| `1` - `6` | Show 1 to 6 days from the selected date |
+| `7`, `w`  | Week, Sunday to Saturday around the selected date |
 | `t`       | Go to today and switch sidebar to Today |
 | `i`       | Switch sidebar to Inbox                |
 | `l`       | Toggle left sidebar                    |
@@ -19,8 +19,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `s`       | Toggle both sidebars (synced)          |
 | `←`       | Navigate back by visible days count    |
 | `→`       | Navigate forward by visible days count |
-| `Shift+←` | Navigate back 1 day                    |
-| `Shift+→` | Navigate forward 1 day                 |
+| `Shift+←` | Navigate back 1 day (not in Week)      |
+| `Shift+→` | Navigate forward 1 day (not in Week)   |
 
 ## iPad (native app)
 
@@ -34,8 +34,7 @@ web:
   page. The phone layout offers 1 to 3 days, so it shows at most 3 of a
   larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
-  the agenda); `Shift+←` and `Shift+→` move a day only where the days aren't
-  whole weeks.
+  the agenda).
 - `Esc` closes the task or event composer as a tap outside it does, then
   the open page, Settings or the Calendars popover. `⌘↩` adds from a
   composer too.
