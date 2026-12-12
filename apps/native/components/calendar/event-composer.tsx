@@ -11,7 +11,10 @@ import { CalendarClock, ChevronsUpDown, Repeat } from "lucide-react-native";
 import React from "react";
 import { View } from "react-native";
 import type { Temporal } from "temporal-polyfill";
-import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import type {
+  EventDraft,
+  EventEdits,
+} from "@/components/calendar/calendar-editor-types";
 import { describeWhen } from "@/components/calendar/event-times";
 import {
   COMPOSER_CHIP,
@@ -24,7 +27,6 @@ import {
 } from "@/components/composer";
 import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
-import type { EventEdits } from "@/hooks/use-event-editor";
 import {
   draftFromEvent,
   eventEditorDraftAtom,

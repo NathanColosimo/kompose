@@ -34,6 +34,24 @@ export interface EventTimes {
 }
 
 /**
+ * Moving the start in either picker also moves the end. Until the user
+ * edits the end, derive all of it from the latest reading. Keeping even
+ * just the old clock can add a day when the new range crosses midnight.
+ */
+export function mergeEventEdits<
+  T extends Partial<Record<keyof EventTimes | "endMoment", unknown>>,
+>(edits: Partial<T>, changed: Partial<T>): Partial<T> {
+  if (
+    (changed.startDate || changed.startTime) &&
+    !("allDay" in changed || "endDate" in edits || "endTime" in edits)
+  ) {
+    const { endDate, endTime, endMoment, ...manual } = changed;
+    return { ...edits, ...manual };
+  }
+  return { ...edits, ...changed };
+}
+
+/**
  * Days that are the start's own are left out of the rule, as the Repeat
  * rows leave them, so moving the start moves the series.
  */
@@ -72,6 +90,56 @@ function repeatRule(
 }
 
 const WEEKDAY_ORDER: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+/** Google can repeat on the last Friday, even though a task can only
+ * keep its first occurrence. Leave unsupported bounds in the title. */
+function monthlyWeekdayRule(read: ParsedTask) {
+  const repeats = read.spans.filter(({ label }) => label === "R");
+  const [span] = repeats;
+  const start = read.startDate;
+  if (
+    !span ||
+    repeats.length !== 1 ||
+    !start ||
+    read.dueDate ||
+    read.spans.some(({ label }) => label === "U")
+  ) {
+    return null;
+  }
+  const { repeat } = readWhen(span.text).phrase;
+  const rule = repeat?.monthRule;
+  if (
+    !(repeat && rule?.repeats) ||
+    typeof rule.day !== "number" ||
+    repeat.until ||
+    repeat.span ||
+    repeat.unsupported
+  ) {
+    return null;
+  }
+  const weekday = WEEKDAY_ORDER[rule.day - 1];
+  // A fifth weekday may have rolled into the following month.
+  if (
+    weekday !== weekdayCodeOf(start) ||
+    rule.nths.some((nth) => nth > 5) ||
+    !rule.nths.some((nth) =>
+      nth === -1
+        ? start.day + 7 > start.daysInMonth
+        : nth === Math.ceil(start.day / 7)
+    )
+  ) {
+    return null;
+  }
+  return buildGoogleEventRecurrenceRule({
+    byDay: rule.nths.map((nth) => `${nth}${weekday}`),
+    end: repeat.count
+      ? { count: repeat.count, type: "count" }
+      : { type: "none" },
+    freq: "MONTHLY",
+    interval: repeat.interval,
+    monthDays: [],
+  });
+}
 
 const FIRST_WEEKDAY_PATTERN = /\b(?<day>mo|tu|we|th|fr|sa|su)/iu;
 
@@ -267,10 +335,14 @@ export function readEventTitle<Draft extends EventTimes>(
   if (!(read && (timed || read.allDay))) {
     return { draft: initial, title: null };
   }
+  const startDate = read.startDate ?? initial.startDate;
+  const rule = read.recurrence
+    ? repeatRule(read.recurrence, startDate, timeZone)
+    : monthlyWeekdayRule(read);
   const dropped: Label[] = ["S", "M"];
-  if (read.recurrence) {
+  if (rule) {
     dropped.push("R");
-    if (read.recurrence.until && deadlineEndsRepeat(read.spans, text)) {
+    if (read.recurrence?.until && deadlineEndsRepeat(read.spans, text)) {
       dropped.push("U");
     }
   }
@@ -284,10 +356,6 @@ export function readEventTitle<Draft extends EventTimes>(
     return { draft: initial, title: null };
   }
 
-  const startDate = read.startDate ?? initial.startDate;
-  const rule = read.recurrence
-    ? repeatRule(read.recurrence, startDate, timeZone)
-    : null;
   const recurrence = rule ? [rule] : initial.recurrence;
   if (read.allDay) {
     const last = read.dueDate ?? startDate;

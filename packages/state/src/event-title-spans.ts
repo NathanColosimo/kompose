@@ -20,6 +20,11 @@ const ALL_DAY = String.raw`\b(?:all[\s-]?day(?:\s+long)?|al+\s+day|all\s+dy|(?:t
 const ALL_DAY_PATTERN = new RegExp(ALL_DAY, "giu");
 /** "1:1" is a meeting, not one o'clock. */
 const ONE_ON_ONE_PATTERN = /\b1\s?(?::|-on-|on)\s?1\b/giu;
+const BEFORE_ALL_DAY = new RegExp(
+  String.raw`\b(?:\w+\s+(?:to|through)\s+)?\w+(?=\s+${ALL_DAY}\s*$)`,
+  "giu"
+);
+const DAY_JOINER = /\s+(?:to|through)\s+/iu;
 const ALL_DAY_WORDS_PATTERN = new RegExp(`^${ALL_DAY}$`, "iu");
 /** The plural is a repeat ("Fridays"), though the model's tokens say "friday". */
 const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
@@ -38,6 +43,7 @@ const LEADING_TIME_PATTERN =
 /** One time of day and nothing more: "5", "5:30pm", "5p", "noon". */
 const ONE_TIME_PATTERN =
   /^(?:\d{1,2}(?::[0-5]\d)?\s*(?:[ap]\.?(?:m\.?)?)?|noon|midnight)$/iu;
+const DASH_BEFORE = /[-–—]\s*$/u;
 const RANGE_GAP_PATTERN = /^\s*(?:-|–|to)\s*$/iu;
 const TRAILING_HOUR_PATTERN = /(?<=^|\s)\d{1,2}(?::[0-5]\d)?$/u;
 /** "Room 2 - 4pm" is room 2 at 4pm. */
@@ -101,11 +107,13 @@ const AT_CUE_PATTERN = /(?:^|\s)(?:at|@)\s*$/iu;
  * evening, on today when that's still ahead. "tonight at 8" says its own.
  */
 function inTheEvening(span: Span, text: string): Span {
+  if (span.label !== "S" && span.label !== "R") {
+    return span;
+  }
   // "at [8 on dec 19]": the model can leave the clock's cue out.
   const cue = AT_CUE_PATTERN.test(text.slice(0, span.start)) ? "at " : "";
   const { end, part: dayPart, time } = readWhen(cue + span.text).phrase;
   if (
-    !(span.label === "S" || span.label === "R") ||
     time?.meridiem !== null ||
     end?.meridiem ||
     dayPart ||
@@ -196,18 +204,53 @@ const LITERAL_NUMBER_PATTERN = /^(?:24\/7|\d+\.\d+)$/u;
 const MEAL_LEAD_PATTERN =
   /^(?<meal>breakfast|brunch|lunch|dinner|supper)\b\s*(?<rest>\S.*)$/iu;
 
+const RELATIVE_TO_EVENT = /^(?:before|after)\s/iu;
+const EXAM_SUBJECT =
+  /^(?:prep|math|exam|practice|tutoring|test|registration)\b/iu;
+const EDITION_YEAR = /^20\d{2}(?=\s+(?:at|@)\s|$)/iu;
+
+function isTitleText(
+  span: Span,
+  previous: Span | undefined,
+  next: Span | undefined,
+  text: string
+) {
+  // SAT names the exam in "SAT prep". Lowercase "sat" can still set a day.
+  if (span.text === "SAT" && next?.label === "T") {
+    return (
+      EXAM_SUBJECT.test(next.text) && !text.slice(span.end, next.start).trim()
+    );
+  }
+  // "Walk after dinner at 8": preserve the context when only the following
+  // span supplies the clock. The cue "at" is removed with that clock.
+  if (next?.label === "S" && RELATIVE_TO_EVENT.test(span.text)) {
+    const { phrase } = readWhen(span.text);
+    return !(phrase.day || phrase.part || phrase.time || phrase.repeat);
+  }
+  return (
+    LITERAL_NUMBER_PATTERN.test(span.text) &&
+    (span.text === "24/7" || (previous?.label === "T" && next?.label === "T"))
+  );
+}
+
 /** Words the model read as when that are the event's name. */
-function withTitleWords(spans: Span[]): Span[] {
+function withTitleWords(spans: Span[], text: string): Span[] {
   return spans.flatMap((span, index) => {
     if (span.label !== "S" && span.label !== "U") {
       return [span];
     }
-    const literal =
-      LITERAL_NUMBER_PATTERN.test(span.text) &&
-      (span.text === "24/7" ||
-        (spans[index - 1]?.label === "T" && spans[index + 1]?.label === "T"));
-    if (literal) {
+    if (isTitleText(span, spans[index - 1], spans[index + 1], text)) {
       return [{ ...span, label: "T" as const }];
+    }
+    // A year alone sets no day ("2027 strategy workshop"). Keep it even
+    // when the model includes the following clock ("Just Dance 2026 at 4pm").
+    const year = EDITION_YEAR.exec(span.text);
+    if (year && !AT_CUE_PATTERN.test(text.slice(0, span.start))) {
+      const end = span.start + year[0].length;
+      const title = part(span, span.start, end, "T");
+      return span.end === end
+        ? [title]
+        : [title, part(span, end + 1, span.end)];
     }
     const { meal, rest } = MEAL_LEAD_PATTERN.exec(span.text)?.groups ?? {};
     if (!(meal && rest && readWhen(rest).phrase.time)) {
@@ -249,7 +292,18 @@ function withUntil(
   } else {
     ({ spans, until } = splitUntil(spans, text));
   }
-  if (spans.some(({ label }) => label === "S")) {
+  const start = spans.find(({ label }) => label === "S");
+  if (start) {
+    // "12/14 - Dr. Chen - 2 PM": the day and clock straddle the title.
+    const last = spans.at(-1);
+    if (
+      last?.label === "U" &&
+      ONE_TIME_PATTERN.test(last.text) &&
+      DASH_BEFORE.test(text.slice(0, last.start)) &&
+      !readWhen(start.text).phrase.time
+    ) {
+      spans = spans.with(-1, { ...last, label: "S" });
+    }
     return { spans, until };
   }
   const dues = spans.filter(({ label }) => label === "U");
@@ -294,6 +348,26 @@ function relabel(spans: Span[], from: Label, to: Label): Span[] {
   );
 }
 
+function withOneOffDays(spans: Span[]) {
+  const repeats = spans.filter(({ label }) => label === "R");
+  if (!repeats.length) {
+    return spans;
+  }
+  const text = repeats.map((span) => span.text).join(" ");
+  const { phrase } = readWhen(text);
+  if (phrase.repeat || PLURAL_DAY_PATTERN.test(text)) {
+    return spans;
+  }
+  // Join a split schedule ("[R:once] [S:a day at noon]"). A repeat
+  // with no usable schedule ("twice a year") stays in the title.
+  return phrase.day ||
+    phrase.time ||
+    phrase.part ||
+    spans.some(({ label }) => label === "S")
+    ? relabel(spans, "R", "S")
+    : spans;
+}
+
 /** Whether `text` is all-day words and nothing else. */
 export function isAllDayWords(text: string) {
   return ALL_DAY_WORDS_PATTERN.test(text.trim());
@@ -335,7 +409,18 @@ export function eventSpans(original: Span[], text: string): EventSpans {
   };
   relabelMatches(ONE_ON_ONE_PATTERN, "T");
   const allDay = relabelMatches(ALL_DAY_PATTERN, "F");
-  spans = withTitleWords(spans);
+  // "Warehouse closed Friday to Sunday all day" can be one title span.
+  if (allDay && spans.every(({ label }) => label === "T" || label === "F")) {
+    const [days] = text.match(BEFORE_ALL_DAY) ?? [];
+    if (
+      days
+        ?.split(DAY_JOINER)
+        .every((day) => readWhen(day).phrase.day?.type === "weekday")
+    ) {
+      relabelMatches(BEFORE_ALL_DAY, "S");
+    }
+  }
+  spans = withTitleWords(spans, text);
 
   // "Focus till 5": a number after the title is the title's ("Chapter 5")
   // for a task, but after "until" it's when the event ends.
@@ -348,15 +433,7 @@ export function eventSpans(original: Span[], text: string): EventSpans {
       : span
   );
 
-  const repeats = spans.filter(({ label }) => label === "R");
-  const repeatText = repeats.map((span) => span.text).join(" ");
-  if (
-    repeats.length &&
-    !readWhen(repeatText).phrase.repeat &&
-    !PLURAL_DAY_PATTERN.test(repeatText)
-  ) {
-    spans = relabel(spans, "R", "S");
-  }
+  spans = withOneOffDays(spans);
 
   spans = withHourRanges(spans, text);
   const ending = withUntil(spans, text);

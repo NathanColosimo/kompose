@@ -26,7 +26,7 @@
 #include <sys/sysctl.h>
 #endif
 
-#define ROW_TILE 16
+#define ROW_TILE 32
 
 // Each token's activations round to 0–126, 63 steps either side of their
 // midpoint: a product with an int8 weight fits int16, and an unsigned 7-bit
@@ -35,6 +35,7 @@
 
 // Four float32 lanes: a WebAssembly v128 or a NEON register. Each operation
 // rounds each lane exactly as the scalar one would.
+typedef int8_t i8x4 __attribute__((vector_size(4)));
 typedef float f32x4 __attribute__((vector_size(16)));
 typedef int32_t i32x4 __attribute__((vector_size(16)));
 
@@ -105,7 +106,7 @@ static int32_t padded(int32_t rows) {
 
 /**
  * Lay out an int8 weight [rows, cols] for task_parser_linear. For each tile
- * of 16 rows (kernel.ts's ROW_TILE) and each group of 4 columns, `packed`
+ * of ROW_TILE rows (as in kernel.ts) and each group of 4 columns, `packed`
  * holds the tile's rows one after another, 4 bytes each: one 16-byte vector
  * is 4 columns of 4 rows, and a dot product of 4 bytes per lane sums each
  * row's part with no horizontal reduction. Float32 scales, int32 row sums and
@@ -120,13 +121,16 @@ void task_parser_pack(const int8_t *weight, int8_t *packed, int32_t rows,
   for (int32_t r = 0; r < tiled; r += 1) {
     int8_t *out =
         packed + (size_t)(r / ROW_TILE) * ROW_TILE * cols + (r % ROW_TILE) * 4;
-    int32_t sum = 0;
-    for (int32_t c = 0; c < cols; c += 1) {
-      int8_t value = r < rows ? weight[(size_t)r * cols + c] : 0;
-      out[(c / 4) * ROW_TILE * 4 + c % 4] = value;
-      sum += value;
+    i32x4 sums = {0};
+    for (int32_t c = 0; c < cols; c += 4) {
+      i8x4 group = {0};
+      if (r < rows) {
+        __builtin_memcpy(&group, weight + (size_t)r * cols + c, sizeof group);
+      }
+      __builtin_memcpy(out + (size_t)c * ROW_TILE, &group, sizeof group);
+      sums += __builtin_convertvector(group, i32x4);
     }
-    row_sums[r] = sum;
+    row_sums[r] = sums[0] + sums[1] + sums[2] + sums[3];
   }
 }
 
@@ -138,14 +142,14 @@ typedef uint8_t u8x4 __attribute__((vector_size(4)));
 typedef i32x4 (*Dot4)(i32x4 acc, i8x16 w, i8x16 x);
 
 /**
- * sums0 and sums1 [16] = one tile of packed rows · tokens q0 and q1. Both
+ * sums0 and sums1 [ROW_TILE] = one tile of packed rows · tokens q0 and q1. Both
  * tokens share each weight load.
  */
 static inline __attribute__((always_inline)) void
-tile_pair(Dot4 dot, const int8_t *w, const uint8_t *q0, const uint8_t *q1,
-          int32_t cols, int32_t *sums0, int32_t *sums1) {
-  i32x4 acc0[4] = {0};
-  i32x4 acc1[4] = {0};
+tile(Dot4 dot, const int8_t *w, const uint8_t *q0, const uint8_t *q1,
+     int32_t cols, int32_t *sums0, int32_t *sums1) {
+  i32x4 acc0[ROW_TILE / 4] = {0};
+  i32x4 acc1[ROW_TILE / 4] = {0};
   for (int32_t c = 0; c < cols; c += 4, w += ROW_TILE * 4) {
     uint32_t group0;
     uint32_t group1;
@@ -153,7 +157,7 @@ tile_pair(Dot4 dot, const int8_t *w, const uint8_t *q0, const uint8_t *q1,
     __builtin_memcpy(&group1, q1 + c, 4);
     i8x16 x0 = (i8x16)(u32x4){group0, group0, group0, group0};
     i8x16 x1 = (i8x16)(u32x4){group1, group1, group1, group1};
-    for (int i = 0; i < 4; i += 1) {
+    for (int i = 0; i < ROW_TILE / 4; i += 1) {
       i8x16 weights;
       __builtin_memcpy(&weights, w + 16 * i, sizeof weights);
       acc0[i] = dot(acc0[i], weights, x0);
@@ -162,6 +166,18 @@ tile_pair(Dot4 dot, const int8_t *w, const uint8_t *q0, const uint8_t *q1,
   }
   __builtin_memcpy(sums0, acc0, sizeof acc0);
   __builtin_memcpy(sums1, acc1, sizeof acc1);
+}
+
+// Specialize the last tile for an odd token count. With the same input
+// and output for both lanes, clang eliminates the duplicate dot products.
+static inline __attribute__((always_inline)) void
+tile_pair(Dot4 dot, const int8_t *w, const uint8_t *q0, const uint8_t *q1,
+          int32_t cols, int32_t *sums0, int32_t *sums1) {
+  if (q0 == q1) {
+    tile(dot, w, q0, q0, cols, sums0, sums0);
+  } else {
+    tile(dot, w, q0, q1, cols, sums0, sums1);
+  }
 }
 
 typedef void (*TilePair)(const int8_t *, const uint8_t *, const uint8_t *,

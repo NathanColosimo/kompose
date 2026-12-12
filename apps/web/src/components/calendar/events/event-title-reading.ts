@@ -7,6 +7,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import type { TemporalFormValues } from "./event-edit-utils";
+import { moveEventFormStart } from "./event-edit-utils";
 
 /** The fields a new event's typed title can set: when it happens. */
 export interface WhenValues extends TemporalFormValues {
@@ -178,11 +179,24 @@ export function readWhen({
         text
       )
     : { draft: null, title: null };
-  if (!(draft && title)) {
-    return { title: null, values: { ...base, ...edits } };
-  }
-  const fromTitle = valuesOf(draft, base);
-  const values = { ...fromTitle, ...edits };
+  const fromTitle = draft && title ? valuesOf(draft, base) : base;
+  const moved =
+    edits.startDate || edits.startTime
+      ? moveEventFormStart(
+          fromTitle,
+          {
+            date: edits.startDate
+              ? pickerDateToTemporal(edits.startDate)
+              : undefined,
+            time:
+              !fromTitle.allDay && edits.startTime
+                ? Temporal.PlainTime.from(edits.startTime)
+                : undefined,
+          },
+          now.timeZoneId
+        )
+      : null;
+  const values = { ...fromTitle, ...moved, ...edits };
   return {
     title,
     values: whenChanged(base, fromTitle).startDate
