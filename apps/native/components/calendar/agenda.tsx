@@ -5,7 +5,10 @@ import {
   agendaRows,
   itemKey,
 } from "@kompose/state/agenda-rows";
-import { monthWindows } from "@kompose/state/atoms/current-date";
+import {
+  monthWindows,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import type {
   DayItem,
   DaySegment,
@@ -17,6 +20,7 @@ import type {
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   createContext,
@@ -240,24 +244,25 @@ function ItemRow({
           </Text>
           {details.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
-              {details.map((detail) => (
-                <View
-                  className="max-w-full flex-row items-center gap-1"
-                  key={detail.label}
-                >
-                  <Icon
-                    as={detail.icon}
-                    className="text-muted-foreground"
-                    size={13}
-                  />
-                  <Text
-                    className="text-muted-foreground shrink text-[13px]"
-                    numberOfLines={1}
+              {details.map((detail) => {
+                const tint = detail.danger
+                  ? "text-destructive"
+                  : "text-muted-foreground";
+                return (
+                  <View
+                    className="max-w-full flex-row items-center gap-1"
+                    key={detail.label}
                   >
-                    <MatchText search={search} text={detail.label} />
-                  </Text>
-                </View>
-              ))}
+                    <Icon as={detail.icon} className={tint} size={13} />
+                    <Text
+                      className={`shrink text-[13px] ${tint}`}
+                      numberOfLines={1}
+                    >
+                      <MatchText search={search} text={detail.label} />
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           ) : null}
         </View>
@@ -321,7 +326,8 @@ export function TaskRow({
   task: TaskSelectDecoded;
   times: TaskSegment | "allDay" | null;
 }) {
-  const details = taskDetails(task);
+  const today = useAtomValue(todayPlainDateAtom);
+  const details = taskDetails(task, today);
   const isDone = task.status === "done";
   let timeLines: string[] = [];
   if (times === "allDay") {
