@@ -139,19 +139,24 @@ function Bar({
   const surface = useEventSurface(color);
   const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
+  // An untagged task is the day grid's neutral card, with no stripe.
+  const isNeutral = color === undefined;
   return (
     <View
-      className={`flex-row overflow-hidden ${done ? "opacity-60" : ""}`}
+      className={`flex-row overflow-hidden ${isNeutral ? "border-foreground/20 bg-card items-center border" : ""} ${done ? "opacity-60" : ""}`}
       style={{
-        backgroundColor: surface.fill,
+        backgroundColor: isNeutral ? undefined : surface.fill,
         borderBottomLeftRadius: startRadius,
         borderBottomRightRadius: endRadius,
+        // A bar that runs on has no edge where its parts meet.
+        borderLeftWidth: continuesBefore ? 0 : undefined,
+        borderRightWidth: continuesAfter ? 0 : undefined,
         borderTopLeftRadius: startRadius,
         borderTopRightRadius: endRadius,
         height,
       }}
     >
-      {continuesBefore ? null : (
+      {continuesBefore || isNeutral ? null : (
         <View style={{ backgroundColor: surface.bar, width: 2 }} />
       )}
       <Text
