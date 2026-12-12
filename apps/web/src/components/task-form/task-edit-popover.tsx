@@ -152,15 +152,6 @@ function buildTaskEditValues(
   };
 }
 
-/**
- * Notes are saved trimmed, as on the phone. Notes that start like a checklist
- * item (`- [ ] call Sam`) lose the blank line that kept them notes while
- * typing, so they come back as checklist items.
- */
-function trimmedNotes(description: string): string | null {
-  return description.trim() || null;
-}
-
 function getSharedFieldsFromTaskValues(
   values: TaskFormValues
 ): CalendarCreateSharedFields {
@@ -453,7 +444,9 @@ function TaskEditForm({
         id: task.id,
         scope,
         task: {
-          description: trimmedNotes(values.description),
+          // Trimmed as on the phone: notes typed like a checklist item lose
+          // the blank line that kept them notes, and become checklist items.
+          description: values.description.trim() || null,
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
@@ -733,7 +726,7 @@ export function TaskCreateForm({
       const final = resolveDraft(parsed, text);
       createTask.mutate({
         ...final.values,
-        description: trimmedNotes(final.values.description),
+        description: final.values.description.trim() || null,
         title: final.title,
       });
     }
