@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { allDayLayout } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -82,10 +83,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
-import {
-  allDayLayout,
-  allDayRowHeight,
-} from "@/components/calendar/all-day-bars";
+import { allDayRowHeight } from "@/components/calendar/all-day-bars";
 import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
 import { useBlockMenus } from "@/components/calendar/block-menu";

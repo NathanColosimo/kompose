@@ -12,10 +12,6 @@ import {
   sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import {
-  normalizedGoogleColorsAtomFamily,
-  resolveGoogleEventColors,
-} from "@kompose/state/atoms/google-colors";
 import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type {
@@ -23,22 +19,15 @@ import type {
   PositionedItem,
 } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
-import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
+import { eventKey, googleEventsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   clampZonedDateTime,
   getDayBoundsZoned,
   isoStringToZonedDateTime,
   minutesFromMidnight,
-  zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import {
@@ -47,7 +36,7 @@ import {
   createEventRequestedAtom,
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
-
+import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
@@ -57,15 +46,13 @@ import {
   useEventCreation,
   useEventCreationState,
 } from "./event-creation/use-event-creation";
-import { eventColor } from "./events/block-content";
-import { EventEditPopover } from "./events/event-edit-popover";
 import { GoogleCalendarEvent } from "./events/google-event";
 import { RecurringDeleteDialog } from "./events/recurring-delete-dialog";
 import { SleepBand } from "./events/sleep-band";
 import { TaskEvent } from "./events/task-event";
 import { WorkoutEvent } from "./events/workout-event";
 import { keyboardCreateStart } from "./keyboard-create-start";
-import { COLUMN_FREE_STRIP, DayColumn } from "./time-grid/day-column";
+import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
 import { TimeGutter } from "./time-grid/time-gutter";
 
@@ -73,13 +60,8 @@ import { TimeGutter } from "./time-grid/time-gutter";
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
-const MAX_ALL_DAY_EVENTS = 2;
-const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
 
-type PositionedGoogleEvent = GoogleEventWithSource & {
-  start: Temporal.ZonedDateTime;
-  end: Temporal.ZonedDateTime;
-};
+const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
 
 type ScheduledTask = TaskSelectDecoded & {
   startDate: Temporal.PlainDate;
@@ -93,8 +75,6 @@ interface PositionedTaskSegment {
   start: Temporal.ZonedDateTime;
   task: ScheduledTask;
 }
-
-type AllDayGoogleEvent = GoogleEventWithSource & { date: Temporal.PlainDate };
 
 /**
  * Start and end, in minutes from midnight, of an item's part on one day. An
@@ -114,124 +94,6 @@ function dayPartMinutes(
         : endMinutes,
     startMinutes,
   };
-}
-
-/**
- * Clamp a positioned event to a single day's boundaries (midnight to midnight).
- * Returns null if the event doesn't overlap the given day.
- */
-function clampEventToDay(
-  event: PositionedGoogleEvent,
-  day: Temporal.PlainDate,
-  timeZone: string
-): PositionedGoogleEvent | null {
-  const { dayStart, dayEnd } = getDayBoundsZoned(day, timeZone);
-
-  if (
-    Temporal.ZonedDateTime.compare(event.end, dayStart) <= 0 ||
-    Temporal.ZonedDateTime.compare(event.start, dayEnd) >= 0
-  ) {
-    return null;
-  }
-
-  return {
-    ...event,
-    end: clampZonedDateTime(event.end, dayStart, dayEnd),
-    start: clampZonedDateTime(event.start, dayStart, dayEnd),
-  };
-}
-
-/** The date of an all-day event (one with a `date` and no `dateTime`), else null. */
-function allDayEventDate({
-  event,
-}: GoogleEventWithSource): Temporal.PlainDate | null {
-  if (!event.start.date || event.start.dateTime || event.end.dateTime) {
-    return null;
-  }
-  return Temporal.PlainDate.from(event.start.date);
-}
-
-/** The event's part on each of `days` it touches; an overnight event splits at midnight. */
-function daySegments(
-  event: PositionedGoogleEvent,
-  days: Temporal.PlainDate[],
-  timeZone: string
-): PositionedGoogleEvent[] {
-  if (event.start.toPlainDate().equals(event.end.toPlainDate())) {
-    return [event];
-  }
-  return days.flatMap((day) => clampEventToDay(event, day, timeZone) ?? []);
-}
-
-/** Buckets events by day key; events on days outside `days` are dropped. */
-function buildGoogleEventMaps({
-  days,
-  googleEvents,
-  timeZone,
-}: {
-  days: Temporal.PlainDate[];
-  googleEvents: GoogleEventWithSource[];
-  timeZone: string;
-}): {
-  timedEventsByDay: Map<string, PositionedGoogleEvent[]>;
-  allDayEventsByDay: Map<string, AllDayGoogleEvent[]>;
-} {
-  const timed = new Map<string, PositionedGoogleEvent[]>();
-  const allDay = new Map<string, AllDayGoogleEvent[]>();
-  for (const day of days) {
-    timed.set(day.toString(), []);
-    allDay.set(day.toString(), []);
-  }
-
-  for (const sourceEvent of googleEvents) {
-    const date = allDayEventDate(sourceEvent);
-    if (date) {
-      // All-day end dates are exclusive; a trip from the 11th to the 13th
-      // shows on the 11th and 12th.
-      const endDate = sourceEvent.event.end.date
-        ? Temporal.PlainDate.from(sourceEvent.event.end.date)
-        : date.add({ days: 1 });
-      for (const day of days) {
-        if (
-          Temporal.PlainDate.compare(day, date) >= 0 &&
-          Temporal.PlainDate.compare(day, endDate) < 0
-        ) {
-          allDay.get(day.toString())?.push({ ...sourceEvent, date });
-        }
-      }
-      continue;
-    }
-    const positioned = toPositionedGoogleEvent(sourceEvent, timeZone);
-    if (!positioned) {
-      continue;
-    }
-    for (const segment of daySegments(positioned, days, timeZone)) {
-      timed.get(segment.start.toPlainDate().toString())?.push(segment);
-    }
-  }
-
-  return { allDayEventsByDay: allDay, timedEventsByDay: timed };
-}
-
-function toPositionedGoogleEvent(
-  sourceEvent: GoogleEventWithSource,
-  timeZone: string
-): PositionedGoogleEvent | null {
-  const startStr =
-    sourceEvent.event.start.dateTime ?? sourceEvent.event.start.date;
-  const endStr = sourceEvent.event.end.dateTime ?? sourceEvent.event.end.date;
-
-  if (!(startStr && endStr)) {
-    return null;
-  }
-
-  try {
-    const start = isoStringToZonedDateTime(startStr, timeZone);
-    const end = isoStringToZonedDateTime(endStr, timeZone);
-    return { ...sourceEvent, end, start };
-  } catch {
-    return null;
-  }
 }
 
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
@@ -446,18 +308,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
     return grouped;
   }, [visibleDays, nearbyScheduledTasks, timeZone]);
 
-  // Group Google events by day (timed vs all-day) and keep them separate from tasks
-  const { timedEventsByDay, allDayEventsByDay } = useMemo(
-    () =>
-      buildGoogleEventMaps({
-        days: visibleDays,
-        googleEvents,
-        timeZone,
-      }),
-    [visibleDays, googleEvents, timeZone]
+  const calendars = useAtomValue(googleCalendarsDataAtom);
+  const { timed: timedEventsByDay, allDay } = useMemo(
+    () => googleEventsByDay(googleEvents, calendars, timeZone),
+    [googleEvents, calendars, timeZone]
   );
-
-  const hasGoogleEvents = googleEvents.length > 0;
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -492,13 +347,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
       }));
 
       // Convert google events to PositionedItems.
-      // Events are already clamped to day boundaries by buildGoogleEventMaps.
+
       const googleItems: PositionedItem[] = dayGoogleEvents.map((ge) => {
-        const { endMinutes, startMinutes } = dayPartMinutes(ge.start, ge.end);
+        const { endMinutes, startMinutes } = dayPartMinutes(
+          ge.segmentStart,
+          ge.segmentEnd
+        );
         return {
           endMinutes:
             endMinutes > startMinutes ? endMinutes : startMinutes + 30,
-          id: `google-${ge.accountId}-${ge.calendarId}-${ge.event.id}`,
+          id: `google-${eventKey(ge.source)}`,
           startMinutes,
           type: "google-event" as const,
         };
@@ -577,41 +435,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
             })}
           </div>
 
-          <div className="border-border bg-background/80 flex border-t">
-            {visibleDays.map((day) => {
-              const dayKey = day.toString();
-              const dayAllDay = allDayEventsByDay.get(dayKey) ?? [];
-
-              return (
-                <div
-                  className="border-border flex min-h-7 flex-col items-start gap-1 overflow-hidden border-r py-1 pl-px last:border-r-0"
-                  key={`${dayKey}-all-day`}
-                  // Same edges as the timed blocks below (blockHorizontalStyle).
-                  style={{
-                    paddingRight: COLUMN_FREE_STRIP + 1,
-                    width: dayColumnWidth,
-                  }}
-                >
-                  {dayAllDay
-                    .slice(0, MAX_ALL_DAY_EVENTS)
-                    .map((item: AllDayGoogleEvent) => (
-                      <AllDayEventChip
-                        item={item}
-                        key={`${item.accountId}-${item.calendarId}-${item.event.id}`}
-                        timeZone={timeZone}
-                      />
-                    ))}
-                  {dayAllDay.length > MAX_ALL_DAY_EVENTS ? (
-                    <AllDayOverflow
-                      day={day}
-                      items={dayAllDay}
-                      timeZone={timeZone}
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
+          <AllDayRow byDay={allDay} days={visibleDays} timeZone={timeZone} />
         </div>
       </div>
 
@@ -657,36 +481,29 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                       Tab moves through the day's events and tasks in time
                       order. */}
                   {[
-                    ...(hasGoogleEvents
-                      ? dayGoogleEvents.map(
-                          ({
-                            event,
-                            start,
-                            end,
-                            calendarId,
-                            accountId,
-                          }: PositionedGoogleEvent) => {
-                            const layoutKey = `google-${accountId}-${calendarId}-${event.id}`;
-                            const layout = dayLayouts?.get(layoutKey);
-                            return {
-                              node: (
-                                <GoogleCalendarEvent
-                                  accountId={accountId}
-                                  calendarId={calendarId}
-                                  end={end}
-                                  event={event}
-                                  // Keyed by identity, not times: a time change keeps the
-                                  // block (and an open editor's draft) mounted.
-                                  key={layoutKey}
-                                  layout={layout}
-                                  start={start}
-                                />
-                              ),
-                              order: layout?.zIndex ?? 0,
-                            };
-                          }
-                        )
-                      : []),
+                    ...dayGoogleEvents.map(
+                      ({ source, segmentStart, segmentEnd }) => {
+                        const { accountId, calendarId, event } = source;
+                        const layoutKey = `google-${eventKey(source)}`;
+                        const layout = dayLayouts?.get(layoutKey);
+                        return {
+                          node: (
+                            <GoogleCalendarEvent
+                              accountId={accountId}
+                              calendarId={calendarId}
+                              end={segmentEnd}
+                              event={event}
+                              // Keyed by identity, not times: a time change keeps the
+                              // block (and an open editor's draft) mounted.
+                              key={layoutKey}
+                              layout={layout}
+                              start={segmentStart}
+                            />
+                          ),
+                          order: layout?.zIndex ?? 0,
+                        };
+                      }
+                    ),
                     ...dayTaskSegments.map((segment) => {
                       const layoutKey = `task-${segment.task.id}`;
                       const layout = dayLayouts?.get(layoutKey);
@@ -747,106 +564,3 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 });
 
 DaysView.displayName = "DaysView";
-
-/** "+N more" for a day's all-day row: opens the day's full list. */
-function AllDayOverflow({
-  day,
-  items,
-  timeZone,
-}: {
-  day: Temporal.PlainDate;
-  items: AllDayGoogleEvent[];
-  timeZone: string;
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
-          type="button"
-        >
-          +{items.length - MAX_ALL_DAY_EVENTS} more
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1.5 p-2">
-        <p className="text-muted-foreground px-1 text-xs font-medium">
-          {day.toLocaleString(undefined, {
-            day: "numeric",
-            month: "long",
-            weekday: "long",
-          })}
-        </p>
-        {items.map((item) => (
-          <AllDayEventChip
-            item={item}
-            key={`${item.accountId}-${item.calendarId}-${item.event.id}`}
-            timeZone={timeZone}
-          />
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function AllDayEventChip({
-  item,
-  timeZone,
-}: {
-  item: AllDayGoogleEvent;
-  timeZone: string;
-}) {
-  const normalizedPalette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(item.accountId)
-  );
-  const calendars = useAtomValue(googleCalendarsDataAtom);
-
-  const calendar = calendars.find(
-    (c) => c.accountId === item.accountId && c.calendar.id === item.calendarId
-  );
-
-  const { background: backgroundColor } = resolveGoogleEventColors({
-    calendarBackgroundColor: calendar?.calendar.backgroundColor,
-    calendarForegroundColor: calendar?.calendar.foregroundColor,
-    colorId: item.event.colorId,
-    palette: normalizedPalette?.event,
-  });
-
-  // The whole event's dates, not the drawn day, so opening a multi-day
-  // event from a later day can't save it shorter.
-  const startDate = item.event.start.date
-    ? Temporal.PlainDate.from(item.event.start.date)
-    : item.date;
-  const endDate = item.event.end.date
-    ? Temporal.PlainDate.from(item.event.end.date)
-    : startDate.add({ days: 1 });
-  const startZdt = startOfDayZoned(startDate, timeZone);
-  const endZdt = startOfDayZoned(endDate, timeZone);
-
-  return (
-    <EventEditPopover
-      accountId={item.accountId}
-      calendarId={item.calendarId}
-      end={zonedDateTimeToDate(endZdt)}
-      event={item.event}
-      readOnly={
-        calendarEventEditBlockReason(
-          item.event,
-          calendar?.calendar.accessRole
-        ) !== null
-      }
-      readOnlyReason={calendarEventEditBlockReason(
-        item.event,
-        calendar?.calendar.accessRole
-      )}
-      start={zonedDateTimeToDate(startZdt)}
-    >
-      <button
-        className="event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium"
-        style={eventColor(backgroundColor)}
-        type="button"
-      >
-        {item.event.summary || "(No title)"}
-      </button>
-    </EventEditPopover>
-  );
-}
