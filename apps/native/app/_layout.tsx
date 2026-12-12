@@ -90,8 +90,15 @@ function RootLayoutContent() {
     return (
       <ThemeProvider value={theme}>
         <View className="bg-background flex-1">
-          <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-          <RootStack screenListeners={{ transitionEnd: pageSlid }}>
+          {/* iOS asks the root stack's top page for the status bar's style
+            (not a tab's own stack, and not `StatusBar`), and left unset it
+            follows iOS's appearance, not the app's. */}
+          <RootStack
+            screenListeners={{ transitionEnd: pageSlid }}
+            screenOptions={{
+              statusBarStyle: isDarkColorScheme ? "light" : "dark",
+            }}
+          >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="task/new" options={pageOptions} />
             <Stack.Screen name="task/[id]" options={pageOptions} />
