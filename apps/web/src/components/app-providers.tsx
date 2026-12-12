@@ -94,7 +94,7 @@ export default function AppProviders({
         {children}
       </StateProvider>
       {showReactQueryDevtools ? <ReactQueryDevtools /> : null}
-      {isCommandBarRoute ? null : <Toaster richColors />}
+      {isCommandBarRoute ? null : <Toaster />}
     </QueryClientProvider>
   );
 }

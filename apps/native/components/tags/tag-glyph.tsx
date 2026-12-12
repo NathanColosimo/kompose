@@ -25,6 +25,6 @@ export function TagGlyph({
   // Same ink as the web (--tag-ink-mix): darkened on paper for contrast.
   const ink = isDarkColorScheme
     ? swatch
-    : mixColor(swatch, THEME.light.foreground, 0.5);
+    : mixColor(swatch, THEME.light.foreground, 0.4);
   return <IconComponent color={ink} size={size ?? 14} />;
 }
