@@ -236,7 +236,18 @@ function TagsMenu() {
           <TagIcon className="size-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 gap-0 p-0" sideOffset={8}>
+      <PopoverContent
+        align="end"
+        className="w-72 gap-0 p-0"
+        // Radix reads Escape before the name fields do. In a field, the first
+        // Escape ends the edit; the next one closes the popover.
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+          }
+        }}
+        sideOffset={8}
+      >
         <div className="px-3 pt-3 pb-1">
           <h2 className="text-sm font-medium">Tags</h2>
         </div>
