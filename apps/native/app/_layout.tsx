@@ -4,10 +4,10 @@ import type { StateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack, ThemeProvider } from "expo-router";
+import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { Alert, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
@@ -28,6 +28,9 @@ import { createSecureStoreAdapter } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { orpc, queryClient } from "@/utils/orpc";
 
+SplashScreen.preventAutoHideAsync();
+const appearanceReady = restoreColorScheme();
+
 export const unstable_settings = {
   initialRouteName: "(tabs)",
 };
@@ -44,7 +47,10 @@ function SessionGateScreen({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   return (
-    <View className="bg-background flex-1 items-center justify-center p-6">
+    <View
+      className="bg-background flex-1 items-center justify-center p-6"
+      onLayout={SplashScreen.hide}
+    >
       <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
       <View className="gap-6">
         <View className="items-center gap-2">
@@ -89,7 +95,7 @@ function RootLayoutContent() {
     // the active scheme instead of always for light.
     return (
       <ThemeProvider value={theme}>
-        <View className="bg-background flex-1">
+        <View className="bg-background flex-1" onLayout={SplashScreen.hide}>
           <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
           <RootStack screenListeners={{ transitionEnd: pageSlid }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -133,11 +139,7 @@ function RootLayoutContent() {
   }
 
   if (isSessionPending) {
-    return (
-      <View className="bg-background flex-1 items-center justify-center">
-        <ActivityIndicator size="large" />
-      </View>
-    );
+    return null;
   }
 
   return (
@@ -160,9 +162,7 @@ const stateConfig: StateConfig = {
 };
 
 export default function RootLayout() {
-  React.useEffect(() => {
-    restoreColorScheme();
-  }, []);
+  React.use(appearanceReady);
 
   return (
     <QueryClientProvider client={queryClient}>
