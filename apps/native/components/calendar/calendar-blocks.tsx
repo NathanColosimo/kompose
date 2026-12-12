@@ -40,6 +40,7 @@ import {
   hyphenate,
   isStub,
   lineBottoms,
+  MORE_BADGE_PT,
   NARROW_BLOCK_PT,
   RAIL_BAR_PT,
   SLIM_BLOCK_PT,
@@ -358,6 +359,7 @@ function titleLinesLaidOut(kept: number, maxLines: number) {
 
 /** Keeps a title's words whole; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
+  besideBadge,
   maxLines,
   oneLine,
   onLines,
@@ -366,6 +368,7 @@ function BlockTitle({
   title,
   type,
 }: {
+  besideBadge: boolean;
   maxLines: number;
   oneLine: boolean;
   /** The lines the title takes, for fitting what goes under it. */
@@ -384,15 +387,25 @@ function BlockTitle({
   const words = titleWords(text);
   // How many of its words are drawn whole, or how iOS cuts it.
   const [kept, setKept] = useState(words.length);
-  if (kept === NOT_DRAWN) {
+  if (kept === NOT_DRAWN || (besideBadge && kept === CUT_BY_IOS)) {
     return null;
+  }
+  let shown = text;
+  if (kept > 0 && kept < words.length) {
+    shown = besideBadge
+      ? words.slice(0, kept).join(" ")
+      : cutTitle(words, kept);
   }
   return (
     <View
       className={oneLine ? "max-w-full" : "shrink"}
       // `scroll` clips as `hidden` does, but Yoga lays the text out at its
       // own height: under `hidden` the extra line never shows up.
-      style={{ maxHeight: maxLines * type.line * scale, overflow: "scroll" }}
+      style={{
+        marginRight: besideBadge ? MORE_BADGE_PT.width : undefined,
+        maxHeight: maxLines * type.line * scale,
+        overflow: "scroll",
+      }}
     >
       <Text
         allowFontScaling={false}
@@ -411,6 +424,12 @@ function BlockTitle({
             onLines?.(Math.min(lines.length, maxLines));
             return;
           }
+          if (besideBadge) {
+            // Only whole words beside the count, even if an ellipsis would
+            // push the last word off the line.
+            setKept(fit);
+            return;
+          }
           const firstTooLong = fit === 0 && kept === words.length;
           if (firstTooLong && !hyphenated) {
             setHyphenated(true);
@@ -425,7 +444,7 @@ function BlockTitle({
         }}
         style={blockType(type.size, type.line, scale)}
       >
-        {kept <= 0 || kept === words.length ? text : cutTitle(words, kept)}
+        {shown}
       </Text>
     </View>
   );
@@ -574,6 +593,7 @@ function BlockText({
   title,
   width,
 }: BlockTextProps) {
+  const besideBadge = minutes === 0;
   const widths = blockWidths(width);
   const { clockTime, narrow, wide } = widths;
   // Secondary text at AA contrast on every Google color in both themes.
@@ -594,7 +614,9 @@ function BlockText({
   // Short blocks keep one line, unless narrow: then the title takes the
   // lines (titleLines) and the time is left out.
   const isShort =
-    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
+    minutes > 0 &&
+    !narrow &&
+    minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
   const maxTitleLines = isShort
     ? 1
     : Math.min(
@@ -643,8 +665,9 @@ function BlockText({
         style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle
+          besideBadge={besideBadge}
           // The words that fit are found again for another title or room.
-          key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
+          key={`${title}\n${maxTitleLines}\n${width}\n${scale}\n${besideBadge}`}
           maxLines={maxTitleLines}
           oneLine={isShort}
           onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}

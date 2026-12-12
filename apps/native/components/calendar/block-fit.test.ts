@@ -261,6 +261,7 @@ test("a block's text stops above its badge", () => {
   expect(textAboveBadge({ bottom: 885, top: 840 }, 869)).toBe(29);
 });
 
-test("a block keeps its text where its badge is at its top", () => {
-  expect(textAboveBadge({ bottom: 885, top: 840 }, 846)).toBeUndefined();
+test("a short block shares its only line with the badge", () => {
+  const block = run(480, 502);
+  expect(textAboveBadge(block, badgeTop(block, 480))).toBe(0);
 });

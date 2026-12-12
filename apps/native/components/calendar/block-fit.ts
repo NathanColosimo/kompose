@@ -339,8 +339,10 @@ export function badgeTop(block: Frame, from: number): number {
   return best;
 }
 
-/** Undefined where the badge is too near the block's top for a line above it. */
+/** Zero where the title must share its line with the badge. */
 export function textAboveBadge(block: Frame, top: number): number | undefined {
   const above = top - block.top;
-  return above >= BADGE_LINE_ROOM_PT && block.bottom > top ? above : undefined;
+  if (top < block.bottom) {
+    return above >= BADGE_LINE_ROOM_PT ? above : 0;
+  }
 }
