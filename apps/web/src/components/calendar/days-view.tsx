@@ -5,6 +5,7 @@ import { pluginName } from "@kompose/plugins";
 import {
   currentDateAtom,
   timezoneAtom,
+  todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import {
   dayMetricsByDayAtom,
@@ -343,6 +344,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   googleEvents = EMPTY_GOOGLE_EVENTS,
 }: DaysViewProps) {
   const visibleDays = useAtomValue(visibleDaysAtom);
+  const today = useAtomValue(todayPlainDateAtom);
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -604,7 +606,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
         </div>
         {/* Time gutter - scrolls vertically with the body */}
         <div className="min-h-0 flex-1 overflow-hidden">
-          <TimeGutterSynced scrollRef={scrollRef} />
+          <TimeGutterSynced
+            scrollRef={scrollRef}
+            showsNow={visibleDays.some((day) => day.equals(today))}
+          />
         </div>
       </div>
 
@@ -807,8 +812,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
  */
 function TimeGutterSynced({
   scrollRef,
+  showsNow,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>;
+  showsNow: boolean;
 }) {
   const gutterRef = useRef<HTMLDivElement>(null);
 
@@ -832,7 +839,7 @@ function TimeGutterSynced({
 
   return (
     <div className="h-full overflow-hidden" ref={gutterRef}>
-      <TimeGutter />
+      <TimeGutter showsNow={showsNow} />
     </div>
   );
 }
