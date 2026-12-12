@@ -11,6 +11,7 @@ import {
   normalizedGoogleColorsAtomFamily,
   resolveGoogleEventColors,
 } from "@kompose/state/atoms/google-colors";
+import { checklistProgress } from "@kompose/state/checklist";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
   DaySegment,
@@ -45,6 +46,7 @@ import {
   Flame,
   Heart,
   HeartPulse,
+  ListChecks,
   Moon,
   Mountain,
   Route,
@@ -444,6 +446,15 @@ export function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
       icon: CalendarDays,
       label: `Due ${formatShortDate(task.dueDate)}`,
       needsLabel: true,
+    });
+  }
+  const checklist = checklistProgress(task.description);
+  if (checklist) {
+    details.push({
+      icon: ListChecks,
+      label: `${checklist.done}/${checklist.total}`,
+      needsLabel: true,
+      spoken: `${checklist.done} of ${checklist.total} checklist items done`,
     });
   }
   return details;

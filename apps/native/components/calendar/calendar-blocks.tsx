@@ -1,4 +1,5 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { readChecklist } from "@kompose/state/checklist";
 import type { EventReply } from "@kompose/state/google-event-guests";
 import { extractMeetingLink } from "@kompose/state/meeting";
 import {
@@ -141,6 +142,8 @@ export interface BlockDetail {
   needsLabel?: boolean;
   /** A value kept beside the title or time in short blocks, such as strain. */
   short?: string;
+  /** What VoiceOver says for it, where `label` is too terse ("2/5"). */
+  spoken?: string;
 }
 
 /** Title, time, and details as one sentence for VoiceOver. */
@@ -153,7 +156,7 @@ export function describeBlock(
   return [
     title,
     formatTimeRange(start, end),
-    ...details.map((d) => d.label),
+    ...details.map((d) => d.spoken ?? d.label),
   ].join(", ");
 }
 
@@ -1390,7 +1393,8 @@ export function TaskCard({
           >
             <View className="min-w-0 flex-1">
               <BlockText
-                description={description}
+                // A checklist is counted in `details`; its Markdown isn't text.
+                description={description && readChecklist(description).notes}
                 details={details}
                 end={end}
                 minutes={textMinutes}

@@ -332,7 +332,7 @@ export function TaskRow({
           : [
               task.title,
               times === "allDay" ? "all day" : null,
-              ...details.map(({ label }) => label),
+              ...details.map(({ label, spoken }) => spoken ?? label),
             ]
               .filter(Boolean)
               .join(", ")
