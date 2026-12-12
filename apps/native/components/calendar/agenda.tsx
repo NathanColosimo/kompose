@@ -38,7 +38,7 @@ import {
   formatShortDate,
 } from "@/lib/time-format";
 import type { AgendaRow } from "./agenda-rows";
-import { AGENDA_PAGE_DAYS, agendaRows } from "./agenda-rows";
+import { AGENDA_PAGE_DAYS, agendaRows, itemKey } from "./agenda-rows";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   describeBlock,
@@ -543,6 +543,7 @@ export function Agenda({
     }
     return (
       <DayItemRow
+        key={itemKey(row)}
         onOpenEvent={onOpenEvent}
         onOpenTask={onOpenTask}
         onOpenWorkout={onOpenWorkout}
