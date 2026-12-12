@@ -11,7 +11,9 @@ import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
+import { AgendaView } from "@/components/calendar/agenda-view";
 import { DaysView } from "@/components/calendar/days-view";
+import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
 import { ViewMenu } from "@/components/calendar/view-menu";
 import { Button } from "@/components/ui/button";
@@ -28,7 +30,9 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import {
+  calendarViewAtom,
   goToTodayAtom,
+  titleDaysAtom,
   turnPageAtom,
   visibleDaysAtom,
   WEEK_DAYS,
@@ -65,6 +69,8 @@ function DashboardCalendarToolbar() {
   const goToToday = useSetAtom(goToTodayAtom);
   const turnPage = useSetAtom(turnPageAtom);
   const unit = pageUnit(useAtomValue(visibleDaysAtom).length);
+  // The agenda scrolls through its days and has no pages, as on the iPad.
+  const hasPages = useAtomValue(calendarViewAtom) === "days";
 
   return (
     <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -73,24 +79,28 @@ function DashboardCalendarToolbar() {
         <Button onClick={goToToday} size="lg" variant="outline">
           Today
         </Button>
-        <Button
-          aria-label={`Previous ${unit}`}
-          className="text-muted-foreground"
-          onClick={() => turnPage(-1)}
-          size="icon-lg"
-          variant="ghost"
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          aria-label={`Next ${unit}`}
-          className="text-muted-foreground"
-          onClick={() => turnPage(1)}
-          size="icon-lg"
-          variant="ghost"
-        >
-          <ChevronRight />
-        </Button>
+        {hasPages ? (
+          <>
+            <Button
+              aria-label={`Previous ${unit}`}
+              className="text-muted-foreground"
+              onClick={() => turnPage(-1)}
+              size="icon-lg"
+              variant="ghost"
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              aria-label={`Next ${unit}`}
+              className="text-muted-foreground"
+              onClick={() => turnPage(1)}
+              size="icon-lg"
+              variant="ghost"
+            >
+              <ChevronRight />
+            </Button>
+          </>
+        ) : null}
         <DatePopover />
       </div>
 
@@ -107,6 +117,17 @@ function DashboardCalendarToolbar() {
 }
 
 function DashboardCalendarGrid() {
+  const view = useAtomValue(calendarViewAtom);
+  return (
+    <>
+      {view === "agenda" ? <AgendaView /> : <DashboardDaysView />}
+      {/* Deleting a repeating event asks which ones, from either view. */}
+      <RecurringDeleteDialog />
+    </>
+  );
+}
+
+function DashboardDaysView() {
   const windows = useAtomValue(eventWindowsAtom);
   const visibleGoogleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const { tasksQuery } = useTasks();
@@ -174,14 +195,12 @@ const PICKER_YEAR_SPAN = 100;
 
 function DatePopover() {
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
-  const visibleDays = useAtomValue(visibleDaysAtom);
+  const titleDays = useAtomValue(titleDaysAtom);
   const [open, setOpen] = useState(false);
 
   const selectedDate = temporalToPickerDate(currentDate);
-  const firstVisibleDate = temporalToPickerDate(visibleDays[0] ?? currentDate);
-  const lastVisibleDate = temporalToPickerDate(
-    visibleDays.at(-1) ?? currentDate
-  );
+  const firstVisibleDate = temporalToPickerDate(titleDays[0] ?? currentDate);
+  const lastVisibleDate = temporalToPickerDate(titleDays.at(-1) ?? currentDate);
   const visibleMonths = monthYearFormat.formatRange(
     firstVisibleDate,
     lastVisibleDate

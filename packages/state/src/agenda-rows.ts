@@ -1,6 +1,6 @@
-import type { DayItem, ItemsByDay } from "@kompose/state/day-items";
-import { dayItemsInOrder, eventKey } from "@kompose/state/day-items";
 import type { Temporal } from "temporal-polyfill";
+import type { DayItem, ItemsByDay } from "./day-items";
+import { dayItemsInOrder, eventKey } from "./day-items";
 
 /** A row of the agenda; `day` is the day it is under, or a gap's first day. */
 export type AgendaRow = { day: Temporal.PlainDate; key: string } & (

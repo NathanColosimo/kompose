@@ -8,19 +8,75 @@ import type { DayItem } from "@kompose/state/day-items";
 import { foundBy } from "@kompose/state/event-search";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
-import { formatTimeRange } from "@kompose/state/temporal-utils";
+import {
+  formatTimeRange,
+  startOfDayZoned,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { MapPin, TextAlignStart } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
+import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
 
 export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 
 /**
- * An event as a line of a list (search results, the agenda): its calendar's
- * colour, its time, its title and its place, or with `search`, what it was
- * found by.
+ * A line of a calendar list (search results, the agenda): a mark column
+ * (a colour bar, or room for a task's checkbox, which the row lays over
+ * it), the time, then the title with a line of details under it.
+ */
+export function ListRowBody({
+  bar,
+  details,
+  struck = false,
+  time,
+  title,
+}: {
+  /** The colour bar's style (eventColor); none leaves its column empty. */
+  bar?: CSSProperties;
+  details?: ReactNode;
+  struck?: boolean;
+  time: string;
+  title: ReactNode;
+}) {
+  return (
+    <>
+      <span
+        aria-hidden
+        className="flex w-4 shrink-0 justify-center self-stretch"
+      >
+        {bar ? (
+          <span className="w-1 rounded-full bg-(--event)" style={bar} />
+        ) : null}
+      </span>
+      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+        {time}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "block truncate",
+            struck && "text-muted-foreground line-through"
+          )}
+        >
+          {title}
+        </span>
+        {details ? (
+          <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
+            {details}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+}
+
+/**
+ * An event as a line of a list: its calendar's colour, its time, its title
+ * and its place, or with `search`, what it was found by.
  */
 export function EventListRow({
   row: { item, type },
@@ -44,34 +100,42 @@ export function EventListRow({
   const notes = found?.notes;
 
   return (
-    <>
-      <span
-        aria-hidden
-        className="w-1 shrink-0 self-stretch rounded-full bg-(--event)"
-        style={eventColor(background)}
-      />
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
-        {type === "event" ? formatTimeRange(item.start, item.end) : "All day"}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block truncate",
-            eventReply(event) === "declined" && "line-through"
-          )}
-        >
-          <MatchText search={search} text={eventTitle(event)} />
-        </span>
-        {place || notes ? (
-          <span className="text-muted-foreground flex items-center gap-1 text-xs">
+    <ListRowBody
+      bar={eventColor(background)}
+      details={
+        place || notes ? (
+          <>
             {place ? <MapPin aria-hidden className="size-3" /> : null}
             {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
             <span className="truncate">
               <MatchText search={search} text={place || notes || ""} />
             </span>
-          </span>
-        ) : null}
-      </span>
-    </>
+          </>
+        ) : null
+      }
+      struck={eventReply(event) === "declined"}
+      time={
+        type === "event" ? formatTimeRange(item.start, item.end) : "All day"
+      }
+      title={<MatchText search={search} text={eventTitle(event)} />}
+    />
   );
+}
+
+/** Where the editor opens a listed event: its own times, or its days if all day. */
+export function editorTimes(row: EventListItem, timeZone: string) {
+  if (row.type === "event") {
+    return {
+      end: zonedDateTimeToDate(row.item.end),
+      start: zonedDateTimeToDate(row.item.start),
+    };
+  }
+  const { event } = row.item.source;
+  const endDate = event.end.date
+    ? Temporal.PlainDate.from(event.end.date)
+    : row.item.date.add({ days: 1 });
+  return {
+    end: zonedDateTimeToDate(startOfDayZoned(endDate, timeZone)),
+    start: zonedDateTimeToDate(startOfDayZoned(row.item.date, timeZone)),
+  };
 }

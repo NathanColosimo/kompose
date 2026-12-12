@@ -1,4 +1,5 @@
 import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
+import { formatTimeRange } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
 import type { LucideIcon } from "lucide-react";
@@ -10,9 +11,21 @@ import {
   Mountain,
   Route,
 } from "lucide-react";
+import type { ReactElement } from "react";
+import { useId } from "react";
+import type { Temporal } from "temporal-polyfill";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
+import { eventColor } from "./block-content";
+
+export const WORKOUT_COLOR = eventColor("var(--workout)");
 
 /** Each workout number's icon, on its block and in its popover. */
 export const WORKOUT_STAT_ICONS: Record<WorkoutStatKey, LucideIcon> = {
@@ -34,8 +47,53 @@ const ZONE_COLORS = [
   "bg-red-500",
 ];
 
-/** A workout's numbers and heart rate zones, opened from its block. */
-export function WorkoutDetails({
+/**
+ * A workout's numbers and heart rate zones, opened from `children` (its
+ * block, or its agenda row).
+ */
+export function WorkoutPopover({
+  children,
+  details,
+  end,
+  source,
+  start,
+  title,
+}: {
+  children: ReactElement;
+  details: WorkoutActivity["details"];
+  end: Temporal.ZonedDateTime;
+  /** The plugin that recorded it, such as "WHOOP". */
+  source: string;
+  start: Temporal.ZonedDateTime;
+  title: string;
+}) {
+  const titleId = useId();
+  const narrowWindow = useIsMobile();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent
+        align={narrowWindow ? "center" : "start"}
+        aria-labelledby={titleId}
+        className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
+        collisionPadding={8}
+        // Focus stays on the trigger, and its text names the workout.
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        side={narrowWindow ? "bottom" : "right"}
+      >
+        <WorkoutDetails
+          details={details}
+          source={source}
+          time={formatTimeRange(start, end)}
+          title={title}
+          titleId={titleId}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function WorkoutDetails({
   details,
   source,
   time,

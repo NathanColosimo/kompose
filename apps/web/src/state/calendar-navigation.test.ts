@@ -3,15 +3,20 @@
 import { describe, expect, test } from "bun:test";
 import {
   currentDateAtom,
+  todayPlainDateAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import {
+  agendaTopDayAtom,
+  calendarViewAtom,
   chooseDayCountAtom,
   moveDayAtom,
   openDayFromWeekAtom,
   openedFromWeekAtom,
+  showAgendaAtom,
+  titleDaysAtom,
   turnPageAtom,
   visibleDaysAtom,
   WEEK_DAYS,
@@ -84,5 +89,36 @@ describe("calendar navigation", () => {
     store.set(chooseDayCountAtom, WEEK_DAYS);
     expect(store.get(visibleDaysAtom)[0]?.toString()).toBe("2026-12-06");
     expect(store.get(openedFromWeekAtom)).toBe(false);
+  });
+
+  test("the agenda opens on today, keeps its date on the arrows and keeps the saved day count", () => {
+    const store = storeShowing(5, 1600);
+    store.set(showAgendaAtom);
+    expect(store.get(visibleDaysCountAtom)).toBe(5);
+    const today = store.get(todayPlainDateAtom);
+    expect(store.get(currentDateAtom).equals(today)).toBe(true);
+    store.set(turnPageAtom, 1);
+    store.set(moveDayAtom, 1);
+    expect(store.get(currentDateAtom).equals(today)).toBe(true);
+
+    const later = today.add({ days: 40 });
+    store.set(agendaTopDayAtom, { day: later, start: today });
+    expect(store.get(titleDaysAtom).map(String)).toEqual([later.toString()]);
+    // The date picker starts a new list, which hasn't scrolled.
+    store.set(currentDateAtom, date("2026-03-02"));
+    expect(store.get(titleDaysAtom).map(String)).toEqual(["2026-03-02"]);
+
+    store.set(chooseDayCountAtom, 2);
+    expect(store.get(calendarViewAtom)).toBe("days");
+    expect(store.get(visibleDaysAtom).map(String)).toEqual([
+      "2026-03-02",
+      "2026-03-03",
+    ]);
+
+    // Back to Agenda: a new list from today, though it starts where the
+    // last scrolled one did.
+    store.set(agendaTopDayAtom, { day: later, start: today });
+    store.set(showAgendaAtom);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
   });
 });

@@ -57,7 +57,6 @@ import {
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { GoogleCalendarEvent } from "./events/google-event";
-import { RecurringDeleteDialog } from "./events/recurring-delete-dialog";
 import { SleepBand } from "./events/sleep-band";
 import { TaskEvent } from "./events/task-event";
 import { WorkoutEvent } from "./events/workout-event";
@@ -719,7 +718,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
 
         {/* Event creation popover - shows after click-and-drag */}
         <EventCreationPopover />
-        <RecurringDeleteDialog />
       </div>
     </div>
   );

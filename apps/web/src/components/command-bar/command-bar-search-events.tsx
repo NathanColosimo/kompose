@@ -17,20 +17,21 @@ import { comingRows } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { formatDayLabel, startOfDayZoned } from "@kompose/state/temporal-utils";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import { Temporal } from "temporal-polyfill";
-import type { EventListItem } from "@/components/calendar/event-list-row";
-import { EventListRow } from "@/components/calendar/event-list-row";
+import type { Temporal } from "temporal-polyfill";
+import {
+  EventListRow,
+  editorTimes,
+} from "@/components/calendar/event-list-row";
 import { EventEditPopover } from "@/components/calendar/events/event-edit-popover";
 import {
   CommandEmpty,
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
-import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 
 /** The coming days an empty search lists, from today, as on the phone. */
 const COMING_DAYS = 14;
@@ -81,24 +82,6 @@ function dayGroups(rows: SearchRow[]) {
     }
   }
   return groups;
-}
-
-/** Where the editor opens a found event: its own times, or its days if all day. */
-function editorTimes(row: EventListItem, timeZone: string) {
-  if (row.type === "event") {
-    return {
-      end: zonedDateTimeToDate(row.item.end),
-      start: zonedDateTimeToDate(row.item.start),
-    };
-  }
-  const { event } = row.item.source;
-  const endDate = event.end.date
-    ? Temporal.PlainDate.from(event.end.date)
-    : row.item.date.add({ days: 1 });
-  return {
-    end: zonedDateTimeToDate(startOfDayZoned(endDate, timeZone)),
-    start: zonedDateTimeToDate(startOfDayZoned(row.item.date, timeZone)),
-  };
 }
 
 /**
