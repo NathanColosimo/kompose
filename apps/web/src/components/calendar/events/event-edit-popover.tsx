@@ -16,6 +16,11 @@ import {
   monthlyDayOptions,
 } from "@kompose/state/event-recurrence-words";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
+import {
+  eventPeople,
+  guestAnswer,
+  invitationAnswer,
+} from "@kompose/state/google-event-guests";
 import type {
   EventRecurrencePattern,
   EventRecurrenceFrequency as Frequency,
@@ -1826,12 +1831,69 @@ function describeEventWhen(
   return formatEventWhen(toZoned(start), toZoned(end));
 }
 
+function EventGuests({
+  event,
+  ownCalendar,
+}: {
+  event: GoogleEvent | undefined;
+  ownCalendar: boolean;
+}) {
+  const people = eventPeople(event?.attendees);
+  if (!people.length) {
+    return null;
+  }
+  const answer = invitationAnswer(event, ownCalendar);
+  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
+  return (
+    <section className="space-y-2 text-xs">
+      <h3 className="text-muted-foreground font-medium">
+        Guests{people.length > 1 && ` · ${people.length}`}
+      </h3>
+      {answer && (
+        <div>
+          <div className="flex justify-between">
+            <span>Your answer</span>
+            <span>{answer}</span>
+          </div>
+          {organizer && (
+            <p className="text-muted-foreground wrap-anywhere">
+              Invited by {organizer}
+            </p>
+          )}
+        </div>
+      )}
+      <ul className="space-y-2">
+        {people.map((guest) => (
+          <li
+            className="flex items-start justify-between gap-3"
+            key={guest.email ?? guest.id ?? guest.displayName}
+          >
+            <div className="min-w-0 wrap-anywhere">
+              <p>
+                {guest.displayName ?? guest.email ?? "Guest"}
+                {guest.self && ownCalendar && " (you)"}
+              </p>
+              {guest.displayName && guest.email && (
+                <p className="text-muted-foreground">{guest.email}</p>
+              )}
+            </div>
+            <span className="text-muted-foreground shrink-0">
+              {guestAnswer(guest)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * A locked, Gmail, or birthday event, shown as information rather than a
  * disabled form: why it can't be edited, then what people open it for (the
  * time, joining the call, the place on a map, the notes to copy).
  */
 function ReadOnlyEventDetails({
+  guests,
   calendarColor,
   calendarLabel,
   description,
@@ -1848,6 +1910,7 @@ function ReadOnlyEventDetails({
   start,
   summary,
 }: {
+  guests: ReactNode;
   calendarColor: string | undefined;
   calendarLabel: string | undefined;
   description: string | undefined;
@@ -1930,6 +1993,7 @@ function ReadOnlyEventDetails({
           )}
         </p>
       ) : null}
+      {guests}
       {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
       {/* Close stays in view while long notes scroll (the popover's p-4
           is offset so nothing shows beneath it). */}
@@ -2522,10 +2586,16 @@ export function EventEditForm({
   // arrives would be compared against nothing.
   const recurrenceLoading = masterQuery.ruleUnavailable;
 
+  const source = calendars.find(
+    (c) => c.accountId === accountId && c.calendar.id === calendarId
+  );
+  const guests = (
+    <EventGuests
+      event={event}
+      ownCalendar={source?.calendar.accessRole === "owner"}
+    />
+  );
   if (readOnly) {
-    const source = calendars.find(
-      (c) => c.accountId === accountId && c.calendar.id === calendarId
-    );
     return (
       <ReadOnlyEventDetails
         calendarColor={source?.calendar.backgroundColor ?? undefined}
@@ -2533,6 +2603,7 @@ export function EventEditForm({
         description={watchedValues.description}
         end={end}
         event={event}
+        guests={guests}
         location={watchedValues.location}
         mapsUrl={mapsUrl}
         meetingLink={meetingLink}
@@ -2744,6 +2815,7 @@ export function EventEditForm({
         onValueChange={handleLocationValueChange}
         suggestions={locationSuggestions}
       />
+      {guests}
       {onCancel ? (
         <EventFormActionRow
           isCreateMode={isCreateMode}
