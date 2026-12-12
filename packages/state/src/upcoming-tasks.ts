@@ -1,6 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { formatDayLabel } from "@/lib/time-format";
 
 type DatedTask = Pick<
   TaskSelectDecoded,
@@ -14,7 +13,7 @@ type DatedTask = Pick<
 export function upcomingSections<Task extends DatedTask>(
   tasks: readonly Task[],
   today: Temporal.PlainDate
-): { data: Task[]; title: string }[] {
+): { data: Task[]; date: Temporal.PlainDate }[] {
   const upcoming: { date: Temporal.PlainDate; task: Task }[] = [];
   for (const task of tasks) {
     const date = task.startDate ?? task.dueDate;
@@ -38,14 +37,13 @@ export function upcomingSections<Task extends DatedTask>(
       )
   );
 
-  const sections: { data: Task[]; title: string }[] = [];
-  let day: Temporal.PlainDate | null = null;
+  const sections: { data: Task[]; date: Temporal.PlainDate }[] = [];
   for (const { date, task } of upcoming) {
-    if (day?.equals(date)) {
-      sections.at(-1)?.data.push(task);
+    const last = sections.at(-1);
+    if (last?.date.equals(date)) {
+      last.data.push(task);
     } else {
-      sections.push({ data: [task], title: formatDayLabel(date, today) });
-      day = date;
+      sections.push({ data: [task], date });
     }
   }
   return sections;

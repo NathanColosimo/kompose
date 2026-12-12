@@ -5,7 +5,7 @@ import {
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
-export type SidebarLeftBaseViewId = "inbox" | "today";
+export type SidebarLeftBaseViewId = "inbox" | "today" | "upcoming";
 
 /**
  * Persisted selection for the left sidebar.

@@ -2,7 +2,6 @@
 
 import type { ClientTaskInsertDecoded } from "@kompose/api/routers/task/contract";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { CalendarIcon, Plus, X } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -39,13 +38,14 @@ const EMPTY_TAG_IDS: string[] = [];
 
 const buildDefaultValues = (
   tagIds: string[],
-  defaultStartDate?: Temporal.PlainDate
+  date: Temporal.PlainDate,
+  upcoming: boolean
 ) => {
-  const startDate = defaultStartDate ?? todayPlainDate();
+  const startDate = upcoming ? date.add({ days: 1 }) : date;
 
   return {
     description: "",
-    dueDate: startDate.add({ days: 1 }),
+    dueDate: upcoming ? null : startDate.add({ days: 1 }),
     durationMinutes: 30,
     recurrence: null,
     startDate,
@@ -58,9 +58,11 @@ const buildDefaultValues = (
 export function CreateTaskForm({
   defaultTagIds = EMPTY_TAG_IDS,
   defaultStartDate,
+  upcoming,
 }: {
   defaultTagIds?: string[];
-  defaultStartDate?: Temporal.PlainDate;
+  defaultStartDate: Temporal.PlainDate;
+  upcoming: boolean;
 }) {
   const fieldId = useId();
   const [open, setOpen] = useState(false);
@@ -70,7 +72,11 @@ export function CreateTaskForm({
 
   const { register, handleSubmit, control, reset, setValue } =
     useForm<ClientTaskInsertDecoded>({
-      defaultValues: buildDefaultValues(defaultTagIds, defaultStartDate),
+      defaultValues: buildDefaultValues(
+        defaultTagIds,
+        defaultStartDate,
+        upcoming
+      ),
     });
 
   const startDate = useWatch({ control, name: "startDate" });
@@ -82,7 +88,7 @@ export function CreateTaskForm({
     setOpen(nextOpen);
     if (nextOpen) {
       submitted.current = false;
-      reset(buildDefaultValues(defaultTagIds, defaultStartDate));
+      reset(buildDefaultValues(defaultTagIds, defaultStartDate, upcoming));
     }
   };
 

@@ -33,8 +33,8 @@ test("groups the tasks that start after today by day, soonest first", () => {
     today
   );
   expect(sections.map((section) => section.data.length)).toEqual([1, 2]);
-  expect(sections[0]?.title).toBe("Tomorrow");
-  expect(sections[1]?.title).toContain("9");
+  expect(sections[0]?.date.toString()).toBe("2026-12-03");
+  expect(sections[1]?.date.toString()).toBe("2026-12-09");
 });
 
 test("leaves out today, the past, undated tasks, and done tasks", () => {

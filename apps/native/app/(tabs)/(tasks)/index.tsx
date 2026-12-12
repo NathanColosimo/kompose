@@ -6,6 +6,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
+import { upcomingSections } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
@@ -35,7 +36,6 @@ import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { searchTasks } from "@/components/tasks/task-search";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
-import { upcomingSections } from "@/components/tasks/upcoming-tasks";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -53,6 +53,7 @@ import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { formatDayLabel } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -382,7 +383,12 @@ function useListItems(list: string, search: string) {
     ]);
     empty = <EmptyMessage>Nothing planned for today.</EmptyMessage>;
   } else if (list === "upcoming") {
-    items = buildSectionItems(upcomingSections(tasksQuery.data ?? [], today));
+    items = buildSectionItems(
+      upcomingSections(tasksQuery.data ?? [], today).map(({ date, data }) => ({
+        data,
+        title: formatDayLabel(date, today),
+      }))
+    );
     empty = <EmptyMessage>Nothing planned or due after today.</EmptyMessage>;
   } else {
     items = inboxTasks.map((task) => ({ task, type: "task" }));

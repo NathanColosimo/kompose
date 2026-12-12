@@ -9,8 +9,14 @@ import {
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
+import { upcomingSections } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Inbox } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Inbox,
+} from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
@@ -63,6 +69,7 @@ const navMain: SidebarNavItem[] = [
     title: "Today",
     type: "base",
   },
+  { icon: <CalendarRange />, id: "upcoming", title: "Upcoming", type: "base" },
 ];
 
 function getBaseSidebarNavItem(
@@ -258,6 +265,8 @@ function renderTagContent({
 }
 
 function getSidebarContent({
+  tasks,
+  today,
   activeItem,
   dateTitle,
   doneTasks,
@@ -271,6 +280,8 @@ function getSidebarContent({
   tagTodoTasks,
   unplannedTasks,
 }: {
+  tasks: TaskSelectDecoded[];
+  today: Temporal.PlainDate;
   activeItem: SidebarNavItem | null;
   dateTitle: string;
   doneTasks: TaskSelectDecoded[];
@@ -312,6 +323,15 @@ function getSidebarContent({
   switch (activeItem.id) {
     case "inbox":
       return renderInboxContent(inboxTasks);
+    case "upcoming":
+      return renderTaskSections({
+        emptyMessage: "No upcoming tasks.",
+        emptyHint: "Use + above to add a task for tomorrow.",
+        sections: upcomingSections(tasks, today).map(({ date, data }) => ({
+          label: formatDateSidebarTitle(date, today),
+          tasks: data,
+        })),
+      });
     case "today":
       return renderTodayContent({
         dateTitle,
@@ -421,6 +441,8 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
   const content = useMemo(
     () =>
       getSidebarContent({
+        tasks: tasksQuery.data ?? [],
+        today,
         activeItem,
         dateTitle,
         doneTasks,
@@ -447,6 +469,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
       plannedTasks,
       tasksQuery.data,
       tasksQuery.error,
+      today,
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,
@@ -537,16 +560,14 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
               </h2>
               <CreateTaskForm
                 defaultStartDate={
-                  activeViewSelection.type === "base" &&
-                  activeViewSelection.id === "today"
-                    ? currentDate
-                    : undefined
+                  activeItem?.id === "today" ? currentDate : today
                 }
                 defaultTagIds={
                   activeViewSelection.type === "tag"
                     ? [activeViewSelection.tagId]
                     : []
                 }
+                upcoming={activeItem?.id === "upcoming"}
               />
               {/* In a narrow window the list fills the view; this is the
                   visible way to the calendar, from any page. */}
