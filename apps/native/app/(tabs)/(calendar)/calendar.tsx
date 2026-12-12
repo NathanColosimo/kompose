@@ -896,7 +896,10 @@ export default function CalendarTab() {
       firstDay: () => firstDay.current,
       hourHeight,
       onDrop: dragTask,
-      onHold: () => setDragging(true),
+      onHold: () => {
+        setChosenSlot(null);
+        setDragging(true);
+      },
       onLetGo: () => setDragging(false),
     }),
     [dragTask, hourHeight, pager.count, pager.dayWidth, setDragging]
@@ -984,6 +987,7 @@ export default function CalendarTab() {
       id: string,
       event: GoogleEventSource | null = null
     ) => {
+      setChosenSlot(null);
       setLifted({ day: day.toString(), event, id });
       setDragging(true);
     },
