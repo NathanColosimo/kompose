@@ -9,8 +9,11 @@ struct Theme {
   let ink: Color
   let muted: Color
   let line: Color
-  /// Share of an event's color in its fill; the rest is the background.
+  let danger: Color
+  /// Share of an event's color in its fill and in its border; the rest is
+  /// the background.
   private let fillAmount: Double
+  private let borderAmount: Double
   private let isDark: Bool
   /// The Home Screen's Tinted and Clear looks: iOS drops every color and
   /// keeps only opacity, so shapes are told apart by how see-through they are.
@@ -24,19 +27,25 @@ struct Theme {
       ink = .white
       muted = .white.opacity(0.62)
       line = .white.opacity(0.14)
+      danger = .white
       fillAmount = 0
+      borderAmount = 0
     } else if isDark {
       background = Color(hue: 0, saturation: 0, lightness: 0.11)
       ink = Color(hue: 39, saturation: 0.23, lightness: 0.88)
       muted = Color(hue: 38, saturation: 0.05, lightness: 0.58)
       line = Color(hue: 0, saturation: 0, lightness: 0.21)
+      danger = Color(hue: 0, saturation: 0.84, lightness: 0.66)
       fillAmount = 0.24
+      borderAmount = 0.32
     } else {
       background = Color(hue: 41, saturation: 0.42, lightness: 0.94)
       ink = Color(hue: 0, saturation: 0, lightness: 0.12)
       muted = Color(hue: 40, saturation: 0.07, lightness: 0.4)
       line = Color(hue: 42, saturation: 0.22, lightness: 0.84)
+      danger = Color(hue: 0, saturation: 0.72, lightness: 0.42)
       fillAmount = 0.4
+      borderAmount = 0.55
     }
   }
 
@@ -45,18 +54,19 @@ struct Theme {
     isAccented ? .white.opacity(0.16) : ink.mix(with: background, by: 0.91, in: .perceptual)
   }
 
-  /// How an event or a colored task is drawn: a tint of its color with the
-  /// full color as a bar, the same as the app's calendar blocks. No color
-  /// means a plain card.
-  func surface(_ hex: String?) -> (fill: Color, bar: Color) {
+  /// How an event or a colored task is drawn: a tint of its color inside a
+  /// stronger tint's border, with the full color as a bar, the same as the
+  /// app's calendar blocks (`useEventSurface`). No color means a plain card.
+  func surface(_ hex: String?) -> (fill: Color, border: Color, bar: Color) {
     if isAccented {
-      return (.white.opacity(0.16), .white)
+      return (.white.opacity(0.16), .clear, .white)
     }
     guard let color = hex.flatMap(Color.init(hex:)) else {
-      return (background.mix(with: ink, by: 0.08, in: .perceptual), muted)
+      return (background.mix(with: ink, by: 0.08, in: .perceptual), line, muted)
     }
     return (
       fill: background.mix(with: color, by: fillAmount, in: .perceptual),
+      border: background.mix(with: color, by: borderAmount, in: .perceptual),
       bar: isDark ? color : ink.mix(with: color, by: 0.8, in: .perceptual)
     )
   }
