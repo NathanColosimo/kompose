@@ -44,7 +44,10 @@ export class WordPiece {
   readonly #unk: number;
 
   constructor(vocab: string[]) {
-    this.#vocab = new Map(vocab.map((token, id) => [token, id]));
+    this.#vocab = new Map();
+    vocab.forEach((token, id) => {
+      this.#vocab.set(token, id);
+    });
     this.#unk = this.#vocab.get("[UNK]") ?? 1;
   }
 

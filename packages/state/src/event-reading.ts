@@ -2,13 +2,14 @@ import { deadlineEndsRepeat, resolveFields } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
 import type { Label } from "@kompose/task-parser/spans";
-import { untilMinutes } from "@kompose/task-parser/when";
+import { readWhen, untilMinutes } from "@kompose/task-parser/when";
 import { Temporal } from "temporal-polyfill";
 import { titleWithoutSpans } from "./event-title";
 import { eventSpans } from "./event-title-spans";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
+  lastWeekdayOf,
   recurrenceUntilValue,
   WEEKDAY_CODES,
   weekdayCodeOf,
@@ -77,6 +78,55 @@ function repeatRule(
       repeat.freq === "MONTHLY" && repeat.byMonthDay !== start.day
         ? [String(repeat.byMonthDay)]
         : [],
+  });
+}
+
+/** Google can repeat on the last Friday, even though a task can only
+ * keep its first occurrence. Leave unsupported bounds in the title. */
+function monthlyWeekdayRule(read: ParsedTask) {
+  const repeats = read.spans.filter(({ label }) => label === "R");
+  const [span] = repeats;
+  const start = read.startDate;
+  if (
+    !span ||
+    repeats.length !== 1 ||
+    !start ||
+    read.dueDate ||
+    read.spans.some(({ label }) => label === "U")
+  ) {
+    return null;
+  }
+  const { repeat } = readWhen(span.text).phrase;
+  const rule = repeat?.monthRule;
+  if (
+    !(repeat && rule?.repeats) ||
+    typeof rule.day !== "number" ||
+    repeat.until ||
+    repeat.span ||
+    repeat.unsupported
+  ) {
+    return null;
+  }
+  // A fifth weekday may have rolled into the following month.
+  const position = Math.ceil(start.day / 7);
+  if (
+    rule.day !== start.dayOfWeek ||
+    rule.nths.some((nth) => nth > 5) ||
+    !(
+      rule.nths.includes(position) ||
+      (rule.nths.includes(-1) && lastWeekdayOf(start))
+    )
+  ) {
+    return null;
+  }
+  return buildGoogleEventRecurrenceRule({
+    byDay: rule.nths.map((nth) => `${nth}${weekdayCodeOf(start)}`),
+    end: repeat.count
+      ? { count: repeat.count, type: "count" }
+      : { type: "none" },
+    freq: "MONTHLY",
+    interval: repeat.interval,
+    monthDays: [],
   });
 }
 
@@ -208,10 +258,14 @@ export function readEventTitle<Draft extends EventTimes>(
   if (!read) {
     return { draft: initial, title: null };
   }
+  const startDate = read.startDate ?? initial.startDate;
+  const rule = read.recurrence
+    ? repeatRule(read.recurrence, startDate, timeZone)
+    : monthlyWeekdayRule(read);
   const dropped = new Set<Label>(["S", "M"]);
-  if (read.recurrence) {
+  if (rule) {
     dropped.add("R");
-    if (read.recurrence.until && deadlineEndsRepeat(read.spans, read.text)) {
+    if (read.recurrence?.until && deadlineEndsRepeat(read.spans, read.text)) {
       dropped.add("U");
     }
   }
@@ -220,10 +274,6 @@ export function readEventTitle<Draft extends EventTimes>(
     return { draft: initial, title: null };
   }
 
-  const startDate = read.startDate ?? initial.startDate;
-  const rule = read.recurrence
-    ? repeatRule(read.recurrence, startDate, timeZone)
-    : null;
   const recurrence = rule ? [rule] : initial.recurrence;
   if (read.allDay) {
     const last = read.dueDate ?? startDate;

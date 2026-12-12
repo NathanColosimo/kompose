@@ -90,7 +90,7 @@ const SHORTHANDS = {
   afternoon: "aft arvo aftn",
   before: "b4",
   birthday: "bday",
-  day: "dya",
+  day: "dya dayy",
   dinner: "dinnertime supper",
   each: "ea",
   eod: "cob",
