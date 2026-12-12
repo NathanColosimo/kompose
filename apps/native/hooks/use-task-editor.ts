@@ -1,15 +1,12 @@
 import type {
   LinkMeta,
-  TaskRecurrence,
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import {
-  dedupeLinks,
-  getLinkDurationMinutes,
-} from "@kompose/state/link-meta-utils";
+import type { TaskFormValues } from "@kompose/state/task-reading";
+import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -21,19 +18,9 @@ import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
 import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
 
-export interface TaskDraft {
-  description: string;
-  dueDate: Temporal.PlainDate | null;
-  durationMinutes: number;
-  links: LinkMeta[];
-  recurrence: TaskRecurrence | null;
-  startDate: Temporal.PlainDate | null;
-  startTime: Temporal.PlainTime | null;
+export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
-  tagIds: string[];
-  title: string;
 }
-
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
@@ -61,15 +48,6 @@ export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
     tagIds: task.tags.map((tag) => tag.id),
     title: task.title,
   };
-}
-
-function resolvedTitle(draft: TaskDraft, read: ParsedTask | null): string {
-  const title = (read ? read.title : draft.title).trim();
-  const first = draft.links[0];
-  if (title || !first) {
-    return title;
-  }
-  return first.title ?? new URL(first.url).hostname;
 }
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
@@ -136,40 +114,6 @@ export interface TitleReading {
   linkMeta: Record<string, LinkMeta>;
   parse: MagicParse;
   resolve: () => Promise<ParsedTask | null>;
-}
-
-/** The title stays as typed, so the field doesn't change under the cursor. */
-function withReading(
-  initial: TaskDraft,
-  read: ParsedTask | null,
-  linkMeta: Record<string, LinkMeta>
-): TaskDraft {
-  if (!read) {
-    return initial;
-  }
-  const links = read.links.map(
-    (url): LinkMeta =>
-      linkMeta[url] ?? {
-        fetchedAt: new Date().toISOString(),
-        provider: "unknown",
-        url,
-      }
-  );
-  const linkMinutes = links[0] ? getLinkDurationMinutes(links[0]) : null;
-  return {
-    ...initial,
-    description: read.description ?? initial.description,
-    dueDate: read.dueDate ?? initial.dueDate,
-    durationMinutes:
-      read.durationMinutes ?? linkMinutes ?? initial.durationMinutes,
-    links: dedupeLinks([...initial.links, ...links]),
-    recurrence: read.recurrence ?? initial.recurrence,
-    startDate: read.startDate ?? initial.startDate,
-    startTime: read.startTime ?? initial.startTime,
-    tagIds: [
-      ...new Set([...initial.tagIds, ...read.tags.map((tag) => tag.id)]),
-    ],
-  };
 }
 
 export function useTaskEditor({
