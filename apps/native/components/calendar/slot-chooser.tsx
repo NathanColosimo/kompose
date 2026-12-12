@@ -1,3 +1,8 @@
+import type { DaySegment } from "@kompose/state/day-items";
+import {
+  minutesFromMidnight,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
 import type { LucideIcon } from "lucide-react-native";
 import { CalendarPlus, CircleCheck, Inbox } from "lucide-react-native";
 import { useState } from "react";
@@ -10,8 +15,6 @@ import { EASE_OUT } from "@/lib/easing";
 import { usePaneSize } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
 import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
-import type { DaySegment } from "./day-items";
-import { minutesFromMidnight, segmentEndMinutes } from "./day-items";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { chooserBarPlace } from "./slot-placement";
 

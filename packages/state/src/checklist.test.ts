@@ -1,7 +1,6 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { movedTo } from "@/components/reorder/row-slots";
 import { checklistProgress, readChecklist, writeChecklist } from "./checklist";
 
 const flights = { done: false, text: "Book flights" };
@@ -87,17 +86,20 @@ test("progress counts the ticked items, and is null with no checklist", () => {
   expect(checklistProgress(null)).toBeNull();
 });
 
-test("an item dragged to another place takes its line with it, tick and all", () => {
+test("items written in another order take their lines with them, tick and all", () => {
   const { items, notes } = readChecklist(
     "- [ ] Book flights\n- [x] Renew passport\n- [ ] Pack\n\nLisbon in March."
   );
-  expect(writeChecklist(movedTo(items, 1, 0), notes)).toBe(
+  const inOrder = (...texts: string[]) =>
+    texts.flatMap((text) => items.filter((item) => item.text === text));
+  expect(
+    writeChecklist(inOrder("Renew passport", "Book flights", "Pack"), notes)
+  ).toBe(
     "- [x] Renew passport\n- [ ] Book flights\n- [ ] Pack\n\nLisbon in March."
   );
-  expect(writeChecklist(movedTo(items, 0, 2), notes)).toBe(
+  expect(
+    writeChecklist(inOrder("Renew passport", "Pack", "Book flights"), notes)
+  ).toBe(
     "- [x] Renew passport\n- [ ] Pack\n- [ ] Book flights\n\nLisbon in March."
-  );
-  expect(writeChecklist(movedTo(items, 2, 2), notes)).toBe(
-    writeChecklist(items, notes)
   );
 });

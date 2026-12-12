@@ -2,9 +2,9 @@
 
 import { expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { googleEventsByDay, tasksByDay } from "@kompose/state/day-items";
 import { Temporal } from "temporal-polyfill";
 import { agendaRows } from "./agenda-rows";
-import { googleEventsByDay, tasksByDay } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
 const start = Temporal.PlainDate.from("2026-12-02");

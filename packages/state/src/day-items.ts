@@ -1,12 +1,12 @@
 import type { Activity } from "@kompose/api/routers/days/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
+import { Temporal } from "temporal-polyfill";
+import type { WorkoutActivity } from "./atoms/day-data";
 import type {
   CalendarWithSource,
   GoogleEventWithSource,
-} from "@kompose/state/atoms/google-data";
-import { Temporal } from "temporal-polyfill";
+} from "./atoms/google-data";
 
 /** A task's shortest length on the grid, in minutes. */
 const MIN_TASK_MINUTES = 15;

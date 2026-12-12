@@ -1,5 +1,10 @@
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type {
+  AllDayGoogleEvent,
+  GoogleEventSource,
+  PositionedGoogleEvent,
+} from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
@@ -7,11 +12,6 @@ import { useAtomValue } from "jotai";
 import { useCallback } from "react";
 import { askEventSaveScope } from "@/lib/scope-alert";
 import type { BlockChange } from "./block-drag";
-import type {
-  AllDayGoogleEvent,
-  GoogleEventSource,
-  PositionedGoogleEvent,
-} from "./day-items";
 import { eventDropTimes } from "./drop-saves";
 
 /** A repeating event's series loads while it is `held`: the question its drop asks needs it. */

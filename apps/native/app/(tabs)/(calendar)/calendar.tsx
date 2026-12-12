@@ -18,6 +18,20 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
+import type {
+  AllDayItem,
+  AllDayTask,
+  ByDay,
+  GoogleEventSource,
+  PositionedWorkout,
+  TaskSegment,
+} from "@kompose/state/day-items";
+import {
+  googleEventsByDay,
+  sleepSegmentsByDay,
+  tasksByDay,
+  workoutSegmentsByDay,
+} from "@kompose/state/day-items";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
@@ -90,20 +104,6 @@ import {
   HourLines,
   hasDayStats,
 } from "@/components/calendar/day-column";
-import type {
-  AllDayItem,
-  AllDayTask,
-  ByDay,
-  GoogleEventSource,
-  PositionedWorkout,
-  TaskSegment,
-} from "@/components/calendar/day-items";
-import {
-  googleEventsByDay,
-  sleepSegmentsByDay,
-  tasksByDay,
-  workoutSegmentsByDay,
-} from "@/components/calendar/day-items";
 import {
   DayStripRow,
   TIME_GUTTER_WIDTH_PT,
