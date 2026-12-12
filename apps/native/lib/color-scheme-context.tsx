@@ -30,8 +30,8 @@ function applyColorScheme(scheme: ColorSchemePreference): void {
 /**
  * Apply the preference saved by `setColorScheme`. Call once at app start.
  */
-export function restoreColorScheme(): void {
-  getItemAsync(THEME_STORAGE_KEY)
+export function restoreColorScheme() {
+  return getItemAsync(THEME_STORAGE_KEY)
     .then((value) => {
       if (isColorSchemePreference(value)) {
         applyColorScheme(value);
