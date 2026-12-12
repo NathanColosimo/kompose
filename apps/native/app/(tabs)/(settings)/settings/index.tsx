@@ -1,11 +1,10 @@
 import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
 import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
-import Constants from "expo-constants";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Bot, SunMoon } from "lucide-react-native";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, Pressable } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
 import {
   linkAccount,
@@ -150,22 +149,17 @@ export default function SettingsScreen() {
         />
       </FormSection>
 
-      <View className="gap-3">
-        <FormSection>
-          <FormItem>
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-[52px] items-center justify-center active:opacity-60"
-              onPress={confirmSignOut}
-            >
-              <Text className="text-destructive text-[17px]">Sign out</Text>
-            </Pressable>
-          </FormItem>
-        </FormSection>
-        <Text className="text-muted-foreground text-center text-[13px]">
-          Kompose {Constants.expoConfig?.version}
-        </Text>
-      </View>
+      <FormSection>
+        <FormItem>
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-[52px] items-center justify-center active:opacity-60"
+            onPress={confirmSignOut}
+          >
+            <Text className="text-destructive text-[17px]">Sign out</Text>
+          </Pressable>
+        </FormItem>
+      </FormSection>
     </SettingsPage>
   );
 }
