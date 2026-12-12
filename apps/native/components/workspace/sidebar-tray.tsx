@@ -74,14 +74,12 @@ export function SidebarCarry({
         // A new day or time draws it anew, which ends the carry of the
         // task: the calendar draws it now.
         key={`${task.startDate} ${task.startTime}`}
-        onPutBack={() => menu.current?.present().catch(() => undefined)}
+        onMenu={() => menu.current?.present().catch(() => undefined)}
         task={task}
       >
-        {/* With no grid in view, nothing carries the row: a hold opens
-            iOS's own menu. */}
-        <RowMenuContext value={tray.enabled ? menu : null}>
-          {children}
-        </RowMenuContext>
+        {/* Switching every built row to Link.Menu when the grid hides
+            held up the first Agenda frame by over a second. */}
+        <RowMenuContext value={menu}>{children}</RowMenuContext>
       </TrayCarry>
     </DragSessionContext>
   );
