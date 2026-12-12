@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { inDragOrder, movedTo, slotAt, slotsAmong } from "./row-slots";
+import { inDragOrder, slotAt, slotsAmong } from "./row-slots";
 
 describe("the places a dragged row can take", () => {
   // Three other rows, 40, 80 and 40 points tall, in a stack from 100.
@@ -31,12 +31,6 @@ describe("the places a dragged row can take", () => {
 });
 
 describe("rows in the order a drag has put them", () => {
-  test("have the moved row at its new place among the others", () => {
-    expect(movedTo(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
-    expect(movedTo(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
-    expect(movedTo(["a", "b", "c", "d"], 1, 1)).toEqual(["a", "b", "c", "d"]);
-  });
-
   test("leave a row that joined after the drag began where it is", () => {
     expect(
       inDragOrder(["a", "b", "new", "c"], ["c", "a", "b"], (row) => row)

@@ -77,3 +77,8 @@ export function checklistProgress(
 export function withNotes(description: string, notes: string): string {
   return writeChecklist(readChecklist(description).items, notes);
 }
+
+/** An item is one line: pasted line breaks become spaces. */
+export function checklistLine(text: string) {
+  return text.replace(/\s*\n\s*/gu, " ").trimStart();
+}

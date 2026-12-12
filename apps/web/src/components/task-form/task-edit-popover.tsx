@@ -77,7 +77,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
 import {
   Tooltip,
@@ -97,6 +96,7 @@ import type {
 } from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
+import { TaskNotes } from "./task-notes";
 
 /** Form state uses Temporal types, convert to native Date only at picker boundary */
 export interface TaskFormValues {
@@ -176,7 +176,7 @@ function buildTaskCreatePayload(
   }
 
   return {
-    description: values.description.trim() ? values.description.trim() : null,
+    description: values.description || null,
     dueDate: values.dueDate,
     durationMinutes:
       Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
@@ -386,7 +386,9 @@ function TaskEditForm({
   open: boolean;
 }) {
   const committed = useRef(false);
-  const { updateTask, deleteTask, tasksQuery } = useTasks();
+  const { updateTask, deleteTask, tasksQuery } = useTasks({
+    editingTaskId: task.id,
+  });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
@@ -429,7 +431,8 @@ function TaskEditForm({
       if (
         tagName === "input" ||
         tagName === "textarea" ||
-        tagName === "select"
+        tagName === "select" ||
+        target.closest("[data-checklist]")
       ) {
         return;
       }
@@ -604,7 +607,28 @@ function TaskEditForm({
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
-      <TaskFields form={form} />
+      <TaskFields
+        form={form}
+        onArrange={(description) => {
+          if (form.getFieldState("description").isDirty) {
+            setValue("description", description, { shouldDirty: true });
+            return;
+          }
+          // The query may still be rendering the previous tick.
+          const previous = getValues("description");
+          form.resetField("description", { defaultValue: description });
+          updateTask.mutate(
+            { id: task.id, scope: "this", task: { description } },
+            {
+              onError: () => {
+                if (getValues("description") === description) {
+                  form.resetField("description", { defaultValue: previous });
+                }
+              },
+            }
+          );
+        }}
+      />
 
       <Separator />
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
@@ -809,9 +833,11 @@ export function TaskCreateForm({
 
 /** The task's fields, shared by the editor and the create popover. */
 function TaskFields({
+  onArrange,
   form: { control, getValues, setValue },
 }: {
   form: UseFormReturn<TaskFormValues>;
+  onArrange?: (description: string) => void;
 }) {
   const { parseLink } = useTasks();
   const watchedValues = useWatch({ control });
@@ -831,12 +857,16 @@ function TaskFields({
         value={watchedValues.title}
       />
 
-      <Textarea
-        onChange={(e) =>
-          setValue("description", e.target.value, { shouldDirty: true })
-        }
-        placeholder="Add details..."
-        value={watchedValues.description}
+      <Controller
+        control={control}
+        name="description"
+        render={({ field }) => (
+          <TaskNotes
+            description={field.value}
+            onArrange={onArrange}
+            onChange={field.onChange}
+          />
+        )}
       />
 
       <Separator />

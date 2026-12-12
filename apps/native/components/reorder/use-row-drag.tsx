@@ -1,3 +1,4 @@
+import { movedTo } from "@kompose/state/moved-to";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
@@ -28,7 +29,7 @@ import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
-import { movedTo, slotAt, slotsAmong } from "./row-slots";
+import { slotAt, slotsAmong } from "./row-slots";
 
 const PICK_UP_PT = 4;
 const LIFT_MS = 120;

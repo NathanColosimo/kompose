@@ -1,7 +1,6 @@
-import type { ChecklistItem } from "@kompose/state/checklist";
-import { readChecklist, writeChecklist } from "@kompose/state/checklist";
+import { useChecklist } from "@kompose/state/hooks/use-checklist";
 import { Menu, Plus } from "lucide-react-native";
-import React from "react";
+
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
@@ -11,7 +10,7 @@ import {
   FormTextArea,
   useFormScroll,
 } from "@/components/form/form";
-import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
+import { inDragOrder } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import { ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,96 +25,18 @@ const CIRCLE = 22;
 const HANDLE = 44;
 const HELD_ROW = { opacity: 0 };
 
-/** An item's row. Its key stays with it while rows above come and go. */
-interface Row extends ChecklistItem {
-  key: string;
-}
-
-let lastKey = 0;
-function rowsFor(items: ChecklistItem[]): Row[] {
-  return items.map((item) => {
-    lastKey += 1;
-    return { ...item, key: String(lastKey) };
-  });
-}
+type Row = ReturnType<typeof useChecklist>["rows"][number];
 const keyOf = (row: Row) => row.key;
-
-// A row whose text has been cleared is on screen until its field is left,
-// and is not written. What is being typed in "Add item" is.
-function writtenItems(rows: Row[], adding: string): ChecklistItem[] {
-  const items = adding.trim() ? [...rows, { done: false, text: adding }] : rows;
-  return items.flatMap(({ done, text }) =>
-    text.trim() ? [{ done, text }] : []
-  );
-}
-
-/** An item is one line: pasted line breaks become spaces. */
-function oneLine(text: string) {
-  return text.replace(/\s*\n\s*/gu, " ").trimStart();
-}
-
-export function TaskChecklist({
-  description,
-  onArrange,
-  onChange,
-}: {
-  description: string;
-  /** As `onChange`, for an item ticked or dragged to another place. */
-  onArrange: (description: string) => void;
-  onChange: (description: string) => void;
-}) {
-  const { items, notes } = readChecklist(description);
+export function TaskChecklist(props: Parameters<typeof useChecklist>[0]) {
   const mutedColor = useColor("textMuted");
   const textColor = useColor("text");
-  const [rows, setRows] = React.useState(() => rowsFor(items));
-  const [adding, setAdding] = React.useState("");
-
-  // The checklist changed from outside this card: the task was changed on
-  // another device while its page was open.
-  const written = writtenItems(rows, adding);
-  if (
-    items.length !== written.length ||
-    items.some(
-      (item, index) =>
-        item.text !== written[index]?.text || item.done !== written[index]?.done
-    )
-  ) {
-    setRows(rowsFor(items));
-    setAdding("");
-  }
-
-  function change(nextRows: Row[], nextAdding: string, tell = onChange) {
-    setRows(nextRows);
-    setAdding(nextAdding);
-    const next = writeChecklist(writtenItems(nextRows, nextAdding), notes);
-    if (next !== description) {
-      tell(next);
-    }
-  }
-
-  function changeRow(
-    key: string,
-    changed: Partial<ChecklistItem>,
-    tell = onChange
-  ) {
-    change(
-      rows.map((row) => (row.key === key ? { ...row, ...changed } : row)),
-      adding,
-      tell
-    );
-  }
-
-  function add() {
-    const text = adding.trim();
-    change(text ? [...rows, ...rowsFor([{ done: false, text }])] : rows, "");
-  }
-
+  const { rows, adding, add, move, edit, tick, finish, typeItem, done, total } =
+    useChecklist(props);
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({
       enabled: rows.length > 1,
       grip: HANDLE,
-      onMove: ({ from, to }) =>
-        change(movedTo(rows, from, to), adding, onArrange),
+      onMove: move,
       run: rows.map(keyOf),
       scroll: useFormScroll(),
     });
@@ -131,9 +52,9 @@ export function TaskChecklist({
           // With the padding, a 44pt target around the 22pt circle, which
           // is level with the text's first line.
           hitSlop={{ left: 16, right: 6 }}
-          onCheckedChange={(isDone) => {
+          onCheckedChange={() => {
             impactHaptic("Light");
-            changeRow(row.key, { done: isDone }, onArrange);
+            tick(row);
           }}
           size={CIRCLE}
           style={{ paddingBottom: 7, paddingTop: 15 }}
@@ -142,18 +63,8 @@ export function TaskChecklist({
           <FormTextArea
             accessibilityLabel="Checklist item"
             className={cn("font-sans text-[17px]", row.done && "line-through")}
-            onBlur={() => {
-              const text = row.text.trim();
-              change(
-                text
-                  ? rows.map((each) =>
-                      each.key === row.key ? { ...each, text } : each
-                    )
-                  : rows.filter((each) => each.key !== row.key),
-                adding
-              );
-            }}
-            onChangeText={(text) => changeRow(row.key, { text: oneLine(text) })}
+            onBlur={() => finish(row)}
+            onChangeText={(text) => edit(row.key, text)}
             returnKeyType="done"
             style={{ color: row.done ? mutedColor : textColor }}
             submitBehavior="blurAndSubmit"
@@ -174,13 +85,10 @@ export function TaskChecklist({
     );
   }
 
-  const done = items.filter((item) => item.done).length;
   return (
     <FormSection
       // No heading over "Add item" alone: every task's page has that row.
-      title={
-        rows.length > 0 ? `Checklist · ${done}/${items.length}` : undefined
-      }
+      title={rows.length > 0 ? `Checklist · ${done}/${total}` : undefined}
     >
       <GestureDetector gesture={gesture}>
         <Animated.View ref={containerRef}>
@@ -215,7 +123,7 @@ export function TaskChecklist({
             accessibilityLabel="Add checklist item"
             className="font-sans text-[17px]"
             onBlur={add}
-            onChangeText={(text) => change(rows, oneLine(text))}
+            onChangeText={typeItem}
             onSubmitEditing={() => {
               // Return on an empty row ends the list.
               if (!adding.trim()) {

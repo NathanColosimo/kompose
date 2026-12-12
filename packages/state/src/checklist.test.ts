@@ -1,7 +1,12 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import { checklistProgress, readChecklist, writeChecklist } from "./checklist";
+import {
+  checklistLine,
+  checklistProgress,
+  readChecklist,
+  writeChecklist,
+} from "./checklist";
 
 const flights = { done: false, text: "Book flights" };
 const passport = { done: true, text: "Renew passport" };
@@ -101,5 +106,10 @@ test("items written in another order take their lines with them, tick and all", 
     writeChecklist(inOrder("Renew passport", "Pack", "Book flights"), notes)
   ).toBe(
     "- [x] Renew passport\n- [ ] Pack\n- [ ] Book flights\n\nLisbon in March."
+  );
+});
+test("pasting several lines into an item cannot create more items", () => {
+  expect(checklistLine("  Buy milk\r\n  - [ ] oats")).toBe(
+    "Buy milk - [ ] oats"
   );
 });

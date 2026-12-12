@@ -26,7 +26,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
 import {
   formatPlainDate,
@@ -34,6 +33,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import { RecurrenceEditor } from "./recurrence-editor";
+import { TaskNotes } from "./task-notes";
 
 const EMPTY_TAG_IDS: string[] = [];
 
@@ -120,7 +120,7 @@ export function CreateTaskForm({
           <span className="sr-only">Create Task</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
@@ -144,14 +144,16 @@ export function CreateTaskForm({
               )}
             />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea
-              id="description"
-              placeholder="Add details..."
-              {...register("description")}
-            />
-          </div>
+          <Controller
+            control={control}
+            name="description"
+            render={({ field }) => (
+              <TaskNotes
+                description={field.value ?? ""}
+                onChange={field.onChange}
+              />
+            )}
+          />
           <div className="grid gap-2">
             <Label htmlFor={`${fieldId}-tags`}>Tags</Label>
             <Controller

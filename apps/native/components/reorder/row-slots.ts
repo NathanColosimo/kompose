@@ -29,12 +29,6 @@ export function slotAt(middles: number[], top: number): number {
   return slot;
 }
 
-export function movedTo<Row>(rows: readonly Row[], from: number, to: number) {
-  const moved = rows.filter((_, index) => index !== from);
-  moved.splice(to, 0, ...rows.slice(from, from + 1));
-  return moved;
-}
-
 /**
  * `rows` with those in `order` in that order, in the places they hold between
  * them. A row that joined after the drag began stays put.

@@ -26,6 +26,8 @@ import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 
 interface UseTasksOptions {
+  /** Keep successive writes from one task editor in order. */
+  editingTaskId?: string;
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
 }
@@ -116,6 +118,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   const updateTask = useMutation({
+    scope: options.editingTaskId ? { id: options.editingTaskId } : undefined,
     mutationFn: async ({
       id,
       task,
@@ -181,6 +184,16 @@ export function useTasks(options: UseTasksOptions = {}) {
       return { previousTasks };
     },
     onSettled: () => {
+      // Don't refetch an earlier tick over the editor's next optimistic one.
+      if (
+        options.editingTaskId &&
+        queryClient.isMutating({
+          predicate: (mutation) =>
+            mutation.options.scope?.id === options.editingTaskId,
+        }) > 1
+      ) {
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });

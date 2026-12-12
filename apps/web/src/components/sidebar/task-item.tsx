@@ -6,6 +6,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
@@ -59,6 +60,7 @@ export const TaskItem = memo(function TaskItemInner({
       ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
       : null;
 
+  const progress = checklistProgress(task.description);
   const isDone = task.status === "done";
   const isPastDue =
     !isDone &&
@@ -109,6 +111,11 @@ export const TaskItem = memo(function TaskItemInner({
               {formatDuration(task.durationMinutes)}
             </span>
 
+            {progress && (
+              <span>
+                {progress.done}/{progress.total}
+              </span>
+            )}
             {scheduledZdt ? (
               <span className="flex items-center gap-1">
                 <CalendarClock className="size-3" />
