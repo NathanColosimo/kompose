@@ -1,7 +1,7 @@
+import type { DayItem, ItemsByDay } from "@kompose/state/day-items";
+import { dayItemsInOrder } from "@kompose/state/day-items";
 import { Temporal } from "temporal-polyfill";
 import { itemKey } from "./agenda-rows";
-import type { DayItem, ItemsByDay } from "./day-items";
-import { dayItemsInOrder } from "./day-items";
 import { weekOf } from "./day-paging";
 
 /** Every month is drawn as six weeks, so each page is the same height. */

@@ -4,6 +4,7 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { fold } from "@kompose/state/match-parts";
 import { deriveTaskPresentation } from "@kompose/state/task-presentation";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -33,7 +34,6 @@ import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { HOVER } from "@/lib/layout";
-import { fold } from "@/lib/match-parts";
 import { formatShortDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 import { RunShortcutContext, useShortcuts } from "./shortcuts";

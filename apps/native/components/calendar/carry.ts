@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { GoogleEventSource } from "@kompose/state/day-items";
 import { atom, useStore } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
@@ -6,7 +7,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import type { BlockChange, CarriedFrom } from "./block-drag";
 import { isOtherArea, isUnchanged, unmoved } from "./block-drag";
-import type { GoogleEventSource } from "./day-items";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
 

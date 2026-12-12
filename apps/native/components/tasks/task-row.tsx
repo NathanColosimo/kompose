@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { checklistProgress } from "@kompose/state/checklist";
 import {
   formatDuration,
   formatScheduledAt,
@@ -24,7 +25,6 @@ import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeabl
 import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { checklistProgress } from "@/components/tasks/checklist";
 import {
   FullSwipe,
   SWIPE_ACTION_WIDTH,

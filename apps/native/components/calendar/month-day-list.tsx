@@ -1,4 +1,9 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  DayItem,
+  GoogleEventSource,
+  PositionedWorkout,
+} from "@kompose/state/day-items";
 import { ChevronRight, Plus } from "lucide-react-native";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { PanGesture } from "react-native-gesture-handler";
@@ -14,11 +19,6 @@ import {
 } from "@/lib/time-format";
 import { DayHeading, DayItemRow, TaskRow } from "./agenda";
 import { itemKey } from "./agenda-rows";
-import type {
-  DayItem,
-  GoogleEventSource,
-  PositionedWorkout,
-} from "./day-items";
 
 const CLOSE_PULL_PT = 48;
 

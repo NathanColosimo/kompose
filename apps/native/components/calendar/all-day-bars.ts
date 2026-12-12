@@ -1,6 +1,6 @@
+import type { AllDayItem, ByDay } from "@kompose/state/day-items";
+import { allDayKey } from "@kompose/state/day-items";
 import type { Temporal } from "temporal-polyfill";
-import type { AllDayItem, ByDay } from "./day-items";
-import { allDayKey } from "./day-items";
 
 /** All-day lanes shown before "+N more". */
 export const MAX_ALL_DAY_LANES = 2;

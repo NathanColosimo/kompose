@@ -1,8 +1,8 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
+import { googleEventsByDay } from "@kompose/state/day-items";
 import { Temporal } from "temporal-polyfill";
-import { googleEventsByDay } from "./day-items";
 import type { SearchRow } from "./event-search";
 import { comingRows, foundBy, searchRows } from "./event-search";
 

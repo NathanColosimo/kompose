@@ -2,8 +2,8 @@
 
 import { expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { googleEventsByDay, tasksByDay } from "@kompose/state/day-items";
 import { Temporal } from "temporal-polyfill";
-import { googleEventsByDay, tasksByDay } from "./day-items";
 import type { MonthStrip } from "./month-grid";
 import {
   jumpedMonthStrip,

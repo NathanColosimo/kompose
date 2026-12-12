@@ -1,5 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { GoogleEventSource } from "@kompose/state/day-items";
 import { eventReply } from "@kompose/state/google-event-guests";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
@@ -29,7 +30,6 @@ import {
 import type { Carried } from "./carry";
 import { carriedAtom } from "./carry";
 import { taskDetails, useGoogleEventColors } from "./day-column";
-import type { GoogleEventSource } from "./day-items";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 
 const noop = () => undefined;

@@ -2,6 +2,7 @@ import type {
   DeleteScope,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
+import type { GoogleEventSource } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { eventTitle } from "@kompose/state/google-event-title";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
@@ -11,7 +12,6 @@ import { doneAction } from "@/components/tasks/task-row";
 import { DELETE_FAILED } from "@/hooks/use-event-editor";
 import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteEvent, askDeleteTask } from "@/lib/scope-alert";
-import type { GoogleEventSource } from "./day-items";
 
 /** A block's menu in the workspace (`BlockMenu`). */
 export interface BlockMenuSpec {
