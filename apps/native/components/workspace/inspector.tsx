@@ -18,7 +18,7 @@ import { mapProtectedScreen } from "expo-router/build/layouts/stack-utils/mapPro
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -50,6 +50,9 @@ const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
 
 const NativeStack = createStandardNativeStackNavigator.NavigatorContent;
 
+/** How far the column's shadow reaches past its left edge. */
+const SHADOW_PT = 30;
+
 function InspectorContent(
   props: NavigatorContentProps<
     NativeStackNavigationOptions,
@@ -67,31 +70,53 @@ function InspectorContent(
   const width = sidebarWidth(window.width);
   const over = isNarrowWindow(window.width);
   const top = over ? barHeight : 0;
-  const slideIn = useMemo(() => shiftFrom(width), [width]);
+  // A page opening is built off screen, with its shadow when it lies over
+  // the calendar, and slides in with the calendar making room once it is
+  // laid out. Built in the same drawing, its ~250 ms came between the
+  // calendar's move and the slides: the calendar showed a sidebar's width
+  // too far right, then jumped.
+  const offScreen = over ? width + SHADOW_PT : width;
+  const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
+  const [isLaidOut, setIsLaidOut] = useState(false);
+  if (!page && isLaidOut) {
+    setIsLaidOut(false);
+  }
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <InspectorOpenContext value={page !== undefined}>
+      <InspectorOpenContext value={isLaidOut}>
         <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
         <Animated.View
           className="border-border bg-background"
-          exiting={new Keyframe({
-            0: { transform: [{ translateX: 0 }] },
-            100: { easing: EASE_IN_OUT, transform: [{ translateX: width }] },
-          }).duration(SLIDE_MS)}
+          // Closed before it slid in, it was never seen.
+          exiting={
+            isLaidOut
+              ? new Keyframe({
+                  0: { transform: [{ translateX: 0 }] },
+                  100: {
+                    easing: EASE_IN_OUT,
+                    transform: [{ translateX: width }],
+                  },
+                }).duration(SLIDE_MS)
+              : undefined
+          }
+          onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
           style={[
             {
               animationDuration: SLIDE_MS,
               animationFillMode: "both",
-              animationName: slideIn,
+              animationName: isLaidOut ? slideIn : undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
               position: "absolute",
               right: 0,
               top,
+              // Where the slide starts, held after it ends (`both`), as
+              // for the sidebar.
+              transform: [{ translateX: offScreen }],
               width,
             },
             over && lifted(isDarkColorScheme, "-6px 0 24px rgba(0,0,0,0.14)"),
