@@ -94,24 +94,29 @@ function tagSimilarity(words: Matrix, input: Encoded, scores: Float32Array) {
 
 function embedding(weights: Weights, kernel: Kernel) {
   const words = tensor(weights, "words.weight");
-  const specials = tensor(weights, "specials.weight");
-  const shapes = tensor(weights, "shapes.weight");
-  const segments = tensor(weights, "segments.weight");
-  const flags = tensor(weights, "flags.weight");
-  const positions = tensor(weights, "positions.weight");
+  // Reuse views into the small tables instead of creating five per token.
+  // The word vocabulary is large and stays quantized.
+  const table = (name: string) => {
+    const matrix = tensor(weights, name);
+    const rows = Array.from({ length: matrix.rows }, (_, i) => row(matrix, i));
+    // The encoder bounds each ID and position to the model's table size.
+    return (index: number) => rows[index] as Float32Array;
+  };
+  const specials = table("specials.weight");
+  const shapes = table("shapes.weight");
+  const segments = table("segments.weight");
+  const flags = table("flags.weight");
+  const positions = table("positions.weight");
   return (input: Encoded) => {
     const { cols: width } = words;
     const x = kernel.view(kernel.scratch, input.ids.length * width);
     input.ids.forEach((id, t) => {
       const special = input.specials[t] ?? 0;
-      const word = special > 0 ? row(specials, special) : row(words, id);
-      const shape = row(shapes, input.shapes[t] ?? 0);
-      const segment = row(segments, input.segments[t] ?? 0);
-      const flag = row(
-        flags,
-        (input.spaced[t] ?? 0) + 2 * (input.overlap[t] ?? 0)
-      );
-      const position = row(positions, t);
+      const word = special > 0 ? specials(special) : row(words, id);
+      const shape = shapes(input.shapes[t] ?? 0);
+      const segment = segments(input.segments[t] ?? 0);
+      const flag = flags((input.spaced[t] ?? 0) + 2 * (input.overlap[t] ?? 0));
+      const position = positions(t);
       for (let i = 0; i < width; i += 1) {
         x[t * width + i] =
           (word[i] as number) +

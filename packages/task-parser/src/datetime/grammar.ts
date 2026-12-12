@@ -1611,6 +1611,10 @@ function readClause(
     phrase[shift.value.field] += shift.value.days;
     return read(null, shift.length);
   }
+  const dates = readSharedMonth(tokens, phrase, i);
+  if (dates) {
+    return read("range", dates);
+  }
   if (readLastMonthDay(tokens, phrase, i)) {
     return read("range", 1);
   }
@@ -1665,17 +1669,7 @@ function readDayClause(
     RANGE_END_TYPES.has(day.value.type) &&
     !phrase.repeat &&
     !marker &&
-    !(
-      phrase.day.type === "weekday" &&
-      day.value.type === "weekday" &&
-      !isWeekdayStretch(tokens, i, day.length, phrase)
-    ) &&
-    // "9am mon to 5pm wed": the end's clock comes before its day.
-    endsRange(
-      phrase.end && tokens[i - 1]?.kind === "time"
-        ? tokens[i - 2]
-        : tokens[i - 1]
-    )
+    closesDayRange(tokens, i, day, phrase)
   ) {
     // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
     // the range.
@@ -1705,19 +1699,34 @@ const STRETCH_GAPS = new Set(["until", "till", "til"]);
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
  * mon to fri" and "mon until fri" are one stretch. `i` is the second day.
  */
-function isWeekdayStretch(
+function closesDayRange(
   tokens: Token[],
   i: number,
-  length: number,
+  { value, length }: NonNullable<Read<DaySpec>>,
   phrase: Phrase
 ) {
+  // "9am mon to 5pm wed": the end's clock comes before its day.
+  const gap = phrase.end && literalClock(tokens[i - 1]) ? i - 2 : i - 1;
+  if (is(tokens[gap], "and")) {
+    // Adjacent days ("today and tomorrow") are one continuous range.
+    return (
+      wordsAt(tokens, gap - 1, "today", "and", "tomorrow") ||
+      tokens.slice(0, gap).some((t) => is(t, "between"))
+    );
+  }
+  if (!endsRange(tokens[gap])) {
+    return false;
+  }
+  if (value.type !== "weekday" || phrase.day?.type !== "weekday") {
+    return true;
+  }
   return Boolean(
-    (phrase.day?.type === "weekday" && phrase.day.next) ||
+    phrase.day.next ||
+      value.next ||
       phrase.end ||
       (phrase.time &&
-        (readTime(tokens, i + length, true) ||
-          tokens[i - 2]?.kind === "time")) ||
-      STRETCH_GAPS.has(word(tokens[i - 1]) ?? "")
+        (readTime(tokens, i + length, true) || literalClock(tokens[i - 2]))) ||
+      STRETCH_GAPS.has(word(tokens[gap]) ?? "")
   );
 }
 
@@ -1745,6 +1754,46 @@ function endsRange(token: Token | undefined) {
   return RANGE_GAPS.has(word(token) ?? "");
 }
 
+/** "19–21 December", or two adjacent dates ("Jan 16 and 17"). */
+function readSharedMonth(tokens: Token[], phrase: Phrase, i: number) {
+  const first = tokens[i];
+  if (phrase.repeat || phrase.lastDay || phrase.time) {
+    return 0;
+  }
+  if (phrase.day?.type === "date" && is(first, "and", "&")) {
+    const last = tokens[i + 1];
+    if (
+      last?.kind === "number" &&
+      last.value <= 31 &&
+      last.value === phrase.day.day + 1 &&
+      i + 2 === tokens.length
+    ) {
+      phrase.lastDay = { ...phrase.day, day: last.value };
+      return 2;
+    }
+  }
+  if (
+    phrase.day ||
+    first?.kind !== "number" ||
+    !endsRange(tokens[i + 1]) ||
+    !monthOf(tokens[i + 3])
+  ) {
+    return 0;
+  }
+  const last = readCalendarDate(tokens, i + 2);
+  if (
+    last?.value.type !== "date" ||
+    !Number.isInteger(first.value) ||
+    first.value < 1 ||
+    first.value >= last.value.day
+  ) {
+    return 0;
+  }
+  phrase.day = { ...last.value, day: first.value };
+  phrase.lastDay = last.value;
+  return 2 + last.length;
+}
+
 /**
  * The last day of "dec 19-21" or "dec 19 through 21": a bare day of the
  * month after a date's range word, not the clock "21". In a repeat
@@ -1763,6 +1812,8 @@ function readLastMonthDay(tokens: Token[], phrase: Phrase, i: number) {
     token.value > 31 ||
     token.value <= day.day ||
     !endsRange(tokens[i - 1]) ||
+    // In "19 Dec 9am to 21 Dec 5pm", read the whole second date.
+    monthOf(tokens[i + 1]) ||
     (readTime(tokens, i, true)?.length ?? 1) > 1
   ) {
     return false;
@@ -1924,7 +1975,10 @@ function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
     return 2;
   }
   if (text === "lunch") {
-    phrase.time ??= clock(12, 0, "24");
+    // In "Dec 15 lunch at 1pm" the explicit clock takes precedence.
+    if (!readTime(tokens, i + 1, !!phrase.day)) {
+      phrase.time ??= clock(12, 0, "24");
+    }
     return 1;
   }
   if (tokens.length > 2) {

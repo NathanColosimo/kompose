@@ -297,15 +297,17 @@ function onceNotRepeat(spans: Span[]) {
 const RANGE_GAP_PATTERN = /^\s*(?:[-–]|to|through|thru|till|til|until)\s*$/iu;
 
 /** Whether `text` reads as one stretch of time, not a list or a repeat. */
-function isOneStretch(text: string) {
+function isOneStretch(text: string, label: "S" | "U") {
   const { phrase } = readWhen(text);
-  return !phrase.repeat && Boolean(phrase.end || phrase.lastDay);
+  return (
+    !phrase.repeat && Boolean(phrase.end || (label === "U" && phrase.lastDay))
+  );
 }
 
 /**
  * "[S:fri 6pm] - [U:sun 6pm]": a start and a deadline joined only by a range
- * word are one range, so its end keeps its time. "[S:fri 4pm] - [U:monday]"
- * reads as two days, so it stays a start and a deadline.
+ * word are one range, so its end keeps its time. The second half may
+ * also be another start ("[S:7am] — [S:8am tomorrow]").
  */
 function joinRanges(spans: Span[], text: string) {
   const joined: Span[] = [];
@@ -315,11 +317,11 @@ function joinRanges(spans: Span[], text: string) {
     const range = previous && text.slice(previous.start, span.end);
     if (
       previous?.label === "S" &&
-      span.label === "U" &&
       gap !== undefined &&
-      RANGE_GAP_PATTERN.test(gap) &&
+      ((span.label === "U" && RANGE_GAP_PATTERN.test(gap)) ||
+        (span.label === "S" && RANGE_JOINER_PATTERN.test(gap))) &&
       range &&
-      isOneStretch(range)
+      isOneStretch(range, span.label)
     ) {
       joined[joined.length - 1] = {
         end: span.end,
@@ -487,6 +489,80 @@ function cleanField(text: string) {
   return text.trim().replace(TRAILING_JOINER_PATTERN, "");
 }
 
+const BEFORE_DEADLINE = /^\s+before\s+$/iu;
+const POSSESSIVE_DAY = /^(?<day>\S+?)['’]s(?:\s+(?<event>.+))?$/iu;
+const POSSESSIVE_GAP = /^['’]s\s+$/iu;
+
+/** "before Friday’s review" keeps "before review" even if the model
+ * included the name in the deadline. "before today’s 3 pm" is just a time. */
+function deadlineContext(
+  previous: Span,
+  due: Span,
+  next: Span | undefined,
+  text: string
+) {
+  if (!BEFORE_DEADLINE.test(text.slice(previous.end, due.start))) {
+    return "";
+  }
+  const name = POSSESSIVE_DAY.exec(due.text)?.groups;
+  const split =
+    next?.label === previous.label &&
+    POSSESSIVE_GAP.test(text.slice(due.end, next.start));
+  if (!(name || split)) {
+    return "";
+  }
+  const day = readWhen(name?.day ?? due.text).phrase.day;
+  if (
+    day?.type !== "weekday" &&
+    day?.type !== "relative" &&
+    day?.type !== "date"
+  ) {
+    return "";
+  }
+  if (!name?.event) {
+    return next?.label === previous.label ? " before" : "";
+  }
+  const { phrase } = readWhen(name.event);
+  return phrase.day || phrase.time || phrase.part || phrase.repeat
+    ? ""
+    : ` before ${name.event}`;
+}
+
+const NOTE_LABEL = /^\.\s+(?!notes?\b|description\b)(?<heading>\p{L}+:\s+)$/iu;
+
+/** A sequence of labelled notes ("Owner: Imani. Approval: Rosa") needs
+ * its labels to tell the values apart. A single field heading stays out. */
+function noteHeading(spans: Span[], index: number, text: string) {
+  const labelAt = (i: number) => {
+    const span = spans[i];
+    const previous = spans[i - 1];
+    return span?.label === "D" && previous
+      ? NOTE_LABEL.exec(text.slice(previous.end, span.start))?.groups?.heading
+      : undefined;
+  };
+  const heading = labelAt(index);
+  return heading && (labelAt(index - 1) || labelAt(index + 1)) ? heading : "";
+}
+
+/** The part of a title or description carried by this span and its gaps. */
+function prosePart(
+  span: Span,
+  spans: Span[],
+  index: number,
+  first: boolean,
+  text?: string
+) {
+  const heading =
+    span.label === "D" && text ? noteHeading(spans, index, text) : "";
+  const joiner = heading ? ". " : proseJoiner(span, spans[index - 1], text);
+  const due = spans[index + 1];
+  const context =
+    text && due?.label === "U"
+      ? deadlineContext(span, due, spans[index + 2], text)
+      : "";
+  return (first ? "" : joiner) + heading + span.text + context;
+}
+
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
@@ -520,8 +596,7 @@ function collectFields(
         break;
       case "D":
       case "T":
-        prose[label] +=
-          (prose[label] ? proseJoiner(span, previous, text) : "") + span.text;
+        prose[label] += prosePart(span, spans, index, !prose[label], text);
         break;
       case "M":
       case "R":

@@ -18,6 +18,7 @@ import type {
   CreateEventDraft,
   EditEventDraft,
   EventDraft,
+  EventEdits,
   EventPicker,
 } from "@/components/calendar/calendar-editor-types";
 import { EVENT_TITLE_EXAMPLE } from "@/components/calendar/event-composer";
@@ -44,7 +45,7 @@ import {
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import type { EventEdits, EventTitleReading } from "@/hooks/use-event-editor";
+import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";

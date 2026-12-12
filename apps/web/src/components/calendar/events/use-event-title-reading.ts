@@ -1,6 +1,7 @@
 "use client";
 
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { mergeEventEdits } from "@kompose/state/event-reading";
 import type { TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
 import {
@@ -103,10 +104,9 @@ export function useEventTitleReading<
       const before = whenOf(getValues());
       change();
       const changed = whenChanged(before, whenOf(getValues()));
-      setWhen(({ base, edits, ...rest }) => ({
-        ...rest,
-        base,
-        edits: { ...edits, ...changed },
+      setWhen((current) => ({
+        ...current,
+        edits: mergeEventEdits(current.edits, changed),
       }));
     },
     [getValues]

@@ -38,8 +38,11 @@ export interface KernelModule {
 }
 
 const PAGE = 65_536;
+// Grow in 1 MiB chunks so packing the layers doesn't resize memory for
+// almost every matrix. The native module also doubles on each growth.
+const CHUNK = 16 * PAGE;
 // kernel.c packs weights in tiles of this many rows.
-const ROW_TILE = 16;
+const ROW_TILE = 32;
 
 function instantiate(base64: string): KernelModule | null {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -77,9 +80,10 @@ export class Kernel {
 
   #reserve(end: number) {
     const { memory } = this.#module;
-    const extra = end - memory.buffer.byteLength;
-    if (extra > 0) {
-      memory.grow(Math.ceil(extra / PAGE));
+    const size = memory.buffer.byteLength;
+    if (end > size) {
+      const needed = Math.ceil(end / CHUNK) * CHUNK;
+      memory.grow((needed - size) / PAGE);
     }
     return memory.buffer;
   }

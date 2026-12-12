@@ -14,7 +14,7 @@ import {
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
-import { readEventTitle } from "@kompose/state/event-reading";
+import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import {
   calendarEventEditBlockReason,
@@ -49,8 +49,9 @@ import type {
   CreateEventDraft,
   EditEventDraft,
   EventDraft,
+  EventEdits,
 } from "@/components/calendar/calendar-editor-types";
-import { draftTimes } from "@/components/calendar/event-times";
+import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
@@ -179,27 +180,6 @@ export function draftFromEvent(
   };
 }
 
-function withEndAfterStart(draft: EventDraft): EventDraft {
-  const endDate =
-    Temporal.PlainDate.compare(draft.endDate, draft.startDate) < 0
-      ? draft.startDate
-      : draft.endDate;
-  const endsEarlyThatDay =
-    !draft.allDay &&
-    draft.startTime !== null &&
-    draft.endTime !== null &&
-    endDate.equals(draft.startDate) &&
-    Temporal.PlainTime.compare(draft.endTime, draft.startTime) < 0;
-  return {
-    ...draft,
-    endDate,
-    endTime: endsEarlyThatDay ? draft.startTime : draft.endTime,
-  };
-}
-
-/** Only what the user set by hand; every other field follows the event or the title's reading. */
-export type EventEdits = Partial<Omit<CreateEventDraft, "mode">>;
-
 export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
 
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
@@ -260,17 +240,16 @@ export function useEventEditor({
     appTimeZone,
     reading?.parse.status === "done" ? typedTitle : undefined
   );
-  const draft = withEndAfterStart({ ...untouched, ...edits });
+  const draft = withEventEdits(untouched, edits);
   const savedTitle = readTitle ?? typedTitle;
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
     setEdits((current) => {
-      const shown = withEndAfterStart({ ...untouched, ...current });
-      // Only what this change touched becomes the user's own.
-      return {
-        ...current,
-        ...changedFields(shown, withEndAfterStart(updater(shown))),
-      };
+      const shown = withEventEdits(untouched, current);
+      const changed = changedFields(shown, withEventEdits(updater(shown)));
+      return shown.mode === "create"
+        ? mergeEventEdits(current, changed)
+        : { ...current, ...changed };
     });
   }
 
@@ -463,7 +442,7 @@ export function useEventEditor({
           appTimeZone,
           typedTitle
         );
-        const event = withEndAfterStart({ ...final.draft, ...edits });
+        const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
         const created = createEvent
           .mutateAsync({
