@@ -31,7 +31,6 @@ import Animated, {
   FadeIn,
   FadeOut,
   useSharedValue,
-  ZoomIn,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
@@ -454,16 +453,15 @@ function SettingsCard({
         pointerEvents="box-none"
         style={[StyleSheet.absoluteFill, { right }]}
       >
-        <Animated.View
+        <View
           className="bg-background overflow-hidden rounded-3xl"
-          entering={ZoomIn.duration(180)}
           style={[
             { height, width },
             lifted(isDarkColorScheme, "0 20px 60px rgba(0,0,0,0.25)"),
           ]}
         >
           {children}
-        </Animated.View>
+        </View>
       </View>
     </View>
   );
