@@ -63,7 +63,14 @@ export function CalendarHotkeys() {
     [setCommandBarOpen]
   );
 
-  useHotkeys("c", requestCreateEvent, hotkeyOptions, [requestCreateEvent]);
+  // The popover focuses its title during this keydown; without this, the
+  // key's own "c" is typed into it.
+  useHotkeys(
+    "c",
+    requestCreateEvent,
+    { ...hotkeyOptions, preventDefault: true },
+    [requestCreateEvent]
+  );
 
   useHotkeys("1", () => setVisibleDaysCount(1), hotkeyOptions, []);
   useHotkeys("2", () => setVisibleDaysCount(2), hotkeyOptions, []);
