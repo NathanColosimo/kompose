@@ -6,6 +6,7 @@ import {
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
 import { deriveTaskPresentation } from "@kompose/state/task-presentation";
+import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -28,7 +29,6 @@ import {
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
-import { searchTasks } from "@/components/tasks/task-search";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";

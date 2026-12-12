@@ -4,6 +4,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -17,7 +18,6 @@ import { Temporal } from "temporal-polyfill";
 import { slotTasks } from "@/components/calendar/slot-tasks";
 import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
-import { searchTasks } from "@/components/tasks/task-search";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
