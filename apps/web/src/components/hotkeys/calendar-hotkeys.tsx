@@ -20,15 +20,18 @@ import {
 /**
  * Calendar shortcuts are for the calendar itself. A key another control
  * already handled (arrows on a popover's tabs, which Radix marks handled)
- * or typed inside a dialog or popover (the command bar, an editor) isn't
- * one: "c" in a search would open the create popover, and an arrow would
- * move the calendar under the editor.
+ * or typed inside a dialog, popover or menu (the command bar, an editor, a
+ * task's menu) isn't one: "c" in a search would open the create popover,
+ * an arrow would move the calendar under the editor, and "t" picking Do
+ * today in a menu would also go to today.
  */
 function isForAnotherControl(e: KeyboardEvent): boolean {
   return (
     e.defaultPrevented ||
     (e.target instanceof Element &&
-      e.target.closest('[role="dialog"]') !== null)
+      e.target.closest(
+        '[role="dialog"], [role="alertdialog"], [role="menu"]'
+      ) !== null)
   );
 }
 
