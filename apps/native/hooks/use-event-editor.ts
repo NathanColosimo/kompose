@@ -253,12 +253,10 @@ export function useEventEditor({
   const moveEvent = useMoveGoogleEventMutation();
 
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
-  // While a newer reading runs, the one shown is of earlier text.
   const { draft: untouched, title: readTitle } = readEventTitle(
     initialDraft,
     reading?.parse.task ?? null,
-    appTimeZone,
-    reading?.parse.status === "done" ? typedTitle : undefined
+    appTimeZone
   );
   const draft = withEndAfterStart({ ...untouched, ...edits });
   const savedTitle = readTitle ?? typedTitle;
@@ -457,12 +455,7 @@ export function useEventEditor({
     }
     if (draft.mode === "create") {
       const create = (finalRead: ParsedTask | null) => {
-        const final = readEventTitle(
-          initialDraft,
-          finalRead,
-          appTimeZone,
-          typedTitle
-        );
+        const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEndAfterStart({ ...final.draft, ...edits });
         const title = final.title ?? typedTitle;
         const created = createEvent

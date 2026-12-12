@@ -70,8 +70,7 @@ function repeatRule(
 export function readOnDay(
   read: ParsedTask,
   day: Temporal.PlainDate,
-  timeZone: string,
-  text?: string
+  timeZone: string
 ): ParsedTask {
   const labels = new Set(read.spans.map((span) => span.label));
   if (!labels.has("R") || labels.has("S")) {
@@ -82,13 +81,13 @@ export function readOnDay(
     ...resolveFields({
       now: day.toZonedDateTime(timeZone),
       spans: read.spans,
-      text,
+      text: read.text,
     }),
   };
 }
 
 /** "OOO dec 22 - jan 2": the filler is all the title there is. */
-function titleOf(spans: Span[], dropped: Label[], text?: string) {
+function titleOf(spans: Span[], dropped: Label[], text: string) {
   return (
     titleWithout(spans, dropped, text) ||
     titleWithout(
@@ -103,15 +102,13 @@ function titleOf(spans: Span[], dropped: Label[], text?: string) {
 
 /**
  * `initial` with the day, time, length and repeat read from its title, and
- * the title without them. `text` is the title as typed, when `read` is of
- * it. A reading that leaves no title isn't one, and `title` is null: "Lunch"
+ * the title without them. A reading that leaves no title isn't one, and `title` is null: "Lunch"
  * alone is the title, not noon.
  */
 export function readEventTitle<Draft extends EventTimes>(
   initial: Draft,
   read: ParsedTask | null,
-  timeZone: string,
-  text?: string
+  timeZone: string
 ): { draft: Draft; title: string | null } {
   const timed = initial.startTime && initial.endTime;
   if (!(read && (timed || read.allDay))) {
@@ -120,11 +117,11 @@ export function readEventTitle<Draft extends EventTimes>(
   const dropped: Label[] = ["S", "M"];
   if (read.recurrence) {
     dropped.push("R");
-    if (read.recurrence.until && deadlineEndsRepeat(read.spans, text)) {
+    if (read.recurrence.until && deadlineEndsRepeat(read.spans, read.text)) {
       dropped.push("U");
     }
   }
-  const title = titleOf(read.spans, dropped, text);
+  const title = titleOf(read.spans, dropped, read.text);
   if (!title) {
     return { draft: initial, title: null };
   }

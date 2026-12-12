@@ -54,21 +54,14 @@ function useSettled(value: string, delay: number) {
 
 function readThrough(
   magic: ReturnType<typeof useMagicTask>,
-  text: string,
-  read: (task: ParsedTask, text?: string) => ParsedTask
+  read: (task: ParsedTask) => ParsedTask
 ): EventTitleReading {
-  const { status } = magic.parse;
+  const { status, task } = magic.parse;
   return {
-    parse: {
-      status,
-      task:
-        magic.parse.task &&
-        // While a newer text is being read, the reading is of an earlier one.
-        read(magic.parse.task, status === "done" ? text : undefined),
-    },
+    parse: { status, task: task && read(task) },
     resolve: async () => {
-      const task = await magic.resolve();
-      return task && read(task, text);
+      const resolved = await magic.resolve();
+      return resolved && read(resolved);
     },
   };
 }
@@ -91,8 +84,7 @@ export function useTitleReading({
       (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name })),
       isWanted
     ),
-    text,
-    (task, typed) => readingWithout(task, without, now, typed)
+    (task) => readingWithout(task, without, now)
   );
   // Settled, so an address typed by hand isn't looked up letter by letter.
   const addresses = useSettled(reading.parse.task?.links.join("\n") ?? "", 500);
@@ -120,7 +112,7 @@ export function useEventTitleReading({
   const timeZone = useAtomValue(timezoneAtom);
   const text = title.trim();
   const now = Temporal.Now.zonedDateTimeISO();
-  return readThrough(useMagicTask(text, [], isWanted), text, (task, typed) =>
-    readingWithout(readOnDay(task, day, timeZone, typed), without, now, typed)
+  return readThrough(useMagicTask(text, [], isWanted), (task) =>
+    readingWithout(readOnDay(task, day, timeZone), without, now)
   );
 }
