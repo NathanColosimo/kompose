@@ -11,6 +11,15 @@ export const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
  * A page draws the bar's background itself once it has scrolled
  * (`ScrolledBar`), so iOS's own fade at the top is off.
  */
+export const TAB_SCROLL_EDGE_EFFECTS = {
+  // Left to iOS, a row's words showed sharp under the tab bar and
+  // between the select bar's buttons.
+  bottom: "soft",
+  left: "automatic",
+  right: "automatic",
+  top: "hidden",
+} as const satisfies NativeStackNavigationOptions["scrollEdgeEffects"];
+
 export function useTabStackOptions(): NativeStackNavigationOptions {
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
@@ -22,14 +31,7 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
     headerTransparent: true,
-    scrollEdgeEffects: {
-      // Left to iOS, a row's words showed sharp under the tab bar and
-      // between the select bar's buttons.
-      bottom: "soft",
-      left: "automatic",
-      right: "automatic",
-      top: "hidden",
-    },
+    scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
   };
 }
 

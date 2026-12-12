@@ -10,6 +10,7 @@ import {
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { formatDuration } from "@kompose/state/temporal-utils";
+import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
+import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
@@ -459,11 +461,8 @@ export function TaskTray({
   tasks: TaskSelectDecoded[] | undefined;
 }) {
   const [isOpen, setOpen] = useState(false);
-  if (!isShown) {
-    return null;
-  }
   let card: ReactNode = null;
-  if (isOpen) {
+  if (isShown && isOpen) {
     const { due, inbox, later } = slotTasks(tasks ?? [], today);
     card = (
       <TrayCard {...props} tasks={[...due, ...inbox, ...later]} today={today} />
@@ -471,7 +470,19 @@ export function TaskTray({
   }
   return (
     <>
-      <TrayButton isOpen={isOpen} onPress={() => setOpen((open) => !open)} />
+      {/* The tab bar's soft edge would blur the tray's dates and durations. */}
+      <Stack.Screen
+        options={{
+          scrollEdgeEffects: {
+            ...TAB_SCROLL_EDGE_EFFECTS,
+            bottom:
+              isShown && isOpen ? "hidden" : TAB_SCROLL_EDGE_EFFECTS.bottom,
+          },
+        }}
+      />
+      {isShown ? (
+        <TrayButton isOpen={isOpen} onPress={() => setOpen((open) => !open)} />
+      ) : null}
       {card}
     </>
   );
