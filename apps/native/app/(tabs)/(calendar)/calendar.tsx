@@ -576,6 +576,7 @@ function useWorkspaceBar({
 export default function CalendarTab() {
   const { colorScheme } = useColorScheme();
   const textColor = useColor("text");
+  const mutedColor = useColor("mutedForeground");
   const refreshTint = useColor("refreshTint");
   const queryClient = useQueryClient();
   const { bottom: tabBarHeight } = useSafeAreaInsets();
@@ -775,6 +776,8 @@ export default function CalendarTab() {
         {
           cancelButtonIndex: 3,
           disabledButtonIndices: eventBlockedReason ? [0] : [],
+          // `tintColor` is drawn on a disabled action too, unless this is set.
+          disabledButtonTintColor: mutedColor,
           message: eventBlockedReason ?? undefined,
           options: ["New event", "New task", "Pick a task", "Cancel"],
           tintColor: textColor,
@@ -791,6 +794,7 @@ export default function CalendarTab() {
     [
       colorScheme,
       eventBlockedReason,
+      mutedColor,
       openCreateEventAt,
       openCreateTaskAt,
       openScheduleTaskAt,
