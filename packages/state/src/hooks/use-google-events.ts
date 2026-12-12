@@ -53,6 +53,7 @@ export function useGoogleEvents({
       });
       return {
         events: [...events.values()],
+        isError: queries.some((query) => query.isError),
         isFetching: queries.some((query) => query.isFetching),
         isLoading: queries.some((query) => query.isLoading),
       };

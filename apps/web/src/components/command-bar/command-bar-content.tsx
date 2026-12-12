@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { CalendarEventPopover } from "@/components/calendar/events/calendar-event-popover";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { CommandBarCreateTask } from "./command-bar-create-task";
+import type { CommandBarView } from "./command-bar-root";
 import { CommandBarRoot } from "./command-bar-root";
+import type { SelectedEvent } from "./command-bar-search-events";
+import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
-
-type CommandBarView = "root" | "search-tasks" | "create-task";
 
 interface CommandBarContentProps {
   className?: string;
@@ -37,6 +39,7 @@ export function CommandBarContent({
   className,
 }: CommandBarContentProps) {
   const [view, setView] = useState<CommandBarView>("root");
+  const [event, setEvent] = useState<SelectedEvent | null>(null);
   const [search, setSearch] = useState("");
 
   const handleKeyDown = useCallback(
@@ -84,45 +87,62 @@ export function CommandBarContent({
   let placeholder = "Type a command…";
   if (view === "search-tasks") {
     placeholder = "Search tasks…";
+  } else if (view === "search-events") {
+    placeholder = "Search events…";
   } else if (view === "create-task") {
     placeholder = "Task title =duration >due ~start…";
   }
 
   return (
-    <Command
-      className={className}
-      onKeyDown={handleKeyDown}
-      shouldFilter={view === "root"}
-      size="lg"
-    >
-      <CommandInput
-        autoFocus
-        onValueChange={setSearch}
-        placeholder={placeholder}
-        ref={inputRef}
-        value={search}
-      />
-      <CommandList>
-        {view === "root" && (
-          <CommandBarRoot
-            canCreateEvent={selectionMode === "local"}
-            onNavigate={navigateToView}
-          />
-        )}
-        {view === "search-tasks" && (
-          <CommandBarSearchTasks
-            search={search}
-            selectionMode={selectionMode}
-          />
-        )}
-        {view === "create-task" && (
-          <CommandBarCreateTask
-            onCreated={handleCreated}
-            onUpdateSearch={setSearch}
-            search={search}
-          />
-        )}
-      </CommandList>
-    </Command>
+    <>
+      <Command
+        className={className}
+        onKeyDown={handleKeyDown}
+        shouldFilter={view === "root"}
+        size="lg"
+      >
+        <CommandInput
+          autoFocus
+          onValueChange={setSearch}
+          placeholder={placeholder}
+          ref={inputRef}
+          value={search}
+        />
+        <CommandList>
+          {view === "root" && (
+            <CommandBarRoot
+              onNavigate={navigateToView}
+              showCalendarActions={selectionMode === "local"}
+            />
+          )}
+          {view === "search-tasks" && (
+            <CommandBarSearchTasks
+              search={search}
+              selectionMode={selectionMode}
+            />
+          )}
+          {view === "search-events" && (
+            <CommandBarSearchEvents onSelect={setEvent} search={search} />
+          )}
+          {view === "create-task" && (
+            <CommandBarCreateTask
+              onCreated={handleCreated}
+              onUpdateSearch={setSearch}
+              search={search}
+            />
+          )}
+        </CommandList>
+      </Command>
+      {event ? (
+        <CalendarEventPopover
+          anchor={event.anchor}
+          item={event.item}
+          onDismiss={() => {
+            setEvent(null);
+            inputRef.current?.focus();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

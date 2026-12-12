@@ -116,6 +116,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -150,11 +151,10 @@ import {
 } from "./event-edit-utils";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 
-interface EventEditPopoverProps {
+type EventEditPopoverProps = {
   accountId: string;
   align?: "start" | "center" | "end";
   calendarId: string;
-  children: ReactElement;
   end: Date;
   event?: GoogleEvent;
   /** Whether the popover is in create or edit mode. Defaults based on event presence. */
@@ -165,7 +165,10 @@ interface EventEditPopoverProps {
   readOnlyReason?: string | null;
   side?: "top" | "right" | "bottom" | "left";
   start: Date;
-}
+} & (
+  | { children: ReactElement; anchor?: never }
+  | { children?: never; anchor: HTMLElement }
+);
 
 interface EventFormValues extends TemporalFormValues {
   colorId?: string;
@@ -702,6 +705,7 @@ export function EventEditPopover({
   start,
   end,
   children,
+  anchor,
   side = "right",
   align = "start",
   mode: modeProp,
@@ -968,7 +972,11 @@ export function EventEditPopover({
         }}
         open={open}
       >
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
+        {anchor ? (
+          <PopoverAnchor virtualRef={{ current: anchor }} />
+        ) : (
+          <PopoverTrigger asChild>{children}</PopoverTrigger>
+        )}
         <PopoverContent
           align={narrowWindow ? "center" : align}
           className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"

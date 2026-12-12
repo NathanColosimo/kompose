@@ -1,17 +1,13 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { Temporal } from "temporal-polyfill";
 import type {
   CalendarWithSource,
   GoogleEventWithSource,
-} from "@kompose/state/atoms/google-data";
-import type { ByDay, DayItem, ItemsByDay } from "@kompose/state/day-items";
-import {
-  dayItemsInOrder,
-  eventKey,
-  googleEventsByDay,
-} from "@kompose/state/day-items";
-import { matchParts } from "@kompose/state/match-parts";
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
-import { Temporal } from "temporal-polyfill";
+} from "./atoms/google-data";
+import type { ByDay, DayItem, ItemsByDay } from "./day-items";
+import { dayItemsInOrder, eventKey, googleEventsByDay } from "./day-items";
+import { matchParts } from "./match-parts";
+import { startOfDayZoned } from "./temporal-utils";
 
 type FoundEvent = Extract<DayItem, { type: "allDay" | "event" }>;
 
@@ -145,7 +141,7 @@ export function searchRows({
     : coming;
 }
 
-const COMING_DAYS = 14;
+export const COMING_DAYS = 14;
 
 /**
  * Today lists what is still to come or under way, also what began on an

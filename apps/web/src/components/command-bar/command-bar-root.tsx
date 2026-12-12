@@ -2,7 +2,12 @@
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useSetAtom } from "jotai";
-import { CalendarPlusIcon, ListTodoIcon, PlusCircleIcon } from "lucide-react";
+import {
+  CalendarPlusIcon,
+  CalendarSearchIcon,
+  ListTodoIcon,
+  PlusCircleIcon,
+} from "lucide-react";
 import {
   CommandEmpty,
   CommandGroup,
@@ -12,17 +17,20 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 
-type CommandBarView = "root" | "search-tasks" | "create-task";
+export type CommandBarView =
+  | "search-events"
+  | "root"
+  | "search-tasks"
+  | "create-task";
 
 interface CommandBarRootProps {
-  /** False in the desktop popup, which is a separate window from the calendar. */
-  canCreateEvent: boolean;
   onNavigate: (view: CommandBarView) => void;
+  /** False in the desktop popup, which is a separate window from the calendar. */
+  showCalendarActions: boolean;
 }
 
 interface Action {
   icon: React.ElementType;
-  id: string;
   label: string;
   view: Exclude<CommandBarView, "root">;
 }
@@ -30,43 +38,44 @@ interface Action {
 const actions: Action[] = [
   {
     icon: ListTodoIcon,
-    id: "search-tasks",
     label: "Search tasks",
     view: "search-tasks",
   },
   {
+    icon: CalendarSearchIcon,
+    label: "Search events",
+    view: "search-events",
+  },
+  {
     icon: PlusCircleIcon,
-    id: "create-task",
     label: "Create task",
     view: "create-task",
   },
 ];
 
 export function CommandBarRoot({
-  canCreateEvent,
+  showCalendarActions,
   onNavigate,
 }: CommandBarRootProps) {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const requestCreateEvent = useRequestCreateEvent();
-  const handleSelect = (action: Action) => {
-    onNavigate(action.view);
-  };
-
   return (
     <>
       <CommandEmpty>No commands found.</CommandEmpty>
       <CommandGroup heading="Actions">
-        {actions.map((action) => (
-          <CommandItem
-            key={action.id}
-            onSelect={() => handleSelect(action)}
-            value={action.label}
-          >
-            <action.icon className="text-muted-foreground" />
-            <span>{action.label}</span>
-          </CommandItem>
-        ))}
-        {canCreateEvent && (
+        {actions.map((action) =>
+          action.view === "search-events" && !showCalendarActions ? null : (
+            <CommandItem
+              key={action.view}
+              onSelect={() => onNavigate(action.view)}
+              value={action.label}
+            >
+              <action.icon className="text-muted-foreground" />
+              <span>{action.label}</span>
+            </CommandItem>
+          )
+        )}
+        {showCalendarActions && (
           <CommandItem
             onSelect={() => {
               setCommandBarOpen(false);

@@ -7,6 +7,7 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 | Action | Description |
 | ------ | ----------- |
 | Search tasks | Search open tasks by title or description. Select one to go to it and open its editor. |
+| Search events | In the dashboard, browse the next 14 days or search visible calendars from 12 months before this month through 12 months after it. |
 | Create task | Quick task creation from free text, read by an on-device model |
 | Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
 

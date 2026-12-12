@@ -6,6 +6,9 @@ import type {
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
+import type { SearchRow } from "@kompose/state/event-search";
+import { comingRows, foundBy } from "@kompose/state/event-search";
+import { useEventSearch } from "@kompose/state/use-event-search";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { MapPin, TextAlignStart } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -22,9 +25,6 @@ import { EASE_OUT } from "@/lib/easing";
 import { DayHeading, EventRow } from "./agenda";
 import type { BlockDetail } from "./calendar-blocks";
 import { eventDetails } from "./calendar-blocks";
-import type { SearchRow } from "./event-search";
-import { comingRows, foundBy } from "./event-search";
-import { useEventSearch } from "./use-event-search";
 
 function foundDetails(
   event: Parameters<typeof eventDetails>[0],
