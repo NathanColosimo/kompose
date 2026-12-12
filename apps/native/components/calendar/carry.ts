@@ -49,6 +49,7 @@ export function useCarryGesture({
   carry,
   onEnd,
   onHold,
+  onMenu,
   take,
 }: {
   carry: Carry | undefined;
@@ -63,6 +64,8 @@ export function useCarryGesture({
     rowDay: number
   ) => void;
   onHold: () => void;
+  /** A sidebar row can still be held for its menu when there is no grid. */
+  onMenu?: () => void;
   /** A worklet. `dayLeft` is the left edge, in window points, of the day the finger took it on. */
   take: (finger: { absoluteX: number; x: number }) => {
     block: Omit<Grab, "part">;
@@ -147,14 +150,19 @@ export function useCarryGesture({
     onHold();
   };
   // The tray takes a task back; an event keeps a time or a day.
-  const toTray = carry !== undefined && "task" in carry.what;
+  const canCarry = carry !== undefined;
+  const toTray = canCarry && "task" in carry.what;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
-    enabled: carry !== undefined,
+    enabled: canCarry || onMenu !== undefined,
     // Two fingers are a pinch, which zooms the grid.
     maxPointers: 1,
     onActivate: (event) => {
       "worklet";
+      if (!canCarry && onMenu) {
+        scheduleOnRN(onMenu);
+        return;
+      }
       const { block, dayLeft } = take(event);
       const scrollTop = session.grab(
         { ...block, part: "body", toTray },
