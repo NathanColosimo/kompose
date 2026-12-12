@@ -19,44 +19,44 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: hsl(42.3529 27.8689% 88.0392%);
+  --background: hsl(60 6.6667% 97.0588%);
   --foreground: hsl(0 0% 11.7647%);
-  --card: hsl(41.25 42.1053% 92.5490%);
+  --card: hsl(0 0% 100%);
   --card-foreground: hsl(0 0% 11.7647%);
-  --popover: hsl(41.25 42.1053% 92.5490%);
+  --popover: hsl(0 0% 100%);
   --popover-foreground: hsl(0 0% 11.7647%);
   --primary: hsl(0 0% 18.0392%);
-  --primary-foreground: hsl(52 23.0769% 87.2549%);
-  --secondary: hsl(42 20.4082% 80.7843%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(60 2.7027% 92.7451%);
   --secondary-foreground: hsl(0 0% 18.0392%);
-  --muted: hsl(41.7391 19.3277% 76.6667%);
-  --muted-foreground: hsl(40 6.8182% 34.5098%);
-  --accent: hsl(52 23.0769% 87.2549%);
+  --muted: hsl(60 2.1277% 90.7843%);
+  --muted-foreground: hsl(60 1.1364% 34.5098%);
+  --accent: hsl(60 3.2258% 87.8431%);
   --accent-foreground: hsl(0 0% 18.0392%);
   /* Dark enough for AA as small text on the paper background (5.1:1). */
-  --destructive: hsl(0 72% 42%);
+  --destructive: hsl(355.909 61.6822% 41.9608%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(41.7391 20.3540% 77.8431%);
-  --input: hsl(41.7391 20.3540% 77.8431%);
+  --border: hsl(60 2.6316% 85.098%);
+  --input: hsl(60 2.5641% 77.0588%);
   --ring: hsl(0 0% 18.0392%);
-  --chart-1: hsl(11.1377 86.5285% 62.1569%);
+  --chart-1: hsl(10.1887 69.4323% 55.098%);
   --chart-2: hsl(0 0% 11.7647%);
-  --chart-3: hsl(40 6.8182% 34.5098%);
-  --chart-4: hsl(38.4 12.5628% 60.9804%);
-  --chart-5: hsl(41.7391 19.3277% 76.6667%);
-  --sidebar: hsl(42 26.3158% 85.0980%);
+  --chart-3: hsl(60 1.1364% 34.5098%);
+  --chart-4: hsl(60 0.8772% 44.7059%);
+  --chart-5: hsl(60 1.2766% 53.9216%);
+  --sidebar: hsl(60 3.2258% 93.9216%);
   --sidebar-foreground: hsl(0 0% 11.7647%);
   --sidebar-primary: hsl(0 0% 18.0392%);
-  --sidebar-primary-foreground: hsl(52 23.0769% 87.2549%);
-  --sidebar-accent: hsl(52 23.0769% 87.2549%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(60 3.2258% 87.8431%);
   --sidebar-accent-foreground: hsl(0 0% 18.0392%);
-  --sidebar-border: hsl(41.7391 20.3540% 77.8431%);
+  --sidebar-border: hsl(60 2.6316% 85.098%);
   --sidebar-ring: hsl(0 0% 18.0392%);
   --sleep: hsl(245 40% 62%);
   --sleep-foreground: hsl(245 45% 50%);
   --workout: hsl(178 45% 38%);
   /* How much of a tag's pastel its icons keep; the rest is ink, so icons reach 3:1 on the paper. */
-  --tag-ink-mix: 50%;
+  --tag-ink-mix: 40%;
   --font-sans: "Sentient", serif;
   --font-serif: "Sentient", serif;
   --font-mono: "JetBrains Mono", monospace;
@@ -65,21 +65,21 @@
   --shadow-y: 4px;
   --shadow-blur: 10px;
   --shadow-spread: 0px;
-  --shadow-opacity: 0.1;
+  --shadow-opacity: 0.08;
   --shadow-color: #000000;
-  --shadow-2xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
-  --shadow-xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.05);
+  --shadow-2xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.04);
+  --shadow-xs: 0px 4px 10px 0px hsl(0 0% 0% / 0.04);
   --shadow-sm:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+    0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 1px 2px -1px hsl(0 0% 0% / 0.08);
   --shadow:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+    0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 1px 2px -1px hsl(0 0% 0% / 0.08);
   --shadow-md:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 2px 4px -1px hsl(0 0% 0% / 0.1);
+    0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 2px 4px -1px hsl(0 0% 0% / 0.08);
   --shadow-lg:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 4px 6px -1px hsl(0 0% 0% / 0.1);
+    0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 4px 6px -1px hsl(0 0% 0% / 0.08);
   --shadow-xl:
-    0px 4px 10px 0px hsl(0 0% 0% / 0.1), 0px 8px 10px -1px hsl(0 0% 0% / 0.1);
-  --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.25);
+    0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 8px 10px -1px hsl(0 0% 0% / 0.08);
+  --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.18);
   --tracking-normal: 0.01em;
   --spacing: 0.25rem;
   /* macOS draws the window buttons over the top-left of the desktop window
@@ -99,7 +99,7 @@
   --secondary: hsl(0 0% 13.3333%);
   --secondary-foreground: hsl(52.9412 15.5963% 78.6275%);
   --muted: hsl(0 0% 16.4706%);
-  --muted-foreground: hsl(38.1818 4.6414% 53.5294%);
+  --muted-foreground: hsl(38.1818 5.641% 61.7647%);
   --accent: hsl(0 0% 21.1765%);
   --accent-foreground: hsl(52.9412 15.5963% 78.6275%);
   --destructive: hsl(0 84.2365% 60.1961%);
@@ -239,7 +239,7 @@
   background-color: color-mix(in oklab, var(--event) 40%, var(--background));
   border: 1px solid color-mix(in oklab, var(--event) 55%, var(--background));
   box-shadow: inset 3px 0 0
-    color-mix(in oklab, var(--event) 80%, var(--foreground));
+    color-mix(in oklab, var(--event) 55%, var(--foreground));
 
   &:where(.dark, .dark *) {
     background-color: color-mix(in oklab, var(--event) 24%, var(--background));

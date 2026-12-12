@@ -808,7 +808,7 @@ export function useEventSurface(
   const hollow = reply != null && reply !== "accepted";
   const declined = reply === "declined";
   return {
-    bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.8),
+    bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55),
     border: hollow
       ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
       : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
