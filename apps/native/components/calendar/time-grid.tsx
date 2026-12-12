@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useState } from "react";
+import { createContext, useLayoutEffect, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -78,6 +78,11 @@ export function TimeGrid({
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
+  // Until this grid mounts, the outgoing pinch transform still needs its
+  // own live scroll offset.
+  useLayoutEffect(() => {
+    scrollTop.set(contentOffset.y);
+  }, [contentOffset, scrollTop]);
   useScrollOffset(scrollRef, scrollTop);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
