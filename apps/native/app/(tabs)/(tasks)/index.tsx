@@ -11,7 +11,7 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
-import { Alert, RefreshControl, ScrollView } from "react-native";
+import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SharedValue } from "react-native-reanimated";
@@ -300,9 +300,12 @@ function TaskRows({
 }) {
   const timeZone = getSystemTimeZone();
   // Only the list on screen animates: a hidden row that kept its exit
-  // would fade out over the list that replaces it.
-  const moves = isShown ? ROW_MOVES : undefined;
-  const leaves = isShown ? ROW_LEAVES : undefined;
+  // would fade out over the list that replaces it. Search results don't:
+  // each letter typed replaces them, and the rows a query dropped faded
+  // out over the new results, or over "No results".
+  const animates = isShown && !search;
+  const moves = animates ? ROW_MOVES : undefined;
+  const leaves = animates ? ROW_LEAVES : undefined;
   const row = (task: TaskSelectDecoded) => (
     <TaskRow
       actions={actions}
@@ -739,7 +742,8 @@ export default function TasksScreen() {
     : [];
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
   // Select All is about the list on screen, drawn yet or not.
-  const shownIds = useListItems(list, search).items.flatMap((item) =>
+  const { empty, items } = useListItems(list, search);
+  const shownIds = items.flatMap((item) =>
     item.type === "task" ? [item.task.id] : []
   );
   const isAllSelected =
@@ -888,7 +892,7 @@ export default function TasksScreen() {
             tags={tags}
           />
         )}
-        {search ? (
+        {search && items.length > 0 ? (
           <TaskList
             actions={actions}
             completing={completing}
@@ -928,6 +932,13 @@ export default function TasksScreen() {
           );
         })}
       </ScrollView>
+
+      {/* The last matches can still be scrolled under the bar as they leave. */}
+      {Boolean(search) && items.length === 0 && (
+        <View className="absolute inset-0" pointerEvents="none">
+          {empty}
+        </View>
+      )}
 
       <TaskComposer list={list} onShowList={setPicked} ref={composer} />
 
