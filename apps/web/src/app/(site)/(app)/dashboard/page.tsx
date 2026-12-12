@@ -9,7 +9,7 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { DaysView } from "@/components/calendar/days-view";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
@@ -29,6 +29,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -59,6 +60,7 @@ export default function Page() {
 }
 
 function DashboardCalendarToolbar() {
+  const requestEvent = useRequestCreateEvent();
   const goToToday = useSetAtom(goToTodayAtom);
   const move = useSetAtom(moveCalendarAtom);
 
@@ -93,6 +95,10 @@ function DashboardCalendarToolbar() {
       <div className="ml-auto flex items-center">
         <ViewMenu />
         <GoogleAccountsDropdown />
+        <Button className="ml-1" onClick={requestEvent} size="lg">
+          <Plus />
+          <span className="sr-only @2xl:not-sr-only">New event</span>
+        </Button>
       </div>
     </header>
   );

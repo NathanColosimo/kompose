@@ -33,9 +33,9 @@ interface EventCreationState {
   endDateTime: Temporal.ZonedDateTime | null;
   hoverDateTime: Temporal.ZonedDateTime | null;
   isCreating: boolean;
+  popover: "slot" | "event" | null;
   /** Reference to the preview element for popover positioning */
   previewElement: HTMLDivElement | null;
-  showPopover: boolean;
   startDateTime: Temporal.ZonedDateTime | null;
 }
 
@@ -75,7 +75,7 @@ const initialState: EventCreationState = {
   hoverDateTime: null,
   isCreating: false,
   previewElement: null,
-  showPopover: false,
+  popover: null,
   startDateTime: null,
 };
 
@@ -211,7 +211,7 @@ export function useEventCreationState(): EventCreationContextValue {
       return {
         ...prev,
         isCreating: false,
-        showPopover: true,
+        popover: "slot",
       };
     });
   }, []);
@@ -239,7 +239,7 @@ export function useEventCreationState(): EventCreationContextValue {
         }),
         hoverDateTime: null,
         isCreating: true,
-        showPopover: false,
+        popover: null,
         startDateTime: dateTime,
       }));
 
@@ -320,7 +320,7 @@ export function useEventCreationState(): EventCreationContextValue {
         endDateTime: start.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
         hoverDateTime: null,
         isCreating: false,
-        showPopover: true,
+        popover: "event",
         startDateTime: start,
       }));
       return "created";

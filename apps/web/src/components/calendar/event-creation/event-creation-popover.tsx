@@ -46,16 +46,16 @@ function buildInitialSharedFields(start: Date, end: Date) {
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
   const { state, popoverTimes } = useEventCreation();
-  // The type the user last picked; the chooser reopens on it.
+  // Slot clicks remember the last explicit tab choice.
   const [mode, setMode] = useState<CreationMode>("event");
 
-  if (!(state.showPopover && popoverTimes)) {
+  if (!(state.popover && popoverTimes)) {
     return null;
   }
   // Mounted per opening, so each draft starts clean.
   return (
     <CreationChooser
-      mode={mode}
+      mode={state.popover === "event" ? "event" : mode}
       onModeChange={setMode}
       popoverTimes={popoverTimes}
     />
@@ -79,10 +79,9 @@ function CreationChooser({
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
-  const [forcedTask, setForcedTask] = useState(
-    () => eventUnavailableReason !== null
+  const [shownMode, setShownMode] = useState<CreationMode>(
+    eventUnavailableReason ? "task" : mode
   );
-  const shownMode: CreationMode = forcedTask ? "task" : mode;
   const eventCloseSaveRequestRef = useRef<(() => CloseSaveRequest) | null>(
     null
   );
@@ -142,7 +141,7 @@ function CreationChooser({
       nextInterop?.applySharedFields(sharedFields);
     }
 
-    setForcedTask(false);
+    setShownMode(nextMode);
     onModeChange(nextMode);
   };
 
