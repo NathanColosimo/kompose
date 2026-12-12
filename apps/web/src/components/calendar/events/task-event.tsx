@@ -3,11 +3,13 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { ChecklistItem } from "@kompose/state/checklist";
+import { readChecklist } from "@kompose/state/checklist";
 import type { ItemLayout } from "@kompose/state/collision-utils";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { taskTagSwatch } from "@kompose/state/tag-colors";
 import { useAtomValue } from "jotai";
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, ListChecks } from "lucide-react";
 import { memo, useCallback } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -43,8 +45,11 @@ function taskSurface(task: TaskSelectDecoded) {
   return { className: "event-surface pl-2", style: eventColor(swatch) };
 }
 
-/** The task's first tag, plus a count of the rest, then its due date. */
-function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
+/** The task's first tag, plus a count of the rest, its due date and checklist. */
+function taskDetails(
+  task: TaskSelectDecoded,
+  checklist: ChecklistItem[]
+): BlockDetail[] {
   const details: BlockDetail[] = [];
   const [first, ...rest] = task.tags;
   if (first) {
@@ -57,6 +62,14 @@ function taskDetails(task: TaskSelectDecoded): BlockDetail[] {
     details.push({
       icon: CalendarCheck,
       label: `Due ${formatPlainDate(task.dueDate, { day: "numeric", month: "short" })}`,
+      needsLabel: true,
+    });
+  }
+  if (checklist.length > 0) {
+    const done = checklist.filter((item) => item.done).length;
+    details.push({
+      icon: ListChecks,
+      label: `${done}/${checklist.length}`,
       needsLabel: true,
     });
   }
@@ -160,6 +173,7 @@ export const TaskEvent = memo(function TaskEventInner({
     segmentDurationMinutes
   );
   const isDone = task.status === "done";
+  const checklist = readChecklist(task.description ?? "");
   // Under 30 minutes visible, the block is one centered line.
   const isShort =
     Math.min(
@@ -232,8 +246,8 @@ export const TaskEvent = memo(function TaskEventInner({
             type="button"
           >
             <BlockContent
-              description={task.description}
-              details={taskDetails(task)}
+              description={checklist.notes}
+              details={taskDetails(task, checklist.items)}
               end={segmentEnd}
               shownEnd={taskStart.add({ minutes: task.durationMinutes })}
               shownStart={taskStart}

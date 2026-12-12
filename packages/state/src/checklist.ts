@@ -77,3 +77,36 @@ export function checklistProgress(
 export function withNotes(description: string, notes: string): string {
   return writeChecklist(readChecklist(description).items, notes);
 }
+
+/** An item is one line: pasted line breaks become spaces. */
+export function oneLine(text: string): string {
+  return text.replace(/\s*\n\s*/gu, " ").trimStart();
+}
+
+/**
+ * What an editor's rows write. A row whose text has been cleared is on screen
+ * until its field is left, and is not written. What is being typed in "Add
+ * item" is.
+ */
+export function writtenItems(
+  rows: readonly ChecklistItem[],
+  adding: string
+): ChecklistItem[] {
+  const items = adding.trim() ? [...rows, { done: false, text: adding }] : rows;
+  return items.flatMap(({ done, text }) =>
+    text.trim() ? [{ done, text }] : []
+  );
+}
+
+export function sameItems(
+  a: readonly ChecklistItem[],
+  b: readonly ChecklistItem[]
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (item, index) =>
+        item.text === b[index]?.text && item.done === b[index]?.done
+    )
+  );
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ClientTaskInsertDecoded } from "@kompose/api/routers/task/contract";
+import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { CalendarIcon, Plus, X } from "lucide-react";
@@ -34,6 +35,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import { RecurrenceEditor } from "./recurrence-editor";
+import { TaskChecklist } from "./task-checklist";
 
 const EMPTY_TAG_IDS: string[] = [];
 
@@ -76,6 +78,8 @@ export function CreateTaskForm({
   const startDate = useWatch({ control, name: "startDate" });
   const title = useWatch({ control, name: "title" });
   const recurrence = useWatch({ control, name: "recurrence" });
+  const description = useWatch({ control, name: "description" }) ?? "";
+  const setDescription = (next: string) => setValue("description", next);
   const canSubmit = Boolean(title.trim() && (!recurrence || startDate));
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -144,12 +148,20 @@ export function CreateTaskForm({
               )}
             />
           </div>
+          <TaskChecklist
+            description={description}
+            onArrange={setDescription}
+            onChange={setDescription}
+          />
           <div className="grid gap-2">
             <Label htmlFor="description">Description</Label>
             <Textarea
               id="description"
+              onChange={(event) =>
+                setDescription(withNotes(description, event.target.value))
+              }
               placeholder="Add details..."
-              {...register("description")}
+              value={readChecklist(description).notes}
             />
           </div>
           <div className="grid gap-2">

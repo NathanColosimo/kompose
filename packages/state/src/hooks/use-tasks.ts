@@ -25,6 +25,8 @@ import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 
+const TASK_UPDATE_KEY = ["tasks", "update"] as const;
+
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
@@ -116,6 +118,10 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   const updateTask = useMutation({
+    // One at a time, in order: each sends a whole description, so two quick
+    // checklist ticks landing out of order would drop the first.
+    mutationKey: TASK_UPDATE_KEY,
+    scope: { id: "task-update" },
     mutationFn: async ({
       id,
       task,
@@ -181,7 +187,10 @@ export function useTasks(options: UseTasksOptions = {}) {
       return { previousTasks };
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      // A refetch before the last queued save lands would undo its tick.
+      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
+        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      }
     },
   });
 
