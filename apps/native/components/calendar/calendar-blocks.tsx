@@ -3,6 +3,7 @@ import type { EventReply } from "@kompose/state/google-event-guests";
 import { extractMeetingLink } from "@kompose/state/meeting";
 import {
   formatClockRange,
+  formatClockTime,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react-native";
@@ -431,7 +432,11 @@ function BlockTitle({
   );
 }
 
-/** The time line: the time first, and values that don't fit beside it drop out. */
+/**
+ * The time line: the time first, and values that don't fit beside it drop
+ * out. A range too wide for the block shows its start alone, as the web
+ * does, and no time where even that doesn't fit: iOS would cut it mid-time.
+ */
 function BlockTimeRow({
   children,
   clockTime,
@@ -447,24 +452,44 @@ function BlockTimeRow({
   scale: number;
   start: Temporal.ZonedDateTime;
 }) {
-  // An overnight range keeps AM/PM (and dates when it needs them).
-  const text =
+  const forms = [
+    // An overnight range keeps AM/PM (and dates when it needs them).
     clockTime && start.toPlainDate().equals(end.toPlainDate())
       ? formatClockRange(start, end)
-      : formatTimeRange(start, end);
+      : formatTimeRange(start, end),
+    clockTime
+      ? formatClockTime(start)
+      : start.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" }),
+  ];
+  // The first of `forms` laid out on one line; the row hides a second.
+  const [form, setForm] = useState(0);
+  const text = forms[form];
   return (
     <View
       className="flex-row flex-wrap items-center gap-x-1 overflow-hidden"
       style={{ height: 13 * scale }}
     >
-      <Text
-        allowFontScaling={false}
-        className={`max-w-full ${meta}`}
-        numberOfLines={1}
-        style={blockType(10, 13, scale)}
-      >
-        {text}
-      </Text>
+      {text === undefined ? null : (
+        // Clipped as the title is (`BlockTitle`), so a second line is laid
+        // out and counted.
+        <View
+          className="max-w-full"
+          style={{ maxHeight: 13 * scale, overflow: "scroll" }}
+        >
+          <Text
+            allowFontScaling={false}
+            className={meta}
+            onTextLayout={({ nativeEvent }) => {
+              if (nativeEvent.lines.length > 1) {
+                setForm(form + 1);
+              }
+            }}
+            style={blockType(10, 13, scale)}
+          >
+            {text}
+          </Text>
+        </View>
+      )}
       {children}
     </View>
   );
@@ -671,6 +696,8 @@ function BlockText({
         <BlockTimeRow
           clockTime={clockTime}
           end={end}
+          // Which form fits is found again for another time or room.
+          key={`${start.epochMilliseconds}\n${end.epochMilliseconds}\n${width}\n${scale}`}
           meta={meta}
           scale={scale}
           start={start}
