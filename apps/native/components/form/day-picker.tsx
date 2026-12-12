@@ -1,3 +1,4 @@
+import { MONTH_WEEKS, monthGridWeeks } from "@kompose/state/month-grid";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react-native";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -8,11 +9,7 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
-import {
-  MONTH_WEEKS,
-  monthGridWeeks,
-  monthsBetween,
-} from "@/components/calendar/month-grid";
+import { monthsBetween } from "@/components/calendar/month-grid";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
