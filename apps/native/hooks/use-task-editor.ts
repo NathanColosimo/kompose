@@ -74,7 +74,9 @@ function resolvedTitle(draft: TaskDraft, read: ParsedTask | null): string {
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   return {
-    description: draft.description.trim() || null,
+    // Only the end: notes that start like a checklist item keep the blank
+    // line `writeChecklist` puts over them, so they read back as notes.
+    description: draft.description.trimEnd() || null,
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
     links: draft.links,
