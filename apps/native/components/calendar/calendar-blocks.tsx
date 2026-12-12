@@ -168,6 +168,8 @@ export function eventDetails(event: GoogleEvent): BlockDetail[] {
 }
 
 interface CardFit {
+  /** Points a "+N" badge covers at the end of the text's first line. */
+  badgeRoom?: number;
   /** A long block's stretches that nothing is drawn over, for its pinned text. */
   clearSpans?: Span[];
   hourHeight: number;
@@ -215,7 +217,7 @@ function positionStyle({
   };
 }
 
-interface BlockTextProps {
+interface BlockTextProps extends Pick<CardFit, "badgeRoom"> {
   /** Free text under everything else, in whatever whole lines are left. */
   description?: string | null;
   details?: BlockDetail[];
@@ -358,6 +360,7 @@ function titleLinesLaidOut(kept: number, maxLines: number) {
 
 /** Keeps a title's words whole; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
+  besideBadge,
   maxLines,
   oneLine,
   onLines,
@@ -366,6 +369,8 @@ function BlockTitle({
   title,
   type,
 }: {
+  /** No word is cut: with none whole, the badge's count says enough. */
+  besideBadge: boolean;
   maxLines: number;
   oneLine: boolean;
   /** The lines the title takes, for fitting what goes under it. */
@@ -384,6 +389,8 @@ function BlockTitle({
   const words = titleWords(text);
   // How many of its words are drawn whole, or how iOS cuts it.
   const [kept, setKept] = useState(words.length);
+  const keep = (next: number) =>
+    setKept(besideBadge && next <= CUT_BY_IOS ? NOT_DRAWN : next);
   if (kept === NOT_DRAWN) {
     return null;
   }
@@ -417,11 +424,11 @@ function BlockTitle({
             return;
           }
           if (firstTooLong) {
-            setKept(isStub(lines[0] ?? "") ? NOT_DRAWN : FIRST_WORD_TOO_LONG);
+            keep(isStub(lines[0] ?? "") ? NOT_DRAWN : FIRST_WORD_TOO_LONG);
             return;
           }
           // The ellipsis can push the last word kept off its line.
-          setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
+          keep(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
         }}
         style={blockType(type.size, type.line, scale)}
       >
@@ -563,6 +570,7 @@ function BlockRest({
  * a task's description in the whole lines left.
  */
 function BlockText({
+  badgeRoom = 0,
   description,
   details = [],
   end,
@@ -640,11 +648,15 @@ function BlockText({
           hidden second line when they don't fit beside the whole title. */}
       <View
         className={`flex-row items-center gap-x-1 ${isShort ? "flex-wrap overflow-hidden" : ""}`}
-        style={isShort ? { height: line * scale } : undefined}
+        style={{
+          height: isShort ? line * scale : undefined,
+          marginRight: badgeRoom,
+        }}
       >
         <BlockTitle
+          besideBadge={badgeRoom > 0}
           // The words that fit are found again for another title or room.
-          key={`${title}\n${maxTitleLines}\n${width}\n${scale}`}
+          key={`${title}\n${maxTitleLines}\n${width}\n${scale}\n${badgeRoom}`}
           maxLines={maxTitleLines}
           oneLine={isShort}
           onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}
@@ -1203,6 +1215,7 @@ export function EventCard({
           top={top}
         >
           <BlockText
+            badgeRoom={fit.badgeRoom}
             details={details}
             end={end}
             minutes={textMinutes}
@@ -1390,6 +1403,7 @@ export function TaskCard({
           >
             <View className="min-w-0 flex-1">
               <BlockText
+                badgeRoom={fit.badgeRoom}
                 description={description}
                 details={details}
                 end={end}
