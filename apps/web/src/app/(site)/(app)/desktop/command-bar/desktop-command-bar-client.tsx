@@ -2,8 +2,9 @@
 
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { focusManager } from "@tanstack/react-query";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { SessionFeedback } from "@/components/auth/session-feedback";
@@ -18,6 +19,10 @@ import { usePreloadTaskParser } from "@/lib/use-magic-task";
 export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
+  // The window stays loaded while hidden; keeping the tasks loaded with it
+  // lets Search show results as it opens, instead of a short loading line
+  // that shrinks the window before the results grow it.
+  useAtomValue(tasksQueryAtom);
   // Read after mount: rendering the surface during hydration would mismatch
   // the server HTML, and React's client re-render drops the preload's
   // data-desktop-runtime attribute that enables the drag styles.
