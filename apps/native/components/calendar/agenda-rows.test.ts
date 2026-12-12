@@ -18,8 +18,7 @@ function task(id: string, startDate: string, startTime: string) {
   } as TaskSelectDecoded;
 }
 
-/** The rows as short text, such as "day 2026-12-02" and "task t1". */
-function rows(
+function week(
   tasks: TaskSelectDecoded[],
   events: Parameters<typeof googleEventsByDay>[0] = [],
   today = start
@@ -37,7 +36,12 @@ function rows(
     later: 7,
     start,
     today,
-  }).map((row) => {
+  });
+}
+
+/** The rows as short text, such as "day 2026-12-02" and "task t1". */
+function rows(...args: Parameters<typeof week>) {
+  return week(...args).map((row) => {
     if (row.type === "day") {
       return `day ${row.day}${row.isEmpty ? " empty" : ""}`;
     }
@@ -52,6 +56,17 @@ function rows(
       : `${row.type} ${row.item.source.event.id}`;
   });
 }
+
+test("ticking the first of two tasks at the same time keeps the top row in place", () => {
+  const first = task("a", start.toString(), "08:00");
+  const second = task("b", start.toString(), "08:00");
+  const before = week([first, second]);
+  const after = week([{ ...first, status: "done" }, second]);
+  expect(after[1]).toMatchObject({
+    item: { task: second },
+    key: before[1]?.key,
+  });
+});
 
 test("days with nothing on them are one gap, but for the first day", () => {
   expect(rows([task("t1", "2026-12-05", "09:00")])).toEqual([
@@ -93,7 +108,7 @@ test("earlier days go above, and join the gap at the top as the same row", () =>
   expect(withTask(30)).toEqual([
     "gap-2026-11-19 from 2026-11-02",
     "2026-11-20",
-    "2026-11-20:t1",
+    "2026-11-20:0",
     "gap-2026-12-01 from 2026-11-21",
     "2026-12-02",
     "gap-2026-12-03 from 2026-12-03",

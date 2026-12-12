@@ -47,10 +47,12 @@ export function agendaRows({
     if (dayItems.length > 0 || index === 0 || day.equals(today)) {
       rows.push(
         { day, isEmpty: dayItems.length === 0, key: dayKey, type: "day" },
-        ...dayItems.map((row) => ({
+        // Anchor the list to the place in the day. Following a ticked task
+        // down the list scrolls its neighbour under the sticky heading.
+        ...dayItems.map((row, position) => ({
           ...row,
           day,
-          key: `${dayKey}:${itemKey(row)}`,
+          key: `${dayKey}:${position}`,
         }))
       );
     } else if (gap?.type === "gap") {
