@@ -255,15 +255,20 @@ export function DayStripRow({
   children: (day: StripDay) => ReactNode;
   /** Drawn over the days. It places itself: a slot's day is `slot * dayWidth` from the left. */
   over?: ReactNode;
-  pager: Pick<DayPager, "days" | "dayWidth" | "stripStyle">;
+  pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
   /** A day drawn over its neighbours, while a task is dragged out of it. */
   raisedDay?: string;
 }) {
-  const { days, dayWidth, stripStyle } = pager;
+  const { count, days, dayWidth, stripStyle } = pager;
   const first = days[0]?.slot ?? 0;
   const last = days.at(-1)?.slot ?? 0;
   return (
-    <View className="flex-1 overflow-hidden">
+    // As wide as the days in view: days are whole pixels, so up to a pixel a
+    // day is left over, where the next page showed.
+    <View
+      className="flex-1 overflow-hidden"
+      style={{ maxWidth: count * dayWidth }}
+    >
       <Animated.View
         className="h-full"
         style={[{ width: dayWidth }, stripStyle]}
