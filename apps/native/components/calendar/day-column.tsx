@@ -958,6 +958,9 @@ export const DayColumn = memo(function DayColumnInner({
     const minutes = segmentMinutes(segment);
     return {
       areaWidth,
+      // A badge on the text's first line: the block's own padding is the
+      // gap before it.
+      badgeRoom: badge && room === undefined ? MORE_BADGE_PT.width : 0,
       clearSpans: clearSpansOf(id),
       columnIndex: layout?.columnIndex,
       columnSpan: layout?.columnSpan,

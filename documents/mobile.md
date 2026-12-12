@@ -267,7 +267,9 @@ it; its tests hold the cases.
     one line ("Stan…");
   - where that leaves fewer than six letters ("R…", `isStub`), the block
     draws no title, only its colour;
-  - where no word fits before the ellipsis, iOS ends the line itself.
+  - where no word fits before the ellipsis, iOS ends the line itself;
+  - beside a "+N" badge on its first line, no word is cut: with no whole
+    word, the block shows only its colour and the count.
 - Tried and dropped for titles:
   - hyphenation rules of our own: they broke "plann-ing" and "Stan-dup".
     The breaks are the `hyphen` package's TeX patterns;
