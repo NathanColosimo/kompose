@@ -2,25 +2,16 @@
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom } from "jotai";
-import dynamic from "next/dynamic";
 import { useCallback } from "react";
 import { CommandDialog } from "@/components/ui/command";
-
-const LazyCommandBarContent = dynamic(
-  () =>
-    import("./command-bar-content").then((mod) => ({
-      default: mod.CommandBarContent,
-    })),
-  { ssr: false }
-);
+import { CommandBarContent } from "./command-bar-content";
 
 export function CommandBar() {
   const [open, setOpen] = useAtom(commandBarOpenAtom);
 
   const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
   const handleEscapeKeyDown = useCallback((event: KeyboardEvent) => {
-    // Loaded content owns Escape: nested modes go back; the root closes. Until
-    // the lazy chunk arrives, nothing else handles it, so the dialog closes.
+    // The content owns Escape: nested modes go back; the root closes.
     if (
       event.target instanceof Element &&
       event.target.closest("[cmdk-root]")
@@ -36,9 +27,7 @@ export function CommandBar() {
       open={open}
       size="lg"
     >
-      {open ? (
-        <LazyCommandBarContent onRequestClose={handleRequestClose} />
-      ) : null}
+      {open ? <CommandBarContent onRequestClose={handleRequestClose} /> : null}
     </CommandDialog>
   );
 }
