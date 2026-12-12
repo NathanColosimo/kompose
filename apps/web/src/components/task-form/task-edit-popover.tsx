@@ -444,7 +444,9 @@ function TaskEditForm({
         id: task.id,
         scope,
         task: {
-          description: values.description ?? "",
+          // Trimmed as on the phone: notes typed like a checklist item lose
+          // the blank line that kept them notes, and become checklist items.
+          description: values.description.trim() || null,
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
@@ -724,8 +726,7 @@ export function TaskCreateForm({
       const final = resolveDraft(parsed, text);
       createTask.mutate({
         ...final.values,
-        // Preserve the leading blank line that distinguishes notes from a checklist.
-        description: final.values.description.trimEnd() || null,
+        description: final.values.description.trim() || null,
         title: final.title,
       });
     }
