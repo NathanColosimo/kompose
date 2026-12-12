@@ -10,6 +10,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -97,6 +98,7 @@ import type {
 } from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
+import { TaskChecklist } from "./task-checklist";
 
 /** Form state uses Temporal types, convert to native Date only at picker boundary */
 export interface TaskFormValues {
@@ -176,7 +178,9 @@ function buildTaskCreatePayload(
   }
 
   return {
-    description: values.description.trim() ? values.description.trim() : null,
+    // Not trimmed at the start: notes that begin with a task item keep the
+    // blank line that says they aren't a checklist.
+    description: values.description.trimEnd() || null,
     dueDate: values.dueDate,
     durationMinutes:
       Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
@@ -429,7 +433,8 @@ function TaskEditForm({
       if (
         tagName === "input" ||
         tagName === "textarea" ||
-        tagName === "select"
+        tagName === "select" ||
+        target.closest("[data-checklist]")
       ) {
         return;
       }
@@ -587,6 +592,15 @@ function TaskEditForm({
     [getValues, submit]
   );
 
+  // A tick or a move saves at once on this occurrence, as the row's own
+  // checkbox does. Over unsaved notes or items it waits for Save with them.
+  const arrangeChecklist = (description: string) => {
+    if (getValues("description") === (task.description ?? "")) {
+      updateTask.mutate({ id: task.id, scope: "this", task: { description } });
+    }
+    setValue("description", description, { shouldDirty: true });
+  };
+
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -604,7 +618,7 @@ function TaskEditForm({
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
-      <TaskFields form={form} />
+      <TaskFields form={form} onArrangeChecklist={arrangeChecklist} />
 
       <Separator />
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
@@ -810,11 +824,17 @@ export function TaskCreateForm({
 /** The task's fields, shared by the editor and the create popover. */
 function TaskFields({
   form: { control, getValues, setValue },
+  onArrangeChecklist,
 }: {
   form: UseFormReturn<TaskFormValues>;
+  /** A checklist item ticked or moved; otherwise it's an edit like any other. */
+  onArrangeChecklist?: (description: string) => void;
 }) {
   const { parseLink } = useTasks();
-  const watchedValues = useWatch({ control });
+  const title = useWatch({ control, name: "title" });
+  const description = useWatch({ control, name: "description" });
+  const setDescription = (next: string) =>
+    setValue("description", next, { shouldDirty: true });
   // Separate watch for startDate to preserve Temporal.PlainDate type (useWatch returns deeply partial)
   const startDate = useWatch({ control, name: "startDate" });
   // Separate watch for links to preserve array type
@@ -828,15 +848,20 @@ function TaskFields({
           setValue("title", e.target.value, { shouldDirty: true })
         }
         placeholder="Task title"
-        value={watchedValues.title}
+        value={title}
+      />
+
+      <TaskChecklist
+        description={description}
+        onArrange={onArrangeChecklist ?? setDescription}
+        onChange={setDescription}
       />
 
       <Textarea
-        onChange={(e) =>
-          setValue("description", e.target.value, { shouldDirty: true })
-        }
+        aria-label="Notes"
+        onChange={(e) => setDescription(withNotes(description, e.target.value))}
         placeholder="Add details..."
-        value={watchedValues.description}
+        value={readChecklist(description).notes}
       />
 
       <Separator />

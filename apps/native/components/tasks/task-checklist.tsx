@@ -1,5 +1,11 @@
 import type { ChecklistItem } from "@kompose/state/checklist";
-import { readChecklist, writeChecklist } from "@kompose/state/checklist";
+import {
+  oneLine,
+  readChecklist,
+  sameItems,
+  writeChecklist,
+  writtenItems,
+} from "@kompose/state/checklist";
 import { Menu, Plus } from "lucide-react-native";
 import React from "react";
 import { Keyboard, View } from "react-native";
@@ -40,20 +46,6 @@ function rowsFor(items: ChecklistItem[]): Row[] {
 }
 const keyOf = (row: Row) => row.key;
 
-// A row whose text has been cleared is on screen until its field is left,
-// and is not written. What is being typed in "Add item" is.
-function writtenItems(rows: Row[], adding: string): ChecklistItem[] {
-  const items = adding.trim() ? [...rows, { done: false, text: adding }] : rows;
-  return items.flatMap(({ done, text }) =>
-    text.trim() ? [{ done, text }] : []
-  );
-}
-
-/** An item is one line: pasted line breaks become spaces. */
-function oneLine(text: string) {
-  return text.replace(/\s*\n\s*/gu, " ").trimStart();
-}
-
 export function TaskChecklist({
   description,
   onArrange,
@@ -72,14 +64,7 @@ export function TaskChecklist({
 
   // The checklist changed from outside this card: the task was changed on
   // another device while its page was open.
-  const written = writtenItems(rows, adding);
-  if (
-    items.length !== written.length ||
-    items.some(
-      (item, index) =>
-        item.text !== written[index]?.text || item.done !== written[index]?.done
-    )
-  ) {
+  if (!sameItems(items, writtenItems(rows, adding))) {
     setRows(rowsFor(items));
     setAdding("");
   }
