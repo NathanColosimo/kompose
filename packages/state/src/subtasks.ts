@@ -48,8 +48,9 @@ export function openSubtaskCount(
   tasks: readonly TaskSelectDecoded[],
   parentId: string
 ): number {
-  return subtasksOf(tasks, parentId).filter((task) => task.status !== "done")
-    .length;
+  return tasks.filter(
+    (task) => task.parentTaskId === parentId && task.status !== "done"
+  ).length;
 }
 
 /** The task's parent, when it is a subtask and the parent is loaded. */

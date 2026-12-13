@@ -401,6 +401,7 @@ function TaskEditForm({
   const task = tasks.find((item) => item.id === initialTask.id) ?? initialTask;
   const parent = parentOf(tasks, task);
   const subtaskCount = subtasksOf(tasks, task.id).length;
+  const nestable = canHaveSubtasks(task);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
@@ -643,13 +644,11 @@ function TaskEditForm({
         canRepeat={!parent && subtaskCount === 0}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
-        onMakeSubtask={canHaveSubtasks(task) ? makeSubtask : undefined}
+        onMakeSubtask={nestable ? makeSubtask : undefined}
         scheduleError={parentLeft && outsideParentMessage(parentLeft)}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
-          canHaveSubtasks(task) ? (
-            <TaskSubtasks onOpen={onShowTask} parent={task} />
-          ) : null
+          nestable ? <TaskSubtasks onOpen={onShowTask} parent={task} /> : null
         }
         values={watched}
       />
