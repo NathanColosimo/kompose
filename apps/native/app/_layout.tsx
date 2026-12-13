@@ -21,6 +21,7 @@ import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
 import { useIsWorkspace } from "@/lib/layout";
 import { usePagePrefetch } from "@/lib/page-prefetch";
+import { pagePrefetchRouter } from "@/lib/page-preloads";
 import {
   usePageScreenOptions,
   useShortSheetScreenOptions,
@@ -106,6 +107,7 @@ function RootLayoutContent() {
             screenOptions={{
               statusBarStyle: isDarkColorScheme ? "light" : "dark",
             }}
+            UNSTABLE_router={pagePrefetchRouter}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="task/new" options={pageOptions} />
