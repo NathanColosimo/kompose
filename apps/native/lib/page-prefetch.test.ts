@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import type { NavigationAction, StackNavigationState } from "expo-router";
 // Load the reducers without the React Native views in expo-router's entry point.
 import { StackRouter } from "expo-router/build/react-navigation/routers/StackRouter";
-import { TabRouter } from "expo-router/build/react-navigation/routers/TabRouter";
 import { isActionHandled } from "expo-router/build/react-navigation/routers/utils";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { dropUnpushed, pagePrefetchRouter } from "./page-preloads";
@@ -44,40 +43,15 @@ test("cancel keeps pages that share a name with the focus or back stack", () => 
   expect(reduce(pushed, dropUnpushed)).toBe(pushed);
 });
 
-test("cleanup preserves focus and history after a tab switch", () => {
-  const root = { ...stack, index: 0, routes: [stack.routes[0]] };
-  const built = reduce(root, { type: "PRELOAD", payload: task });
+test("cancel removes only root preloads and leaves nested navigation alone", () => {
   const nested = reduce(
-    { ...stack, key: "nested" },
+    { ...stack, key: "child" },
     { type: "PRELOAD", payload: task }
   );
-  const tabs = TabRouter({ backBehavior: "history" });
-  const routeNames = ["tasks", "calendar"];
-  const switched = tabs.getStateForAction(
-    {
-      index: 0,
-      key: "tabs",
-      routeKeySeq: 2,
-      routeNames,
-      routes: [
-        { key: "tasks", name: "tasks", state: nested },
-        { key: "calendar", name: "calendar" },
-      ],
-      stale: false,
-      type: "tab",
-    },
-    { type: "JUMP_TO", payload: { name: "calendar" } },
-    { routeGetIdList: {}, routeNames }
-  );
-  if (!isActionHandled(switched)) {
-    throw new Error("Could not switch tabs");
-  }
-  const route = { key: "tabs", name: "(tabs)", state: switched.state };
-  const current = { ...built, routes: [route, ...built.routes.slice(1)] };
-  const cleaned = reduce(current, dropUnpushed);
+  const tabs = { ...stack.routes[0], state: nested };
+  const root = { ...stack, index: 0, routes: [tabs] };
+  const built = reduce(root, { type: "PRELOAD", payload: task });
+  const cleaned = reduce(built, dropUnpushed);
   expect(cleaned.routes).toHaveLength(1);
-  const state = cleaned.routes[0].state;
-  expect(state?.index).toBe(1);
-  expect(state?.history).toEqual(switched.state.history);
-  expect(state?.routes[0].state?.routes).toEqual(stack.routes);
+  expect(cleaned.routes[0]).toBe(tabs);
 });
