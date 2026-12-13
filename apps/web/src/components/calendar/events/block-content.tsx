@@ -33,6 +33,14 @@ export interface BlockDetail {
   short?: string;
 }
 
+/** Two details can read alike ("0/1" checked and "0/1" subtasks), never with one icon. */
+export function detailKey({
+  icon,
+  label,
+}: Pick<BlockDetail, "icon" | "label">) {
+  return `${icon.displayName}:${label}`;
+}
+
 interface BlockContentProps {
   /** Free text under everything else, shown in whatever room is left. */
   description?: string | null;
@@ -139,7 +147,7 @@ export function BlockContent({
     struck ? "text-muted-foreground line-through" : ""
   );
   const detailsInline = details.map((detail) => (
-    <InlineDetail key={detail.label} {...detail} />
+    <InlineDetail key={detailKey(detail)} {...detail} />
   ));
 
   if (minutes < 30) {
@@ -168,7 +176,10 @@ export function BlockContent({
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
   const detailRows = details.map(({ icon: Icon, label }) => (
-    <span className="flex min-w-0 items-center gap-1" key={label}>
+    <span
+      className="flex min-w-0 items-center gap-1"
+      key={detailKey({ icon: Icon, label })}
+    >
       <Icon aria-hidden className="size-3 shrink-0" />
       <span className="truncate">{label}</span>
     </span>

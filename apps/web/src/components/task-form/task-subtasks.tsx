@@ -100,7 +100,6 @@ export function TaskSubtasks({
         <input
           aria-label="Add subtask"
           className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent py-1 text-sm outline-none"
-          onBlur={add}
           onChange={(event) => setAdding(oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {

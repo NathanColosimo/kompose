@@ -110,3 +110,19 @@ export function sameItems(
     )
   );
 }
+
+/**
+ * `description` without its first item reading `text`, or null when it has
+ * none: the item may have been added or reworded in an unsaved draft.
+ */
+export function withoutItem(
+  description: string | null,
+  text: string
+): string | null {
+  const { items, notes } = readChecklist(description ?? "");
+  const index = items.findIndex((item) => item.text.trim() === text);
+  if (index === -1) {
+    return null;
+  }
+  return writeChecklist(items.toSpliced(index, 1), notes);
+}

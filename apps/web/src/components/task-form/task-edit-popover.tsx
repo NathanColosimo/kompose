@@ -11,6 +11,7 @@ import type {
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -107,6 +108,7 @@ import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
+import { TaskQuestionContent } from "./task-question-dialog";
 import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 
@@ -393,16 +395,22 @@ function TaskEditForm({
 }) {
   useKeepGridLayout();
   const committed = useRef(false);
-  const { createTask, updateTask, updateTaskOrAsk, deleteTask, tasksQuery } =
-    useTasks();
+  const {
+    deleteTask,
+    makeSubtaskFromItem,
+    tasksQuery,
+    updateTask,
+    updateTaskOrAsk,
+  } = useTasks();
   const tasks = tasksQuery.data ?? [];
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = tasks.find((item) => item.id === initialTask.id) ?? initialTask;
   const parent = parentOf(tasks, task);
   const subtaskCount = subtasksOf(tasks, task.id).length;
-  const nestable = canHaveSubtasks(task);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  /** Mark done waiting on whether to finish the open subtasks too. */
+  const [question, setQuestion] = useState<TaskQuestion | null>(null);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
@@ -456,9 +464,10 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled:
+        open && !showTagScopeDialog && !showDeleteConfirm && question === null,
     },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    [open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
   const form = useForm<TaskFormValues>({
@@ -478,6 +487,10 @@ function TaskEditForm({
   // A subtask's dates stay inside its parent's; the server refuses too.
   const parentLeft = parentLeftBy(tasks, task.id, watched);
   const saveBlocked = repeatBlocked || parentLeft !== null;
+  // Repeating and subtasks rule each other out, in the draft as when saved.
+  const nestable = canHaveSubtasks(task) && !watched.recurrence;
+  const canRepeat =
+    (parent === null && subtaskCount === 0) || Boolean(watched.recurrence);
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -489,31 +502,36 @@ function TaskEditForm({
       if (committed.current) {
         return;
       }
-      committed.current = true;
       const normalizedDuration =
         Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
-      updateTaskOrAsk({
-        id: task.id,
-        scope,
-        task: {
-          // Trimmed as on the phone: notes typed like a checklist item lose
-          // the blank line that kept them notes, and become checklist items.
-          description: values.description.trim() || null,
-          dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
-          links: values.links,
-          recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
-          tagIds: values.tagIds,
-          title: values.title.trim(),
-          ...extra,
+      const sent = updateTaskOrAsk(
+        {
+          id: task.id,
+          scope,
+          task: {
+            // Trimmed as on the phone: notes typed like a checklist item lose
+            // the blank line that kept them notes, and become checklist items.
+            description: values.description.trim() || null,
+            dueDate: values.dueDate,
+            durationMinutes: normalizedDuration,
+            links: values.links,
+            recurrence: values.recurrence,
+            startDate: values.startDate,
+            startTime: values.startTime,
+            tagIds: values.tagIds,
+            title: values.title.trim(),
+            ...extra,
+          },
         },
-      });
-      onClose();
+        setQuestion
+      );
+      if (sent) {
+        committed.current = true;
+        onClose();
+      }
     },
     [onClose, task, updateTaskOrAsk]
   );
@@ -553,7 +571,10 @@ function TaskEditForm({
   /** Save through the scope question when the task repeats. */
   const submit = useCallback(
     (values: TaskFormValues) => {
-      if (values.recurrence && !values.startDate) {
+      if (
+        (values.recurrence && !values.startDate) ||
+        parentLeftBy(tasks, task.id, values)
+      ) {
         return;
       }
       const decision = scopeDecisionFor(values);
@@ -565,7 +586,7 @@ function TaskEditForm({
 
       commitUpdate(values, decision.scope);
     },
-    [askScope, commitUpdate, scopeDecisionFor]
+    [askScope, commitUpdate, scopeDecisionFor, task.id, tasks]
   );
 
   // Mark done saves unsaved edits with it, so they're never dropped: in one
@@ -578,9 +599,15 @@ function TaskEditForm({
     const values = getValues();
     const decision = isDirty ? scopeDecisionFor(values) : null;
     if (!decision) {
-      committed.current = true;
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
-      onClose();
+      if (
+        updateTaskOrAsk(
+          { id: task.id, scope: "this", task: { status } },
+          setQuestion
+        )
+      ) {
+        committed.current = true;
+        onClose();
+      }
       return;
     }
     if (decision.action === "prompt") {
@@ -624,16 +651,24 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled:
+        open && !showTagScopeDialog && !showDeleteConfirm && question === null,
       enableOnFormTags: true,
     },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    [handleSaveClick, open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
-  // Its line leaves the notes as a tick does: at once unless they have
-  // unsaved edits, so Cancel can't bring back an item that is now a task.
-  const makeSubtask = (title: string) =>
-    createTask.mutate({ parentTaskId: task.id, title });
+  const makeSubtask = (title: string) => makeSubtaskFromItem(task.id, title);
+
+  const answer = (flags: { completeOpenSubtasks?: boolean }) => {
+    if (!question || committed.current) {
+      return;
+    }
+    committed.current = true;
+    updateTask.mutate({ ...question.update, ...flags });
+    setQuestion(null);
+    onClose();
+  };
 
   return (
     <form className="space-y-3" hidden={hidden} onSubmit={handleSubmit(submit)}>
@@ -641,7 +676,7 @@ function TaskEditForm({
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
       <TaskFields
-        canRepeat={!parent && subtaskCount === 0}
+        canRepeat={canRepeat}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={nestable ? makeSubtask : undefined}
@@ -707,6 +742,19 @@ function TaskEditForm({
           saveBlocked={saveBlocked}
         />
       </div>
+
+      <AlertDialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setQuestion(null);
+          }
+        }}
+        open={question !== null}
+      >
+        {question ? (
+          <TaskQuestionContent onSend={answer} question={question} />
+        ) : null}
+      </AlertDialog>
 
       <RecurrenceScopeDialog
         confirmLabel="Apply"

@@ -26,6 +26,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import { withoutItem } from "../checklist";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../subtasks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
+const TASK_UPDATE_SCOPE = "task-update";
 
 export interface TaskUpdateVariables {
   /** When the task ends up done, finish its open subtasks too. */
@@ -103,7 +105,7 @@ export function updateTaskMutationOptions(
     // One at a time, in order: each sends a whole description, so two quick
     // checklist ticks landing out of order would drop the first.
     mutationKey: TASK_UPDATE_KEY,
-    scope: { id: "task-update" },
+    scope: { id: TASK_UPDATE_SCOPE },
     mutationFn: async ({ task, ...variables }: TaskUpdateVariables) => {
       const { data, definedError, error } = await safe(
         orpc.tasks.update({ ...variables, task: taskUpdateCodec.encode(task) })
@@ -221,6 +223,9 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   const createTask = useMutation({
+    // Queued with updates, so finishing a parent right after adding a
+    // subtask reaches the server after the subtask does and finishes it too.
+    scope: { id: TASK_UPDATE_SCOPE },
     mutationFn: async (task: ClientTaskInsertDecoded) => {
       const encoded = clientTaskInsertCodec.encode(task);
       const results = await orpc.tasks.create(encoded);
@@ -316,9 +321,13 @@ export function useTasks(options: UseTasksOptions = {}) {
 
   /**
    * `updateTask`, except that finishing a task with open subtasks first asks
-   * whether to finish them too (`taskQuestionAtom`).
+   * whether to finish them too: through `taskQuestionAtom`, or `ask` for a
+   * screen that asks itself. Returns whether it sent the update.
    */
-  function updateTaskOrAsk(update: TaskUpdateVariables) {
+  function updateTaskOrAsk(
+    update: TaskUpdateVariables,
+    ask: (question: TaskQuestion) => void = setQuestion
+  ): boolean {
     const cached =
       queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
     const openCount =
@@ -326,10 +335,38 @@ export function useTasks(options: UseTasksOptions = {}) {
         ? openSubtaskCount(cached, update.id)
         : 0;
     if (openCount > 0) {
-      setQuestion({ kind: "completeOpenSubtasks", openCount, update });
-      return;
+      ask({ kind: "completeOpenSubtasks", openCount, update });
+      return false;
     }
     updateTask.mutate(update);
+    return true;
+  }
+
+  /**
+   * A subtask of `parentId` titled `text`, then the checklist item with that
+   * text leaves the parent's saved notes. Only once the subtask exists, so a
+   * failed create keeps the item.
+   */
+  function makeSubtaskFromItem(parentId: string, text: string) {
+    createTask
+      .mutateAsync({ parentTaskId: parentId, title: text })
+      .then(() => {
+        const parent = queryClient
+          .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+          ?.find((task) => task.id === parentId);
+        const description = parent
+          ? withoutItem(parent.description, text)
+          : null;
+        if (description !== null) {
+          updateTask.mutate({
+            id: parentId,
+            scope: "this",
+            task: { description },
+          });
+        }
+      })
+      // createTask's onError has already shown it.
+      .catch(() => undefined);
   }
 
   const deleteTask = useMutation({
@@ -370,6 +407,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   return {
     createTask,
     deleteTask,
+    makeSubtaskFromItem,
     parseLink,
     tasksQuery,
     updateTask,

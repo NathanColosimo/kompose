@@ -58,10 +58,13 @@ export function TaskChecklist({
   onMakeSubtask,
 }: {
   description: string;
-  /** As `onChange`, for an item ticked, moved, or made a subtask. */
+  /** As `onChange`, for an item ticked or moved to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
-  /** Make a subtask with an item's text; the item then leaves the list. */
+  /**
+   * Make a subtask with an item's text, and take the item out of the saved
+   * notes. The item leaves this list as an edit.
+   */
   onMakeSubtask?: (title: string) => void;
 }) {
   const { items, notes } = readChecklist(description);
@@ -118,8 +121,7 @@ export function TaskChecklist({
     make(text);
     change(
       rows.filter((row) => row.key !== key),
-      adding,
-      onArrange
+      adding
     );
   }
 

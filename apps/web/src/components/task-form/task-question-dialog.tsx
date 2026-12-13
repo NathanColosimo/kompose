@@ -66,19 +66,16 @@ export function TaskQuestionDialog() {
       }}
       open={question !== null}
     >
-      {shown ? (
-        <Content onClose={close} onSend={send} question={shown} />
-      ) : null}
+      {shown ? <TaskQuestionContent onSend={send} question={shown} /> : null}
     </AlertDialog>
   );
 }
 
-function Content({
-  onClose,
+/** The question's words and answers, for an `AlertDialog` that shows it. */
+export function TaskQuestionContent({
   onSend,
   question,
 }: {
-  onClose: () => void;
   onSend: (flags: {
     completeOpenSubtasks?: boolean;
     moveSubtasksInside?: boolean;
@@ -130,9 +127,7 @@ function Content({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={onClose}>
-              Keep old dates
-            </AlertDialogCancel>
+            <AlertDialogCancel>Keep old dates</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => onSend({ moveSubtasksInside: true })}
             >

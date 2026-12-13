@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
+import { detailKey } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { taskDetails, taskMarkSwatch } from "./events/task-event";
 import {
@@ -40,7 +41,10 @@ function Details({ details }: { details: BlockDetail[] }) {
   return (
     <span className="flex min-w-0 gap-3">
       {details.map(({ icon: Icon, label }) => (
-        <span className="flex min-w-0 items-center gap-1" key={label}>
+        <span
+          className="flex min-w-0 items-center gap-1"
+          key={detailKey({ icon: Icon, label })}
+        >
           <Icon aria-hidden className="size-3 shrink-0" />
           <span className="truncate">{label}</span>
         </span>
