@@ -144,7 +144,8 @@ async function saveFollowing(
           ...(status === "unchanged" ? {} : { status }),
           title: "After",
         },
-        "following"
+        "following",
+        {}
       );
     }).pipe(
       // The fake implements only the Drizzle operations used by these service paths.

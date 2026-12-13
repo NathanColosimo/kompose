@@ -1203,7 +1203,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       taskId: string,
       input: TaskUpdateInput,
       scope: UpdateScope,
-      subtaskOptions: SubtaskOptions = {}
+      subtaskOptions: SubtaskOptions
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", taskId);
