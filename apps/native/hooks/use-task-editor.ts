@@ -26,6 +26,7 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
+import React from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   askTaskQuestion,
@@ -77,6 +78,15 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
     tagIds: draft.tagIds,
     title: resolvedTitle(draft, read),
   };
+}
+
+/** A checklist item put back at the place it had. */
+function withItemAt(
+  description: string,
+  { index, item }: { index: number; item: ChecklistItem }
+): string {
+  const { items, notes } = readChecklist(description);
+  return writeChecklist(items.toSpliced(index, 0, item), notes);
 }
 
 function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
@@ -162,6 +172,11 @@ export function useTaskEditor({
     updateTaskOrAsk,
   } = useTasks();
   const askDeleteTask = useAskDeleteTask();
+  // Items being made into subtasks: out of the draft, not yet out of the
+  // saved notes.
+  const [converting, setConverting] = React.useState<
+    { index: number; item: ChecklistItem }[]
+  >([]);
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -237,12 +252,16 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
+    // An item still being made into a subtask is saved with the rest: its
+    // create may fail, and once it succeeds `makeSubtaskFromItem` takes it
+    // out of what this saves.
+    const description = converting.reduce(withItemAt, nextDraft.description);
     send({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...writtenFields({ ...nextDraft, description }, null),
       },
     });
   }
@@ -321,15 +340,17 @@ export function useTaskEditor({
     if (!task) {
       return;
     }
+    const conversion = { index, item };
+    setConverting((current) =>
+      [...current, conversion].sort((a, b) => a.index - b.index)
+    );
     makeSubtaskFromItem(task.id, item).then((made) => {
+      setConverting((current) => current.filter((each) => each !== conversion));
       if (!made) {
-        updateDraft((current) => {
-          const { items, notes } = readChecklist(current.description);
-          return {
-            ...current,
-            description: writeChecklist(items.toSpliced(index, 0, item), notes),
-          };
-        });
+        updateDraft((current) => ({
+          ...current,
+          description: withItemAt(current.description, conversion),
+        }));
       }
     });
   }
