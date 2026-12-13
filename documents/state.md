@@ -151,10 +151,6 @@ notes (`checklist.ts`), with no dates or status of their own.
   (`moveSubtaskInsideParent` has the rule). `completeOpenSubtasks: true` on
   an update that leaves the parent done finishes its open subtasks. A
   subtask's status never changes its parent's.
-- **Each write locks the parent rows it checks** (`FOR UPDATE`), so a new
-  subtask and a parent's new dates can't both pass against the other's old
-  state.
-- Deleting a parent deletes its subtasks (the foreign key cascades).
 - The apps derive subtask counts and parent titles from the `tasks.list`
   cache; there is no separate endpoint.
 

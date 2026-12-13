@@ -110,7 +110,10 @@ const dbSelectById = (userId: string, taskId: string) =>
       .pipe(Effect.orDie);
   });
 
-/** Locks the rows, so their dates can't change before this write commits. */
+/**
+ * Locks the rows until the write commits, so a subtask saved against a
+ * parent's old dates and the parent's new dates can't both pass.
+ */
 const dbSelectForUpdate = (userId: string, taskIds: string[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -1191,7 +1194,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       };
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
-      yield* lockParents(userId, [dbInput.parentTaskId]);
+      // Parent before subtask, the order a parent's own update locks them in.
+      yield* lockParents(userId, [dbInput.parentTaskId ?? task.parentTaskId]);
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
