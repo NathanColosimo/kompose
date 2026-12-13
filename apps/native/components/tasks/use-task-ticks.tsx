@@ -67,10 +67,10 @@ export function useTaskTicks() {
   }
 
   function writeDone(completions: Completion[], hideNotice: () => void) {
-    for (const { completeOpenSubtasks, task } of completions) {
+    for (const { subtasks, task } of completions) {
       beats.current.delete(task.id);
       updateAndWait({
-        completeOpenSubtasks,
+        completeOpenSubtasks: subtasks.length > 0,
         id: task.id,
         scope: "this",
         task: { status: "done" },
@@ -95,7 +95,7 @@ export function useTaskTicks() {
       tasks
     );
     if (open.size === 0) {
-      finish(completionsFor(tasks, open, null));
+      finish(completionsFor(tasks, open, false));
       return;
     }
     const openCount = [...open.values()].reduce(

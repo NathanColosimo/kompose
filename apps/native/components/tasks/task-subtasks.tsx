@@ -9,11 +9,14 @@ import React from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import { FormItem, FormSection, FormTextArea } from "@/components/form/form";
+import { askDiscard } from "@/components/form/leave-guard";
 import { subtaskWhen } from "@/components/tasks/subtasks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { opensOver } from "@/components/workspace/inspected";
 import { impactHaptic } from "@/lib/haptics";
+import { useIsInInspector } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +32,9 @@ function SubtaskRow({
   task: TaskSelectDecoded;
   today: Temporal.PlainDate;
 }) {
+  // `over` stacks it over the parent's page in the iPad's inspector
+  // (`opensOver`), so Back and the parent's row return to the parent.
+  const href = `/task/${task.id}?over=${task.parentTaskId}` as const;
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
   const when = subtaskWhen(task, today, getSystemTimeZone());
@@ -45,12 +51,12 @@ function SubtaskRow({
         }}
         size={CIRCLE}
       />
-      <Link asChild href={`/task/${task.id}`}>
+      <Link asChild href={href}>
         <Pressable
           accessibilityHint="Opens the subtask"
           accessibilityRole="button"
           className="min-h-[44px] flex-1 flex-row items-center gap-2 py-[11px] pr-3 active:opacity-60"
-          onPressIn={() => prefetchPage(`/task/${task.id}`)}
+          onPressIn={() => prefetchPage(href)}
           onPressOut={endPagePress}
         >
           <Text
@@ -153,25 +159,32 @@ export function TaskSubtasks({
 /**
  * "In English project 4 ›", over a subtask's dates, which stay inside the
  * parent's: back to the parent's page when it opened this one, or to a new
- * page of it.
+ * page of it. Back asks before dropping unsaved changes, as the page's own
+ * Back does on a phone; the inspector's guard asks there.
  */
-export function SubtaskParentRow({ parent }: { parent: TaskSelectDecoded }) {
+export function SubtaskParentRow({
+  hasChanges,
+  parent,
+}: {
+  hasChanges: boolean;
+  parent: TaskSelectDecoded;
+}) {
   const navigation = useNavigation();
+  const isInInspector = useIsInInspector();
   const title = parent.title || "(No title)";
   function open() {
     const state = navigation.getState();
-    const below = state?.routes[state.index - 1];
-    const params: object | undefined = below?.params;
-    if (
-      below?.name === "task/[id]" &&
-      params &&
-      "id" in params &&
-      params.id === parent.id
-    ) {
-      navigation.goBack();
+    const top = state?.routes[state.index];
+    if (!(top && opensOver(state.routes[state.index - 1], top))) {
+      router.push(`/task/${parent.id}`);
       return;
     }
-    router.push(`/task/${parent.id}`);
+    const back = () => navigation.goBack();
+    if (hasChanges && !isInInspector) {
+      askDiscard(back);
+    } else {
+      back();
+    }
   }
   return (
     <FormItem>

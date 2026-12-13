@@ -124,34 +124,28 @@ export function openSubtasksOf(
   return open;
 }
 
-/** A task being marked done, and the subtasks its write finishes with it. */
+/**
+ * A task being marked done, and the open subtasks its write finishes with
+ * it (`completeOpenSubtasks`), if any.
+ */
 export interface Completion {
-  /** Sent only once the question has been answered. */
-  completeOpenSubtasks?: boolean;
   subtasks: TaskSelectDecoded[];
   task: TaskSelectDecoded;
 }
 
 /**
- * Completions for `finishing`, once whether to finish their `open`
- * subtasks too is answered: `all`, or null when nothing was asked.
+ * Completions for `finishing`, with their `open` subtasks when `all` of
+ * them are to be finished too.
  */
 export function completionsFor(
   finishing: readonly TaskSelectDecoded[],
   open: ReadonlyMap<string, TaskSelectDecoded[]>,
-  all: boolean | null
+  all: boolean
 ): Completion[] {
-  return finishing.map((task) => {
-    const subtasks = open.get(task.id);
-    if (all === null || !subtasks) {
-      return { subtasks: [], task };
-    }
-    return {
-      completeOpenSubtasks: all,
-      subtasks: all ? subtasks : [],
-      task,
-    };
-  });
+  return finishing.map((task) => ({
+    subtasks: all ? (open.get(task.id) ?? []) : [],
+    task,
+  }));
 }
 
 /** The Undo notice's words: "Completed “Outline”", "Completed 3 tasks and 2 subtasks". */

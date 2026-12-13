@@ -72,24 +72,21 @@ test("leaves out subtasks that are being finished with their parent", () => {
   expect(openSubtasksOf(tasks, [project, outline, call]).size).toBe(0);
 });
 
-test("sends the answer only for parents that were asked about", () => {
+test("Finish all takes each parent's open subtasks with it", () => {
   const open = openSubtasksOf(tasks, [project, errand]);
   expect(completionsFor([project, errand], open, true)).toEqual([
-    { completeOpenSubtasks: true, subtasks: [outline, call], task: project },
+    { subtasks: [outline, call], task: project },
     { subtasks: [], task: errand },
   ]);
-  // "No, just this task": the flag is sent, and Undo has no subtasks to reopen.
+  // "No, just this task": Undo has no subtasks to reopen.
   expect(completionsFor([project], open, false)).toEqual([
-    { completeOpenSubtasks: false, subtasks: [], task: project },
-  ]);
-  expect(completionsFor([errand], new Map(), null)).toEqual([
-    { subtasks: [], task: errand },
+    { subtasks: [], task: project },
   ]);
 });
 
 test("the Undo notice counts the subtasks a finish took with it", () => {
   const open = openSubtasksOf(tasks, [project, errand]);
-  expect(completedMessage(completionsFor([errand], open, null))).toBe(
+  expect(completedMessage(completionsFor([errand], open, false))).toBe(
     "Completed “Errand”"
   );
   expect(completedMessage(completionsFor([project], open, true))).toBe(

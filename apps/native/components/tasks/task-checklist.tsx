@@ -168,8 +168,8 @@ export function TaskChecklist({
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
   /**
-   * Make a subtask with an item's text, and take the item out of the saved
-   * notes. The item leaves this list as an edit.
+   * Make a subtask with an item's text. The item leaves the notes, and this
+   * list, once the subtask exists.
    */
   onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
@@ -208,19 +208,6 @@ export function TaskChecklist({
       adding,
       tell
     );
-  }
-
-  function makeSubtask(row: Row, make: (item: ChecklistItem) => void) {
-    const text = row.text.trim();
-    if (!text) {
-      return;
-    }
-    make({ done: row.done, text });
-    change(
-      rows.filter((each) => each.key !== row.key),
-      adding
-    );
-    setIsClosingUp(true);
   }
 
   function add() {
@@ -325,8 +312,9 @@ export function TaskChecklist({
                   setIsClosingUp(true);
                 }}
                 onMakeSubtask={
-                  onMakeSubtask
-                    ? () => makeSubtask(row, onMakeSubtask)
+                  onMakeSubtask && row.text.trim()
+                    ? () =>
+                        onMakeSubtask({ done: row.done, text: row.text.trim() })
                     : undefined
                 }
                 onTick={() =>

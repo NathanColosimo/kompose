@@ -539,7 +539,9 @@ function TaskForm({
           footer={parentLeft ? outsideParentMessage(parentLeft) : undefined}
           footerIsError
         >
-          {parent ? <SubtaskParentRow parent={parent} /> : null}
+          {parent ? (
+            <SubtaskParentRow hasChanges={hasChanges} parent={parent} />
+          ) : null}
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}

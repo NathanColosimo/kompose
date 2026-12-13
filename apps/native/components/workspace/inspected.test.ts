@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { replaceInspected, splitRoutes } from "./inspected";
+import { opensOver, replaceInspected, splitRoutes } from "./inspected";
 
 /** A stack from its route names; those after `|` are built, not open. */
 function stack(spec: string) {
@@ -50,5 +50,44 @@ describe("replaceInspected", () => {
   ])("%s, then %s", (before, after, replaced) => {
     const result = replaceInspected(stack(before), stack(after));
     expect(result && names(result)).toBe(replaced);
+  });
+});
+
+describe("a subtask's page opened from its parent's", () => {
+  const task = (key: string, params: Record<string, string>) => ({
+    key,
+    name: "task/[id]",
+    params,
+  });
+  const tabs = { key: "0", name: "(tabs)" };
+  const project = task("1", { id: "project" });
+  const outline = task("2", { id: "outline", over: "project" });
+
+  test("stacks over the parent instead of taking its place", () => {
+    expect(opensOver(project, outline)).toBe(true);
+    expect(
+      replaceInspected(
+        { index: 1, routes: [tabs, project] },
+        { index: 2, routes: [tabs, project, outline] }
+      )
+    ).toBeNull();
+    // Built ahead of the press, it's built in the inspector.
+    expect(
+      splitRoutes({ index: 1, routes: [tabs, project, outline] }).inspected
+        .routes
+    ).toEqual([project, outline]);
+  });
+
+  test("another task's page still takes the inspector's place", () => {
+    const errand = task("2", { id: "errand" });
+    const elsewhere = task("2", { id: "outline", over: "another" });
+    expect(opensOver(project, errand)).toBe(false);
+    expect(opensOver(project, elsewhere)).toBe(false);
+    expect(
+      replaceInspected(
+        { index: 1, routes: [tabs, project] },
+        { index: 2, routes: [tabs, project, errand] }
+      )?.routes
+    ).toEqual([tabs, errand]);
   });
 });
