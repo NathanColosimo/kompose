@@ -12,6 +12,7 @@ function block(
   const [date = "", time = ""] = start.split(" ");
   return {
     durationMinutes,
+    id: crypto.randomUUID(),
     startDate: Temporal.PlainDate.from(date),
     startTime: Temporal.PlainTime.from(time),
     workedMinutes,
@@ -40,6 +41,16 @@ describe("mirroredBlock", () => {
       block("2026-12-13 09:00", 60, 60),
     ];
     expect(mirroredBlock(blocks)).toBe(blocks[1]);
+  });
+
+  test("breaks a tie at the same start by ID, as the API lists blocks", () => {
+    const blocks = [
+      block("2026-12-14 09:00", 60),
+      block("2026-12-14 09:00", 30),
+    ];
+    const [first] = blocks.toSorted((a, b) => (a.id < b.id ? -1 : 1));
+    expect(mirroredBlock(blocks)).toBe(first);
+    expect(mirroredBlock(blocks.toReversed())).toBe(first);
   });
 
   test("is undefined without blocks", () => {

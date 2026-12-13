@@ -463,14 +463,16 @@ const updateSplitTask = Effect.fn("updateSplitTask")(function* (
   task: TaskSelect,
   input: TaskUpdateInput
 ) {
-  if (task.seriesMasterId) {
+  const touchesSlot =
+    input.durationMinutes !== undefined ||
+    input.startDate !== undefined ||
+    input.startTime !== undefined ||
+    Boolean(input.recurrence);
+  if (task.seriesMasterId || !touchesSlot || !(yield* hasBlocks(task.id))) {
     return false;
   }
   const { rest, slot } = splitSlotChange(task, input);
   if (Object.keys(slot).length === 0 && !input.recurrence) {
-    return false;
-  }
-  if (!(yield* hasBlocks(task.id))) {
     return false;
   }
   yield* changeTaskBlocks({
@@ -1178,13 +1180,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       userId: string,
       taskId: string,
       block: BlockSlot,
-      openBlockWorkedMinutes: number | undefined
+      confirmOpenBlock: Parameters<typeof addBlock>[1]
     ) {
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       return yield* changeBlocksOf(
         userId,
         taskId,
-        addBlock(block, openBlockWorkedMinutes)
+        addBlock(block, confirmOpenBlock)
       );
     });
 

@@ -310,10 +310,12 @@ export const addTaskBlock = oc
   .input(
     z.object({
       block: blockSlotSchema,
-      openBlockWorkedMinutes: workedMinutesSchema
+      confirmOpenBlock: blockSlotSchema
+        .pick({ startDate: true, startTime: true })
+        .extend({ workedMinutes: workedMinutesSchema })
         .optional()
         .describe(
-          "Confirms the task's open block (the one its startDate and startTime show) first, with the minutes worked. Leave out to keep it unconfirmed."
+          "Confirms the task's open block first: its start as the user saw it (the task's startDate and startTime) and the minutes worked. Refused if the open block has changed since. Leave out to keep it unconfirmed."
         ),
       taskId: z.uuidv7(),
     })

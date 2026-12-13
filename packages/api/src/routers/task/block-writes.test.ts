@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { InferContractRouterInputs } from "@orpc/contract";
 import { Layer, ManagedRuntime } from "effect";
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
@@ -14,6 +15,9 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
   }));
 
   type Router = typeof import("./router").taskRouter;
+  type Inputs = InferContractRouterInputs<
+    typeof import("./contract").taskContract
+  >;
   type Context = import("../../context").Context;
   let router: Router;
   let context: Context;
@@ -65,7 +69,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
 
   afterAll(() => cleanup());
 
-  const create = async (task: Parameters<Router["create"]>[0]) => {
+  const create = async (task: Inputs["create"]) => {
     const [created] = await call(router.create, task, { context });
     if (!created) {
       throw new Error("No task created");
@@ -108,7 +112,11 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-14", "09:00", 120),
-        openBlockWorkedMinutes: 120,
+        confirmOpenBlock: {
+          startDate: "2026-12-13",
+          startTime: "09:00",
+          workedMinutes: 120,
+        },
         taskId: task.id,
       },
       { context }
@@ -123,6 +131,24 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     expect(listed.find((row) => row.id === task.id)?.blocks).toEqual(
       added.blocks
     );
+
+    // A retried request finds tomorrow's block open and changes nothing.
+    await expect(
+      call(
+        router.addBlock,
+        {
+          block: at("2026-12-14", "09:00", 120),
+          confirmOpenBlock: {
+            startDate: "2026-12-13",
+            startTime: "09:00",
+            workedMinutes: 120,
+          },
+          taskId: task.id,
+        },
+        { context }
+      )
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect((await get(task.id)).blocks).toEqual(added.blocks);
   });
 
   test("splits a task upfront", async () => {
@@ -175,12 +201,16 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-14", "09:00", 60),
-        openBlockWorkedMinutes: 45,
+        confirmOpenBlock: {
+          startDate: "2026-12-13",
+          startTime: "09:00:00",
+          workedMinutes: 45,
+        },
         taskId: task.id,
       },
       { context }
     );
-    const update = (fields: Parameters<Router["update"]>[0]["task"]) =>
+    const update = (fields: Inputs["update"]["task"]) =>
       call(
         router.update,
         { id: task.id, scope: "this", task: fields },
@@ -320,7 +350,11 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-15", "09:00", 30),
-        openBlockWorkedMinutes: 80,
+        confirmOpenBlock: {
+          startDate: "2026-12-14",
+          startTime: "10:00",
+          workedMinutes: 80,
+        },
         taskId: task.id,
       },
       { context }
@@ -409,7 +443,11 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
         router.addBlock,
         {
           block: at("2026-12-14", "09:00", 30),
-          openBlockWorkedMinutes: 30,
+          confirmOpenBlock: {
+            startDate: "2026-12-14",
+            startTime: "09:00",
+            workedMinutes: 30,
+          },
           taskId: task.id,
         },
         { context }

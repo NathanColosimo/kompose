@@ -62,5 +62,3 @@ export const taskBlockSelectSchema = createSelectSchema(taskBlockTable).pick({
   startTime: true,
   workedMinutes: true,
 });
-
-export type TaskBlockSelect = typeof taskBlockTable.$inferSelect;

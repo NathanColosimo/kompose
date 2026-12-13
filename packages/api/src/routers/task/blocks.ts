@@ -10,17 +10,19 @@ type BlockTiming = Pick<
   TaskBlockDecoded,
   "durationMinutes" | "startDate" | "startTime" | "workedMinutes"
 >;
+type ListedBlock = BlockTiming & Pick<TaskBlockDecoded, "id">;
 
-/** Orders blocks by their local start. */
-function compareBlockStart(a: BlockTiming, b: BlockTiming): number {
+/** Orders blocks by their local start, then ID, as the API lists them. */
+function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
   return (
     Temporal.PlainDate.compare(a.startDate, b.startDate) ||
-    Temporal.PlainTime.compare(a.startTime, b.startTime)
+    Temporal.PlainTime.compare(a.startTime, b.startTime) ||
+    Number(a.id > b.id) - Number(a.id < b.id)
   );
 }
 
 /** The earliest block the user hasn't confirmed, if any. */
-export function openBlock<T extends BlockTiming>(
+export function openBlock<T extends ListedBlock>(
   blocks: readonly T[]
 ): T | undefined {
   return blocks
@@ -32,7 +34,7 @@ export function openBlock<T extends BlockTiming>(
  * The block a split task's own startDate, startTime and durationMinutes
  * copy: its open block, or its latest once every block is confirmed.
  */
-export function mirroredBlock<T extends BlockTiming>(
+export function mirroredBlock<T extends ListedBlock>(
   blocks: readonly T[]
 ): T | undefined {
   return openBlock(blocks) ?? [...blocks].sort(compareBlockStart).at(-1);

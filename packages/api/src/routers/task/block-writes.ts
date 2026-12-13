@@ -229,14 +229,21 @@ export const splitInto =
 
 /**
  * Adds a block. A task not split yet keeps its timed slot as its first
- * block. `workedMinutes` first confirms the open block: "add time later".
+ * block. `confirm` first records the minutes worked in the open block, which
+ * must still start where the user saw it, so a retried request can't
+ * confirm the next block: "add time later".
  */
 export const addBlock =
-  (slot: BlockSlot, workedMinutes: number | undefined): BlockChange =>
+  (
+    slot: BlockSlot,
+    confirm:
+      | (Pick<BlockSlot, "startDate" | "startTime"> & { workedMinutes: number })
+      | undefined
+  ): BlockChange =>
   (task, blocks) => {
     const existing = blocks.length > 0 ? blocks : slotAsBlocks(task);
     const added = [...existing, newBlock(slot)];
-    if (workedMinutes === undefined) {
+    if (!confirm) {
       return Effect.succeed(added);
     }
     const open = openBlock(existing);
@@ -247,9 +254,24 @@ export const addBlock =
         })
       );
     }
+    if (
+      !(
+        open.startDate.equals(confirm.startDate) &&
+        open.startTime.equals(confirm.startTime)
+      )
+    ) {
+      return Effect.fail(
+        new InvalidTaskError({
+          message:
+            "This task's current block has changed. Refresh it and try again.",
+        })
+      );
+    }
     return Effect.succeed(
       added.map((block) =>
-        block.id === open.id ? { ...block, workedMinutes } : block
+        block.id === open.id
+          ? { ...block, workedMinutes: confirm.workedMinutes }
+          : block
       )
     );
   };

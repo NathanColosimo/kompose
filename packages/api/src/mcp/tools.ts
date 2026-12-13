@@ -31,7 +31,7 @@ export const mcpRouter = {
       idempotentHint: false,
       openWorldHint: false,
     },
-    description: `Add a scheduled block to a task. ${blockTerms} A task not split yet keeps its current timed slot as its first block. To add time later, when the user worked some and needs more: pass openBlockWorkedMinutes with what they worked in the current block (0 if they didn't work) and the new block, in one call. Returns the task.`,
+    description: `Add a scheduled block to a task. ${blockTerms} A task not split yet keeps its current timed slot as its first block. To add time later, when the user worked some and needs more: pass confirmOpenBlock with the current block's start (the task's startDate and startTime) and what they worked in it (0 if they didn't work), and the new block, in one call. Returns the task.`,
     name: "add_task_block",
     title: "Add task block",
   }),
@@ -100,7 +100,7 @@ export const mcpRouter = {
   updateTask: tool(taskRouter.update, {
     annotations: {
       destructiveHint: false,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
     description:
