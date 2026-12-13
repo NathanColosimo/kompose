@@ -13,6 +13,17 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
+import type { BlockChange, BlockSlot } from "./block-writes";
+import {
+  addBlock,
+  blockTaskId,
+  changeTaskBlocks,
+  deleteBlock,
+  hasBlocks,
+  moveOpenBlock,
+  splitInto,
+  updateBlock,
+} from "./block-writes";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
@@ -37,6 +48,21 @@ function stripSystemManagedTaskFields<
   const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = input;
   return rest;
 }
+
+/** Every task the API returns carries its tags and blocks, blocks earliest first. */
+const taskRelations = {
+  blocks: {
+    columns: {
+      durationMinutes: true,
+      id: true,
+      startDate: true,
+      startTime: true,
+      workedMinutes: true,
+    },
+    orderBy: { startDate: "asc", startTime: "asc", id: "asc" },
+  },
+  tags: true,
+} as const;
 
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
@@ -80,7 +106,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
             : EmptyFilter,
           userId,
         },
-        with: { tags: true },
+        with: taskRelations,
       })
       .pipe(Effect.orDie);
   });
@@ -125,7 +151,7 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
     return yield* db.query.taskTable
       .findMany({
         where: { id: { in: taskIds }, userId },
-        with: { tags: true },
+        with: taskRelations,
       })
       .pipe(Effect.orDie);
   });
@@ -385,6 +411,76 @@ const changesSeriesRecurrence = (
     );
     return !isSameRecurrence(input.recurrence, comparableRecurrence);
   });
+
+type SlotFields = Pick<
+  TaskUpdate,
+  "durationMinutes" | "startDate" | "startTime"
+>;
+
+/**
+ * The edit's start date, start time and length that differ from the task's,
+ * and the rest of the edit. Editors send unchanged fields too.
+ */
+function splitSlotChange<T extends SlotFields>(
+  task: TaskSelect,
+  input: T
+): { rest: Omit<T, keyof SlotFields>; slot: SlotFields } {
+  const { durationMinutes, startDate, startTime, ...rest } = input;
+  const slot: SlotFields = {};
+  if (
+    durationMinutes !== undefined &&
+    durationMinutes !== task.durationMinutes
+  ) {
+    slot.durationMinutes = durationMinutes;
+  }
+  if (
+    startDate !== undefined &&
+    !(startDate && task.startDate
+      ? Temporal.PlainDate.from(startDate).equals(task.startDate)
+      : startDate === task.startDate)
+  ) {
+    slot.startDate = startDate;
+  }
+  if (
+    startTime !== undefined &&
+    !(startTime && task.startTime
+      ? Temporal.PlainTime.from(startTime).equals(task.startTime)
+      : startTime === task.startTime)
+  ) {
+    slot.startTime = startTime;
+  }
+  return { rest, slot };
+}
+
+/**
+ * Applies an edit to a split task, whose date, time and length are its open
+ * block's: a change to them moves that block (documents/task-blocks.md).
+ * False when the task isn't split or the edit leaves its slot and
+ * recurrence alone, for the ordinary update to apply.
+ */
+const updateSplitTask = Effect.fn("updateSplitTask")(function* (
+  userId: string,
+  task: TaskSelect,
+  input: TaskUpdateInput
+) {
+  if (task.seriesMasterId) {
+    return false;
+  }
+  const { rest, slot } = splitSlotChange(task, input);
+  if (Object.keys(slot).length === 0 && !input.recurrence) {
+    return false;
+  }
+  if (!(yield* hasBlocks(task.id))) {
+    return false;
+  }
+  yield* changeTaskBlocks({
+    change: moveOpenBlock(slot),
+    taskFields: rest,
+    taskId: task.id,
+    userId,
+  });
+  return true;
+});
 
 /** Remove per-occurrence fields when updating a series in bulk. */
 function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
@@ -854,6 +950,36 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
   return updatedTasks;
 });
 
+/** Writes an edit to a task's own row, its series, or its blocks. */
+const applyTaskEdit = Effect.fn("applyTaskEdit")(function* ({
+  input,
+  recurrenceChanged,
+  scope,
+  task,
+  userId,
+}: {
+  input: TaskUpdateInput;
+  recurrenceChanged: boolean;
+  scope: UpdateScope;
+  task: TaskSelect;
+  userId: string;
+}) {
+  if (yield* updateSplitTask(userId, task, input)) {
+    return [task];
+  }
+  if (task.seriesMasterId && scope === "following") {
+    return yield* updateFollowing(userId, task, input, recurrenceChanged);
+  }
+  if (!task.seriesMasterId && input.recurrence) {
+    return yield* convertToRecurring(userId, task, input);
+  }
+  if (Object.keys(input).length === 0) {
+    return [task];
+  }
+  // Edit this task alone, marked as an exception to its series.
+  return yield* dbUpdate(userId, task.id, { ...input, isException: true });
+});
+
 // ============================================================================
 // Service Definition (Effect.Service + Effect.fn pattern)
 // ============================================================================
@@ -958,7 +1084,6 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           new Date().toISOString()
         ),
       };
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
         scope === "following" &&
@@ -973,25 +1098,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
             ) ?? [])
           : [];
 
-      let updatedTasks: TaskSelect[];
-      if (task.seriesMasterId && scope === "following") {
-        updatedTasks = yield* updateFollowing(
-          userId,
-          task,
-          dbInput,
-          recurrenceChanged
-        );
-      } else if (!task.seriesMasterId && dbInput.recurrence) {
-        updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
-        // Edit this task alone, marked as an exception to its series.
-        updatedTasks = yield* dbUpdate(userId, taskId, {
-          ...dbInput,
-          isException: true,
-        });
-      } else {
-        updatedTasks = [task];
-      }
+      const updatedTasks = yield* applyTaskEdit({
+        input: dbInput,
+        recurrenceChanged,
+        scope,
+        task,
+        userId,
+      });
 
       const tagIdsToSet =
         normalizedTagIds ??
@@ -1041,7 +1154,70 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
     });
 
-    return { createTask, deleteTask, getTask, listTasks, updateTask };
+    /** Runs a change to a task's blocks and returns the task as it left it. */
+    const changeBlocksOf = <E>(
+      userId: string,
+      taskId: string,
+      change: BlockChange<E>
+    ) =>
+      Effect.gen(function* () {
+        yield* changeTaskBlocks({ change, taskId, userId });
+        return yield* getTask(userId, taskId);
+      });
+
+    const splitTask = Effect.fn("TaskService.splitTask")(function* (
+      userId: string,
+      taskId: string,
+      blocks: BlockSlot[]
+    ) {
+      yield* Effect.annotateCurrentSpan("taskId", taskId);
+      return yield* changeBlocksOf(userId, taskId, splitInto(blocks));
+    });
+
+    const addTaskBlock = Effect.fn("TaskService.addTaskBlock")(function* (
+      userId: string,
+      taskId: string,
+      block: BlockSlot,
+      openBlockWorkedMinutes: number | undefined
+    ) {
+      yield* Effect.annotateCurrentSpan("taskId", taskId);
+      return yield* changeBlocksOf(
+        userId,
+        taskId,
+        addBlock(block, openBlockWorkedMinutes)
+      );
+    });
+
+    const updateTaskBlock = Effect.fn("TaskService.updateTaskBlock")(function* (
+      userId: string,
+      blockId: string,
+      patch: Parameters<typeof updateBlock>[1]
+    ) {
+      yield* Effect.annotateCurrentSpan("blockId", blockId);
+      const taskId = yield* blockTaskId(userId, blockId);
+      return yield* changeBlocksOf(userId, taskId, updateBlock(blockId, patch));
+    });
+
+    const deleteTaskBlock = Effect.fn("TaskService.deleteTaskBlock")(function* (
+      userId: string,
+      blockId: string
+    ) {
+      yield* Effect.annotateCurrentSpan("blockId", blockId);
+      const taskId = yield* blockTaskId(userId, blockId);
+      return yield* changeBlocksOf(userId, taskId, deleteBlock(blockId));
+    });
+
+    return {
+      addTaskBlock,
+      createTask,
+      deleteTask,
+      deleteTaskBlock,
+      getTask,
+      listTasks,
+      splitTask,
+      updateTask,
+      updateTaskBlock,
+    };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

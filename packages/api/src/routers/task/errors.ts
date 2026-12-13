@@ -14,3 +14,10 @@ export class InvalidTaskError extends Schema.TaggedError<InvalidTaskError>()(
     message: Schema.String,
   }
 ) {}
+
+export class TaskBlockNotFoundError extends Schema.TaggedError<TaskBlockNotFoundError>()(
+  "TaskBlockNotFoundError",
+  {
+    blockId: Schema.String,
+  }
+) {}

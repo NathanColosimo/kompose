@@ -11,11 +11,8 @@ export const plainDateCodec = z.codec(
   }
 );
 
-/**
- * Temporal.PlainTime.from validates time ranges; the string schema doesn't.
- */
 export const plainTimeCodec = z.codec(
-  z.string(),
+  z.iso.time({ abort: true }),
   z.custom<Temporal.PlainTime>(),
   {
     decode: (str) => Temporal.PlainTime.from(str),
