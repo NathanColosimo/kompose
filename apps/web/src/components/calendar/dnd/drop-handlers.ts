@@ -3,10 +3,17 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
+import { withEditedTime } from "@kompose/state/google-event-times";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  eventSaveDescription,
+  eventSaveDisabledScopes,
+} from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
-import { durationInMinutes, resizedRange } from "./helpers";
-import type { DragData, DragDirection } from "./types";
+import { saveFacts } from "../events/event-edit-utils";
+import { durationInMinutes, edgeDay, resizedRange } from "./helpers";
+import type { ActiveGoogleEventData, DragData, DragDirection } from "./types";
 
 export interface TaskDropUpdate {
   id: string;
@@ -120,55 +127,138 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
   });
 }
 
-function buildGoogleUpdatePayload(
-  event: DragData & { type: "google-event" | "google-event-resize" },
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime
-): GoogleEvent {
-  const {
-    id: _id,
-    htmlLink: _htmlLink,
-    organizer: _organizer,
-    ...rest
-  } = event.event;
-  const zone = event.event.start.timeZone ?? start.timeZoneId;
-
+/** The server updates the master for "all", and for "following" on the
+ * first occurrence. That update preserves both the date and the all-day kind. */
+export function googleDropScopes(
+  event: GoogleEvent,
+  edited: GoogleEvent,
+  series: { data?: GoogleEvent; ruleReady: boolean; ruleFailed: boolean },
+  timeZone: string
+) {
+  const changes = {
+    ...saveFacts({ edited, event, timeZone }),
+    calendarMoved: false,
+    patternChanged: false,
+    seriesRuleFailed: series.ruleFailed,
+    seriesRuleLoaded: series.ruleReady,
+  };
+  const standard = {
+    disabled: eventSaveDisabledScopes(changes),
+    description: eventSaveDescription(changes),
+  };
+  const master = series.data;
+  if (!(master && series.ruleReady)) {
+    return standard;
+  }
+  const original = event.originalStartTime ?? event.start;
+  // Compare the same ISO values as the server, including all-day dates.
+  const instant = (start: GoogleEvent["start"]) =>
+    Date.parse(start.dateTime ?? start.date ?? "");
+  const first = instant(original) <= instant(master.start);
+  // combineDateAndTime on the server keeps the date before the T. That
+  // date can change even when the drop stays on the same displayed day.
+  const seriesStart = first ? master.start : original;
+  const seriesDayChanged =
+    seriesStart.dateTime?.slice(0, 10) !== edited.start.dateTime?.slice(0, 10);
+  const converted =
+    Boolean(edited.start.date) !== Boolean(event.start.date) ||
+    Boolean(edited.start.date) !== Boolean(master.start.date);
+  const changesDayOrKind = changes.dateMoved || seriesDayChanged || converted;
+  if (
+    !(
+      first ||
+      canSplitGoogleSeries(
+        master.recurrence,
+        edited.start,
+        changesDayOrKind,
+        timeZone
+      )
+    )
+  ) {
+    return {
+      disabled: changesDayOrKind
+        ? { all: true, following: true }
+        : { following: true },
+      description:
+        "This and following can’t preserve this repeat pattern at the new start.",
+    };
+  }
+  if (!changesDayOrKind) {
+    return standard;
+  }
   return {
-    id: event.event.id,
-    ...rest,
-    end: {
-      date: undefined,
-      dateTime: toGoogleDateTime(end.withTimeZone(zone)),
-      timeZone: zone,
-    },
-    start: {
-      date: undefined,
-      dateTime: toGoogleDateTime(start.withTimeZone(zone)),
-      timeZone: zone,
+    disabled: { all: true, following: first },
+    description: first
+      ? "Only this occurrence can change. Both series options keep the first event’s date and all-day setting."
+      : "Entire series keeps the original date and all-day setting.",
+  };
+}
+
+type EventMove = Extract<DragData, { type: "google-event" }>;
+
+function googleUpdate(
+  data: ActiveGoogleEventData,
+  times: Pick<GoogleEvent, "start" | "end">
+): UpdateGoogleEventInput {
+  const { event } = data;
+  return {
+    accountId: data.accountId,
+    calendarId: data.calendarId,
+    eventId: event.id,
+    event: {
+      ...event,
+      start: withEditedTime(event.start, times.start),
+      end: withEditedTime(event.end, times.end),
     },
   };
 }
 
-/** A drop back where the event already was changes nothing, so it returns null. */
-export function buildGoogleMoveUpdate(
-  data: Extract<DragData, { type: "google-event" }>,
-  start: Temporal.ZonedDateTime
-): UpdateGoogleEventInput | null {
-  if (start.equals(data.start)) {
+function timedUpdate(
+  data: ActiveGoogleEventData,
+  start: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime
+) {
+  const timeZone = data.event.start.timeZone ?? start.timeZoneId;
+  const at = (time: Temporal.ZonedDateTime) => ({
+    dateTime: toGoogleDateTime(time.withTimeZone(timeZone)),
+    timeZone,
+  });
+  return googleUpdate(data, { start: at(start), end: at(end) });
+}
+
+/** Shift the whole span, even when only its middle is on screen. Google ends are exclusive. */
+export function buildAllDayUpdate(data: EventMove, days: number) {
+  if (data.event.start.date && days === 0) {
     return null;
   }
-  const durationMins = Math.round(
-    data.end.since(data.start).total({ unit: "minutes" })
-  );
-  const newEnd = start.add({ minutes: durationMins });
-  const event = buildGoogleUpdatePayload(data, start, newEnd);
+  const first = data.start.toPlainDate();
+  const last = data.end.equals(data.start)
+    ? first
+    : edgeDay("end", data.start, data.end);
+  return googleUpdate(data, {
+    start: { date: first.add({ days }).toString() },
+    end: { date: last.add({ days: days + 1 }).toString() },
+  });
+}
 
-  return {
-    accountId: data.accountId,
-    calendarId: data.calendarId,
-    event,
-    eventId: data.event.id,
-  };
+/** As on iPad, a bar dropped into the hours gets one hour. */
+export function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
+  return start.add({
+    minutes: data.event.start.date
+      ? 60
+      : durationInMinutes(data.start, data.end, 0),
+  });
+}
+
+/** A drop back where the event already was changes nothing, so it returns null. */
+export function buildGoogleMoveUpdate(
+  data: EventMove,
+  start: Temporal.ZonedDateTime
+): UpdateGoogleEventInput | null {
+  if (!data.event.start.date && start.equals(data.start)) {
+    return null;
+  }
+  return timedUpdate(data, start, movedEventEnd(data, start));
 }
 
 export function buildGoogleResizeUpdate({
@@ -190,10 +280,5 @@ export function buildGoogleResizeUpdate({
   ) {
     return null;
   }
-  return {
-    accountId: data.accountId,
-    calendarId: data.calendarId,
-    event: buildGoogleUpdatePayload(data, range.start, range.end),
-    eventId: data.event.id,
-  };
+  return timedUpdate(data, range.start, range.end);
 }

@@ -23,7 +23,7 @@ export type DragData =
       task: TaskSelectDecoded;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
-       * except on the second day of an overnight item.
+       * except on a continuation after midnight.
        */
       grabOffsetMinutes?: number;
     }
@@ -42,7 +42,7 @@ export type DragData =
       end: Temporal.ZonedDateTime;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
-       * except on the second day of an overnight item.
+       * except on a continuation after midnight.
        */
       grabOffsetMinutes?: number;
     }
@@ -55,3 +55,8 @@ export type DragData =
       end: Temporal.ZonedDateTime;
       direction: DragDirection;
     };
+
+export type ActiveGoogleEventData = Extract<
+  DragData,
+  { type: "google-event" | "google-event-resize" }
+>;

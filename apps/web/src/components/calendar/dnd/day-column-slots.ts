@@ -4,7 +4,7 @@ import type {
   CollisionDetection,
   UniqueIdentifier,
 } from "@dnd-kit/core";
-import { closestCenter, rectIntersection } from "@dnd-kit/core";
+import { closestCenter, pointerWithin, rectIntersection } from "@dnd-kit/core";
 import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
@@ -99,14 +99,43 @@ function detectAsSlots(
  * slots did.
  */
 export const calendarCollisionDetection: CollisionDetection = (args) => {
+  const active = args.active.data.current;
+  const pointer = args.pointerCoordinates;
+  const hours = args.droppableContainers.filter(
+    ({ data }) => data.current?.type !== "all-day"
+  );
+  const targets = { ...args, droppableContainers: hours };
+  if (active?.type === "google-event" && pointer) {
+    const row = args.droppableContainers.filter(
+      ({ data }) => data.current?.type === "all-day"
+    );
+    const over = pointerWithin({ ...args, droppableContainers: row });
+    if (over.length) {
+      return over;
+    }
+    // Above the hours, a miss must not snap to a slot behind the header.
+    const top = row.length
+      ? args.droppableRects.get(row[0].id)?.bottom
+      : undefined;
+    if (top !== undefined && pointer.y < top) {
+      return [];
+    }
+    if (active.event.start.date) {
+      // A multi-day bar is much wider than the day the pointer took it by.
+      // Only the pointer picks its new column and time.
+      return detectAsSlots(targets, pointerWithin, (column) =>
+        clampSlot(Math.floor((pointer.y - column.top) / SLOT_HEIGHT))
+      );
+    }
+  }
   const intersections = detectAsSlots(
-    args,
+    targets,
     rectIntersection,
     mostOverlappedSlot
   );
   return intersections.length > 0
     ? intersections
-    : detectAsSlots(args, closestCenter, nearestSlot);
+    : detectAsSlots(targets, closestCenter, nearestSlot);
 };
 
 /** The day-column slot of the winning collision, if it is a day column. */

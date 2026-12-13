@@ -1,5 +1,6 @@
 "use client";
 
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
@@ -19,6 +20,10 @@ import {
 } from "@/components/ui/popover";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { DayItemRow } from "./day-item-row";
+import { ownPresses } from "./dnd/helpers";
+import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
+import type { DragData } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
@@ -64,10 +69,7 @@ export function AllDayRow({
       {/* The day columns' lines, behind bars that cross them. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex">
         {days.map((day) => (
-          <div
-            className="border-border flex-1 border-r last:border-r-0"
-            key={day.toString()}
-          />
+          <AllDayTarget date={day} key={day.toString()} />
         ))}
       </div>
       <div
@@ -121,6 +123,22 @@ export function AllDayRow({
   );
 }
 
+function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: `all-day-${date}`,
+    data: { type: "all-day" },
+  });
+  return (
+    <div
+      className={cn(
+        "border-border flex-1 border-r last:border-r-0",
+        isOver && "bg-primary/15 ring-primary/60 ring-2 ring-inset"
+      )}
+      ref={setNodeRef}
+    />
+  );
+}
+
 /** "+N more" for a day's all-day row: opens the day's full list. */
 function AllDayOverflow({
   count,
@@ -153,9 +171,9 @@ function AllDayOverflow({
           })}
         </p>
         {items.map((item) => (
-          <AllDayEventChip
-            item={item}
+          <DayItemRow
             key={eventKey(item.source)}
+            row={{ type: "allDay", item }}
             timeZone={timeZone}
           />
         ))}
@@ -165,15 +183,15 @@ function AllDayOverflow({
 }
 
 function AllDayEventChip({
-  continuesAfter = false,
-  continuesBefore = false,
+  continuesAfter,
+  continuesBefore,
   item: { date, source },
   timeZone,
 }: {
   /** The event goes on past the last day shown: its right end is open. */
-  continuesAfter?: boolean;
+  continuesAfter: boolean;
   /** The event started before the first day shown: its left end is open. */
-  continuesBefore?: boolean;
+  continuesBefore: boolean;
   item: AllDayGoogleEvent;
   timeZone: string;
 }) {
@@ -197,18 +215,40 @@ function AllDayEventChip({
     ? Temporal.PlainDate.from(source.event.end.date)
     : date.add({ days: 1 });
 
+  const start = startOfDayZoned(date, timeZone);
+  const end = startOfDayZoned(endDate, timeZone);
+  const { accountId, calendarId, event } = source;
+  const key = googleItemKey(accountId, calendarId, event.id);
+  const moving = useIsItemMoving(key);
+  const { setNodeRef, listeners, attributes } = useDraggable({
+    id: `bar-${key}`,
+    disabled: readOnlyReason !== null,
+    data: {
+      type: "google-event",
+      accountId,
+      calendarId,
+      event,
+      start,
+      end,
+    } satisfies DragData,
+  });
   return (
     <EventEditPopover
       accountId={source.accountId}
       calendarId={source.calendarId}
-      end={zonedDateTimeToDate(startOfDayZoned(endDate, timeZone))}
+      end={zonedDateTimeToDate(end)}
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
-      start={zonedDateTimeToDate(startOfDayZoned(date, timeZone))}
+      start={zonedDateTimeToDate(start)}
     >
       <button
+        ref={setNodeRef}
+        {...ownPresses(listeners)}
+        aria-describedby={attributes["aria-describedby"]}
         className={cn(
+          moving && "opacity-0",
+          !readOnlyReason && "cursor-grab",
           "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",
           continuesBefore && "rounded-l-none",
           continuesAfter && "rounded-r-none"

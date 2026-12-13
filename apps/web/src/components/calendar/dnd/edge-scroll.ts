@@ -6,20 +6,28 @@ const MAX_FRAME_MS = 100;
 /**
  * Scrolls the hours grid while a drag (a block, its edge, or a sidebar
  * task) is held over it near its top or bottom edge, at the phone's speeds,
- * once the pointer has moved toward that edge from `startY`. Vertical
+ * once the pointer has moved toward that edge. Vertical
  * only: the days don't turn mid-drag. The target slot needs nothing here:
  * dnd-kit re-runs collisions as the grid scrolls under a hovered column
  * (its `onDragMove`), and the drop saves the slot the preview shows.
  * Returns the function that stops it.
  */
-export function startEdgeScroll(startY: number): () => void {
+export function startEdgeScroll(
+  startY: number,
+  canDropAllDay: boolean
+): () => void {
   // The hours grid's scroller (days-view.tsx); none in the agenda or month.
   const scroller = document.querySelector<HTMLElement>("[data-hours-scroller]");
   if (!scroller) {
     return () => undefined;
   }
   let pointer: { x: number; y: number } | null = null;
+  // A bar starts above the grid. It can head back up after entering the hours.
+  let minY = startY;
+  let maxY = startY;
   const follow = (event: PointerEvent) => {
+    minY = Math.min(minY, event.clientY);
+    maxY = Math.max(maxY, event.clientY);
     pointer = { x: event.clientX, y: event.clientY };
   };
   let last = performance.now();
@@ -30,10 +38,13 @@ export function startEdgeScroll(startY: number): () => void {
     last = now;
     const rect = scroller.getBoundingClientRect();
     const speed =
-      pointer && pointer.x >= rect.left && pointer.x <= rect.right
+      pointer &&
+      (!canDropAllDay || pointer.y >= rect.top) &&
+      pointer.x >= rect.left &&
+      pointer.x <= rect.right
         ? edgeScrollSpeed({ bottom: rect.bottom, top: rect.top, y: pointer.y })
         : 0;
-    if (pointer && isHeadedTo(speed, pointer.y - startY)) {
+    if (pointer && isHeadedTo(speed, pointer.y - (speed < 0 ? maxY : minY))) {
       const step = (speed * ms) / 1000 + carry;
       const whole = Math.trunc(step);
       carry = step - whole;
