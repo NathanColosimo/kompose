@@ -21,7 +21,11 @@ import { connectLinkedAccount, reactivateConnection } from "./connections";
 import { googleLinkConsent } from "./google-oauth";
 import { MCP_RESOURCE, MCP_SCOPE } from "./mcp";
 import { pluginOAuthTokens } from "./oauth-tokens";
-import { keepSignInAccount, validateSignInProvider } from "./sign-in-providers";
+import {
+  handleLinkConflict,
+  keepSignInAccount,
+  validateSignInProvider,
+} from "./sign-in-providers";
 import { cleanUpBeforeUnlink } from "./unlink-cleanup";
 
 export const auth = betterAuth({
@@ -78,6 +82,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: false,
   },
+  hooks: { before: handleLinkConflict },
   logger: {
     level: "warn",
   },

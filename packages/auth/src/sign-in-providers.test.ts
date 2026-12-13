@@ -1,8 +1,13 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { genericOAuth, testUtils } from "better-auth/plugins";
-import { keepSignInAccount, validateSignInProvider } from "./sign-in-providers";
+import { DrizzleQueryError } from "drizzle-orm";
+import {
+  handleLinkConflict,
+  keepSignInAccount,
+  validateSignInProvider,
+} from "./sign-in-providers";
 
 const BASE_URL = "http://localhost:3000";
 const SETTINGS_URL = `${BASE_URL}/dashboard/settings`;
@@ -59,6 +64,8 @@ const auth = betterAuth({
   baseURL: BASE_URL,
   database: memoryAdapter(database),
   disabledPaths: ["/unlink-account"],
+  hooks: { before: handleLinkConflict },
+  onAPIError: { throw: true },
   plugins: [
     genericOAuth({
       config: [
@@ -172,6 +179,49 @@ test("a signed-in user links WHOOP", async () => {
     { providerId: "google" },
     { accountId: "whoop-ada", providerId: "whoop", userId: ada.id },
   ]);
+});
+
+// The memory adapter has no unique index. Reject the account insert after
+// Better Auth has checked for an existing link, as Postgres does in a race.
+async function failLinkInsert(error: Error) {
+  const headers = await signedInAsAda();
+  const { adapter } = await auth.$context;
+  const create = adapter.create;
+  const write = spyOn(adapter, "create").mockImplementation((input) => {
+    if (input.model === "account") {
+      return Promise.reject(error);
+    }
+    return create(input);
+  });
+  try {
+    return await returnFromWhoop("/link-social", headers);
+  } finally {
+    write.mockRestore();
+  }
+}
+
+function uniqueViolation(constraint: string) {
+  const cause = Object.assign(new Error("Duplicate key"), {
+    code: "23505",
+    constraint_name: constraint,
+  });
+  return new DrizzleQueryError("insert into account", [], cause);
+}
+
+test("a concurrent link redirects to the already-linked message", async () => {
+  const callback = await failLinkInsert(
+    uniqueViolation("account_providerId_accountId_uidx")
+  );
+
+  expect(callback.status).toBe(302);
+  expect(callback.headers.get("location")).toBe(
+    "/oauth/account-already-linked"
+  );
+});
+
+test("a different unique violation still fails the callback", async () => {
+  const error = uniqueViolation("account_pkey");
+  await expect(failLinkInsert(error)).rejects.toBe(error);
 });
 
 // `plugins.disconnect` unlinks through `auth.api`, which a disabled path
