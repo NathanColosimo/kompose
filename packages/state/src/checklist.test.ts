@@ -65,30 +65,45 @@ test("items and notes read back as they were written", () => {
   }
 });
 
-test("editing the checklist writes the notes back as they were", () => {
-  const descriptions = [
-    "- [ ] Book flights\n\n\n\nLisbon in March.\n\n\n",
-    "- [ ] Book flights\nLisbon in March.",
-    "- [ ] Book flights\n\n",
-    "\n\nLisbon in March.\n",
-    "\n\n- [ ] Book flights\n\nLisbon in March.",
-    "Pack:\n- [ ] Socks\n\n- [x] Shoes",
-    "- [ ] Book flights\n\n  - [ ] Socks\n* [x] Shoes",
-    "- [ ] Book flights\r\n\r\nLisbon in March.\r\nAsk Sam.\r\n",
+test("adding an item writes the notes back as they were", () => {
+  const cases = [
+    {
+      description: "- [ ] Book flights\n\n\n\nLisbon in March.\n\n\n",
+      notes: "\n\nLisbon in March.\n\n\n",
+    },
+    {
+      description: "- [ ] Book flights\nLisbon in March.",
+      notes: "Lisbon in March.",
+    },
+    { description: "- [ ] Book flights\n\n", notes: "" },
+    { description: "\n\nLisbon in March.\n", notes: "\n\nLisbon in March.\n" },
+    {
+      description: "\n\n- [ ] Book flights\n\nLisbon in March.",
+      notes: "\n- [ ] Book flights\n\nLisbon in March.",
+    },
+    {
+      description: "Pack:\n- [ ] Socks\n\n- [x] Shoes",
+      notes: "Pack:\n- [ ] Socks\n\n- [x] Shoes",
+    },
+    {
+      description: "* [X] Renew passport\n  - [ ] Book flights\nBefore March.",
+      notes: "Before March.",
+    },
+    // Windows line breaks are read, and the notes keep their text.
+    {
+      description:
+        "- [ ] Book flights\r\n- [x] Renew passport\r\n\r\nLisbon.\r\nAsk Sam.",
+      notes: "Lisbon.\nAsk Sam.",
+    },
   ];
-  for (const description of descriptions) {
-    const { items, notes } = readChecklist(description);
-    const written = writeChecklist([...items, flights], notes);
-    expect(readChecklist(written).notes).toBe(notes);
-    // Line breaks aside, the notes are the end of the text, untouched.
-    expect(description.replaceAll("\r\n", "\n").endsWith(notes)).toBe(true);
+  const pack = { done: false, text: "Pack" };
+  for (const { description, notes } of cases) {
+    const read = readChecklist(description);
+    expect(read.notes).toBe(notes);
+    expect(readChecklist(writeChecklist([...read.items, pack], notes))).toEqual(
+      { items: [...read.items, pack], notes }
+    );
   }
-});
-
-test("reads a checklist written with Windows line breaks", () => {
-  expect(
-    readChecklist("- [ ] Book flights\r\n- [x] Renew passport\r\n\r\nLisbon.")
-  ).toEqual({ items: [flights, passport], notes: "Lisbon." });
 });
 
 test("notes typed like a checklist become the checklist on save, when there is none", () => {
