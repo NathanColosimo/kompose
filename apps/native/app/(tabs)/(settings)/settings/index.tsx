@@ -1,6 +1,7 @@
 import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
 import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
+import { useSourcePriorities } from "@kompose/state/hooks/use-source-priorities";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Bot, SunMoon } from "lucide-react-native";
@@ -80,6 +81,40 @@ function ConnectionLink({
   );
 }
 
+function MetricSources() {
+  const query = useSourcePriorities();
+  if (query.data?.length === 0 && !query.isError) {
+    return null;
+  }
+  return (
+    <FormSection
+      footer="The calendar uses the first source with a reading for that day."
+      title="Metric sources"
+    >
+      {query.isPending ? (
+        <SettingsRow title="Loading sources…" tone="muted" />
+      ) : null}
+      {query.isError ? (
+        <SettingsRow
+          onPress={() => query.refetch()}
+          title="Couldn't load sources. Tap to retry."
+        />
+      ) : null}
+      {query.data?.map((scope) => (
+        <SettingsLink
+          detail={scope.summary}
+          href={{
+            pathname: "/settings/sources/[scope]",
+            params: { scope: scope.id },
+          }}
+          key={scope.id}
+          title={scope.title}
+        />
+      ))}
+    </FormSection>
+  );
+}
+
 export default function SettingsScreen() {
   const user = authClient.useSession().data?.user;
   const { userPreference } = useColorScheme();
@@ -139,6 +174,8 @@ export default function SettingsScreen() {
           />
         ))}
       </FormSection>
+
+      <MetricSources />
 
       <FormSection>
         <SettingsLink
