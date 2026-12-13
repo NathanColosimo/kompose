@@ -4,7 +4,12 @@ import {
   activityTable,
 } from "@kompose/db/schema/activity";
 import { connectionTable } from "@kompose/db/schema/connection";
-import { dayMetricTable, priorityMetric } from "@kompose/db/schema/day-metric";
+import {
+  dayMetricTable,
+  isNutritionTarget,
+  priorityMetric,
+} from "@kompose/db/schema/day-metric";
+import type { PluginId } from "@kompose/plugins";
 import { pluginIds } from "@kompose/plugins";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
@@ -87,21 +92,19 @@ export const daysRouter = {
       { concurrency: "unbounded" }
     ).pipe(Effect.orDie);
 
-    // Choose a whole diary, even when a plugin reports only some nutrients.
-    const metrics = new Map<string, typeof metricRows>();
+    // A target can accompany a diary but cannot win a day with no food.
+    // Choose sources first so targets may arrive before or after their totals.
+    const selected = new Map<string, PluginId>();
     for (const row of metricRows) {
+      if (isNutritionTarget(row.metric)) {
+        continue;
+      }
       const metric = priorityMetric(row.metric);
       const key = `${row.date} ${metric}`;
-      const kept = metrics.get(key);
-      const first = kept?.[0];
+      const kept = selected.get(key);
       const order = priorities.get(metric) ?? pluginIds;
-      if (
-        !first ||
-        order.indexOf(row.pluginId) < order.indexOf(first.pluginId)
-      ) {
-        metrics.set(key, [row]);
-      } else if (first.pluginId === row.pluginId) {
-        kept.push(row);
+      if (!kept || order.indexOf(row.pluginId) < order.indexOf(kept)) {
+        selected.set(key, row.pluginId);
       }
     }
 
@@ -116,7 +119,11 @@ export const daysRouter = {
           startAt: startAt.toISOString(),
         };
       }),
-      metrics: [...metrics.values()].flat(),
+      metrics: metricRows.filter(
+        (row) =>
+          selected.get(`${row.date} ${priorityMetric(row.metric)}`) ===
+          row.pluginId
+      ),
     };
   }),
 

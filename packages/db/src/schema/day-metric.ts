@@ -17,27 +17,48 @@ import { connectionTable } from "./connection";
  * in documents/plugins.md.
  */
 const individualMetrics = [
-  "carbohydrates_target_g",
   "energy_burned_kcal",
-  "energy_target_kcal",
-  "fat_target_g",
-  "protein_target_g",
   "recovery_score",
-  "sleep_duration_min",
-  "sleep_performance",
   "steps",
   "strain",
 ] as const;
 
-export const nutritionIntake = [
+const sleepMetrics = ["sleep_duration_min", "sleep_performance"] as const;
+const nutritionTargets = [
+  "energy_target_kcal",
+  "carbohydrates_target_g",
+  "fat_target_g",
+  "protein_target_g",
+] as const;
+export const dayMetrics = [
+  ...individualMetrics,
+  ...sleepMetrics,
   "energy_eaten_kcal",
   "carbohydrates_g",
   "fat_g",
   "protein_g",
+  ...nutritionTargets,
+] as const;
+export type DayMetric = (typeof dayMetrics)[number];
+
+// A diary includes both intake and targets. A sleep score describes the
+// same night's sleep as its duration. Choose each record as a whole.
+export const priorityMetrics = [
+  "nutrition_intake",
+  "sleep",
+  ...individualMetrics,
 ] as const;
 
-export const dayMetrics = [...individualMetrics, ...nutritionIntake] as const;
-export type DayMetric = (typeof dayMetrics)[number];
+export function priorityMetric(metric: DayMetric) {
+  if (sleepMetrics.some((id) => id === metric)) {
+    return "sleep";
+  }
+  return individualMetrics.find((id) => id === metric) ?? "nutrition_intake";
+}
+
+export function isNutritionTarget(metric: DayMetric) {
+  return nutritionTargets.some((id) => id === metric);
+}
 
 /**
  * One number about one day, from one connection: its recovery score, how
@@ -61,16 +82,6 @@ export const dayMetricTable = pgTable(
 );
 
 export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);
-
-// All four intake totals describe the same food diary for the day.
-export const priorityMetrics = [
-  "nutrition_intake",
-  ...individualMetrics,
-] as const;
-
-export function priorityMetric(metric: DayMetric) {
-  return individualMetrics.find((id) => id === metric) ?? "nutrition_intake";
-}
 
 /** Preferences survive unlinking. Only the readings belong to a connection. */
 export const metricPriorityTable = pgTable(

@@ -352,9 +352,13 @@ WHOOP and Cronometer do this today; see [`whoop.md`](./whoop.md#storage-and-sync
 
 ### Two plugins that report the same thing
 
-For each date, `days.list` uses the first source in the user's order that reports the metric. Calories eaten, carbs, fat and protein share one order and one source per day. Any intake reading selects that diary for the day. Leave missing nutrients blank because another diary may describe different meals. Targets and calories burned are independent. A zero counts as a reading. Unranked sources follow in `pluginIds` order, which is also the default when there is no preference. Both readings stay stored, so a change applies to past days without syncing again.
+For each day, `days.list` chooses the first available source in the user's order. A zero counts as a reading. Unranked sources follow in `pluginIds` order, which is also the default. All readings stay stored, so changes apply to past days without syncing again.
 
-A choice appears when multiple connected plugins report a metric or any part of the intake group. Look across all stored days because the phone may have permission to read only some nutrients. A group edit saves one order per selected metric, omitting sources that don't report it. Reset deletes those preferences. Preferences belong to the user and survive unlinking, while readings belong to the connection.
+- **Nutrition** uses one food diary for calories, carbs, fat, protein and their targets. Any intake reading selects that diary. A target alone cannot select a diary. Leave gaps blank because another diary may describe different meals or goals. Apple Health supplies no targets.
+- **Sleep** keeps duration and performance together because the score describes the same night's rest. Recovery is a separate assessment.
+- **Steps, calories burned and strain** measure different things. Each can use a different source even when the user sets one order for all three.
+
+Offer a choice only when multiple connected plugins have supplied eligible readings across stored days. Show partial coverage because phone permissions can differ by nutrient. A bulk edit saves one order per selection, omitting sources that don't supply it. Reset deletes those preferences. Preferences belong to the user and survive unlinking, while readings belong to the connection.
 
 Only WHOOP sends activities. Keep all its sleeps and workouts, even when they overlap. When a second plugin sends activities, add an order per activity kind and use it to choose between overlapping records of the same kind from different plugins. A daily metric such as calories burned doesn't identify a workout.
 

@@ -1,7 +1,6 @@
 import { activitySelectSchemas } from "@kompose/db/schema/activity";
 import {
   dayMetricSelectSchema,
-  nutritionIntake,
   priorityMetrics,
 } from "@kompose/db/schema/day-metric";
 import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
@@ -39,8 +38,8 @@ const dayDataSchema = z.object({
 
 const sourcePrioritySchema = z.object({
   metric: z.enum(priorityMetrics),
-  partialIntake: z
-    .partialRecord(pluginIdSchema, z.array(z.enum(nutritionIntake)))
+  partialCoverage: z
+    .partialRecord(pluginIdSchema, z.array(dayMetricSchema.shape.metric))
     .optional(),
   sources: z.array(pluginIdSchema),
 });

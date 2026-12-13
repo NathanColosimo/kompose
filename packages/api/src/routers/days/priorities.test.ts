@@ -3,7 +3,7 @@ import { Layer, ManagedRuntime } from "effect";
 
 // Run with a migrated scratch DATABASE_URL. No provider requests are needed.
 describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
-  test("chooses one intake source per day and user, even with partial readings", async () => {
+  test("keeps nutrition and sleep records together per user and day", async () => {
     const published: string[] = [];
     mock.module("@kompose/redis", () => ({
       createSubscriber: () => {
@@ -61,6 +61,31 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         { connectionId: diary, date, metric: "protein_g", value: 90 },
         { connectionId: diary, date, metric: "fat_g", value: 60 },
         { connectionId: diary, date, metric: "fat_target_g", value: 65 },
+        { connectionId: diary, date, metric: "protein_target_g", value: 120 },
+        {
+          connectionId: diary,
+          date,
+          metric: "carbohydrates_target_g",
+          value: 245,
+        },
+        {
+          connectionId: diary,
+          date,
+          metric: "energy_target_kcal",
+          value: 2100,
+        },
+        {
+          connectionId: phone,
+          date: "2026-11-06",
+          metric: "protein_target_g",
+          value: 125,
+        },
+        {
+          connectionId: diary,
+          date: "2026-11-06",
+          metric: "protein_target_g",
+          value: 110,
+        },
         {
           connectionId: diary,
           date: "2026-11-06",
@@ -86,7 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
       return metrics.map((row) => row.value).sort((a, b) => a - b);
     };
     try {
-      const defaults = [60, 65, 70, 90, 200, 1900];
+      const defaults = [60, 65, 70, 90, 110, 120, 200, 245, 1900, 2100];
       const sources = ["apple-health", "cronometer"] as const;
       expect(await values(owner)).toEqual(defaults);
       await call(
@@ -95,16 +120,18 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         owner
       );
       expect(published).toHaveLength(1);
-      // Apple Health has no calories or carbs. Keep the target, and use
-      // Cronometer for the following day when Apple Health has no intake.
-      expect(await values(owner)).toEqual([0, 42, 65, 70]);
+      // Apple Health's partial intake gets no Cronometer targets. A target
+      // alone on the next day cannot displace Cronometer's actual diary.
+      expect(await values(owner)).toEqual([0, 42, 70, 110]);
       expect(await values(other)).toEqual(defaults);
       expect(await call(daysRouter.sourcePriorities, undefined, owner)).toEqual(
         [
           {
             metric: "nutrition_intake",
             sources: [...sources],
-            partialIntake: { "apple-health": ["fat_g", "protein_g"] },
+            partialCoverage: {
+              "apple-health": ["fat_g", "protein_g", "protein_target_g"],
+            },
           },
         ]
       );
@@ -116,7 +143,7 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
       expect(await values(owner)).toEqual(defaults);
       const invalid = [
         {
-          metrics: ["nutrition_intake", "fat_target_g"],
+          metrics: ["nutrition_intake", "sleep"],
           sources: [...sources],
         },
         {
@@ -167,13 +194,35 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         },
         owner
       );
-      expect(await values(owner)).toEqual([0, 42, 65, 70, 800]);
+      expect(await values(owner)).toEqual([0, 42, 70, 110, 800]);
       await call(
         daysRouter.setSourcePriority,
         { metrics: ["steps"], sources: null },
         owner
       );
-      expect(await values(owner)).toEqual([0, 42, 65, 70, 1000]);
+      expect(await values(owner)).toEqual([0, 42, 70, 110, 1000]);
+
+      const date = "2026-11-05";
+      await db.insert(dayMetricTable).values([
+        { connectionId: third, date, metric: "sleep_duration_min", value: 480 },
+        { connectionId: third, date, metric: "sleep_performance", value: 88 },
+        { connectionId: third, date, metric: "recovery_score", value: 85 },
+        {
+          connectionId: owner.phone,
+          date,
+          metric: "sleep_duration_min",
+          value: 460,
+        },
+      ]);
+      await call(
+        daysRouter.setSourcePriority,
+        {
+          metrics: ["sleep"],
+          sources: ["apple-health", "whoop"],
+        },
+        owner
+      );
+      expect(await values(owner)).toEqual([0, 42, 70, 85, 110, 460, 1000]);
     } finally {
       await db.delete(user).where(inArray(user.id, [owner.id, other.id]));
       await runtime.dispose();
