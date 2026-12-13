@@ -54,8 +54,7 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
   return {
     rows,
     apply: () => save.mutate(undefined, { onSuccess: onSaved }),
-    applyLabel:
-      metrics.length > 1 ? `Apply to ${metrics.length} metrics` : "Save",
+    applyLabel: metrics.length > 1 ? `Apply to all ${metrics.length}` : "Save",
     canApply: !save.isPending && order.join() !== current?.join(),
     defaultLabel: defaults.map(pluginName).join(" → "),
     error: save.error ? errorMessage(save.error) : null,

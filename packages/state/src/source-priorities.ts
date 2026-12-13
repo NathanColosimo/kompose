@@ -5,24 +5,33 @@ import { pluginIds, pluginName } from "@kompose/plugins";
 type Metric = SourcePriority["metric"];
 
 const labels: Record<Metric, [group: string, name: string]> = {
-  carbohydrates_target_g: ["Nutrition", "Carb target"],
-  energy_burned_kcal: ["Activity", "Calories burned"],
-  energy_target_kcal: ["Nutrition", "Calorie target"],
-  fat_target_g: ["Nutrition", "Fat target"],
-  nutrition_intake: ["Nutrition", "Nutrition intake"],
-  protein_target_g: ["Nutrition", "Protein target"],
+  nutrition_intake: ["Nutrition", "Nutrition"],
+  sleep: ["Sleep and recovery", "Sleep"],
   recovery_score: ["Sleep and recovery", "Recovery"],
-  sleep_duration_min: ["Sleep and recovery", "Sleep duration"],
-  sleep_performance: ["Sleep and recovery", "Sleep performance"],
+  energy_burned_kcal: ["Activity", "Calories burned"],
   steps: ["Activity", "Steps"],
   strain: ["Activity", "Strain"],
 };
 
-const nutrientNames = {
+const intakeNames = {
   energy_eaten_kcal: "Calories eaten",
   carbohydrates_g: "Carbs",
   fat_g: "Fat",
   protein_g: "Protein",
+};
+
+const readingNames = {
+  ...intakeNames,
+  energy_burned_kcal: labels.energy_burned_kcal[1],
+  recovery_score: labels.recovery_score[1],
+  steps: labels.steps[1],
+  strain: labels.strain[1],
+  energy_target_kcal: "Calorie target",
+  carbohydrates_target_g: "Carb target",
+  fat_target_g: "Fat target",
+  protein_target_g: "Protein target",
+  sleep_duration_min: "Sleep duration",
+  sleep_performance: "Sleep score",
 };
 
 // Merge partial rankings by taking the first source that no metric puts
@@ -69,7 +78,12 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
   }
   if (metrics.includes("nutrition_intake")) {
     description.push(
-      "Calories eaten, fat, protein and carbs come from one source each day. Missing nutrients stay blank."
+      "Calories eaten, protein, carbs and fat come from one diary each day, along with their targets. Missing values stay blank."
+    );
+  }
+  if (metrics.includes("sleep")) {
+    description.push(
+      "Sleep duration and score come from the same source each night."
     );
   }
   return {
@@ -90,16 +104,12 @@ export function sourceScopes(choices: SourcePriority[]) {
   const groups = new Set(choices.map(({ metric }) => labels[metric][0]));
   const scopes: SourceScope[] = [];
   if (groups.size > 1) {
-    scopes.push(
-      scope("all", `All health metrics (${choices.length})`, choices)
-    );
+    scopes.push(scope("all", "All health data", choices));
   }
   for (const group of groups) {
     const members = choices.filter(({ metric }) => labels[metric][0] === group);
     if (members.length > 1) {
-      scopes.push(
-        scope(group, `All ${group.toLowerCase()} (${members.length})`, members)
-      );
+      scopes.push(scope(group, group, members));
     }
     for (const choice of members) {
       scopes.push(scope(choice.metric, labels[choice.metric][1], [choice]));
@@ -110,14 +120,26 @@ export function sourceScopes(choices: SourcePriority[]) {
 
 export function sourceCoverage({ choices }: SourceScope, id: PluginId) {
   const covered = choices.filter((choice) => choice.sources.includes(id));
-  const coverage = covered.map(({ metric, partialIntake }) => {
-    const nutrients = partialIntake?.[id];
-    return nutrients
-      ? nutrients.map((name) => nutrientNames[name]).join(", ")
-      : labels[metric][1];
+  if (
+    covered.length === choices.length &&
+    !covered.some((choice) => choice.partialCoverage?.[id])
+  ) {
+    return;
+  }
+  const coverage = covered.map(({ metric, partialCoverage }) => {
+    const reported = partialCoverage?.[id];
+    if (!reported) {
+      return covered.length === 1
+        ? `${labels[metric][1]} only`
+        : labels[metric][1];
+    }
+    if (
+      reported.length === Object.keys(intakeNames).length &&
+      reported.every((name) => name in intakeNames)
+    ) {
+      return "Intake without targets";
+    }
+    return `${reported.map((name) => readingNames[name]).join(", ")} only`;
   });
-  return covered.length < choices.length ||
-    covered.some((choice) => choice.partialIntake?.[id])
-    ? `${coverage.join(", ")} only`
-    : undefined;
+  return coverage.join(" · ");
 }
