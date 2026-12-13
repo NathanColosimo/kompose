@@ -8,12 +8,12 @@ import type { Temporal } from "temporal-polyfill";
 import { durationInMinutes, resizedRange } from "./helpers";
 import type { DragData, DragDirection } from "./types";
 
-/** A task's drop: its new day, time and length. */
 export interface TaskDropUpdate {
   id: string;
   scope: UpdateScope;
   task: {
-    durationMinutes: number;
+    /** Only a resize sets the length of following occurrences. */
+    durationMinutes?: number;
     startDate: Temporal.PlainDate;
     startTime: Temporal.PlainTime;
   };
@@ -35,7 +35,6 @@ export function buildTaskMoveUpdate(
     // Default scope; CalendarDndProvider asks for scope on recurring tasks.
     scope: "this",
     task: {
-      durationMinutes: task.durationMinutes,
       startDate: targetDateTime.toPlainDate(),
       startTime: targetDateTime.toPlainTime(),
     },

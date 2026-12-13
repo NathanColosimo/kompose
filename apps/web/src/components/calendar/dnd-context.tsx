@@ -83,17 +83,17 @@ interface PendingTaskUpdate {
 
 /** "Standup → Mon, Nov 9 · 9 – 9:15 AM": a dropped task and its new time. */
 function taskDropSubject(
-  title: string,
+  task: TaskSelectDecoded,
   update: TaskDropUpdate,
-  moved: boolean,
   timeZone: string
 ): ScopeDialogSubject {
   const { durationMinutes, startDate, startTime } = update.task;
   const start = startDate.toZonedDateTime({ plainTime: startTime, timeZone });
+  const end = start.add({ minutes: durationMinutes ?? task.durationMinutes });
   return {
-    moved,
-    name: title || "(No title)",
-    when: formatEventWhen(start, start.add({ minutes: durationMinutes })),
+    moved: durationMinutes === undefined,
+    name: task.title || "(No title)",
+    when: formatEventWhen(start, end),
   };
 }
 
@@ -286,7 +286,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       // inbox has nothing following it.
       if (task.seriesMasterId && task.startDate) {
         setPendingUpdate({
-          subject: taskDropSubject(task.title, update, true, timeZone),
+          subject: taskDropSubject(task, update, timeZone),
           update,
         });
         setTaskScope("this");
@@ -334,7 +334,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
       if (payload.task.seriesMasterId && payload.task.startDate) {
         setPendingUpdate({
-          subject: taskDropSubject(payload.task.title, update, false, timeZone),
+          subject: taskDropSubject(payload.task, update, timeZone),
           update,
         });
         setTaskScope("this");

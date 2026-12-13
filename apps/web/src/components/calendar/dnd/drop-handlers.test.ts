@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { taskUpdateCodec } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -81,7 +82,7 @@ test("a moved or resized event is sent with its guests", () => {
   expect(resized?.event.attendees).toEqual(attendees);
 });
 
-describe("drops back where they started", () => {
+describe("calendar drops", () => {
   const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
   const event = {
     accountId: "acct",
@@ -96,13 +97,30 @@ describe("drops back where they started", () => {
     start,
   };
   const task = {
-    durationMinutes: 60,
+    durationMinutes: 30,
     id: "task",
+    seriesMasterId: "series",
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
   } as TaskSelectDecoded;
 
-  test("change nothing, so they build no update", () => {
+  test("only a resize changes the duration of following occurrences", () => {
+    const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));
+    expect(moved && taskUpdateCodec.encode(moved.task)).toEqual({
+      startDate: "2026-11-11",
+      startTime: "10:00:00",
+    });
+
+    const resized = buildTaskResizeUpdate({
+      direction: "end",
+      targetDateTime: start.add({ minutes: 45 }),
+      task,
+      timeZone: start.timeZoneId,
+    });
+    expect(resized?.task.durationMinutes).toBe(45);
+  });
+
+  test("drops back where they started build no update", () => {
     expect(
       buildGoogleMoveUpdate({ ...event, type: "google-event" }, start)
     ).toBeNull();
