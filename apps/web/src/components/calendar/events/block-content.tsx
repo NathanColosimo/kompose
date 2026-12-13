@@ -29,7 +29,7 @@ export interface BlockDetail {
    * date's icon without its date).
    */
   needsLabel?: boolean;
-  /** Text to keep beside the icon in short blocks, such as a strain score. */
+  /** Prefix of the label to keep with the icon, such as a strain score. */
   short?: string;
 }
 
@@ -77,8 +77,24 @@ function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
  * not at all. Once something drops, everything after it drops too, so
  * nothing leaves a gap.
  */
-function InlineDetail({ icon: Icon, label, needsLabel }: BlockDetail) {
+function InlineDetail({ icon: Icon, label, needsLabel, short }: BlockDetail) {
   const icon = <Icon aria-hidden className="size-3 shrink-0" />;
+  if (short) {
+    // Let the unit wrap away whole. Cancel the line gap so the label's
+    // own space separates the value and unit.
+    const unit = label.slice(short.length);
+    return (
+      <>
+        <span className="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
+          {icon}
+          {short}
+        </span>
+        {unit ? (
+          <span className="-ml-1.5 shrink-0 whitespace-pre">{unit}</span>
+        ) : null}
+      </>
+    );
+  }
   if (needsLabel) {
     return (
       <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
@@ -93,17 +109,6 @@ function InlineDetail({ icon: Icon, label, needsLabel }: BlockDetail) {
       {icon}
       <span className="-ml-0.5 shrink-0 whitespace-nowrap">{label}</span>
     </>
-  );
-}
-
-/** An icon with a short value, such as a workout's strain. */
-function ShortDetail({ icon: Icon, label, short }: BlockDetail) {
-  return (
-    <span className="flex shrink-0 items-center gap-0.5">
-      <Icon aria-hidden className="size-3" />
-      <span className="sr-only">{label}</span>
-      <span aria-hidden>{short}</span>
-    </span>
   );
 }
 
@@ -133,13 +138,9 @@ export function BlockContent({
     "min-w-0 text-xs leading-4 font-medium",
     struck ? "text-muted-foreground line-through" : ""
   );
-  const detailsInline = details.map((detail) =>
-    detail.short ? (
-      <ShortDetail key={detail.label} {...detail} />
-    ) : (
-      <InlineDetail key={detail.label} {...detail} />
-    )
-  );
+  const detailsInline = details.map((detail) => (
+    <InlineDetail key={detail.label} {...detail} />
+  ));
 
   if (minutes < 30) {
     return (
