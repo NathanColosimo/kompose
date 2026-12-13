@@ -3,7 +3,7 @@
 import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
 import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtom } from "jotai";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,11 +82,26 @@ export function TaskQuestionContent({
   }) => void;
   question: TaskQuestion;
 }) {
+  // Nothing opens it by a trigger, so Radix would leave focus nowhere.
+  // It goes back to what had it, such as Mark done, when that's still there.
+  const returnFocusTo = useRef<Element | null>(null);
+  const focus = {
+    onCloseAutoFocus: (event: Event) => {
+      const element = returnFocusTo.current;
+      if (element instanceof HTMLElement && element.isConnected) {
+        event.preventDefault();
+        element.focus();
+      }
+    },
+    onOpenAutoFocus: () => {
+      returnFocusTo.current = document.activeElement;
+    },
+  };
   switch (question.kind) {
     case "completeOpenSubtasks": {
       const count = question.openCount;
       return (
-        <AlertDialogContent>
+        <AlertDialogContent {...focus}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               Also finish {count} open {subtasksWord(count)}?
@@ -116,7 +131,7 @@ export function TaskQuestionContent({
     case "moveSubtasksInside": {
       const count = question.subtasks.length;
       return (
-        <AlertDialogContent>
+        <AlertDialogContent {...focus}>
           <AlertDialogHeader>
             <AlertDialogTitle>
               Move {count} {subtasksWord(count)} inside?

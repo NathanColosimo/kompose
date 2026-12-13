@@ -9,6 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
@@ -658,7 +659,8 @@ function TaskEditForm({
     [handleSaveClick, open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
-  const makeSubtask = (title: string) => makeSubtaskFromItem(task.id, title);
+  const makeSubtask = (item: ChecklistItem) =>
+    makeSubtaskFromItem(task.id, item);
 
   const answer = (flags: { completeOpenSubtasks?: boolean }) => {
     if (!question || committed.current) {
@@ -937,7 +939,7 @@ function TaskFields({
   ) => void;
   onArrangeChecklist?: (description: string) => void;
   /** Turn a checklist item into a subtask with its text. */
-  onMakeSubtask?: (title: string) => void;
+  onMakeSubtask?: (item: ChecklistItem) => void;
   /** Why the dates can't be saved, under them. */
   scheduleError?: string | null;
   savedTitle?: string;

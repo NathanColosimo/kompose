@@ -65,7 +65,7 @@ export function TaskChecklist({
    * Make a subtask with an item's text, and take the item out of the saved
    * notes. The item leaves this list as an edit.
    */
-  onMakeSubtask?: (title: string) => void;
+  onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -113,14 +113,15 @@ export function TaskChecklist({
     );
   }
 
-  function makeSubtask(key: string, make: (title: string) => void) {
-    const text = rows.find((row) => row.key === key)?.text.trim();
-    if (!text) {
+  function makeSubtask(key: string, make: (item: ChecklistItem) => void) {
+    const row = rows.find((candidate) => candidate.key === key);
+    const text = row?.text.trim();
+    if (!(row && text)) {
       return;
     }
-    make(text);
+    make({ done: row.done, text });
     change(
-      rows.filter((row) => row.key !== key),
+      rows.filter((other) => other.key !== key),
       adding
     );
   }

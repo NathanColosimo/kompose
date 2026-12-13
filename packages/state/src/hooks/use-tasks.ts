@@ -26,6 +26,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import type { ChecklistItem } from "../checklist";
 import { withoutItem } from "../checklist";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
@@ -343,19 +344,18 @@ export function useTasks(options: UseTasksOptions = {}) {
   }
 
   /**
-   * A subtask of `parentId` titled `text`, then the checklist item with that
-   * text leaves the parent's saved notes. Only once the subtask exists, so a
-   * failed create keeps the item.
+   * A subtask of `parentId` titled as `item`, then `item` leaves the parent's
+   * saved notes. Only once the subtask exists, so a failed create keeps it.
    */
-  function makeSubtaskFromItem(parentId: string, text: string) {
+  function makeSubtaskFromItem(parentId: string, item: ChecklistItem) {
     createTask
-      .mutateAsync({ parentTaskId: parentId, title: text })
+      .mutateAsync({ parentTaskId: parentId, title: item.text })
       .then(() => {
         const parent = queryClient
           .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
           ?.find((task) => task.id === parentId);
         const description = parent
-          ? withoutItem(parent.description, text)
+          ? withoutItem(parent.description, item)
           : null;
         if (description !== null) {
           updateTask.mutate({

@@ -112,15 +112,17 @@ export function sameItems(
 }
 
 /**
- * `description` without its first item reading `text`, or null when it has
- * none: the item may have been added or reworded in an unsaved draft.
+ * `description` without its first item like `item`, or null when it has
+ * none: the item may have been added or changed in an unsaved draft.
  */
 export function withoutItem(
   description: string | null,
-  text: string
+  item: ChecklistItem
 ): string | null {
   const { items, notes } = readChecklist(description ?? "");
-  const index = items.findIndex((item) => item.text.trim() === text);
+  const index = items.findIndex(
+    (saved) => saved.done === item.done && saved.text.trim() === item.text
+  );
   if (index === -1) {
     return null;
   }

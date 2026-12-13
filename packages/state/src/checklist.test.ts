@@ -144,10 +144,10 @@ test("the same items are the same text, ticks and order", () => {
 
 test("an item made a subtask leaves the saved notes, and the rest stays", () => {
   const saved =
-    "- [ ] Book library room\n- [x] Print rubric\n\nKeep MLA format.";
-  expect(withoutItem(saved, "Book library room")).toBe(
-    "- [x] Print rubric\n\nKeep MLA format."
+    "- [x] Call Alex\n- [ ] Call Alex\n- [ ] Print rubric\n\nKeep MLA format.";
+  expect(withoutItem(saved, { done: false, text: "Call Alex" })).toBe(
+    "- [x] Call Alex\n- [ ] Print rubric\n\nKeep MLA format."
   );
   // Added or reworded in a draft that was never saved: nothing to take out.
-  expect(withoutItem(saved, "Book a room")).toBeNull();
+  expect(withoutItem(saved, { done: false, text: "Call Sam" })).toBeNull();
 });
