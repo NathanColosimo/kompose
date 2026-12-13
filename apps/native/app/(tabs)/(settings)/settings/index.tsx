@@ -88,7 +88,7 @@ function MetricSources() {
   }
   return (
     <FormSection
-      footer="The calendar uses the first source with a reading for that day."
+      footer="The calendar tries sources in order until one has data for that day."
       title="Metric sources"
     >
       {query.isPending ? (

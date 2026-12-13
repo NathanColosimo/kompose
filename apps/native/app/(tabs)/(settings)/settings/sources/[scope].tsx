@@ -40,7 +40,7 @@ function SourceEditor({ scope }: { scope: SourceScope }) {
   return (
     <>
       <Stack.Screen options={{ title: scope.title }} />
-      <FormSection footer="The calendar uses the first source with a reading for that day.">
+      <FormSection footer="The calendar tries sources in order until one has data for that day.">
         <SettingsRow
           detail={
             scope.current
