@@ -68,41 +68,52 @@ test("items and notes read back as they were written", () => {
 test("adding an item writes the notes back as they were", () => {
   const cases = [
     {
+      items: [flights],
       description: "- [ ] Book flights\n\n\n\nLisbon in March.\n\n\n",
       notes: "\n\nLisbon in March.\n\n\n",
     },
     {
+      items: [flights],
       description: "- [ ] Book flights\nLisbon in March.",
       notes: "Lisbon in March.",
     },
-    { description: "- [ ] Book flights\n\n", notes: "" },
-    { description: "\n\nLisbon in March.\n", notes: "\n\nLisbon in March.\n" },
+    { items: [flights], description: "- [ ] Book flights\n\n", notes: "" },
     {
+      items: [],
+      description: "\n\nLisbon in March.\n",
+      notes: "\n\nLisbon in March.\n",
+    },
+    {
+      items: [],
       description: "\n\n- [ ] Book flights\n\nLisbon in March.",
       notes: "\n- [ ] Book flights\n\nLisbon in March.",
     },
     {
+      items: [],
       description: "Pack:\n- [ ] Socks\n\n- [x] Shoes",
       notes: "Pack:\n- [ ] Socks\n\n- [x] Shoes",
     },
+    // Items from elsewhere, marked with * or X, or set in.
     {
+      items: [passport, flights],
       description: "* [X] Renew passport\n  - [ ] Book flights\nBefore March.",
       notes: "Before March.",
     },
     // Windows line breaks are read, and the notes keep their text.
     {
+      items: [flights, passport],
       description:
         "- [ ] Book flights\r\n- [x] Renew passport\r\n\r\nLisbon.\r\nAsk Sam.",
       notes: "Lisbon.\nAsk Sam.",
     },
   ];
   const pack = { done: false, text: "Pack" };
-  for (const { description, notes } of cases) {
-    const read = readChecklist(description);
-    expect(read.notes).toBe(notes);
-    expect(readChecklist(writeChecklist([...read.items, pack], notes))).toEqual(
-      { items: [...read.items, pack], notes }
-    );
+  for (const { description, items, notes } of cases) {
+    expect(readChecklist(description)).toEqual({ items, notes });
+    expect(readChecklist(writeChecklist([...items, pack], notes))).toEqual({
+      items: [...items, pack],
+      notes,
+    });
   }
 });
 
@@ -115,12 +126,7 @@ test("notes typed like a checklist become the checklist on save, when there is n
   });
   const underItems = writeChecklist([flights], "- [ ] Call Sam");
   expect(savedDescription(underItems)).toBe(underItems);
-});
-
-test("reads items from the web marked with * or X, or set in", () => {
-  expect(
-    readChecklist("* [X] Renew passport\n  - [ ] Book flights\nBefore March.")
-  ).toEqual({ items: [passport, flights], notes: "Before March." });
+  expect(savedDescription(" \n\n")).toBeNull();
 });
 
 test("a task item under other notes is part of the notes", () => {
