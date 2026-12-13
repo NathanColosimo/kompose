@@ -14,7 +14,8 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock, ListChecks } from "lucide-react";
-import { memo, useCallback, useRef } from "react";
+import type { MouseEvent } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -47,15 +48,31 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { updateTask } = useTasks();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
-  const handleStatusToggle = useCallback(() => {
+  // Changing sections remounts the row. Check focus before removal and
+  // focus the replacement once React has committed the new section.
+  useLayoutEffect(
+    () => () => {
+      const checkbox = keyboardToggle.current;
+      if (checkbox?.matches(":focus-visible")) {
+        queueMicrotask(() => {
+          document.querySelector<HTMLButtonElement>(`#${checkbox.id}`)?.focus();
+        });
+      }
+    },
+    []
+  );
+
+  function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
+    keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
     const newStatus = task.status === "done" ? "todo" : "done";
     updateTask.mutate({
       id: task.id,
       scope: "this",
       task: { status: newStatus },
     });
-  }, [task.id, task.status, updateTask]);
+  }
 
   const scheduledZdt =
     task.startDate && task.startTime
@@ -93,6 +110,7 @@ export const TaskItem = memo(function TaskItemInner({
           aria-label={`Done: ${task.title}`}
           checked={isDone}
           className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+          id={`sidebar-task-${task.id}`}
           onClick={handleStatusToggle}
         />
 
