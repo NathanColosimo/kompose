@@ -138,6 +138,7 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
+import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
@@ -755,6 +756,8 @@ export function EventEditPopover({
   // save keeps the edits. Escape and outside clicks wait too.
   const [isSaving, startSaving] = useTransition();
   const savingRef = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const narrowWindow = useIsMobile();
   const holdForSave = useCallback(
@@ -849,6 +852,11 @@ export function EventEditPopover({
     holdForSave(save);
   }, [holdForSave, pendingSave, saveEdits, saveScope]);
 
+  const restoreTriggerFocus = useCallback((e: Event) => {
+    e.preventDefault();
+    trigger.current?.focus();
+  }, []);
+
   const handleDelete = useCallback(() => {
     if (savingRef.current) {
       return;
@@ -863,12 +871,25 @@ export function EventEditPopover({
       setRecurringDelete((before) => ({
         id: (before?.id ?? 0) + 1,
         open: true,
-        target: { accountId, calendarId, defaultScope, event },
+        target: {
+          accountId,
+          calendarId,
+          defaultScope,
+          event,
+          onCloseAutoFocus: restoreTriggerFocus,
+        },
       }));
     } else {
       dispatchDialog({ type: "open-simple-delete" });
     }
-  }, [accountId, calendarId, event, setOpen, setRecurringDelete]);
+  }, [
+    accountId,
+    calendarId,
+    event,
+    restoreTriggerFocus,
+    setOpen,
+    setRecurringDelete,
+  ]);
 
   const confirmSimpleDelete = useCallback(() => {
     if (!event) {
@@ -959,7 +980,43 @@ export function EventEditPopover({
         }}
         open={open}
       >
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
+        {event && !isControlled ? (
+          <BlockMenuTrigger
+            actions={
+              readOnly
+                ? undefined
+                : {
+                    event,
+                    delete: handleDelete,
+                    duplicate: () =>
+                      createEvent.mutate({
+                        accountId,
+                        calendarId,
+                        event: {
+                          colorId: event.colorId,
+                          description: event.description,
+                          end: event.end,
+                          location: event.location,
+                          start: event.start,
+                          summary: event.summary,
+                        },
+                        failureMessage: "Couldn't duplicate the event.",
+                      }),
+                    resize: () => {
+                      resizeRequested.current = true;
+                      setOpen(true);
+                    },
+                  }
+            }
+            trigger={trigger}
+          >
+            {children}
+          </BlockMenuTrigger>
+        ) : (
+          <PopoverTrigger asChild ref={trigger}>
+            {children}
+          </PopoverTrigger>
+        )}
         <PopoverContent
           align={narrowWindow ? "center" : align}
           className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
@@ -982,12 +1039,18 @@ export function EventEditPopover({
           // (selected, a keystroke would replace it): Tab starts inside,
           // and the calendar's shortcuts stay out of the dialog.
           onOpenAutoFocus={(e) => {
-            if (mode === "edit") {
-              e.preventDefault();
-              if (e.currentTarget instanceof HTMLElement) {
-                e.currentTarget.focus();
-              }
+            if (mode !== "edit") {
+              return;
             }
+            e.preventDefault();
+            if (resizeRequested.current) {
+              resizeRequested.current = false;
+              contentRef.current
+                ?.querySelector<HTMLButtonElement>("#event-end-time")
+                ?.click();
+              return;
+            }
+            contentRef.current?.focus();
           }}
           ref={contentRef}
           // Beside its event there's no room for it on a narrow window, and
@@ -1047,7 +1110,7 @@ export function EventEditPopover({
         }
         open={simpleDeleteConfirmOpen}
       >
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={restoreTriggerFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -2760,6 +2823,8 @@ export function EventEditForm({
             value={startTimeValue}
           />
           <TimePicker
+            focusSelection
+            id="event-end-time"
             onChange={(v) => handleTimeChange("endTime", v)}
             placeholder="End time"
             value={endTimeValue}

@@ -29,7 +29,7 @@ import {
 } from "./events/workout-details";
 
 const ROW_CLASS =
-  "hover:bg-accent/60 focus-visible:bg-accent data-[state=open]:bg-accent flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none";
+  "hover:bg-accent/60 focus-visible:bg-accent aria-expanded:bg-accent data-[state=open]:bg-accent flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none";
 
 function Details({ details }: { details: BlockDetail[] }) {
   if (details.length === 0) {

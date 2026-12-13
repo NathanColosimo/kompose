@@ -16,8 +16,8 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { KeyboardEvent, ReactElement, RefObject } from "react";
-import { useRef, useState } from "react";
+import type { ReactElement, RefObject } from "react";
+import { useState } from "react";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import {
   ContextMenu,
@@ -25,38 +25,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  useContextMenuActions,
 } from "@/components/ui/context-menu";
 import { TaskDeleteQuestion } from "./task-delete-question";
-
-/**
- * The Menu key and Shift+F10 open the menu at the focused control. Not
- * every browser sends them as a `contextmenu` event, and one that does may
- * place it anywhere.
- */
-function openFromKeyboard(event: KeyboardEvent<HTMLElement>) {
-  const isMenuKey =
-    event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
-  // A key in the editor reaches here through React's tree, from its portal.
-  if (
-    !(
-      isMenuKey &&
-      event.target instanceof Element &&
-      event.currentTarget.contains(event.target)
-    )
-  ) {
-    return;
-  }
-  event.preventDefault();
-  const { bottom, left } = event.target.getBoundingClientRect();
-  event.target.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: left,
-      clientY: bottom,
-    })
-  );
-}
 
 /**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
@@ -78,9 +49,7 @@ export function TaskActionMenu({
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTask } = useTasks();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
-  // Run once the menu has closed and given focus back, so the editor or
-  // the question it opens keeps focus.
-  const afterClose = useRef<(() => void) | null>(null);
+  const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
   const canMove =
@@ -92,25 +61,11 @@ export function TaskActionMenu({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild onKeyDown={openFromKeyboard}>
-          {children}
-        </ContextMenuTrigger>
-        <ContextMenuContent
-          onCloseAutoFocus={(event) => {
-            const run = afterClose.current;
-            if (!run) {
-              return;
-            }
-            event.preventDefault();
-            afterClose.current = null;
-            run();
-          }}
-        >
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
           {surface === "calendar" ? (
             <ContextMenuItem
-              onSelect={() => {
-                afterClose.current = () => editorButtonRef.current?.click();
-              }}
+              onSelect={afterClose(() => editorButtonRef.current?.click())}
             >
               <SquareArrowOutUpRight />
               Open
@@ -144,9 +99,7 @@ export function TaskActionMenu({
           ) : null}
           <ContextMenuSeparator />
           <ContextMenuItem
-            onSelect={() => {
-              afterClose.current = () => setIsAskingDelete(true);
-            }}
+            onSelect={afterClose(() => setIsAskingDelete(true))}
             variant="destructive"
           >
             <Trash2 />

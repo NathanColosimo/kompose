@@ -44,7 +44,7 @@ export function blockStackStyle(zIndex: number | undefined) {
  * to a side-by-side neighbour, so nothing underneath shows through it.
  */
 export const BLOCK_RAISE_CLASS =
-  "z-(--block-z) shadow-[0_0_0_1px_var(--background)] data-[state=open]:z-50 focus-visible:z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+  "z-(--block-z) shadow-[0_0_0_1px_var(--background)] data-[state=open]:z-50 aria-expanded:z-50 focus-visible:z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
 /**
  * Left and width for a timed block from its collision layout: indent by its
