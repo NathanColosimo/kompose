@@ -4,7 +4,7 @@ import {
   activityTable,
 } from "@kompose/db/schema/activity";
 import { connectionTable } from "@kompose/db/schema/connection";
-import { dayMetricTable } from "@kompose/db/schema/day-metric";
+import { dayMetricTable, priorityMetric } from "@kompose/db/schema/day-metric";
 import { pluginIds } from "@kompose/plugins";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
@@ -87,15 +87,21 @@ export const daysRouter = {
       { concurrency: "unbounded" }
     ).pipe(Effect.orDie);
 
-    // Two plugins can report the same number for a day. The apps get one:
-    // the row of the plugin that comes first in the list.
-    const metrics = new Map<string, (typeof metricRows)[number]>();
+    // Choose a whole diary, even when a plugin reports only some nutrients.
+    const metrics = new Map<string, typeof metricRows>();
     for (const row of metricRows) {
-      const key = `${row.date} ${row.metric}`;
+      const metric = priorityMetric(row.metric);
+      const key = `${row.date} ${metric}`;
       const kept = metrics.get(key);
-      const order = priorities.get(row.metric) ?? pluginIds;
-      if (!kept || order.indexOf(row.pluginId) < order.indexOf(kept.pluginId)) {
-        metrics.set(key, row);
+      const first = kept?.[0];
+      const order = priorities.get(metric) ?? pluginIds;
+      if (
+        !first ||
+        order.indexOf(row.pluginId) < order.indexOf(first.pluginId)
+      ) {
+        metrics.set(key, [row]);
+      } else if (first.pluginId === row.pluginId) {
+        kept.push(row);
       }
     }
 
@@ -110,7 +116,7 @@ export const daysRouter = {
           startAt: startAt.toISOString(),
         };
       }),
-      metrics: [...metrics.values()],
+      metrics: [...metrics.values()].flat(),
     };
   }),
 

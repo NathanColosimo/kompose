@@ -16,15 +16,11 @@ import { connectionTable } from "./connection";
  * each has one unit, so rows from two plugins compare directly. The units are
  * in documents/plugins.md.
  */
-export const dayMetrics = [
-  "carbohydrates_g",
+const individualMetrics = [
   "carbohydrates_target_g",
   "energy_burned_kcal",
-  "energy_eaten_kcal",
   "energy_target_kcal",
-  "fat_g",
   "fat_target_g",
-  "protein_g",
   "protein_target_g",
   "recovery_score",
   "sleep_duration_min",
@@ -33,6 +29,14 @@ export const dayMetrics = [
   "strain",
 ] as const;
 
+export const nutritionIntake = [
+  "energy_eaten_kcal",
+  "carbohydrates_g",
+  "fat_g",
+  "protein_g",
+] as const;
+
+export const dayMetrics = [...individualMetrics, ...nutritionIntake] as const;
 export type DayMetric = (typeof dayMetrics)[number];
 
 /**
@@ -58,11 +62,21 @@ export const dayMetricTable = pgTable(
 
 export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);
 
+// All four intake totals describe the same food diary for the day.
+export const priorityMetrics = [
+  "nutrition_intake",
+  ...individualMetrics,
+] as const;
+
+export function priorityMetric(metric: DayMetric) {
+  return individualMetrics.find((id) => id === metric) ?? "nutrition_intake";
+}
+
 /** Preferences survive unlinking. Only the readings belong to a connection. */
 export const metricPriorityTable = pgTable(
   "metric_priority",
   {
-    metric: text("metric", { enum: dayMetrics }).notNull(),
+    metric: text("metric", { enum: priorityMetrics }).notNull(),
     sources: text("sources", { enum: pluginIds }).array().notNull(),
     userId: text("user_id")
       .notNull()

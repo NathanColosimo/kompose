@@ -1,5 +1,9 @@
 import { activitySelectSchemas } from "@kompose/db/schema/activity";
-import { dayMetricSelectSchema } from "@kompose/db/schema/day-metric";
+import {
+  dayMetricSelectSchema,
+  nutritionIntake,
+  priorityMetrics,
+} from "@kompose/db/schema/day-metric";
 import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
 import { Temporal } from "temporal-polyfill";
@@ -34,7 +38,10 @@ const dayDataSchema = z.object({
 });
 
 const sourcePrioritySchema = z.object({
-  metric: dayMetricSchema.shape.metric,
+  metric: z.enum(priorityMetrics),
+  partialIntake: z
+    .partialRecord(pluginIdSchema, z.array(z.enum(nutritionIntake)))
+    .optional(),
   sources: z.array(pluginIdSchema),
 });
 export type SourcePriority = z.infer<typeof sourcePrioritySchema>;
@@ -66,7 +73,10 @@ export const daysContract = {
     .errors({ BAD_REQUEST: {} })
     .input(
       z.object({
-        metrics: z.array(dayMetricSchema.shape.metric).min(1).refine(unique),
+        metrics: z
+          .array(sourcePrioritySchema.shape.metric)
+          .min(1)
+          .refine(unique),
         sources: z.array(pluginIdSchema).min(2).refine(unique).nullable(),
       })
     )

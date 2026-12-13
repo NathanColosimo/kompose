@@ -352,9 +352,9 @@ WHOOP and Cronometer do this today; see [`whoop.md`](./whoop.md#storage-and-sync
 
 ### Two plugins that report the same thing
 
-For each date and metric, `days.list` returns the first available reading in the user's order. A zero counts as a reading. Unranked sources follow in `pluginIds` order, which is also the default when there is no preference. Both readings stay stored, so a change applies to past days without syncing again.
+For each date, `days.list` uses the first source in the user's order that reports the metric. Calories eaten, carbs, fat and protein share one order and one source per day. Any intake reading selects that diary for the day. Leave missing nutrients blank because another diary may describe different meals. Targets and calories burned are independent. A zero counts as a reading. Unranked sources follow in `pluginIds` order, which is also the default when there is no preference. Both readings stay stored, so a change applies to past days without syncing again.
 
-Only metrics reported by multiple connected plugins are configurable. Look across all stored days because the phone may have permission to read only some nutrients. A group edit saves one order per selected metric, omitting sources that don't report it. Reset deletes those preferences. Preferences belong to the user and survive unlinking, while readings belong to the connection.
+A choice appears when multiple connected plugins report a metric or any part of the intake group. Look across all stored days because the phone may have permission to read only some nutrients. A group edit saves one order per selected metric, omitting sources that don't report it. Reset deletes those preferences. Preferences belong to the user and survive unlinking, while readings belong to the connection.
 
 Only WHOOP sends activities. Keep all its sleeps and workouts, even when they overlap. When a second plugin sends activities, add an order per activity kind and use it to choose between overlapping records of the same kind from different plugins. A daily metric such as calories burned doesn't identify a workout.
 

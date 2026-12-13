@@ -1,15 +1,18 @@
 import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
 import {
-  dayMetrics,
   dayMetricTable,
   metricPriorityTable,
+  nutritionIntake,
+  priorityMetric,
+  priorityMetrics,
 } from "@kompose/db/schema/day-metric";
 import { pluginIds } from "@kompose/plugins";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { authed } from "../..";
 import { publishToUser } from "../../realtime/sync";
+import type { SourcePriority } from "./contract";
 
 const os = authed.days;
 
@@ -52,14 +55,33 @@ const reportedSources = Effect.fn("Days.reportedSources")(function* (
     )
     .where(eq(connectionTable.userId, userId))
     .pipe(Effect.orDie);
-  return dayMetrics
-    .map((metric) => ({
-      metric,
-      sources: rows
-        .filter((row) => row.metric === metric)
-        .map((row) => row.pluginId),
-    }))
-    .filter(({ sources }) => sources.length > 1);
+  return priorityMetrics.flatMap((metric) => {
+    const reports = rows.filter((row) => priorityMetric(row.metric) === metric);
+    const sources = [...new Set(reports.map((row) => row.pluginId))];
+    if (sources.length < 2) {
+      return [];
+    }
+    const partialIntake: NonNullable<SourcePriority["partialIntake"]> = {};
+    if (metric === "nutrition_intake") {
+      for (const id of sources) {
+        const nutrients = nutritionIntake.filter((name) =>
+          reports.some((row) => row.pluginId === id && row.metric === name)
+        );
+        if (nutrients.length < nutritionIntake.length) {
+          partialIntake[id] = nutrients;
+        }
+      }
+    }
+    return [
+      {
+        metric,
+        sources,
+        partialIntake: Object.keys(partialIntake).length
+          ? partialIntake
+          : undefined,
+      },
+    ];
+  });
 });
 
 export const sourceProcedures = {
@@ -69,8 +91,9 @@ export const sourceProcedures = {
       [reportedSources(userId), readPriorities(userId)],
       { concurrency: "unbounded" }
     );
-    return choices.map(({ metric, sources }) => ({
+    return choices.map(({ metric, sources, partialIntake }) => ({
       metric,
+      partialIntake,
       sources: (priorities.get(metric) ?? pluginIds).filter((id) =>
         sources.includes(id)
       ),

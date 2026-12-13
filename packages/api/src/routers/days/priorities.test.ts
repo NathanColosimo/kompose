@@ -3,7 +3,7 @@ import { Layer, ManagedRuntime } from "effect";
 
 // Run with a migrated scratch DATABASE_URL. No provider requests are needed.
 describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
-  test("changes stored days for just the selected metrics and user", async () => {
+  test("chooses one intake source per day and user, even with partial readings", async () => {
     const published: string[] = [];
     mock.module("@kompose/redis", () => ({
       createSubscriber: () => {
@@ -56,6 +56,8 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
       await db.insert(dayMetricTable).values([
         { connectionId: phone, date, metric: "protein_g", value: 0 },
         { connectionId: phone, date, metric: "fat_g", value: 42 },
+        { connectionId: diary, date, metric: "energy_eaten_kcal", value: 1900 },
+        { connectionId: diary, date, metric: "carbohydrates_g", value: 200 },
         { connectionId: diary, date, metric: "protein_g", value: 90 },
         { connectionId: diary, date, metric: "fat_g", value: 60 },
         { connectionId: diary, date, metric: "fat_target_g", value: 65 },
@@ -71,7 +73,7 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         "effect/context": await runtime.context(),
         user: testUser,
       } as import("../../context").Context;
-      return { context, id };
+      return { context, id, phone };
     };
     const owner = await addUser();
     const other = await addUser();
@@ -84,30 +86,44 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
       return metrics.map((row) => row.value).sort((a, b) => a - b);
     };
     try {
-      const metrics = ["fat_g", "protein_g"] as const;
+      const defaults = [60, 65, 70, 90, 200, 1900];
       const sources = ["apple-health", "cronometer"] as const;
-      expect(await values(owner)).toEqual([60, 65, 70, 90]);
+      expect(await values(owner)).toEqual(defaults);
       await call(
         daysRouter.setSourcePriority,
-        { metrics: [...metrics], sources: [...sources] },
+        { metrics: ["nutrition_intake"], sources: [...sources] },
         owner
       );
       expect(published).toHaveLength(1);
+      // Apple Health has no calories or carbs. Keep the target, and use
+      // Cronometer for the following day when Apple Health has no intake.
       expect(await values(owner)).toEqual([0, 42, 65, 70]);
-      expect(await values(other)).toEqual([60, 65, 70, 90]);
+      expect(await values(other)).toEqual(defaults);
       expect(await call(daysRouter.sourcePriorities, undefined, owner)).toEqual(
-        metrics.map((metric) => ({ metric, sources: [...sources] }))
+        [
+          {
+            metric: "nutrition_intake",
+            sources: [...sources],
+            partialIntake: { "apple-health": ["fat_g", "protein_g"] },
+          },
+        ]
       );
       await call(
         daysRouter.setSourcePriority,
-        { metrics: ["protein_g"], sources: null },
+        { metrics: ["nutrition_intake"], sources: null },
         owner
       );
-      expect(await values(owner)).toEqual([42, 65, 70, 90]);
+      expect(await values(owner)).toEqual(defaults);
       const invalid = [
-        { metrics: ["fat_g", "fat_target_g"], sources: [...sources] },
-        { metrics: ["fat_g"], sources: ["cronometer", "cronometer"] },
-        { metrics: ["fat_g"], sources: ["apple-health", "whoop"] },
+        {
+          metrics: ["nutrition_intake", "fat_target_g"],
+          sources: [...sources],
+        },
+        {
+          metrics: ["nutrition_intake"],
+          sources: ["cronometer", "cronometer"],
+        },
+        { metrics: ["nutrition_intake"], sources: ["apple-health", "whoop"] },
       ] as const;
       await Promise.all(
         invalid.map(async (input) => {
@@ -120,8 +136,8 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         })
       );
       expect(published).toHaveLength(2);
-      // A third provider reports fat only. Applying to both metrics must
-      // neither promote it before a saved choice nor add it to protein.
+
+      // A group edit can also include an independent metric with different providers.
       const third = crypto.randomUUID();
       await db.insert(connectionTable).values({
         id: third,
@@ -129,25 +145,35 @@ describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
         userId: owner.id,
         syncedFrom: "2026-01-01",
       });
-      await db.insert(dayMetricTable).values({
-        connectionId: third,
-        date: "2026-11-05",
-        metric: "fat_g",
-        value: 55,
-      });
-      expect(await values(owner)).toEqual([42, 65, 70, 90]);
+      await db.insert(dayMetricTable).values([
+        {
+          connectionId: third,
+          date: "2026-11-05",
+          metric: "steps",
+          value: 1000,
+        },
+        {
+          connectionId: owner.phone,
+          date: "2026-11-05",
+          metric: "steps",
+          value: 800,
+        },
+      ]);
       await call(
         daysRouter.setSourcePriority,
-        { metrics: [...metrics], sources: ["whoop", ...sources] },
+        {
+          metrics: ["nutrition_intake", "steps"],
+          sources: [...sources, "whoop"],
+        },
         owner
       );
-      expect(await values(owner)).toEqual([0, 55, 65, 70]);
-      expect(await call(daysRouter.sourcePriorities, undefined, owner)).toEqual(
-        [
-          { metric: "fat_g", sources: ["whoop", ...sources] },
-          { metric: "protein_g", sources: [...sources] },
-        ]
+      expect(await values(owner)).toEqual([0, 42, 65, 70, 800]);
+      await call(
+        daysRouter.setSourcePriority,
+        { metrics: ["steps"], sources: null },
+        owner
       );
+      expect(await values(owner)).toEqual([0, 42, 65, 70, 1000]);
     } finally {
       await db.delete(user).where(inArray(user.id, [owner.id, other.id]));
       await runtime.dispose();
