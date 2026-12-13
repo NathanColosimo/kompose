@@ -2,6 +2,7 @@ import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
 import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
 import { useSourcePriorities } from "@kompose/state/hooks/use-source-priorities";
+import { sourceHelp } from "@kompose/state/source-priorities";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Bot, SunMoon } from "lucide-react-native";
@@ -87,10 +88,7 @@ function MetricSources() {
     return null;
   }
   return (
-    <FormSection
-      footer="The calendar tries sources in order until one has data for that day."
-      title="Metric sources"
-    >
+    <FormSection footer={sourceHelp} title="Metric sources">
       {query.isPending ? (
         <SettingsRow title="Loading sources…" tone="muted" />
       ) : null}

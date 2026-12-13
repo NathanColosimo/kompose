@@ -3,6 +3,7 @@ import {
   useSourcePriorities,
 } from "@kompose/state/hooks/use-source-priorities";
 import type { SourceScope } from "@kompose/state/source-priorities";
+import { sourceHelp } from "@kompose/state/source-priorities";
 import { router, useLocalSearchParams } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { ArrowDown, ArrowUp } from "lucide-react-native";
@@ -40,29 +41,14 @@ function SourceEditor({ scope }: { scope: SourceScope }) {
   return (
     <>
       <Stack.Screen options={{ title: scope.title }} />
-      <FormSection footer="The calendar tries sources in order until one has data for that day.">
-        <SettingsRow
-          detail={
-            scope.current
-              ? undefined
-              : "Priorities differ. Start from the default order."
-          }
-          title={scope.description}
-        />
+      <FormSection footer={sourceHelp}>
+        <SettingsRow detail={scope.warning} title={scope.description} />
         {editor.rows.map(({ id, name, coverage, up, down }, index) => (
           <SettingsRow
             action={
               <View className="flex-row">
-                <MoveButton
-                  direction="up"
-                  move={editor.pending ? undefined : up}
-                  name={name}
-                />
-                <MoveButton
-                  direction="down"
-                  move={editor.pending ? undefined : down}
-                  name={name}
-                />
+                <MoveButton direction="up" move={up} name={name} />
+                <MoveButton direction="down" move={down} name={name} />
               </View>
             }
             detail={coverage}
@@ -74,7 +60,7 @@ function SourceEditor({ scope }: { scope: SourceScope }) {
       <FormSection>
         <SettingsRow
           detail={editor.defaultLabel}
-          disabled={editor.isDefault || editor.pending}
+          disabled={!editor.canReset}
           onPress={editor.reset}
           title="Use default"
         />
