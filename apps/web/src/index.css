@@ -242,14 +242,15 @@
  * every calendar color reads the same.
  */
 @utility event-surface {
+  --block-fill: color-mix(in oklab, var(--event) 40%, var(--background));
   color: var(--foreground);
-  background-color: color-mix(in oklab, var(--event) 40%, var(--background));
+  background-color: var(--block-fill);
   border: 1px solid color-mix(in oklab, var(--event) 55%, var(--background));
   box-shadow: inset 3px 0 0
     color-mix(in oklab, var(--event) 55%, var(--foreground));
 
   &:where(.dark, .dark *) {
-    background-color: color-mix(in oklab, var(--event) 24%, var(--background));
+    --block-fill: color-mix(in oklab, var(--event) 24%, var(--background));
     border-color: color-mix(in oklab, var(--event) 32%, var(--background));
     box-shadow: inset 3px 0 0 var(--event);
   }

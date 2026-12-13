@@ -144,15 +144,15 @@ export function BlockContent({
 
   if (minutes < 30) {
     return (
-      <div
-        className={cn(
-          "@container flex min-w-0 gap-1.5",
-          isCovered ? "items-start pt-px" : "h-full items-center"
-        )}
-      >
+      <div className="@container flex h-full min-w-0">
         {/* One visible line: the time wraps onto a hidden second line when
             it doesn't fit beside the whole title, so the title wins. */}
-        <div className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
+        <div
+          className={cn(
+            "flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden",
+            isCovered ? "sticky top-1 mt-px self-start" : "self-center"
+          )}
+        >
           <span className={cn(titleClass, "max-w-full truncate")}>{title}</span>
           <span className={cn("shrink-0 tabular-nums", META)}>
             {formatTime(shownStart ?? start)}
@@ -184,7 +184,7 @@ export function BlockContent({
         <span
           className={cn(
             titleClass,
-            "shrink-0",
+            "sticky top-1 z-1 shrink-0 bg-[var(--block-fill,var(--card))]",
             // Only soft hyphens break words (manual: the dictionary would
             // split ordinary words like "re-view"). A word that still can't
             // fit breaks anywhere rather than being clipped.

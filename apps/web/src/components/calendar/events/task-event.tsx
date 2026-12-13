@@ -217,7 +217,7 @@ export const TaskEvent = memo(function TaskEventInner({
       >
         <div
           className={cn(
-            "@container relative flex h-full gap-1.5 overflow-hidden rounded-[5px] pr-1.5",
+            "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
             surface.className,
             isShort ? "items-center py-0" : "items-start py-1"
           )}
