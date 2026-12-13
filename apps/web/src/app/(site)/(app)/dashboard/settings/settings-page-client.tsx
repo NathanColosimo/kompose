@@ -9,6 +9,7 @@ import { isDesktopRuntime } from "@/lib/desktop";
 import { ConnectedAgentsSettings } from "./connected-agents-settings";
 import { DesktopShortcutSettings } from "./desktop-shortcut-settings";
 import { PluginConnectionsSettings } from "./plugin-connections-settings";
+import { SourcePriorities } from "./source-priorities";
 
 export default function SettingsPageClient() {
   const [isDesktop, setIsDesktop] = useState(false);
@@ -43,6 +44,7 @@ export default function SettingsPageClient() {
           ) : null}
 
           <PluginConnectionsSettings isDesktop={isDesktop} />
+          <SourcePriorities />
 
           <ConnectedAgentsSettings />
 
