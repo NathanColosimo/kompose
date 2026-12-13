@@ -734,8 +734,6 @@ function buildOccurrenceRowsFromTask(params: {
     id: uuidv7(),
     isException: false,
     links: input.links ?? task.links,
-    parentTaskId:
-      input.parentTaskId === undefined ? task.parentTaskId : input.parentTaskId,
     recurrence: null,
     seriesMasterId: params.seriesMasterId,
     startDate: date.toString(),
@@ -1228,6 +1226,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       };
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
+      // Series edits can replace or delete the rows, so refuse before them.
+      if (dbInput.parentTaskId && task.seriesMasterId) {
+        return yield* Effect.fail(
+          new InvalidTaskError({ message: nestingMessages.recurring })
+        );
+      }
       // Parent before subtask, the order a parent's own update locks them in.
       yield* lockParents(userId, [dbInput.parentTaskId ?? task.parentTaskId]);
       const recurrenceChanged =

@@ -321,21 +321,23 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
             "Repeating tasks can't have subtasks or be one."
           );
         }
-        // A new pattern for the series replaces its rows; they can't be
+        // Edits that replace or delete the series' rows can't make them
         // subtasks either.
-        const error = await failure(
-          api.update({
-            id: series.id,
-            scope: "following",
-            task: {
-              parentTaskId: parent.id,
-              recurrence: { ...daily, interval: 2 },
-            },
-          })
-        );
-        expect(error.message).toBe(
-          "Repeating tasks can't have subtasks or be one."
-        );
+        for (const error of await Promise.all(
+          [{ ...daily, interval: 2 }, null].map((recurrence) =>
+            failure(
+              api.update({
+                id: series.id,
+                scope: "following",
+                task: { parentTaskId: parent.id, recurrence },
+              })
+            )
+          )
+        )) {
+          expect(error.message).toBe(
+            "Repeating tasks can't have subtasks or be one."
+          );
+        }
         // The refused conversions left no occurrences behind.
         expect(
           (await api.list({})).filter((task) => task.seriesMasterId !== null)
