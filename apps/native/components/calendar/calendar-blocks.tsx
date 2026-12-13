@@ -1437,6 +1437,8 @@ export function taskCardStyle(
 
 interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   done: boolean;
+  /** A split task's block that ended unconfirmed: drawn as a draft of the work. */
+  needsConfirming?: boolean;
   onToggleDone: () => void;
 }
 
@@ -1451,6 +1453,7 @@ export function TaskCard({
   height,
   lifted,
   minutes,
+  needsConfirming = false,
   onToggleDone,
   start,
   title,
@@ -1469,7 +1472,17 @@ export function TaskCard({
     <LiftedCard lifted={lifted}>
       <View
         className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${cutTop ? "rounded-t-none border-t-0" : ""} ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
-        style={taskCardStyle(color, surface)}
+        style={[
+          taskCardStyle(color, surface),
+          // iOS draws a dashed border only where its sides are alike, so
+          // the colour bar gives way to it.
+          needsConfirming && {
+            borderColor: surface.border,
+            borderLeftColor: surface.border,
+            borderLeftWidth: 1,
+            borderStyle: "dashed",
+          },
+        ]}
       >
         <PinnedText
           className="h-full min-w-0 flex-1 flex-row gap-1"
@@ -1535,6 +1548,7 @@ export function TaskBlock({
   drag,
   end,
   minutes,
+  needsConfirming = false,
   onPress,
   onPressIn,
   onPressOut,
@@ -1550,7 +1564,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || needsConfirming ? "opacity-75" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
@@ -1564,7 +1578,12 @@ export function TaskBlock({
         style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
         <CardMenu menu={dragged.menu}>
-          <TaskCard {...rest} done={done} {...dragged.card} />
+          <TaskCard
+            {...rest}
+            done={done}
+            needsConfirming={needsConfirming}
+            {...dragged.card}
+          />
         </CardMenu>
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>

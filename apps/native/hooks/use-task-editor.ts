@@ -16,7 +16,11 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
+import { useAskWorkedBeforeDone } from "@/components/tasks/use-ask-worked";
 import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
+
+/** A failed save has shown the app's alert and rolled back (`useTasks`). */
+const ignoreFailure = () => undefined;
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
@@ -139,6 +143,7 @@ export function useTaskEditor({
   task: TaskSelectDecoded | null;
 }) {
   const { createTask, updateTask, deleteTask } = useTasks();
+  const askWorked = useAskWorkedBeforeDone();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -186,7 +191,7 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
-    updateTask.mutate({
+    const saved = updateTask.mutateAsync({
       id: target.id,
       scope,
       task: {
@@ -194,14 +199,15 @@ export function useTaskEditor({
         ...writtenFields(nextDraft, null),
       },
     });
+    saved.catch(ignoreFailure);
     onClose();
+    return saved;
   }
 
   function saveOver(target: TaskSelectDecoded, nextDraft: TaskDraft) {
     const { decision } = scopeDecisionFor(nextDraft, target);
     if (decision.action !== "prompt") {
-      commitUpdate(target, nextDraft, decision.scope);
-      return;
+      return commitUpdate(target, nextDraft, decision.scope);
     }
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
@@ -244,14 +250,46 @@ export function useTaskEditor({
       return;
     }
     const status = draft.status === "done" ? "todo" : "done";
-    if (!hasChanges) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
+    if (hasChanges && !canSave) {
       return;
     }
-    if (canSave) {
-      saveOver(task, { ...draft, status });
+    const write = () => {
+      if (hasChanges) {
+        return saveOver(task, { ...draft, status });
+      }
+      const saved = updateTask.mutateAsync({
+        id: task.id,
+        scope: "this",
+        task: { status },
+      });
+      saved.catch(ignoreFailure);
+      onClose();
+      return saved;
+    };
+    if (status === "todo") {
+      write();
+      return;
     }
+    askWorked([task], (confirm) =>
+      write()?.then(() => confirm?.(task.id), ignoreFailure)
+    );
+  }
+
+  /**
+   * Add time and Split close the page as ✓ does, saving its edits first.
+   * Neither is offered on a repeating task, so no scope applies. `write`
+   * queues behind the save at once, so its block shows straight away.
+   */
+  function commitThen(write: () => void) {
+    if (!(task && canSave)) {
+      return;
+    }
+    if (hasChanges) {
+      commitUpdate(task, draft, "this");
+    } else {
+      onClose();
+    }
+    write();
   }
 
   // On a saved task a tick or a reorder saves at once, as the Done circle
@@ -276,6 +314,7 @@ export function useTaskEditor({
 
   return {
     canSave,
+    commitThen,
     draft,
     hasChanges,
     requestDelete,

@@ -80,7 +80,8 @@ const notCarriedAtom = atom(false);
 
 /**
  * While something of the grid is carried: a task the tray would take, one
- * "over" it, which a drop unschedules, or an event, which it doesn't take.
+ * "over" it, which a drop unschedules, or an event or a split task's block,
+ * which it doesn't take.
  */
 export const trayDropAtom = atom((get) => {
   const carried = get(carriedAtom);
@@ -89,6 +90,9 @@ export const trayDropAtom = atom((get) => {
   }
   if ("source" in carried.what) {
     return "event";
+  }
+  if (carried.what.block) {
+    return "block";
   }
   return carried.change.tray ? "over" : "task";
 });
@@ -99,6 +103,7 @@ const BUTTON_DROP_SYMBOLS = {
 } as const;
 
 export const DROP_HINTS = {
+  block: "A task's block keeps its day and time",
   event: "Only a task can be unscheduled",
   over: "Let go to unschedule it",
   task: "Drop a task here to unschedule it",
@@ -395,8 +400,11 @@ function TrayCard({
           scrollEnabled={!dragging}
           scrollEventThrottle={100}
           showsHorizontalScrollIndicator={false}
-          // An event can't go in it, so its tasks stand back.
-          style={{ opacity: drop === "event" ? EVENT_OVER_OPACITY : 1 }}
+          // An event or a block can't go in it, so its tasks stand back.
+          style={{
+            opacity:
+              drop === "event" || drop === "block" ? EVENT_OVER_OPACITY : 1,
+          }}
         >
           {tasks.slice(0, drawnChips).map((task) => (
             <TrayChip

@@ -1,5 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { checklistProgress } from "@kompose/state/checklist";
+import { workedOfPlanned } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
   formatDuration,
@@ -11,6 +12,7 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  CircleCheck,
   Clock,
   ListChecks,
   Repeat,
@@ -54,7 +56,8 @@ export interface TaskRowActions {
   ) => void;
   /** A list with no select mode leaves it out, and the menu has no Select. */
   onSelect?: (task: TaskSelectDecoded) => void;
-  onToggleDone: (task: TaskSelectDecoded) => void;
+  /** `onCancel`: the user cancelled a question asked before completing it. */
+  onToggleDone: (task: TaskSelectDecoded, onCancel?: () => void) => void;
 }
 
 const ROW_MOVE_MS = 180;
@@ -236,9 +239,19 @@ function TaskDetails({
   const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
-        {formatDuration(task.durationMinutes)}
-      </TaskDetail>
+      {task.blocks.length > 0 ? (
+        // A split task's confirmed work out of its planned time.
+        <TaskDetail
+          icon={CircleCheck}
+          label={`Worked ${workedOfPlanned(task)}`}
+        >
+          {workedOfPlanned(task)}
+        </TaskDetail>
+      ) : (
+        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+          {formatDuration(task.durationMinutes)}
+        </TaskDetail>
+      )}
       {scheduled ? (
         <TaskDetail icon={CalendarClock}>
           {formatScheduledAt(scheduled, today)}
@@ -385,7 +398,9 @@ export const TaskRow = React.memo(function TaskRowInner({
   function toggleDone() {
     impactHaptic("Light");
     setTapped(!isDone);
-    React.startTransition(() => actions.onToggleDone(task));
+    React.startTransition(() =>
+      actions.onToggleDone(task, () => setTapped(null))
+    );
   }
 
   const row = (

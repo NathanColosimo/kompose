@@ -582,7 +582,8 @@ export function ChoiceMenu<TValue extends string>({
   children: React.ReactNode;
   onChange: (value: TValue) => void;
   options: readonly MenuOption<TValue>[];
-  value: TValue;
+  /** Null: nothing is picked yet. */
+  value: TValue | null;
 }) {
   return (
     <MenuView
@@ -618,7 +619,8 @@ export function FormMenu<TValue extends string>({
   label?: string;
   onChange: (value: TValue) => void;
   options: readonly MenuOption<TValue>[];
-  value: TValue;
+  /** Null: nothing is picked yet, and `label` says so. */
+  value: TValue | null;
 }) {
   const chosen = options.find((option) => option.value === value);
   return (

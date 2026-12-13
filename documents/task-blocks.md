@@ -51,3 +51,5 @@ work done stays on the calendar when more time is added later. Rows live in
   marks the task done first and then sets the block with `tasks.updateBlock`:
   confirming moves the task's slot on to its next block, and an editor's save
   that changed the slot would move it back.
+- Undoing a completion only reopens the task. A block the user counted as
+  worked stays counted.

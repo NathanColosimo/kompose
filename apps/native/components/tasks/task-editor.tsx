@@ -46,6 +46,7 @@ import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
+import { TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -56,24 +57,14 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { formatPlainTime, spokenDuration } from "@/lib/time-format";
+import {
+  durationOptionsFor,
+  formatPlainTime,
+  spokenDuration,
+} from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type OpenPicker = "startDate" | "startTime" | "dueDate" | "duration" | "until";
-
-// 15-minute steps up to a day, plus the task's own when it is off-step (a
-// 20-minute task from the web), so the wheel can show it.
-function durationOptionsFor(current: number) {
-  const minutes = Array.from({ length: 96 }, (_, index) => (index + 1) * 15);
-  if (!minutes.includes(current)) {
-    minutes.push(current);
-    minutes.sort((a, b) => a - b);
-  }
-  return minutes.map((total) => ({
-    label: formatDuration(total),
-    value: String(total),
-  }));
-}
 
 function addedStartTime(day: Temporal.PlainDate): Temporal.PlainTime {
   return defaultStartTime(
@@ -400,6 +391,7 @@ function TaskForm({
 
   const {
     canSave,
+    commitThen,
     draft,
     hasChanges,
     requestDelete,
@@ -542,6 +534,22 @@ function TaskForm({
             updateDraft={updateDraft}
           />
         </FormSection>
+
+        {/* As the page shows it: Add time and Split start from unsaved
+            edits, which `commitThen` saves first. */}
+        {task ? (
+          <TaskTimeRows
+            canCommit={canSave}
+            commitThen={commitThen}
+            task={{
+              ...task,
+              durationMinutes: draft.durationMinutes,
+              recurrence: draft.recurrence,
+              startDate: draft.startDate,
+              startTime: draft.startTime,
+            }}
+          />
+        ) : null}
 
         <TaskChecklist
           description={draft.description}

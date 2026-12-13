@@ -9,6 +9,7 @@ import {
 } from "@kompose/state/agenda-rows";
 import {
   monthWindows,
+  timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import type {
@@ -56,6 +57,7 @@ import {
   formatPlainTime,
   formatShortDate,
 } from "@/lib/time-format";
+import { useStatedBlock } from "./block-state";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   describeBlock,
@@ -327,7 +329,12 @@ export function TaskRow({
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const details = taskDetails(task, today);
+  const timeZone = useAtomValue(timezoneAtom);
+  const stated = useStatedBlock(
+    times !== null && times !== "allDay" ? times.block : null,
+    timeZone
+  );
+  const details = taskDetails(task, today, stated);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];
