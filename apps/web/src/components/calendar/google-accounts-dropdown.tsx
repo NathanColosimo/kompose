@@ -10,6 +10,7 @@ import {
   googleAccountsDataAtom,
   googleAccountsLoadedAtom,
   googleCalendarsDataAtom,
+  googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
@@ -143,6 +144,9 @@ function AccountCalendarsSection({
   toggleCalendar,
   isLastAccount,
 }: AccountCalendarsSectionProps) {
+  // The first toggle saves all other calendars. While any list is loading,
+  // that would leave the late calendars hidden even after they arrive.
+  const isLoading = useAtomValue(googleCalendarsLoadingAtom);
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(account.accountId)
   );
@@ -165,6 +169,7 @@ function AccountCalendarsSection({
           <DropdownMenuCheckboxItem
             checked={isCalendarVisible(account.accountId, calendar.calendar.id)}
             className="cursor-pointer"
+            disabled={isLoading}
             key={`${account.accountId}-${calendar.calendar.id}`}
             onCheckedChange={() =>
               toggleCalendar(account.accountId, calendar.calendar.id)
@@ -183,6 +188,7 @@ function AccountCalendarsSection({
       account.accountId,
       calendars,
       isCalendarVisible,
+      isLoading,
       toggleCalendar,
       normalizedPalette,
     ]
@@ -202,7 +208,7 @@ function AccountCalendarsSection({
         {calendarItems}
         {calendars.length === 0 && (
           <span className="text-muted-foreground px-2 py-1.5 text-xs">
-            No calendars found
+            {isLoading ? "Loading calendars…" : "No calendars found"}
           </span>
         )}
       </div>
