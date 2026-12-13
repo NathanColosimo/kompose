@@ -42,7 +42,7 @@ export const taskRouter = {
         context.user.id,
         input.taskId,
         input.block,
-        input.confirmOpenBlock
+        input.confirmBlock
       )
     ).pipe(
       Effect.catchTags({

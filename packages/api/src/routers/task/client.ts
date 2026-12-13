@@ -1180,13 +1180,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       userId: string,
       taskId: string,
       block: BlockSlot,
-      confirmOpenBlock: Parameters<typeof addBlock>[1]
+      confirmBlock: Parameters<typeof addBlock>[1]
     ) {
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       return yield* changeBlocksOf(
         userId,
         taskId,
-        addBlock(block, confirmOpenBlock)
+        addBlock(block, confirmBlock)
       );
     });
 

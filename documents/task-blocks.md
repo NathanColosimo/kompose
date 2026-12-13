@@ -40,10 +40,11 @@ work done stays on the calendar when more time is added later. Rows live in
 
 ## Clients
 
-- "Add time later" is one `tasks.addBlock` call with `confirmOpenBlock` (the
-  open block's start as the user saw it, and the minutes worked) and the new
-  block. A task not split yet keeps its timed slot as its first block. The
-  start is checked so a retried request can't confirm the block it just added.
+- "Add time later" is one `tasks.addBlock` call with `confirmBlock` (the
+  block the user worked in, by ID, or `null` for the slot of a task not split
+  yet, and the minutes worked) and the new block. A task not split yet keeps
+  its timed slot as its first block. Only an unconfirmed block can be
+  confirmed this way, so a retried request changes nothing.
 - Completing a task changes nothing on the server. When the task has a block
   that needs confirming, the client asks whether to count it as worked and
   sets it with `tasks.updateBlock` first.

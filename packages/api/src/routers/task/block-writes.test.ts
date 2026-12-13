@@ -112,11 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-14", "09:00", 120),
-        confirmOpenBlock: {
-          startDate: "2026-12-13",
-          startTime: "09:00",
-          workedMinutes: 120,
-        },
+        confirmBlock: { blockId: null, workedMinutes: 120 },
         taskId: task.id,
       },
       { context }
@@ -138,17 +134,33 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
         router.addBlock,
         {
           block: at("2026-12-14", "09:00", 120),
-          confirmOpenBlock: {
-            startDate: "2026-12-13",
-            startTime: "09:00",
-            workedMinutes: 120,
-          },
+          confirmBlock: { blockId: null, workedMinutes: 120 },
           taskId: task.id,
         },
         { context }
       )
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect((await get(task.id)).blocks).toEqual(added.blocks);
+
+    // Once split, add time later names the block worked in.
+    const tomorrow = added.blocks[1];
+    if (!tomorrow) {
+      throw new Error("No open block");
+    }
+    const addAgain = {
+      block: at("2026-12-15", "09:00", 60),
+      confirmBlock: { blockId: tomorrow.id, workedMinutes: 90 },
+      taskId: task.id,
+    };
+    const again = await call(router.addBlock, addAgain, { context });
+    expect(blockSlots(again)).toEqual([
+      ["2026-12-13", "09:00:00", 120, 120],
+      ["2026-12-14", "09:00:00", 120, 90],
+      ["2026-12-15", "09:00:00", 60, null],
+    ]);
+    await expect(
+      call(router.addBlock, addAgain, { context })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   test("splits a task upfront", async () => {
@@ -201,11 +213,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-14", "09:00", 60),
-        confirmOpenBlock: {
-          startDate: "2026-12-13",
-          startTime: "09:00:00",
-          workedMinutes: 45,
-        },
+        confirmBlock: { blockId: null, workedMinutes: 45 },
         taskId: task.id,
       },
       { context }
@@ -350,11 +358,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       router.addBlock,
       {
         block: at("2026-12-15", "09:00", 30),
-        confirmOpenBlock: {
-          startDate: "2026-12-14",
-          startTime: "10:00",
-          workedMinutes: 80,
-        },
+        confirmBlock: { blockId: null, workedMinutes: 80 },
         taskId: task.id,
       },
       { context }
@@ -443,11 +447,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
         router.addBlock,
         {
           block: at("2026-12-14", "09:00", 30),
-          confirmOpenBlock: {
-            startDate: "2026-12-14",
-            startTime: "09:00",
-            workedMinutes: 30,
-          },
+          confirmBlock: { blockId: null, workedMinutes: 30 },
           taskId: task.id,
         },
         { context }

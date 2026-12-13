@@ -310,12 +310,19 @@ export const addTaskBlock = oc
   .input(
     z.object({
       block: blockSlotSchema,
-      confirmOpenBlock: blockSlotSchema
-        .pick({ startDate: true, startTime: true })
-        .extend({ workedMinutes: workedMinutesSchema })
+      confirmBlock: z
+        .object({
+          blockId: z
+            .uuidv7()
+            .nullable()
+            .describe(
+              "The unconfirmed block the user worked in, usually the open one the task's startDate and startTime show; null for the timed slot of a task not split yet."
+            ),
+          workedMinutes: workedMinutesSchema,
+        })
         .optional()
         .describe(
-          "Confirms the task's open block first: its start as the user saw it (the task's startDate and startTime) and the minutes worked. Refused if the open block has changed since. Leave out to keep it unconfirmed."
+          "Confirms a block first with the minutes worked. Refused if it is already confirmed (a retried request) or, for null, the task is already split. Leave out to add the block alone."
         ),
       taskId: z.uuidv7(),
     })

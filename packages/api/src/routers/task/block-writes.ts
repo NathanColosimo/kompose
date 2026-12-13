@@ -229,16 +229,15 @@ export const splitInto =
 
 /**
  * Adds a block. A task not split yet keeps its timed slot as its first
- * block. `confirm` first records the minutes worked in the open block, which
- * must still start where the user saw it, so a retried request can't
- * confirm the next block: "add time later".
+ * block. `confirm` first records the minutes worked in an unconfirmed block
+ * (`blockId`), or in the slot of a task not split yet (`blockId: null`):
+ * "add time later". A retried request then finds that block confirmed, or
+ * the task split, and changes nothing.
  */
 export const addBlock =
   (
     slot: BlockSlot,
-    confirm:
-      | (Pick<BlockSlot, "startDate" | "startTime"> & { workedMinutes: number })
-      | undefined
+    confirm: { blockId: string | null; workedMinutes: number } | undefined
   ): BlockChange =>
   (task, blocks) => {
     const existing = blocks.length > 0 ? blocks : slotAsBlocks(task);
@@ -246,30 +245,24 @@ export const addBlock =
     if (!confirm) {
       return Effect.succeed(added);
     }
-    const open = openBlock(existing);
-    if (!open) {
-      return Effect.fail(
-        new InvalidTaskError({
-          message: "This task has no scheduled block to confirm.",
-        })
-      );
-    }
-    if (
-      !(
-        open.startDate.equals(confirm.startDate) &&
-        open.startTime.equals(confirm.startTime)
-      )
-    ) {
+    const target =
+      confirm.blockId === null
+        ? blocks.length === 0 && existing[0]
+        : blocks.find(
+            (block) =>
+              block.id === confirm.blockId && block.workedMinutes === null
+          );
+    if (!target) {
       return Effect.fail(
         new InvalidTaskError({
           message:
-            "This task's current block has changed. Refresh it and try again.",
+            "That block is already confirmed or gone. Refresh the task and try again.",
         })
       );
     }
     return Effect.succeed(
       added.map((block) =>
-        block.id === open.id
+        block.id === target.id
           ? { ...block, workedMinutes: confirm.workedMinutes }
           : block
       )
