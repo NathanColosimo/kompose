@@ -5,20 +5,24 @@ import { pluginIds, pluginName } from "@kompose/plugins";
 type Metric = SourcePriority["metric"];
 
 const labels: Record<Metric, [group: string, name: string]> = {
-  carbohydrates_g: ["Nutrition", "Carbs"],
   carbohydrates_target_g: ["Nutrition", "Carb target"],
   energy_burned_kcal: ["Activity", "Calories burned"],
-  energy_eaten_kcal: ["Nutrition", "Calories eaten"],
   energy_target_kcal: ["Nutrition", "Calorie target"],
-  fat_g: ["Nutrition", "Fat"],
   fat_target_g: ["Nutrition", "Fat target"],
-  protein_g: ["Nutrition", "Protein"],
+  nutrition_intake: ["Nutrition", "Nutrition intake"],
   protein_target_g: ["Nutrition", "Protein target"],
   recovery_score: ["Sleep and recovery", "Recovery"],
   sleep_duration_min: ["Sleep and recovery", "Sleep duration"],
   sleep_performance: ["Sleep and recovery", "Sleep performance"],
   steps: ["Activity", "Steps"],
   strain: ["Activity", "Strain"],
+};
+
+const nutrientNames = {
+  energy_eaten_kcal: "Calories eaten",
+  carbohydrates_g: "Carbs",
+  fat_g: "Fat",
+  protein_g: "Protein",
 };
 
 // Merge partial rankings by taking the first source that no metric puts
@@ -59,6 +63,15 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
   }
   const metrics = choices.map(({ metric }) => metric);
   const names = metrics.map((metric) => labels[metric][1]);
+  const description: string[] = [];
+  if (metrics.length > 1) {
+    description.push(`Replace the order for ${names.join(", ")}.`);
+  }
+  if (metrics.includes("nutrition_intake")) {
+    description.push(
+      "Calories eaten, fat, protein and carbs come from one source each day. Missing nutrients stay blank."
+    );
+  }
   return {
     choices,
     current,
@@ -68,10 +81,7 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
     metrics,
     summary,
     title,
-    description:
-      metrics.length === 1
-        ? "Only this metric will change."
-        : `Replace the order for ${names.join(", ")}.`,
+    description: description.join(" ") || "Only this metric will change.",
   };
 }
 export type SourceScope = ReturnType<typeof scope>;
@@ -100,7 +110,14 @@ export function sourceScopes(choices: SourcePriority[]) {
 
 export function sourceCoverage({ choices }: SourceScope, id: PluginId) {
   const covered = choices.filter((choice) => choice.sources.includes(id));
-  return covered.length < choices.length
-    ? `${covered.map(({ metric }) => labels[metric][1]).join(", ")} only`
+  const coverage = covered.map(({ metric, partialIntake }) => {
+    const nutrients = partialIntake?.[id];
+    return nutrients
+      ? nutrients.map((name) => nutrientNames[name]).join(", ")
+      : labels[metric][1];
+  });
+  return covered.length < choices.length ||
+    covered.some((choice) => choice.partialIntake?.[id])
+    ? `${coverage.join(", ")} only`
     : undefined;
 }

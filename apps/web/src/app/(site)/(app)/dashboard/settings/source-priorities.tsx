@@ -37,7 +37,7 @@ function SourceEditor({
           {scope.current
             ? null
             : "Priorities differ. Start from the default order. "}
-          {scope.description} The first source with data for each day wins.
+          {scope.description}
         </DialogDescription>
       </DialogHeader>
       <ol aria-live="polite" className="divide-y rounded-lg border">
@@ -138,7 +138,7 @@ export function SourcePriorities() {
   }
   return (
     <SettingsSection
-      description="Choose which plugin to try first for each day. If it has no reading, the calendar tries the next one."
+      description="The calendar tries sources in order until one has data for that day."
       title="Metric sources"
     >
       {query.isPending ? <SettingsRowSkeleton /> : null}
