@@ -6,6 +6,7 @@ import {
   oneLine,
   readChecklist,
   sameItems,
+  savedDescription,
   writeChecklist,
   writtenItems,
 } from "./checklist";
@@ -62,6 +63,50 @@ test("items and notes read back as they were written", () => {
       notes,
     });
   }
+});
+
+test("editing the checklist writes the notes back as they were", () => {
+  const descriptions = [
+    "- [ ] Book flights\n\n\n\nLisbon in March.\n\n\n",
+    "- [ ] Book flights\nLisbon in March.",
+    "- [ ] Book flights\n\n",
+    "\n\nLisbon in March.\n",
+    "\n\n- [ ] Book flights\n\nLisbon in March.",
+    "Pack:\n- [ ] Socks\n\n- [x] Shoes",
+    "- [ ] Book flights\n\n  - [ ] Socks\n* [x] Shoes",
+    "- [ ] Book flights\r\n\r\nLisbon in March.\r\nAsk Sam.\r\n",
+  ];
+  for (const description of descriptions) {
+    const { items, notes } = readChecklist(description);
+    const written = writeChecklist([...items, flights], notes);
+    expect(readChecklist(written).notes).toBe(notes);
+    // Line breaks aside, the notes are the end of the text, untouched.
+    expect(description.replaceAll("\r\n", "\n").endsWith(notes)).toBe(true);
+  }
+});
+
+test("reads a checklist written with Windows line breaks", () => {
+  expect(
+    readChecklist("- [ ] Book flights\r\n- [x] Renew passport\r\n\r\nLisbon.")
+  ).toEqual({ items: [flights, passport], notes: "Lisbon." });
+});
+
+test("a save keeps the notes' blank lines, and drops the space around the text", () => {
+  expect(
+    savedDescription("- [ ] Book flights\n\n\nLisbon.\n\nAsk Sam.\n\n")
+  ).toBe("- [ ] Book flights\n\n\nLisbon.\n\nAsk Sam.");
+  expect(savedDescription(" \n\n")).toBeNull();
+});
+
+test("notes typed like a checklist become the checklist on save, when there is none", () => {
+  const typed = writeChecklist([], "- [ ] Call Sam\nBring the forms");
+  expect(readChecklist(typed).items).toEqual([]);
+  expect(readChecklist(savedDescription(typed) ?? "")).toEqual({
+    items: [{ done: false, text: "Call Sam" }],
+    notes: "Bring the forms",
+  });
+  const underItems = writeChecklist([flights], "- [ ] Call Sam");
+  expect(savedDescription(underItems)).toBe(underItems);
 });
 
 test("reads items from the web marked with * or X, or set in", () => {

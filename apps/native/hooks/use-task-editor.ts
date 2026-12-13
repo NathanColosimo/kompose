@@ -3,6 +3,7 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { savedDescription } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
@@ -52,7 +53,7 @@ export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   return {
-    description: draft.description.trim() || null,
+    description: savedDescription(draft.description),
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
     links: draft.links,
