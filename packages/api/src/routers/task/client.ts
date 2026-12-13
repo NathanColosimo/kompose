@@ -977,6 +977,25 @@ const lockParents = (
     return parents;
   });
 
+/**
+ * Before an edit writes `task`: locks the parent it will have, before the
+ * task itself, the order a parent's own update locks them in. A series task
+ * is refused a parent here, as series edits can replace or delete its rows.
+ */
+const lockParentBeforeEdit = (
+  userId: string,
+  task: TaskSelect,
+  parentTaskId: string | null | undefined
+) =>
+  Effect.gen(function* () {
+    if (parentTaskId && task.seriesMasterId) {
+      return yield* Effect.fail(
+        new InvalidTaskError({ message: nestingMessages.recurring })
+      );
+    }
+    yield* lockParents(userId, [parentTaskId ?? task.parentTaskId]);
+  });
+
 /** Why `task` can't be under `parent` as it is now, or null when it can. */
 function subtaskProblem(
   task: TaskSelect,
@@ -1226,14 +1245,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       };
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
-      // Series edits can replace or delete the rows, so refuse before them.
-      if (dbInput.parentTaskId && task.seriesMasterId) {
-        return yield* Effect.fail(
-          new InvalidTaskError({ message: nestingMessages.recurring })
-        );
-      }
-      // Parent before subtask, the order a parent's own update locks them in.
-      yield* lockParents(userId, [dbInput.parentTaskId ?? task.parentTaskId]);
+      yield* lockParentBeforeEdit(userId, task, dbInput.parentTaskId);
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
