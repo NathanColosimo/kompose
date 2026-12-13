@@ -101,12 +101,18 @@ import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
+import { TaskTimeSection } from "./task-time-section";
+import { useAskWorkedBeforeDone } from "./worked-question";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
-  surface: "calendar" | "sidebar";
+  /**
+   * Where a search result opens this editor. Null on a copy search shouldn't
+   * open, so one result opens one editor.
+   */
+  surface: "calendar" | "sidebar" | null;
   task: TaskSelectDecoded;
 }
 
@@ -247,6 +253,14 @@ export function TaskEditPopover({
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
+          // Mark done can ask whether the last block was worked, in a
+          // dialog of its own (WorkedQuestion); Cancel there returns here.
+          if (
+            e.target instanceof Element &&
+            e.target.closest('[role="alertdialog"]')
+          ) {
+            return;
+          }
           handleCancel();
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
@@ -359,6 +373,7 @@ function TaskEditForm({
       initialTask,
     [initialTask, tasksQuery.data]
   );
+  const askWorked = useAskWorkedBeforeDone();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
@@ -433,6 +448,8 @@ function TaskEditForm({
 
   const startDate = useWatch({ control, name: "startDate" });
   const recurrence = useWatch({ control, name: "recurrence" });
+  const startTime = useWatch({ control, name: "startTime" });
+  const durationMinutes = useWatch({ control, name: "durationMinutes" });
   const repeatBlocked = Boolean(recurrence && !startDate);
 
   /** Save the edits, plus any status change, and close immediately. */
@@ -534,9 +551,11 @@ function TaskEditForm({
     const values = getValues();
     const decision = isDirty ? scopeDecisionFor(values) : null;
     if (!decision) {
-      committed.current = true;
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
+      askWorked(task, () => {
+        committed.current = true;
+        updateTask.mutate({ id: task.id, scope: "this", task: { status } });
+        onClose();
+      });
       return;
     }
     if (decision.action === "prompt") {
@@ -545,8 +564,9 @@ function TaskEditForm({
       askScope(decision.defaultScope);
       return;
     }
-    commitUpdate(values, decision.scope, { status });
+    askWorked(task, () => commitUpdate(values, decision.scope, { status }));
   }, [
+    askWorked,
     commitUpdate,
     getValues,
     isDirty,
@@ -556,6 +576,24 @@ function TaskEditForm({
     updateTask,
     askScope,
   ]);
+
+  // Add time and Split close the editor, as Save does, saving its edits
+  // first. Neither is offered on a repeating task, so no scope applies.
+  const commitThen = useCallback(
+    (write: () => void) => {
+      if (committed.current) {
+        return;
+      }
+      if (isDirty) {
+        commitUpdate(getValues(), "this");
+      } else {
+        committed.current = true;
+        onClose();
+      }
+      write();
+    },
+    [commitUpdate, getValues, isDirty, onClose]
+  );
 
   const handleSaveClick = useCallback(
     () => submit(getValues()),
@@ -593,6 +631,13 @@ function TaskEditForm({
         onArrangeChecklist={arrangeChecklist}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         values={form.watch()}
+      />
+
+      {/* As the form shows it: Add time and Split start from unsaved
+          edits, which `commitThen` saves first. */}
+      <TaskTimeSection
+        commitThen={commitThen}
+        task={{ ...task, durationMinutes, recurrence, startDate, startTime }}
       />
 
       <Separator />

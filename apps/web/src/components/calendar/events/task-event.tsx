@@ -2,25 +2,42 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
+import type {
+  TaskBlockDecoded,
+  TaskSelectDecoded,
+} from "@kompose/api/routers/task/contract";
+import {
+  nowZonedDateTimeAtom,
+  timezoneAtom,
+} from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { useAtomValue } from "jotai";
-import { CalendarCheck, ListChecks } from "lucide-react";
-import { memo, useCallback, useRef } from "react";
-
+import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
+import type { BlockState } from "@kompose/state/task-blocks";
+import { blockState, workedLabel } from "@kompose/state/task-blocks";
+import { formatDuration } from "@kompose/state/temporal-utils";
+import { atom, useAtomValue } from "jotai";
+import {
+  CalendarCheck,
+  Check,
+  CircleCheck,
+  CircleDashed,
+  ListChecks,
+} from "lucide-react";
+import { memo, useMemo, useRef } from "react";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
+import { useToggleTaskDone } from "../../task-form/worked-question";
 import { Checkbox } from "../../ui/checkbox";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
+import type { DragData } from "../dnd/types";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
@@ -44,12 +61,37 @@ function taskSurface(task: TaskSelectDecoded) {
   return { className: "event-surface pl-2", style: eventColor(swatch) };
 }
 
-/** The task's first tag, plus a count of the rest, its due date and checklist. */
+/** What a split task's block says first: its worked time, or that it needs it. */
+function blockDetail(
+  block: TaskBlockDecoded,
+  state: BlockState
+): BlockDetail | null {
+  if (block.workedMinutes !== null) {
+    return {
+      icon: CircleCheck,
+      label: workedLabel(block.workedMinutes),
+      needsLabel: true,
+    };
+  }
+  return state === "needsConfirming"
+    ? { icon: CircleDashed, label: "Needs confirming", needsLabel: true }
+    : null;
+}
+
+/**
+ * The block's worked state (for a split task's block), the task's first
+ * tag, plus a count of the rest, its due date and checklist.
+ */
 export function taskDetails(
   task: TaskSelectDecoded,
-  checklist: ChecklistItem[]
+  checklist: ChecklistItem[],
+  block?: { block: TaskBlockDecoded; state: BlockState }
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
+  const worked = block && blockDetail(block.block, block.state);
+  if (worked) {
+    details.push(worked);
+  }
   const [first, ...rest] = task.tags;
   if (first) {
     details.push({
@@ -75,7 +117,28 @@ export function taskDetails(
   return details;
 }
 
+/**
+ * A block's state, re-rendering only when it changes: an unconfirmed block
+ * turns "needs confirming" as it ends.
+ */
+export function useBlockState(
+  block: TaskBlockDecoded | null,
+  timeZone: string
+): BlockState | null {
+  const stateAtom = useMemo(
+    () =>
+      atom((get) =>
+        block
+          ? blockState(block, { now: get(nowZonedDateTimeAtom), timeZone })
+          : null
+      ),
+    [block, timeZone]
+  );
+  return useAtomValue(stateAtom);
+}
+
 export const TaskEvent = memo(function TaskEventInner({
+  block,
   task,
   segmentStart,
   segmentEnd,
@@ -85,20 +148,23 @@ export const TaskEvent = memo(function TaskEventInner({
 }: TaskSegment & { uncoveredMinutes: number }) {
   const isFirstSegment = segmentStart.equals(taskStart);
   const isLastSegment = segmentEnd.equals(taskEnd);
+  const state = useBlockState(block, segmentStart.timeZoneId);
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
-  // task's two parts need their own.
-  const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
-  const isMoving = useIsItemMoving(taskItemKey(task.id));
+  // task's two parts need their own. A split task's blocks move on their own.
+  const itemId = block?.id ?? task.id;
+  const dragId = `event-${itemId}-${segmentStart.toPlainDate()}`;
+  const isMoving = useIsItemMoving(taskItemKey(itemId));
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
+      block,
       // Moving an overnight task's second-day part shifts the whole task.
       grabOffsetMinutes: segmentStart
         .since(taskStart)
         .total({ unit: "minutes" }),
       task,
       type: "task",
-    },
+    } satisfies DragData,
     id: dragId,
   });
 
@@ -108,10 +174,11 @@ export const TaskEvent = memo(function TaskEventInner({
     setNodeRef: setStartHandleRef,
   } = useDraggable({
     data: {
+      block,
       direction: "start",
       task,
       type: "task-resize",
-    },
+    } satisfies DragData,
     id: `${dragId}-resize-start`,
   });
 
@@ -121,28 +188,17 @@ export const TaskEvent = memo(function TaskEventInner({
     setNodeRef: setEndHandleRef,
   } = useDraggable({
     data: {
+      block,
       direction: "end",
       task,
       type: "task-resize",
-    },
+    } satisfies DragData,
     id: `${dragId}-resize-end`,
   });
 
-  const { updateTask } = useTasks();
+  const toggleDone = useToggleTaskDone();
+  const { updateBlock } = useTaskBlocks();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-
-  const handleStatusToggle = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const newStatus = task.status === "done" ? "todo" : "done";
-      updateTask.mutate({
-        id: task.id,
-        scope: "this",
-        task: { status: newStatus },
-      });
-    },
-    [task.id, task.status, updateTask]
-  );
 
   const segmentDurationMinutes = Math.round(
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
@@ -152,6 +208,12 @@ export const TaskEvent = memo(function TaskEventInner({
   // Under 30 minutes visible, the block is one centered line.
   const isShort = Math.min(segmentDurationMinutes, uncoveredMinutes) < 30;
   const surface = taskSurface(task);
+  const needsConfirming = block !== null && state === "needsConfirming";
+  // Search opens the task where the calendar scrolls to: the start of the
+  // block it mirrors.
+  const opensFromSearch =
+    isFirstSegment &&
+    (block === null || block.id === mirroredBlock(task.blocks)?.id);
 
   return (
     // The block drags (pointer only); its checkbox and the button that
@@ -178,6 +240,8 @@ export const TaskEvent = memo(function TaskEventInner({
           className={cn(
             "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
             surface.className,
+            // Ended and not yet confirmed: drawn as a draft of the work.
+            needsConfirming && "border-dashed opacity-75",
             isShort ? "items-center py-0" : "items-start py-1"
           )}
           style={surface.style}
@@ -194,13 +258,16 @@ export const TaskEvent = memo(function TaskEventInner({
               aria-label={`Done: ${task.title}`}
               checked={isDone}
               className="border-foreground/60 size-3.5 cursor-pointer"
-              onClick={handleStatusToggle}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleDone(task);
+              }}
             />
           </span>
           <TaskEditPopover
             align="start"
             side="right"
-            surface="calendar"
+            surface={opensFromSearch ? "calendar" : null}
             task={task}
           >
             <button
@@ -214,7 +281,11 @@ export const TaskEvent = memo(function TaskEventInner({
             >
               <BlockContent
                 description={checklist.notes}
-                details={taskDetails(task, checklist.items)}
+                details={taskDetails(
+                  task,
+                  checklist.items,
+                  block && state ? { block, state } : undefined
+                )}
                 end={segmentEnd}
                 shownEnd={taskEnd}
                 shownStart={taskStart}
@@ -225,6 +296,22 @@ export const TaskEvent = memo(function TaskEventInner({
               />
             </button>
           </TaskEditPopover>
+          {needsConfirming ? (
+            <button
+              aria-label={`Count ${formatDuration(block.durationMinutes)} as worked`}
+              className="bg-background/80 text-foreground hover:bg-background focus-visible:ring-ring/60 border-foreground/25 relative z-10 flex h-5 shrink-0 cursor-pointer items-center gap-1 self-start rounded-sm border px-1 text-[11px] font-medium transition-[background-color,transform] focus-visible:ring-2 focus-visible:outline-none active:scale-[0.97] @max-[7rem]:px-0.5"
+              onClick={() =>
+                updateBlock.mutate({
+                  block: { workedMinutes: block.durationMinutes },
+                  blockId: block.id,
+                })
+              }
+              type="button"
+            >
+              <Check aria-hidden className="size-3" />
+              <span className="@max-[7rem]:hidden">Worked</span>
+            </button>
+          ) : null}
         </div>
         {isFirstSegment ? (
           <div
@@ -249,15 +336,23 @@ export const TaskEvent = memo(function TaskEventInner({
   );
 });
 
-export function TaskEventPreview({ task }: { task: TaskSelectDecoded }) {
+/** The dragged task or block, under the pointer. */
+export function TaskEventPreview({
+  block,
+  task,
+}: {
+  block: TaskBlockDecoded | null;
+  task: TaskSelectDecoded;
+}) {
   const timeZone = useAtomValue(timezoneAtom);
   const surface = taskSurface(task);
-  const isShortTask = task.durationMinutes <= 15;
+  const { durationMinutes, startDate, startTime } = block ?? task;
+  const isShortTask = durationMinutes <= 15;
   const shortTaskHeight = (15 / 60) * PIXELS_PER_HOUR;
 
   const startZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
+    startDate && startTime
+      ? startDate.toZonedDateTime({ plainTime: startTime, timeZone })
       : null;
 
   return (
@@ -275,7 +370,7 @@ export function TaskEventPreview({ task }: { task: TaskSelectDecoded }) {
       >
         {startZdt ? (
           <BlockContent
-            end={startZdt.add({ minutes: task.durationMinutes })}
+            end={startZdt.add({ minutes: durationMinutes })}
             start={startZdt}
             title={task.title}
           />

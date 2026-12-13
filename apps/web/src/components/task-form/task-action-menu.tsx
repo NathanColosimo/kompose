@@ -28,6 +28,7 @@ import {
   useContextMenuActions,
 } from "@/components/ui/context-menu";
 import { TaskDeleteQuestion } from "./task-delete-question";
+import { useToggleTaskDone } from "./worked-question";
 
 /**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
@@ -48,6 +49,7 @@ export function TaskActionMenu({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTask } = useTasks();
+  const toggleDone = useToggleTaskDone();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -71,9 +73,8 @@ export function TaskActionMenu({
               Open
             </ContextMenuItem>
           ) : null}
-          <ContextMenuItem
-            onSelect={() => update({ status: isDone ? "todo" : "done" })}
-          >
+          {/* After the menu gives focus back, so a question keeps it. */}
+          <ContextMenuItem onSelect={afterClose(() => toggleDone(task))}>
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
@@ -89,7 +90,8 @@ export function TaskActionMenu({
               Do tomorrow
             </ContextMenuItem>
           ) : null}
-          {canMove && task.startDate !== null ? (
+          {/* A split task is unscheduled by deleting its blocks. */}
+          {canMove && task.startDate !== null && task.blocks.length === 0 ? (
             <ContextMenuItem
               onSelect={() => update({ startDate: null, startTime: null })}
             >

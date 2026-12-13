@@ -11,11 +11,12 @@ const start = Temporal.PlainDate.from("2026-12-02");
 
 function task(id: string, startDate: string, startTime: string) {
   return {
+    blocks: [],
     durationMinutes: 30,
     id,
     startDate: Temporal.PlainDate.from(startDate),
     startTime: Temporal.PlainTime.from(startTime),
-  } as TaskSelectDecoded;
+  } as unknown as TaskSelectDecoded;
 }
 
 function week(

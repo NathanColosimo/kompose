@@ -7,22 +7,30 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { workedOfPlanned } from "@kompose/state/task-blocks";
 import {
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Clock, ListChecks } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CircleCheck,
+  Clock,
+  ListChecks,
+} from "lucide-react";
 import type { MouseEvent } from "react";
 import { memo, useLayoutEffect, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import type { DragData } from "@/components/calendar/dnd/types";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
 import { TaskEditPopover } from "../task-form/task-edit-popover";
+import { useToggleTaskDone } from "../task-form/worked-question";
 import { Checkbox } from "../ui/checkbox";
 
 interface TaskItemProps {
@@ -40,13 +48,14 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
+      block: null,
       task,
       type: "task",
-    },
+    } satisfies DragData,
     id: `task-${task.id}`,
   });
 
-  const { updateTask } = useTasks();
+  const toggleDone = useToggleTaskDone();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
@@ -66,12 +75,7 @@ export const TaskItem = memo(function TaskItemInner({
 
   function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
     keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
-    const newStatus = task.status === "done" ? "todo" : "done";
-    updateTask.mutate({
-      id: task.id,
-      scope: "this",
-      task: { status: newStatus },
-    });
+    toggleDone(task);
   }
 
   const scheduledZdt =
@@ -132,10 +136,14 @@ export const TaskItem = memo(function TaskItemInner({
             </span>
 
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
-              <span className="flex items-center gap-1">
-                <Clock className="size-3" />
-                {formatDuration(task.durationMinutes)}
-              </span>
+              {task.blocks.length > 0 ? (
+                <WorkedOfPlanned task={task} />
+              ) : (
+                <span className="flex items-center gap-1">
+                  <Clock className="size-3" />
+                  {formatDuration(task.durationMinutes)}
+                </span>
+              )}
 
               {scheduledZdt ? (
                 <span className="flex items-center gap-1">
@@ -188,3 +196,14 @@ export const TaskItem = memo(function TaskItemInner({
     </TaskActionMenu>
   );
 });
+
+/** A split task's confirmed work out of its planned time: "2h of 4h". */
+function WorkedOfPlanned({ task }: { task: TaskSelectDecoded }) {
+  return (
+    <span className="flex items-center gap-1">
+      <CircleCheck className="size-3" />
+      <span className="sr-only">Worked</span>
+      {workedOfPlanned(task)}
+    </span>
+  );
+}
