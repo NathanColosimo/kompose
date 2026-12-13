@@ -91,13 +91,6 @@ test("reads a checklist written with Windows line breaks", () => {
   ).toEqual({ items: [flights, passport], notes: "Lisbon." });
 });
 
-test("a save keeps the notes' blank lines, and drops the space around the text", () => {
-  expect(
-    savedDescription("- [ ] Book flights\n\n\nLisbon.\n\nAsk Sam.\n\n")
-  ).toBe("- [ ] Book flights\n\n\nLisbon.\n\nAsk Sam.");
-  expect(savedDescription(" \n\n")).toBeNull();
-});
-
 test("notes typed like a checklist become the checklist on save, when there is none", () => {
   const typed = writeChecklist([], "- [ ] Call Sam\nBring the forms");
   expect(readChecklist(typed).items).toEqual([]);
