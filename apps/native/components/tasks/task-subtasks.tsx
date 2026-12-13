@@ -14,7 +14,6 @@ import { subtaskWhen } from "@/components/tasks/subtasks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { opensOver } from "@/components/workspace/inspected";
 import { impactHaptic } from "@/lib/haptics";
 import { useIsInInspector } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
@@ -51,7 +50,7 @@ function SubtaskRow({
         }}
         size={CIRCLE}
       />
-      <Link asChild href={href}>
+      <Link asChild href={href} push>
         <Pressable
           accessibilityHint="Opens the subtask"
           accessibilityRole="button"
@@ -174,8 +173,9 @@ export function SubtaskParentRow({
   const title = parent.title || "(No title)";
   function open() {
     const state = navigation.getState();
-    const top = state?.routes[state.index];
-    if (!(top && opensOver(state.routes[state.index - 1], top))) {
+    const below = state?.routes[state.index - 1];
+    const belowId: unknown = below?.params && Reflect.get(below.params, "id");
+    if (below?.name !== "task/[id]" || belowId !== parent.id) {
       router.push(`/task/${parent.id}`);
       return;
     }

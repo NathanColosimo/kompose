@@ -4,7 +4,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { ChecklistItem } from "@kompose/state/checklist";
-import { withoutItem } from "@kompose/state/checklist";
+import { readChecklist, writeChecklist } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import type {
   TaskQuestion,
@@ -313,20 +313,23 @@ export function useTaskEditor({
   }
 
   /**
-   * The item leaves the saved notes, and unsaved ones, once the subtask
-   * exists: a failed create leaves it where it was.
+   * The item has left the draft; it leaves the saved notes once the subtask
+   * exists (`makeSubtaskFromItem`). A failed create, whose alert has shown,
+   * puts it back in the draft where it was.
    */
-  function makeSubtask(item: ChecklistItem) {
+  function makeSubtask(item: ChecklistItem, index: number) {
     if (!task) {
       return;
     }
     makeSubtaskFromItem(task.id, item).then((made) => {
-      if (made) {
-        updateDraft((current) => ({
-          ...current,
-          description:
-            withoutItem(current.description, item) ?? current.description,
-        }));
+      if (!made) {
+        updateDraft((current) => {
+          const { items, notes } = readChecklist(current.description);
+          return {
+            ...current,
+            description: writeChecklist(items.toSpliced(index, 0, item), notes),
+          };
+        });
       }
     });
   }
