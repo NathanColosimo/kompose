@@ -1455,11 +1455,9 @@ export default function CalendarTab() {
                 />
               ) : null}
             </TimeGrid>
-            <CarryLayer
-              hourHeight={hourHeight}
-              layerRef={carryLayerRef}
-              style={dragSession.carriedStyle}
-            />
+            <DragSessionContext value={dragSession}>
+              <CarryLayer hourHeight={hourHeight} layerRef={carryLayerRef} />
+            </DragSessionContext>
           </View>
         </View>
       </GestureDetector>

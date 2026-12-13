@@ -118,7 +118,7 @@ export function segmentEndMinutes({
  * The part of [start, end) on `day`, or null. A zero-length item (Google
  * allows one) is a point on its start's day, midnight included.
  */
-function daySegment(
+export function daySegment(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
   day: Temporal.PlainDate,

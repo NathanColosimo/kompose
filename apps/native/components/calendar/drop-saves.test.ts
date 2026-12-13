@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
-import { INTO_TRAY } from "./block-drag";
+import { carriedSegment, INTO_TRAY } from "./block-drag";
 import { eventDropTimes, taskDropFields } from "./drop-saves";
 
 const ZONE = "America/New_York";
@@ -164,4 +164,30 @@ test("a task moved in the hours saves its start, and one with a dragged end its 
       ZONE
     )
   ).toEqual({ durationMinutes: 60 });
+});
+
+test("crossing the spring gap lands on the chosen clock slot", () => {
+  const { event, was } = timedEvent("2026-03-08T01:00", "2026-03-08T01:45");
+  const by = intoHours(0, 150);
+  const task = taskDropFields({ ...was, segmentStart: was.start }, by, ZONE);
+  expect(task.startTime?.toString()).toBe("03:30:00");
+  expect(eventDropTimes(event, was, by, ZONE)).toMatchObject({
+    start: { dateTime: "2026-03-08T07:30:00Z" },
+    end: { dateTime: "2026-03-08T08:15:00Z" },
+  });
+});
+
+test("a dragged overnight tail shows all the time moved past midnight", () => {
+  const { was } = timedEvent("2026-03-09T23:00", "2026-03-10T02:00");
+  const tail = { ...was, segmentStart: was.end.startOfDay() };
+  const moved = carriedSegment(tail, intoHours(0, 120), ZONE, "ignore");
+  expect(moved?.segmentStart.hour).toBe(1);
+  expect(moved?.segmentEnd.hour).toBe(4);
+});
+
+test("a skipped-hour drop cannot carry the original tail onto a different day", () => {
+  const { was } = timedEvent("2026-03-08T03:30", "2026-03-10T00:00");
+  const tail = { ...was, segmentStart: at("2026-03-09T00:00") };
+  const by = intoHours(-1, 23 * 60);
+  expect(carriedSegment(tail, by, ZONE, "prefer")).toBeNull();
 });

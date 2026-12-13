@@ -34,7 +34,7 @@ import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes, isUnchanged } from "./block-drag";
+import { changedTimes } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -1038,8 +1038,6 @@ export function LiftedCard({
 
 export const LIFTED_Z_INDEX = 1000;
 export const LIFTED_OPACITY = 0.9;
-/** A lifted block's time tag sits this far above it. */
-const DRAG_TIME_TAG_PT = 20;
 /** Room for the tag's longest range, "12:45 AM – 12:45 PM", past a narrow block. */
 const DRAG_TIME_TAG_WIDTH_PT = 160;
 /**
@@ -1092,8 +1090,6 @@ function useBlockDrag(
   const session = useGridDrag();
   const menu = useCardMenu(drag?.menu);
   const [resized, setResized] = useState<BlockChange | null>(null);
-  // How far the grid was scrolled at the block's last step.
-  const [scrollTop, setScrollTop] = useState(0);
   const taken = {
     endMinutes: drag?.endMinutes ?? 0,
     fromRow: false,
@@ -1111,7 +1107,7 @@ function useBlockDrag(
   const carried = useCarryGesture({
     carry: drag && {
       ...drag.carry,
-      hours: { height: taken.hours.height, width: placement.width },
+      hours: { height: taken.hours.height, minHeight, width: placement.width },
     },
     onEnd: (change, putBack) => {
       drag?.onEnd(change, putBack);
@@ -1134,23 +1130,20 @@ function useBlockDrag(
   useEffect(() => {
     latestDrag.current = drag;
   });
-  const holdHandle = (scrolledTo: number) => {
+  const holdHandle = () => {
     session.listen({
       onDrop: (next, canceled) => {
-        const dropped =
-          canceled || isUnchanged(next, { fromRow: false }) ? null : next;
+        const dropped = canceled || next.lengthen === 0 ? null : next;
         setResized(dropped);
         latestDrag.current?.onEnd(dropped, () =>
           session.undo(() => setResized(null))
         );
       },
-      onStep: (next, scrolledNow) => {
+      onStep: (next) => {
         selectionHaptic();
         setResized(next);
-        setScrollTop(scrolledNow);
       },
     });
-    setScrollTop(scrolledTo);
     drag?.onHold();
   };
   const lifted = drag?.lifted ?? false;
@@ -1172,15 +1165,14 @@ function useBlockDrag(
             edge,
             onGrab: (at) => {
               "worklet";
-              const scrolledTo = session.grab({ ...taken, part: edge }, at);
-              if (scrolledTo !== null) {
-                scheduleOnRN(holdHandle, scrolledTo);
+              if (session.grab({ ...taken, part: edge }, at)) {
+                scheduleOnRN(holdHandle);
               }
             },
           })
         ),
     label: formatTimeRange(shown.start, shown.end),
-    visibleTop: top - scrollTop,
+    top,
   };
   return {
     card: {
@@ -1639,23 +1631,22 @@ function keepLifted(event: GestureResponderEvent) {
 
 /** A lifted block's time, which short and narrow blocks leave out. */
 export function TimeTag({
-  below,
   blockHeight,
   label,
+  top,
 }: {
-  below: boolean;
   blockHeight: number;
   label: string;
+  /** Points from midnight. An all-day bar always has its tag below. */
+  top?: number;
 }) {
+  const { tagTop } = useGridDrag();
+  const style = useAnimatedStyle(() => ({ top: tagTop(top, blockHeight) }));
   return (
-    <View
+    <Animated.View
       className="absolute left-0 items-start"
       pointerEvents="none"
-      style={{
-        // Below, it clears a handle's bar.
-        top: below ? blockHeight + 6 : -DRAG_TIME_TAG_PT,
-        width: DRAG_TIME_TAG_WIDTH_PT,
-      }}
+      style={[{ width: DRAG_TIME_TAG_WIDTH_PT }, style]}
     >
       <View className="bg-foreground rounded px-1">
         <Text
@@ -1666,33 +1657,24 @@ export function TimeTag({
           {label}
         </Text>
       </View>
-    </View>
+    </Animated.View>
   );
-}
-
-/** `visibleTop` is the block's top, in points below the top of the visible grid. */
-export function isTagBelow(visibleTop: number): boolean {
-  return visibleTop < DRAG_TIME_TAG_PT;
 }
 
 function LiftedParts({
   blockHeight,
   handles,
   label,
-  visibleTop,
+  top,
 }: {
   blockHeight: number;
   handles: ResizeHandleProps[];
   label: string;
-  visibleTop: number;
+  top: number;
 }) {
   return (
     <>
-      <TimeTag
-        below={isTagBelow(visibleTop)}
-        blockHeight={blockHeight}
-        label={label}
-      />
+      <TimeTag blockHeight={blockHeight} label={label} top={top} />
       {handles.map((handle) => (
         <ResizeHandle key={handle.edge} {...handle} />
       ))}

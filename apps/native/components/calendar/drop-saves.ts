@@ -49,9 +49,7 @@ export function eventDropTimes(
     );
   }
   const dropped = carriedTimes(
-    "date" in was
-      ? { day: was.date, length: EVENT_FROM_ROW_MINUTES }
-      : { end: was.end, start: was.start, top: 0 },
+    "date" in was ? { day: was.date, length: EVENT_FROM_ROW_MINUTES } : was,
     by,
     timeZone
   );
@@ -97,7 +95,7 @@ export function taskDropFields(
     );
     return { startDate: start.toPlainDate(), startTime: start.toPlainTime() };
   }
-  const dragged = changedTimes(was.start, was.end, change);
+  const dragged = changedTimes(was.start, was.end, change, "ignore");
   return {
     ...(change.days !== 0 || change.minutes !== 0
       ? {

@@ -16,6 +16,7 @@ import {
   isUnchanged,
   snapBlockMove,
   snapBlockResize,
+  timeTagTop,
 } from "./block-drag";
 
 test("a drag lands on the nearest slot", () => {
@@ -162,9 +163,15 @@ test("a carried block is all day over the row, and has a time over the hours", (
 
 test("a drag that comes back to where it took the block changes nothing", () => {
   const none = { days: 0, lengthen: 0, minutes: 0 };
-  const block = { fromRow: false };
-  const bar = { fromRow: true };
-  const chip = { fromRow: true, fromTray: true };
+  const start = Temporal.ZonedDateTime.from(
+    "2026-03-08T03:30[America/New_York]"
+  );
+  const block = { start, end: start.add({ hours: 1 }) };
+  const bar = { day: start.toPlainDate(), length: 60 };
+  // Dropping into the skipped hour resolves back to 3:30.
+  expect(isUnchanged({ ...none, allDay: false, minutes: -60 }, block)).toBe(
+    true
+  );
   expect(isUnchanged({ ...none, allDay: false }, block)).toBe(true);
   expect(isUnchanged({ ...none, allDay: true }, bar)).toBe(true);
   // The same day, but out of the row or into it.
@@ -172,8 +179,8 @@ test("a drag that comes back to where it took the block changes nothing", () => 
   expect(isUnchanged({ ...none, allDay: true }, block)).toBe(false);
   // Into the tray, or out of it onto the first day in view.
   expect(isUnchanged(INTO_TRAY, block)).toBe(false);
-  expect(isUnchanged(INTO_TRAY, chip)).toBe(true);
-  expect(isUnchanged({ ...none, allDay: true }, chip)).toBe(false);
+  expect(isUnchanged(INTO_TRAY, bar, true)).toBe(true);
+  expect(isUnchanged({ ...none, allDay: true }, bar, true)).toBe(false);
 });
 
 test("a task is over the tray below the grid, or on its button when it is closed", () => {
@@ -231,9 +238,15 @@ test("a bar carried into the hours starts at the slot it is dropped on, on the d
   // A block of the hours moves by the change.
   const start = Temporal.ZonedDateTime.from("2026-12-07T09:00[UTC]");
   const moved = carriedTimes(
-    { end: start.add({ hours: 1 }), start, top: 9 * 60 },
+    { end: start.add({ hours: 1 }), start },
     { ...change, days: 1, minutes: 30 },
     "UTC"
   );
   expect(moved.start.toPlainDateTime().toString()).toBe("2026-12-08T09:30:00");
+});
+
+test("the time tag fits when neither end of the block is on screen", () => {
+  const top = timeTagTop(-5, 900, 600);
+  expect(top).toBeGreaterThanOrEqual(5);
+  expect(top - 5 + 20).toBeLessThanOrEqual(600);
 });

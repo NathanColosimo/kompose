@@ -19,7 +19,7 @@ export interface Carry {
   /** A task taken from the tray: the layer draws it only out of the tray. */
   fromTray?: boolean;
   /** Its card's size over the hours, in points. */
-  hours: { height: number; width: number };
+  hours: { height: number; minHeight?: number; width: number };
   /** A task's id or an event's key. */
   id: string;
   what: { source: GoogleEventSource } | { task: TaskSelectDecoded };
@@ -29,8 +29,6 @@ export interface Carried extends Carry {
   change: BlockChange;
   /** Dropped somewhere new: drawn there until its save draws it. */
   dropped: boolean;
-  /** How far the grid was scrolled at its last step, in points. */
-  scrollTop: number;
 }
 
 export const carriedAtom = atom<Carried | null>(null);
@@ -97,7 +95,7 @@ export function useCarryGesture({
     setCarried(false);
     store.set(carriedAtom, null);
   };
-  const step = (next: BlockChange, scrollTop: number) => {
+  const step = (next: BlockChange) => {
     const last = store.get(carriedAtom);
     if (!last) {
       return;
@@ -108,18 +106,11 @@ export function useCarryGesture({
     } else {
       selectionHaptic();
     }
-    store.set(carriedAtom, { ...last, change: next, scrollTop });
+    store.set(carriedAtom, { ...last, change: next });
   };
   const drop = (next: BlockChange, canceled: boolean) => {
     const last = store.get(carriedAtom);
-    if (
-      !last ||
-      canceled ||
-      isUnchanged(next, {
-        fromRow: "day" in last.from,
-        fromTray: last.fromTray,
-      })
-    ) {
+    if (!last || canceled || isUnchanged(next, last.from, last.fromTray)) {
       putDown();
       latestOnEnd.current(null, putDown, rowDay.current);
       return;
@@ -127,7 +118,7 @@ export function useCarryGesture({
     store.set(carriedAtom, { ...last, change: next, dropped: true });
     latestOnEnd.current(next, () => session.undo(putDown), rowDay.current);
   };
-  const hold = (taken: Pick<Grab, "fromRow" | "rowDay">, scrollTop: number) => {
+  const hold = (taken: Pick<Grab, "fromRow" | "rowDay">) => {
     if (!carry) {
       return;
     }
@@ -145,7 +136,6 @@ export function useCarryGesture({
           ? { ...carry.from, day: carry.from.day.add({ days: taken.rowDay }) }
           : carry.from,
       dropped: false,
-      scrollTop,
     });
     onHold();
   };
@@ -164,17 +154,13 @@ export function useCarryGesture({
         return;
       }
       const { block, dayLeft } = take(event);
-      const scrollTop = session.grab(
+      const grabbed = session.grab(
         { ...block, part: "body", toTray },
         { x: event.absoluteX, y: event.absoluteY },
         dayLeft
       );
-      if (scrollTop !== null) {
-        scheduleOnRN(
-          hold,
-          { fromRow: block.fromRow, rowDay: block.rowDay },
-          scrollTop
-        );
+      if (grabbed) {
+        scheduleOnRN(hold, { fromRow: block.fromRow, rowDay: block.rowDay });
       }
     },
     onDeactivate: (event) => {

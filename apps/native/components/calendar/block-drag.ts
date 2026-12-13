@@ -1,3 +1,5 @@
+import type { TaskSegment } from "@kompose/state/day-items";
+import { daySegment } from "@kompose/state/day-items";
 import { EDGE_SCROLL_ZONE } from "@kompose/state/edge-scroll";
 import { Temporal } from "temporal-polyfill";
 
@@ -55,11 +57,21 @@ export function isSameChange(a: BlockChange, b: BlockChange): boolean {
   );
 }
 
+type TimedBlock = Pick<TaskSegment, "start" | "end">;
+
 export function isUnchanged(
   change: BlockChange,
-  from: { fromRow: boolean; fromTray?: boolean }
-): boolean {
-  return isSameChange(change, unmoved(from));
+  from: TimedBlock | CarriedBar,
+  fromTray = false
+) {
+  if ("day" in from) {
+    return isSameChange(change, unmoved({ fromRow: true, fromTray }));
+  }
+  // A drop in the skipped hour can resolve to the original start.
+  return (
+    !(change.allDay || change.tray) &&
+    changedTimes(from.start, from.end, change).start.equals(from.start)
+  );
 }
 
 /** The areas are the hours, the all-day row and the tray. */
@@ -71,21 +83,26 @@ export function isOtherArea(a: BlockChange, b: BlockChange): boolean {
 /** A block's top edge, which is its start, or its bottom, which is its end. */
 export type BlockEdge = "end" | "start";
 
-/**
- * Days and minutes go on separately: a move right and up mixes signs, which
- * one Temporal duration rejects.
- */
 export function changedTimes(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
-  change: BlockChange
-): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
-  return {
-    end: end
-      .add({ days: change.days })
-      .add({ minutes: change.minutes + change.lengthen }),
-    start: start.add({ days: change.days }).add({ minutes: change.minutes }),
-  };
+  change: BlockChange,
+  offset: "prefer" | "ignore" = "prefer"
+): TimedBlock {
+  if (change.lengthen !== 0) {
+    // A handle moves just one edge.
+    return {
+      end: end.add({ minutes: change.minutes + change.lengthen }),
+      start: start.add({ minutes: change.minutes }),
+    };
+  }
+  // Move by clock slots, keeping the elapsed length. Days and minutes can have opposite signs.
+  const { year, month, day, hour, minute } = start
+    .toPlainDateTime()
+    .add({ days: change.days })
+    .add({ minutes: change.minutes });
+  const moved = start.with({ year, month, day, hour, minute }, { offset });
+  return { end: moved.add(end.since(start)), start: moved };
 }
 
 /**
@@ -214,29 +231,25 @@ export function allDayDates(
   return { end: last.add({ days: 1 }), start: first };
 }
 
-/**
- * A block of the hours, with its `top` in minutes from midnight on the day
- * the finger took it on; or a bar of the all-day row, with the day the
- * finger took it on and its `length` in minutes once it is given a time.
- */
+interface CarriedBar {
+  day: Temporal.PlainDate;
+  length: number;
+}
+
 export type CarriedFrom =
-  | {
-      end: Temporal.ZonedDateTime;
-      start: Temporal.ZonedDateTime;
-      top: number;
-    }
-  | { day: Temporal.PlainDate; length: number };
+  (TimedBlock & { segmentStart: Temporal.ZonedDateTime }) | CarriedBar;
 
 /** Google keeps no time for an all-day event, so there is no earlier length to go back to. */
 export const EVENT_FROM_ROW_MINUTES = 60;
 
 export function carriedTimes(
-  from: CarriedFrom,
+  from: TimedBlock | CarriedBar,
   change: BlockChange,
-  timeZone: string
-): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
+  timeZone: string,
+  offset: "prefer" | "ignore" = "prefer"
+): TimedBlock {
   if ("start" in from) {
-    return changedTimes(from.start, from.end, change);
+    return changedTimes(from.start, from.end, change, offset);
   }
   const start = from.day.add({ days: change.days }).toZonedDateTime({
     plainTime: Temporal.PlainTime.from({
@@ -246,6 +259,22 @@ export function carriedTimes(
     timeZone,
   });
   return { end: start.add({ minutes: from.length }), start };
+}
+
+/** Keep the visible piece at pickup, even when another block covers its start. */
+export function carriedSegment(
+  from: CarriedFrom,
+  change: BlockChange,
+  timeZone: string,
+  offset: "prefer" | "ignore"
+) {
+  const { start, end } = carriedTimes(from, change, timeZone, offset);
+  const visibleStart =
+    "start" in from && start.equals(from.start) ? from.segmentStart : start;
+  const day = "day" in from ? from.day : from.segmentStart.toPlainDate();
+  const target = day.add({ days: change.days });
+  const piece = daySegment(visibleStart, end, target, timeZone);
+  return piece && { start, end, ...piece };
 }
 
 /**
@@ -318,4 +347,11 @@ export function isOverTrayButtonCorner({
 }): boolean {
   "worklet";
   return x < left + EDGE_PAGE_ZONE_PT && y > bottom - TRAY_BUTTON_CORNER_PT;
+}
+
+/** Above the block, below it, or inside it if neither end fits. */
+export function timeTagTop(top: number, height: number, viewport: number) {
+  "worklet";
+  const room = 22;
+  return top >= room ? -room : Math.min(height + 6, viewport - top - room);
 }
