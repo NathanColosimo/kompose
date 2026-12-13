@@ -84,12 +84,14 @@ const staged = (top: number) =>
 function ChipTap({
   children,
   id,
+  onLayout,
   onPick,
   onStage,
   swap,
 }: {
   children: React.ReactElement;
   id: string;
+  onLayout: (event: LayoutChangeEvent) => void;
   onPick: (list: string) => void;
   onStage: (list: string | null) => void;
   swap: SharedValue<string | null>;
@@ -111,7 +113,12 @@ function ChipTap({
       }
     },
   });
-  return <GestureDetector gesture={tap}>{children}</GestureDetector>;
+  // Inside the detector each chip reports x = 0. Measure in the scroll row.
+  return (
+    <View onLayout={onLayout}>
+      <GestureDetector gesture={tap}>{children}</GestureDetector>
+    </View>
+  );
 }
 
 type TaskListItem =
@@ -168,12 +175,14 @@ function ListChips({
     if (!(chip && width)) {
       return;
     }
-    const left = chip.x - CHIP_EDGE;
-    const right = chip.x + chip.width + CHIP_EDGE - width;
-    if (left < x) {
-      scroll.current?.scrollTo({ animated, x: Math.max(left, 0) });
-    } else if (right > x) {
-      scroll.current?.scrollTo({ animated, x: right });
+    const right = chip.x + chip.width;
+    if (chip.x < x) {
+      scroll.current?.scrollTo({
+        animated,
+        x: Math.max(chip.x - CHIP_EDGE, 0),
+      });
+    } else if (right > x + width) {
+      scroll.current?.scrollTo({ animated, x: right + CHIP_EDGE - width });
     }
   }
 
@@ -195,12 +204,14 @@ function ListChips({
 
   function namedChip(id: string, label: string) {
     return (
-      <ChipTap id={id} onPick={onPick} onStage={onStage} swap={swap}>
-        <FormChip
-          active={list === id}
-          onLayout={chipLayout(id)}
-          onPress={() => onPick(id)}
-        >
+      <ChipTap
+        id={id}
+        onLayout={chipLayout(id)}
+        onPick={onPick}
+        onStage={onStage}
+        swap={swap}
+      >
+        <FormChip active={list === id} onPress={() => onPick(id)}>
           {label}
         </FormChip>
       </ChipTap>
@@ -234,6 +245,7 @@ function ListChips({
           <ChipTap
             id={tag.id}
             key={tag.id}
+            onLayout={chipLayout(tag.id)}
             onPick={onPick}
             onStage={onStage}
             swap={swap}
@@ -241,7 +253,6 @@ function ListChips({
             <FormChip
               accessibilityLabel={tag.name}
               active={active}
-              onLayout={chipLayout(tag.id)}
               onPress={() => onPick(tag.id)}
             >
               {active ? (
