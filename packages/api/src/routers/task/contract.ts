@@ -187,6 +187,11 @@ export const listTasksParamsSchema = z.object({
     .describe("Earliest due date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
+  parentTaskId: z
+    .uuidv7()
+    .describe("Only subtasks of this task.")
+    .nullable()
+    .optional(),
   limit: z
     .int()
     .min(1)
@@ -241,10 +246,33 @@ export const createTask = oc
   .output(z.array(taskSelectSchemaWithTags)); // Returns array (single for non-recurring, multiple for recurring)
 
 export const updateTask = oc
-  .errors({ BAD_REQUEST: {}, ...taskNotFound })
+  .errors({
+    BAD_REQUEST: {},
+    ...taskNotFound,
+    SUBTASKS_OUTSIDE_PARENT: {
+      data: z.object({
+        subtasks: z.array(z.object({ id: z.string(), title: z.string() })),
+      }),
+      message:
+        "The new dates would leave subtasks outside them. Move the subtasks inside, or keep the old dates.",
+      status: 400,
+    },
+  })
   .input(
     z.object({
+      completeOpenSubtasks: z
+        .boolean()
+        .describe(
+          "When the task ends up done, also mark its unfinished subtasks done. Without it, subtasks keep their status."
+        )
+        .optional(),
       id: z.uuidv7(),
+      moveSubtasksInside: z
+        .boolean()
+        .describe(
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates inside instead of refusing the update."
+        )
+        .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: updateScopeSchema,
       task: clientTaskUpdateSchema,

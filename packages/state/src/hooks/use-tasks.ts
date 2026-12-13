@@ -82,6 +82,7 @@ export function useTasks(options: UseTasksOptions = {}) {
         id: optimisticId,
         isException: false,
         links: task.links ?? [],
+        parentTaskId: task.parentTaskId ?? null,
         recurrence: null,
         seriesMasterId: null,
         startDate: task.startDate ?? null,

@@ -127,6 +127,37 @@ catch-up. On the first event of each replacement stream the client refreshes
 tasks, calendars and day data to cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+## Subtasks
+
+A subtask is an ordinary task whose `parentTaskId` points at another task.
+Checklist items are something else: Markdown lines at the start of the
+notes (`checklist.ts`), with no dates or status of their own.
+
+- **The rules live in `@kompose/api/routers/task/subtasks`**, which the
+  server and both apps import, so an editor can refuse what the server would.
+  The server checks every write after making it, inside one transaction, so a
+  write that breaks a rule leaves nothing behind whatever path made it
+  (create, an edit, a conversion to a series).
+- **One level, never repeating, same user.** Recurrence would copy one
+  parent's subtasks into every occurrence, so it is refused both ways.
+- **Dates:** a subtask's start and due dates each fall within the parent's,
+  inclusive, and an end the parent leaves unset doesn't bound. A timed
+  subtask's block ends by midnight after the parent's due day, measured in
+  wall-clock time: the server has no time zone, so the apps don't apply one
+  either.
+- **A write never moves or completes subtasks unless it asks.** A parent's
+  new dates that leave subtasks outside fail with `SUBTASKS_OUTSIDE_PARENT`,
+  whose data lists them; `moveSubtasksInside: true` moves them instead
+  (`moveSubtaskInsideParent` has the rule). `completeOpenSubtasks: true` on
+  an update that leaves the parent done finishes its open subtasks. A
+  subtask's status never changes its parent's.
+- **Each write locks the parent rows it checks** (`FOR UPDATE`), so a new
+  subtask and a parent's new dates can't both pass against the other's old
+  state.
+- Deleting a parent deletes its subtasks (the foreign key cascades).
+- The apps derive subtask counts and parent titles from the `tasks.list`
+  cache; there is no separate endpoint.
+
 ## Task presentation rules
 
 `deriveTaskPresentation(task, ctx)` is the one

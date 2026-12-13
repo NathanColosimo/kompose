@@ -85,10 +85,20 @@ export const taskRouter = {
       ? { ...input.task, links: dedupeLinks(input.task.links) }
       : input.task;
     const tasks = yield* TaskService.use((service) =>
-      service.updateTask(context.user.id, input.id, task, input.scope)
+      service.updateTask(context.user.id, input.id, task, input.scope, {
+        completeOpenSubtasks: input.completeOpenSubtasks,
+        moveSubtasksInside: input.moveSubtasksInside,
+      })
     ).pipe(
       Effect.catchTags({
         InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        SubtasksOutsideParentError: (cause) =>
+          Effect.fail(
+            errors.SUBTASKS_OUTSIDE_PARENT({
+              cause,
+              data: { subtasks: [...cause.subtasks] },
+            })
+          ),
         TaskNotFoundError: sendAs(errors.NOT_FOUND),
       })
     );

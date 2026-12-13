@@ -15,6 +15,7 @@ const sentTask = (id: string, title: string) => ({
   id,
   isException: false,
   links: [],
+  parentTaskId: null,
   recurrence: null,
   seriesMasterId: null,
   startDate: "2026-12-04",

@@ -44,6 +44,7 @@ function makeTask(
     id: "task",
     isException: false,
     links: [],
+    parentTaskId: null,
     recurrence: null,
     seriesMasterId: null,
     startDate: null,

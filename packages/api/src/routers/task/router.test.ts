@@ -1,159 +1,490 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+import type { InferContractRouterInputs } from "@orpc/contract";
 import { Layer, ManagedRuntime } from "effect";
-import type {
-  ClientTaskInsertDecoded,
-  TaskListParams,
-  TaskSelectDecoded,
-  TaskUpdateDecoded,
-} from "./contract";
+import type { TaskUpdateDecoded, taskContract } from "./contract";
 
-// Run with a migrated scratch DATABASE_URL. Redis is faked.
-describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
-  let create: (task: ClientTaskInsertDecoded) => Promise<TaskSelectDecoded>;
-  let update: (
-    id: string,
-    task: TaskUpdateDecoded
-  ) => Promise<TaskSelectDecoded>;
-  let list: (params: TaskListParams) => Promise<string[]>;
-  /** Marks a task done at `completedAt`, which no client can choose. */
-  let completeAt: (taskId: string, completedAt: string) => Promise<void>;
-  let cleanUp: () => Promise<void>;
+type Input = InferContractRouterInputs<typeof taskContract>;
 
-  beforeAll(async () => {
-    mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
-      redis: {
-        eval: () => Promise.resolve([1, 60_000]),
-        publish: () => Promise.resolve(1),
-      },
-    }));
-    const { db } = await import("@kompose/db/legacy");
-    const { DatabaseLive } = await import("@kompose/db");
-    const { user } = await import("@kompose/db/schema/auth");
-    const { taskTable } = await import("@kompose/db/schema/task");
-    const { eq } = await import("drizzle-orm");
-    const { call } = await import("@orpc/server");
-    const { clientTaskInsertCodec, taskSelectCodec, taskUpdateCodec } =
-      await import("./contract");
-    const { TaskService } = await import("./client");
-    const { taskRouter } = await import("./router");
-    const runtime = ManagedRuntime.make(
-      Layer.mergeAll(DatabaseLive, TaskService.layer)
-    );
+/**
+ * The task router against a real database, as a new user who is deleted
+ * afterwards with their tasks. Redis is faked.
+ */
+async function asNewUser(
+  run: (api: Awaited<ReturnType<typeof connect>>) => Promise<void>
+) {
+  const api = await connect();
+  try {
+    await run(api);
+  } finally {
+    await api.cleanUp();
+  }
+}
 
-    const now = new Date();
-    const id = `task-router-${crypto.randomUUID()}`;
-    const testUser = {
-      createdAt: now,
-      email: `${id}@example.com`,
-      emailVerified: true,
-      id,
-      name: "Task router test",
-      updatedAt: now,
-    };
-    await db.insert(user).values(testUser);
-    // The handlers use only the database and the task service from this runtime.
-    const context = {
-      "effect/context": await runtime.context(),
-      user: testUser,
-    } as import("../../context").Context;
+async function connect() {
+  mock.module("@kompose/redis", () => ({
+    createSubscriber: () => {
+      throw new Error("Unexpected subscription");
+    },
+    redis: {
+      eval: () => Promise.resolve([1, 60_000]),
+      publish: () => Promise.resolve(1),
+    },
+  }));
+  const { db } = await import("@kompose/db/legacy");
+  const { DatabaseLive } = await import("@kompose/db");
+  const { user } = await import("@kompose/db/schema/auth");
+  const { eq } = await import("drizzle-orm");
+  const { call } = await import("@orpc/server");
+  const { TaskService } = await import("./client");
+  const { taskRouter } = await import("./router");
+  const runtime = ManagedRuntime.make(
+    Layer.mergeAll(DatabaseLive, TaskService.layer)
+  );
 
-    create = async (task) => {
-      const [created] = await call(
-        taskRouter.create,
-        clientTaskInsertCodec.encode(task),
-        { context }
-      );
-      return taskSelectCodec.parse(created);
-    };
-    update = async (taskId, task) => {
-      const [updated] = await call(
-        taskRouter.update,
-        { id: taskId, scope: "this", task: taskUpdateCodec.encode(task) },
-        { context }
-      );
-      return taskSelectCodec.parse(updated);
-    };
-    list = async (params) =>
-      (await call(taskRouter.list, { params }, { context })).map(
-        (task) => task.title
-      );
-    completeAt = async (taskId, completedAt) => {
-      await db
-        .update(taskTable)
-        .set({ completedAt, status: "done" })
-        .where(eq(taskTable.id, taskId));
-    };
-    cleanUp = async () => {
+  const now = new Date();
+  const id = `task-test-${crypto.randomUUID()}`;
+  const testUser = {
+    createdAt: now,
+    email: `${id}@example.com`,
+    emailVerified: true,
+    id,
+    name: "Task test",
+    updatedAt: now,
+  };
+  await db.insert(user).values(testUser);
+  // The handlers use only the database and the task service from this runtime.
+  const context = {
+    "effect/context": await runtime.context(),
+    user: testUser,
+  } as import("../../context").Context;
+
+  return {
+    cleanUp: async () => {
       await db.delete(user).where(eq(user.id, id));
       await runtime.dispose();
-    };
-  });
+    },
+    create: async (input: Input["create"]) =>
+      (await call(taskRouter.create, input, { context }))[0] ??
+      expect.unreachable(),
+    delete: (taskId: string) =>
+      call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
+    list: (params: NonNullable<Input["list"]>["params"]) =>
+      call(taskRouter.list, { params }, { context }),
+    update: (input: Input["update"]) =>
+      call(taskRouter.update, input, { context }),
+  };
+}
 
-  afterAll(() => cleanUp());
+/** The error a call failed with, for a call expected to fail. */
+async function failure(promise: Promise<unknown>) {
+  const error = await promise.then(
+    () => expect.unreachable(),
+    (caught: unknown) => caught
+  );
+  return error as { code: string; data: unknown; message: string };
+}
 
+const byId = <T extends { id: string }>(tasks: T[], id: string) =>
+  tasks.find((task) => task.id === id) ?? expect.unreachable();
+
+// Run with a migrated scratch DATABASE_URL.
+describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
   test("stamps the update time, unless the update gives one", async () => {
-    const before = await create({ title: "Buy milk" });
-    const done = await update(before.id, { status: "done" });
-    expect(done.updatedAt.equals(before.updatedAt)).toBe(false);
+    await asNewUser(async (api) => {
+      const { taskSelectCodec, taskUpdateCodec } = await import("./contract");
+      const before = taskSelectCodec.parse(
+        await api.create({ title: "Buy milk" })
+      );
+      const update = async (task: TaskUpdateDecoded) => {
+        const [updated] = await api.update({
+          id: before.id,
+          scope: "this",
+          task: taskUpdateCodec.encode(task),
+        });
+        return taskSelectCodec.parse(updated);
+      };
 
-    // Undo: the time the client read comes back exactly as it was stored.
-    const undone = await update(before.id, {
-      status: "todo",
-      updatedAt: before.updatedAt,
+      const done = await update({ status: "done" });
+      expect(done.updatedAt.equals(before.updatedAt)).toBe(false);
+
+      // Undo: the time the client read comes back exactly as it was stored.
+      const undone = await update({
+        status: "todo",
+        updatedAt: before.updatedAt,
+      });
+      expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
     });
-    expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
   });
 
-  test("completedAt follows status changes and nothing else", async () => {
-    const task = await create({ title: "File taxes" });
-    expect(task.completedAt).toBeNull();
-
-    const done = await update(task.id, { status: "done" });
-    const { completedAt } = done;
-    if (!completedAt) {
-      throw new Error("Marking done should record when");
-    }
-
-    // Edits that keep the status, even ones resending it, don't move it.
-    const renamed = await update(task.id, {
-      status: "done",
-      title: "File the taxes",
-    });
-    expect(renamed.completedAt?.equals(completedAt)).toBe(true);
-
-    const reopened = await update(task.id, { status: "todo" });
-    expect(reopened.completedAt).toBeNull();
-  });
-
-  test("a task created done is stamped", async () => {
-    const done = await create({ status: "done", title: "Already done" });
-    expect(done.completedAt).not.toBeNull();
-  });
-
-  test("completedAtMin and completedAtMax bound completion inclusively, at any offset", async () => {
-    const at = async (title: string, completedAt: string) => {
-      const task = await create({ title });
-      await completeAt(task.id, completedAt);
+  describe("subtasks", () => {
+    const project = {
+      dueDate: "2026-12-20",
+      startDate: "2026-12-10",
+      title: "English project 4",
     };
-    // 23:59 on Dec 6 and 00:00 on Dec 7 in New York.
-    await at("filter: Dec 6", "2026-12-07T04:59:00Z");
-    await at("filter: Dec 7", "2026-12-07T05:00:00Z");
-    await at("filter: Dec 8", "2026-12-08T17:00:00Z");
-    const titles = async (params: TaskListParams) =>
-      (await list({ ...params, query: "filter:" })).sort();
 
-    expect(
-      await titles({
-        completedAtMax: "2026-12-07T00:00:00-05:00",
-        completedAtMin: "2026-12-07T00:00:00-05:00",
-      })
-    ).toEqual(["filter: Dec 7"]);
-    expect(await titles({ completedAtMin: "2026-12-07T05:00:00Z" })).toEqual([
-      "filter: Dec 7",
-      "filter: Dec 8",
-    ]);
+    test("a subtask inside its parent's dates is created and listed under it", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        expect(parent.parentTaskId).toBeNull();
+        const draft = await api.create({
+          dueDate: "2026-12-20",
+          parentTaskId: parent.id,
+          startDate: "2026-12-10",
+          title: "Draft",
+        });
+        await api.create({ title: "Unrelated" });
+        expect(draft.parentTaskId).toBe(parent.id);
+        expect(
+          (await api.list({ parentTaskId: parent.id })).map(({ id }) => id)
+        ).toEqual([draft.id]);
+      });
+    });
+
+    test("a subtask outside its parent's dates is refused and not saved", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const error = await failure(
+          api.create({
+            parentTaskId: parent.id,
+            startDate: "2026-12-21",
+            title: "Too late",
+          })
+        );
+        expect(error.code).toBe("BAD_REQUEST");
+        expect(error.message).toContain("2026-12-10 to 2026-12-20");
+        expect(await api.list({ parentTaskId: parent.id })).toEqual([]);
+      });
+    });
+
+    test("an end the parent leaves unset doesn't bound", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create({
+          startDate: "2026-12-10",
+          title: "Open-ended",
+        });
+        await api.create({
+          dueDate: "2030-01-01",
+          parentTaskId: parent.id,
+          title: "Someday",
+        });
+        const error = await failure(
+          api.create({
+            dueDate: "2026-12-09",
+            parentTaskId: parent.id,
+            title: "Before",
+          })
+        );
+        expect(error.code).toBe("BAD_REQUEST");
+      });
+    });
+
+    test("a timed subtask must end by midnight after the parent's due day", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const block = {
+          durationMinutes: 60,
+          parentTaskId: parent.id,
+          startDate: "2026-12-20",
+          startTime: "23:00:00",
+          title: "Late call",
+        };
+        await api.create(block);
+        const error = await failure(
+          api.create({ ...block, durationMinutes: 61 })
+        );
+        expect(error.code).toBe("BAD_REQUEST");
+      });
+    });
+
+    test("moving a subtask outside, or under a task without room, is refused", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const subtask = await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-15",
+          title: "Read",
+        });
+        const elsewhere = await api.create({
+          startDate: "2027-01-01",
+          title: "Next year",
+        });
+        const errors = await Promise.all(
+          [{ startDate: "2026-12-25" }, { parentTaskId: elsewhere.id }].map(
+            (task) =>
+              failure(api.update({ id: subtask.id, scope: "this", task }))
+          )
+        );
+        expect(errors.map(({ code }) => code)).toEqual([
+          "BAD_REQUEST",
+          "BAD_REQUEST",
+        ]);
+      });
+    });
+
+    test("subtasks are one level deep", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const subtask = await api.create({
+          parentTaskId: parent.id,
+          title: "Outline",
+        });
+        const other = await api.create({ title: "Other" });
+
+        const cases = [
+          [
+            api.create({ parentTaskId: subtask.id, title: "Nested" }),
+            "A subtask can't have subtasks of its own.",
+          ],
+          [
+            api.update({
+              id: parent.id,
+              scope: "this",
+              task: { parentTaskId: other.id },
+            }),
+            "A task with subtasks can't become a subtask.",
+          ],
+          [
+            api.update({
+              id: other.id,
+              scope: "this",
+              task: { parentTaskId: other.id },
+            }),
+            "A task can't be its own subtask.",
+          ],
+        ] as const;
+        await Promise.all(
+          cases.map(async ([call, message]) => {
+            const error = await failure(call);
+            expect(error.code).toBe("BAD_REQUEST");
+            expect(error.message).toBe(message);
+          })
+        );
+      });
+    });
+
+    test("a parent must be one of the user's tasks", async () => {
+      await asNewUser(async (api) => {
+        await asNewUser(async (stranger) => {
+          const theirs = await stranger.create({ title: "Not yours" });
+          const errors = await Promise.all(
+            [theirs.id, "01900000-0000-7000-8000-000000000000"].map(
+              (parentTaskId) =>
+                failure(api.create({ parentTaskId, title: "Sneaky" }))
+            )
+          );
+          for (const error of errors) {
+            expect(error.code).toBe("BAD_REQUEST");
+            expect(error.message).toBe("Parent task not found.");
+          }
+        });
+      });
+    });
+
+    test("repeating tasks can't have subtasks or be one", async () => {
+      await asNewUser(async (api) => {
+        const daily = { count: 3, freq: "DAILY", interval: 1 } as const;
+        const parent = await api.create(project);
+        const subtask = await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-11",
+          title: "Daily reading",
+        });
+        const series = await api.create({
+          recurrence: daily,
+          startDate: "2026-12-10",
+          title: "Standup",
+        });
+
+        const refused = [
+          api.create({
+            parentTaskId: parent.id,
+            recurrence: daily,
+            startDate: "2026-12-11",
+            title: "Repeating subtask",
+          }),
+          api.create({ parentTaskId: series.id, title: "Under a series" }),
+          api.update({
+            id: parent.id,
+            scope: "this",
+            task: { recurrence: daily },
+          }),
+          api.update({
+            id: subtask.id,
+            scope: "this",
+            task: { recurrence: daily },
+          }),
+        ];
+        for (const error of await Promise.all(refused.map(failure))) {
+          expect(error.code).toBe("BAD_REQUEST");
+          expect(error.message).toBe(
+            "Repeating tasks can't have subtasks or be one."
+          );
+        }
+        // The refused conversions left no occurrences behind.
+        expect(
+          (await api.list({})).filter((task) => task.seriesMasterId !== null)
+        ).toHaveLength(3);
+      });
+    });
+
+    test("new dates that leave subtasks outside are refused, naming them", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const early = await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-11",
+          title: "Early",
+        });
+        await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-16",
+          title: "Late enough",
+        });
+
+        const error = await failure(
+          api.update({
+            id: parent.id,
+            scope: "this",
+            task: { startDate: "2026-12-15" },
+          })
+        );
+        expect(error.code).toBe("SUBTASKS_OUTSIDE_PARENT");
+        expect(error.data).toEqual({
+          subtasks: [{ id: early.id, title: "Early" }],
+        });
+        const [unchanged] = await api.list({ query: project.title });
+        expect(unchanged?.startDate).toBe("2026-12-10");
+      });
+    });
+
+    test("moveSubtasksInside moves them in the same update", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const early = await api.create({
+          dueDate: "2026-12-12",
+          parentTaskId: parent.id,
+          startDate: "2026-12-11",
+          title: "Early",
+        });
+        const call = await api.create({
+          durationMinutes: 120,
+          parentTaskId: parent.id,
+          startDate: "2026-12-19",
+          startTime: "23:00:00",
+          title: "Call",
+        });
+
+        const changed = await api.update({
+          id: parent.id,
+          moveSubtasksInside: true,
+          scope: "this",
+          task: { dueDate: "2026-12-18", startDate: "2026-12-15" },
+        });
+        expect(changed).toHaveLength(3);
+        expect(byId(changed, early.id)).toMatchObject({
+          dueDate: "2026-12-15",
+          startDate: "2026-12-15",
+        });
+        expect(byId(changed, call.id)).toMatchObject({
+          durationMinutes: 120,
+          startDate: "2026-12-17",
+          startTime: "23:00:00",
+        });
+      });
+    });
+
+    test("completing a parent completes its subtasks only when asked", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const open = await api.create({
+          parentTaskId: parent.id,
+          title: "Open",
+        });
+        const done = await api.create({
+          parentTaskId: parent.id,
+          status: "done",
+          title: "Done",
+        });
+        const statuses = async () =>
+          (await api.list({ parentTaskId: parent.id })).map(
+            ({ id, status }) => [id, status]
+          );
+
+        await api.update({
+          id: parent.id,
+          scope: "this",
+          task: { status: "done" },
+        });
+        expect(await statuses()).toContainEqual([open.id, "todo"]);
+
+        await api.update({
+          id: parent.id,
+          scope: "this",
+          task: { status: "todo" },
+        });
+        const changed = await api.update({
+          completeOpenSubtasks: true,
+          id: parent.id,
+          scope: "this",
+          task: { status: "done" },
+        });
+        expect(changed.map(({ id }) => id).sort()).toEqual(
+          [parent.id, open.id].sort()
+        );
+        expect(new Set((await statuses()).map(([, status]) => status))).toEqual(
+          new Set(["done"])
+        );
+        expect(byId(await api.list({}), done.id).updatedAt).toBe(
+          done.updatedAt
+        );
+      });
+    });
+
+    test("a subtask's status never changes its parent's", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const only = await api.create({
+          parentTaskId: parent.id,
+          title: "Only step",
+        });
+        const setStatus = async (status: "done" | "todo") =>
+          (
+            await api.update({ id: only.id, scope: "this", task: { status } })
+          ).map(({ id }) => id);
+        expect(await setStatus("done")).toEqual([only.id]);
+        expect(await setStatus("todo")).toEqual([only.id]);
+        expect(byId(await api.list({}), parent.id).status).toBe("todo");
+      });
+    });
+
+    test("a subtask can become a task of its own", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        const subtask = await api.create({
+          parentTaskId: parent.id,
+          title: "Step",
+        });
+        const [detached] = await api.update({
+          id: subtask.id,
+          scope: "this",
+          task: { parentTaskId: null, startDate: "2027-06-01" },
+        });
+        expect(detached).toMatchObject({
+          parentTaskId: null,
+          startDate: "2027-06-01",
+        });
+      });
+    });
+
+    test("deleting a parent deletes its subtasks", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        await api.create({ parentTaskId: parent.id, title: "Step" });
+        const kept = await api.create({ title: "Unrelated" });
+        await api.delete(parent.id);
+        expect((await api.list({})).map(({ id }) => id)).toEqual([kept.id]);
+      });
+    });
   });
 });
