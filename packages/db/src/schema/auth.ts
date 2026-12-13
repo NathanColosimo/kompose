@@ -40,6 +40,8 @@ export const session = pgTable(
   (table) => [index("session_userId_idx").on(table.userId)]
 );
 
+export const providerAccountIndex = "account_providerId_accountId_uidx";
+
 export const account = pgTable(
   "account",
   {
@@ -67,10 +69,7 @@ export const account = pgTable(
     index("account_userId_idx").on(table.userId),
     // Sign-in finds the account by these two columns. Unique, so two links
     // that finish together can't give one provider account to two rows.
-    uniqueIndex("account_providerId_accountId_uidx").on(
-      table.providerId,
-      table.accountId
-    ),
+    uniqueIndex(providerAccountIndex).on(table.providerId, table.accountId),
   ]
 );
 

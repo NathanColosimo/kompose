@@ -1,11 +1,50 @@
+import { providerAccountIndex } from "@kompose/db/schema/auth";
 import { getPluginForProvider } from "@kompose/plugins";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import {
   APIError,
+  callbackOAuth,
   createAuthMiddleware,
   getOAuthState,
   getSessionFromCtx,
 } from "better-auth/api";
+import { z } from "zod";
+
+const providerAccountConflict = z.object({
+  cause: z.object({
+    code: z.literal("23505"),
+    constraint_name: z.literal(providerAccountIndex),
+  }),
+});
+
+/**
+ * Better Auth checks ownership before inserting. If another link wins between
+ * those operations, the callback lets the insert error escape as a 500.
+ * Override only this request's adapter, never the shared one.
+ */
+export const handleLinkConflict = createAuthMiddleware((ctx) => {
+  if (ctx.path !== callbackOAuth.path) {
+    return Promise.resolve();
+  }
+  const adapter = ctx.context.internalAdapter;
+  ctx.context.internalAdapter = {
+    ...adapter,
+    async createAccount(account) {
+      try {
+        return await adapter.createAccount(account);
+      } catch (error) {
+        if (
+          providerAccountConflict.safeParse(error).success &&
+          (await getOAuthState())?.link
+        ) {
+          throw ctx.redirect("/oauth/account-already-linked");
+        }
+        throw error;
+      }
+    },
+  };
+  return Promise.resolve();
+});
 
 /**
  * Whether an account from this provider signs in to Kompose. An account from
