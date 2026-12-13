@@ -5,18 +5,22 @@ import {
 } from "@kompose/db/schema/activity";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
+import type { PluginId } from "@kompose/plugins";
 import { pluginIds } from "@kompose/plugins";
+import { nutritionTargets, priorityMetric } from "@kompose/plugins/metrics";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
 import { authed } from "../..";
 import { pluginServers } from "../../plugin-servers";
 import { publishToUser } from "../../realtime/sync";
+import { readPriorities, sourceProcedures } from "./priorities";
 
 const INSERT_ROWS = 5000;
 
 const os = authed.days;
 
 export const daysRouter = {
+  ...sourceProcedures,
   list: os.list.effect(function* ({ context, input }) {
     const db = yield* Database;
     const userId = context.user.id;
@@ -34,7 +38,7 @@ export const daysRouter = {
       { concurrency: "unbounded", discard: true }
     );
 
-    const [metricRows, activities] = yield* Effect.all(
+    const [metricRows, activities, priorities] = yield* Effect.all(
       [
         db
           .select({
@@ -80,21 +84,24 @@ export const daysRouter = {
             )
           )
           .orderBy(activityTable.startAt),
+        readPriorities(userId),
       ],
       { concurrency: "unbounded" }
     ).pipe(Effect.orDie);
 
-    // Two plugins can report the same number for a day. The apps get one:
-    // the row of the plugin that comes first in the list.
-    const metrics = new Map<string, (typeof metricRows)[number]>();
+    // A target can accompany a diary but cannot win a day with no food.
+    // Choose sources first so targets may arrive before or after their totals.
+    const selected = new Map<string, PluginId>();
     for (const row of metricRows) {
-      const key = `${row.date} ${row.metric}`;
-      const kept = metrics.get(key);
-      if (
-        !kept ||
-        pluginIds.indexOf(row.pluginId) < pluginIds.indexOf(kept.pluginId)
-      ) {
-        metrics.set(key, row);
+      if (row.metric in nutritionTargets) {
+        continue;
+      }
+      const metric = priorityMetric(row.metric);
+      const key = `${row.date} ${metric}`;
+      const kept = selected.get(key);
+      const order = priorities.get(metric) ?? pluginIds;
+      if (!kept || order.indexOf(row.pluginId) < order.indexOf(kept)) {
+        selected.set(key, row.pluginId);
       }
     }
 
@@ -109,7 +116,11 @@ export const daysRouter = {
           startAt: startAt.toISOString(),
         };
       }),
-      metrics: [...metrics.values()],
+      metrics: metricRows.filter(
+        (row) =>
+          selected.get(`${row.date} ${priorityMetric(row.metric)}`) ===
+          row.pluginId
+      ),
     };
   }),
 

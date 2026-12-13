@@ -1,3 +1,6 @@
+import { pluginIds } from "@kompose/plugins";
+import type { DayMetric } from "@kompose/plugins/metrics";
+import { priorityMetric, readingNames } from "@kompose/plugins/metrics";
 import {
   date,
   doublePrecision,
@@ -7,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createSelectSchema } from "drizzle-orm/zod";
+import { user } from "./auth";
 import { connectionTable } from "./connection";
 
 /**
@@ -14,24 +18,18 @@ import { connectionTable } from "./connection";
  * each has one unit, so rows from two plugins compare directly. The units are
  * in documents/plugins.md.
  */
-export const dayMetrics = [
-  "carbohydrates_g",
-  "carbohydrates_target_g",
-  "energy_burned_kcal",
-  "energy_eaten_kcal",
-  "energy_target_kcal",
-  "fat_g",
-  "fat_target_g",
-  "protein_g",
-  "protein_target_g",
-  "recovery_score",
-  "sleep_duration_min",
-  "sleep_performance",
-  "steps",
-  "strain",
-] as const;
+export type { DayMetric } from "@kompose/plugins/metrics";
 
-export type DayMetric = (typeof dayMetrics)[number];
+// Drizzle needs nonempty tuples. Both lists come from the fixed catalog.
+export const dayMetrics = Object.keys(readingNames) as [
+  DayMetric,
+  ...DayMetric[],
+];
+type Priority = ReturnType<typeof priorityMetric>;
+export const priorityMetrics = [...new Set(dayMetrics.map(priorityMetric))] as [
+  Priority,
+  ...Priority[],
+];
 
 /**
  * One number about one day, from one connection: its recovery score, how
@@ -55,3 +53,16 @@ export const dayMetricTable = pgTable(
 );
 
 export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);
+
+/** Preferences survive unlinking. Only the readings belong to a connection. */
+export const metricPriorityTable = pgTable(
+  "metric_priority",
+  {
+    metric: text("metric", { enum: priorityMetrics }).notNull(),
+    sources: text("sources", { enum: pluginIds }).array().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.metric] })]
+);

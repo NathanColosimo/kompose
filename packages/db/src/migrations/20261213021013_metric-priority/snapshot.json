@@ -1,0 +1,146 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c50260f0-8a6d-4737-870c-ca173f3379c1",
+  "prevIds": [
+    "2b8a6df5-2abf-43dc-9dc9-db732cab7ec7"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "metric_priority"
+      ],
+      "writes": [
+        "s|tbl|public.metric_priority",
+        "n|tbl|public.metric_priority",
+        "e|tbl|public.metric_priority",
+        "n|rel|public.metric_priority",
+        "n|type|public.metric_priority",
+        "n|rel|public.metric_priority_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "metric_priority"
+      ],
+      "writes": [
+        "s|fk|public.metric_priority.metric_priority_user_id_user_id_fkey",
+        "n|fk|public.metric_priority.metric_priority_user_id_user_id_fkey",
+        "e|fk|public.metric_priority.metric_priority_user_id_user_id_fkey",
+        "n|con|public.metric_priority.metric_priority_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.metric_priority",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.metric_priority.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "metric_priority",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metric_priority",
+        "name": "metric",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metric_priority",
+        "name": "sources",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metric_priority",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metric_priority",
+        "name": "metric_priority_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metric_priority",
+        "name": "metric_priority_pkey",
+        "columns": [
+          "user_id",
+          "metric"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
