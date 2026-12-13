@@ -33,6 +33,10 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
+import {
+  subtasksDeletedWith,
+  subtasksGoing,
+} from "@/components/tasks/subtasks";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -54,7 +58,7 @@ import {
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
-import { askDeleteTask } from "@/lib/scope-alert";
+import { useAskDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
@@ -754,6 +758,7 @@ export default function TasksScreen() {
 
   const { completeAll, completing, isNoticeShown, toggleDone, undoNotice } =
     useTaskTicks();
+  const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -839,11 +844,15 @@ export default function TasksScreen() {
 
   function deleteSelected() {
     const count = selectedTasks.length;
+    const going = subtasksGoing(
+      subtasksDeletedWith(tasksQuery.data ?? [], selectedTasks),
+      count
+    );
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
       selectedTasks.some((task) => task.seriesMasterId)
-        ? "This can't be undone. A repeating task loses this occurrence only."
-        : "This can't be undone.",
+        ? `${going}This can't be undone. A repeating task loses this occurrence only.`
+        : `${going}This can't be undone.`,
       [
         { style: "cancel", text: "Cancel" },
         {
@@ -986,10 +995,7 @@ export default function TasksScreen() {
       {selected ? (
         <SelectionBar
           canComplete={selectedTodo.length > 0}
-          onComplete={() => {
-            setSelected(null);
-            completeAll(selectedTodo);
-          }}
+          onComplete={() => completeAll(selectedTodo, () => setSelected(null))}
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}
           onSchedule={(date) => {

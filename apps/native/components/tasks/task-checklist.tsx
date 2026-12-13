@@ -6,7 +6,14 @@ import {
   writeChecklist,
   writtenItems,
 } from "@kompose/state/checklist";
-import { Check, Menu, Plus, Trash2, Undo2 } from "lucide-react-native";
+import {
+  Check,
+  ListTree,
+  Menu,
+  Plus,
+  Trash2,
+  Undo2,
+} from "lucide-react-native";
 import React from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -21,7 +28,12 @@ import {
 } from "@/components/form/form";
 import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
-import { FullSwipe, SWIPE_SPRING } from "@/components/tasks/swipe-actions";
+import {
+  FullSwipe,
+  SWIPE_ACTION_WIDTH,
+  SWIPE_SPRING,
+  SwipeAction,
+} from "@/components/tasks/swipe-actions";
 import { ROW_LEAVES, ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -51,22 +63,30 @@ const keyOf = (row: Row) => row.key;
 
 /**
  * An item a swipe to the right ticks, or unticks, and one to the left
- * deletes, as a task's row in a list.
+ * deletes, as a task's row in a list. Where the item can become a subtask,
+ * a swipe to the left shows Subtask and Delete instead, as a task row shows
+ * its buttons.
  */
 function SwipedItem({
   children,
   done,
   enabled,
   onDelete,
+  onMakeSubtask,
   onTick,
 }: {
   children: React.ReactNode;
   done: boolean;
   enabled: boolean;
   onDelete: () => void;
+  onMakeSubtask?: () => void;
   onTick: () => void;
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
+  function run(action: () => void) {
+    swipeable.current?.close();
+    action();
+  }
   return (
     <ReanimatedSwipeable
       animationOptions={SWIPE_SPRING}
@@ -78,7 +98,9 @@ function SwipedItem({
           swipeable.current?.close();
           return;
         }
-        onDelete();
+        if (!onMakeSubtask) {
+          onDelete();
+        }
       }}
       overshootFriction={8}
       ref={swipeable}
@@ -91,17 +113,43 @@ function SwipedItem({
           side="left"
         />
       )}
-      renderRightActions={(opened, moved) => (
-        <FullSwipe
-          className="bg-destructive"
-          icon={Trash2}
-          label="Delete"
-          moved={moved}
-          opened={opened}
-          side="right"
-          tint="text-white"
-        />
-      )}
+      renderRightActions={(opened, moved) =>
+        onMakeSubtask ? (
+          <View className="flex-row">
+            <SwipeAction
+              className="bg-foreground"
+              icon={ListTree}
+              label="Subtask"
+              onPress={() => run(onMakeSubtask)}
+              opened={opened}
+              shownBy={0.9}
+              shownFrom={0.45}
+              tint="text-background"
+            />
+            <SwipeAction
+              className="bg-destructive"
+              icon={Trash2}
+              label="Delete"
+              onPress={() => run(onDelete)}
+              opened={opened}
+              shownBy={0.45}
+              shownFrom={0.05}
+              tint="text-white"
+            />
+          </View>
+        ) : (
+          <FullSwipe
+            className="bg-destructive"
+            icon={Trash2}
+            label="Delete"
+            moved={moved}
+            opened={opened}
+            side="right"
+            tint="text-white"
+          />
+        )
+      }
+      rightThreshold={onMakeSubtask ? SWIPE_ACTION_WIDTH * 0.6 : undefined}
     >
       {/* Over what a swipe uncovers. */}
       <View className="bg-card">{children}</View>
@@ -113,11 +161,17 @@ export function TaskChecklist({
   description,
   onArrange,
   onChange,
+  onMakeSubtask,
 }: {
   description: string;
   /** As `onChange`, for an item ticked or dragged to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
+  /**
+   * Make a subtask with an item's text, and take the item out of the saved
+   * notes. The item leaves this list as an edit.
+   */
+  onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
@@ -154,6 +208,19 @@ export function TaskChecklist({
       adding,
       tell
     );
+  }
+
+  function makeSubtask(row: Row, make: (item: ChecklistItem) => void) {
+    const text = row.text.trim();
+    if (!text) {
+      return;
+    }
+    make({ done: row.done, text });
+    change(
+      rows.filter((each) => each.key !== row.key),
+      adding
+    );
+    setIsClosingUp(true);
   }
 
   function add() {
@@ -257,6 +324,11 @@ export function TaskChecklist({
                   );
                   setIsClosingUp(true);
                 }}
+                onMakeSubtask={
+                  onMakeSubtask
+                    ? () => makeSubtask(row, onMakeSubtask)
+                    : undefined
+                }
                 onTick={() =>
                   changeRow(row.key, { done: !row.done }, onArrange)
                 }

@@ -63,3 +63,21 @@ export function useSubtaskFacts(
     progress: useAtomValue(subtaskProgressAtomFamily(task.id)),
   };
 }
+
+/**
+ * Every task's `SubtaskFacts`, for a list that draws its tasks in one loop,
+ * such as a calendar day's blocks, where each can't read its own.
+ */
+export const subtaskFactsAtom = atom((get) => {
+  const progress = get(progressByParentAtom);
+  const titles = get(titlesByIdAtom);
+  return (
+    task: Pick<TaskSelectDecoded, "id" | "parentTaskId">
+  ): SubtaskFacts => ({
+    parentTitle:
+      task.parentTaskId === null
+        ? null
+        : (titles.get(task.parentTaskId) ?? null),
+    progress: progress.get(task.id) ?? null,
+  });
+});

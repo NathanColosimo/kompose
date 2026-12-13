@@ -2,6 +2,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { outsideParentMessage } from "@kompose/state/subtasks";
 import {
   formatDayLabel,
   formatDuration,
@@ -46,6 +47,10 @@ import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
+import {
+  SubtaskParentRow,
+  TaskSubtasks,
+} from "@/components/tasks/task-subtasks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -399,9 +404,14 @@ function TaskForm({
   const tags = tagsQuery.data ?? [];
 
   const {
+    canNest,
+    canRepeat,
     canSave,
     draft,
     hasChanges,
+    makeSubtask,
+    parent,
+    parentLeft,
     requestDelete,
     save,
     savedTitle,
@@ -525,7 +535,11 @@ function TaskForm({
         rightButtons={task ? 2 : 1}
         title={savedTitle || draft.title}
       >
-        <FormSection>
+        <FormSection
+          footer={parentLeft ? outsideParentMessage(parentLeft) : undefined}
+          footerIsError
+        >
+          {parent ? <SubtaskParentRow parent={parent} /> : null}
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
@@ -534,13 +548,16 @@ function TaskForm({
             togglePicker={togglePicker}
             updateDraft={updateDraft}
           />
-          <TaskRepeatRows
-            draft={draft}
-            isUntilOpen={openPicker === "until"}
-            onToggleUntil={() => togglePicker("until")}
-            today={today}
-            updateDraft={updateDraft}
-          />
+          {/* A subtask or a parent can't repeat. */}
+          {canRepeat ? (
+            <TaskRepeatRows
+              draft={draft}
+              isUntilOpen={openPicker === "until"}
+              onToggleUntil={() => togglePicker("until")}
+              today={today}
+              updateDraft={updateDraft}
+            />
+          ) : null}
         </FormSection>
 
         <TaskChecklist
@@ -549,7 +566,10 @@ function TaskForm({
           onChange={(description) =>
             updateDraft((current) => ({ ...current, description }))
           }
+          onMakeSubtask={canNest ? makeSubtask : undefined}
         />
+
+        {task && canNest ? <TaskSubtasks parent={task} today={today} /> : null}
 
         {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">

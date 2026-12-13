@@ -633,6 +633,7 @@ export default function CalendarTab() {
     deleteTask: { mutate: removeTask },
     tasksQuery,
     updateTask: { mutate: mutateTask },
+    updateTaskOrAsk,
   } = useTasks();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
@@ -808,14 +809,15 @@ export default function CalendarTab() {
     ]
   );
 
+  // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
-      mutateTask({
+      updateTaskOrAsk({
         id: task.id,
         scope: "this",
         task: { status: task.status === "done" ? "todo" : "done" },
       }),
-    [mutateTask]
+    [updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays

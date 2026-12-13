@@ -1,14 +1,26 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import type { Temporal } from "temporal-polyfill";
+import type { Completion } from "@/components/tasks/subtasks";
+import {
+  completedMessage,
+  completionsFor,
+  openSubtasksOf,
+} from "@/components/tasks/subtasks";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
+import { askFinishSubtasks } from "@/lib/scope-alert";
 
 // Long enough to see the check in its place: with the write and the next
 // frame, it is on screen for about 200 ms before the row leaves.
 const COMPLETE_BEAT_MS = 100;
 
+type Undone = Pick<TaskSelectDecoded, "id" | "updatedAt">;
+
 export function useTaskTicks() {
+  const queryClient = useQueryClient();
   const { updateTask } = useTasks();
   // A mutation is a new object on every render; its functions are not, and
   // the rows of a list are drawn again when what they call changes.
@@ -22,10 +34,10 @@ export function useTaskTicks() {
   // write, whichever list or screen is shown by then.
   const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
   // The tasks the Undo notice is about, each with the `updatedAt` it had
-  // before it was completed.
+  // before it was completed, and the subtasks its write finished.
   const { hide, notice, show } = useUndoNotice<{
     message: string;
-    tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
+    tasks: (Undone & { subtasks: Undone[] })[];
   }>();
 
   function setIsCompleting(id: string, isCompleting: boolean) {
@@ -41,26 +53,58 @@ export function useTaskTicks() {
   }
 
   /** Returns what hides this notice, unless a later one has replaced it. */
-  function offerUndo(tasks: TaskSelectDecoded[]) {
+  function offerUndo(completions: Completion[]) {
+    const undone = ({ id, updatedAt }: Undone) => ({ id, updatedAt });
     const shown = {
-      message:
-        tasks.length === 1
-          ? `Completed “${tasks[0]?.title}”`
-          : `Completed ${tasks.length} tasks`,
-      tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
+      message: completedMessage(completions),
+      tasks: completions.map(({ subtasks, task }) => ({
+        ...undone(task),
+        subtasks: subtasks.map(undone),
+      })),
     };
     show(shown);
     return () => hide(shown);
   }
 
-  function writeDone(tasks: TaskSelectDecoded[], hideNotice: () => void) {
-    for (const task of tasks) {
+  function writeDone(completions: Completion[], hideNotice: () => void) {
+    for (const { completeOpenSubtasks, task } of completions) {
       beats.current.delete(task.id);
-      updateAndWait({ id: task.id, scope: "this", task: { status: "done" } })
+      updateAndWait({
+        completeOpenSubtasks,
+        id: task.id,
+        scope: "this",
+        task: { status: "done" },
+      })
         // `notifyError` has shown the failure, and the task is to-do again.
         .catch(hideNotice)
         .finally(() => setIsCompleting(task.id, false));
     }
+  }
+
+  /**
+   * `finish` gets `tasks` once it's known what to do with their open
+   * subtasks: when they have any, the user is asked whether to finish them
+   * too, and Cancel finishes nothing.
+   */
+  function whenAnswered(
+    tasks: TaskSelectDecoded[],
+    finish: (completions: Completion[]) => void
+  ) {
+    const open = openSubtasksOf(
+      queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
+      tasks
+    );
+    if (open.size === 0) {
+      finish(completionsFor(tasks, open, null));
+      return;
+    }
+    const openCount = [...open.values()].reduce(
+      (count, subtasks) => count + subtasks.length,
+      0
+    );
+    askFinishSubtasks({ openCount, taskCount: tasks.length }, (all) =>
+      finish(completionsFor(tasks, open, all))
+    );
   }
 
   /** Stops a completion still in its beat. False when `id` has none. */
@@ -92,18 +136,24 @@ export function useTaskTicks() {
       markTodo(task.id);
     } else {
       // Undo shows with the check; the row leaves after the beat.
-      const hideNotice = offerUndo([task]);
-      setIsCompleting(task.id, true);
-      beats.current.set(
-        task.id,
-        setTimeout(() => writeDone([task], hideNotice), COMPLETE_BEAT_MS)
-      );
+      whenAnswered([task], (completions) => {
+        const hideNotice = offerUndo(completions);
+        setIsCompleting(task.id, true);
+        beats.current.set(
+          task.id,
+          setTimeout(() => writeDone(completions, hideNotice), COMPLETE_BEAT_MS)
+        );
+      });
     }
   }
 
   return {
-    completeAll: (tasks: TaskSelectDecoded[]) =>
-      writeDone(tasks, offerUndo(tasks)),
+    /** `onStart` runs once they're being finished, not on Cancel. */
+    completeAll: (tasks: TaskSelectDecoded[], onStart: () => void) =>
+      whenAnswered(tasks, (completions) => {
+        onStart();
+        writeDone(completions, offerUndo(completions));
+      }),
     completing,
     isNoticeShown: notice !== null,
     toggleDone,
@@ -114,8 +164,13 @@ export function useTaskTicks() {
         onUndo={() => {
           hide();
           for (const task of notice.tasks) {
-            if (!cancelBeat(task.id)) {
-              markTodo(task.id, task.updatedAt);
+            if (cancelBeat(task.id)) {
+              // Never written, so neither were its subtasks.
+              continue;
+            }
+            markTodo(task.id, task.updatedAt);
+            for (const subtask of task.subtasks) {
+              markTodo(subtask.id, subtask.updatedAt);
             }
           }
         }}

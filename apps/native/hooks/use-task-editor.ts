@@ -3,8 +3,18 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { ChecklistItem } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
+import type {
+  TaskQuestion,
+  TaskUpdateVariables,
+} from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  canHaveSubtasks,
+  parentLeftBy,
+  parentOf,
+} from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -16,7 +26,11 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
-import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
+import {
+  askTaskQuestion,
+  askTaskSaveScope,
+  useAskDeleteTask,
+} from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
@@ -138,11 +152,31 @@ export function useTaskEditor({
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
-  const { createTask, updateTask, deleteTask } = useTasks();
+  const {
+    createTask,
+    deleteTask,
+    makeSubtaskFromItem,
+    tasksQuery,
+    updateTask,
+    updateTaskOrAsk,
+  } = useTasks();
+  const askDeleteTask = useAskDeleteTask();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
   const draft = { ...untouched, ...edits };
+
+  const tasks = tasksQuery.data ?? [];
+  const parent = task && parentOf(tasks, task);
+  const hasSubtasks = task
+    ? tasks.some((other) => other.parentTaskId === task.id)
+    : false;
+  // A subtask's dates stay inside its parent's; the server refuses too.
+  const parentLeft = task && parentLeftBy(tasks, task.id, draft);
+  // Repeating and subtasks rule each other out, in the draft as when saved.
+  const canRepeat =
+    (parent === null && !hasSubtasks) || draft.recurrence !== null;
+  const canNest = task !== null && canHaveSubtasks(task) && !draft.recurrence;
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
     setEdits((current) => {
@@ -171,12 +205,28 @@ export function useTaskEditor({
   const canSave = Boolean(
     savedTitle &&
       draft.durationMinutes > 0 &&
-      (!draft.recurrence || draft.startDate)
+      (!draft.recurrence || draft.startDate) &&
+      !parentLeft
   );
   const hasChanges = task
     ? scopeDecisionFor(draft, task).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
+
+  /**
+   * Finishing a task with open subtasks asks first whether to finish them
+   * too; the page stays open on Cancel.
+   */
+  function send(update: TaskUpdateVariables) {
+    const askThenClose = (question: TaskQuestion) =>
+      askTaskQuestion(question, (flags) => {
+        updateTask.mutate({ ...question.update, ...flags });
+        onClose();
+      });
+    if (updateTaskOrAsk(update, askThenClose)) {
+      onClose();
+    }
+  }
 
   function commitUpdate(
     target: TaskSelectDecoded,
@@ -186,7 +236,7 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
-    updateTask.mutate({
+    send({
       id: target.id,
       scope,
       task: {
@@ -194,7 +244,6 @@ export function useTaskEditor({
         ...writtenFields(nextDraft, null),
       },
     });
-    onClose();
   }
 
   function saveOver(target: TaskSelectDecoded, nextDraft: TaskDraft) {
@@ -245,8 +294,7 @@ export function useTaskEditor({
     }
     const status = draft.status === "done" ? "todo" : "done";
     if (!hasChanges) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
+      send({ id: task.id, scope: "this", task: { status } });
       return;
     }
     if (canSave) {
@@ -263,6 +311,13 @@ export function useTaskEditor({
     updateDraft((current) => ({ ...current, description }));
   }
 
+  /** The item leaves the saved notes once the subtask exists. */
+  function makeSubtask(item: ChecklistItem) {
+    if (task) {
+      makeSubtaskFromItem(task.id, item);
+    }
+  }
+
   function requestDelete() {
     if (!task) {
       return;
@@ -275,9 +330,14 @@ export function useTaskEditor({
   }
 
   return {
+    canNest,
+    canRepeat,
     canSave,
     draft,
     hasChanges,
+    makeSubtask,
+    parent,
+    parentLeft,
     requestDelete,
     save,
     savedTitle,

@@ -20,7 +20,7 @@ import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { usePaneSize } from "@/lib/layout";
-import { askDeleteTask } from "@/lib/scope-alert";
+import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
 
 /**
@@ -41,6 +41,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 
   const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
+  const askDeleteTask = useAskDeleteTask();
 
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [drawnRows, setDrawnRows] = React.useState(FIRST_ROWS);

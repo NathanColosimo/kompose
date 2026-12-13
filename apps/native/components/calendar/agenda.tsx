@@ -11,6 +11,7 @@ import {
   monthWindows,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import type {
   DayItem,
   DaySegment,
@@ -327,7 +328,7 @@ export function TaskRow({
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const details = taskDetails(task, today);
+  const details = taskDetails(task, useSubtaskFacts(task), today);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];

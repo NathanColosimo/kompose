@@ -11,7 +11,7 @@ import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
 import { DELETE_FAILED } from "@/hooks/use-event-editor";
 import { useWorkspaceRole } from "@/lib/layout";
-import { askDeleteEvent, askDeleteTask } from "@/lib/scope-alert";
+import { askDeleteEvent, useAskDeleteTask } from "@/lib/scope-alert";
 
 /** A block's menu in the workspace (`BlockMenu`). */
 export interface BlockMenuSpec {
@@ -68,6 +68,7 @@ export function useBlockMenus({
     createEvent: { mutate: addEvent },
     deleteEvent: { mutate: removeEvent },
   } = useGoogleEventMutations();
+  const askDeleteTask = useAskDeleteTask();
   const menuOf = useCallback<BlockMenuOf>(
     (what, resize) => {
       const putDown = () => setLifted(null);
@@ -158,6 +159,7 @@ export function useBlockMenus({
     },
     [
       addEvent,
+      askDeleteTask,
       onOpenEvent,
       onOpenTask,
       onToggleTask,
