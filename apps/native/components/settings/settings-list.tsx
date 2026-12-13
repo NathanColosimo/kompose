@@ -133,14 +133,16 @@ export function SettingsRow({
 }
 
 export function SettingsLink({
+  detail,
   href,
   leading,
   title,
   value,
   warning = false,
 }: {
+  detail?: string;
   href: Href;
-  leading: ReactNode;
+  leading?: ReactNode;
   title: string;
   value?: string;
   warning?: boolean;
@@ -159,6 +161,7 @@ export function SettingsLink({
           />
         </>
       }
+      detail={detail}
       leading={leading}
       onPress={() => router.push(href)}
       title={title}

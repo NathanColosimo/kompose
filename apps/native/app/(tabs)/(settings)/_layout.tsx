@@ -16,6 +16,10 @@ export default function SettingsLayout() {
         options={{ title: "Appearance" }}
       />
       <Stack.Screen name="settings/agents" options={{ title: "AI agents" }} />
+      <Stack.Screen
+        name="settings/sources/[scope]"
+        options={{ title: "Metric sources" }}
+      />
       {/* The page sets its title to the plugin's name. */}
       <Stack.Screen
         name="settings/connections/[plugin]"
