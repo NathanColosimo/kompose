@@ -20,6 +20,7 @@ const occurrence = (
   startDate: string,
   status: TaskSelect["status"]
 ): TaskSelect => ({
+  completedAt: status === "done" ? `${startDate}T18:00:00Z` : null,
   createdAt: "2026-11-10T00:00:00Z",
   description: null,
   dueDate: null,
@@ -41,9 +42,10 @@ const occurrence = (
   userId: "user",
 });
 
+/** Edits the first occurrence and every later one; "unchanged" sends no status for a done first occurrence. */
 async function saveFollowing(
   recurrence: TaskRecurrence | undefined,
-  status: "todo" | "done" = "done"
+  status: "todo" | "done" | "unchanged" = "done"
 ) {
   let rows = [
     occurrence("first", "2026-11-10", status === "done" ? "todo" : "done"),
@@ -130,7 +132,7 @@ async function saveFollowing(
         "first",
         {
           recurrence,
-          status,
+          ...(status === "unchanged" ? {} : { status }),
           title: "After",
         },
         "following"
@@ -146,10 +148,15 @@ async function saveFollowing(
   return rows;
 }
 
+const completedAt = (rows: TaskSelect[]) =>
+  rows.map((row) => row.completedAt?.slice(0, 10) ?? null);
+const today = new Date().toISOString().slice(0, 10);
+
 test("Mark done with following edits changes only the selected occurrence's status", async () => {
   const rows = await saveFollowing(undefined);
   expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
   expect(rows.map((row) => row.status)).toEqual(["done", "todo", "done"]);
+  expect(completedAt(rows)).toEqual([today, null, "2026-11-12"]);
 });
 
 test("Mark done with a new pattern completes only the selected replacement", async () => {
@@ -160,11 +167,22 @@ test("Mark done with a new pattern completes only the selected replacement", asy
     "2026-11-14",
   ]);
   expect(rows.map((row) => row.status)).toEqual(["done", "todo", "todo"]);
+  expect(completedAt(rows)).toEqual([today, null, null]);
+});
+
+test("A new pattern keeps when the selected occurrence was done", async () => {
+  const rows = await saveFollowing(
+    { freq: "DAILY", interval: 2, count: 3 },
+    "unchanged"
+  );
+  expect(rows.map((row) => row.status)).toEqual(["done", "todo", "todo"]);
+  expect(completedAt(rows)).toEqual(["2026-11-10", null, null]);
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
   const rows = await saveFollowing(undefined, "todo");
   expect(rows.map((row) => row.status)).toEqual(["todo", "todo", "done"]);
+  expect(completedAt(rows)).toEqual([null, null, "2026-11-12"]);
 });
 
 test("Following edits that send the series' unchanged pattern keep its occurrences", async () => {

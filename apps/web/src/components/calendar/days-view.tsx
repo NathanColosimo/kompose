@@ -1,6 +1,7 @@
 "use client";
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { doneCountsByDay } from "@kompose/api/routers/task/presentation";
 import { pluginName } from "@kompose/plugins";
 import {
   currentDateAtom,
@@ -302,6 +303,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   const today = useAtomValue(todayPlainDateAtom);
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
+  const doneCounts = useMemo(
+    () => doneCountsByDay(tasks, timeZone),
+    [tasks, timeZone]
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
@@ -585,6 +590,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                 return (
                   <DayHeader
                     date={day}
+                    doneCount={doneCounts.get(dayKey) ?? 0}
                     key={dayKey}
                     metrics={metricsByDay.get(dayKey)}
                     onBackToWeek={backToWeek}

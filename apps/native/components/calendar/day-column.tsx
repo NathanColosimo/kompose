@@ -41,6 +41,7 @@ import {
   Activity,
   CalendarDays,
   ChevronLeft,
+  CircleCheck,
   Flame,
   Heart,
   HeartPulse,
@@ -508,12 +509,14 @@ export function recoveryColor(score: number): string {
 function dayHeaderLabel(
   day: Temporal.PlainDate,
   metrics: DayMetrics | undefined,
-  isToday: boolean
+  isToday: boolean,
+  doneCount = 0
 ): string {
   return [
     isToday ? "Today" : null,
     formatLongDay(day),
     ...(metrics ? describeDayMetrics(metrics) : []),
+    doneCount > 0 ? `${doneCount} done` : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -586,15 +589,26 @@ function DayStats({ metrics }: { metrics: DayMetrics }) {
   );
 }
 
-function DayCalories({
+/**
+ * How many tasks were done, then calories burned and eaten. The count comes
+ * first so it never wraps out of sight.
+ */
+function DayTotals({
+  doneCount,
   metrics,
   short,
 }: {
+  doneCount: number;
   metrics: DayMetrics | undefined;
   short: boolean;
 }) {
   const scale = useCalendarTextScale();
   const items = [
+    {
+      icon: CircleCheck,
+      key: "done",
+      value: doneCount > 0 ? doneCount : undefined,
+    },
     { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
     { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
   ].filter((item) => item.value !== undefined);
@@ -702,6 +716,7 @@ function BackToWeek({ onPress }: { onPress: () => void }) {
 export const DayHeader = memo(function DayHeaderInner({
   dayKey,
   dayWidth,
+  doneCount,
   inWeek,
   isToday,
   metrics,
@@ -712,6 +727,8 @@ export const DayHeader = memo(function DayHeaderInner({
   /** YYYY-MM-DD. */
   dayKey: string;
   dayWidth: number;
+  /** How many tasks the day's Done holds. */
+  doneCount: number;
   inWeek: boolean;
   isToday: boolean;
   metrics: DayMetrics | undefined;
@@ -727,7 +744,7 @@ export const DayHeader = memo(function DayHeaderInner({
   return (
     <Pressable
       accessibilityHint={metrics ? "Opens this day's numbers" : undefined}
-      accessibilityLabel={dayHeaderLabel(day, metrics, isToday)}
+      accessibilityLabel={dayHeaderLabel(day, metrics, isToday, doneCount)}
       accessibilityRole="button"
       accessible
       className={`border-border flex-1 items-center border-r px-0.5 ${isToday ? "bg-foreground/[0.03]" : ""} ${metrics ? "active:bg-foreground/10" : ""}`}
@@ -743,7 +760,11 @@ export const DayHeader = memo(function DayHeaderInner({
           {day.toLocaleString(undefined, { weekday: "short" })}
         </Text>
         <DayNumber day={day.day} isToday={isToday} />
-        <DayCalories metrics={metrics} short={dayWidth < WIDE_DAY_HEADER_PT} />
+        <DayTotals
+          doneCount={doneCount}
+          metrics={metrics}
+          short={dayWidth < WIDE_DAY_HEADER_PT}
+        />
       </View>
       {metrics && hasDayStats(metrics) ? <DayStats metrics={metrics} /> : null}
     </Pressable>

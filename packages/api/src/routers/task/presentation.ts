@@ -29,6 +29,34 @@ export interface TaskPresentation {
   section: (typeof TODAY_SECTION_ORDER)[number] | null;
 }
 
+/**
+ * The local day a done task was finished. Null for a task that isn't done
+ * or has no completion time: it is in no day's Done.
+ */
+function localCompletionDate(
+  task: Pick<TaskSelectDecoded, "completedAt" | "status">,
+  timeZone: string
+): Temporal.PlainDate | null {
+  return task.status === "done" && task.completedAt
+    ? task.completedAt.toZonedDateTimeISO(timeZone).toPlainDate()
+    : null;
+}
+
+/** How many tasks each local day's Done holds, by YYYY-MM-DD. */
+export function doneCountsByDay(
+  tasks: readonly TaskSelectDecoded[],
+  timeZone: string
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const task of tasks) {
+    const key = localCompletionDate(task, timeZone)?.toString();
+    if (key) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 function getSearchDestination(
   task: TaskSelectDecoded,
   {
@@ -85,9 +113,7 @@ export function deriveTaskPresentation(
             .add({ minutes: task.durationMinutes }),
           now
         ) < 0));
-  const completedDate = done
-    ? task.updatedAt.toZonedDateTimeISO(timeZone).toPlainDate()
-    : null;
+  const completedDate = localCompletionDate(task, timeZone);
   const isTargetToday = targetDate.equals(today);
 
   let section: TaskPresentation["section"] = null;

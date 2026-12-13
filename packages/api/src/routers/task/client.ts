@@ -14,6 +14,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
+import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
@@ -40,6 +41,10 @@ function stripSystemManagedTaskFields<
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
+/** The column holds UTC without an offset, so compare in UTC. */
+const utcFilter = (instant: string | null | undefined) =>
+  instant ? Temporal.Instant.from(instant).toString() : EmptyFilter;
+
 /**
  * The user's tasks with their tags, newest first. Params left unset don't
  * filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
@@ -53,6 +58,10 @@ const dbSelect = (userId: string, params: TaskListParams) =>
         limit: params.limit ?? undefined,
         orderBy: { createdAt: "desc", id: "asc" },
         where: {
+          completedAt: {
+            gte: utcFilter(params.completedAtMin),
+            lte: utcFilter(params.completedAtMax),
+          },
           dueDate: {
             gte: params.dueDateMin ?? EmptyFilter,
             lte: params.dueDateMax ?? EmptyFilter,
@@ -825,7 +834,7 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 
   // Completion belongs to the selected occurrence, even when its edits
   // apply to the series. A regenerated first row replaces that occurrence.
-  const { status, ...seriesInput } = input;
+  const { completedAt, status, ...seriesInput } = input;
   const updatedTasks = recurrenceChanged
     ? yield* regenerateOccurrences(userId, task, seriesInput)
     : yield* updateSeriesWithScaledDates(userId, task, seriesInput);
@@ -834,7 +843,10 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
     (task.isException ? task : updatedTasks[0]);
   const selectedStatus = status ?? task.status;
   if (selected && selected.status !== selectedStatus) {
-    yield* dbUpdate(userId, selected.id, { status: selectedStatus });
+    yield* dbUpdate(userId, selected.id, {
+      completedAt: completedAt === undefined ? task.completedAt : completedAt,
+      status: selectedStatus,
+    });
     if (!updatedTasks.some((row) => row.id === selected.id)) {
       updatedTasks.push(selected);
     }
@@ -874,7 +886,10 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       const { tagIds, ...unsafeTaskInput } = input;
-      const taskInput = stripSystemManagedTaskFields(unsafeTaskInput);
+      const taskInput = {
+        ...stripSystemManagedTaskFields(unsafeTaskInput),
+        completedAt: input.status === "done" ? new Date().toISOString() : null,
+      };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
 
       // Non-recurring task: simple insert
@@ -934,7 +949,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return yield* Effect.fail(new TaskNotFoundError({ taskId }));
       }
 
-      const { createdAt: _createdAt, tagIds, ...dbInput } = input;
+      const { createdAt: _createdAt, tagIds, ...rest } = input;
+      const dbInput = {
+        ...rest,
+        ...completedAtChange(
+          task.status,
+          rest.status,
+          new Date().toISOString()
+        ),
+      };
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =

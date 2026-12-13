@@ -4,7 +4,10 @@ import type {
   TaskPresentation,
   TaskSearchDestination,
 } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  deriveTaskPresentation,
+  doneCountsByDay,
+} from "@kompose/api/routers/task/presentation";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
@@ -36,6 +39,7 @@ function makeTask(
   overrides: Partial<TaskSelectDecoded> = {}
 ): TaskSelectDecoded {
   return {
+    completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,
     dueDate: null,
@@ -457,12 +461,13 @@ describe("time boundaries", () => {
     ).toBe("overdue");
   });
 
-  test("Done uses the local update date; tag Done includes older completions", () => {
+  test("Done uses the local completion date, not the last edit; tag Done includes older completions", () => {
     const task = makeTask({
+      completedAt: Temporal.Instant.from("2026-11-06T02:00:00Z"),
       dueDate: past,
       startDate: future,
       status: "done",
-      updatedAt: Temporal.Instant.from("2026-11-06T02:00:00Z"),
+      updatedAt: now.toInstant(),
     });
     expect(deriveTaskPresentation(task, context).section).toBeNull();
     expect(
@@ -478,6 +483,30 @@ describe("time boundaries", () => {
       deriveTaskPresentation(task, { ...context, timeZone: "Asia/Tokyo" })
         .section
     ).toBe("done");
+  });
+
+  test("each day's done count is the size of that day's Done", () => {
+    const tasks = [
+      makeTask({ id: "a", status: "done" }),
+      makeTask({ id: "b", status: "done" }),
+      makeTask({
+        completedAt: Temporal.Instant.from("2026-11-06T04:59:00Z"),
+        id: "c",
+        status: "done",
+      }),
+      makeTask({ completedAt: null, id: "d", status: "done" }),
+      makeTask({ id: "e" }),
+    ];
+    const counts = doneCountsByDay(tasks, timeZone);
+    expect(Object.fromEntries(counts)).toEqual({
+      [past.toString()]: 1,
+      [today.toString()]: 2,
+    });
+    for (const targetDate of [past, today]) {
+      expect(counts.get(targetDate.toString())).toBe(
+        getTaskSections(tasks, { ...context, targetDate }).doneTasks.length
+      );
+    }
   });
 });
 
@@ -538,11 +567,16 @@ describe("section grouping and ordering", () => {
       id: "oldest-inbox",
       updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
-    const newestDone = makeTask({ id: "newest-done", status: "done" });
+    const newestDone = makeTask({
+      id: "newest-done",
+      status: "done",
+      updatedAt: now.subtract({ days: 3 }).toInstant(),
+    });
+    // Edited after it was done; completion still orders it.
     const oldestDone = makeTask({
+      completedAt: now.subtract({ days: 2 }).toInstant(),
       id: "oldest-done",
       status: "done",
-      updatedAt: now.subtract({ days: 2 }).toInstant(),
     });
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),

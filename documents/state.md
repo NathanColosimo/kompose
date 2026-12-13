@@ -149,8 +149,10 @@ all read it.
   - Today's Unplanned also holds every unfinished task due today that no
     other Today section holds, whatever its start date, so a task due today
     is in Today exactly once.
-- **Done:** completed tasks whose `updatedAt` falls on the selected local
-  date.
+- **Done:** completed tasks whose `completedAt` falls on the selected local
+  date. A done task without one is in no date's Done. The server sets
+  `completedAt` only when the status changes, so editing a done task keeps
+  it on its day. The calendar's day header counts the same tasks.
 - **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
   its date; Done is every completed one. Tag lists exclude recurring masters
   and occurrences.
@@ -158,12 +160,12 @@ all read it.
   for a task with both scheduling fields, then Inbox. Other overdue tasks
   open today's sidebar with an explicit date, before their own start date is
   considered. Remaining unfinished dated untimed tasks open their own date.
-  Completed untimed tasks open the local date of their last update, the
-  same date used by Done.
+  Completed untimed tasks open their local completion date, the same date
+  used by Done.
 - **Order:** Inbox sorts by newest update. Date sections keep query order.
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
-  Done by newest update.
+  Done by newest completion.
 
 `bun test` in `packages/state` covers the 64 combinations of start date,
 start time, due date and completion, each across past, today and future

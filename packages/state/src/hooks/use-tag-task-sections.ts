@@ -119,7 +119,12 @@ export function getTagTaskSections(
     }
     return Temporal.Instant.compare(b.updatedAt, a.updatedAt);
   });
-  doneTasks.sort((a, b) => Temporal.Instant.compare(b.updatedAt, a.updatedAt));
+  doneTasks.sort((a, b) =>
+    Temporal.Instant.compare(
+      b.completedAt ?? b.updatedAt,
+      a.completedAt ?? a.updatedAt
+    )
+  );
 
   return {
     doneTasks,

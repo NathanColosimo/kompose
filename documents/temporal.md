@@ -11,7 +11,7 @@ and native `Date` boundaries.
 | `PlainDate` | Calendar dates: task start dates and due dates |
 | `PlainTime` | Time of day: task start times |
 | `ZonedDateTime` | A date and time in a timezone: calendar positions and event bounds |
-| `Instant` | UTC timestamps: task creation/update times and API instants |
+| `Instant` | UTC timestamps: task creation, update and completion times, and API instants |
 
 `currentDateAtom` stores a `PlainDate`; `timezoneAtom` stores a timezone ID.
 Both live in `packages/state/src/atoms/current-date.ts`.
@@ -44,7 +44,7 @@ from `packages/api/src/lib/temporal-codecs.ts`:
 
 - `plainDateCodec`: `YYYY-MM-DD` ↔ `Temporal.PlainDate`
 - `plainTimeCodec`: time string ↔ `Temporal.PlainTime`
-- `instantCodec`: timestamp string ↔ `Temporal.Instant` for `createdAt` and `updatedAt`
+- `instantCodec`: timestamp string ↔ `Temporal.Instant` for `createdAt`, `updatedAt` and `completedAt`
 
 `useTasks` (`packages/state/src/hooks/use-tasks.ts`) encodes mutation inputs
 and decodes responses, so callers pass Temporal values for task scheduling,

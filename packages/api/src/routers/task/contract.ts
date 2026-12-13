@@ -45,7 +45,9 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
   tagIds: tagIdsSchema.optional(),
 });
 
+// Only the server records when a task was done.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
+  completedAt: true,
   createdAt: true,
   updatedAt: true,
   userId: true,
@@ -54,6 +56,7 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
 // A task's ID, owner and creation time never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
+    completedAt: true,
     createdAt: true,
     id: true,
     userId: true,
@@ -67,6 +70,25 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
       .optional(),
   });
 
+type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
+
+/**
+ * What a write of `nextStatus` does to the `completedAt` of a task stored
+ * with `status`. Only a status change moves it: done stamps `now`, anything
+ * else clears it. The server and the apps' optimistic updates both spread
+ * this into the task.
+ */
+export function completedAtChange<T>(
+  status: TaskStatus,
+  nextStatus: TaskStatus | undefined,
+  now: T
+): { completedAt?: T | null } {
+  if (nextStatus === undefined || nextStatus === status) {
+    return {};
+  }
+  return { completedAt: nextStatus === "done" ? now : null };
+}
+
 // ============================================================================
 // SELECT CODEC (for API responses - decodes strings to Temporal)
 // ============================================================================
@@ -77,6 +99,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
  * Note: recurrence stays as-is (already typed correctly from schema)
  */
 export const taskSelectCodec = taskSelectSchemaWithTags.extend({
+  completedAt: instantCodec.nullable(),
   createdAt: instantCodec,
   dueDate: plainDateCodec.nullable(),
   startDate: plainDateCodec.nullable(),
@@ -134,6 +157,20 @@ export type ClientTaskInsertDecoded = z.output<typeof clientTaskInsertCodec>;
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
 
 export const listTasksParamsSchema = z.object({
+  completedAtMax: z.iso
+    .datetime({ offset: true })
+    .describe(
+      "Latest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-13T23:59:59.999999-05:00 for through the end of Dec 13. Only done tasks have one."
+    )
+    .nullable()
+    .optional(),
+  completedAtMin: z.iso
+    .datetime({ offset: true })
+    .describe(
+      "Earliest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-07T00:00:00-05:00 for from the start of Dec 7. Only done tasks have one."
+    )
+    .nullable()
+    .optional(),
   dueDateMax: z.iso
     .date()
     .describe("Latest due date to include (YYYY-MM-DD).")

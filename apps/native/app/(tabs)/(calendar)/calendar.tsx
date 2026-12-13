@@ -1,4 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { doneCountsByDay } from "@kompose/api/routers/task/presentation";
 import { allDayLayout } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
@@ -663,6 +664,10 @@ export default function CalendarTab() {
     () => tasksByDay(tasksQuery.data ?? [], timeZone),
     [tasksQuery.data, timeZone]
   );
+  const doneCounts = useMemo(
+    () => doneCountsByDay(tasksQuery.data ?? [], timeZone),
+    [tasksQuery.data, timeZone]
+  );
   const allDayItemsByDay = useMemo(() => {
     const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
     for (const [day, items] of allDayTasksByDay) {
@@ -1290,6 +1295,7 @@ export default function CalendarTab() {
                 <DayHeader
                   dayKey={key}
                   dayWidth={pager.dayWidth}
+                  doneCount={doneCounts.get(key) ?? 0}
                   inWeek={pager.count === 7}
                   isToday={key === todayKey}
                   metrics={metricsByDay.get(key)}
