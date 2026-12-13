@@ -59,12 +59,14 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   userId: true,
 });
 
-// A task's ID, owner and creation time never change through an update.
+// A task's ID, owner, creation time and series never change through an
+// update; the server sets `seriesMasterId` when it makes or splits a series.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
     completedAt: true,
     createdAt: true,
     id: true,
+    seriesMasterId: true,
     userId: true,
   })
   .extend({

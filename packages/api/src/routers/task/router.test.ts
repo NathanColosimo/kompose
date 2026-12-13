@@ -321,6 +321,21 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
             "Repeating tasks can't have subtasks or be one."
           );
         }
+        // A new pattern for the series replaces its rows; they can't be
+        // subtasks either.
+        const error = await failure(
+          api.update({
+            id: series.id,
+            scope: "following",
+            task: {
+              parentTaskId: parent.id,
+              recurrence: { ...daily, interval: 2 },
+            },
+          })
+        );
+        expect(error.message).toBe(
+          "Repeating tasks can't have subtasks or be one."
+        );
         // The refused conversions left no occurrences behind.
         expect(
           (await api.list({})).filter((task) => task.seriesMasterId !== null)
@@ -355,6 +370,28 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
         });
         const [unchanged] = await api.list({ query: project.title });
         expect(unchanged?.startDate).toBe("2026-12-10");
+      });
+    });
+
+    test("a parent with dated subtasks can't start after its due date", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create(project);
+        await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-12",
+          title: "Dated",
+        });
+        const error = await failure(
+          api.update({
+            id: parent.id,
+            moveSubtasksInside: true,
+            scope: "this",
+            task: { dueDate: "2026-12-14", startDate: "2026-12-16" },
+          })
+        );
+        expect(error.message).toBe(
+          "A task with dated subtasks can't start after its due date."
+        );
       });
     });
 

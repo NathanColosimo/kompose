@@ -8,6 +8,7 @@ import type {
   TaskUpdate,
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
+import type { SQL } from "drizzle-orm";
 import { and, asc, EmptyFilter, eq, gte, inArray, ne } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
@@ -133,17 +134,26 @@ const dbSelectSubtasks = (userId: string, parentIds: string[]) =>
       .pipe(Effect.orDie);
   });
 
-const dbCompleteSubtasks = (userId: string, parentTaskId: string) =>
+/**
+ * Updates the parent's subtasks that match `where`. One moved to another
+ * parent since it was read is skipped.
+ */
+const dbUpdateSubtasks = (
+  userId: string,
+  parentTaskId: string,
+  input: TaskUpdate,
+  where: SQL
+) =>
   Effect.gen(function* () {
     const db = yield* Database;
     return yield* db
       .update(taskTable)
-      .set({ status: "done" })
+      .set(input)
       .where(
         and(
           eq(taskTable.parentTaskId, parentTaskId),
           eq(taskTable.userId, userId),
-          ne(taskTable.status, "done")
+          where
         )
       )
       .returning()
@@ -724,6 +734,8 @@ function buildOccurrenceRowsFromTask(params: {
     id: uuidv7(),
     isException: false,
     links: input.links ?? task.links,
+    parentTaskId:
+      input.parentTaskId === undefined ? task.parentTaskId : input.parentTaskId,
     recurrence: null,
     seriesMasterId: params.seriesMasterId,
     startDate: date.toString(),
@@ -997,19 +1009,29 @@ const updateSubtasksOf = Effect.fn("updateSubtasksOf")(function* (
   subtasks: TaskSelect[],
   options: SubtaskOptions
 ) {
-  const nesting = subtaskNestingError(
-    { hasSubtasks: false, recurring: false },
-    parent
-  );
-  if (nesting) {
+  // `checkParents` has refused a subtask with subtasks of its own.
+  if (parent.seriesMasterId !== null) {
     return yield* Effect.fail(
-      new InvalidTaskError({ message: nestingMessages[nesting] })
+      new InvalidTaskError({ message: nestingMessages.recurring })
     );
   }
   const dates = toParentDates(parent);
   const outside = subtasks.filter(
     (subtask) => !isSubtaskInsideParent(toSchedule(subtask), dates)
   );
+  if (
+    outside.length > 0 &&
+    dates.startDate &&
+    dates.dueDate &&
+    Temporal.PlainDate.compare(dates.startDate, dates.dueDate) > 0
+  ) {
+    // No day is inside, so there is nowhere to move them.
+    return yield* Effect.fail(
+      new InvalidTaskError({
+        message: "A task with dated subtasks can't start after its due date.",
+      })
+    );
+  }
   if (outside.length > 0 && !options.moveSubtasksInside) {
     return yield* Effect.fail(
       new SubtasksOutsideParentError({
@@ -1021,15 +1043,27 @@ const updateSubtasksOf = Effect.fn("updateSubtasksOf")(function* (
   for (const subtask of outside) {
     const moved = moveSubtaskInsideParent(toSchedule(subtask), dates);
     changed.push(
-      ...(yield* dbUpdate(userId, subtask.id, {
-        dueDate: moved.dueDate?.toString() ?? null,
-        durationMinutes: moved.durationMinutes,
-        startDate: moved.startDate?.toString() ?? null,
-      }))
+      ...(yield* dbUpdateSubtasks(
+        userId,
+        parent.id,
+        {
+          dueDate: moved.dueDate?.toString() ?? null,
+          durationMinutes: moved.durationMinutes,
+          startDate: moved.startDate?.toString() ?? null,
+        },
+        eq(taskTable.id, subtask.id)
+      ))
     );
   }
   if (options.completeOpenSubtasks && parent.status === "done") {
-    changed.push(...(yield* dbCompleteSubtasks(userId, parent.id)));
+    changed.push(
+      ...(yield* dbUpdateSubtasks(
+        userId,
+        parent.id,
+        { status: "done" },
+        ne(taskTable.status, "done")
+      ))
+    );
   }
   return changed;
 });

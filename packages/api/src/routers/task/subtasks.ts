@@ -108,8 +108,8 @@ export function isSubtaskInsideParent(
 }
 
 /**
- * The schedule "Move subtasks inside" gives a subtask, which then passes
- * `isSubtaskInsideParent`:
+ * The schedule "Move subtasks inside" gives a subtask. For a parent that
+ * doesn't start after its due date, it then passes `isSubtaskInsideParent`:
  *
  * 1. Its start and due dates each move to the nearest day of the parent's
  *    range. A date already inside, or unset, stays.

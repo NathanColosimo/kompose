@@ -110,21 +110,20 @@ describe("isSubtaskInsideParent", () => {
     ).toBe(true);
   });
 
-  test("blocks are measured in wall-clock time on nights the clocks change", () => {
-    // US clocks fall back on 2026-11-01 and spring forward on 2026-03-08.
-    // An hour's block from 23:00 ends at midnight either way.
-    for (const date of ["2026-11-01", "2026-03-08"]) {
-      expect(
-        isSubtaskInsideParent(
-          subtask({
-            durationMinutes: 60,
-            startDate: date,
-            startTime: "23:00:00",
-          }),
-          parent(date, date)
-        )
-      ).toBe(true);
-    }
+  test("blocks are measured in wall-clock time, even when clocks change at midnight", () => {
+    // Chile's clocks went back from midnight to 23:00 on 2026-04-04, so an
+    // hour from 23:30 really ended at 23:30 that day. The rule has no time
+    // zone and counts 00:30 the next day, as the server does.
+    expect(
+      isSubtaskInsideParent(
+        subtask({
+          durationMinutes: 60,
+          startDate: "2026-04-04",
+          startTime: "23:30:00",
+        }),
+        parent("2026-04-04", "2026-04-04")
+      )
+    ).toBe(false);
   });
 });
 
