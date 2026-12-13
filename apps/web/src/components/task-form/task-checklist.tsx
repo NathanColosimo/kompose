@@ -22,7 +22,7 @@ import {
   writeChecklist,
   writtenItems,
 } from "@kompose/state/checklist";
-import { GripVertical, Plus, X } from "lucide-react";
+import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -55,11 +55,14 @@ export function TaskChecklist({
   description,
   onArrange,
   onChange,
+  onMakeSubtask,
 }: {
   description: string;
-  /** As `onChange`, for an item ticked or moved to another place. */
+  /** As `onChange`, for an item ticked, moved, or made a subtask. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
+  /** Make a subtask with an item's text; the item then leaves the list. */
+  onMakeSubtask?: (title: string) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -104,6 +107,19 @@ export function TaskChecklist({
     change(
       rows.filter((row) => row.key !== key),
       adding
+    );
+  }
+
+  function makeSubtask(key: string, make: (title: string) => void) {
+    const text = rows.find((row) => row.key === key)?.text.trim();
+    if (!text) {
+      return;
+    }
+    make(text);
+    change(
+      rows.filter((row) => row.key !== key),
+      adding,
+      onArrange
     );
   }
 
@@ -172,6 +188,11 @@ export function TaskChecklist({
                   changeRow(row.key, { done: isDone }, onArrange)
                 }
                 onEnter={() => addRef.current?.focus()}
+                onMakeSubtask={
+                  onMakeSubtask
+                    ? () => makeSubtask(row.key, onMakeSubtask)
+                    : undefined
+                }
                 onMove={(by) => move(index, index + by)}
                 onRemove={() => remove(row.key)}
                 onText={(text) => changeRow(row.key, { text: oneLine(text) })}
@@ -213,6 +234,7 @@ function ChecklistRow({
   onBlur,
   onDone,
   onEnter,
+  onMakeSubtask,
   onMove,
   onRemove,
   onText,
@@ -221,6 +243,7 @@ function ChecklistRow({
   onBlur: () => void;
   onDone: (done: boolean) => void;
   onEnter: () => void;
+  onMakeSubtask?: () => void;
   /** One place up (-1) or down (1). */
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
@@ -283,6 +306,17 @@ function ChecklistRow({
         }}
         value={row.text}
       />
+      {onMakeSubtask ? (
+        <button
+          aria-label={`Make subtask: ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+          onClick={onMakeSubtask}
+          title="Make subtask"
+          type="button"
+        >
+          <ListTree className="size-3.5" />
+        </button>
+      ) : null}
       <button
         aria-label={`Remove ${row.text}`}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"

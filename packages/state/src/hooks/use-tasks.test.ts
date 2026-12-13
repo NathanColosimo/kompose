@@ -1,0 +1,145 @@
+import { expect, test } from "bun:test";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { createORPCErrorFromJson } from "@orpc/client";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { Temporal } from "temporal-polyfill";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import type { StateConfig } from "../config";
+import type { TaskQuestion, TaskUpdateVariables } from "./use-tasks";
+import { updateTaskMutationOptions } from "./use-tasks";
+
+const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
+const date = (day: number) =>
+  Temporal.PlainDate.from({ day, month: 12, year: 2026 });
+
+function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
+  return {
+    createdAt: created,
+    description: null,
+    dueDate: null,
+    durationMinutes: 30,
+    id: "task",
+    isException: false,
+    links: [],
+    parentTaskId: null,
+    recurrence: null,
+    seriesMasterId: null,
+    startDate: null,
+    startTime: null,
+    status: "todo",
+    tags: [],
+    title: "Task",
+    updatedAt: created,
+    userId: "user",
+    ...overrides,
+  };
+}
+
+const project = makeTask({
+  dueDate: date(20),
+  id: "01a27172-2ebd-70a8-9997-3ab41a0c5581",
+  startDate: date(10),
+  title: "English project 4",
+});
+const outline = makeTask({
+  id: "01a27172-2ebd-70a8-9997-3ab41ad1cd52",
+  parentTaskId: project.id,
+  startDate: date(11),
+  title: "Outline",
+});
+
+/** An update against a cache of the project and its subtask. */
+async function update(
+  variables: TaskUpdateVariables,
+  answer: () => Promise<unknown>
+) {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(TASKS_QUERY_KEY, [project, outline]);
+  const sent: unknown[] = [];
+  const whileSent: unknown[] = [];
+  const told: Error[] = [];
+  const asked: TaskQuestion[] = [];
+  const orpc = {
+    tasks: {
+      update: (input: unknown) => {
+        sent.push(input);
+        whileSent.push(queryClient.getQueryData(TASKS_QUERY_KEY));
+        return answer();
+      },
+    },
+  } as unknown as StateConfig["orpc"];
+  const observer = new MutationObserver(
+    queryClient,
+    updateTaskMutationOptions(queryClient, {
+      ask: (question) => asked.push(question),
+      notifyError: (error) => told.push(error),
+      orpc,
+      tags: [],
+    })
+  );
+  await observer.mutate(variables).catch(() => undefined);
+  return {
+    after: queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY),
+    asked,
+    sent,
+    told,
+    whileSent,
+  };
+}
+
+const unanswered = () => new Promise<never>(() => undefined);
+
+test("a subtask moved outside its parent is refused without sending", async () => {
+  const { after, sent, told } = await update(
+    { id: outline.id, scope: "this", task: { startDate: date(21) } },
+    unanswered
+  );
+  expect(sent).toEqual([]);
+  expect(told).toHaveLength(1);
+  expect(told[0]?.message).toStartWith("Outside English project 4 (");
+  expect(after).toEqual([project, outline]);
+});
+
+test("a parent's dates the server refuses for its subtasks roll back and ask", async () => {
+  const shrink: TaskUpdateVariables = {
+    id: project.id,
+    scope: "this",
+    task: { startDate: date(15) },
+  };
+  const subtasks = [{ id: outline.id, title: "Outline" }];
+  const { after, asked, told } = await update(shrink, () =>
+    // As the client reads the server's answer.
+    Promise.reject(
+      createORPCErrorFromJson({
+        code: "SUBTASKS_OUTSIDE_PARENT",
+        data: { subtasks },
+        defined: true,
+        message: "The new dates would leave subtasks outside them.",
+      })
+    )
+  );
+  expect(told).toEqual([]);
+  expect(asked).toEqual([
+    { kind: "moveSubtasksInside", subtasks, update: shrink },
+  ]);
+  expect(after).toEqual([project, outline]);
+});
+
+test("moving subtasks inside moves them in the cache while the save is out", async () => {
+  const { sent, whileSent } = await update(
+    {
+      id: project.id,
+      moveSubtasksInside: true,
+      scope: "this",
+      task: { startDate: date(15) },
+    },
+    () => Promise.resolve([])
+  );
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ moveSubtasksInside: true });
+  const shown = whileSent[0] as TaskSelectDecoded[];
+  expect(shown.map((task) => task.startDate?.toString())).toEqual([
+    "2026-12-15",
+    "2026-12-15",
+  ]);
+});

@@ -2,6 +2,7 @@
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import { readChecklist } from "@kompose/state/checklist";
 import type {
   DayItem,
@@ -144,11 +145,12 @@ function TaskItem({
   task: TaskSelectDecoded;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const { updateTask } = useTasks();
+  const { updateTaskOrAsk } = useTasks();
+  const subtasks = useSubtaskFacts(task);
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
   const toggle = () =>
-    updateTask.mutate({
+    updateTaskOrAsk({
       id: task.id,
       scope: "this",
       task: { status: isDone ? "todo" : "done" },
@@ -189,7 +191,8 @@ function TaskItem({
                 <Details
                   details={taskDetails(
                     task,
-                    readChecklist(task.description ?? "").items
+                    readChecklist(task.description ?? "").items,
+                    subtasks
                   )}
                 />
               }

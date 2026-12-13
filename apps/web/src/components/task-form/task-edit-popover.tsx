@@ -23,6 +23,13 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import {
+  canHaveSubtasks,
+  outsideParentMessage,
+  parentLeftBy,
+  parentOf,
+  subtasksOf,
+} from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -44,7 +51,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
-import type { ReactElement, RefObject } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import {
   useCallback,
   useEffect,
@@ -59,7 +66,7 @@ import type {
   UseFormReturn,
   UseFormSetValue,
 } from "react-hook-form";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
@@ -101,6 +108,7 @@ import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
+import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -186,8 +194,23 @@ export function TaskEditPopover({
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
 
+  // A subtask or parent opened from this editor. The task's own form stays
+  // mounted under it, so its unsaved edits wait for the way back.
+  const [otherId, setOtherId] = useState<string | null>(null);
+  const { tasksQuery } = useTasks();
+  const other =
+    otherId === null
+      ? null
+      : (tasksQuery.data?.find((candidate) => candidate.id === otherId) ??
+        null);
+  const showTask = useCallback(
+    (id: string) => setOtherId(id === task.id ? null : id),
+    [task.id]
+  );
+
   const handleCancel = useCallback(() => {
     setOpen(false);
+    setOtherId(null);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -257,11 +280,24 @@ export function TaskEditPopover({
       >
         <TaskEditForm
           editorRef={contentRef}
+          hidden={other !== null}
           key={task.id}
           onClose={handleCancel}
-          open={open}
+          onShowTask={showTask}
+          open={open && other === null}
           task={task}
         />
+        {other ? (
+          <TaskEditForm
+            editorRef={contentRef}
+            hidden={false}
+            key={other.id}
+            onClose={handleCancel}
+            onShowTask={showTask}
+            open={open}
+            task={other}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   );
@@ -339,26 +375,32 @@ function TaskDoneButton({
 /** Edits a task: Save, Mark done and Delete, with the scope question for a series. */
 function TaskEditForm({
   editorRef,
+  hidden,
   task: initialTask,
   onClose,
+  onShowTask,
   open,
 }: {
   task: TaskSelectDecoded;
+  /** Another task's form is shown over it. */
+  hidden: boolean;
   onClose: () => void;
+  /** Show a subtask or the parent in the editor. */
+  onShowTask: (taskId: string) => void;
   editorRef: RefObject<HTMLDivElement | null>;
+  /** Open and shown, so its keys work. */
   open: boolean;
 }) {
   useKeepGridLayout();
   const committed = useRef(false);
-  const { updateTask, deleteTask, tasksQuery } = useTasks();
+  const { createTask, updateTask, updateTaskOrAsk, deleteTask, tasksQuery } =
+    useTasks();
+  const tasks = tasksQuery.data ?? [];
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
-  );
+  const task = tasks.find((item) => item.id === initialTask.id) ?? initialTask;
+  const parent = parentOf(tasks, task);
+  const subtaskCount = subtasksOf(tasks, task.id).length;
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
@@ -422,7 +464,6 @@ function TaskEditForm({
     defaultValues: buildTaskEditValues(task, resolvedRecurrence),
   });
   const {
-    control,
     setValue,
     handleSubmit,
     getValues,
@@ -431,9 +472,11 @@ function TaskEditForm({
 
   useSyncedSchedule(task, setValue);
 
-  const startDate = useWatch({ control, name: "startDate" });
-  const recurrence = useWatch({ control, name: "recurrence" });
-  const repeatBlocked = Boolean(recurrence && !startDate);
+  const watched = form.watch();
+  const repeatBlocked = Boolean(watched.recurrence && !watched.startDate);
+  // A subtask's dates stay inside its parent's; the server refuses too.
+  const parentLeft = parentLeftBy(tasks, task.id, watched);
+  const saveBlocked = repeatBlocked || parentLeft !== null;
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -451,7 +494,7 @@ function TaskEditForm({
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
-      updateTask.mutate({
+      updateTaskOrAsk({
         id: task.id,
         scope,
         task: {
@@ -471,7 +514,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTask]
+    [onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -535,7 +578,7 @@ function TaskEditForm({
     const decision = isDirty ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
+      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
       onClose();
       return;
     }
@@ -553,7 +596,7 @@ function TaskEditForm({
     onClose,
     scopeDecisionFor,
     task,
-    updateTask,
+    updateTaskOrAsk,
     askScope,
   ]);
 
@@ -586,13 +629,29 @@ function TaskEditForm({
     [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
   );
 
+  // Its line leaves the notes as a tick does: at once unless they have
+  // unsaved edits, so Cancel can't bring back an item that is now a task.
+  const makeSubtask = (title: string) =>
+    createTask.mutate({ parentTaskId: task.id, title });
+
   return (
-    <form className="space-y-3" onSubmit={handleSubmit(submit)}>
+    <form className="space-y-3" hidden={hidden} onSubmit={handleSubmit(submit)}>
+      {parent ? (
+        <SubtaskParentLink onOpen={onShowTask} parent={parent} />
+      ) : null}
       <TaskFields
+        canRepeat={!parent && subtaskCount === 0}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
+        onMakeSubtask={canHaveSubtasks(task) ? makeSubtask : undefined}
+        scheduleError={parentLeft && outsideParentMessage(parentLeft)}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
-        values={form.watch()}
+        subtasks={
+          canHaveSubtasks(task) ? (
+            <TaskSubtasks onOpen={onShowTask} parent={task} />
+          ) : null
+        }
+        values={watched}
       />
 
       <Separator />
@@ -635,17 +694,18 @@ function TaskEditForm({
               editorRef.current?.focus();
             }}
             onDelete={confirmDelete}
+            subtaskCount={subtaskCount}
           />
         </AlertDialog>
         <TaskDoneButton
-          disabled={repeatBlocked}
+          disabled={saveBlocked}
           isDone={task.status === "done"}
           onClick={handleToggleDone}
         />
         <TaskEditorCloseActions
           onCancel={onClose}
           onSave={handleSaveClick}
-          saveBlocked={repeatBlocked}
+          saveBlocked={saveBlocked}
         />
       </div>
 
@@ -810,22 +870,34 @@ export function TaskCreateForm({
 }
 
 function TaskFields({
+  canRepeat = true,
   onArrangeChecklist,
+  onMakeSubtask,
   values,
+  scheduleError,
   setField,
   savedTitle,
   loadingLinks,
   editForm,
+  subtasks,
 }: {
+  /** False for a subtask or a task with subtasks: neither may repeat. */
+  canRepeat?: boolean;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
     value: FieldPathValue<TaskFormValues, K>
   ) => void;
   onArrangeChecklist?: (description: string) => void;
+  /** Turn a checklist item into a subtask with its text. */
+  onMakeSubtask?: (title: string) => void;
+  /** Why the dates can't be saved, under them. */
+  scheduleError?: string | null;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;
+  /** The task's subtasks, under its notes. */
+  subtasks?: ReactNode;
 }) {
   const { parseLink } = useTasks();
   const setDescription = (next: string) => setField("description", next);
@@ -863,6 +935,7 @@ function TaskFields({
         description={description}
         onArrange={onArrangeChecklist ?? setDescription}
         onChange={setDescription}
+        onMakeSubtask={onMakeSubtask}
       />
 
       <Textarea
@@ -871,6 +944,7 @@ function TaskFields({
         placeholder="Add details..."
         value={readChecklist(description).notes}
       />
+      {subtasks}
 
       <Separator />
 
@@ -998,15 +1072,22 @@ function TaskFields({
           </PopoverContent>
         </Popover>
 
-        <RecurrenceEditor
-          onChange={(value) => setField("recurrence", value)}
-          referenceDate={startDate}
-          value={recurrence}
-        />
+        {canRepeat ? (
+          <RecurrenceEditor
+            onChange={(value) => setField("recurrence", value)}
+            referenceDate={startDate}
+            value={recurrence}
+          />
+        ) : null}
       </div>
       {recurrence && !startDate ? (
         <p className="text-destructive text-xs">
           Pick a start date to repeat this task.
+        </p>
+      ) : null}
+      {scheduleError ? (
+        <p className="text-destructive text-xs" role="alert">
+          {scheduleError}
         </p>
       ) : null}
 

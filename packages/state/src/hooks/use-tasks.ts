@@ -13,30 +13,205 @@ import {
   taskSelectCodec,
   taskUpdateCodec,
 } from "@kompose/api/routers/task/contract";
+import { safe } from "@orpc/client";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue, useSetAtom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
+import {
+  OutsideParentError,
+  openSubtaskCount,
+  parentLeftBy,
+  withOpenSubtasksDone,
+  withoutTaskAndSubtasks,
+  withSubtasksMovedInside,
+} from "../subtasks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
+
+export interface TaskUpdateVariables {
+  /** When the task ends up done, finish its open subtasks too. */
+  completeOpenSubtasks?: boolean;
+  id: string;
+  /** Move subtasks the task's new dates would leave outside them inside. */
+  moveSubtasksInside?: boolean;
+  scope: UpdateScope;
+  task: TaskUpdateDecoded;
+}
+
+/** The server refused a parent's new dates for leaving these subtasks outside. */
+class SubtasksOutsideParentError extends Error {
+  readonly subtasks: { id: string; title: string }[];
+  constructor(error: Error, subtasks: { id: string; title: string }[]) {
+    super(error.message, { cause: error });
+    this.subtasks = subtasks;
+  }
+}
+
+/**
+ * A question an update waits on, for the app to ask in its own dialog and
+ * answer by sending `update` with the flag, or without it, or not at all.
+ */
+export type TaskQuestion =
+  | {
+      kind: "completeOpenSubtasks";
+      openCount: number;
+      update: TaskUpdateVariables;
+    }
+  | {
+      kind: "moveSubtasksInside";
+      subtasks: { id: string; title: string }[];
+      update: TaskUpdateVariables;
+    };
+
+export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
 }
 
+/**
+ * One update at a time, optimistic for one task, with the subtask rules:
+ * a subtask's dates outside its parent's are refused before sending, and a
+ * parent's dates the server refuses for leaving subtasks outside ask to
+ * move them.
+ */
+export function updateTaskMutationOptions(
+  queryClient: QueryClient,
+  {
+    ask,
+    notifyError,
+    orpc,
+    tags,
+  }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    ask: (question: TaskQuestion) => void;
+    tags: TaskSelectDecoded["tags"];
+  }
+) {
+  return {
+    // One at a time, in order: each sends a whole description, so two quick
+    // checklist ticks landing out of order would drop the first.
+    mutationKey: TASK_UPDATE_KEY,
+    scope: { id: "task-update" },
+    mutationFn: async ({ task, ...variables }: TaskUpdateVariables) => {
+      const { data, definedError, error } = await safe(
+        orpc.tasks.update({ ...variables, task: taskUpdateCodec.encode(task) })
+      );
+      if (definedError?.code === "SUBTASKS_OUTSIDE_PARENT") {
+        throw new SubtasksOutsideParentError(
+          definedError,
+          definedError.data.subtasks
+        );
+      }
+      if (error) {
+        throw error;
+      }
+      return data.map((t) => taskSelectCodec.parse(t));
+    },
+    onError: (
+      err: Error,
+      variables: TaskUpdateVariables,
+      context: { previousTasks: TaskSelectDecoded[] | undefined } | undefined
+    ) => {
+      if (context?.previousTasks) {
+        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+      }
+      if (err instanceof SubtasksOutsideParentError) {
+        ask({
+          kind: "moveSubtasksInside",
+          subtasks: err.subtasks,
+          update: variables,
+        });
+        return;
+      }
+      notifyError?.(err);
+    },
+    onMutate: async ({
+      completeOpenSubtasks,
+      id,
+      moveSubtasksInside,
+      task,
+      scope,
+    }: TaskUpdateVariables) => {
+      const cached =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
+      // Refused here, as the server would, so a drag snaps back at once.
+      const parentLeft = parentLeftBy(cached, id, task);
+      if (parentLeft) {
+        throw new OutsideParentError(parentLeft);
+      }
+
+      // Only optimistic update for scope="this" (single task)
+      if (scope !== "this") {
+        return { previousTasks: undefined };
+      }
+
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      const previousTasks =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      const now = Temporal.Now.instant();
+
+      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
+        if (!old) {
+          return old;
+        }
+        let updated: TaskSelectDecoded | undefined;
+        let next = old.map((t) => {
+          if (t.id !== id) {
+            return t;
+          }
+
+          const nextTags =
+            task.tagIds === undefined
+              ? t.tags
+              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
+
+          updated = {
+            ...t,
+            ...task,
+            ...completedAtChange(t.status, task.status, now),
+            createdAt: t.createdAt,
+            tags: nextTags,
+            updatedAt: task.updatedAt ?? now,
+          };
+          return updated;
+        });
+        if (updated && moveSubtasksInside) {
+          next = withSubtasksMovedInside(next, updated);
+        }
+        if (updated?.status === "done" && completeOpenSubtasks) {
+          next = withOpenSubtasksDone(next, id, now);
+        }
+        return next;
+      });
+
+      return { previousTasks };
+    },
+    onSettled: () => {
+      // A refetch before the last queued save lands would undo its tick.
+      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
+        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      }
+    },
+  };
+}
+
 export function useTasks(options: UseTasksOptions = {}) {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
   const tags = useAtomValue(tagsDataAtom);
+  const setQuestion = useSetAtom(taskQuestionAtom);
 
   const tasksQuery = useQuery({
     ...tasksQueryOptions(orpc),
@@ -130,83 +305,32 @@ export function useTasks(options: UseTasksOptions = {}) {
     },
   });
 
-  const updateTask = useMutation({
-    // One at a time, in order: each sends a whole description, so two quick
-    // checklist ticks landing out of order would drop the first.
-    mutationKey: TASK_UPDATE_KEY,
-    scope: { id: "task-update" },
-    mutationFn: async ({
-      id,
-      task,
-      scope,
-    }: {
-      id: string;
-      task: TaskUpdateDecoded;
-      scope: UpdateScope;
-    }) => {
-      const encoded = taskUpdateCodec.encode(task);
-      const results = await orpc.tasks.update({
-        id,
-        scope,
-        task: encoded,
-      });
-      return results.map((t) => taskSelectCodec.parse(t));
-    },
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
-    },
-    onMutate: async ({
-      id,
-      task,
-      scope,
-    }: {
-      id: string;
-      task: TaskUpdateDecoded;
-      scope: UpdateScope;
-    }) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
-        return { previousTasks: undefined };
-      }
+  const updateTask = useMutation(
+    updateTaskMutationOptions(queryClient, {
+      ask: setQuestion,
+      notifyError,
+      orpc,
+      tags,
+    })
+  );
 
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
-
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((t) => {
-          if (t.id !== id) {
-            return t;
-          }
-
-          const nextTags =
-            task.tagIds === undefined
-              ? t.tags
-              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
-
-          return {
-            ...t,
-            ...task,
-            ...completedAtChange(t.status, task.status, Temporal.Now.instant()),
-            createdAt: t.createdAt,
-            tags: nextTags,
-            updatedAt: task.updatedAt ?? Temporal.Now.instant(),
-          };
-        })
-      );
-
-      return { previousTasks };
-    },
-    onSettled: () => {
-      // A refetch before the last queued save lands would undo its tick.
-      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-      }
-    },
-  });
+  /**
+   * `updateTask`, except that finishing a task with open subtasks first asks
+   * whether to finish them too (`taskQuestionAtom`).
+   */
+  function updateTaskOrAsk(update: TaskUpdateVariables) {
+    const cached =
+      queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
+    const openCount =
+      update.task.status === "done" && update.completeOpenSubtasks === undefined
+        ? openSubtaskCount(cached, update.id)
+        : 0;
+    if (openCount > 0) {
+      setQuestion({ kind: "completeOpenSubtasks", openCount, update });
+      return;
+    }
+    updateTask.mutate(update);
+  }
 
   const deleteTask = useMutation({
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
@@ -227,8 +351,9 @@ export function useTasks(options: UseTasksOptions = {}) {
       const previousTasks =
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.filter((t) => t.id !== id)
+      queryClient.setQueryData<TaskSelectDecoded[]>(
+        TASKS_QUERY_KEY,
+        (old) => old && withoutTaskAndSubtasks(old, id)
       );
 
       return { previousTasks };
@@ -242,5 +367,12 @@ export function useTasks(options: UseTasksOptions = {}) {
     mutationFn: async (url: string) => await orpc.tasks.parseLink({ url }),
   });
 
-  return { createTask, deleteTask, parseLink, tasksQuery, updateTask };
+  return {
+    createTask,
+    deleteTask,
+    parseLink,
+    tasksQuery,
+    updateTask,
+    updateTaskOrAsk,
+  };
 }
