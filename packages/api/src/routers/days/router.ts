@@ -11,12 +11,14 @@ import { Array as Arr, Effect } from "effect";
 import { authed } from "../..";
 import { pluginServers } from "../../plugin-servers";
 import { publishToUser } from "../../realtime/sync";
+import { readPriorities, sourceProcedures } from "./priorities";
 
 const INSERT_ROWS = 5000;
 
 const os = authed.days;
 
 export const daysRouter = {
+  ...sourceProcedures,
   list: os.list.effect(function* ({ context, input }) {
     const db = yield* Database;
     const userId = context.user.id;
@@ -34,7 +36,7 @@ export const daysRouter = {
       { concurrency: "unbounded", discard: true }
     );
 
-    const [metricRows, activities] = yield* Effect.all(
+    const [metricRows, activities, priorities] = yield* Effect.all(
       [
         db
           .select({
@@ -80,6 +82,7 @@ export const daysRouter = {
             )
           )
           .orderBy(activityTable.startAt),
+        readPriorities(userId),
       ],
       { concurrency: "unbounded" }
     ).pipe(Effect.orDie);
@@ -90,10 +93,8 @@ export const daysRouter = {
     for (const row of metricRows) {
       const key = `${row.date} ${row.metric}`;
       const kept = metrics.get(key);
-      if (
-        !kept ||
-        pluginIds.indexOf(row.pluginId) < pluginIds.indexOf(kept.pluginId)
-      ) {
+      const order = priorities.get(row.metric) ?? pluginIds;
+      if (!kept || order.indexOf(row.pluginId) < order.indexOf(kept.pluginId)) {
         metrics.set(key, row);
       }
     }

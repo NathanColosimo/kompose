@@ -1,3 +1,4 @@
+import { pluginIds } from "@kompose/plugins";
 import {
   date,
   doublePrecision,
@@ -7,6 +8,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createSelectSchema } from "drizzle-orm/zod";
+import { user } from "./auth";
 import { connectionTable } from "./connection";
 
 /**
@@ -55,3 +57,16 @@ export const dayMetricTable = pgTable(
 );
 
 export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);
+
+/** Preferences survive unlinking. Only the readings belong to a connection. */
+export const metricPriorityTable = pgTable(
+  "metric_priority",
+  {
+    metric: text("metric", { enum: dayMetrics }).notNull(),
+    sources: text("sources", { enum: pluginIds }).array().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.metric] })]
+);

@@ -1,0 +1,156 @@
+import { describe, expect, mock, test } from "bun:test";
+import { Layer, ManagedRuntime } from "effect";
+
+// Run with a migrated scratch DATABASE_URL. No provider requests are needed.
+describe.skipIf(!process.env.DATABASE_URL)("day metric sources", () => {
+  test("changes stored days for just the selected metrics and user", async () => {
+    const published: string[] = [];
+    mock.module("@kompose/redis", () => ({
+      createSubscriber: () => {
+        throw new Error("Unexpected subscription");
+      },
+      redis: {
+        eval: () => Promise.resolve([1, 60_000]),
+        publish: (_channel: string, message: string) => {
+          published.push(message);
+          return Promise.resolve(1);
+        },
+      },
+    }));
+    const { db } = await import("@kompose/db/legacy");
+    const { DatabaseLive } = await import("@kompose/db");
+    const { user } = await import("@kompose/db/schema/auth");
+    const { connectionTable } = await import("@kompose/db/schema/connection");
+    const { dayMetricTable } = await import("@kompose/db/schema/day-metric");
+    const { inArray } = await import("drizzle-orm");
+    const { call } = await import("@orpc/server");
+    const { CronometerService } = await import("../cronometer/service");
+    const { WhoopService } = await import("../whoop/service");
+    const { daysRouter } = await import("./router");
+    const runtime = ManagedRuntime.make(
+      Layer.mergeAll(DatabaseLive, WhoopService.layer, CronometerService.layer)
+    );
+    const addUser = async () => {
+      const id = crypto.randomUUID();
+      const testUser = {
+        createdAt: new Date(),
+        email: `${id}@example.com`,
+        emailVerified: true,
+        id,
+        name: "Sources test",
+        updatedAt: new Date(),
+      };
+      await db.insert(user).values(testUser);
+      const phone = crypto.randomUUID();
+      const diary = crypto.randomUUID();
+      await db.insert(connectionTable).values([
+        { id: phone, pluginId: "apple-health", userId: id },
+        {
+          id: diary,
+          pluginId: "cronometer",
+          syncedFrom: "2026-01-01",
+          userId: id,
+        },
+      ]);
+      const date = "2026-11-05";
+      await db.insert(dayMetricTable).values([
+        { connectionId: phone, date, metric: "protein_g", value: 0 },
+        { connectionId: phone, date, metric: "fat_g", value: 42 },
+        { connectionId: diary, date, metric: "protein_g", value: 90 },
+        { connectionId: diary, date, metric: "fat_g", value: 60 },
+        { connectionId: diary, date, metric: "fat_target_g", value: 65 },
+        {
+          connectionId: diary,
+          date: "2026-11-06",
+          metric: "protein_g",
+          value: 70,
+        },
+      ]);
+      // These handlers use only the runtime and authenticated user.
+      const context = {
+        "effect/context": await runtime.context(),
+        user: testUser,
+      } as import("../../context").Context;
+      return { context, id };
+    };
+    const owner = await addUser();
+    const other = await addUser();
+    const values = async (options: typeof owner) => {
+      const { metrics } = await call(
+        daysRouter.list,
+        { startDate: "2026-11-05", endDate: "2026-11-06" },
+        options
+      );
+      return metrics.map((row) => row.value).sort((a, b) => a - b);
+    };
+    try {
+      const metrics = ["fat_g", "protein_g"] as const;
+      const sources = ["apple-health", "cronometer"] as const;
+      expect(await values(owner)).toEqual([60, 65, 70, 90]);
+      await call(
+        daysRouter.setSourcePriority,
+        { metrics: [...metrics], sources: [...sources] },
+        owner
+      );
+      expect(published).toHaveLength(1);
+      expect(await values(owner)).toEqual([0, 42, 65, 70]);
+      expect(await values(other)).toEqual([60, 65, 70, 90]);
+      expect(await call(daysRouter.sourcePriorities, undefined, owner)).toEqual(
+        metrics.map((metric) => ({ metric, sources: [...sources] }))
+      );
+      await call(
+        daysRouter.setSourcePriority,
+        { metrics: ["protein_g"], sources: null },
+        owner
+      );
+      expect(await values(owner)).toEqual([42, 65, 70, 90]);
+      const invalid = [
+        { metrics: ["fat_g", "fat_target_g"], sources: [...sources] },
+        { metrics: ["fat_g"], sources: ["cronometer", "cronometer"] },
+        { metrics: ["fat_g"], sources: ["apple-health", "whoop"] },
+      ] as const;
+      await Promise.all(
+        invalid.map(async (input) => {
+          const request = call(
+            daysRouter.setSourcePriority,
+            { metrics: [...input.metrics], sources: [...input.sources] },
+            owner
+          );
+          await expect(request).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        })
+      );
+      expect(published).toHaveLength(2);
+      // A third provider reports fat only. Applying to both metrics must
+      // neither promote it before a saved choice nor add it to protein.
+      const third = crypto.randomUUID();
+      await db.insert(connectionTable).values({
+        id: third,
+        pluginId: "whoop",
+        userId: owner.id,
+        syncedFrom: "2026-01-01",
+      });
+      await db.insert(dayMetricTable).values({
+        connectionId: third,
+        date: "2026-11-05",
+        metric: "fat_g",
+        value: 55,
+      });
+      expect(await values(owner)).toEqual([42, 65, 70, 90]);
+      await call(
+        daysRouter.setSourcePriority,
+        { metrics: [...metrics], sources: ["whoop", ...sources] },
+        owner
+      );
+      expect(await values(owner)).toEqual([0, 55, 65, 70]);
+      expect(await call(daysRouter.sourcePriorities, undefined, owner)).toEqual(
+        [
+          { metric: "fat_g", sources: ["whoop", ...sources] },
+          { metric: "protein_g", sources: [...sources] },
+        ]
+      );
+    } finally {
+      await db.delete(user).where(inArray(user.id, [owner.id, other.id]));
+      await runtime.dispose();
+    }
+  });
+});

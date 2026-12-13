@@ -314,7 +314,7 @@ Metrics:
 | `steps` | Step count | The cycle's `step_count` | None | Not sent |
 | `strain` | WHOOP's 0 to 21 scale | The cycle's `strain` | None | None |
 
-Apple Health sends only what WHOOP doesn't report: what the user ate, which apps such as Cronometer write into it. With both Cronometer and Apple Health connected, a day's nutrition is stored twice, and [a read answers with Cronometer's](#two-plugins-that-report-the-same-thing). WHOOP also writes its sleep and workouts into Apple Health, so reading those from both would store each twice. If heart rate variability is added, it needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
+Apple Health sends only what WHOOP doesn't report: what the user ate, which apps such as Cronometer write into it. With both Cronometer and Apple Health connected, a day's nutrition is stored twice, and [a read defaults to Cronometer's](#two-plugins-that-report-the-same-thing). WHOOP also writes its sleep and workouts into Apple Health, so reading those from both would store each twice. If heart rate variability is added, it needs one metric per method: WHOOP reports RMSSD and Apple reports SDNN, and the two numbers don't compare.
 
 Activity kinds:
 
@@ -352,13 +352,11 @@ WHOOP and Cronometer do this today; see [`whoop.md`](./whoop.md#storage-and-sync
 
 ### Two plugins that report the same thing
 
-`days.list` picks one row when it answers a read, so screens never see both.
+For each date and metric, `days.list` returns the first available reading in the user's order. A zero counts as a reading. Unranked sources follow in `pluginIds` order, which is also the default when there is no preference. Both readings stay stored, so a change applies to past days without syncing again.
 
-- **Plugins have a fixed order:** the order of `pluginIds` in `packages/plugins/src/index.ts`.
-- **A day metric:** for one date and metric, the row of the first plugin in that order.
-- **An activity** is not picked yet, because no two plugins report activities. When two do: of two with the same kind and overlapping times, the one of the first plugin in that order.
+Only metrics reported by multiple connected plugins are configurable. Look across all stored days because the phone may have permission to read only some nutrients. A group edit saves one order per selected metric, omitting sources that don't report it. Reset deletes those preferences. Preferences belong to the user and survive unlinking, while readings belong to the connection.
 
-Both rows stay stored. Unlinking the first plugin shows the other's.
+Only WHOOP sends activities. Keep all its sleeps and workouts, even when they overlap. When a second plugin sends activities, add an order per activity kind and use it to choose between overlapping records of the same kind from different plugins. A daily metric such as calories burned doesn't identify a workout.
 
 ## Later: calendar tables
 

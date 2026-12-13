@@ -33,6 +33,14 @@ const dayDataSchema = z.object({
   metrics: z.array(dayMetricSchema),
 });
 
+const sourcePrioritySchema = z.object({
+  metric: dayMetricSchema.shape.metric,
+  sources: z.array(pluginIdSchema),
+});
+export type SourcePriority = z.infer<typeof sourcePrioritySchema>;
+
+const unique = (items: string[]) => new Set(items).size === items.length;
+
 export const daysContract = {
   /**
    * What the user's plugins recorded about a range of days: the numbers of
@@ -49,6 +57,20 @@ export const daysContract = {
       )
     )
     .output(dayDataSchema),
+  /** The connected sources that have reported each contested metric, in order. */
+  sourcePriorities: oc
+    .input(z.object({}).optional())
+    .output(z.array(sourcePrioritySchema)),
+  /** Apply one order to the selected metrics. Null restores the plugin order. */
+  setSourcePriority: oc
+    .errors({ BAD_REQUEST: {} })
+    .input(
+      z.object({
+        metrics: z.array(dayMetricSchema.shape.metric).min(1).refine(unique),
+        sources: z.array(pluginIdSchema).min(2).refine(unique).nullable(),
+      })
+    )
+    .output(z.null()),
   /**
    * A plugin the phone feeds sends a range of days, of any length: its whole
    * history goes in one request, so it is stored in full or not at all. For

@@ -51,4 +51,4 @@ The password is kept because sessions end: Kompose signs in again with it, witho
 
 ## With Apple Health
 
-Cronometer can also write nutrition into Apple Health, which the [Apple Health plugin](./mobile.md#apple-health) reads. With both connected, `days.list` answers with [Cronometer's numbers](./plugins.md#two-plugins-that-report-the-same-thing).
+Cronometer can also write nutrition into Apple Health, which the [Apple Health plugin](./mobile.md#apple-health) reads. With both connected, `days.list` defaults to [Cronometer's numbers](./plugins.md#two-plugins-that-report-the-same-thing).
