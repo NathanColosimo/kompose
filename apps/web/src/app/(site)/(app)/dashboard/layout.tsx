@@ -19,6 +19,7 @@ import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
+import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
@@ -45,7 +46,9 @@ function TaskParserPreload() {
  */
 function LoginRedirect() {
   useMountEffect(() => {
-    window.location.replace("/login");
+    window.location.replace(
+      calendarDestination("/login", window.location.search)
+    );
   });
 
   return null;
@@ -118,7 +121,7 @@ export default function DashboardLayout({
   }, [isNarrow, setNarrowOpen]);
 
   useEffect(() => {
-    if (!isDesktopRuntime()) {
+    if (!(sessionUser && isDesktopRuntime())) {
       return;
     }
 
@@ -128,12 +131,25 @@ export default function DashboardLayout({
       push("/dashboard");
       applyCommandBarTaskOpenRequest(request);
     });
+    // The hosted dashboard can load before a desktop update installs.
+    const stopDays = bridge.onOpenCalendarDay?.((date) => {
+      // Protect drafts and confirmations. Ordinary popovers (like the
+      // date picker) also have role="dialog", but are safe to leave.
+      if (
+        !document.querySelector(
+          '[data-editor], [data-slot="dialog-content"], [role="alertdialog"]'
+        )
+      ) {
+        push(`/dashboard?date=${date}`);
+      }
+    });
     bridge.setTaskListenerReady(true);
     return () => {
+      stopDays?.();
       unsubscribe();
       bridge.setTaskListenerReady(false);
     };
-  }, [applyCommandBarTaskOpenRequest, push]);
+  }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
 
   if (isSessionPending || (!sessionUser && sessionError)) {
     return (

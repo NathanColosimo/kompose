@@ -27,6 +27,7 @@ const desktop: DesktopBridge = {
   getReadyUpdate: () => invoke("getReadyUpdate"),
   getShortcut: () => invoke("getShortcut"),
   installUpdate: () => invoke("installUpdate"),
+  onOpenCalendarDay: (callback) => subscribe("onOpenCalendarDay", callback),
   onOpenTask: (callback) => subscribe("onOpenTask", callback),
   onUpdateReady: (callback) => subscribe("onUpdateReady", callback),
   openTask: (selection) => invoke("openTask", selection),

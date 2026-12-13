@@ -73,6 +73,11 @@ the app opens on top. It then counts down 10 seconds and calls `window.close()`.
 Browsers only allow that for a tab with one history entry, so after OAuth the
 page asks the user to close the tab instead.
 
+Calendar links (`kompose:///calendar?date=YYYY-MM-DD` or
+`kompose://calendar?date=YYYY-MM-DD`) use a separate scheme from sign-in.
+The latest task or day waits in main until the signed-in dashboard is
+listening, including on cold launch.
+
 Account linking opens the normal settings page in the browser and uses Better
 Auth's standard `linkSocial`, including WHOOP's generic provider. Use the same
 Kompose account in that browser; linked accounts refresh when the app regains

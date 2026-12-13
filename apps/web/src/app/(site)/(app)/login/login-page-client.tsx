@@ -10,6 +10,7 @@ import { SocialAccountButtons } from "@/components/auth/social-account-buttons";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient, getElectronAuthQuery } from "@/lib/auth-client";
+import { calendarDestination } from "@/lib/calendar-link";
 import { isDesktopRuntime } from "@/lib/desktop";
 
 function DashboardRedirect() {
@@ -18,7 +19,7 @@ function DashboardRedirect() {
     mutationFn: async () => {
       const query = getElectronAuthQuery();
       if (!query) {
-        replace("/dashboard");
+        replace(calendarDestination("/dashboard", window.location.search));
         return;
       }
       const { error } = await authClient.electron.transferUser({

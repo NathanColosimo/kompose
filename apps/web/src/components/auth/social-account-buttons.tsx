@@ -8,6 +8,7 @@ import {
   extractAuthErrorMessage,
   getElectronAuthQuery,
 } from "@/lib/auth-client";
+import { calendarDestination } from "@/lib/calendar-link";
 import { Button } from "../ui/button";
 
 const PROVIDERS = [
@@ -23,13 +24,13 @@ export function SocialAccountButtons() {
     mutationFn: async (provider: SocialProvider) => {
       // Runs OAuth in this browser tab. A desktop sign-in request in the URL
       // is forwarded so the app receives the session afterwards.
-      const { origin } = window.location;
+      const { origin, search } = window.location;
       const query = getElectronAuthQuery();
       const result = await authClient.signIn.social({
         provider,
         ...(query ? { fetchOptions: { query } } : {}),
-        callbackURL: `${origin}/dashboard`,
-        errorCallbackURL: `${origin}/login`,
+        callbackURL: origin + calendarDestination("/dashboard", search),
+        errorCallbackURL: origin + calendarDestination("/login", search),
       });
       const authError = extractAuthErrorMessage(result);
       if (authError) {

@@ -967,6 +967,7 @@ export function EventEditPopover({
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
           collisionPadding={8}
+          data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             handleCancel();

@@ -33,6 +33,7 @@ import {
   shell,
 } from "electron";
 import type { AppUpdater } from "electron-updater";
+import { calendarLinkDate } from "./calendar-link";
 
 /**
  * Add macOS keychain CAs to Node TLS so the token exchange trusts the same
@@ -71,8 +72,8 @@ let restoreMainOnActivate = false;
 // The popup loads hidden at startup; keep the requested visibility while it paints.
 let commandBarReady = false;
 let commandBarRequested = false;
-let pendingTask: DesktopTaskSelection | null = null;
-let taskListenerReady = false;
+let pendingSelection: DesktopTaskSelection | string | null = null;
+let selectionListenerReady = false;
 let readyUpdate: string | null = null;
 let updater: AppUpdater | null = null;
 // Where the popup's top-left belongs while shown. Growing near the bottom of
@@ -284,14 +285,14 @@ function createMainWindow() {
     }
   });
   window.on("closed", () => {
-    taskListenerReady = false;
+    selectionListenerReady = false;
     mainWindow = null;
   });
   window.webContents.on(
     "did-start-navigation",
     (_event, _url, isInPlace, isMainFrame) => {
       if (isMainFrame && !isInPlace) {
-        taskListenerReady = false;
+        selectionListenerReady = false;
       }
     }
   );
@@ -478,6 +479,37 @@ function handle<K extends DesktopInvokeMethod>(
   });
 }
 
+// A cold launch or sign-in can precede the authenticated dashboard listener.
+function openSelection(selection: DesktopTaskSelection | string) {
+  pendingSelection = selection;
+  if (!app.isReady()) {
+    return;
+  }
+  hideCommandBar();
+  showMain();
+  deliverSelection();
+}
+
+function deliverSelection() {
+  if (!(mainWindow && selectionListenerReady && pendingSelection)) {
+    return;
+  }
+  if (typeof pendingSelection === "string") {
+    send(mainWindow, "onOpenCalendarDay", pendingSelection);
+  } else {
+    send(mainWindow, "onOpenTask", pendingSelection);
+  }
+  pendingSelection = null;
+}
+
+app.on("open-url", (event, url) => {
+  const date = calendarLinkDate(url);
+  if (date) {
+    event.preventDefault();
+    openSelection(date);
+  }
+});
+
 function registerBridge() {
   handle("showMainWindow", () => {
     hideCommandBar();
@@ -489,11 +521,8 @@ function registerBridge() {
     if (window !== mainWindow || typeof ready !== "boolean") {
       return;
     }
-    taskListenerReady = ready;
-    if (ready && pendingTask) {
-      send(window, "onOpenTask", pendingTask);
-      pendingTask = null;
-    }
+    selectionListenerReady = ready;
+    deliverSelection();
   });
   handle("setShortcut", (id) => applyShortcut(id));
   handle("dismissCommandBar", () => dismissCommandBar());
@@ -509,13 +538,7 @@ function registerBridge() {
   });
   // Both windows run our own pages, so the selection is passed through as is.
   handle("openTask", (selection) => {
-    hideCommandBar();
-    showMain();
-    if (mainWindow && taskListenerReady) {
-      send(mainWindow, "onOpenTask", selection as DesktopTaskSelection);
-    } else {
-      pendingTask = selection as DesktopTaskSelection;
-    }
+    openSelection(selection as DesktopTaskSelection);
   });
   handle("installUpdate", () => {
     if (readyUpdate && updater) {
