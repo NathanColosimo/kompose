@@ -80,15 +80,6 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   };
 }
 
-/** A checklist item put back at the place it had. */
-function withItemAt(
-  description: string,
-  { index, item }: { index: number; item: ChecklistItem }
-): string {
-  const { items, notes } = readChecklist(description);
-  return writeChecklist(items.toSpliced(index, 0, item), notes);
-}
-
 function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
     next: draft,
@@ -172,11 +163,9 @@ export function useTaskEditor({
     updateTaskOrAsk,
   } = useTasks();
   const askDeleteTask = useAskDeleteTask();
-  // Items being made into subtasks: out of the draft, not yet out of the
-  // saved notes.
-  const [converting, setConverting] = React.useState<
-    { index: number; item: ChecklistItem }[]
-  >([]);
+  // Checklist items being made into subtasks: out of the draft, and not
+  // yet out of the saved notes, which a save meanwhile would overwrite.
+  const [converting, setConverting] = React.useState(0);
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -222,7 +211,8 @@ export function useTaskEditor({
     savedTitle &&
       draft.durationMinutes > 0 &&
       (!draft.recurrence || draft.startDate) &&
-      !parentLeft
+      !parentLeft &&
+      converting === 0
   );
   const hasChanges = task
     ? scopeDecisionFor(draft, task).hasChanges
@@ -252,16 +242,12 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
-    // An item still being made into a subtask is saved with the rest: its
-    // create may fail, and once it succeeds `makeSubtaskFromItem` takes it
-    // out of what this saves.
-    const description = converting.reduce(withItemAt, nextDraft.description);
     send({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields({ ...nextDraft, description }, null),
+        ...writtenFields(nextDraft, null),
       },
     });
   }
@@ -333,24 +319,24 @@ export function useTaskEditor({
 
   /**
    * The item has left the draft; it leaves the saved notes once the subtask
-   * exists (`makeSubtaskFromItem`). A failed create, whose alert has shown,
-   * puts it back in the draft where it was.
+   * exists (`makeSubtaskFromItem`), and ✓ waits for that. A failed create,
+   * whose alert has shown, puts it back in the draft where it was.
    */
   function makeSubtask(item: ChecklistItem, index: number) {
     if (!task) {
       return;
     }
-    const conversion = { index, item };
-    setConverting((current) =>
-      [...current, conversion].sort((a, b) => a.index - b.index)
-    );
+    setConverting((count) => count + 1);
     makeSubtaskFromItem(task.id, item).then((made) => {
-      setConverting((current) => current.filter((each) => each !== conversion));
+      setConverting((count) => count - 1);
       if (!made) {
-        updateDraft((current) => ({
-          ...current,
-          description: withItemAt(current.description, conversion),
-        }));
+        updateDraft((current) => {
+          const { items, notes } = readChecklist(current.description);
+          return {
+            ...current,
+            description: writeChecklist(items.toSpliced(index, 0, item), notes),
+          };
+        });
       }
     });
   }
