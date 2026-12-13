@@ -3,6 +3,7 @@ import {
   useSourcePriorities,
 } from "@kompose/state/hooks/use-source-priorities";
 import type { SourceScope } from "@kompose/state/source-priorities";
+import { sourceHelp } from "@kompose/state/source-priorities";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -34,10 +35,7 @@ function SourceEditor({
       <DialogHeader>
         <DialogTitle>{scope.title}</DialogTitle>
         <DialogDescription>
-          {scope.current
-            ? null
-            : "Priorities differ. Start from the default order. "}
-          {scope.description}
+          {scope.warning} {scope.description}
         </DialogDescription>
       </DialogHeader>
       <ol aria-live="polite" className="divide-y rounded-lg border">
@@ -54,7 +52,7 @@ function SourceEditor({
             </div>
             <Button
               aria-label={`Move ${name} up`}
-              disabled={!up || editor.pending}
+              disabled={!up}
               onClick={up}
               size="icon-lg"
               variant="outline"
@@ -63,7 +61,7 @@ function SourceEditor({
             </Button>
             <Button
               aria-label={`Move ${name} down`}
-              disabled={!down || editor.pending}
+              disabled={!down}
               onClick={down}
               size="icon-lg"
               variant="outline"
@@ -82,7 +80,7 @@ function SourceEditor({
       <DialogFooter>
         <Button
           className="sm:mr-auto"
-          disabled={editor.pending || editor.isDefault}
+          disabled={!editor.canReset}
           onClick={editor.reset}
           variant="ghost"
         >
@@ -137,10 +135,7 @@ export function SourcePriorities() {
     return null;
   }
   return (
-    <SettingsSection
-      description="The calendar tries sources in order until one has data for that day."
-      title="Metric sources"
-    >
+    <SettingsSection description={sourceHelp} title="Metric sources">
       {query.isPending ? <SettingsRowSkeleton /> : null}
       {query.isError ? (
         <SettingsEmpty>

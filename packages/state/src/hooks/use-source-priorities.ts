@@ -47,8 +47,9 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
       id,
       name,
       coverage: sourceCoverage(scope, id),
-      up: index > 0 ? () => move(-1) : undefined,
-      down: index < order.length - 1 ? () => move(1) : undefined,
+      up: !save.isPending && index > 0 ? () => move(-1) : undefined,
+      down:
+        !save.isPending && index < order.length - 1 ? () => move(1) : undefined,
     };
   });
   return {
@@ -58,7 +59,7 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
     canApply: !save.isPending && order.join() !== current?.join(),
     defaultLabel: defaults.map(pluginName).join(" → "),
     error: save.error ? errorMessage(save.error) : null,
-    isDefault,
+    canReset: !(save.isPending || isDefault),
     pending: save.isPending,
     reset: () => setDraft(defaults),
   };

@@ -1,59 +1,39 @@
 import type { SourcePriority } from "@kompose/api/routers/days/contract";
 import type { PluginId } from "@kompose/plugins";
 import { pluginIds, pluginName } from "@kompose/plugins";
+import { nutritionIntake, readingNames } from "@kompose/plugins/metrics";
+
+export const sourceHelp =
+  "The calendar tries sources in order until one has data for that day.";
 
 type Metric = SourcePriority["metric"];
 
 const labels: Record<Metric, [group: string, name: string]> = {
   nutrition_intake: ["Nutrition", "Nutrition"],
   sleep: ["Sleep and recovery", "Sleep"],
-  recovery_score: ["Sleep and recovery", "Recovery"],
-  energy_burned_kcal: ["Activity", "Calories burned"],
-  steps: ["Activity", "Steps"],
-  strain: ["Activity", "Strain"],
+  recovery_score: ["Sleep and recovery", readingNames.recovery_score],
+  energy_burned_kcal: ["Activity", readingNames.energy_burned_kcal],
+  steps: ["Activity", readingNames.steps],
+  strain: ["Activity", readingNames.strain],
 };
 
-const intakeNames = {
-  energy_eaten_kcal: "Calories eaten",
-  carbohydrates_g: "Carbs",
-  fat_g: "Fat",
-  protein_g: "Protein",
-};
-
-const readingNames = {
-  ...intakeNames,
-  energy_burned_kcal: labels.energy_burned_kcal[1],
-  recovery_score: labels.recovery_score[1],
-  steps: labels.steps[1],
-  strain: labels.strain[1],
-  energy_target_kcal: "Calorie target",
-  carbohydrates_target_g: "Carb target",
-  fat_target_g: "Fat target",
-  protein_target_g: "Protein target",
-  sleep_duration_min: "Sleep duration",
-  sleep_performance: "Sleep score",
-};
-
-// Merge partial rankings by taking the first source that no metric puts
-// behind another remaining source. A cycle means the priorities disagree.
+// A source can go next if no remaining ranking puts another source ahead
+// of it. If all sources are blocked, the group has mixed priorities.
 function commonOrder(choices: SourcePriority[], defaults: PluginId[]) {
-  const remaining = new Set(defaults);
   const order: PluginId[] = [];
-  while (remaining.size) {
+  while (order.length < defaults.length) {
+    const blocked = new Set(
+      choices.flatMap(({ sources }) =>
+        sources.filter((id) => !order.includes(id)).slice(1)
+      )
+    );
     const next = defaults.find(
-      (id) =>
-        remaining.has(id) &&
-        choices.every(
-          ({ sources }) =>
-            !sources.includes(id) ||
-            sources.find((source) => remaining.has(source)) === id
-        )
+      (id) => !(order.includes(id) || blocked.has(id))
     );
     if (!next) {
       return null;
     }
     order.push(next);
-    remaining.delete(next);
   }
   return order;
 }
@@ -95,6 +75,9 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
     metrics,
     summary,
     title,
+    warning: current
+      ? undefined
+      : "Priorities differ. Start from the default order.",
     description: description.join(" ") || "Only this metric will change.",
   };
 }
@@ -134,8 +117,8 @@ export function sourceCoverage({ choices }: SourceScope, id: PluginId) {
         : labels[metric][1];
     }
     if (
-      reported.length === Object.keys(intakeNames).length &&
-      reported.every((name) => name in intakeNames)
+      reported.length === Object.keys(nutritionIntake).length &&
+      reported.every((name) => name in nutritionIntake)
     ) {
       return "Intake without targets";
     }
