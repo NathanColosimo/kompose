@@ -1,4 +1,6 @@
 import { pluginIds } from "@kompose/plugins";
+import type { DayMetric } from "@kompose/plugins/metrics";
+import { priorityMetric, readingNames } from "@kompose/plugins/metrics";
 import {
   date,
   doublePrecision,
@@ -16,49 +18,18 @@ import { connectionTable } from "./connection";
  * each has one unit, so rows from two plugins compare directly. The units are
  * in documents/plugins.md.
  */
-const individualMetrics = [
-  "energy_burned_kcal",
-  "recovery_score",
-  "steps",
-  "strain",
-] as const;
+export type { DayMetric } from "@kompose/plugins/metrics";
 
-const sleepMetrics = ["sleep_duration_min", "sleep_performance"] as const;
-const nutritionTargets = [
-  "energy_target_kcal",
-  "carbohydrates_target_g",
-  "fat_target_g",
-  "protein_target_g",
-] as const;
-export const dayMetrics = [
-  ...individualMetrics,
-  ...sleepMetrics,
-  "energy_eaten_kcal",
-  "carbohydrates_g",
-  "fat_g",
-  "protein_g",
-  ...nutritionTargets,
-] as const;
-export type DayMetric = (typeof dayMetrics)[number];
-
-// A diary includes both intake and targets. A sleep score describes the
-// same night's sleep as its duration. Choose each record as a whole.
-export const priorityMetrics = [
-  "nutrition_intake",
-  "sleep",
-  ...individualMetrics,
-] as const;
-
-export function priorityMetric(metric: DayMetric) {
-  if (sleepMetrics.some((id) => id === metric)) {
-    return "sleep";
-  }
-  return individualMetrics.find((id) => id === metric) ?? "nutrition_intake";
-}
-
-export function isNutritionTarget(metric: DayMetric) {
-  return nutritionTargets.some((id) => id === metric);
-}
+// Drizzle needs nonempty tuples. Both lists come from the fixed catalog.
+export const dayMetrics = Object.keys(readingNames) as [
+  DayMetric,
+  ...DayMetric[],
+];
+type Priority = ReturnType<typeof priorityMetric>;
+export const priorityMetrics = [...new Set(dayMetrics.map(priorityMetric))] as [
+  Priority,
+  ...Priority[],
+];
 
 /**
  * One number about one day, from one connection: its recovery score, how

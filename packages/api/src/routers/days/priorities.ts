@@ -3,12 +3,11 @@ import { connectionTable } from "@kompose/db/schema/connection";
 import {
   dayMetrics,
   dayMetricTable,
-  isNutritionTarget,
   metricPriorityTable,
-  priorityMetric,
   priorityMetrics,
 } from "@kompose/db/schema/day-metric";
 import { pluginIds } from "@kompose/plugins";
+import { nutritionTargets, priorityMetric } from "@kompose/plugins/metrics";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { authed } from "../..";
@@ -60,33 +59,20 @@ const reportedSources = Effect.fn("Days.reportedSources")(function* (
     const members = dayMetrics.filter(
       (name) => priorityMetric(name) === metric
     );
-    const reports = rows.filter((row) => members.includes(row.metric));
-    const sources = pluginIds.filter((id) =>
-      reports.some(
-        (row) => row.pluginId === id && !isNutritionTarget(row.metric)
-      )
-    );
-    if (sources.length < 2) {
-      return [];
-    }
     const partialCoverage: NonNullable<SourcePriority["partialCoverage"]> = {};
-    for (const id of sources) {
+    const sources = pluginIds.filter((id) => {
       const available = members.filter((name) =>
-        reports.some((row) => row.pluginId === id && row.metric === name)
+        rows.some((row) => row.pluginId === id && row.metric === name)
       );
+      if (available.every((name) => name in nutritionTargets)) {
+        return false;
+      }
       if (available.length < members.length) {
         partialCoverage[id] = available;
       }
-    }
-    return [
-      {
-        metric,
-        sources,
-        partialCoverage: Object.keys(partialCoverage).length
-          ? partialCoverage
-          : undefined,
-      },
-    ];
+      return true;
+    });
+    return sources.length > 1 ? [{ metric, sources, partialCoverage }] : [];
   });
 });
 
@@ -97,11 +83,10 @@ export const sourceProcedures = {
       [reportedSources(userId), readPriorities(userId)],
       { concurrency: "unbounded" }
     );
-    return choices.map(({ metric, sources, partialCoverage }) => ({
-      metric,
-      partialCoverage,
-      sources: (priorities.get(metric) ?? pluginIds).filter((id) =>
-        sources.includes(id)
+    return choices.map((choice) => ({
+      ...choice,
+      sources: (priorities.get(choice.metric) ?? pluginIds).filter((id) =>
+        choice.sources.includes(id)
       ),
     }));
   }),

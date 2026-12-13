@@ -4,13 +4,10 @@ import {
   activityTable,
 } from "@kompose/db/schema/activity";
 import { connectionTable } from "@kompose/db/schema/connection";
-import {
-  dayMetricTable,
-  isNutritionTarget,
-  priorityMetric,
-} from "@kompose/db/schema/day-metric";
+import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { pluginIds } from "@kompose/plugins";
+import { nutritionTargets, priorityMetric } from "@kompose/plugins/metrics";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
 import { authed } from "../..";
@@ -96,7 +93,7 @@ export const daysRouter = {
     // Choose sources first so targets may arrive before or after their totals.
     const selected = new Map<string, PluginId>();
     for (const row of metricRows) {
-      if (isNutritionTarget(row.metric)) {
+      if (row.metric in nutritionTargets) {
         continue;
       }
       const metric = priorityMetric(row.metric);
