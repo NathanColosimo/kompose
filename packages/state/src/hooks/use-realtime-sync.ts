@@ -133,151 +133,74 @@ export function useRealtimeSync({
     let cancelled = false;
     let hasConnected = false;
     let reconnectAttempts = 0;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
-    let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let pausedForBackground = !isForeground();
-    let connectInFlight = false;
-    let connectionController: AbortController | null = null;
-    let activeIterator: AsyncIterator<SyncEvent> | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
+    let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let connection: AbortController | undefined;
 
-    const clearReconnectTimer = () => {
-      if (!reconnectTimer) {
-        return;
-      }
+    const disconnect = () => {
       clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    };
-
-    const clearBackgroundDisconnectTimer = () => {
-      if (!backgroundDisconnectTimer) {
-        return;
-      }
-      clearTimeout(backgroundDisconnectTimer);
-      backgroundDisconnectTimer = null;
-    };
-
-    const scheduleReconnect = (immediate: boolean) => {
-      clearReconnectTimer();
-
-      if (cancelled || pausedForBackground || !isForeground()) {
-        return;
-      }
-
-      if (immediate) {
-        reconnectAttempts = 0;
-        reconnectTimer = setTimeout(() => {
-          connect();
-        }, 0);
-        return;
-      }
-
-      if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-        return;
-      }
-
-      const delayMs = getReconnectDelayMs(reconnectAttempts);
-      reconnectAttempts += 1;
-
-      reconnectTimer = setTimeout(() => {
-        connect();
-      }, delayMs);
-    };
-
-    const clearInactivityTimer = () => {
-      if (!inactivityTimer) {
-        return;
-      }
       clearTimeout(inactivityTimer);
-      inactivityTimer = null;
+      connection?.abort();
     };
 
     const resetInactivityTimer = () => {
-      clearInactivityTimer();
-      if (cancelled || pausedForBackground) {
-        return;
-      }
-      inactivityTimer = setTimeout(() => {
-        // Close a silent stream so the consume loop can exit and reconnect.
-        closeActiveIterator();
-      }, INACTIVITY_TIMEOUT_MS);
+      clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(disconnect, INACTIVITY_TIMEOUT_MS);
     };
 
-    const closeActiveIterator = async () => {
-      connectionController?.abort();
-      connectionController = null;
-      if (!activeIterator) {
-        return;
-      }
-      const current = activeIterator;
-      activeIterator = null;
-      try {
-        await current.return?.();
-      } catch {
-        // Expo may throw when the server has already closed the ReadableStream.
-      }
-    };
-
-    const pauseForBackground = async () => {
-      if (cancelled) {
-        return;
-      }
-      pausedForBackground = true;
-      clearReconnectTimer();
-      clearInactivityTimer();
-      await closeActiveIterator();
-    };
-
-    const scheduleBackgroundDisconnect = () => {
-      if (cancelled || isForeground()) {
-        return;
-      }
-
-      if (backgroundDisconnectTimer) {
-        return;
-      }
-
-      backgroundDisconnectTimer = setTimeout(() => {
-        backgroundDisconnectTimer = null;
-        if (!isForeground()) {
-          pauseForBackground();
-        }
-      }, BACKGROUND_DISCONNECT_DELAY_MS);
-    };
-
-    const resumeFromBackground = () => {
+    const scheduleReconnect = (immediate: boolean) => {
+      clearTimeout(reconnectTimer);
       if (cancelled || !isForeground()) {
         return;
       }
-
-      pausedForBackground = false;
-      clearBackgroundDisconnectTimer();
-
-      if (!(activeIterator || connectInFlight)) {
-        scheduleReconnect(true);
+      if (immediate) {
+        reconnectTimer = setTimeout(connect, 0);
+        return;
       }
+      if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+        return;
+      }
+      reconnectTimer = setTimeout(
+        connect,
+        getReconnectDelayMs(reconnectAttempts)
+      );
+      reconnectAttempts += 1;
     };
 
     const handleConnectionActivity = () => {
       if (isForeground()) {
-        resumeFromBackground();
+        clearTimeout(backgroundDisconnectTimer);
+        backgroundDisconnectTimer = undefined;
+        if (!connection) {
+          scheduleReconnect(true);
+        }
         return;
       }
 
-      scheduleBackgroundDisconnect();
+      backgroundDisconnectTimer ??= setTimeout(() => {
+        backgroundDisconnectTimer = undefined;
+        if (!isForeground()) {
+          disconnect();
+        }
+      }, BACKGROUND_DISCONNECT_DELAY_MS);
     };
 
-    const consumeIterator = async (iterator: AsyncIterator<SyncEvent>) => {
-      let reconnectRequested = false;
+    const consumeIterator = async (
+      iterator: AsyncIterator<SyncEvent>,
+      signal: AbortSignal
+    ) => {
       let firstEvent = true;
 
-      while (!cancelled) {
+      while (true) {
         // biome-ignore lint/performance/noAwaitInLoops: sequential async iterator
         const next = await iterator.next();
+        signal.throwIfAborted();
         if (next.done) {
-          break;
+          return false;
         }
 
+        reconnectAttempts = 0;
         // The server sends its first keepalive only after Redis subscribes.
         const catchUp = firstEvent && hasConnected;
         hasConnected = true;
@@ -289,57 +212,41 @@ export function useRealtimeSync({
         );
 
         if (next.value.type === "reconnect") {
-          reconnectRequested = true;
-          break;
+          return true;
         }
       }
-
-      return reconnectRequested;
     };
 
     const connect = async () => {
-      if (
-        cancelled ||
-        pausedForBackground ||
-        !isForeground() ||
-        connectInFlight
-      ) {
+      if (cancelled || connection || !isForeground()) {
         return;
       }
 
-      connectInFlight = true;
-      connectionController = new AbortController();
+      connection = new AbortController();
+      const { signal } = connection;
+      let iterator: AsyncIterator<SyncEvent> | undefined;
       let reconnectRequested = false;
+      resetInactivityTimer();
       try {
-        const iterator = await orpc.sync.events(undefined, {
-          signal: connectionController.signal,
-        });
-        activeIterator = iterator;
-
-        if (cancelled || pausedForBackground || !isForeground()) {
-          return;
+        iterator = await orpc.sync.events(undefined, { signal });
+        if (!signal.aborted && isForeground()) {
+          reconnectRequested = await consumeIterator(iterator, signal);
         }
-
-        reconnectAttempts = 0;
-        resetInactivityTimer();
-        reconnectRequested = await consumeIterator(iterator);
       } catch {
         // Acquisition and stream failures use the same reconnect delay.
       } finally {
-        clearInactivityTimer();
-        await closeActiveIterator();
-        connectInFlight = false;
-        if (!cancelled) {
-          scheduleReconnect(reconnectRequested);
+        disconnect();
+        try {
+          await iterator?.return?.();
+        } catch {
+          // Expo may throw when the server has already closed the ReadableStream.
         }
+        connection = undefined;
+        scheduleReconnect(reconnectRequested);
       }
     };
 
-    if (pausedForBackground) {
-      scheduleBackgroundDisconnect();
-    } else {
-      connect();
-    }
+    connect();
 
     const realtimeWindow = getRealtimeWindow();
     const realtimeDocument = getRealtimeDocument();
@@ -357,9 +264,8 @@ export function useRealtimeSync({
     return () => {
       cancelled = true;
       activityHandler.current = undefined;
-      clearReconnectTimer();
-      clearInactivityTimer();
-      clearBackgroundDisconnectTimer();
+      clearTimeout(backgroundDisconnectTimer);
+      disconnect();
       if (realtimeWindow && realtimeDocument) {
         realtimeWindow.removeEventListener?.("focus", handleConnectionActivity);
         realtimeWindow.removeEventListener?.("blur", handleConnectionActivity);
@@ -368,7 +274,6 @@ export function useRealtimeSync({
           handleConnectionActivity
         );
       }
-      closeActiveIterator();
     };
   }, [enabled, orpc, queryClient, userId]);
 

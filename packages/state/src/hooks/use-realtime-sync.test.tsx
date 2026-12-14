@@ -302,3 +302,55 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
   await advance(0);
   expect(call).toHaveBeenCalledTimes(2);
 });
+
+test("times out stalled headers and restarts the timeout and backoff on a keepalive", async () => {
+  const { advance, call, send, streams } = await setup();
+  call.mockImplementationOnce(
+    (_path, _input, { signal }) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      })
+  );
+  await act(() => streams[0]?.enqueue({ type: "reconnect", payload: {} }));
+  await advance(0);
+  const pending = call.mock.calls[1]?.[2].signal;
+  await advance(29_999);
+  expect(pending?.aborted).toBe(false);
+  await advance(1);
+  expect(pending?.aborted).toBe(true);
+  await advance(1000);
+  expect(call).toHaveBeenCalledTimes(3);
+
+  await advance(20_000);
+  await send();
+  await advance(29_999);
+  expect(call.mock.calls[2]?.[2].signal?.aborted).toBe(false);
+  await advance(1);
+  await advance(1000);
+  expect(call).toHaveBeenCalledTimes(4);
+});
+
+test("empty streams back off and stop after ten retries", async () => {
+  const { call, streams } = await setup();
+  const delays: number[] = [];
+  let last = Date.now();
+  call.mockImplementation(() => {
+    delays.push(Date.now() - last);
+    last = Date.now();
+    return Promise.resolve(
+      new ReadableStream<SyncEvent>({
+        start: (stream) => stream.close(),
+      }).values()
+    );
+  });
+  await act(() => streams[0]?.close());
+  for (let i = 0; i < 12; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: each retry schedules the next timer after EOF.
+    await act(() => {
+      vi.advanceTimersToNextTimer();
+    });
+  }
+  expect(delays).toEqual([
+    1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000, 30_000, 30_000,
+  ]);
+});
