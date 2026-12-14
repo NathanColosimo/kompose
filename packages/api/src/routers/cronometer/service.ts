@@ -16,19 +16,14 @@ import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import type { SQL } from "drizzle-orm";
-import { and, between, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, between, eq, isNull, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import {
-  claimRecentSync,
-  parseSyncedFrom,
-  recentDays,
-  syncMissingDays,
-} from "../days/history";
+import { makeDaySync, parseSyncedFrom } from "../days/history";
 
 const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 /**
@@ -345,56 +340,17 @@ export class CronometerService extends Context.Service<CronometerService>()(
           .pipe(Effect.orDie);
       });
 
-      /** Stores the days of a read that the user's connection never synced. */
-      const syncMissing = Effect.fn("CronometerService.syncMissing")(function* (
-        userId: string,
-        startDate: Temporal.PlainDate,
-        endDate: Temporal.PlainDate
-      ) {
-        const connections = yield* findConnections(
-          eq(connectionTable.userId, userId)
-        );
-        yield* Effect.forEach(
-          connections,
-          (connection) =>
-            syncMissingDays({
-              backfillDays: BACKFILL_DAYS,
-              connection,
-              endDate,
-              startDate,
-              sync: (start, end) => sync(connection, start, end),
-            }),
-          { discard: true }
-        );
-      });
-
-      /**
-       * Reads a user's last few days again when one of their clients
-       * connects, and tells the clients to refetch. Cronometer sends nothing
-       * when the diary changes, so this is how a new entry arrives.
-       */
-      const syncRecent = Effect.fn("CronometerService.syncRecent")(function* (
-        userId: string
-      ) {
-        yield* Effect.annotateCurrentSpan("userId", userId);
-        const claimed = yield* claimRecentSync(userId, CRONOMETER_PLUGIN);
-        if (claimed.length === 0) {
-          return;
-        }
-
-        const connections = yield* findConnections(
-          inArray(connectionTable.id, claimed)
-        );
-        const { endDate, startDate } = recentDays();
-        yield* Effect.forEach(
-          connections,
-          (connection) => sync(connection, startDate, endDate),
-          { discard: true }
-        );
-        yield* publishToUser(userId, { payload: {}, type: "days" });
-      });
-
-      return { connect, syncMissing, syncRecent };
+      return {
+        connect,
+        // Cronometer sends no notification when the diary changes.
+        ...makeDaySync({
+          backfillDays: BACKFILL_DAYS,
+          findConnections,
+          pluginId: CRONOMETER_PLUGIN,
+          serviceName: "CronometerService",
+          sync,
+        }),
+      };
     }),
   }
 ) {
