@@ -1,5 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { UNSAVED_USER_ID, useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   newSubtaskStartDate,
   subtasksOf,
@@ -136,9 +136,12 @@ export function TaskSubtasks({
   const { reorderSubtasks, tasksQuery, updateTask } = useTasks();
   const subtasks = subtasksOf(tasksQuery.data ?? [], parent.id);
   const done = subtasks.filter((task) => task.status === "done").length;
+  // Until a new subtask has its ID from the server, an order with it in
+  // would name a task the server doesn't know.
+  const adding = subtasks.some((task) => task.userId === UNSAVED_USER_ID);
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({
-      enabled: subtasks.length > 1,
+      enabled: subtasks.length > 1 && !adding,
       grip: HANDLE,
       onMove: ({ from, to }) =>
         reorderSubtasks.mutate({
@@ -154,7 +157,7 @@ export function TaskSubtasks({
     params: {
       over: parent.id,
       parentId: parent.id,
-      startDate: newSubtaskStartDate(parent, today).toString(),
+      startDate: newSubtaskStartDate(parent, today)?.toString(),
     },
     pathname: "/task/new",
   };

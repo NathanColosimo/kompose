@@ -371,6 +371,8 @@ export function NewTaskEditor({
 }) {
   const editsState = React.useState<TaskEdits>(title ? { title } : {});
   const reading = useTitleReading({
+    // A subtask's "at 9am" is on its preset day, inside the parent.
+    day: parentTaskId ? initialDraft.startDate : null,
     title: editsState[0].title ?? "",
     without,
   });
