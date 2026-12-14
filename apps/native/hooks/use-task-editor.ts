@@ -221,16 +221,15 @@ export function useTaskEditor({
       JSON.stringify(initialDraft);
 
   /**
-   * Finishing a task with open subtasks asks first whether to finish them
-   * too; the page stays open on Cancel.
+   * Sends `update` once its questions (`questionBeforeUpdate`) are answered,
+   * one after another, then closes; the page stays open on Cancel.
    */
   function send(update: TaskUpdateVariables) {
-    const askThenClose = (question: TaskQuestion) =>
-      askTaskQuestion(question, (flags) => {
-        updateTask.mutate({ ...question.update, ...flags });
-        onClose();
-      });
-    if (updateTaskOrAsk(update, askThenClose)) {
+    const askThenSend = (question: TaskQuestion) =>
+      askTaskQuestion(question, (flags) =>
+        send({ ...question.update, ...flags })
+      );
+    if (updateTaskOrAsk(update, askThenSend)) {
       onClose();
     }
   }
@@ -322,11 +321,12 @@ export function useTaskEditor({
    * The item has left the draft; it leaves the saved notes once the subtask
    * exists (`makeSubtaskFromItem`), and ✓ waits for that. A failed create,
    * whose alert has shown, puts it back in the draft where it was. One at a
-   * time, so a line goes back to the place it left.
+   * time, so a line goes back to the place it left: false, and the line
+   * stays, while another is being made.
    */
-  function makeSubtask(item: ChecklistItem, index: number) {
-    if (!task) {
-      return;
+  function makeSubtask(item: ChecklistItem, index: number): boolean {
+    if (!task || converting) {
+      return false;
     }
     setConverting(true);
     makeSubtaskFromItem(task.id, item).then((made) => {
@@ -341,6 +341,7 @@ export function useTaskEditor({
         });
       }
     });
+    return true;
   }
 
   function requestDelete() {
@@ -355,18 +356,12 @@ export function useTaskEditor({
   }
 
   return {
-    // Finishing it asks first whether to finish its open subtasks too.
-    asksToFinish:
-      draft.status !== "done" &&
-      tasks.some(
-        (other) => other.parentTaskId === task?.id && other.status !== "done"
-      ),
     canNest,
     canRepeat,
     canSave,
     draft,
     hasChanges,
-    makeSubtask: canNest && !converting ? makeSubtask : undefined,
+    makeSubtask: canNest ? makeSubtask : undefined,
     parent,
     parentLeft,
     requestDelete,

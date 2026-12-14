@@ -169,9 +169,10 @@ export function TaskChecklist({
   onChange: (description: string) => void;
   /**
    * Make a subtask with an item's text, and take the item, the `index`th,
-   * out of the saved notes. The item leaves this list at once, as an edit.
+   * out of the saved notes. When it starts, the item leaves this list at
+   * once, as an edit; false when it can't start yet.
    */
-  onMakeSubtask?: (item: ChecklistItem, index: number) => void;
+  onMakeSubtask?: (item: ChecklistItem, index: number) => boolean;
 }) {
   const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
@@ -314,10 +315,13 @@ export function TaskChecklist({
                 onMakeSubtask={
                   onMakeSubtask && row.text.trim()
                     ? () => {
-                        onMakeSubtask(
+                        const started = onMakeSubtask(
                           { done: row.done, text: row.text.trim() },
                           rows.indexOf(row)
                         );
+                        if (!started) {
+                          return;
+                        }
                         change(
                           rows.filter((each) => each.key !== row.key),
                           adding
