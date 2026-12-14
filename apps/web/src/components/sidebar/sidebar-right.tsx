@@ -1,22 +1,19 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import type * as React from "react";
-import { Sidebar, SidebarRail } from "@/components/ui/sidebar";
+import { useAtomValue, useSetAtom } from "jotai";
+import { Sidebar } from "@/components/ui/sidebar";
 import {
   dashboardResponsiveLayoutAtom,
-  SIDEBAR_RIGHT_WIDTH,
   sidebarRightViewAtom,
+  toggleSidebarRightAtom,
 } from "@/state/sidebar";
 
-export function SidebarRight({
-  style,
-  ...props
-}: React.ComponentProps<typeof Sidebar>) {
+export function SidebarRight() {
   const responsiveLayout = useAtomValue(dashboardResponsiveLayoutAtom);
   const view = useAtomValue(sidebarRightViewAtom);
-  const overlayOpen = view === "overlay";
+  const toggle = useSetAtom(toggleSidebarRightAtom);
   if (!responsiveLayout.canDockRightSidebar) {
+    const overlayOpen = view === "overlay";
     return (
       <div
         aria-hidden={!overlayOpen}
@@ -25,27 +22,11 @@ export function SidebarRight({
           pointerEvents: overlayOpen ? "auto" : "none",
           transform: overlayOpen ? "translateX(0%)" : "translateX(100%)",
         }}
-      >
-        <div className="flex h-full min-h-0 flex-col" />
-      </div>
+      />
     );
   }
 
   return (
-    <Sidebar
-      collapsible="offcanvas"
-      side="right"
-      style={
-        {
-          // Override only the right sidebar width so center remains flexible.
-          "--sidebar-width": SIDEBAR_RIGHT_WIDTH,
-          ...style,
-        } as React.CSSProperties
-      }
-      variant="sidebar"
-      {...props}
-    >
-      <SidebarRail />
-    </Sidebar>
+    <Sidebar onToggle={() => toggle()} open={view === "docked"} side="right" />
   );
 }

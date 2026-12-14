@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
@@ -33,8 +33,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
-  useSidebar,
+  SidebarPanel,
 } from "@/components/ui/sidebar";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -45,6 +44,7 @@ import type {
 import {
   defaultSidebarLeftViewSelection,
   isNarrowViewportAtom,
+  sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
 import { TaskItem } from "./task-item";
@@ -387,14 +387,34 @@ function getSidebarContent({
   }
 }
 
-export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
+export function SidebarLeft() {
   const [activeViewSelection, setActiveViewSelection] = useAtom(
     sidebarLeftViewSelectionAtom
   );
   const currentDate = useAtomValue(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const { open, setOpen } = useSidebar();
+  const [open, setOpen] = useAtom(sidebarLeftOpenAtom);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
+
+  // The edge rail and Cmd/Ctrl+B leave the full-width task list alone.
+  const toggleWidePanel = useCallback(() => {
+    if (!isNarrow) {
+      setOpen((previous) => !previous);
+    }
+  }, [isNarrow, setOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "b" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        toggleWidePanel();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [toggleWidePanel]);
+
   const pathname = usePathname();
   const { push } = useRouter();
   const { tagsQuery } = useTags();
@@ -520,20 +540,8 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
   );
 
   return (
-    // While the panel folds or unfolds, its lists keep their full width (all
-    // but the container's 1px border) and are clipped, so no text rewraps.
-    // Clipped, not hidden: scrolling a row into view can't shift the strip.
-    <Sidebar
-      className="overflow-clip *:data-[sidebar=sidebar]:min-w-[calc(var(--sidebar-width)-1px)] *:data-[sidebar=sidebar]:flex-row"
-      collapsible="icon"
-      mobile="inline"
-      {...props}
-    >
-      <Sidebar
-        className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r"
-        collapsible="none"
-        mobile="inline"
-      >
+    <Sidebar onToggle={toggleWidePanel} open={open} side="left">
+      <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent className="px-0">
@@ -549,7 +557,6 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
                     key={item.id}
                   >
                     <SidebarMenuButton
-                      className="text-muted-foreground data-[active=true]:text-sidebar-accent-foreground justify-center gap-0 px-0"
                       isActive={activeItem?.id === item.id}
                       onClick={() => {
                         // The open list's own icon hides the panel; any
@@ -563,13 +570,11 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
                         );
                         setOpen(true);
                       }}
-                      tooltip={{
-                        children:
-                          open && activeItem?.id === item.id
-                            ? `Hide ${item.title}`
-                            : item.title,
-                        hidden: false,
-                      }}
+                      tooltip={
+                        open && activeItem?.id === item.id
+                          ? `Hide ${item.title}`
+                          : item.title
+                      }
                     >
                       {item.icon}
                       <span className="sr-only">{item.title}</span>
@@ -580,16 +585,11 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-      </Sidebar>
+      </SidebarPanel>
 
       {/* Folded, the panel is out of the tab order and hidden from screen
           readers; the icon rail stays. */}
-      <Sidebar
-        className="min-w-0 flex-1"
-        collapsible="none"
-        inert={!open}
-        mobile="inline"
-      >
+      <SidebarPanel className="min-w-0 flex-1" inert={!open}>
         <div
           className={cn(
             "flex size-full min-h-[200px] flex-1 flex-col transition-colors",
@@ -637,9 +637,7 @@ export function SidebarLeft({ ...props }: ComponentProps<typeof Sidebar>) {
             </SidebarGroup>
           </SidebarContent>
         </div>
-      </Sidebar>
-
-      <SidebarRail />
+      </SidebarPanel>
     </Sidebar>
   );
 }
