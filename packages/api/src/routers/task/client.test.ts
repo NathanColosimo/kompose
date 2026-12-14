@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import type { TaskSelect } from "@kompose/db/schema/task";
+import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
@@ -27,7 +27,8 @@ const occurrence = (
   id,
   isException: false,
   links: [],
-  recurrence: id === "first" ? { freq: "DAILY", interval: 1, count: 3 } : null,
+  // In the key order Postgres returns jsonb in.
+  recurrence: id === "first" ? { freq: "DAILY", count: 3, interval: 1 } : null,
   seriesMasterId: "first",
   startDate,
   startTime: "09:00:00",
@@ -38,7 +39,7 @@ const occurrence = (
 });
 
 async function saveFollowing(
-  regenerate: boolean,
+  recurrence: TaskRecurrence | undefined,
   status: "todo" | "done" = "done"
 ) {
   let rows = [
@@ -125,9 +126,7 @@ async function saveFollowing(
         "user",
         "first",
         {
-          ...(regenerate
-            ? { recurrence: { freq: "DAILY", interval: 2, count: 3 } }
-            : {}),
+          recurrence,
           status,
           title: "After",
         },
@@ -145,13 +144,13 @@ async function saveFollowing(
 }
 
 test("Mark done with following edits changes only the selected occurrence's status", async () => {
-  const rows = await saveFollowing(false);
+  const rows = await saveFollowing(undefined);
   expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
   expect(rows.map((row) => row.status)).toEqual(["done", "todo", "done"]);
 });
 
 test("Mark done with a new pattern completes only the selected replacement", async () => {
-  const rows = await saveFollowing(true);
+  const rows = await saveFollowing({ freq: "DAILY", interval: 2, count: 3 });
   expect(rows.map((row) => row.startDate)).toEqual([
     "2026-11-10",
     "2026-11-12",
@@ -161,6 +160,12 @@ test("Mark done with a new pattern completes only the selected replacement", asy
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
-  const rows = await saveFollowing(false, "todo");
+  const rows = await saveFollowing(undefined, "todo");
   expect(rows.map((row) => row.status)).toEqual(["todo", "todo", "done"]);
+});
+
+test("Following edits that send the series' unchanged pattern keep its occurrences", async () => {
+  const rows = await saveFollowing({ freq: "DAILY", interval: 1, count: 3 });
+  expect(rows.map((row) => row.id)).toEqual(["first", "second", "third"]);
+  expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
 });

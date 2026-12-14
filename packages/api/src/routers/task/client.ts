@@ -301,12 +301,17 @@ function getDueDateForOccurrence(params: {
   return params.occurrenceDate.add(offset).toString();
 }
 
-/** Compare recurrence objects (undefined treated as null). */
+/**
+ * Compare recurrence objects (undefined treated as null). Postgres returns
+ * jsonb keys in its own order, so keys are sorted before comparing.
+ */
 function isSameRecurrence(
   a: TaskRecurrence | null | undefined,
   b: TaskRecurrence | null | undefined
 ): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const text = (value: TaskRecurrence | null | undefined) =>
+    value ? JSON.stringify(value, Object.keys(value).sort()) : "null";
+  return text(a) === text(b);
 }
 
 /**
