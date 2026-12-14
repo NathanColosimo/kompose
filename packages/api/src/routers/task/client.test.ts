@@ -28,7 +28,10 @@ const occurrence = (
   isException: false,
   links: [],
   // In the key order Postgres returns jsonb in.
-  recurrence: id === "first" ? { freq: "DAILY", count: 3, interval: 1 } : null,
+  recurrence:
+    id === "first"
+      ? { freq: "WEEKLY", byDay: ["TU", "WE", "TH"], count: 3, interval: 1 }
+      : null,
   seriesMasterId: "first",
   startDate,
   startTime: "09:00:00",
@@ -165,7 +168,13 @@ test("Mark todo with following edits leaves future completed occurrences done", 
 });
 
 test("Following edits that send the series' unchanged pattern keep its occurrences", async () => {
-  const rows = await saveFollowing({ freq: "DAILY", interval: 1, count: 3 });
+  // Wednesday toggled off and on again in the editor.
+  const rows = await saveFollowing({
+    byDay: ["TU", "TH", "WE"],
+    freq: "WEEKLY",
+    interval: 1,
+    count: 3,
+  });
   expect(rows.map((row) => row.id)).toEqual(["first", "second", "third"]);
   expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
 });
