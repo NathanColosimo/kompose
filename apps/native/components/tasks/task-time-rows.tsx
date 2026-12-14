@@ -20,9 +20,10 @@ import {
   canScheduleBlocks,
   confirmedWork,
   equalSplit,
+  needsConfirmingMinutes,
   slotWhen,
   splitCounts,
-  taskBlockTotals,
+  workedOfPlanned,
 } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -150,7 +151,7 @@ export function TaskTimeRows({
   );
 }
 
-/** "Worked 2h · Planned 2h · Needs confirming 1h". */
+/** "1h of 4h worked · Needs confirming 1h", as the task's row counts it. */
 function BlockTotals({
   clock,
   task,
@@ -158,20 +159,14 @@ function BlockTotals({
   clock: Clock;
   task: TaskSelectDecoded;
 }) {
-  const totals = taskBlockTotals(task.blocks, clock);
-  const parts = [
-    `Worked ${formatDuration(totals.workedMinutes)}`,
-    totals.plannedAheadMinutes > 0
-      ? `Planned ${formatDuration(totals.plannedAheadMinutes)}`
-      : null,
-  ].filter((part) => part !== null);
+  const unconfirmed = needsConfirmingMinutes(task.blocks, clock);
   return (
     <FormItem className="px-4 py-3">
       <Text className="text-[15px]">
-        {parts.join(" · ")}
-        {totals.needsConfirmingMinutes > 0 ? (
+        {`${workedOfPlanned(task)} worked`}
+        {unconfirmed > 0 ? (
           <Text className="text-muted-foreground text-[15px]">
-            {` · Needs confirming ${formatDuration(totals.needsConfirmingMinutes)}`}
+            {` · Needs confirming ${formatDuration(unconfirmed)}`}
           </Text>
         ) : null}
       </Text>

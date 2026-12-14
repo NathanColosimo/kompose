@@ -242,7 +242,7 @@ function TaskDetails({
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
       {worked ? (
-        <TaskDetail icon={CircleCheck} label={`Worked ${worked}`}>
+        <TaskDetail icon={CircleCheck} label={`${worked} worked`}>
           {worked}
         </TaskDetail>
       ) : (
