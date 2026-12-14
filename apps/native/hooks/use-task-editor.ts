@@ -168,14 +168,13 @@ export function useTaskEditor({
           until: next.startDate.toString(),
         };
       }
-      // Only what this change touched becomes the user's own.
-      const edited = { ...current, ...changedFields(shown, next) };
       // On a saved task, an edit put back as it was is dropped: the page
       // then follows the task, as when a block's choice moves a split
-      // task's slot, and ✓ won't move it back.
+      // task's slot, and ✓ won't move it back. On a new one, only what
+      // this change touched becomes the user's own.
       return task
-        ? changedFields(untouched, { ...untouched, ...edited })
-        : edited;
+        ? changedFields(untouched, next)
+        : { ...current, ...changedFields(shown, next) };
     });
   }
 
