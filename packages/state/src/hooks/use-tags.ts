@@ -14,6 +14,10 @@ import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 
+function byName(a: TagSelect, b: TagSelect) {
+  return a.name.localeCompare(b.name);
+}
+
 export function useTags() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
@@ -23,34 +27,50 @@ export function useTags() {
     placeholderData: keepPreviousData,
   });
 
+  function cachedTag(id: string) {
+    return queryClient
+      .getQueryData<TagSelect[]>(TAGS_QUERY_KEY)
+      ?.find((tag) => tag.id === id);
+  }
+
+  function addTag(tag: TagSelect) {
+    if (cachedTag(tag.id)) {
+      return;
+    }
+    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags = []) =>
+      [...tags, tag].sort(byName)
+    );
+  }
+
+  function replaceTag(tag: TagSelect) {
+    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
+      tags?.map((row) => (row.id === tag.id ? tag : row)).sort(byName)
+    );
+  }
+
   const createTag = useMutation({
     mutationFn: async (input: CreateTagInput) => {
       const tag = await orpc.tags.create(input);
       return tagSelectSchemaWithIcon.parse(tag);
     },
     onError: (err) => notifyError?.(err),
-    onSuccess: (created) => {
-      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) => {
-        const next = [...(old ?? []), created];
-        return next.sort((a, b) => a.name.localeCompare(b.name));
-      });
-    },
+    onSuccess: addTag,
   });
 
   const deleteTag = useMutation({
-    mutationFn: async (id: string) => await orpc.tags.delete({ id }),
+    mutationFn: (id: string) => orpc.tags.delete({ id }),
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
-      const previous = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY);
+      const previous = cachedTag(id);
       queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
-        (old ?? []).filter((tag) => tag.id !== id)
+        old?.filter((tag) => tag.id !== id)
       );
-      return { previous };
+      return previous;
     },
-    onError: (err, _id, context) => {
+    onError: (err, _id, previous) => {
       notifyError?.(err);
-      if (context?.previous) {
-        queryClient.setQueryData(TAGS_QUERY_KEY, context.previous);
+      if (previous) {
+        addTag(previous);
       }
     },
     onSuccess: () => {
@@ -65,26 +85,20 @@ export function useTags() {
     },
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
-      const previous = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY);
-      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
-        (old ?? [])
-          .map((tag) => (tag.id === input.id ? { ...tag, ...input } : tag))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      );
-      return { previous };
+      const previous = cachedTag(input.id);
+      if (previous) {
+        replaceTag({ ...previous, ...input });
+      }
+      return previous;
     },
-    onError: (err, _input, context) => {
+    onError: (err, _input, previous) => {
       notifyError?.(err);
-      if (context?.previous) {
-        queryClient.setQueryData(TAGS_QUERY_KEY, context.previous);
+      if (previous) {
+        replaceTag(previous);
       }
     },
     onSuccess: (updated) => {
-      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
-        (old ?? [])
-          .map((tag) => (tag.id === updated.id ? updated : tag))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      );
+      replaceTag(updated);
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });
