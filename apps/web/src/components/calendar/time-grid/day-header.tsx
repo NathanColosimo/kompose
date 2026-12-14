@@ -58,12 +58,12 @@ function HeaderItem({
 }
 
 /**
- * A day's calories. Two of them fit beside the date in full ("2301") only in
- * a wide day column, so with `canShorten` a narrower column shows thousands
- * ("2.3k"). The header is the container that decides, so every day of a view
- * shows the same form.
+ * A number beside the date, such as a day's calories. Two calories fit in
+ * full ("2301") only in a wide day column, so with `canShorten` a narrower
+ * column shows thousands ("2.3k"). The header is the container that decides,
+ * so every day of a view shows the same form.
  */
-function Calories({
+function HeaderNumber({
   canShorten,
   icon: Icon,
   value,
@@ -97,10 +97,7 @@ function DoneCount({ count, readOut }: { count: number; readOut: boolean }) {
   }
   return (
     <>
-      <HeaderItem className="@max-[150px]/day:gap-px">
-        <CircleCheck className="size-3 @max-[150px]/day:size-2.5" />
-        {count}
-      </HeaderItem>
+      <HeaderNumber canShorten={false} icon={CircleCheck} value={count} />
       {readOut ? <span className="sr-only">{count} done</span> : null}
     </>
   );
@@ -231,14 +228,14 @@ export const DayHeader = memo(function DayHeaderInner({
         >
           <DoneCount count={doneCount} readOut={!metrics} />
           {burned === undefined ? null : (
-            <Calories
+            <HeaderNumber
               canShorten={eaten !== undefined}
               icon={Flame}
               value={burned}
             />
           )}
           {eaten === undefined ? null : (
-            <Calories
+            <HeaderNumber
               canShorten={burned !== undefined}
               icon={Utensils}
               value={eaten}
