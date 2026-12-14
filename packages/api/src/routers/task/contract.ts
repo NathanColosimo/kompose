@@ -39,7 +39,7 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
 
 /** The checklist convention of `@kompose/state/checklist`, for agents. */
 const NOTES_FORMAT =
-  'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line; a task line under any other line is part of those notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.';
+  'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line. The first blank or non-item line ends the checklist, and task lines after it are part of the notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.';
 
 const taskInsertSchemaWithTagIds = taskInsertSchema.extend({
   description: taskInsertSchema.shape.description.describe(NOTES_FORMAT),
