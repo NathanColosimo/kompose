@@ -152,7 +152,7 @@ all read it.
 - **Done:** completed tasks whose `completedAt` falls on the selected local
   date. A done task without one is in no date's Done. The server sets
   `completedAt` only when the status changes, so editing a done task keeps
-  it on its day. The calendar's day header counts the same tasks.
+  it on its day.
 - **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
   its date; Done is every completed one. Tag lists exclude recurring masters
   and occurrences.

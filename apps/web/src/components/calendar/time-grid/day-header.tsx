@@ -8,14 +8,7 @@ import {
 } from "@kompose/state/atoms/day-data";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
-import {
-  Activity,
-  ChevronLeft,
-  CircleCheck,
-  Flame,
-  Moon,
-  Utensils,
-} from "lucide-react";
+import { Activity, ChevronLeft, Flame, Moon, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useId } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -29,8 +22,6 @@ import { DayDetails, recoveryColor } from "./day-details";
 
 interface DayHeaderProps {
   date: Temporal.PlainDate;
-  /** How many tasks the day's Done holds. */
-  doneCount: number;
   /** The day's numbers from the user's plugins, such as its recovery score. */
   metrics?: DayMetrics;
   /** On a day opened from the week: "‹ Week" goes back to it. */
@@ -58,12 +49,12 @@ function HeaderItem({
 }
 
 /**
- * A number beside the date, such as a day's calories. Two calories fit in
- * full ("2301") only in a wide day column, so with `canShorten` a narrower
- * column shows thousands ("2.3k"). The header is the container that decides,
- * so every day of a view shows the same form.
+ * A day's calories. Two of them fit beside the date in full ("2301") only in
+ * a wide day column, so with `canShorten` a narrower column shows thousands
+ * ("2.3k"). The header is the container that decides, so every day of a view
+ * shows the same form.
  */
-function HeaderNumber({
+function Calories({
   canShorten,
   icon: Icon,
   value,
@@ -88,22 +79,6 @@ function HeaderNumber({
 }
 
 /**
- * How many tasks the day's Done holds, if any. With `readOut` false, the
- * header's popover label already reads it out.
- */
-function DoneCount({ count, readOut }: { count: number; readOut: boolean }) {
-  if (count === 0) {
-    return null;
-  }
-  return (
-    <>
-      <HeaderNumber canShorten={false} icon={CircleCheck} value={count} />
-      {readOut ? <span className="sr-only">{count} done</span> : null}
-    </>
-  );
-}
-
-/**
  * A row of header numbers. An item that doesn't fit the column wraps out of
  * sight, the last one first.
  */
@@ -112,7 +87,6 @@ const ITEM_ROW =
 
 export const DayHeader = memo(function DayHeaderInner({
   date,
-  doneCount,
   metrics,
   onBackToWeek,
   onOpenDay,
@@ -121,10 +95,7 @@ export const DayHeader = memo(function DayHeaderInner({
 }: DayHeaderProps) {
   const isTodayHighlight = useAtomValue(todayPlainDateAtom).equals(date);
   const titleId = useId();
-  const description = [
-    ...(metrics ? describeDayMetrics(metrics) : []),
-    ...(doneCount > 0 ? [`${doneCount} done`] : []),
-  ].join(", ");
+  const description = metrics ? describeDayMetrics(metrics).join(", ") : "";
   const burned = metrics?.energy_burned_kcal;
   const eaten = metrics?.energy_eaten_kcal;
   const dayName = date.toLocaleString(undefined, {
@@ -216,26 +187,24 @@ export const DayHeader = memo(function DayHeaderInner({
             {dateParts}
           </span>
         )}
-        {/* Tasks done, then calories burned and eaten. A narrow day column
-            draws them tighter, so both calories fit beside today's date,
-            which is wider in bold. The count comes first: it wraps out of
-            sight last. */}
+        {/* Calories burned, then eaten. A narrow day column draws them
+            tighter, so both fit beside today's date, which is wider in
+            bold. */}
         <span
           className={cn(
             ITEM_ROW,
             "ml-1 flex-1 @max-[150px]/day:ml-0 @max-[150px]/day:gap-x-1"
           )}
         >
-          <DoneCount count={doneCount} readOut={!metrics} />
           {burned === undefined ? null : (
-            <HeaderNumber
+            <Calories
               canShorten={eaten !== undefined}
               icon={Flame}
               value={burned}
             />
           )}
           {eaten === undefined ? null : (
-            <HeaderNumber
+            <Calories
               canShorten={burned !== undefined}
               icon={Utensils}
               value={eaten}

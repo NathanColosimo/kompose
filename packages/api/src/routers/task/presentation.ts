@@ -42,21 +42,6 @@ function localCompletionDate(
     : null;
 }
 
-/** How many tasks each local day's Done holds, by YYYY-MM-DD. */
-export function doneCountsByDay(
-  tasks: readonly TaskSelectDecoded[],
-  timeZone: string
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const task of tasks) {
-    const key = localCompletionDate(task, timeZone)?.toString();
-    if (key) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
-
 function getSearchDestination(
   task: TaskSelectDecoded,
   {
