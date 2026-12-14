@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { opensOver, replaceInspected, splitRoutes } from "./inspected";
+import { replaceInspected, splitRoutes } from "./inspected";
 
 /** A stack from its route names; those after `|` are built, not open. */
 function stack(spec: string) {
@@ -64,7 +64,6 @@ describe("a subtask's page opened from its parent's", () => {
   const outline = task("2", { id: "outline", over: "project" });
 
   test("stacks over the parent instead of taking its place", () => {
-    expect(opensOver(project, outline)).toBe(true);
     expect(
       replaceInspected(
         { index: 1, routes: [tabs, project] },
@@ -81,13 +80,13 @@ describe("a subtask's page opened from its parent's", () => {
   test("another task's page still takes the inspector's place", () => {
     const errand = task("2", { id: "errand" });
     const elsewhere = task("2", { id: "outline", over: "another" });
-    expect(opensOver(project, errand)).toBe(false);
-    expect(opensOver(project, elsewhere)).toBe(false);
-    expect(
-      replaceInspected(
-        { index: 1, routes: [tabs, project] },
-        { index: 2, routes: [tabs, project, errand] }
-      )?.routes
-    ).toEqual([tabs, errand]);
+    for (const other of [errand, elsewhere]) {
+      expect(
+        replaceInspected(
+          { index: 1, routes: [tabs, project] },
+          { index: 2, routes: [tabs, project, other] }
+        )?.routes
+      ).toEqual([tabs, other]);
+    }
   });
 });

@@ -228,15 +228,56 @@ export function TaskChecklist({
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
+  function remove(row: Row) {
+    change(
+      rows.filter((each) => each.key !== row.key),
+      adding,
+      onArrange
+    );
+    setIsClosingUp(true);
+  }
+
+  /** Undefined where the item can't become a subtask. */
+  function makeSubtaskFrom(row: Row) {
+    if (!(onMakeSubtask && row.text.trim())) {
+      return;
+    }
+    return () => {
+      const started = onMakeSubtask(
+        { done: row.done, text: row.text.trim() },
+        rows.indexOf(row)
+      );
+      if (!started) {
+        return;
+      }
+      change(
+        rows.filter((each) => each.key !== row.key),
+        adding
+      );
+      setIsClosingUp(true);
+    };
+  }
+
   function itemRow(row: Row) {
+    const makeSubtask = makeSubtaskFrom(row);
     return (
       <FormItem className="flex-row items-start gap-3 pl-4">
         <Checkbox
+          accessibilityActions={[
+            ...(makeSubtask
+              ? [{ label: "Make subtask", name: "subtask" }]
+              : []),
+            { label: "Delete", name: "delete" },
+          ]}
           accessibilityLabel={`Done: ${row.text}`}
           checked={row.done}
           // With the padding, a 44pt target around the 22pt circle, which
           // is level with the text's first line.
           hitSlop={{ left: 16, right: 6 }}
+          // VoiceOver's way to the swipe's buttons.
+          onAccessibilityAction={({ nativeEvent }) =>
+            nativeEvent.actionName === "delete" ? remove(row) : makeSubtask?.()
+          }
           onCheckedChange={(isDone) => {
             impactHaptic("Light");
             changeRow(row.key, { done: isDone }, onArrange);
@@ -304,32 +345,8 @@ export function TaskChecklist({
               <SwipedItem
                 done={row.done}
                 enabled={!order}
-                onDelete={() => {
-                  change(
-                    rows.filter((each) => each.key !== row.key),
-                    adding,
-                    onArrange
-                  );
-                  setIsClosingUp(true);
-                }}
-                onMakeSubtask={
-                  onMakeSubtask && row.text.trim()
-                    ? () => {
-                        const started = onMakeSubtask(
-                          { done: row.done, text: row.text.trim() },
-                          rows.indexOf(row)
-                        );
-                        if (!started) {
-                          return;
-                        }
-                        change(
-                          rows.filter((each) => each.key !== row.key),
-                          adding
-                        );
-                        setIsClosingUp(true);
-                      }
-                    : undefined
-                }
+                onDelete={() => remove(row)}
+                onMakeSubtask={makeSubtaskFrom(row)}
                 onTick={() =>
                   changeRow(row.key, { done: !row.done }, onArrange)
                 }

@@ -253,7 +253,8 @@ function ItemRow({
                 return (
                   <View
                     className="max-w-full flex-row items-center gap-1"
-                    key={detail.label}
+                    // "0/1" can be a checklist's and the subtasks'.
+                    key={detail.spoken ?? detail.label}
                   >
                     <Icon as={detail.icon} className={tint} size={13} />
                     <Text

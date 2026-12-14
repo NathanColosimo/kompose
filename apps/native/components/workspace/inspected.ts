@@ -40,7 +40,7 @@ function isInspected(name: string) {
  * in `INSPECTED`, or a subtask's page opened from its parent's, which
  * pushes it with `over` set to the parent's ID.
  */
-export function opensOver(below: Route | undefined, top: Route): boolean {
+function opensOver(below: Route | undefined, top: Route): boolean {
   if (!below) {
     return false;
   }

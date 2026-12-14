@@ -591,10 +591,11 @@ function inlineDetails(
       {text}
     </Text>
   );
-  return details.flatMap(({ icon, label: text, needsLabel, short }) => {
+  return details.flatMap(({ icon, label: text, needsLabel, short, spoken }) => {
     if (short || needsLabel) {
       return [
-        <View className="flex-row items-center gap-0.5" key={text}>
+        // "0/1" can be a checklist's and the subtasks'.
+        <View className="flex-row items-center gap-0.5" key={spoken ?? text}>
           <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
@@ -630,8 +631,11 @@ function BlockRest({
 }) {
   return (
     <>
-      {details.map(({ icon, label }) => (
-        <View className="mt-0.5 flex-row items-center gap-1" key={label}>
+      {details.map(({ icon, label, spoken }) => (
+        <View
+          className="mt-0.5 flex-row items-center gap-1"
+          key={spoken ?? label}
+        >
           <Icon as={icon} className={meta} size={10 * scale} />
           <Text
             allowFontScaling={false}

@@ -22,7 +22,6 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
-import React from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   askTaskQuestion,
@@ -159,9 +158,10 @@ export function useTaskEditor({
     updateTaskOrAsk,
   } = useTasks();
   const askDeleteTask = useAskDeleteTask();
-  // Checklist items being made into subtasks: out of the draft, and not
-  // yet out of the saved notes, which a save meanwhile would overwrite.
-  const [converting, setConverting] = React.useState(false);
+  // On a task's page, the only create is a checklist item being made into a
+  // subtask: out of the draft, and not yet out of the saved notes, which a
+  // save meanwhile would overwrite.
+  const converting = task !== null && createTask.isPending;
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -328,9 +328,7 @@ export function useTaskEditor({
     if (!task || converting) {
       return false;
     }
-    setConverting(true);
     makeSubtaskFromItem(task.id, item).then((made) => {
-      setConverting(false);
       if (!made) {
         updateDraft((current) => {
           const { items, notes } = readChecklist(current.description);
