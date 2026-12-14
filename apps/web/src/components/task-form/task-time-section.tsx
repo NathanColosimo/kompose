@@ -9,7 +9,11 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
-import type { BlockState, WorkedChoice } from "@kompose/state/task-blocks";
+import type {
+  BlockState,
+  Clock,
+  WorkedChoice,
+} from "@kompose/state/task-blocks";
 import {
   addTimeDraft,
   blockState,
@@ -57,11 +61,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const LABEL = "text-muted-foreground text-xs font-medium";
-
-interface Clock {
-  now: Temporal.ZonedDateTime;
-  timeZone: string;
-}
 
 /**
  * A task's scheduled blocks and the ways to add them: "Add time" (confirm

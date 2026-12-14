@@ -17,7 +17,7 @@ import { formatDuration, formatEventWhen } from "./temporal-utils";
  * worked, and what Add time and Split offer. See documents/task-blocks.md.
  */
 
-interface Clock {
+export interface Clock {
   now: Temporal.ZonedDateTime;
   timeZone: string;
 }
