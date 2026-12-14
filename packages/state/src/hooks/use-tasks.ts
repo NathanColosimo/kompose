@@ -1,5 +1,6 @@
 "use client";
 
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type {
   AddTaskBlockInput,
   ClientTaskInsertDecoded,
@@ -316,11 +317,20 @@ export function taskBlockMutations(
           .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
           ?.find((task) => task.blocks.some((each) => each.id === blockId));
         if (before) {
+          const blocks = before.blocks.map((each) =>
+            each.id === blockId ? { ...each, ...block } : each
+          );
+          // The task's slot moves on with its blocks, as the server's does:
+          // an edit saved before the answer would move the next block back.
+          const shown = mirroredBlock(blocks);
           replaceTask({
             ...before,
-            blocks: before.blocks.map((each) =>
-              each.id === blockId ? { ...each, ...block } : each
-            ),
+            blocks,
+            ...(shown && {
+              durationMinutes: shown.durationMinutes,
+              startDate: shown.startDate,
+              startTime: shown.startTime,
+            }),
           });
         }
         return { before };

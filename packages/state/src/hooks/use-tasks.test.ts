@@ -33,8 +33,10 @@ const task = {
 
 const workedMinutes = (tasks: unknown) =>
   (tasks as TaskSelectDecoded[])[0]?.blocks.map((b) => b.workedMinutes);
+const startDate = (tasks: unknown) =>
+  (tasks as TaskSelectDecoded[])[0]?.startDate?.toString();
 
-test("confirming a block shows at once, is sent encoded, and comes back on failure", async () => {
+test("confirming a block shows at once, with the task on its next block, is sent encoded, and comes back on failure", async () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(TASKS_QUERY_KEY, [task]);
   const sent: unknown[] = [];
@@ -63,10 +65,14 @@ test("confirming a block shows at once, is sent encoded, and comes back on failu
 
   expect(sent).toEqual([{ block: { workedMinutes: 120 }, blockId: BLOCK }]);
   expect(workedMinutes(whileSent[0])).toEqual([120, null]);
+  expect(startDate(whileSent[0])).toBe("2026-12-14");
   expect(workedMinutes(queryClient.getQueryData(TASKS_QUERY_KEY))).toEqual([
     null,
     null,
   ]);
+  expect(startDate(queryClient.getQueryData(TASKS_QUERY_KEY))).toBe(
+    "2026-12-13"
+  );
   expect(told.map((error) => error.message)).toEqual(["failed"]);
 });
 
