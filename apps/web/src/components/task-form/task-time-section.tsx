@@ -1,6 +1,5 @@
 "use client";
 
-import type { BlockSlot } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -10,16 +9,19 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
-import type { AddTimeDraft, BlockState } from "@kompose/state/task-blocks";
+import type { BlockState, WorkedChoice } from "@kompose/state/task-blocks";
 import {
   addTimeDraft,
   blockState,
+  blockStateLabel,
   canScheduleBlocks,
+  confirmedWork,
   equalSplit,
+  slotWhen,
+  splitCounts,
   taskBlockTotals,
-  workedLabel,
 } from "@kompose/state/task-blocks";
-import { formatDuration, formatEventWhen } from "@kompose/state/temporal-utils";
+import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -54,11 +56,6 @@ import {
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
-/** Up to this many blocks from Split; more can be added with Add time. */
-const SPLIT_COUNTS = [2, 3, 4] as const;
-/** The shortest block Split makes. */
-const MIN_SPLIT_MINUTES = 15;
-
 const LABEL = "text-muted-foreground text-xs font-medium";
 
 interface Clock {
@@ -69,15 +66,19 @@ interface Clock {
 /**
  * A task's scheduled blocks and the ways to add them: "Add time" (confirm
  * the work done and plan more) and "Split" (several sessions up front).
- * Both close the editor, saving any unsaved edits first (`commitThen`).
+ * Both close the editor, saving any unsaved edits first (`commitThen`), as
+ * does a block's choice while there are unsaved edits: the answer moves the
+ * task's slot, which the editor would otherwise save back or lose.
  * See documents/task-blocks.md.
  */
 export function TaskTimeSection({
   commitThen,
+  isDirty,
   task,
 }: {
   /** Saves the editor's edits, closes it, then runs `write`. */
   commitThen: (write: () => void) => void;
+  isDirty: boolean;
   task: TaskSelectDecoded;
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
@@ -111,6 +112,7 @@ export function TaskTimeSection({
               <BlockRow
                 block={block}
                 key={block.id}
+                onWrite={isDirty ? commitThen : (write) => write()}
                 state={blockState(block, clock)}
                 timeZone={timeZone}
               />
@@ -120,6 +122,9 @@ export function TaskTimeSection({
         {form === "addTime" ? (
           <AddTimeForm
             clock={clock}
+            // Drawn afresh when the editor's slot changes: what it confirms
+            // and suggests comes from that slot.
+            key={`${task.startDate} ${task.startTime} ${task.durationMinutes}`}
             onAdd={commitThen}
             onCancel={() => setForm(null)}
             task={task}
@@ -152,7 +157,7 @@ function TimeActions({
   const canSplit =
     allowed &&
     task.blocks.length === 0 &&
-    task.durationMinutes >= 2 * MIN_SPLIT_MINUTES;
+    splitCounts(task.durationMinutes).length > 0;
   const actions = (
     <>
       <Button
@@ -232,26 +237,16 @@ const STATE_ICON = {
   worked: CircleCheck,
 } satisfies Record<BlockState, unknown>;
 
-function stateText(block: TaskBlockDecoded, state: BlockState) {
-  switch (state) {
-    case "worked":
-      return workedLabel(block.workedMinutes ?? 0);
-    case "needsConfirming":
-      return "Needs confirming";
-    case "planned":
-      return "Planned";
-    default:
-      return state satisfies never;
-  }
-}
-
 /** A block's day, time and worked state, which opens its choices. */
 function BlockRow({
   block,
+  onWrite,
   state,
   timeZone,
 }: {
   block: TaskBlockDecoded;
+  /** Runs a write to the block, after saving the editor's edits if needed. */
+  onWrite: (write: () => void) => void;
   state: BlockState;
   timeZone: string;
 }) {
@@ -260,8 +255,10 @@ function BlockRow({
   const when = slotWhen(block, timeZone);
   const Icon = STATE_ICON[state];
   const setWorked = (workedMinutes: number | null) => {
-    updateBlock.mutate({ block: { workedMinutes }, blockId: block.id });
     setOpen(false);
+    onWrite(() =>
+      updateBlock.mutate({ block: { workedMinutes }, blockId: block.id })
+    );
   };
 
   return (
@@ -269,7 +266,7 @@ function BlockRow({
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
           <button
-            aria-label={`${when}, ${stateText(block, state)}`}
+            aria-label={`${when}, ${blockStateLabel(block, state)}`}
             className="hover:bg-accent focus-visible:ring-ring/60 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
             type="button"
           >
@@ -283,7 +280,7 @@ function BlockRow({
               )}
             >
               <Icon aria-hidden className="size-3" />
-              {stateText(block, state)}
+              {blockStateLabel(block, state)}
             </span>
           </button>
         </PopoverTrigger>
@@ -333,7 +330,7 @@ function BlockRow({
             className="text-destructive hover:text-destructive w-full justify-start"
             onClick={() => {
               setOpen(false);
-              deleteBlock.mutate({ blockId: block.id });
+              onWrite(() => deleteBlock.mutate({ blockId: block.id }));
             }}
             size="sm"
             type="button"
@@ -347,8 +344,6 @@ function BlockRow({
     </li>
   );
 }
-
-type WorkedChoice = "notYet" | "none" | "worked";
 
 /**
  * Worked [the block, up to the time passed], Still to do [the task's
@@ -507,30 +502,6 @@ function AddTimeForm({
   );
 }
 
-/** What Add time confirms, if anything; "Not yet" leaves the block unconfirmed. */
-function confirmedWork(
-  draft: AddTimeDraft,
-  worked: WorkedChoice,
-  workedMinutes: number
-) {
-  if (draft.confirmBlockId === undefined || worked === "notYet") {
-    return;
-  }
-  return {
-    blockId: draft.confirmBlockId,
-    workedMinutes: worked === "worked" ? workedMinutes : 0,
-  };
-}
-
-/** "9 – 11 AM", or with its day when it isn't today's. */
-function slotWhen(slot: BlockSlot, timeZone: string) {
-  const start = slot.startDate.toZonedDateTime({
-    plainTime: slot.startTime,
-    timeZone,
-  });
-  return formatEventWhen(start, start.add({ minutes: slot.durationMinutes }));
-}
-
 /** N equal blocks on consecutive days, to move where they belong after. */
 function SplitForm({
   onCancel,
@@ -544,9 +515,7 @@ function SplitForm({
   timeZone: string;
 }) {
   const { splitTask } = useTaskBlocks();
-  const counts = SPLIT_COUNTS.filter(
-    (option) => task.durationMinutes >= option * MIN_SPLIT_MINUTES
-  );
+  const counts = splitCounts(task.durationMinutes);
   const [count, setCount] = useState<number>(2);
   const slots = equalSplit(task, count);
 

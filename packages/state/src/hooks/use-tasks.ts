@@ -5,6 +5,7 @@ import type {
   ClientTaskInsertDecoded,
   DeleteScope,
   SplitTaskInput,
+  TaskBlockDecoded,
   TaskSelectDecoded,
   TaskUpdateDecoded,
   UpdateScope,
@@ -26,13 +27,17 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
+import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { nowZonedDateTimeAtom } from "../atoms/current-date";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
+import type { BlockState } from "../task-blocks";
+import { blockState } from "../task-blocks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
@@ -272,7 +277,12 @@ export function taskBlockMutations(
         queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
       }
     },
-    onSuccess: replaceTask,
+    // An earlier answer would hide a later write's change until it lands.
+    onSuccess: (task: TaskSelectDecoded) => {
+      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
+        replaceTask(task);
+      }
+    },
   });
 
   return {
@@ -328,4 +338,25 @@ export function useTaskBlocks() {
     splitTask: useMutation(mutations.splitTask),
     updateBlock: useMutation(mutations.updateBlock),
   };
+}
+
+/**
+ * A split task's block's state, drawn again only when it changes: an
+ * unconfirmed block turns "needs confirming" as it ends. Null for a task's
+ * own slot.
+ */
+export function useBlockState(
+  block: TaskBlockDecoded | null,
+  timeZone: string
+): BlockState | null {
+  const stateAtom = useMemo(
+    () =>
+      atom((get) =>
+        block
+          ? blockState(block, { now: get(nowZonedDateTimeAtom), timeZone })
+          : null
+      ),
+    [block, timeZone]
+  );
+  return useAtomValue(stateAtom);
 }

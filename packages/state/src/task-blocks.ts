@@ -5,7 +5,7 @@ import type {
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { formatDuration } from "./temporal-utils";
+import { formatDuration, formatEventWhen } from "./temporal-utils";
 
 /**
  * A split task's blocks on the client: where each shows, what the user has
@@ -60,19 +60,45 @@ export function canScheduleBlocks(task: TaskSelectDecoded): boolean {
   );
 }
 
-/** An unconfirmed block that has ended; the user should say how long they worked. */
-function needsConfirming(
+export type BlockState = "needsConfirming" | "planned" | "worked";
+
+/**
+ * Worked (confirmed), ended unconfirmed (the user should say how long they
+ * worked), or still ahead or under way.
+ */
+export function blockState(
   block: TaskBlockDecoded,
   { now, timeZone }: Clock
-): boolean {
+): BlockState {
+  if (block.workedMinutes !== null) {
+    return "worked";
+  }
   // Its end in the user's time zone, over a clock change too.
   const end = block.startDate
     .toZonedDateTime({ plainTime: block.startTime, timeZone })
     .add({ minutes: block.durationMinutes });
-  return (
-    block.workedMinutes === null &&
-    Temporal.ZonedDateTime.compare(end, now) <= 0
-  );
+  return Temporal.ZonedDateTime.compare(end, now) <= 0
+    ? "needsConfirming"
+    : "planned";
+}
+
+/** "Worked 2h", "Didn't work" (confirmed as 0), "Needs confirming" or "Planned". */
+export function blockStateLabel(
+  block: TaskBlockDecoded,
+  state: BlockState
+): string {
+  switch (state) {
+    case "worked":
+      return block.workedMinutes === 0
+        ? "Didn't work"
+        : `Worked ${formatDuration(block.workedMinutes ?? 0)}`;
+    case "needsConfirming":
+      return "Needs confirming";
+    case "planned":
+      return "Planned";
+    default:
+      return state satisfies never;
+  }
 }
 
 /**
@@ -86,9 +112,10 @@ export function taskBlockTotals(blocks: TaskBlockDecoded[], clock: Clock) {
     workedMinutes: 0,
   };
   for (const block of blocks) {
-    if (block.workedMinutes !== null) {
-      totals.workedMinutes += block.workedMinutes;
-    } else if (needsConfirming(block, clock)) {
+    const state = blockState(block, clock);
+    if (state === "worked") {
+      totals.workedMinutes += block.workedMinutes ?? 0;
+    } else if (state === "needsConfirming") {
       totals.needsConfirmingMinutes += block.durationMinutes;
     } else {
       totals.plannedAheadMinutes += block.durationMinutes;
@@ -106,24 +133,18 @@ export function blockToConfirmOnDone(
   task: TaskSelectDecoded,
   clock: Clock
 ): TaskBlockDecoded | undefined {
-  return task.blocks.filter((block) => needsConfirming(block, clock)).at(-1);
+  return task.blocks
+    .filter((block) => blockState(block, clock) === "needsConfirming")
+    .at(-1);
 }
 
-export type BlockState = "needsConfirming" | "planned" | "worked";
-
-/** Worked (confirmed), ended unconfirmed, or still ahead or under way. */
-export function blockState(block: TaskBlockDecoded, clock: Clock): BlockState {
-  if (block.workedMinutes !== null) {
-    return "worked";
-  }
-  return needsConfirming(block, clock) ? "needsConfirming" : "planned";
-}
-
-/** "Worked 2h", or "Didn't work" for a block confirmed as 0 minutes. */
-export function workedLabel(workedMinutes: number): string {
-  return workedMinutes === 0
-    ? "Didn't work"
-    : `Worked ${formatDuration(workedMinutes)}`;
+/** "Mon, Dec 14 · 9 – 11 AM", or without the day when it's today. */
+export function slotWhen(slot: BlockSlot, timeZone: string): string {
+  const start = slot.startDate.toZonedDateTime({
+    plainTime: slot.startTime,
+    timeZone,
+  });
+  return formatEventWhen(start, start.add({ minutes: slot.durationMinutes }));
 }
 
 /** "1h of 4h": confirmed work out of every block's planned length. */
@@ -193,6 +214,29 @@ export function addTimeDraft(task: TaskSelectDecoded, clock: Clock) {
     },
     workedMinutes: confirmBlockId !== undefined && elapsed > 0 ? elapsed : null,
   } satisfies AddTimeDraft;
+}
+
+/** Add time's answer to "Did you work on it?". */
+export type WorkedChoice = "none" | "notYet" | "worked";
+
+/** What Add time confirms, if anything; "Not yet" leaves the block unconfirmed. */
+export function confirmedWork(
+  draft: AddTimeDraft,
+  worked: WorkedChoice,
+  workedMinutes: number
+) {
+  if (draft.confirmBlockId === undefined || worked === "notYet") {
+    return;
+  }
+  return {
+    blockId: draft.confirmBlockId,
+    workedMinutes: worked === "worked" ? workedMinutes : 0,
+  };
+}
+
+/** How many blocks Split offers: up to 4, none shorter than 15 minutes. */
+export function splitCounts(durationMinutes: number): number[] {
+  return [2, 3, 4].filter((count) => durationMinutes >= count * 15);
 }
 
 /**

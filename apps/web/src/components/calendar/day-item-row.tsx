@@ -10,6 +10,7 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { useBlockState } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
@@ -24,11 +25,7 @@ import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
-import {
-  taskDetails,
-  taskMarkSwatch,
-  useBlockState,
-} from "./events/task-event";
+import { taskDetails, taskMarkSwatch } from "./events/task-event";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,

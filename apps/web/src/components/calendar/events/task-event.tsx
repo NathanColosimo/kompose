@@ -7,18 +7,15 @@ import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-} from "@kompose/state/atoms/current-date";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
-import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
+import { useBlockState, useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import type { BlockState } from "@kompose/state/task-blocks";
-import { blockState, workedLabel } from "@kompose/state/task-blocks";
+import { blockStateLabel } from "@kompose/state/task-blocks";
 import { formatDuration } from "@kompose/state/temporal-utils";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import {
   CalendarCheck,
   Check,
@@ -26,7 +23,7 @@ import {
   CircleDashed,
   ListChecks,
 } from "lucide-react";
-import { memo, useMemo, useRef } from "react";
+import { memo, useRef } from "react";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
@@ -71,16 +68,11 @@ export function taskDetails(
   block?: { block: TaskBlockDecoded; state: BlockState }
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
-  if (block?.state === "worked") {
+  // Planned blocks look like any task.
+  if (block && block.state !== "planned") {
     details.push({
-      icon: CircleCheck,
-      label: workedLabel(block.block.workedMinutes ?? 0),
-      needsLabel: true,
-    });
-  } else if (block?.state === "needsConfirming") {
-    details.push({
-      icon: CircleDashed,
-      label: "Needs confirming",
+      icon: block.state === "worked" ? CircleCheck : CircleDashed,
+      label: blockStateLabel(block.block, block.state),
       needsLabel: true,
     });
   }
@@ -107,26 +99,6 @@ export function taskDetails(
     });
   }
   return details;
-}
-
-/**
- * A block's state, re-rendering only when it changes: an unconfirmed block
- * turns "needs confirming" as it ends.
- */
-export function useBlockState(
-  block: TaskBlockDecoded | null,
-  timeZone: string
-): BlockState | null {
-  const stateAtom = useMemo(
-    () =>
-      atom((get) =>
-        block
-          ? blockState(block, { now: get(nowZonedDateTimeAtom), timeZone })
-          : null
-      ),
-    [block, timeZone]
-  );
-  return useAtomValue(stateAtom);
 }
 
 export const TaskEvent = memo(function TaskEventInner({

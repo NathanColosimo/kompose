@@ -127,3 +127,62 @@ test("add time shows the task the server returns, not a guess made before it ans
     null,
   ]);
 });
+
+test("confirming two blocks quickly keeps both shown while the second is sent", async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(TASKS_QUERY_KEY, [task]);
+  const [second] = task.blocks.slice(1);
+  const { promise: secondHeld, resolve: answerSecond } =
+    Promise.withResolvers<void>();
+  const answered = (worked: (number | null)[]) => ({
+    ...task,
+    blocks: task.blocks.map((block, index) => ({
+      ...block,
+      startDate: block.startDate.toString(),
+      startTime: block.startTime.toString(),
+      workedMinutes: worked[index],
+    })),
+    createdAt: "2026-12-01 09:00:00.000",
+    description: null,
+    dueDate: null,
+    durationMinutes: 120,
+    isException: false,
+    links: [],
+    recurrence: null,
+    seriesMasterId: null,
+    startDate: "2026-12-14",
+    startTime: "09:00:00",
+    status: "todo",
+    tags: [],
+    title: "Report",
+    updatedAt: "2026-12-13 12:00:00.000",
+    userId: "user",
+  });
+  const orpc = {
+    tasks: {
+      updateBlock: (input: { blockId: string }) =>
+        input.blockId === BLOCK
+          ? Promise.resolve(answered([120, null]))
+          : secondHeld.then(() => answered([120, 120])),
+    },
+  } as unknown as StateConfig["orpc"];
+  const options = taskBlockMutations(queryClient, { orpc }).updateBlock;
+  const first = new MutationObserver(queryClient, options).mutate({
+    block: { workedMinutes: 120 },
+    blockId: BLOCK,
+  });
+  const later = new MutationObserver(queryClient, options).mutate({
+    block: { workedMinutes: 120 },
+    blockId: second?.id ?? "",
+  });
+
+  await first;
+  expect(workedMinutes(queryClient.getQueryData(TASKS_QUERY_KEY))).toEqual([
+    120, 120,
+  ]);
+  answerSecond();
+  await later;
+  expect(workedMinutes(queryClient.getQueryData(TASKS_QUERY_KEY))).toEqual([
+    120, 120,
+  ]);
+});

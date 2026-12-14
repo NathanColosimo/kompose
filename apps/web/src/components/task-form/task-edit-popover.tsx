@@ -448,8 +448,6 @@ function TaskEditForm({
 
   const startDate = useWatch({ control, name: "startDate" });
   const recurrence = useWatch({ control, name: "recurrence" });
-  const startTime = useWatch({ control, name: "startTime" });
-  const durationMinutes = useWatch({ control, name: "durationMinutes" });
   const repeatBlocked = Boolean(recurrence && !startDate);
 
   /** Save the edits, plus any status change, and close immediately. */
@@ -624,20 +622,28 @@ function TaskEditForm({
     [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
   );
 
+  const shown = form.watch();
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
       <TaskFields
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
-        values={form.watch()}
+        values={shown}
       />
 
       {/* As the form shows it: Add time and Split start from unsaved
           edits, which `commitThen` saves first. */}
       <TaskTimeSection
         commitThen={commitThen}
-        task={{ ...task, durationMinutes, recurrence, startDate, startTime }}
+        isDirty={isDirty}
+        task={{
+          ...task,
+          durationMinutes: shown.durationMinutes,
+          recurrence: shown.recurrence,
+          startDate: shown.startDate,
+          startTime: shown.startTime,
+        }}
       />
 
       <Separator />

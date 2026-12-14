@@ -73,14 +73,10 @@ const report = makeTask({
 describe("add time later", () => {
   test("confirms today's slot, offers tomorrow at the same time, and counts only confirmed work", () => {
     const draft = addTimeDraft(makeTask(), noon);
-    expect(draft).not.toBeNull();
-    if (!draft) {
-      return;
-    }
-    expect(draft.confirmBlockId).toBeNull();
+    expect(draft?.confirmBlockId).toBeNull();
     // The block ended at 11:00, so all of it can have been worked.
-    expect(draft.workedMinutes).toBe(120);
-    expect(draft.next).toEqual({
+    expect(draft?.workedMinutes).toBe(120);
+    expect(draft?.next).toEqual({
       durationMinutes: 120,
       startDate: date("2026-12-14"),
       startTime: time("09:00"),
