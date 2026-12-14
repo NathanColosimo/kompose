@@ -109,7 +109,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
       >
         <button
           className={cn(
-            "event-surface focus-visible:ring-ring/60 block h-full w-full cursor-pointer overflow-hidden rounded-[5px] pr-1.5 pl-2 text-left outline-none focus-visible:ring-2",
+            "event-surface focus-visible:ring-ring/60 block h-full w-full cursor-pointer overflow-clip rounded-[5px] pr-1.5 pl-2 text-left outline-none focus-visible:ring-2",
             Math.min(
               durationMinutes,
               layout?.uncoveredMinutes ?? durationMinutes

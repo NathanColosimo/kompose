@@ -190,7 +190,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     >
       <div
         className={cn(
-          "event-surface h-full overflow-hidden rounded-[5px] pr-1.5 pl-2",
+          "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
           Math.min(
             durationMinutes,
             layout?.uncoveredMinutes ?? durationMinutes
