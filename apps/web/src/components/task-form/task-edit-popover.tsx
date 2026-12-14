@@ -29,11 +29,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import {
-  outsideParentMessage,
-  parentLeftBy,
-  subtasksOf,
-} from "@kompose/state/subtasks";
+import { scheduleProblem, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -509,9 +505,9 @@ function TaskEditForm({
 
   const watched = form.watch();
   const repeatBlocked = Boolean(watched.recurrence && !watched.startDate);
-  // A subtask's dates stay inside its parent's; the server refuses too.
-  const parentLeft = parentLeftBy(tasks, task.id, watched);
-  const saveBlocked = repeatBlocked || parentLeft !== null;
+  // Dates the server would refuse for the subtask rules.
+  const scheduleError = scheduleProblem(tasks, task.id, watched);
+  const saveBlocked = repeatBlocked || scheduleError !== null;
   // Repeating and subtasks rule each other out, in the draft as when saved.
   const nestable =
     parent === null && task.seriesMasterId === null && !watched.recurrence;
@@ -599,7 +595,7 @@ function TaskEditForm({
     (values: TaskFormValues) => {
       if (
         (values.recurrence && !values.startDate) ||
-        parentLeftBy(tasks, task.id, values)
+        scheduleProblem(tasks, task.id, values)
       ) {
         return;
       }
@@ -722,7 +718,7 @@ function TaskEditForm({
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={nestable ? makeSubtask : undefined}
-        scheduleError={parentLeft && outsideParentMessage(parentLeft)}
+        scheduleError={scheduleError}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           nestable ? (

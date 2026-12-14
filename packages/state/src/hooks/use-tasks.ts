@@ -35,7 +35,7 @@ import type { ChecklistItem } from "../checklist";
 import { withoutItem } from "../checklist";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
-import { outsideParentMessage, parentLeftBy } from "../subtasks";
+import { scheduleProblem } from "../subtasks";
 
 /**
  * Creates and updates run one at a time, in order: each update sends a whole
@@ -111,7 +111,12 @@ export function questionBeforeUpdate(
     return { kind: "completeOpenSubtasks", openCount, update };
   }
   const parent = cached.find((task) => task.id === update.id);
-  if (!parent || update.moveSubtasksInside !== undefined) {
+  if (
+    !parent ||
+    update.moveSubtasksInside !== undefined ||
+    // Refused before sending instead, with its reason.
+    scheduleProblem(cached, update.id, update.task)
+  ) {
     return null;
   }
   const { dueDate, startDate } = update.task;
@@ -119,15 +124,6 @@ export function questionBeforeUpdate(
     dueDate: dueDate === undefined ? parent.dueDate : dueDate,
     startDate: startDate === undefined ? parent.startDate : startDate,
   };
-  if (
-    dates.startDate &&
-    dates.dueDate &&
-    Temporal.PlainDate.compare(dates.startDate, dates.dueDate) > 0
-  ) {
-    // No day is inside, so there's nowhere to move them; the server refuses
-    // it with that reason.
-    return null;
-  }
   const outside = subtasks.filter(
     (task) => !isSubtaskInsideParent(task, dates)
   );
@@ -208,9 +204,9 @@ export function updateTaskMutationOptions(
       const cached =
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
       // Refused here, as the server would, so a drag snaps back at once.
-      const parentLeft = parentLeftBy(cached, id, task);
-      if (parentLeft) {
-        throw new Error(outsideParentMessage(parentLeft));
+      const problem = scheduleProblem(cached, id, task);
+      if (problem) {
+        throw new Error(problem);
       }
 
       // Only optimistic update for scope="this" (single task)

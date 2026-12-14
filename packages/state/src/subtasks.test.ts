@@ -4,8 +4,7 @@ import { Temporal } from "temporal-polyfill";
 import {
   finishSubtasksQuestion,
   moveSubtasksQuestion,
-  outsideParentMessage,
-  parentLeftBy,
+  scheduleProblem,
   subtasksGoing,
   subtaskWhen,
 } from "./subtasks";
@@ -74,10 +73,10 @@ const otherStep = makeTask({
 });
 const tasks = [project, outline, call, draft, other, otherStep];
 
-describe("parentLeftBy", () => {
+describe("scheduleProblem", () => {
   test("a subtask kept inside, inclusive of both ends, doesn't", () => {
-    expect(parentLeftBy(tasks, "draft", { startDate: date(20) })).toBeNull();
-    expect(parentLeftBy(tasks, "draft", { startDate: date(10) })).toBeNull();
+    expect(scheduleProblem(tasks, "draft", { startDate: date(20) })).toBeNull();
+    expect(scheduleProblem(tasks, "draft", { startDate: date(10) })).toBeNull();
   });
 
   test("a time change alone is checked against the end of the due day", () => {
@@ -90,26 +89,38 @@ describe("parentLeftBy", () => {
     // Two hours from 22:00 ends at midnight, which is allowed; from 23:00 it
     // runs past it.
     const at = (time: string) => ({ startTime: Temporal.PlainTime.from(time) });
-    expect(parentLeftBy(withLate, "call", at("22:00"))).toBeNull();
-    expect(parentLeftBy(withLate, "call", at("23:00"))).toBe(project);
+    expect(scheduleProblem(withLate, "call", at("22:00"))).toBeNull();
+    expect(scheduleProblem(withLate, "call", at("23:00"))).toBe(
+      "Outside English project 4 (Dec 10 – Dec 20)"
+    );
   });
 
-  test("a task that isn't a subtask, or whose parent isn't loaded, isn't refused", () => {
-    expect(parentLeftBy(tasks, "project", { startDate: date(30) })).toBeNull();
+  test("a subtask whose parent isn't loaded isn't refused", () => {
     expect(
-      parentLeftBy([outline], "outline", { startDate: date(30) })
+      scheduleProblem([outline], "outline", { startDate: date(30) })
     ).toBeNull();
+  });
+
+  test("a parent can't start after its due date while it has dated subtasks", () => {
+    const late = { dueDate: date(9), startDate: date(30) };
+    expect(scheduleProblem(tasks, "project", late)).toBe(
+      "A task with dated subtasks can't start after its due date."
+    );
+    const undated = makeTask({ id: "undated", parentTaskId: "other" });
+    expect(scheduleProblem([other, undated], "other", late)).toBeNull();
   });
 });
 
 test("the refusal names the parent and its dates, without formatRange, which Hermes lacks", () => {
   const { formatRange } = Intl.DateTimeFormat.prototype;
   Reflect.deleteProperty(Intl.DateTimeFormat.prototype, "formatRange");
+  const later = { startDate: date(30) };
   try {
-    expect(outsideParentMessage(project)).toBe(
+    expect(scheduleProblem(tasks, "draft", later)).toBe(
       "Outside English project 4 (Dec 10 – Dec 20)"
     );
-    expect(outsideParentMessage({ ...project, startDate: null })).toBe(
+    const openStart = { ...project, startDate: null };
+    expect(scheduleProblem([openStart, draft], "draft", later)).toBe(
       "Outside English project 4 (until Dec 20)"
     );
   } finally {

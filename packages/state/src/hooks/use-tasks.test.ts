@@ -184,7 +184,7 @@ test("a parent's new dates that leave subtasks outside ask before sending", () =
     })
   ).toBeNull();
   // Starting after its due date, as "Do today" does to an overdue parent:
-  // no day fits, so it's sent for the server to refuse.
+  // no day fits, so it's refused before sending instead.
   expect(
     questionBeforeUpdate([project, outline], {
       ...shrink,

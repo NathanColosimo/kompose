@@ -29,7 +29,7 @@ const SHORT_DATE = { day: "numeric", month: "short" } as const;
  * "(until Dec 20)". Each end on its own: the phone's Hermes has no
  * `formatRange`.
  */
-export function outsideParentMessage({
+function outsideParentMessage({
   dueDate,
   startDate,
   title,
@@ -46,21 +46,22 @@ export function outsideParentMessage({
 }
 
 /**
- * The parent that `changes` to task `id` would put it outside of, or null
- * when they keep it inside, it isn't a subtask, or the parent isn't loaded
- * (the server still checks).
+ * Why the server would refuse `changes` to task `id`'s dates, for the editors
+ * to show before saving: a subtask leaving its parent, or a parent starting
+ * after its due date while it has dated subtasks, which leaves them nowhere
+ * to go. Null when neither, or when the parent isn't loaded (the server still
+ * checks).
  */
-export function parentLeftBy(
+export function scheduleProblem(
   tasks: readonly TaskSelectDecoded[],
   id: string,
   changes: Pick<
     TaskUpdateDecoded,
     "dueDate" | "durationMinutes" | "startDate" | "startTime"
   >
-): TaskSelectDecoded | null {
+): string | null {
   const task = tasks.find((candidate) => candidate.id === id);
-  const parent = tasks.find((candidate) => candidate.id === task?.parentTaskId);
-  if (!(task && parent)) {
+  if (!task) {
     return null;
   }
   const schedule = {
@@ -71,7 +72,21 @@ export function parentLeftBy(
     startTime:
       changes.startTime === undefined ? task.startTime : changes.startTime,
   };
-  return isSubtaskInsideParent(schedule, parent) ? null : parent;
+  const parent = tasks.find((candidate) => candidate.id === task.parentTaskId);
+  if (parent) {
+    return isSubtaskInsideParent(schedule, parent)
+      ? null
+      : outsideParentMessage(parent);
+  }
+  const { dueDate, startDate } = schedule;
+  const reversed =
+    startDate && dueDate && Temporal.PlainDate.compare(startDate, dueDate) > 0;
+  return reversed &&
+    subtasksOf(tasks, id).some(
+      (subtask) => !isSubtaskInsideParent(subtask, schedule)
+    )
+    ? "A task with dated subtasks can't start after its due date."
+    : null;
 }
 
 /** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
