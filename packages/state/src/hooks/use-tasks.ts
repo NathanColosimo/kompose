@@ -91,6 +91,45 @@ export type TaskQuestion =
 
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
+/**
+ * What `update` must ask before it's sent, from the cached tasks: whether to
+ * finish the open subtasks of a task marked done, or to move the subtasks a
+ * parent's new dates leave outside. Asked here rather than after the server
+ * refuses, so the editor that sent it can keep its draft on Cancel.
+ */
+export function questionBeforeUpdate(
+  cached: readonly TaskSelectDecoded[],
+  update: TaskUpdateVariables
+): TaskQuestion | null {
+  const subtasks = cached.filter((task) => task.parentTaskId === update.id);
+  const openCount =
+    update.task.status === "done" && update.completeOpenSubtasks === undefined
+      ? subtasks.filter((task) => task.status !== "done").length
+      : 0;
+  if (openCount > 0) {
+    return { kind: "completeOpenSubtasks", openCount, update };
+  }
+  const parent = cached.find((task) => task.id === update.id);
+  if (!parent || update.moveSubtasksInside !== undefined) {
+    return null;
+  }
+  const { dueDate, startDate } = update.task;
+  const dates = {
+    dueDate: dueDate === undefined ? parent.dueDate : dueDate,
+    startDate: startDate === undefined ? parent.startDate : startDate,
+  };
+  const outside = subtasks.filter(
+    (task) => !isSubtaskInsideParent(task, dates)
+  );
+  return outside.length > 0
+    ? {
+        kind: "moveSubtasksInside",
+        subtasks: outside.map(({ id, title }) => ({ id, title })),
+        update,
+      }
+    : null;
+}
+
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
@@ -327,24 +366,20 @@ export function useTasks(options: UseTasksOptions = {}) {
   );
 
   /**
-   * `updateTask`, except that finishing a task with open subtasks first asks
-   * whether to finish them too: through `taskQuestionAtom`, or `ask` for a
-   * screen that asks itself. Returns whether it sent the update.
+   * `updateTask`, except that it first asks what `questionBeforeUpdate`
+   * finds: through `taskQuestionAtom`, or `ask` for a screen that asks
+   * itself. Returns whether it sent the update.
    */
   function updateTaskOrAsk(
     update: TaskUpdateVariables,
     ask: (question: TaskQuestion) => void = setQuestion
   ): boolean {
-    const cached =
-      queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
-    const openCount =
-      update.task.status === "done" && update.completeOpenSubtasks === undefined
-        ? cached.filter(
-            (task) => task.parentTaskId === update.id && task.status !== "done"
-          ).length
-        : 0;
-    if (openCount > 0) {
-      ask({ kind: "completeOpenSubtasks", openCount, update });
+    const question = questionBeforeUpdate(
+      queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
+      update
+    );
+    if (question) {
+      ask(question);
       return false;
     }
     updateTask.mutate(update);

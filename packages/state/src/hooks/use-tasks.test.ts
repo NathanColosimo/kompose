@@ -6,7 +6,7 @@ import { Temporal } from "temporal-polyfill";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { StateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "./use-tasks";
-import { updateTaskMutationOptions } from "./use-tasks";
+import { questionBeforeUpdate, updateTaskMutationOptions } from "./use-tasks";
 
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 const date = (day: number) =>
@@ -156,4 +156,31 @@ test("finishing a parent with completeOpenSubtasks finishes them in the cache wh
   );
   const shown = whileSent[0] as TaskSelectDecoded[];
   expect(shown.map((task) => task.status)).toEqual(["done", "done"]);
+});
+
+test("a parent's new dates that leave subtasks outside ask before sending", () => {
+  const rename = { title: "English project 5" };
+  const shrink: TaskUpdateVariables = {
+    id: project.id,
+    scope: "this",
+    task: { ...rename, startDate: date(15) },
+  };
+  expect(questionBeforeUpdate([project, outline], shrink)).toEqual({
+    kind: "moveSubtasksInside",
+    subtasks: [{ id: outline.id, title: "Outline" }],
+    update: shrink,
+  });
+  // Answered, or dates that keep the subtask inside: sent as it is.
+  expect(
+    questionBeforeUpdate([project, outline], {
+      ...shrink,
+      moveSubtasksInside: false,
+    })
+  ).toBeNull();
+  expect(
+    questionBeforeUpdate([project, outline], {
+      ...shrink,
+      task: { ...rename, startDate: date(11) },
+    })
+  ).toBeNull();
 });
