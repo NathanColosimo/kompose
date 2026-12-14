@@ -200,7 +200,8 @@ function MoreAllDay({
   onOpenTask: (task: TaskSelectDecoded) => void;
   style: ComponentProps<typeof MoreMenu>["style"];
 }) {
-  const noun = items.some((item) => "task" in item) ? "item" : "all-day event";
+  const hasTasks = items.some((item) => "task" in item);
+  const noun = hasTasks ? "item" : "all-day event";
   return (
     <MoreMenu
       badge={
@@ -214,7 +215,11 @@ function MoreAllDay({
         </View>
       }
       heading={formatLongDay(day)}
-      hint={`Lists every ${noun} for this day`}
+      hint={
+        hasTasks
+          ? "Lists all-day events and tasks without a time"
+          : "Lists all-day events"
+      }
       label={`${count} more ${noun}${count === 1 ? "" : "s"}`}
       style={style}
     >

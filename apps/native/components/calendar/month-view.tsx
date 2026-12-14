@@ -1,4 +1,3 @@
-import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -58,6 +57,8 @@ import { usePaneSize } from "@/lib/layout";
 import { formatLongDay, plural } from "@/lib/time-format";
 import {
   MAX_CALENDAR_TEXT_SCALE,
+  TaskMark,
+  taskMarkSwatch,
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
@@ -128,42 +129,40 @@ function Bar({
   color,
   continuesAfter,
   continuesBefore,
-  done = false,
   height,
+  struck,
+  task = false,
   title,
 }: {
   color: string | undefined;
   continuesAfter: boolean;
   continuesBefore: boolean;
-  done?: boolean;
   height: number;
+  struck: boolean;
+  task?: boolean;
   title: string;
 }) {
   const surface = useEventSurface(color);
   const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
-  // An untagged task is the day grid's neutral card, with no stripe.
-  const isNeutral = color === undefined;
   return (
     <View
-      className={`flex-row overflow-hidden ${isNeutral ? "border-foreground/20 bg-card items-center border" : ""} ${done ? "opacity-60" : ""}`}
+      className={`flex-row overflow-hidden ${task ? "pl-0.5" : ""} ${struck ? "opacity-60" : ""}`}
       style={{
-        backgroundColor: isNeutral ? undefined : surface.fill,
+        backgroundColor: surface.fill,
         borderBottomLeftRadius: startRadius,
         borderBottomRightRadius: endRadius,
-        // A bar that runs on has no edge where its parts meet.
-        borderLeftWidth: continuesBefore ? 0 : undefined,
-        borderRightWidth: continuesAfter ? 0 : undefined,
         borderTopLeftRadius: startRadius,
         borderTopRightRadius: endRadius,
         height,
       }}
     >
-      {continuesBefore || isNeutral ? null : (
+      {task ? <TaskMark color={surface.bar} done={struck} /> : null}
+      {continuesBefore || task ? null : (
         <View style={{ backgroundColor: surface.bar, width: 2 }} />
       )}
       <Text
-        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${done ? "line-through" : ""}`}
+        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${struck ? "line-through" : ""}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         numberOfLines={1}
         // The system scales the line as it scales the text.
@@ -186,19 +185,25 @@ function EventBar({
   return (
     <Bar
       color={background}
-      done={eventReply(source.event) === "declined"}
       height={height}
+      struck={eventReply(source.event) === "declined"}
       title={eventTitle(source.event)}
       {...ends}
     />
   );
 }
 
-function Dot({ color }: { color: string | undefined }) {
+function Dot({
+  color,
+  task = false,
+}: {
+  color: string | undefined;
+  task?: boolean;
+}) {
   const surface = useEventSurface(color);
   return (
     <View
-      className="rounded-full"
+      className={task ? "rounded-[1px]" : "rounded-full"}
       style={{ backgroundColor: surface.bar, height: DOT_PT, width: DOT_PT }}
     />
   );
@@ -350,9 +355,10 @@ const WeekRow = memo(function WeekRowInner({
           >
             {"task" in bar.item ? (
               <Bar
-                color={taskTagSwatch(bar.item.task.tags)}
-                done={bar.item.task.status === "done"}
+                color={taskMarkSwatch(bar.item.task)}
                 height={barHeight}
+                struck={bar.item.task.status === "done"}
+                task
                 title={bar.item.task.title}
                 {...ends}
               />
@@ -399,8 +405,9 @@ const WeekRow = memo(function WeekRowInner({
             {dots.map((dot) =>
               "task" in dot.item ? (
                 <Dot
-                  color={taskTagSwatch(dot.item.task.tags)}
+                  color={taskMarkSwatch(dot.item.task)}
                   key={itemKey(dot)}
+                  task
                 />
               ) : (
                 <EventDot key={itemKey(dot)} source={dot.item.source} />
