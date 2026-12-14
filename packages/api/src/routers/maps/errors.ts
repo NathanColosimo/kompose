@@ -4,6 +4,7 @@ import { Schema } from "effect";
 export class GoogleMapsError extends Schema.TaggedError<GoogleMapsError>()(
   "GoogleMapsError",
   {
+    cause: Schema.optional(Schema.Unknown),
     message: Schema.String,
   }
 ) {}
