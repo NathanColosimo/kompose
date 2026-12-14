@@ -2,9 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AuthContext } from "better-auth";
 
-// Runs against a real Postgres. CI has none, so these skip without
-// DATABASE_URL. Locally, with `bun run db:start`:
-//   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kompose bun test src
+// Run with a migrated scratch DATABASE_URL. WHOOP's token endpoint is faked.
 const databaseUrl = process.env.DATABASE_URL;
 
 const WHOOP_TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token";
