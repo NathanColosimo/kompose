@@ -60,7 +60,6 @@ function connections(whoopSyncedAt: string | null): PluginConnection[] {
 function createHarness(saved: { accountId: string; calendarId: string }[]) {
   setStorageAdapter({
     getItem: () => JSON.stringify(saved),
-    removeItem: () => undefined,
     setItem: () => undefined,
   });
   const client = new QueryClient({

@@ -27,7 +27,7 @@ import {
   usePageScreenOptions,
   useShortSheetScreenOptions,
 } from "@/lib/stack-options";
-import { createSecureStoreAdapter } from "@/lib/state-storage";
+import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { createQueryClient, orpc } from "@/utils/orpc";
 
@@ -162,8 +162,6 @@ function RootLayoutContent({
     </SessionGateScreen>
   );
 }
-
-const storage = createSecureStoreAdapter();
 
 const stateConfig: StateConfig = {
   notifyError: (error: Error) => {

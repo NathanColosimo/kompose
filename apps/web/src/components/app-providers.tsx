@@ -4,7 +4,7 @@ import { clientEnv } from "@kompose/env/client";
 import { errorMessage } from "@kompose/state/errors";
 import type { SubscribeToResume } from "@kompose/state/hooks/use-today-tick";
 import { StateProvider } from "@kompose/state/state-provider";
-import { createWebStorageAdapter } from "@kompose/state/storage";
+import { webStorage } from "@kompose/state/storage";
 import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -66,7 +66,6 @@ export default function AppProviders({
   // The desktop command bar window never renders or emits toasts.
   const isCommandBarRoute = pathname === "/desktop/command-bar";
   const queryClient = getQueryClient({ suppressToasts: isCommandBarRoute });
-  const storage = useMemo(() => createWebStorageAdapter(), []);
   const config = useMemo(
     () => ({
       notifyError: (error: Error) => {
@@ -87,7 +86,7 @@ export default function AppProviders({
     <QueryClientProvider client={queryClient}>
       <StateProvider
         config={config}
-        storage={storage}
+        storage={webStorage}
         subscribeToResume={webSubscribeToResume}
       >
         <DesktopAuth />
