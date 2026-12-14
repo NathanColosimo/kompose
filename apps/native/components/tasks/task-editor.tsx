@@ -2,7 +2,6 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { outsideParentMessage } from "@kompose/state/subtasks";
 import {
   formatDayLabel,
   formatDuration,
@@ -411,10 +410,10 @@ function TaskForm({
     hasChanges,
     makeSubtask,
     parent,
-    parentLeft,
     requestDelete,
     save,
     savedTitle,
+    scheduleError,
     arrangeChecklist,
     toggleDone,
     updateDraft,
@@ -538,10 +537,7 @@ function TaskForm({
         rightButtons={task ? 2 : 1}
         title={savedTitle || draft.title}
       >
-        <FormSection
-          footer={parentLeft ? outsideParentMessage(parentLeft) : undefined}
-          footerIsError
-        >
+        <FormSection footer={scheduleError ?? undefined} footerIsError>
           {parent ? (
             <SubtaskParentRow hasChanges={hasChanges} parent={parent} />
           ) : null}
