@@ -78,5 +78,7 @@ test("maps.search trims the query and falls back to the place resource and struc
   expect(await search(" park ")).toEqual([
     { description: "Park", placeId: "id", primary: "Park" },
   ]);
-  expect(fetchSpy.mock.calls[0]?.[1]?.body).toBe('{"input":"park"}');
+  expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+    input: "park",
+  });
 });
