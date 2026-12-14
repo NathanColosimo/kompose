@@ -9,7 +9,7 @@ import {
   blockToConfirmOnDone,
   confirmedWork,
   equalSplit,
-  taskBlockTotals,
+  needsConfirmingMinutes,
   taskPlacements,
   withEditedSlot,
   workedOfPlanned,
@@ -169,54 +169,45 @@ describe("split upfront", () => {
   });
 });
 
-describe("taskBlockTotals", () => {
+describe("worked time", () => {
   const at = (zoned: string) => ({
     now: Temporal.ZonedDateTime.from(zoned),
     timeZone,
   });
 
-  test("counts confirmed work, not elapsed time", () => {
-    // Worked two hours today, two more planned tomorrow.
+  test("counts a block that ended unconfirmed as needing confirming, not worked", () => {
     expect(
-      taskBlockTotals(report.blocks, at("2026-12-13T12:00[America/New_York]"))
-    ).toEqual({
-      needsConfirmingMinutes: 0,
-      plannedAheadMinutes: 120,
-      workedMinutes: 120,
-    });
-    // Tomorrow's block ended unconfirmed: it needs confirming, not worked.
+      needsConfirmingMinutes(
+        report.blocks,
+        at("2026-12-13T12:00[America/New_York]")
+      )
+    ).toBe(0);
     expect(
-      taskBlockTotals(report.blocks, at("2026-12-14T11:00[America/New_York]"))
-    ).toEqual({
-      needsConfirmingMinutes: 120,
-      plannedAheadMinutes: 0,
-      workedMinutes: 120,
-    });
+      needsConfirmingMinutes(
+        report.blocks,
+        at("2026-12-14T11:00[America/New_York]")
+      )
+    ).toBe(120);
   });
 
-  test("counts a block under way as planned and 0 worked as confirmed", () => {
+  test("counts 0 worked as confirmed and a block under way as not ended", () => {
     const blocks = [
       block("a", "2026-12-13 09:00", 60, 0),
       block("b", "2026-12-13 11:00", 60),
     ];
+    expect(workedOfPlanned(makeTask({ blocks }))).toBe("0m of 2h");
     expect(
-      taskBlockTotals(blocks, at("2026-12-13T11:30[America/New_York]"))
-    ).toEqual({
-      needsConfirmingMinutes: 0,
-      plannedAheadMinutes: 60,
-      workedMinutes: 0,
-    });
+      needsConfirmingMinutes(blocks, at("2026-12-13T11:30[America/New_York]"))
+    ).toBe(0);
   });
 
   test("ends a block that crosses midnight on the next day", () => {
     const blocks = [block("late", "2026-12-13 23:00", 120)];
     expect(
-      taskBlockTotals(blocks, at("2026-12-14T00:30[America/New_York]"))
-        .plannedAheadMinutes
-    ).toBe(120);
+      needsConfirmingMinutes(blocks, at("2026-12-14T00:30[America/New_York]"))
+    ).toBe(0);
     expect(
-      taskBlockTotals(blocks, at("2026-12-14T01:00[America/New_York]"))
-        .needsConfirmingMinutes
+      needsConfirmingMinutes(blocks, at("2026-12-14T01:00[America/New_York]"))
     ).toBe(120);
   });
 
@@ -224,12 +215,16 @@ describe("taskBlockTotals", () => {
     // 01:30 EST + 90 minutes is 04:00 EDT, not 03:00: 02:00-03:00 doesn't exist.
     const blocks = [block("dst", "2026-03-08 01:30", 90)];
     expect(
-      taskBlockTotals(blocks, at("2026-03-08T03:30-04:00[America/New_York]"))
-        .plannedAheadMinutes
-    ).toBe(90);
+      needsConfirmingMinutes(
+        blocks,
+        at("2026-03-08T03:30-04:00[America/New_York]")
+      )
+    ).toBe(0);
     expect(
-      taskBlockTotals(blocks, at("2026-03-08T04:00-04:00[America/New_York]"))
-        .needsConfirmingMinutes
+      needsConfirmingMinutes(
+        blocks,
+        at("2026-03-08T04:00-04:00[America/New_York]")
+      )
     ).toBe(90);
   });
 
@@ -237,12 +232,16 @@ describe("taskBlockTotals", () => {
     // 00:30 EDT + 120 minutes is the second 01:30, in EST.
     const blocks = [block("dst", "2026-11-01 00:30", 120)];
     expect(
-      taskBlockTotals(blocks, at("2026-11-01T01:15-05:00[America/New_York]"))
-        .plannedAheadMinutes
-    ).toBe(120);
+      needsConfirmingMinutes(
+        blocks,
+        at("2026-11-01T01:15-05:00[America/New_York]")
+      )
+    ).toBe(0);
     expect(
-      taskBlockTotals(blocks, at("2026-11-01T01:45-05:00[America/New_York]"))
-        .needsConfirmingMinutes
+      needsConfirmingMinutes(
+        blocks,
+        at("2026-11-01T01:45-05:00[America/New_York]")
+      )
     ).toBe(120);
   });
 });

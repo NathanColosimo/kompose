@@ -144,8 +144,8 @@ export const TaskItem = memo(function TaskItemInner({
                 // A split task's confirmed work out of its planned time.
                 <span className="flex items-center gap-1">
                   <CircleCheck className="size-3" />
-                  <span className="sr-only">Worked</span>
                   {workedOfPlanned(task)}
+                  <span className="sr-only"> worked</span>
                 </span>
               ) : (
                 <span className="flex items-center gap-1">

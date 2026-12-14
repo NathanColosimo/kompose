@@ -106,27 +106,18 @@ export function blockStateLabel(
   }
 }
 
-/**
- * Minutes worked (what the user confirmed, never elapsed time), ended
- * unconfirmed, and still ahead or under way.
- */
-export function taskBlockTotals(blocks: TaskBlockDecoded[], clock: Clock) {
-  const totals = {
-    needsConfirmingMinutes: 0,
-    plannedAheadMinutes: 0,
-    workedMinutes: 0,
-  };
+/** Minutes in blocks that have ended unconfirmed: none of it counts as worked. */
+export function needsConfirmingMinutes(
+  blocks: TaskBlockDecoded[],
+  clock: Clock
+): number {
+  let minutes = 0;
   for (const block of blocks) {
-    const state = blockState(block, clock);
-    if (state === "worked") {
-      totals.workedMinutes += block.workedMinutes ?? 0;
-    } else if (state === "needsConfirming") {
-      totals.needsConfirmingMinutes += block.durationMinutes;
-    } else {
-      totals.plannedAheadMinutes += block.durationMinutes;
+    if (blockState(block, clock) === "needsConfirming") {
+      minutes += block.durationMinutes;
     }
   }
-  return totals;
+  return minutes;
 }
 
 /**
@@ -195,7 +186,10 @@ export function slotWhen(slot: BlockSlot, timeZone: string): string {
   return formatEventWhen(start, start.add({ minutes: slot.durationMinutes }));
 }
 
-/** "1h of 4h": confirmed work out of every block's planned length. */
+/**
+ * "1h of 4h": confirmed work (a block confirmed as 0 or not yet confirmed
+ * adds none) out of every block's planned length.
+ */
 export function workedOfPlanned(task: TaskSelectDecoded): string {
   let worked = 0;
   let planned = 0;
