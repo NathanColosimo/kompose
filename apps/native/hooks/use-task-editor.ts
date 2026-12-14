@@ -161,7 +161,7 @@ export function useTaskEditor({
   const askDeleteTask = useAskDeleteTask();
   // Checklist items being made into subtasks: out of the draft, and not
   // yet out of the saved notes, which a save meanwhile would overwrite.
-  const [converting, setConverting] = React.useState(0);
+  const [converting, setConverting] = React.useState(false);
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -213,7 +213,7 @@ export function useTaskEditor({
       draft.durationMinutes > 0 &&
       (!draft.recurrence || draft.startDate) &&
       !parentLeft &&
-      converting === 0
+      !converting
   );
   const hasChanges = task
     ? scopeDecisionFor(draft, task).hasChanges
@@ -321,15 +321,16 @@ export function useTaskEditor({
   /**
    * The item has left the draft; it leaves the saved notes once the subtask
    * exists (`makeSubtaskFromItem`), and ✓ waits for that. A failed create,
-   * whose alert has shown, puts it back in the draft where it was.
+   * whose alert has shown, puts it back in the draft where it was. One at a
+   * time, so a line goes back to the place it left.
    */
   function makeSubtask(item: ChecklistItem, index: number) {
     if (!task) {
       return;
     }
-    setConverting((count) => count + 1);
+    setConverting(true);
     makeSubtaskFromItem(task.id, item).then((made) => {
-      setConverting((count) => count - 1);
+      setConverting(false);
       if (!made) {
         updateDraft((current) => {
           const { items, notes } = readChecklist(current.description);
@@ -354,12 +355,18 @@ export function useTaskEditor({
   }
 
   return {
+    // Finishing it asks first whether to finish its open subtasks too.
+    asksToFinish:
+      draft.status !== "done" &&
+      tasks.some(
+        (other) => other.parentTaskId === task?.id && other.status !== "done"
+      ),
     canNest,
     canRepeat,
     canSave,
     draft,
     hasChanges,
-    makeSubtask,
+    makeSubtask: canNest && !converting ? makeSubtask : undefined,
     parent,
     parentLeft,
     requestDelete,

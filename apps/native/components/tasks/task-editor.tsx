@@ -404,6 +404,7 @@ function TaskForm({
   const tags = tagsQuery.data ?? [];
 
   const {
+    asksToFinish,
     canNest,
     canRepeat,
     canSave,
@@ -479,6 +480,7 @@ function TaskForm({
             {task ? (
               <Checkbox
                 accessibilityLabel="Done"
+                asks={asksToFinish}
                 checked={draft.status === "done"}
                 disabled={!canSave}
                 // 26pt circle, level with the title's first line; the
@@ -568,7 +570,7 @@ function TaskForm({
           onChange={(description) =>
             updateDraft((current) => ({ ...current, description }))
           }
-          onMakeSubtask={canNest ? makeSubtask : undefined}
+          onMakeSubtask={makeSubtask}
         />
 
         {task && canNest ? <TaskSubtasks parent={task} today={today} /> : null}

@@ -527,6 +527,7 @@ export const TaskRow = React.memo(function TaskRowInner({
         <Checkbox
           accessibilityElementsHidden={selected !== null}
           accessibilityLabel={`Done: ${task.title}`}
+          asks={selected === null && asksFirst}
           // While selecting, the circle is the selection mark.
           checked={selected ?? isDone}
           // 26 by 34pt. The slop makes the target 44pt.
