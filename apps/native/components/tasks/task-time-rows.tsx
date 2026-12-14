@@ -225,8 +225,9 @@ function BlockRow({
     <FormItem>
       <MenuView
         actions={[
+          // A worked amount's id is its minutes.
           {
-            id: "all",
+            id: String(block.durationMinutes),
             state: checked(block.durationMinutes),
             title: `Worked all ${formatDuration(block.durationMinutes)}`,
           },
@@ -243,7 +244,7 @@ function BlockRow({
                 },
               ]
             : []),
-          { id: "none", state: checked(0), title: "Didn't work" },
+          { id: "0", state: checked(0), title: "Didn't work" },
           ...(block.workedMinutes === null
             ? []
             : [{ id: "unconfirmed", title: "Mark unconfirmed" }]),
@@ -255,11 +256,7 @@ function BlockRow({
           },
         ]}
         onPressAction={({ nativeEvent: { event } }) => {
-          if (event === "all") {
-            setWorked(block.durationMinutes);
-          } else if (event === "none") {
-            setWorked(0);
-          } else if (event === "unconfirmed") {
+          if (event === "unconfirmed") {
             setWorked(null);
           } else if (event === "delete") {
             onWrite(() => deleteBlock.mutate({ blockId: block.id }));
