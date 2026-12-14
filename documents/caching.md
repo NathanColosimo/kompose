@@ -50,7 +50,7 @@ publishes use too.
   changed: a calendar-list notification clears the account's calendars
   (`invalidateCalendars`), and an events notification clears every event
   list and single event of that calendar (`invalidateAllEvents`). Both are
-  in `WebhookService.handleGoogleNotification`.
+  in `handleGoogleNotification`.
 - **A write through Kompose invalidates what it touched:** the calendar's
   event lists (`invalidateEventLists`) and the event's own key
   (`invalidateEvent`). A move clears the lists of both calendars. A new

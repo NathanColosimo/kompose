@@ -5,17 +5,13 @@ import {
   GoogleCalendar,
   makeGoogleCalendarService,
 } from "@kompose/google-cal/client";
-import type { Account } from "better-auth";
 import { eq } from "drizzle-orm";
 import { Effect, Exit } from "effect";
 import { createWatchAccount, mockGoogleFetch } from "../watch-fixture.test";
 
 async function setup(onWatch?: (count: number) => Promise<void>) {
   const { appRuntime, db, linked, saveWatch } = await createWatchAccount();
-  const { GoogleCalendarWebhookService } = await import("./webhook-service");
-  const service = await appRuntime.runPromise(
-    GoogleCalendarWebhookService.make
-  );
+  const { renewWatch } = await import("./webhook-service");
   const [existing] = await saveWatch(
     { resourceId: "resource", type: "google-calendar-list" },
     1000
@@ -23,7 +19,6 @@ async function setup(onWatch?: (count: number) => Promise<void>) {
   if (existing?.config.type !== "google-calendar-list") {
     throw new Error("Missing list subscription");
   }
-  const existingSubscription = { ...existing, config: existing.config };
   const rows = () =>
     db
       .select({ active: subscriptions.active, id: subscriptions.id })
@@ -52,15 +47,11 @@ async function setup(onWatch?: (count: number) => Promise<void>) {
     throw new Error(`Unexpected Google request: ${url}`);
   });
   const client = makeGoogleCalendarService(linked.accessToken);
-  const renew = (link: Account = linked) =>
+  const renew = (link = linked) =>
     appRuntime.runPromiseExit(
-      service
-        .refreshListWatch({
-          account: link,
-          existingSubscription,
-          userId: linked.userId,
-        })
-        .pipe(Effect.provideService(GoogleCalendar, client))
+      renewWatch(link, { type: "google-calendar-list" }, existing).pipe(
+        Effect.provideService(GoogleCalendar, client)
+      )
     );
   return {
     created,

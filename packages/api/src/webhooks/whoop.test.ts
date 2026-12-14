@@ -9,7 +9,10 @@ mock.module("@kompose/env", () => ({
   env: { WHOOP_CLIENT_SECRET: SECRET },
 }));
 // The work isn't run here, so the services it would use are never touched.
-mock.module("./webhook-service", () => ({ WebhookService: {} }));
+mock.module("./webhook-service", () => ({
+  handleGoogleNotification: () => Effect.void,
+  renewDueWatches: () => Effect.void,
+}));
 mock.module("../routers/whoop/service", () => ({
   WhoopService: { use: () => Effect.void },
 }));

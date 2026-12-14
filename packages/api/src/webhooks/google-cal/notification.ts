@@ -1,6 +1,5 @@
 import { env } from "@kompose/env";
-import { Effect } from "effect";
-import { WebhookService } from "../webhook-service";
+import { handleGoogleNotification } from "../webhook-service";
 
 /**
  * Google Calendar push notifications. Google sends only `X-Goog-*` headers
@@ -24,18 +23,8 @@ export function handleGoogleCalendarWebhook(request: Request) {
     };
   }
 
-  const work = Effect.gen(function* () {
-    const webhooks = yield* WebhookService;
-    const result = yield* webhooks.handleGoogleNotification({
-      channelId,
-      resourceId,
-      resourceState,
-    });
-    // The calendar list changed: watch new calendars, drop removed ones.
-    if (result.followUpRefresh) {
-      yield* webhooks.refreshAccount(result.followUpRefresh);
-    }
-  });
-
-  return { response: new Response("OK"), work };
+  return {
+    response: new Response("OK"),
+    work: handleGoogleNotification({ channelId, resourceId, resourceState }),
+  };
 }

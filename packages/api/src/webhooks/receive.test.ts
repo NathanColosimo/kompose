@@ -1,10 +1,14 @@
 import { expect, mock, test } from "bun:test";
+import { Effect } from "effect";
 
 mock.module("@kompose/env", () => ({
   env: { GOOGLE_WEBHOOK_TOKEN: "channel-token" },
 }));
 // The work isn't run here, so the service it would use is never touched.
-mock.module("./webhook-service", () => ({ WebhookService: {} }));
+mock.module("./webhook-service", () => ({
+  handleGoogleNotification: () => Effect.void,
+  renewDueWatches: () => Effect.void,
+}));
 mock.module("../routers/whoop/service", () => ({ WhoopService: {} }));
 mock.module("../routers/cronometer/service", () => ({
   CronometerService: {},

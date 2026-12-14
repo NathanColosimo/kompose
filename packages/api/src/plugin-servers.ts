@@ -6,7 +6,7 @@ import { WhoopService } from "./routers/whoop/service";
 import type { AppServices } from "./runtime";
 import { handleGoogleCalendarWebhook } from "./webhooks/google-cal/notification";
 import type { WebhookHandler } from "./webhooks/receive";
-import { WebhookService } from "./webhooks/webhook-service";
+import { renewDueWatches } from "./webhooks/webhook-service";
 import { handleWhoopWebhook } from "./webhooks/whoop";
 
 /** Work the API runs for a plugin and logs if it fails. */
@@ -46,8 +46,7 @@ export const pluginServers: Record<PluginId, PluginServer> = {
       ),
   },
   "google-calendar": {
-    onClientConnect: (userId) =>
-      WebhookService.use((service) => service.renewDueWatches({ userId })),
+    onClientConnect: renewDueWatches,
     webhook: handleGoogleCalendarWebhook,
   },
   whoop: {
