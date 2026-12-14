@@ -9,28 +9,8 @@ export function refreshQueries(
   queryKey: QueryKey,
   refetchType: "active" | "all" = "active"
 ) {
-  const fetching = queryClient
-    .getQueryCache()
-    .findAll({ queryKey, fetchStatus: "fetching" });
-  for (const query of fetching) {
-    if (query.isActive() || query.state.data !== undefined) {
-      query.cancel({ revert: true });
-    } else if (refetchType === "all") {
-      // TanStack skips an unobserved first fetch even with refetchType "all".
-      query.cancel({ silent: true });
-      query.fetch().catch(() => undefined);
-    } else {
-      // Keep the inactive read, but success clears its stale flag. Restore
-      // it on arrival and refresh only if the view has reopened.
-      query.promise?.then(
-        () =>
-          queryClient.invalidateQueries(
-            { predicate: (candidate) => candidate === query },
-            { cancelRefetch: false }
-          ),
-        () => undefined
-      );
-    }
-  }
+  // Cancellation reverts the read synchronously. Mark cached series stale
+  // in the same turn so a newly opened editor can't reuse the old rule.
+  queryClient.cancelQueries({ queryKey });
   return queryClient.invalidateQueries({ queryKey, refetchType });
 }

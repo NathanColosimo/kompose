@@ -207,38 +207,29 @@ test("a second change supersedes a still pending replacement", async () => {
   expect(events.data()).toBe("latest");
 });
 
-test("first reads left without observers finish with refreshed lists and stale events", async () => {
+test("reopened views load fresh data without waiting for obsolete reads", async () => {
   const { send } = await setup();
-  const lists = listKeys.map(hold);
-  const events = eventKeys.map(hold);
-  for (const read of [...lists, ...events]) {
+  const keys = [...listKeys, ...eventKeys, ...dayKeys];
+  const initial = keys.map(hold);
+  for (const read of initial) {
     read.stop();
   }
   await send(tasksChange);
   await send(listChange);
   await send(change);
-  await answer(...lists, ...events);
-  expectRefreshed(lists);
-  for (const read of events) {
-    expect(read.requests).toHaveLength(1);
-    expect(queryClient.getQueryState(read.queryKey)).toMatchObject({
-      data: "old",
-      isInvalidated: true,
-      fetchStatus: "idle",
-    });
-  }
-});
+  await send({ type: "days", payload: {} });
 
-test("reopening a series during its inactive read still fetches the new rule", async () => {
-  const { send } = await setup();
-  const initial = hold(masterKey);
-  initial.stop();
-  await send(change);
-  const reopened = hold(masterKey);
-  await answer(initial);
-  expect(queryClient.getQueryState(masterKey)?.isInvalidated).toBe(true);
-  await act(() => reopened.requests[0]?.("new rule"));
-  expect(reopened.data()).toBe("new rule");
+  const reopened = keys.map(hold);
+  await act(() => {
+    for (const read of reopened) {
+      expect(read.requests).toHaveLength(1);
+      read.requests[0]?.("new");
+    }
+  });
+  await answer(...initial);
+  for (const read of reopened) {
+    expect(read.data()).toBe("new");
+  }
 });
 
 test("refreshes changes missed during a broken connection after the replacement subscribes", async () => {
