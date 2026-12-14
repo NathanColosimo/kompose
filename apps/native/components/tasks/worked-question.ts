@@ -1,7 +1,7 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Clock } from "@kompose/state/task-blocks";
 import { blockToConfirmOnDone, slotWhen } from "@kompose/state/task-blocks";
 import { formatDuration } from "@kompose/state/temporal-utils";
-import type { Temporal } from "temporal-polyfill";
 
 const ONLY_CONFIRMED = "Only time you confirm counts as worked.";
 
@@ -11,7 +11,7 @@ const ONLY_CONFIRMED = "Only time you confirm counts as worked.";
  */
 export function workedQuestion(
   tasks: readonly TaskSelectDecoded[],
-  clock: { now: Temporal.ZonedDateTime; timeZone: string }
+  clock: Clock
 ) {
   const asked = tasks.flatMap((task) => {
     const block =

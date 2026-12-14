@@ -39,6 +39,7 @@ import {
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTaskBlocks, useTasks } from "@kompose/state/hooks/use-tasks";
+import { canMoveSlot } from "@kompose/state/task-blocks";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -817,16 +818,19 @@ export default function CalendarTab() {
   );
 
   const toggleTaskDone = useCallback(
-    (task: TaskSelectDecoded) => {
+    (task: TaskSelectDecoded, onCancel?: () => void) => {
       if (task.status === "done") {
         mutateTask({ id: task.id, scope: "this", task: { status: "todo" } });
         return;
       }
-      askWorked([task], (confirm) =>
-        saveTask({ id: task.id, scope: "this", task: { status: "done" } })
-          .then(() => confirm?.(task.id))
-          // `notifyError` has shown the failure.
-          .catch(() => undefined)
+      askWorked(
+        [task],
+        (confirm) =>
+          saveTask({ id: task.id, scope: "this", task: { status: "done" } })
+            .then(() => confirm?.(task.id))
+            // `notifyError` has shown the failure.
+            .catch(() => undefined),
+        onCancel
       );
     },
     [askWorked, mutateTask, saveTask]
@@ -869,6 +873,16 @@ export default function CalendarTab() {
         } else {
           putBack();
         }
+        return;
+      }
+      // A split task carried from the iPad's sidebar moves its open block
+      // in the hours, as the server does. Anywhere else, or with every
+      // block confirmed, the server would refuse it, so it goes back.
+      if (
+        task.blocks.length > 0 &&
+        (change.allDay || change.tray || !canMoveSlot(task))
+      ) {
+        putBack();
         return;
       }
       const update = {

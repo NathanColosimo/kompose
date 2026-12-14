@@ -324,7 +324,7 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: TaskSelectDecoded) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded, onCancel?: () => void) => void;
   task: TaskSelectDecoded;
   times: TaskSegment | null;
 }) {
@@ -368,7 +368,7 @@ export function TaskRow({
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+          onCheckedChange={(_, revert) => onToggleTask(task, revert)}
           style={{
             left:
               ROW_MARGIN_PT +
@@ -396,7 +396,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded, onCancel?: () => void) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -493,7 +493,7 @@ interface AgendaProps {
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded, onCancel?: () => void) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;

@@ -238,15 +238,12 @@ function TaskDetails({
 }) {
   const checklist = checklistProgress(task.description);
   const size = useRowSize();
+  const worked = task.blocks.length > 0 ? workedOfPlanned(task) : null;
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      {task.blocks.length > 0 ? (
-        // A split task's confirmed work out of its planned time.
-        <TaskDetail
-          icon={CircleCheck}
-          label={`Worked ${workedOfPlanned(task)}`}
-        >
-          {workedOfPlanned(task)}
+      {worked ? (
+        <TaskDetail icon={CircleCheck} label={`Worked ${worked}`}>
+          {worked}
         </TaskDetail>
       ) : (
         <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>

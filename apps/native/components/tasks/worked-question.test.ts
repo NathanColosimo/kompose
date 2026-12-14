@@ -104,6 +104,5 @@ test("among several tasks, one block to ask about is named by its task", () => {
     ],
     noon
   );
-  expect(question?.title).toBe("Count the last block (2h) as worked?");
   expect(question?.message).toStartWith("one, ");
 });

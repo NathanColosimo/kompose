@@ -169,7 +169,13 @@ export function useTaskEditor({
         };
       }
       // Only what this change touched becomes the user's own.
-      return { ...current, ...changedFields(shown, next) };
+      const edited = { ...current, ...changedFields(shown, next) };
+      // On a saved task, an edit put back as it was is dropped: the page
+      // then follows the task, as when a block's choice moves a split
+      // task's slot, and ✓ won't move it back.
+      return task
+        ? changedFields(untouched, { ...untouched, ...edited })
+        : edited;
     });
   }
 
@@ -259,7 +265,8 @@ export function useTaskEditor({
     reading.resolve().then(create);
   }
 
-  function toggleDone() {
+  /** `onCancel`: the user cancelled a question asked before completing it. */
+  function toggleDone(onCancel?: () => void) {
     if (!task) {
       return;
     }
@@ -284,8 +291,10 @@ export function useTaskEditor({
       write();
       return;
     }
-    askWorked([withEditedSlot(task, draft)], (confirm) =>
-      write()?.then(() => confirm?.(task.id), ignoreFailure)
+    askWorked(
+      [withEditedSlot(task, draft)],
+      (confirm) => write()?.then(() => confirm?.(task.id), ignoreFailure),
+      onCancel
     );
   }
 

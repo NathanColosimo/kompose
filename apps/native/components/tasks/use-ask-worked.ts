@@ -1,12 +1,10 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-} from "@kompose/state/atoms/current-date";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import { useStore } from "jotai";
 import { useCallback } from "react";
 import { Alert } from "react-native";
+import { Temporal } from "temporal-polyfill";
 import { workedQuestion } from "@/components/tasks/worked-question";
 
 /** Counts the task's last block as worked, its whole length. */
@@ -36,9 +34,12 @@ export function useAskWorkedBeforeDone() {
       complete: (confirm: ConfirmBlock | null) => void,
       onCancel?: () => void
     ) => {
+      const timeZone = store.get(timezoneAtom);
+      // The clock's atom ticks each minute: a block that ended since would
+      // be passed over.
       const question = workedQuestion(tasks, {
-        now: store.get(nowZonedDateTimeAtom),
-        timeZone: store.get(timezoneAtom),
+        now: Temporal.Now.zonedDateTimeISO(timeZone),
+        timeZone,
       });
       if (!question) {
         complete(null);

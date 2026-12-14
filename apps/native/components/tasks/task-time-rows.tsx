@@ -100,11 +100,9 @@ export function TaskTimeRows({
               block={block}
               key={block.id}
               // A block's choice can move the task's slot, which ✓ would
-              // then save back, so unsaved edits go first. Edits that
-              // can't be saved can't be saved over it either.
-              onWrite={
-                hasChanges && canCommit ? commitThen : (write) => write()
-              }
+              // then save back, so unsaved edits go first. Over edits
+              // that can't be saved, it does nothing: the rows show them.
+              onWrite={hasChanges ? commitThen : (write) => write()}
               state={blockState(block, clock)}
               timeZone={timeZone}
             />

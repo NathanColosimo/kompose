@@ -235,7 +235,8 @@ function TaskScheduleRows({
           </>
         }
       >
-        <FormDrawer open={openPicker === "startDate"}>
+        {/* Closed when the slot locks under it. */}
+        <FormDrawer open={!slotLocked && openPicker === "startDate"}>
           <DayPicker
             onChange={(day) => pickDay("startDate", day)}
             today={today}
@@ -258,7 +259,7 @@ function TaskScheduleRows({
           ) : null}
         </FormDrawer>
         {draft.startDate ? (
-          <FormDrawer open={openPicker === "startTime"}>
+          <FormDrawer open={!slotLocked && openPicker === "startTime"}>
             <FormTimePicker
               onChange={(startTime) =>
                 updateDraft((current) => ({ ...current, startTime }))
@@ -320,7 +321,7 @@ function TaskScheduleRows({
           </FormChip>
         }
       >
-        <FormDrawer open={openPicker === "duration"}>
+        <FormDrawer open={!slotLocked && openPicker === "duration"}>
           <FormWheel
             onChange={(minutes) =>
               updateDraft((current) => ({
@@ -483,7 +484,7 @@ function TaskForm({
                 // 26pt circle, level with the title's first line; the
                 // padding and slop make the target 44pt.
                 hitSlop={{ bottom: 4, left: 12, right: 6, top: 4 }}
-                onCheckedChange={toggleDone}
+                onCheckedChange={(_, revert) => toggleDone(revert)}
                 style={{ paddingBottom: 5, paddingTop: 5 }}
               />
             ) : null}
