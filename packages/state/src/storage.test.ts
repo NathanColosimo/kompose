@@ -5,7 +5,7 @@ import {
   visibleCalendarsAtom,
   visibleCalendarsHydratedAtom,
 } from "./atoms/visible-calendars";
-import { createWebStorageAdapter, setStorageAdapter } from "./storage";
+import { setStorageAdapter, webStorage } from "./storage";
 
 function createPreferences() {
   const storage = new Map<string, string | Promise<string | null>>();
@@ -36,7 +36,7 @@ test("blocked localStorage keeps preferences usable in memory", () => {
     },
   });
   try {
-    setStorageAdapter(createWebStorageAdapter());
+    setStorageAdapter(webStorage);
     mountOnce();
     expect(store.get(visibleDaysCountAtom)).toBe(3);
     expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);

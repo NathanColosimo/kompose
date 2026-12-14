@@ -80,9 +80,7 @@ export function createPersistedAtom<T>(
 }
 
 /** Even accessing localStorage can throw, so defer it until the guarded I/O. */
-export function createWebStorageAdapter(): StorageAdapter {
-  return {
-    getItem: (key) => globalThis.localStorage?.getItem(key) ?? null,
-    setItem: (key, value) => globalThis.localStorage?.setItem(key, value),
-  };
-}
+export const webStorage: StorageAdapter = {
+  getItem: (key) => globalThis.localStorage?.getItem(key) ?? null,
+  setItem: (key, value) => globalThis.localStorage?.setItem(key, value),
+};
