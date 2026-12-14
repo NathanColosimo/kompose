@@ -155,6 +155,7 @@ test("editing from the first occurrence reads and updates the series once", asyn
   );
 
   expect(retrieve).toHaveBeenCalledTimes(1);
+  expect(retrieve).toHaveBeenCalledWith("series", { calendarId: "primary" });
   expect(update).toHaveBeenCalledTimes(1);
   expect(update).toHaveBeenCalledWith("series", {
     ...dates,
@@ -162,4 +163,24 @@ test("editing from the first occurrence reads and updates the series once", asyn
     recurrence: master.recurrence,
     summary: "Edited",
   });
+});
+
+test("deleting a series uses the checked occurrence's series ID without another read", async () => {
+  const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
+    new Error("unexpected read")
+  );
+  const remove = spyOn(Events.prototype, "delete").mockResolvedValue(undefined);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.deleteEvent("primary", "first", "all", {
+      start: { date: "2026-12-14" },
+      end: { date: "2026-12-15" },
+      id: "first",
+      recurringEventId: "series",
+    })
+  );
+
+  expect(retrieve).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
 });
