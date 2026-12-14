@@ -78,9 +78,21 @@ jobs:
   migrations:
     name: Migrations
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.2-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        # During setup the temporary Postgres server accepts only socket connections.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     env:
-      # drizzle-kit check never connects to the database.
-      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -88,3 +100,10 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run db:check
+      - run: bun run --cwd packages/db db:migrate
+      # Turbo drops DATABASE_URL from test tasks and can replay cached skips.
+      - run: bun run --cwd packages/api test
+        env:
+          BETTER_AUTH_SECRET_V2: only-for-ephemeral-ci-database-tests
+          NEXT_PUBLIC_WEB_URL: https://example.test
+      - run: bun run --cwd packages/auth test
