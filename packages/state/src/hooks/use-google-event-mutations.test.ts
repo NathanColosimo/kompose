@@ -11,6 +11,7 @@ import type { StateConfig } from "../config";
 import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsByCalendarQueryKey,
+  getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
 import type { UpdateGoogleEventVariables } from "./use-google-event-mutations";
 import {
@@ -20,9 +21,14 @@ import {
 } from "./use-google-event-mutations";
 
 const calendar = { accountId: "acct", calendarId: "work" };
-/** The calendar's November list, as the events query caches it. */
-const november = [...getGoogleEventsByCalendarQueryKey(calendar), "2026-11"];
-const october = [...getGoogleEventsByCalendarQueryKey(calendar), "2026-10"];
+const november = getGoogleEventsQueryKey(calendar, {
+  timeMax: "2026-12-01T05:00:00Z",
+  timeMin: "2026-11-01T04:00:00Z",
+});
+const october = getGoogleEventsQueryKey(calendar, {
+  timeMax: "2026-11-01T04:00:00Z",
+  timeMin: "2026-10-01T04:00:00Z",
+});
 const standup: Event = {
   end: { dateTime: "2026-11-09T09:30:00-05:00" },
   id: "event",
@@ -352,6 +358,30 @@ test("a create's stand-in gives way to the server's copy", async () => {
   const saved = { ...lunch.event, id: "lunch" };
   const { after } = await create({ answer: () => Promise.resolve(saved) });
   expect(after).toEqual([{ id: "other" }, saved, { id: "new" }]);
+});
+
+test("a create leaves cached search hits alone and marks them stale", async () => {
+  const queryClient = new QueryClient();
+  const search = [
+    ...getGoogleEventsByCalendarQueryKey(calendar),
+    "search",
+    "2025-11-01T04:00:00Z",
+    "2027-12-01T05:00:00Z",
+    "Standup",
+  ];
+  queryClient.setQueryData(search, [standup]);
+  const server = stubbedServer(queryClient, "create", () => {
+    expect(queryClient.getQueryData(search)).toEqual([standup]);
+    return Promise.resolve({ ...lunch.event, id: "lunch" });
+  });
+  const observer = new MutationObserver(
+    queryClient,
+    createGoogleEventMutationOptions(queryClient, server)
+  );
+  await observer.mutate(lunch);
+
+  expect(queryClient.getQueryData(search)).toEqual([standup]);
+  expect(queryClient.getQueryState(search)?.isInvalidated).toBe(true);
 });
 
 test("a repeating create shows no stand-in: its meetings come with the refetch", async () => {

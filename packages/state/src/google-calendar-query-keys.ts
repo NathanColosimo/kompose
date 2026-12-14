@@ -48,14 +48,17 @@ export function getGoogleCalendarsQueryKey(accountId: string) {
   return [...GOOGLE_CALENDARS_QUERY_KEY, accountId] as const;
 }
 
+/** Unfiltered months only. Search results share the calendar prefix. */
+export function getGoogleEventWindowsQueryKey(calendar: CalendarIdentifier) {
+  return [...getGoogleEventsByCalendarQueryKey(calendar), "window"] as const;
+}
+
 export function getGoogleEventsQueryKey(
   calendar: CalendarIdentifier,
   window: GoogleEventsWindow
 ) {
   return [
-    ...GOOGLE_EVENTS_QUERY_KEY,
-    calendar.accountId,
-    calendar.calendarId,
+    ...getGoogleEventWindowsQueryKey(calendar),
     window.timeMin,
     window.timeMax,
   ] as const;
