@@ -191,12 +191,25 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
+    const { durationMinutes, startDate, startTime, ...fields } = writtenFields(
+      nextDraft,
+      null
+    );
+    const slot = { durationMinutes, startDate, startTime };
+    // The slot goes only when edited: a block's choice can move a split
+    // task's slot on the server before the page hears of it, and sending
+    // the one shown would move it back.
+    const slotEdited = haveTaskCoreFieldsChanged({
+      next: { ...target, ...slot },
+      previous: target,
+    });
     const saved = updateTask.mutateAsync({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...fields,
+        ...(slotEdited ? slot : {}),
       },
     });
     saved.catch(ignoreFailure);

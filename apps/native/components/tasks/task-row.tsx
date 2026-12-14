@@ -1,3 +1,4 @@
+import { openBlock } from "@kompose/api/routers/task/blocks";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { checklistProgress } from "@kompose/state/checklist";
 import { workedOfPlanned } from "@kompose/state/task-blocks";
@@ -126,7 +127,8 @@ function rowMenu(
   if (canMove && !task.startDate?.equals(tomorrow)) {
     move("tomorrow", "Do tomorrow", "sunrise", tomorrow);
   }
-  if (canMove && task.startDate !== null) {
+  // A split task is unscheduled by deleting its blocks.
+  if (canMove && task.startDate !== null && task.blocks.length === 0) {
     move("inbox", "Move to Inbox", "tray", null);
   }
   const rest: MenuAction[] = [];
@@ -361,8 +363,11 @@ export const TaskRow = React.memo(function TaskRowInner({
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
   // A repeating task's day belongs to its series, so it moves from the
-  // editor, where the change can be scoped.
-  const canMove = !(isDone || task.seriesMasterId);
+  // editor, where the change can be scoped. A split task moves by its open
+  // block; once every block is confirmed, Add time plans more.
+  const canMove =
+    !(isDone || task.seriesMasterId) &&
+    (task.blocks.length === 0 || openBlock(task.blocks) !== undefined);
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday
