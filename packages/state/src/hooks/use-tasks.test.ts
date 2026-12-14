@@ -170,3 +170,45 @@ test("confirming two blocks quickly keeps both shown while the second is sent", 
     120, 120,
   ]);
 });
+
+test("two failed confirmations both go back, and a moved block keeps its start order while sent", async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(TASKS_QUERY_KEY, [task]);
+  const [second] = task.blocks.slice(1);
+  const whileSent: unknown[] = [];
+  const orpc = {
+    tasks: {
+      updateBlock: () => {
+        whileSent.push(queryClient.getQueryData(TASKS_QUERY_KEY));
+        return Promise.reject(new Error("failed"));
+      },
+    },
+  } as unknown as StateConfig["orpc"];
+  const options = taskBlockMutations(queryClient, { orpc }).updateBlock;
+  const confirm = (blockId: string) =>
+    new MutationObserver(queryClient, options)
+      .mutate({ block: { workedMinutes: 30 }, blockId })
+      .catch(() => undefined);
+
+  await Promise.all([confirm(BLOCK), confirm(second?.id ?? "")]);
+  expect(workedMinutes(queryClient.getQueryData(TASKS_QUERY_KEY))).toEqual([
+    null,
+    null,
+  ]);
+  expect(startDate(queryClient.getQueryData(TASKS_QUERY_KEY))).toBe(
+    "2026-12-13"
+  );
+
+  await new MutationObserver(queryClient, options)
+    .mutate({
+      block: { startDate: Temporal.PlainDate.from("2026-12-15") },
+      blockId: BLOCK,
+    })
+    .catch(() => undefined);
+  const [moved] = whileSent.at(-1) as TaskSelectDecoded[];
+  expect(moved?.blocks.map((block) => block.startDate.toString())).toEqual([
+    "2026-12-14",
+    "2026-12-15",
+  ]);
+  expect(startDate(whileSent.at(-1))).toBe("2026-12-14");
+});

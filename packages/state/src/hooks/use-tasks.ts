@@ -1,6 +1,9 @@
 "use client";
 
-import { mirroredBlock } from "@kompose/api/routers/task/blocks";
+import {
+  compareBlockStart,
+  mirroredBlock,
+} from "@kompose/api/routers/task/blocks";
 import type {
   AddTaskBlockInput,
   ClientTaskInsertDecoded,
@@ -267,6 +270,34 @@ export function taskBlockMutations(
     queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
       old?.map((existing) => (existing.id === task.id ? task : existing))
     );
+  /**
+   * Shows a change to one block at once, on the task as the cache has it
+   * now. The blocks stay in start order and the task's slot moves on with
+   * them, as the server's will: an edit saved before the answer would
+   * otherwise move the wrong block. Returns the block as it was.
+   */
+  const changeBlock = (blockId: string, block: Partial<TaskBlockDecoded>) => {
+    const owner = queryClient
+      .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+      ?.find((task) => task.blocks.some((each) => each.id === blockId));
+    if (!owner) {
+      return;
+    }
+    const blocks = owner.blocks
+      .map((each) => (each.id === blockId ? { ...each, ...block } : each))
+      .sort(compareBlockStart);
+    const shown = mirroredBlock(blocks);
+    replaceTask({
+      ...owner,
+      blocks,
+      ...(shown && {
+        durationMinutes: shown.durationMinutes,
+        startDate: shown.startDate,
+        startTime: shown.startTime,
+      }),
+    });
+    return owner.blocks.find((each) => each.id === blockId);
+  };
   const write = <Input>(send: (input: Input) => Promise<unknown>) => ({
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
@@ -303,37 +334,18 @@ export function taskBlockMutations(
       ),
       onError: (
         err: Error,
-        _input: UpdateTaskBlockInput,
-        context: { before: TaskSelectDecoded | undefined } | undefined
+        { blockId }: UpdateTaskBlockInput,
+        context: { before: TaskBlockDecoded | undefined } | undefined
       ) => {
         notifyError?.(err);
+        // Only this block goes back: another write's change since stays.
         if (context?.before) {
-          replaceTask(context.before);
+          changeBlock(blockId, context.before);
         }
       },
       onMutate: async ({ block, blockId }: UpdateTaskBlockInput) => {
         await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-        const before = queryClient
-          .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
-          ?.find((task) => task.blocks.some((each) => each.id === blockId));
-        if (before) {
-          const blocks = before.blocks.map((each) =>
-            each.id === blockId ? { ...each, ...block } : each
-          );
-          // The task's slot moves on with its blocks, as the server's does:
-          // an edit saved before the answer would move the next block back.
-          const shown = mirroredBlock(blocks);
-          replaceTask({
-            ...before,
-            blocks,
-            ...(shown && {
-              durationMinutes: shown.durationMinutes,
-              startDate: shown.startDate,
-              startTime: shown.startTime,
-            }),
-          });
-        }
-        return { before };
+        return { before: changeBlock(blockId, block) };
       },
     },
   };
