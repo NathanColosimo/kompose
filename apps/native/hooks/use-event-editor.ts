@@ -202,6 +202,7 @@ function recurrenceToSend(
 // happen rather than what's still in the editor.
 const CREATE_FAILED = "Couldn't create the event.";
 const SAVE_FAILED = "Couldn't save your changes to the event.";
+const MOVE_FAILED = "Couldn't move the event to the other calendar.";
 export const DELETE_FAILED = "Couldn't delete the event.";
 const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
@@ -332,8 +333,11 @@ export function useEventEditor({
       ) >= 0;
 
   const sentRecurrence = recurrenceToSend(draft, seriesRecurrence);
+  const calendarMoved =
+    draft.mode === "edit" &&
+    draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
-  function payloadOf(from: EventDraft, summary: string) {
+  function payloadOf(from: EventDraft, summary = from.summary.trim()) {
     const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
     return {
       colorId: from.colorId ?? undefined,
@@ -349,7 +353,31 @@ export function useEventEditor({
 
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
-    const payload = payloadOf(current, current.summary.trim());
+    const payload = payloadOf(current);
+
+    function move(saved?: GoogleEvent) {
+      moveEvent.mutate({
+        accountId,
+        calendarId,
+        destinationCalendarId: current.calendar.calendarId,
+        eventId: saved?.id ?? current.eventId,
+        failureMessage: saved ? SAVED_NOT_MOVED : MOVE_FAILED,
+        scope,
+      });
+    }
+
+    // Compare what the form would send with and without edits. Even an
+    // unchanged update copies a rescheduled occurrence's times to its series.
+    if (
+      calendarMoved &&
+      JSON.stringify(payload) ===
+        JSON.stringify(payloadOf(withEventEdits(initialDraft)))
+    ) {
+      move();
+      onClose();
+      return;
+    }
+
     // For the series, only what the user changed: a rescheduled
     // occurrence's own title doesn't spread to it, and a field the editor
     // never showed (guests, say) can't carry an old copy onto the series.
@@ -364,10 +392,6 @@ export function useEventEditor({
             }),
             recurrence: payload.recurrence,
           };
-    const destinationCalendarId =
-      current.calendar.calendarId === calendarId
-        ? null
-        : current.calendar.calendarId;
     updateEvent
       .mutateAsync({
         accountId,
@@ -381,19 +405,7 @@ export function useEventEditor({
         failureMessage: SAVE_FAILED,
         recurrenceScope: scope,
       })
-      // A new calendar is a second write, with the ID the first returned.
-      .then((saved) =>
-        destinationCalendarId
-          ? moveEvent.mutateAsync({
-              accountId,
-              calendarId,
-              destinationCalendarId,
-              eventId: saved.id,
-              failureMessage: SAVED_NOT_MOVED,
-              scope,
-            })
-          : null
-      )
+      .then(calendarMoved ? move : undefined)
       // Each write reports its own failure.
       .catch(() => null);
     onClose();
@@ -401,8 +413,7 @@ export function useEventEditor({
 
   function saveChanges(current: EditEventDraft): EventSaveChanges {
     return {
-      calendarMoved:
-        current.calendar.calendarId !== current.sourceCalendar.calendarId,
+      calendarMoved,
       // The draft opened on the occurrence's own day (`draftFromEvent`).
       dateMoved: !initialDraft.startDate.equals(current.startDate),
       patternChanged: sentRecurrence !== undefined,
