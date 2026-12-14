@@ -71,31 +71,6 @@ const INBOX_POST_ID_PATTERN = /\/inbox\/post\/(?<postId>\d+)/u;
 const HOME_POST_ID_PATTERN = /\/home\/post\/p-(?<postId>\d+)/u;
 const WORDS_PER_MINUTE = 238;
 
-function extractSlug(url: string): string | null {
-  const match = url.match(SUBSTACK_SLUG_PATTERN);
-  return match?.[1] ?? null;
-}
-
-function extractInboxPostId(url: string): string | null {
-  const match = url.match(INBOX_POST_ID_PATTERN);
-  return match?.[1] ?? null;
-}
-
-function extractHomePostId(url: string): string | null {
-  const match = url.match(HOME_POST_ID_PATTERN);
-  return match?.[1] ?? null;
-}
-
-function extractQueryPostId(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    // An empty `post_id=` falls through to the ID in the path.
-    return parsed.searchParams.get("post_id") || null;
-  } catch {
-    return null;
-  }
-}
-
 const fetchPostById = Effect.fn("Substack.fetchPostById")(function* (
   url: string,
   postId: string
@@ -114,16 +89,21 @@ const fetchPostById = Effect.fn("Substack.fetchPostById")(function* (
 
 /** The ID of the post at `/p/<slug>` on the publication's own domain. */
 const fetchPostIdBySlug = Effect.fn("Substack.fetchPostIdBySlug")(function* (
-  url: string,
-  slug: string
+  parsed: URL,
+  url: string
 ) {
+  const slug = parsed.href.match(SUBSTACK_SLUG_PATTERN)?.[1];
+  if (!slug) {
+    return yield* new LinkParseError({
+      message: "Could not extract post slug or ID from Substack URL",
+      url,
+    });
+  }
   const post = yield* fetchJson(
     {
       label: "Substack post-by-slug API",
       link: url,
-      request: HttpClientRequest.get(
-        `${new URL(url).origin}/api/v1/posts/${slug}`
-      ),
+      request: HttpClientRequest.get(`${parsed.origin}/api/v1/posts/${slug}`),
     },
     postBySlugResponseSchema
   );
@@ -165,23 +145,16 @@ function postToLinkMeta(
  * See documents/link-parsing.md.
  */
 const parseSubstackLink = Effect.fn("Substack.parseLink")(function* (
-  url: string
+  parsed: URL,
+  url: string,
+  queryId: string | null
 ) {
-  let postId =
-    extractQueryPostId(url) ??
-    extractInboxPostId(url) ??
-    extractHomePostId(url);
-  if (!postId) {
-    const slug = extractSlug(url);
-    if (!slug) {
-      return yield* new LinkParseError({
-        message: "Could not extract post slug or ID from Substack URL",
-        url,
-      });
-    }
-    postId = yield* fetchPostIdBySlug(url, slug);
-  }
-
+  // An empty `post_id=` falls through to the ID in the path.
+  const postId =
+    queryId ||
+    parsed.href.match(INBOX_POST_ID_PATTERN)?.[1] ||
+    parsed.href.match(HOME_POST_ID_PATTERN)?.[1] ||
+    (yield* fetchPostIdBySlug(parsed, url));
   const data = yield* fetchPostById(url, postId);
   return postToLinkMeta(data.post, data.publication);
 });
@@ -199,13 +172,16 @@ const SUBSTACK_CUSTOM_DOMAINS = new Set([
   "www.normaltech.ai",
 ]);
 
-export const substackResolver: LinkResolver = {
-  matches: (url) =>
-    SUBSTACK_HOST.test(url.hostname) ||
-    (url.hostname === "substack.com" &&
-      SUBSTACK_POST_PATH.test(url.pathname)) ||
-    SUBSTACK_CUSTOM_DOMAINS.has(url.hostname) ||
+export const substackResolver: LinkResolver = (parsed, url) => {
+  const queryId = parsed.searchParams.get("post_id");
+  if (
+    SUBSTACK_HOST.test(parsed.hostname) ||
+    (parsed.hostname === "substack.com" &&
+      SUBSTACK_POST_PATH.test(parsed.pathname)) ||
+    SUBSTACK_CUSTOM_DOMAINS.has(parsed.hostname) ||
     // Substack email and share links on any domain carry the post ID
-    url.searchParams.has("post_id"),
-  resolve: parseSubstackLink,
+    queryId !== null
+  ) {
+    return parseSubstackLink(parsed, url, queryId);
+  }
 };

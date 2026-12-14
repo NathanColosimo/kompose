@@ -11,22 +11,12 @@ import { LinkParseError, roundToNearest15Min } from "../types";
 // ============================================================================
 
 const SPOTIFY_URL =
-  /^https?:\/\/open\.spotify\.com\/(?<resourceType>track|episode|show|album)\/(?<id>[a-zA-Z0-9]+)/u;
+  /^https?:\/\/open\.spotify\.com\/(?<resourceType>[a-z]+)\/(?<id>[a-zA-Z0-9]+)/u;
 
-/** The resource type and ID in an open.spotify.com URL */
-function parseSpotifyUrl(url: string): {
-  resourceType: "track" | "episode" | "show" | "album";
-  id: string;
-} | null {
-  const match = url.match(SPOTIFY_URL);
-  if (!(match?.[1] && match[2])) {
-    return null;
-  }
-  return {
-    id: match[2],
-    resourceType: match[1] as "track" | "episode" | "show" | "album",
-  };
-}
+const spotifyResource = z.object({
+  id: z.string(),
+  resourceType: z.enum(["track", "episode", "show", "album"]),
+});
 
 const spotifyTokenResponse = z.object({
   access_token: z.string(),
@@ -84,34 +74,19 @@ const getSpotifyAccessToken = Effect.fn("Spotify.getAccessToken")(function* () {
   return token.access_token;
 });
 
-/** Fetch metadata for a Spotify track, episode, or show */
 const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
-  url: string
+  url: string,
+  { id, resourceType }: z.infer<typeof spotifyResource>
 ) {
-  const parsed = parseSpotifyUrl(url);
-  if (!parsed) {
-    return yield* new LinkParseError({
-      message: "Could not parse Spotify URL",
-      url,
-    });
-  }
-
   const accessToken = yield* getSpotifyAccessToken();
-
-  const apiPathMap = {
-    album: `albums/${parsed.id}`,
-    episode: `episodes/${parsed.id}`,
-    show: `shows/${parsed.id}`,
-    track: `tracks/${parsed.id}`,
-  } as const;
   const request = {
     link: url,
     request: HttpClientRequest.get(
-      `https://api.spotify.com/v1/${apiPathMap[parsed.resourceType]}`
+      `https://api.spotify.com/v1/${resourceType}s/${id}`
     ).pipe(HttpClientRequest.bearerToken(accessToken)),
   };
 
-  if (parsed.resourceType === "album") {
+  if (resourceType === "album") {
     const album = yield* fetchJson(
       { ...request, label: "Spotify album" },
       spotifyAlbumResponse
@@ -127,7 +102,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
       durationSeconds: roundToNearest15Min(Math.round(totalMs / 1000)),
       fetchedAt: new Date().toISOString(),
       provider: "spotify" as const,
-      resourceType: "album" as const,
+      resourceType,
       thumbnailUrl: album.images?.[0]?.url,
       title: album.name,
       url,
@@ -149,14 +124,20 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
     ),
     fetchedAt: new Date().toISOString(),
     provider: "spotify" as const,
-    resourceType: parsed.resourceType,
+    resourceType,
     thumbnailUrl: resource.images?.[0]?.url,
     title: resource.name,
     url,
   };
 });
 
-export const spotifyResolver: LinkResolver = {
-  matches: (url) => parseSpotifyUrl(url.href) !== null,
-  resolve: parseSpotifyLink,
+export const spotifyResolver: LinkResolver = (parsed, url) => {
+  const groups = parsed.href.match(SPOTIFY_URL)?.groups;
+  if (!groups) {
+    return;
+  }
+  const resource = spotifyResource.safeParse(groups);
+  if (resource.success) {
+    return parseSpotifyLink(url, resource.data);
+  }
 };

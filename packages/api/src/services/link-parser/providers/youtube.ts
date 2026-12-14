@@ -17,17 +17,6 @@ const YOUTUBE_VIDEO_ID_PATTERNS = [
   /^https?:\/\/(?:www\.)?youtube\.com\/shorts\/(?<videoId>[a-zA-Z0-9_-]{11})/u,
 ];
 
-/** The video ID in a watch, youtu.be, or Shorts URL */
-function parseYoutubeVideoId(url: string): string | null {
-  for (const pattern of YOUTUBE_VIDEO_ID_PATTERNS) {
-    const id = url.match(pattern)?.[1];
-    if (id) {
-      return id;
-    }
-  }
-  return null;
-}
-
 const youtubeVideoItem = z.object({
   contentDetails: z.object({
     duration: z.string(),
@@ -63,17 +52,13 @@ function parseIsoDuration(iso: string): number {
 }
 
 /** Fetch metadata for a YouTube video via Data API v3 */
-const parseYoutubeLink = Effect.fn("YouTube.parseLink")(function* (
-  url: string
-) {
-  const videoId = parseYoutubeVideoId(url);
-  if (!videoId) {
-    return yield* new LinkParseError({
-      message: "Could not extract YouTube video ID",
-      url,
-    });
-  }
-
+const parseYoutubeLink = Effect.fn("YouTube.parseLink")(function* ({
+  url,
+  videoId,
+}: {
+  url: string;
+  videoId: string;
+}) {
   const apiKey = env.YOUTUBE_API_KEY;
   if (!apiKey) {
     return yield* new LinkParseError({
@@ -126,7 +111,11 @@ const parseYoutubeLink = Effect.fn("YouTube.parseLink")(function* (
   return result;
 });
 
-export const youtubeResolver: LinkResolver = {
-  matches: (url) => parseYoutubeVideoId(url.href) !== null,
-  resolve: parseYoutubeLink,
+export const youtubeResolver: LinkResolver = (parsed, url) => {
+  for (const pattern of YOUTUBE_VIDEO_ID_PATTERNS) {
+    const videoId = parsed.href.match(pattern)?.groups?.videoId;
+    if (videoId) {
+      return parseYoutubeLink({ url, videoId });
+    }
+  }
 };
