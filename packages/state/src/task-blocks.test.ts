@@ -10,6 +10,7 @@ import {
   equalSplit,
   taskBlockTotals,
   taskPlacements,
+  withEditedSlot,
   workedOfPlanned,
 } from "./task-blocks";
 
@@ -247,6 +248,22 @@ describe("completing", () => {
       ],
     });
     expect(blockToConfirmOnDone(task, noon)?.id).toBe("morning");
+  });
+
+  test("asks about the shown block as an editor has it, unsaved", () => {
+    const task = makeTask({
+      blocks: [
+        block("morning", "2026-12-13 09:00", 30),
+        block("tomorrow", "2026-12-14 09:00", 30),
+      ],
+      durationMinutes: 30,
+    });
+    const edited = (slot: Partial<TaskSelectDecoded>) =>
+      blockToConfirmOnDone(withEditedSlot(task, { ...task, ...slot }), noon);
+    // Lengthened from 30 to 45 minutes, then Done: it asks about 45.
+    expect(edited({ durationMinutes: 45 })?.durationMinutes).toBe(45);
+    // Moved to this afternoon, then Done: it hasn't ended, so nothing.
+    expect(edited({ startTime: time("15:00") })).toBeUndefined();
   });
 
   test("asks nothing when every ended block is confirmed", () => {

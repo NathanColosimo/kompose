@@ -1,12 +1,12 @@
 "use client";
 
-import { openBlock } from "@kompose/api/routers/task/blocks";
 import type {
   TaskSelectDecoded,
   TaskUpdateDecoded,
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { canMoveSlot } from "@kompose/state/task-blocks";
 import { useAtomValue } from "jotai";
 import {
   Check,
@@ -55,12 +55,10 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  // A split task moves by its open block; once every block is confirmed,
-  // Add time plans more.
   const canMove =
     surface === "sidebar" &&
     !(isDone || task.seriesMasterId !== null) &&
-    (task.blocks.length === 0 || openBlock(task.blocks) !== undefined);
+    canMoveSlot(task);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskUpdateDecoded) =>
     updateTask.mutate({ id: task.id, scope: "this", task: fields });

@@ -1,10 +1,11 @@
 import type { BlockSlot } from "@kompose/api/routers/task/blocks";
-import { openBlock } from "@kompose/api/routers/task/blocks";
+import { mirroredBlock, openBlock } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import { haveTaskCoreFieldsChanged } from "./task-recurrence";
 import { formatDuration, formatEventWhen } from "./temporal-utils";
 
 /**
@@ -136,6 +137,41 @@ export function blockToConfirmOnDone(
   return task.blocks
     .filter((block) => blockState(block, clock) === "needsConfirming")
     .at(-1);
+}
+
+/**
+ * The task as an editor's save leaves it: an edited slot moves the shown
+ * block, as the server does. Completing from an editor asks about the
+ * block as it will be.
+ */
+export function withEditedSlot(
+  task: TaskSelectDecoded,
+  slot: Pick<TaskSelectDecoded, "durationMinutes" | "startDate" | "startTime">
+): TaskSelectDecoded {
+  const shown = mirroredBlock(task.blocks);
+  const { durationMinutes, startDate, startTime } = slot;
+  const edited = haveTaskCoreFieldsChanged({
+    next: { ...task, ...slot },
+    previous: task,
+  });
+  if (!(shown && edited && startDate && startTime)) {
+    return task;
+  }
+  const moved = { ...shown, durationMinutes, startDate, startTime };
+  return {
+    ...task,
+    ...slot,
+    blocks: task.blocks.map((block) => (block === shown ? moved : block)),
+  };
+}
+
+/**
+ * Whether moving the task's slot to another day can apply: a split task
+ * moves by its open block, and once every block is confirmed, Add time
+ * plans more.
+ */
+export function canMoveSlot(task: Pick<TaskSelectDecoded, "blocks">) {
+  return task.blocks.length === 0 || openBlock(task.blocks) !== undefined;
 }
 
 /** "Mon, Dec 14 · 9 – 11 AM", or without the day when it's today. */

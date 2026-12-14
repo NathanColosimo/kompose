@@ -23,6 +23,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import { withEditedSlot } from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -571,7 +572,9 @@ function TaskEditForm({
       askScope(decision.defaultScope);
       return;
     }
-    askWorked(task, () => commitUpdate(values, decision.scope, { status }));
+    askWorked(withEditedSlot(task, values), () =>
+      commitUpdate(values, decision.scope, { status })
+    );
   }, [
     askWorked,
     commitUpdate,
