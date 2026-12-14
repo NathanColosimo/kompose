@@ -541,3 +541,24 @@ describe("splitRepeatTime", () => {
     );
   });
 });
+
+test("on a selected day, a deadline's clock follows the start there, and its own day counts from today", () => {
+  const onDay = (marked: string) => {
+    const { spans, text } = parseMarkup(marked);
+    const read = resolveFields({
+      defaultDay: Temporal.PlainDate.from("2026-10-28"),
+      now,
+      spans,
+      text,
+    });
+    return [read.startDate?.toString(), read.dueDate?.toString()];
+  };
+  expect(onDay("[T:Call teacher] [S:at 9am] [U:due 5pm]")).toEqual([
+    "2026-10-28",
+    "2026-10-28",
+  ]);
+  expect(onDay("[T:Call teacher] [S:at 9am] [U:due tomorrow]")).toEqual([
+    "2026-10-28",
+    "2026-10-24",
+  ]);
+});

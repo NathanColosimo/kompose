@@ -694,8 +694,9 @@ export function resolveFields({
   const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
-  // time cannot move the deadline to a different day.
-  let dueFrom = now;
+  // time cannot move the deadline to a different day. A deadline with a day
+  // of its own ("due tomorrow") counts from today, as a start does.
+  let dueFrom = reference;
   if (anchor && isClockOnly(duePieces.phrase)) {
     const clock =
       repeat?.time && repeatText

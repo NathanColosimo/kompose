@@ -141,6 +141,12 @@ test("on a given day, a time or repeat with no day of its own lands on it", () =
   const due = onDay("[T:Call teacher] [S:at 9am] [U:due 5pm]", "repeat");
   expect(due.startDate?.toString()).toBe("2026-12-07");
   expect(due.dueDate?.toString()).toBe("2026-12-07");
+  // A deadline with its own day counts from today.
+  const tomorrow = onDay(
+    "[T:Call teacher] [S:at 9am] [U:due tomorrow]",
+    "repeat"
+  );
+  expect(tomorrow.dueDate?.toString()).toBe("2026-12-03");
   const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
 });
