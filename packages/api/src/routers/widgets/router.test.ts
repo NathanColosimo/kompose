@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Effect } from "effect";
 import { uuidv7 } from "uuidv7";
+import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis, the token lookup and
 // Google are faked.
@@ -35,7 +36,9 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
     }));
     const start = new Date();
     start.setUTCMinutes(0, 0, 0);
+    const { GoogleCalendar } = await import("@kompose/google-cal/client");
     mock.module("@kompose/google-cal/client", () => ({
+      GoogleCalendar,
       makeGoogleCalendarService: () => ({
         listCalendars: () =>
           Effect.succeed([
@@ -56,103 +59,65 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
       }),
     }));
 
-    const { db } = await import("@kompose/db/legacy");
-    const { DatabaseLive } = await import("@kompose/db");
-    const { account, user } = await import("@kompose/db/schema/auth");
+    const { account } = await import("@kompose/db/schema/auth");
     const { taskTable } = await import("@kompose/db/schema/task");
-    const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
-    const { GoogleCalendarCacheService } = await import("../google-cal/cache");
-    const { TagService } = await import("../tag/client");
-    const { TaskService } = await import("../task/client");
     const { widgetsRouter } = await import("./router");
 
-    const runtime = ManagedRuntime.make(
-      Layer.mergeAll(
-        DatabaseLive,
-        GoogleCalendarCacheService.layer,
-        TagService.layer,
-        TaskService.layer
-      )
-    );
-    const testUser = {
-      createdAt: start,
-      email: `${id}@example.com`,
-      emailVerified: true,
-      id: `widgets-test-${id}`,
-      name: "Widgets test",
-      updatedAt: start,
-    };
-    await db.insert(user).values(testUser);
+    const { context, db, id: userId } = await createTestUser();
     await db.insert(taskTable).values({
       id: uuidv7(),
       startDate: start.toISOString().slice(0, 10),
       title: "Write report",
-      userId: testUser.id,
+      userId,
     });
 
-    try {
-      // The handler uses only the services of this runtime.
-      const context = {
-        "effect/context": await runtime.context(),
-        user: testUser,
-      } as import("../../context").Context;
-      const snapshot = (
-        calendars?: { accountId: string; calendarId: string }[]
-      ) =>
-        call(
-          widgetsRouter.snapshot,
-          { calendars, timeZone: "UTC" },
-          { context }
-        );
-      const eventIds = async (
-        calendars?: { accountId: string; calendarId: string }[]
-      ) => (await snapshot(calendars)).blocks.map((block) => block.id);
+    const snapshot = (
+      calendars?: { accountId: string; calendarId: string }[]
+    ) =>
+      call(widgetsRouter.snapshot, { calendars, timeZone: "UTC" }, { context });
+    const eventIds = async (
+      calendars?: { accountId: string; calendarId: string }[]
+    ) => (await snapshot(calendars)).blocks.map((block) => block.id);
 
-      // No Google account linked.
-      const tasksOnly = await snapshot();
-      expect(tasksOnly.tasks).toMatchObject([
-        { section: "unplanned", title: "Write report" },
-      ]);
-      expect(tasksOnly.allDay).toEqual([
-        { color: null, kind: "task", title: "Write report" },
-      ]);
+    // No Google account linked.
+    const tasksOnly = await snapshot();
+    expect(tasksOnly.tasks).toMatchObject([
+      { section: "unplanned", title: "Write report" },
+    ]);
+    expect(tasksOnly.allDay).toEqual([
+      { color: null, kind: "task", title: "Write report" },
+    ]);
 
-      const linkAccount = (accountId: string, rowId: string) =>
-        db.insert(account).values({
-          accountId,
-          createdAt: start,
-          id: rowId,
-          providerId: "google",
-          updatedAt: start,
-          userId: testUser.id,
-        });
-      await linkAccount("google-ok", `account-ok-${id}`);
-      await linkAccount("google-revoked", revokedAccountId);
+    const linkAccount = (accountId: string, rowId: string) =>
+      db.insert(account).values({
+        accountId,
+        createdAt: start,
+        id: rowId,
+        providerId: "google",
+        updatedAt: start,
+        userId,
+      });
+    await linkAccount("google-ok", `account-ok-${id}`);
+    await linkAccount("google-revoked", revokedAccountId);
 
-      // Every calendar of the account that can be read; the tasks stay.
-      const everything = await snapshot();
-      expect(everything.tasks).toHaveLength(1);
-      expect(everything.blocks.map((block) => [block.id, block.color])).toEqual(
-        [
-          ["google-ok:work:work-event", "#a8e6c6"],
-          ["google-ok:home:home-event", null],
-        ]
-      );
+    // Every calendar of the account that can be read; the tasks stay.
+    const everything = await snapshot();
+    expect(everything.tasks).toHaveLength(1);
+    expect(everything.blocks.map((block) => [block.id, block.color])).toEqual([
+      ["google-ok:work:work-event", "#a8e6c6"],
+      ["google-ok:home:home-event", null],
+    ]);
 
-      // A chosen calendar, and entries that no longer exist.
-      expect(
-        await eventIds([
-          { accountId: "google-unlinked", calendarId: "work" },
-          { accountId: "google-ok", calendarId: "deleted" },
-          { accountId: "google-revoked", calendarId: "work" },
-          { accountId: "google-ok", calendarId: "home" },
-        ])
-      ).toEqual(["google-ok:home:home-event"]);
-      expect(await eventIds([])).toEqual([]);
-    } finally {
-      await db.delete(user).where(eq(user.id, testUser.id));
-      await runtime.dispose();
-    }
+    // A chosen calendar, and entries that no longer exist.
+    expect(
+      await eventIds([
+        { accountId: "google-unlinked", calendarId: "work" },
+        { accountId: "google-ok", calendarId: "deleted" },
+        { accountId: "google-revoked", calendarId: "work" },
+        { accountId: "google-ok", calendarId: "home" },
+      ])
+    ).toEqual(["google-ok:home:home-event"]);
+    expect(await eventIds([])).toEqual([]);
   });
 });
