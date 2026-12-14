@@ -2,27 +2,14 @@
 
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type {
-  CalendarWithSource,
-  GoogleAccount,
-} from "@kompose/state/atoms/google-data";
+import type { GoogleAccount } from "@kompose/state/atoms/google-data";
 import {
-  googleAccountsDataAtom,
+  calendarSelectionAtom,
   googleAccountsLoadedAtom,
-  googleCalendarsDataAtom,
-  googleCalendarsLoadingAtom,
-  resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
-import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
-import {
-  isCalendarVisible as isCalendarInSelection,
-  toggleCalendarSelection,
-  visibleCalendarsAtom,
-} from "@kompose/state/atoms/visible-calendars";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { CalendarRange, ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,59 +20,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function GoogleAccountsDropdown() {
-  const googleAccounts = useAtomValue(googleAccountsDataAtom);
-  const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-  const setVisibleCalendars = useSetAtom(visibleCalendarsAtom);
-  const resolvedVisibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
-
-  const allCalendarIds = useMemo<CalendarIdentifier[]>(
-    () =>
-      googleCalendars.map((calendar) => ({
-        accountId: calendar.accountId,
-        calendarId: calendar.calendar.id,
-      })),
-    [googleCalendars]
+  const { accounts, allShown, totalCount, visibleCount } = useAtomValue(
+    calendarSelectionAtom
   );
-
   const accountsLoaded = useAtomValue(googleAccountsLoadedAtom);
 
-  const calendarsByAccount = useMemo(() => {
-    const grouped = new Map<string, CalendarWithSource[]>();
-    for (const account of googleAccounts) {
-      grouped.set(account.accountId, []);
-    }
-    for (const calendar of googleCalendars) {
-      const accountCalendars = grouped.get(calendar.accountId);
-      if (accountCalendars) {
-        accountCalendars.push(calendar);
-      }
-    }
-    return grouped;
-  }, [googleAccounts, googleCalendars]);
-
-  const toggleCalendar = useCallback(
-    (accountId: string, calendarId: string) => {
-      setVisibleCalendars((prev) =>
-        toggleCalendarSelection(prev ?? allCalendarIds, {
-          accountId,
-          calendarId,
-        })
-      );
-    },
-    [allCalendarIds, setVisibleCalendars]
-  );
-
-  const isResolvedCalendarVisible = useCallback(
-    (accountId: string, calendarId: string) =>
-      isCalendarInSelection(resolvedVisibleCalendars, accountId, calendarId),
-    [resolvedVisibleCalendars]
-  );
-
-  const visibleCount = resolvedVisibleCalendars.length;
-
-  const totalCount = googleCalendars.length;
-
-  if (googleAccounts.length === 0) {
+  if (accounts.length === 0) {
     // Only offer to connect once the account list has actually loaded empty.
     if (!accountsLoaded) {
       return null;
@@ -105,23 +45,20 @@ export function GoogleAccountsDropdown() {
               doesn't wrap it; the name stays for screen readers. */}
           <CalendarRange aria-hidden className="size-4 @md:hidden" />
           <span className="sr-only @md:not-sr-only">Calendars</span>
-          {visibleCount < totalCount ? (
+          {allShown ? null : (
             <span className="text-muted-foreground tabular-nums">
               {visibleCount}/{totalCount}
             </span>
-          ) : null}
+          )}
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        {googleAccounts.map((account, accountIndex) => (
+        {accounts.map((account, accountIndex) => (
           <AccountCalendarsSection
             account={account}
-            calendars={calendarsByAccount.get(account.accountId) ?? []}
-            isCalendarVisible={isResolvedCalendarVisible}
-            isLastAccount={accountIndex === googleAccounts.length - 1}
+            isLastAccount={accountIndex === accounts.length - 1}
             key={account.accountId}
-            toggleCalendar={toggleCalendar}
           />
         ))}
       </DropdownMenuContent>
@@ -131,68 +68,47 @@ export function GoogleAccountsDropdown() {
 
 interface AccountCalendarsSectionProps {
   account: GoogleAccount;
-  calendars: CalendarWithSource[];
-  isCalendarVisible: (accountId: string, calendarId: string) => boolean;
   isLastAccount: boolean;
-  toggleCalendar: (accountId: string, calendarId: string) => void;
 }
 
 function AccountCalendarsSection({
   account,
-  calendars,
-  isCalendarVisible,
-  toggleCalendar,
   isLastAccount,
 }: AccountCalendarsSectionProps) {
-  // The first toggle saves all other calendars. While any list is loading,
-  // that would leave the late calendars hidden even after they arrive.
-  const isLoading = useAtomValue(googleCalendarsLoadingAtom);
+  const [{ calendarsOf, isLoading }, toggle] = useAtom(calendarSelectionAtom);
+  const calendars = calendarsOf(account.accountId);
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(account.accountId)
   );
 
-  const calendarItems = useMemo(
-    () =>
-      calendars.map((calendar) => {
-        const backgroundColor = calendar.calendar.backgroundColor
-          ? pastelizeColor(calendar.calendar.backgroundColor)
-          : normalizedPalette?.calendar?.[calendar?.calendar.colorId ?? ""]
-              ?.background;
-        const swatchStyle = backgroundColor
-          ? {
-              backgroundColor,
-              borderColor: backgroundColor,
-            }
-          : undefined;
+  const calendarItems = calendars.map(({ calendar, identifier, shown }) => {
+    const backgroundColor = calendar.backgroundColor
+      ? pastelizeColor(calendar.backgroundColor)
+      : normalizedPalette?.calendar?.[calendar.colorId ?? ""]?.background;
+    const swatchStyle = backgroundColor
+      ? {
+          backgroundColor,
+          borderColor: backgroundColor,
+        }
+      : undefined;
 
-        return (
-          <DropdownMenuCheckboxItem
-            checked={isCalendarVisible(account.accountId, calendar.calendar.id)}
-            className="cursor-pointer"
-            disabled={isLoading}
-            key={`${account.accountId}-${calendar.calendar.id}`}
-            onCheckedChange={() =>
-              toggleCalendar(account.accountId, calendar.calendar.id)
-            }
-            onSelect={(event) => event.preventDefault()}
-          >
-            <span
-              className="mr-2 inline-block size-3 rounded-sm border"
-              style={swatchStyle}
-            />
-            <span className="truncate">{calendar.calendar.summary}</span>
-          </DropdownMenuCheckboxItem>
-        );
-      }),
-    [
-      account.accountId,
-      calendars,
-      isCalendarVisible,
-      isLoading,
-      toggleCalendar,
-      normalizedPalette,
-    ]
-  );
+    return (
+      <DropdownMenuCheckboxItem
+        checked={shown}
+        className="cursor-pointer"
+        disabled={isLoading}
+        key={calendar.id}
+        onCheckedChange={() => toggle(identifier)}
+        onSelect={(event) => event.preventDefault()}
+      >
+        <span
+          className="mr-2 inline-block size-3 rounded-sm border"
+          style={swatchStyle}
+        />
+        <span className="truncate">{calendar.summary}</span>
+      </DropdownMenuCheckboxItem>
+    );
+  });
 
   return (
     <div>

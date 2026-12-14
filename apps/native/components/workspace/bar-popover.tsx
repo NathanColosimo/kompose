@@ -1,6 +1,7 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
+import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Check } from "lucide-react-native";
@@ -15,7 +16,6 @@ import {
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useEventSurface } from "@/components/calendar/calendar-blocks";
-import { useCalendarToggles } from "@/components/calendar/calendars-menu";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { HOVER } from "@/lib/layout";
@@ -105,16 +105,8 @@ export function CalendarsPopover() {
 
 /** Every account's calendars, with Show all or Hide all at the top. */
 function CalendarsCard() {
-  const {
-    accounts,
-    allShown,
-    calendarsOf,
-    hasCalendars,
-    isLoading,
-    isShown,
-    toggle,
-    toggleAll,
-  } = useCalendarToggles();
+  const [{ accounts, allShown, calendarsOf, hasCalendars, isLoading }, toggle] =
+    useAtom(calendarSelectionAtom);
   return (
     <>
       <View className="flex-row items-center px-4 pt-3 pb-1">
@@ -130,7 +122,7 @@ function CalendarsCard() {
             className="active:opacity-50"
             disabled={isLoading}
             hitSlop={8}
-            onPress={toggleAll}
+            onPress={() => toggle("all")}
             style={HOVER}
           >
             <Text className="font-sans-medium text-[15px]">
@@ -155,14 +147,14 @@ function CalendarsCard() {
             >
               {email || name || "Google"}
             </Text>
-            {calendarsOf(accountId).map(({ calendar }) => (
+            {calendarsOf(accountId).map(({ calendar, identifier, shown }) => (
               <CalendarRow
                 accountId={accountId}
                 calendar={calendar}
                 isLoading={isLoading}
                 key={calendar.id}
-                onToggle={() => toggle(accountId, calendar.id)}
-                shown={isShown(accountId, calendar.id)}
+                onToggle={() => toggle(identifier)}
+                shown={shown}
               />
             ))}
           </View>

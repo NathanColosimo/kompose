@@ -1,54 +1,6 @@
-import {
-  googleAccountsDataAtom,
-  googleCalendarsDataAtom,
-  googleCalendarsLoadingAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
-import {
-  isCalendarVisible,
-  toggleCalendarSelection,
-  visibleCalendarsAtom,
-} from "@kompose/state/atoms/visible-calendars";
+import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { Stack } from "expo-router/stack";
-import { useAtomValue, useSetAtom } from "jotai";
-
-/**
- * With nothing saved every calendar shows, and the first one chosen saves
- * every calendar but that one. So a choice waits until every account's list
- * has loaded (`isLoading`): made before, it would hide the rest for good.
- */
-export function useCalendarToggles() {
-  const accounts = useAtomValue(googleAccountsDataAtom);
-  const calendars = useAtomValue(googleCalendarsDataAtom);
-  const isLoading = useAtomValue(googleCalendarsLoadingAtom);
-  const visible = useAtomValue(resolvedVisibleCalendarIdsAtom);
-  const setVisibleCalendars = useSetAtom(visibleCalendarsAtom);
-
-  const everyCalendar = calendars.map((entry) => ({
-    accountId: entry.accountId,
-    calendarId: entry.calendar.id,
-  }));
-  const allShown = visible.length >= everyCalendar.length;
-  return {
-    accounts,
-    allShown,
-    calendarsOf: (accountId: string) =>
-      calendars.filter((entry) => entry.accountId === accountId),
-    hasCalendars: everyCalendar.length > 0,
-    isLoading,
-    isShown: (accountId: string, calendarId: string) =>
-      isCalendarVisible(visible, accountId, calendarId),
-    toggle: (accountId: string, calendarId: string) =>
-      setVisibleCalendars((saved) =>
-        toggleCalendarSelection(saved ?? everyCalendar, {
-          accountId,
-          calendarId,
-        })
-      ),
-    // Nothing saved shows every calendar, also one added later.
-    toggleAll: () => setVisibleCalendars(allShown ? [] : null),
-  };
-}
+import { useAtom } from "jotai";
 
 /**
  * A hook that returns the menu, not a component: `Stack.Toolbar.Menu` only
@@ -57,16 +9,8 @@ export function useCalendarToggles() {
  * it open.
  */
 export function useCalendarsMenu() {
-  const {
-    accounts,
-    allShown,
-    calendarsOf,
-    hasCalendars,
-    isLoading,
-    isShown,
-    toggle,
-    toggleAll,
-  } = useCalendarToggles();
+  const [{ accounts, allShown, calendarsOf, hasCalendars, isLoading }, toggle] =
+    useAtom(calendarSelectionAtom);
 
   return (
     <Stack.Toolbar.Menu icon="calendar.badge.checkmark" title="Calendars">
@@ -76,12 +20,12 @@ export function useCalendarsMenu() {
           key={accountId}
           title={email || name || "Google"}
         >
-          {calendarsOf(accountId).map(({ calendar }) => (
+          {calendarsOf(accountId).map(({ calendar, identifier, shown }) => (
             <Stack.Toolbar.MenuAction
               disabled={isLoading}
-              isOn={isShown(accountId, calendar.id)}
+              isOn={shown}
               key={calendar.id}
-              onPress={() => toggle(accountId, calendar.id)}
+              onPress={() => toggle(identifier)}
             >
               {calendar.summary ?? "Calendar"}
             </Stack.Toolbar.MenuAction>
@@ -89,7 +33,10 @@ export function useCalendarsMenu() {
         </Stack.Toolbar.Menu>
       ))}
       {hasCalendars ? (
-        <Stack.Toolbar.MenuAction disabled={isLoading} onPress={toggleAll}>
+        <Stack.Toolbar.MenuAction
+          disabled={isLoading}
+          onPress={() => toggle("all")}
+        >
           {allShown ? "Hide all" : "Show all"}
         </Stack.Toolbar.MenuAction>
       ) : (
