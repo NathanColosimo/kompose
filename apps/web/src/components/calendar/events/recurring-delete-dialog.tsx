@@ -21,6 +21,7 @@ export interface RecurringDelete {
   calendarId: string;
   defaultScope: RecurrenceScope;
   event: GoogleEvent;
+  onCloseAutoFocus: (event: Event) => void;
 }
 
 /**
@@ -86,6 +87,7 @@ function DeleteScopeDialog({
     <RecurrenceScopeDialog
       confirmLabel="Delete"
       description={description}
+      onCloseAutoFocus={target.onCloseAutoFocus}
       onConfirm={confirm}
       onOpenChange={onOpenChange}
       onValueChange={setScope}

@@ -1,14 +1,8 @@
 "use client";
 
+import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { Clock3 } from "lucide-react";
-import {
-  type Ref,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -20,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 interface TimePickerProps {
   id?: string;
+  focusSelection?: boolean;
   /** "HH:mm" string or empty */
   value: string;
   onChange: (value: string) => void;
@@ -55,10 +50,9 @@ function formatTimeDisplay(value: string): string {
   });
 }
 
-const ITEM_HEIGHT = 36;
-
 export function TimePicker({
   id,
+  focusSelection,
   value,
   onChange,
   step = 15,
@@ -69,43 +63,14 @@ export function TimePicker({
   align = "start",
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const selectedRef = useRef<HTMLButtonElement | null>(null);
+  const initialOptionRef = useRef<HTMLButtonElement | null>(null);
 
   const slots = useMemo(() => generateTimeSlots(step), [step]);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-
-    // Use requestAnimationFrame to ensure the DOM has rendered
-    requestAnimationFrame(() => {
-      if (selectedRef.current) {
-        selectedRef.current.scrollIntoView({
-          block: "center",
-          behavior: "instant",
-        });
-      } else if (scrollRef.current) {
-        // Default to ~8am if no selection
-        const defaultIndex = slots.indexOf("08:00");
-        if (defaultIndex >= 0) {
-          const viewport = scrollRef.current.querySelector(
-            "[data-slot=scroll-area-viewport]"
-          );
-          if (viewport) {
-            viewport.scrollTop = defaultIndex * ITEM_HEIGHT - 80;
-          }
-        }
-      }
-    });
-  }, [open, slots, value]);
-
-  const handleSelect = useCallback(
-    (slot: string) => {
-      onChange(slot);
-      setOpen(false);
-    },
-    [onChange]
-  );
+  // Keep the actual value until the user chooses a slot. Synced events
+  // can fall between slots and an empty picker starts at 8 AM.
+  const [hour, minute] = (value || "08:00").split(":").map(Number);
+  const initialIndex = nearestSlotMinutes(hour * 60 + minute, step) / step;
 
   const displayValue = value ? formatTimeDisplay(value) : null;
 
@@ -130,18 +95,28 @@ export function TimePicker({
       <PopoverContent
         align={align}
         className="w-[180px] p-0"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          const option = initialOptionRef.current;
+          option?.scrollIntoView({ block: "center", behavior: "instant" });
+          if (focusSelection) {
+            option?.focus({ preventScroll: true });
+          }
+        }}
       >
-        <ScrollArea className="h-[280px]" ref={scrollRef}>
+        <ScrollArea className="h-[280px]">
           <div className="p-1">
-            {slots.map((slot) => {
+            {slots.map((slot, index) => {
               const isSelected = slot === value;
               return (
                 <Button
                   className="w-full justify-start tabular-nums"
                   key={slot}
-                  onClick={() => handleSelect(slot)}
-                  ref={isSelected ? (selectedRef as Ref<HTMLButtonElement>) : undefined}
+                  onClick={() => {
+                    onChange(slot);
+                    setOpen(false);
+                  }}
+                  ref={index === initialIndex ? initialOptionRef : undefined}
                   size="sm"
                   type="button"
                   variant={isSelected ? "default" : "ghost"}

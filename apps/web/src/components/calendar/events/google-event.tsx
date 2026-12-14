@@ -24,6 +24,7 @@ import {
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
+import { ownPresses } from "../dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
 import {
   BLOCK_RAISE_CLASS,
@@ -180,7 +181,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       ref={setNodeRef}
       style={style}
       {...attributes}
-      {...listeners}
+      {...ownPresses(listeners)}
       // A read-only event can't be dragged, but it still opens its details,
       // so it isn't announced as unavailable.
       aria-disabled={false}
@@ -229,7 +230,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
           ref={setStartHandleRef}
           {...startAttributes}
-          {...startListeners}
+          {...ownPresses(startListeners)}
           {...GRIP_PROPS}
         />
       ) : null}
@@ -238,7 +239,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
           ref={setEndHandleRef}
           {...endAttributes}
-          {...endListeners}
+          {...ownPresses(endListeners)}
           {...GRIP_PROPS}
         />
       ) : null}

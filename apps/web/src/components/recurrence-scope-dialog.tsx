@@ -39,6 +39,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   pendingLabel = "Saving…",
   cancelLabel = "Cancel",
   onCancel,
+  onCloseAutoFocus,
   onConfirm,
   disabledScopes,
   options,
@@ -56,6 +57,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   pendingLabel?: string;
   cancelLabel?: string;
   onCancel?: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void | Promise<void>;
   disabledScopes?: Partial<Record<S, boolean>>;
   options: readonly RecurrenceScopeOption<S>[];
@@ -93,6 +95,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
     <Dialog onOpenChange={requestOpenChange} open={open}>
       <DialogContent
         className="sm:max-w-[420px]"
+        onCloseAutoFocus={onCloseAutoFocus}
         // Cmd+Enter confirms the choice, as it saves the editor behind.
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
