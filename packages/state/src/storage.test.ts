@@ -109,3 +109,20 @@ test("a rejected read settles calendars but keeps the last count until the next 
   expect(store.get(visibleCalendarsAtom)).toBeNull();
   expect(store.get(visibleDaysCountAtom)).toBe(4);
 });
+
+test("an earlier failed calendar read does not hide a successful remount in the same turn", async () => {
+  const { mountOnce, storage, store } = createPreferences();
+  const first = Promise.withResolvers<string | null>();
+  const second = Promise.withResolvers<string | null>();
+  storage.set("visible-calendars", first.promise);
+  mountOnce();
+  storage.set("visible-calendars", second.promise);
+  mountOnce();
+
+  first.reject(new Error("Storage unavailable"));
+  second.resolve("[]");
+  await Promise.allSettled([first.promise, second.promise]);
+
+  expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
+  expect(store.get(visibleCalendarsAtom)).toEqual([]);
+});
