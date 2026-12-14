@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { Effect, Fiber, Layer, ManagedRuntime } from "effect";
+import { Effect, Fiber, Layer, ManagedRuntime, Schedule } from "effect";
 
 test.skipIf(!process.env.DATABASE_URL)(
   "a tag color change preserves a concurrent rename",
@@ -39,7 +39,10 @@ test.skipIf(!process.env.DATABASE_URL)(
             where transactionid = pg_current_xact_id()::xid and not granted
           `
         ).pipe(
-          Effect.repeat({ until: (rows) => rows.length > 0 }),
+          Effect.repeat({
+            schedule: Schedule.spaced("5 millis"),
+            until: (rows) => rows.length > 0,
+          }),
           Effect.timeout("3 seconds"),
           Effect.runPromise
         );
