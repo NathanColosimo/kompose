@@ -155,6 +155,7 @@ export function useRealtimeSync({
         return;
       }
       if (immediate) {
+        reconnectAttempts = 0;
         reconnectTimer = setTimeout(connect, 0);
         return;
       }

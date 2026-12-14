@@ -330,8 +330,8 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   expect(call).toHaveBeenCalledTimes(4);
 });
 
-test("empty streams back off and stop after ten retries", async () => {
-  const { call, streams } = await setup();
+test("empty streams stop after ten retries until the app returns", async () => {
+  const { advance, call, render, streams } = await setup();
   const delays: number[] = [];
   let last = Date.now();
   call.mockImplementation(() => {
@@ -353,4 +353,10 @@ test("empty streams back off and stop after ten retries", async () => {
   expect(delays).toEqual([
     1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000, 30_000, 30_000,
   ]);
+
+  await render({ foreground: false });
+  await render({ foreground: true });
+  await advance(0);
+  await advance(1000);
+  expect(call).toHaveBeenCalledTimes(13);
 });
