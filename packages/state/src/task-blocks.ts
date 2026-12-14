@@ -247,7 +247,8 @@ export function addTimeDraft(task: TaskSelectDecoded, clock: Clock) {
   }
   const current = { durationMinutes, startDate, startTime };
   // The block at the task's slot, which the form asks about. An edit can
-  // move it past another open block, so it isn't always the earliest.
+  // move it onto or past another open block, so it isn't always the
+  // earliest; two open blocks alike in all three look the same to the user.
   const confirmBlockId =
     task.blocks.length === 0
       ? null
@@ -255,7 +256,8 @@ export function addTimeDraft(task: TaskSelectDecoded, clock: Clock) {
           (block) =>
             block.workedMinutes === null &&
             block.startDate.equals(startDate) &&
-            block.startTime.equals(startTime)
+            block.startTime.equals(startTime) &&
+            block.durationMinutes === durationMinutes
         )?.id;
   const today = clock.now.toPlainDate();
   const after =

@@ -1118,7 +1118,7 @@ function TaskFields({
                   setValue("title", meta.title, { shouldDirty: true });
                 }
                 const duration = getLinkDurationMinutes(meta);
-                if (duration !== null) {
+                if (duration !== null && !slotLocked) {
                   setValue("durationMinutes", duration, { shouldDirty: true });
                 }
               }

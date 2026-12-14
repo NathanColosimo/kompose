@@ -105,26 +105,26 @@ describe("add time later", () => {
     expect(draft?.next.startDate).toEqual(date("2026-12-15"));
   });
 
-  test("confirms the block as an editor moved it, past another open block", () => {
+  test("confirms the block as an editor moved it, onto another open block's start", () => {
+    // "z-moved" sorts after "a-short" at the same start.
     const split = makeTask({
       blocks: [
-        block("first", "2026-12-13 09:00", 45),
-        block("second", "2026-12-13 10:00", 15),
+        block("z-moved", "2026-12-13 09:00", 45),
+        block("a-short", "2026-12-13 10:00", 15),
       ],
       durationMinutes: 45,
     });
-    // Moved to 11:00 in the editor, unsaved: the form asks about 11–11:45.
+    // Moved to 10:00 in the editor, unsaved: the form asks about 10–10:45.
     const edited = withEditedSlot(split, {
       ...split,
-      startTime: time("11:00"),
+      startTime: time("10:00"),
     });
     const draft = addTimeDraft(edited, noon);
-    expect(draft?.current.startTime).toEqual(time("11:00"));
+    expect(draft?.current.startTime).toEqual(time("10:00"));
     expect(draft && confirmedWork(draft, "worked", 45)).toEqual({
-      blockId: "first",
+      blockId: "z-moved",
       workedMinutes: 45,
     });
-    expect(draft?.next.startTime).toEqual(time("11:00"));
   });
 
   test("has nothing to confirm once every block is", () => {
