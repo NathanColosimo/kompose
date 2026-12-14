@@ -13,7 +13,7 @@ import type {
   WhoopWorkout,
 } from "@kompose/whoop/schema";
 import type { SQL } from "drizzle-orm";
-import { and, between, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, between, eq, notInArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -21,12 +21,7 @@ import type { LinkedAccount } from "../../lib/linked-account";
 import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import {
-  claimRecentSync,
-  parseSyncedFrom,
-  recentDays,
-  syncMissingDays,
-} from "../days/history";
+import { makeDaySync, parseSyncedFrom } from "../days/history";
 
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
@@ -536,57 +531,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
           .pipe(Effect.orDie);
       });
 
-      /** `syncMissingDays` for each of a user's WHOOP connections. */
-      const syncMissing = Effect.fn("WhoopService.syncMissing")(function* (
-        userId: string,
-        startDate: Temporal.PlainDate,
-        endDate: Temporal.PlainDate
-      ) {
-        const connections = yield* findConnections(
-          eq(connectionTable.userId, userId)
-        );
-        yield* Effect.forEach(
-          connections,
-          (connection) =>
-            syncMissingDays({
-              backfillDays: BACKFILL_DAYS,
-              connection,
-              endDate,
-              startDate,
-              sync: (start, end) => sync(connection, start, end),
-            }),
-          { discard: true }
-        );
-      });
-
-      /**
-       * Fetches a user's last few WHOOP days again, when one of their clients
-       * connects, and tells the clients to refetch. WHOOP sends no webhook
-       * for a day's strain and energy, and may skip one for anything else.
-       * A connection is fetched at most once in 10 minutes, because WHOOP
-       * limits the requests an app makes in a day.
-       */
-      const syncRecent = Effect.fn("WhoopService.syncRecent")(function* (
-        userId: string
-      ) {
-        yield* Effect.annotateCurrentSpan("userId", userId);
-        const claimed = yield* claimRecentSync(userId, WHOOP_PLUGIN);
-        if (claimed.length === 0) {
-          return;
-        }
-
-        const connections = yield* findConnections(
-          inArray(connectionTable.id, claimed)
-        );
-        const { endDate, startDate } = recentDays();
-        yield* Effect.forEach(
-          connections,
-          (connection) => sync(connection, startDate, endDate),
-          { discard: true }
-        );
-        yield* publishToUser(userId, { payload: {}, type: "days" });
-      });
-
       /**
        * The days a changed record can be on, or `undefined` when that can't
        * be known. WHOOP names the record, not its day.
@@ -681,7 +625,17 @@ export class WhoopService extends Context.Service<WhoopService>()(
         );
       });
 
-      return { dataChanged, syncMissing, syncRecent };
+      return {
+        dataChanged,
+        // WHOOP sends no webhook for cycle strain, energy or steps.
+        ...makeDaySync({
+          backfillDays: BACKFILL_DAYS,
+          findConnections,
+          pluginId: WHOOP_PLUGIN,
+          serviceName: "WhoopService",
+          sync,
+        }),
+      };
     }),
   }
 ) {
