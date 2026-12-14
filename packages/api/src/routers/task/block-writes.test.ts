@@ -251,6 +251,9 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     await expect(update({ startTime: null })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+    await expect(update({ startTime: "9:00" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
     await expect(
       update({ recurrence: { freq: "DAILY", interval: 1 } })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });

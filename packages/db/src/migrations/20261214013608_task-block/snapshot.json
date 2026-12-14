@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "9f363548-11ca-41cd-be4f-4f41c3bda8e4",
+  "id": "063ea8fd-021b-4c71-b92d-b3cf3c76fa0d",
   "prevIds": [
     "c50260f0-8a6d-4737-870c-ca173f3379c1"
   ],
@@ -131,22 +131,6 @@
       "row": {
         "schema": "public",
         "table": "task_block",
-        "name": "created_at",
-        "type": "timestamp",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "now()",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "task_block",
         "name": "duration_minutes",
         "type": "integer",
         "typeSchema": null,
@@ -217,22 +201,6 @@
         "notNull": true,
         "dimensions": 0,
         "default": null,
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "task_block",
-        "name": "updated_at",
-        "type": "timestamp",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "now()",
         "generated": null,
         "identity": null,
         "entityType": "columns"

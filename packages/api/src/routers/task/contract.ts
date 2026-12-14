@@ -71,6 +71,8 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     completedAt: true,
     createdAt: true,
     id: true,
+    // Set by the server when it makes or splits a series.
+    seriesMasterId: true,
     userId: true,
   })
   .extend({
@@ -281,7 +283,7 @@ export const getTask = oc
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
-const blockSlotSchema = z.object({
+export const blockSlotSchema = z.object({
   durationMinutes: z.int().min(1).describe("Length in minutes."),
   startDate: plainDateCodec.describe("Local date, YYYY-MM-DD."),
   startTime: plainTimeCodec.describe("Local start time, HH:mm:ss."),

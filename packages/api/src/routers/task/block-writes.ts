@@ -2,14 +2,15 @@ import { Database } from "@kompose/db";
 import type { TaskSelect, TaskUpdate } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import z from "zod";
 import type { BlockSlot } from "./blocks";
 import { mirroredBlock } from "./blocks";
 import type { TaskBlockDecoded } from "./contract";
-import { taskBlockCodec } from "./contract";
+import { blockSlotSchema, taskBlockCodec } from "./contract";
 import {
   InvalidTaskError,
   TaskBlockNotFoundError,
@@ -35,11 +36,6 @@ const sameBlock = (a: Block, b: Block) =>
   a.startTime.equals(b.startTime) &&
   a.durationMinutes === b.durationMinutes &&
   a.workedMinutes === b.workedMinutes;
-
-const blockColumns = (block: Block) => ({
-  ...slotFields(block),
-  workedMinutes: block.workedMinutes,
-});
 
 /**
  * The rows and task slot a task keeps after a change to its blocks. A lone
@@ -81,8 +77,9 @@ export type BlockChange<E = InvalidTaskError> = (
 
 /**
  * Applies `change` to a task's blocks and writes the result with the task's
- * mirrored slot (and any `taskFields`) in one transaction. The task row is
- * locked first, so two changes can't each mirror a stale set of blocks.
+ * mirrored slot (and any `taskFields`) in one transaction, replacing the
+ * task's rows. The task row is locked first, so two changes can't each
+ * mirror a stale set of blocks.
  */
 export const changeTaskBlocks = Effect.fn("changeTaskBlocks")(function* <E>({
   change,
@@ -118,36 +115,19 @@ export const changeTaskBlocks = Effect.fn("changeTaskBlocks")(function* <E>({
         yield* checkBlocksAllowed({ ...task, ...taskFields });
         const { rows, slot } = settle(next);
 
-        const before = new Map(current.map((block) => [block.id, block]));
-        const kept = new Set(rows.map((block) => block.id));
-        const removed = current.filter((block) => !kept.has(block.id));
-        if (removed.length > 0) {
-          yield* tx.delete(taskBlockTable).where(
-            inArray(
-              taskBlockTable.id,
-              removed.map((block) => block.id)
-            )
-          );
-        }
-        const added = rows.filter((block) => !before.has(block.id));
-        if (added.length > 0) {
+        yield* tx
+          .delete(taskBlockTable)
+          .where(eq(taskBlockTable.taskId, taskId));
+        if (rows.length > 0) {
           yield* tx.insert(taskBlockTable).values(
-            added.map((block) => ({
-              ...blockColumns(block),
+            rows.map((block) => ({
+              ...slotFields(block),
               id: block.id,
               taskId,
               userId,
+              workedMinutes: block.workedMinutes,
             }))
           );
-        }
-        for (const block of rows) {
-          const previous = before.get(block.id);
-          if (previous && !sameBlock(previous, block)) {
-            yield* tx
-              .update(taskBlockTable)
-              .set(blockColumns(block))
-              .where(eq(taskBlockTable.id, block.id));
-          }
         }
         yield* tx
           .update(taskTable)
@@ -296,19 +276,24 @@ const moveOpenBlock =
         })
       );
     }
+    // The task schema takes any string and length; a block's are checked.
+    const slot = blockSlotSchema
+      .partial()
+      .safeParse({ durationMinutes, startDate, startTime });
+    if (!slot.success) {
+      return Effect.fail(
+        new InvalidTaskError({ message: z.prettifyError(slot.error) })
+      );
+    }
     const shown = mirroredBlock(blocks);
     if (!shown) {
       return Effect.succeed(blocks);
     }
     const moved: Block = {
       ...shown,
-      durationMinutes: durationMinutes ?? shown.durationMinutes,
-      startDate: startDate
-        ? Temporal.PlainDate.from(startDate)
-        : shown.startDate,
-      startTime: startTime
-        ? Temporal.PlainTime.from(startTime)
-        : shown.startTime,
+      durationMinutes: slot.data.durationMinutes ?? shown.durationMinutes,
+      startDate: slot.data.startDate ?? shown.startDate,
+      startTime: slot.data.startTime ?? shown.startTime,
     };
     if (sameBlock(moved, shown)) {
       return Effect.succeed(blocks);
