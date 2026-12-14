@@ -468,6 +468,23 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       });
     });
 
+    test("completeOpenSubtasks alone finishes a done parent's open subtasks", async () => {
+      await asNewUser(async (api) => {
+        const parent = await api.create({ ...project, status: "done" });
+        const open = await api.create({
+          parentTaskId: parent.id,
+          title: "Open",
+        });
+        const changed = await api.update({
+          completeOpenSubtasks: true,
+          id: parent.id,
+          scope: "this",
+          task: {},
+        });
+        expect(byId(changed, open.id).status).toBe("done");
+      });
+    });
+
     test("a subtask's status never changes its parent's", async () => {
       await asNewUser(async (api) => {
         const parent = await api.create(project);

@@ -1252,11 +1252,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
-      // A tag-only edit writes no task row, so it can't break a rule, and
-      // `task` may predate a parallel reschedule of it and its subtasks.
-      const changedSubtasks = hasDbUpdates
-        ? yield* applySubtaskRules(userId, updatedTasks, subtaskOptions)
-        : [];
+      // An edit that writes no task row can't break a rule, and `task` may
+      // predate a parallel reschedule of it and its subtasks.
+      const changedSubtasks =
+        hasDbUpdates || subtaskOptions.completeOpenSubtasks
+          ? yield* applySubtaskRules(userId, updatedTasks, subtaskOptions)
+          : [];
       return yield* dbSelectByIdsWithTags(
         userId,
         [...updatedTasks, ...changedSubtasks].map(({ id }) => id)
