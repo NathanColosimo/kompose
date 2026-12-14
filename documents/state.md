@@ -120,10 +120,10 @@ change at midnight or as time passes (overdue, the now line).
 
 ## Realtime
 
-`use-realtime-sync.ts` is the shared SSE hook. An initial connect
-invalidates nothing; tasks and calendar data are invalidated broadly only
-after an explicit `reconnect` event. The connection's lifecycle is in
-[services.md](./services.md#sse-realtime-sync).
+`use-realtime-sync.ts` is the shared SSE hook. The first connection needs no
+catch-up. On the first event of each replacement stream the client refreshes
+tasks, calendars and day data to cover missed changes. See
+[the connection lifecycle](./services.md#sse-realtime-sync).
 
 ## Task presentation rules
 

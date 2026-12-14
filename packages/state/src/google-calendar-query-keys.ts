@@ -1,4 +1,6 @@
+import type { QueryClient } from "@tanstack/query-core";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
+import { refreshQueries } from "./refresh-queries";
 
 export interface GoogleEventsWindow {
   timeMax: string;
@@ -28,21 +30,16 @@ export function getGoogleEventMastersByCalendarQueryKey(
  * hand its old rule to the next save (a new repeat undone by a move).
  */
 export async function invalidateGoogleEventQueries(
-  queryClient: {
-    invalidateQueries: (filters: {
-      queryKey: readonly unknown[];
-    }) => Promise<unknown>;
-  },
+  queryClient: QueryClient,
   calendars: CalendarIdentifier[]
 ): Promise<void> {
   await Promise.all(
     calendars.flatMap((calendar) => [
-      queryClient.invalidateQueries({
-        queryKey: getGoogleEventsByCalendarQueryKey(calendar),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: getGoogleEventMastersByCalendarQueryKey(calendar),
-      }),
+      refreshQueries(queryClient, getGoogleEventsByCalendarQueryKey(calendar)),
+      refreshQueries(
+        queryClient,
+        getGoogleEventMastersByCalendarQueryKey(calendar)
+      ),
     ])
   );
 }

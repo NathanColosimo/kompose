@@ -5,6 +5,7 @@ import { keepPreviousData } from "@tanstack/query-core";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
+import { refreshQueries } from "../refresh-queries";
 import { formatDuration } from "../temporal-utils";
 import { currentDateAtom } from "./current-date";
 import {
@@ -14,20 +15,12 @@ import {
 
 export const DAY_DATA_QUERY_KEY = ["days"] as const;
 
-/**
- * Reads the user's connections and day data again, after a plugin wrote or
- * a connection was added or removed. A request already out is dropped first:
- * it may have been answered before the change, and a first request's answer
- * would otherwise be kept as the fresh one.
- */
+/** A plugin wrote day data or a connection was added or removed. */
 export async function refreshDayData(queryClient: QueryClient): Promise<void> {
-  const queryKeys = [PLUGIN_CONNECTIONS_QUERY_KEY, DAY_DATA_QUERY_KEY];
-  await Promise.all(
-    queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
-  );
-  await Promise.all(
-    queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
-  );
+  await Promise.all([
+    refreshQueries(queryClient, PLUGIN_CONNECTIONS_QUERY_KEY),
+    refreshQueries(queryClient, DAY_DATA_QUERY_KEY),
+  ]);
 }
 
 /** One day's numbers, by metric. */
