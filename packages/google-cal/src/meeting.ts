@@ -34,17 +34,26 @@ function ruleIndex(hostname: string): number {
   return index === -1 ? OTHER_MEETING : index;
 }
 
-const URL_REGEX = /https?:\/\/[^\s<>]+/giu;
+// In HTML, the matching quote ends the href. A bare URL can contain apostrophes.
+const URL_REGEX =
+  /\bhref\s*=\s*(?<quote>["'])\s*(?<href>https?:\/\/[^\s<>]+?)\s*\k<quote>|https?:\/\/[^\s<>"]+/giu;
+const HTML_AMPERSAND = /&(?:amp|#0*38|#x0*26);/giu;
 
-function collectUrls(text?: string): string[] {
-  if (!text) {
-    return [];
+function* meetingUrls(event: Partial<GoogleEvent>) {
+  for (const entry of event.conferenceData?.entryPoints ?? []) {
+    if (entry?.uri) {
+      yield entry.uri.trim();
+    }
   }
-  const matches = text.match(URL_REGEX);
-  if (!matches) {
-    return [];
+
+  for (const text of [event.location, event.description]) {
+    if (!text) {
+      continue;
+    }
+    for (const match of text.matchAll(URL_REGEX)) {
+      yield match.groups?.href?.replace(HTML_AMPERSAND, "&") ?? match[0];
+    }
   }
-  return matches.filter((match) => match.startsWith("http"));
 }
 
 export function extractMeetingLink(
@@ -54,47 +63,29 @@ export function extractMeetingLink(
     return null;
   }
 
-  const candidates: string[] = [];
-  const entryPoints = event.conferenceData?.entryPoints ?? [];
+  let best: { rule: number; url: string } | null = null;
+  for (const url of meetingUrls(event)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      continue;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      continue;
+    }
 
-  for (const entry of entryPoints) {
-    if (entry?.uri?.startsWith("http")) {
-      candidates.push(entry.uri);
+    const rule = ruleIndex(parsed.hostname);
+    if (!best || rule < best.rule) {
+      best = { rule, url };
     }
   }
 
-  candidates.push(...collectUrls(event.location));
-  candidates.push(...collectUrls(event.description));
-
-  const seen = new Set<string>();
-  const uniqueCandidates = candidates
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0)
-    .filter((value) => {
-      const key = value.toLowerCase();
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-
-  const parsed = uniqueCandidates.flatMap((value) => {
-    try {
-      return [{ rule: ruleIndex(new URL(value).hostname), url: value }];
-    } catch {
-      return [];
-    }
-  });
-
-  // Prefer recognized providers in rule order; stable for ties.
-  const [chosen] = parsed.sort((a, b) => a.rule - b.rule);
-  if (!chosen) {
+  if (!best) {
     return null;
   }
-
   return {
-    label: MEETING_RULES[chosen.rule]?.label ?? "Meeting link",
-    url: chosen.url,
+    label: MEETING_RULES[best.rule]?.label ?? "Meeting link",
+    url: best.url,
   };
 }
