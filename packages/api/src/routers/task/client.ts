@@ -19,10 +19,9 @@ import {
   blockTaskId,
   changeTaskBlocks,
   deleteBlock,
-  hasBlocks,
-  moveOpenBlock,
   splitInto,
   updateBlock,
+  updateSplitTask,
 } from "./block-writes";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
@@ -411,78 +410,6 @@ const changesSeriesRecurrence = (
     );
     return !isSameRecurrence(input.recurrence, comparableRecurrence);
   });
-
-type SlotFields = Pick<
-  TaskUpdate,
-  "durationMinutes" | "startDate" | "startTime"
->;
-
-/**
- * The edit's start date, start time and length that differ from the task's,
- * and the rest of the edit. Editors send unchanged fields too.
- */
-function splitSlotChange<T extends SlotFields>(
-  task: TaskSelect,
-  input: T
-): { rest: Omit<T, keyof SlotFields>; slot: SlotFields } {
-  const { durationMinutes, startDate, startTime, ...rest } = input;
-  const slot: SlotFields = {};
-  if (
-    durationMinutes !== undefined &&
-    durationMinutes !== task.durationMinutes
-  ) {
-    slot.durationMinutes = durationMinutes;
-  }
-  if (
-    startDate !== undefined &&
-    !(startDate && task.startDate
-      ? Temporal.PlainDate.from(startDate).equals(task.startDate)
-      : startDate === task.startDate)
-  ) {
-    slot.startDate = startDate;
-  }
-  if (
-    startTime !== undefined &&
-    !(startTime && task.startTime
-      ? Temporal.PlainTime.from(startTime).equals(task.startTime)
-      : startTime === task.startTime)
-  ) {
-    slot.startTime = startTime;
-  }
-  return { rest, slot };
-}
-
-/**
- * Applies an edit to a split task, whose date, time and length are its open
- * block's: a change to them moves that block (documents/task-blocks.md).
- * False when the task isn't split or the edit leaves its slot and
- * recurrence alone, for the ordinary update to apply.
- */
-const updateSplitTask = Effect.fn("updateSplitTask")(function* (
-  userId: string,
-  task: TaskSelect,
-  input: TaskUpdateInput
-) {
-  const touchesSlot =
-    input.durationMinutes !== undefined ||
-    input.startDate !== undefined ||
-    input.startTime !== undefined ||
-    Boolean(input.recurrence);
-  if (task.seriesMasterId || !touchesSlot || !(yield* hasBlocks(task.id))) {
-    return false;
-  }
-  const { rest, slot } = splitSlotChange(task, input);
-  if (Object.keys(slot).length === 0 && !input.recurrence) {
-    return false;
-  }
-  yield* changeTaskBlocks({
-    change: moveOpenBlock(slot),
-    taskFields: rest,
-    taskId: task.id,
-    userId,
-  });
-  return true;
-});
 
 /** Remove per-occurrence fields when updating a series in bulk. */
 function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {

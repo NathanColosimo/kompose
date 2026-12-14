@@ -295,56 +295,56 @@ const workedMinutesSchema = z
 const taskBlockErrors = { BAD_REQUEST: {}, ...taskNotFound };
 const blockNotFound = { NOT_FOUND: { message: "Block not found." } };
 
+export const splitTaskInput = z.object({
+  blocks: z.array(blockSlotSchema).min(2).max(50),
+  taskId: z.uuidv7(),
+});
+
 export const splitTask = oc
   .errors(taskBlockErrors)
-  .input(
-    z.object({
-      blocks: z.array(blockSlotSchema).min(2).max(50),
-      taskId: z.uuidv7(),
-    })
-  )
+  .input(splitTaskInput)
   .output(taskSelectSchemaWithTags);
+
+export const addTaskBlockInput = z.object({
+  block: blockSlotSchema,
+  confirmBlock: z
+    .object({
+      blockId: z
+        .uuidv7()
+        .nullable()
+        .describe(
+          "The unconfirmed block the user worked in, usually the open one the task's startDate and startTime show; null for the timed slot of a task not split yet."
+        ),
+      workedMinutes: workedMinutesSchema,
+    })
+    .optional()
+    .describe(
+      "Confirms a block first with the minutes worked. Refused if it is already confirmed (a retried request) or, for null, the task is already split. Leave out to add the block alone."
+    ),
+  taskId: z.uuidv7(),
+});
 
 export const addTaskBlock = oc
   .errors(taskBlockErrors)
-  .input(
-    z.object({
-      block: blockSlotSchema,
-      confirmBlock: z
-        .object({
-          blockId: z
-            .uuidv7()
-            .nullable()
-            .describe(
-              "The unconfirmed block the user worked in, usually the open one the task's startDate and startTime show; null for the timed slot of a task not split yet."
-            ),
-          workedMinutes: workedMinutesSchema,
-        })
-        .optional()
-        .describe(
-          "Confirms a block first with the minutes worked. Refused if it is already confirmed (a retried request) or, for null, the task is already split. Leave out to add the block alone."
-        ),
-      taskId: z.uuidv7(),
-    })
-  )
+  .input(addTaskBlockInput)
   .output(taskSelectSchemaWithTags);
+
+export const updateTaskBlockInput = z.object({
+  block: blockSlotSchema
+    .extend({
+      workedMinutes: workedMinutesSchema
+        .nullable()
+        .describe(
+          "Minutes the user worked in the block; 0 means they didn't, null makes it unconfirmed again."
+        ),
+    })
+    .partial(),
+  blockId: z.uuidv7(),
+});
 
 export const updateTaskBlock = oc
   .errors({ BAD_REQUEST: {}, ...blockNotFound })
-  .input(
-    z.object({
-      block: blockSlotSchema
-        .extend({
-          workedMinutes: workedMinutesSchema
-            .nullable()
-            .describe(
-              "Minutes the user worked in the block; 0 means they didn't, null makes it unconfirmed again."
-            ),
-        })
-        .partial(),
-      blockId: z.uuidv7(),
-    })
-  )
+  .input(updateTaskBlockInput)
   .output(taskSelectSchemaWithTags);
 
 export const deleteTaskBlock = oc

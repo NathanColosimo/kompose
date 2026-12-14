@@ -29,24 +29,21 @@ const newBlock = (slot: BlockSlot): Block => ({
   workedMinutes: null,
 });
 
-/** A task not split yet as its blocks: its timed slot, or none. */
-function slotAsBlocks(task: TaskSelect): Block[] {
-  if (!(task.startDate && task.startTime)) {
-    return [];
-  }
-  return [
-    newBlock({
-      durationMinutes: task.durationMinutes,
-      startDate: Temporal.PlainDate.from(task.startDate),
-      startTime: Temporal.PlainTime.from(task.startTime),
-    }),
-  ];
-}
-
 const slotFields = (slot: BlockSlot) => ({
   durationMinutes: slot.durationMinutes,
   startDate: slot.startDate.toString(),
   startTime: slot.startTime.toString(),
+});
+
+const sameBlock = (a: Block, b: Block) =>
+  a.startDate.equals(b.startDate) &&
+  a.startTime.equals(b.startTime) &&
+  a.durationMinutes === b.durationMinutes &&
+  a.workedMinutes === b.workedMinutes;
+
+const blockColumns = (block: Block) => ({
+  ...slotFields(block),
+  workedMinutes: block.workedMinutes,
 });
 
 /**
@@ -81,17 +78,6 @@ function checkBlocksAllowed(task: TaskSelect) {
   }
   return Effect.void;
 }
-
-const sameBlock = (a: Block, b: Block) =>
-  a.startDate.equals(b.startDate) &&
-  a.startTime.equals(b.startTime) &&
-  a.durationMinutes === b.durationMinutes &&
-  a.workedMinutes === b.workedMinutes;
-
-const blockColumns = (block: Block) => ({
-  ...slotFields(block),
-  workedMinutes: block.workedMinutes,
-});
 
 export type BlockChange<E = InvalidTaskError> = (
   task: TaskSelect,
@@ -200,17 +186,6 @@ export const blockTaskId = Effect.fn("blockTaskId")(function* (
   return block.taskId;
 });
 
-export const hasBlocks = Effect.fn("hasBlocks")(function* (taskId: string) {
-  const db = yield* Database;
-  const rows = yield* db
-    .select({ id: taskBlockTable.id })
-    .from(taskBlockTable)
-    .where(eq(taskBlockTable.taskId, taskId))
-    .limit(1)
-    .pipe(Effect.orDie);
-  return rows.length > 0;
-});
-
 // ============================================================================
 // Changes
 // ============================================================================
@@ -240,7 +215,16 @@ export const addBlock =
     confirm: { blockId: string | null; workedMinutes: number } | undefined
   ): BlockChange =>
   (task, blocks) => {
-    const existing = blocks.length > 0 ? blocks : slotAsBlocks(task);
+    const existing =
+      blocks.length === 0 && task.startDate && task.startTime
+        ? [
+            newBlock({
+              durationMinutes: task.durationMinutes,
+              startDate: Temporal.PlainDate.from(task.startDate),
+              startTime: Temporal.PlainTime.from(task.startTime),
+            }),
+          ]
+        : blocks;
     const added = [...existing, newBlock(slot)];
     if (!confirm) {
       return Effect.succeed(added);
@@ -295,18 +279,21 @@ export const deleteBlock =
   };
 
 /**
- * A plain task update's new date, time or length, applied to a split task:
- * it moves the open block the task mirrors, never a confirmed one.
+ * A plain task update's date, time or length, applied to a split task: it
+ * moves the open block the task mirrors, never a confirmed one. Values equal
+ * to the task's own are no change, since editors send the whole form.
  */
-export const moveOpenBlock =
-  (
-    slot: Pick<TaskUpdate, "durationMinutes" | "startDate" | "startTime">
-  ): BlockChange =>
+const moveOpenBlock =
+  ({
+    durationMinutes,
+    startDate,
+    startTime,
+  }: Pick<
+    TaskUpdate,
+    "durationMinutes" | "startDate" | "startTime"
+  >): BlockChange =>
   (_task, blocks) => {
-    if (Object.keys(slot).length === 0) {
-      return Effect.succeed(blocks);
-    }
-    if (slot.startDate === null || slot.startTime === null) {
+    if (startDate === null || startTime === null) {
       return Effect.fail(
         new InvalidTaskError({
           message:
@@ -314,8 +301,28 @@ export const moveOpenBlock =
         })
       );
     }
-    const open = openBlock(blocks);
-    if (!open) {
+    const shown = mirroredBlock(blocks);
+    if (!shown) {
+      return Effect.succeed(blocks);
+    }
+    const moved: Block = {
+      ...shown,
+      durationMinutes: durationMinutes ?? shown.durationMinutes,
+      startDate: startDate
+        ? Temporal.PlainDate.from(startDate)
+        : shown.startDate,
+      startTime: startTime
+        ? Temporal.PlainTime.from(startTime)
+        : shown.startTime,
+    };
+    if (
+      moved.durationMinutes === shown.durationMinutes &&
+      moved.startDate.equals(shown.startDate) &&
+      moved.startTime.equals(shown.startTime)
+    ) {
+      return Effect.succeed(blocks);
+    }
+    if (shown !== openBlock(blocks)) {
       return Effect.fail(
         new InvalidTaskError({
           message:
@@ -323,17 +330,46 @@ export const moveOpenBlock =
         })
       );
     }
-    const moved: Block = {
-      ...open,
-      durationMinutes: slot.durationMinutes ?? open.durationMinutes,
-      startDate: slot.startDate
-        ? Temporal.PlainDate.from(slot.startDate)
-        : open.startDate,
-      startTime: slot.startTime
-        ? Temporal.PlainTime.from(slot.startTime)
-        : open.startTime,
-    };
     return Effect.succeed(
-      blocks.map((block) => (block.id === open.id ? moved : block))
+      blocks.map((block) => (block.id === shown.id ? moved : block))
     );
   };
+
+/**
+ * Writes an edit to a split task, whose date, time and length are its open
+ * block's (documents/task-blocks.md). False when the task isn't split or the
+ * edit leaves its slot and recurrence alone, for the ordinary update to
+ * apply.
+ */
+export const updateSplitTask = Effect.fn("updateSplitTask")(function* (
+  userId: string,
+  task: TaskSelect,
+  input: TaskUpdate
+) {
+  const { durationMinutes, startDate, startTime, ...taskFields } = input;
+  const touchesSlot =
+    durationMinutes !== undefined ||
+    startDate !== undefined ||
+    startTime !== undefined ||
+    Boolean(input.recurrence);
+  if (task.seriesMasterId || !touchesSlot) {
+    return false;
+  }
+  const db = yield* Database;
+  const [block] = yield* db
+    .select({ id: taskBlockTable.id })
+    .from(taskBlockTable)
+    .where(eq(taskBlockTable.taskId, task.id))
+    .limit(1)
+    .pipe(Effect.orDie);
+  if (!block) {
+    return false;
+  }
+  yield* changeTaskBlocks({
+    change: moveOpenBlock({ durationMinutes, startDate, startTime }),
+    taskFields,
+    taskId: task.id,
+    userId,
+  });
+  return true;
+});

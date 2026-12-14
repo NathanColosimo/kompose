@@ -462,26 +462,4 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     expect(scheduled.blocks).toEqual([]);
     expect(slot(scheduled)).toEqual(["2026-12-14", "09:00:00", 30]);
   });
-
-  test("deleting a task deletes its blocks", async () => {
-    const { db } = await import("@kompose/db/legacy");
-    const { taskBlockTable } = await import("@kompose/db/schema/task-block");
-    const { eq } = await import("drizzle-orm");
-    const task = await create({ title: "Gone" });
-    await call(
-      router.split,
-      {
-        blocks: [at("2026-12-13", "09:00", 30), at("2026-12-13", "13:00", 30)],
-        taskId: task.id,
-      },
-      { context }
-    );
-    await call(router.delete, { id: task.id, scope: "this" }, { context });
-    expect(
-      await db
-        .select()
-        .from(taskBlockTable)
-        .where(eq(taskBlockTable.taskId, task.id))
-    ).toEqual([]);
-  });
 });

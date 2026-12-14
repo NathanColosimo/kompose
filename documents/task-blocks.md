@@ -21,8 +21,7 @@ work done stays on the calendar when more time is added later. Rows live in
 - **Worked time is only what the user confirms.** `worked_minutes` is null
   until the user says how long they worked; 0 means they didn't. Nothing sets
   it from elapsed time or a timer. A block that has ended unconfirmed "needs
-  confirming". `taskBlockTotals` and `needsConfirming` in
-  `packages/api/src/routers/task/blocks.ts` are the shared rules.
+  confirming".
 - **Repeating tasks can't be split.** A series edit would have to carry each
   occurrence's blocks along, so splitting, adding a block to, or setting a
   recurrence on a split task is refused.
@@ -47,4 +46,4 @@ work done stays on the calendar when more time is added later. Rows live in
   confirmed this way, so a retried request changes nothing.
 - Completing a task changes nothing on the server. When the task has a block
   that needs confirming, the client asks whether to count it as worked and
-  sets it with `tasks.updateBlock` first.
+  sets it with `tasks.updateBlock`.
