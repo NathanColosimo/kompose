@@ -357,6 +357,34 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       });
     });
 
+    test("a tag-only edit doesn't check subtasks against the parent it read", async () => {
+      await asNewUser(async (api) => {
+        const { db } = await import("@kompose/db/legacy");
+        const { taskTable } = await import("@kompose/db/schema/task");
+        const { eq } = await import("drizzle-orm");
+        const parent = await api.create(project);
+        const step = await api.create({
+          parentTaskId: parent.id,
+          startDate: "2026-12-12",
+          title: "Step",
+        });
+        // As a parallel reschedule leaves it for an edit that read the
+        // parent before it: the subtask already on the parent's new dates.
+        await db
+          .update(taskTable)
+          .set({ startDate: "2026-12-30" })
+          .where(eq(taskTable.id, step.id));
+        const [edited] = await api.update({
+          id: parent.id,
+          moveSubtasksInside: true,
+          scope: "this",
+          task: { tagIds: [] },
+        });
+        expect(edited?.id).toBe(parent.id);
+        expect(byId(await api.list({}), step.id).startDate).toBe("2026-12-30");
+      });
+    });
+
     test("moveSubtasksInside moves them in the same update", async () => {
       await asNewUser(async (api) => {
         const parent = await api.create(project);

@@ -1252,14 +1252,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
-      const changedSubtasks = yield* applySubtaskRules(
+      // A tag-only edit writes no task row, so it can't break a rule, and
+      // `task` may predate a parallel reschedule of it and its subtasks.
+      const changedSubtasks = hasDbUpdates
+        ? yield* applySubtaskRules(userId, updatedTasks, subtaskOptions)
+        : [];
+      return yield* dbSelectByIdsWithTags(
         userId,
-        updatedTasks,
-        subtaskOptions
+        [...updatedTasks, ...changedSubtasks].map(({ id }) => id)
       );
-      return yield* dbSelectByIdsWithTags(userId, [
-        ...new Set([...updatedTasks, ...changedSubtasks].map(({ id }) => id)),
-      ]);
     }, inTransaction);
 
     const deleteTask = Effect.fn("TaskService.deleteTask")(function* (
