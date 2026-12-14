@@ -564,6 +564,13 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
             "Outline",
             "Draft",
           ]);
+          // Reordering isn't an edit: each keeps its update time, which
+          // decides the day a done one shows under Done.
+          const updatedAt = (tasks: { id: string; updatedAt: string }[]) =>
+            tasks.map(({ id, updatedAt: at }) => [id, at]).sort();
+          expect(updatedAt(reordered)).toEqual(
+            updatedAt([outline, draft, proofread])
+          );
           // Left out, Outline keeps its place after the ones listed.
           await api.reorderSubtasks({
             parentTaskId: parent.id,
