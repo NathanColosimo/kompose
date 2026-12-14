@@ -26,7 +26,6 @@ import {
   getProviderLabel,
   URL_REGEX,
 } from "@kompose/state/link-meta-utils";
-import { readingOnDay } from "@kompose/state/reading-without";
 import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -882,6 +881,15 @@ export function TaskCreateForm({
   parent?: TaskSelectDecoded;
 }) {
   const submitted = useRef(false);
+  // A subtask's Create waiting for the title's reading. Editing or closing
+  // the form drops it.
+  const waiting = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      waiting.current = null;
+    },
+    []
+  );
   const { createTask } = useTasks();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
@@ -900,20 +908,15 @@ export function TaskCreateForm({
   function resolveDraft(parsed: ParsedTask | null) {
     // A subtask's "at 9am" is on its preset day, inside the parent. It
     // can't repeat, so "daily" stays in its title.
-    const onDay =
-      parsed && parent && initial.startDate
-        ? readingOnDay(
-            parsed,
-            initial.startDate,
-            Temporal.Now.zonedDateTimeISO()
-          )
-        : parsed;
     const read =
-      onDay &&
-      taskReadingAfterEdits(
-        onDay,
-        parent ? { ...edits, recurrence: null } : edits
-      );
+      parsed &&
+      (parent
+        ? taskReadingAfterEdits(
+            parsed,
+            { ...edits, recurrence: null },
+            initial.startDate
+          )
+        : taskReadingAfterEdits(parsed, edits));
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
@@ -958,8 +961,10 @@ export function TaskCreateForm({
     } else if (parent) {
       // Open until the title's last reading is in: it can move the subtask
       // out of the parent's dates, and the form then says so.
+      const mine = {};
+      waiting.current = mine;
       magic.resolve().then((parsed) => {
-        if (create(parsed)) {
+        if (waiting.current === mine && create(parsed)) {
           onCreated?.();
         }
       });
@@ -1018,9 +1023,13 @@ export function TaskCreateForm({
             : title
         }
         scheduleError={scheduleError}
-        setField={(name, value) =>
-          setEdits((current) => ({ ...current, [name]: value }))
-        }
+        setField={(name, value) => {
+          if (waiting.current) {
+            waiting.current = null;
+            submitted.current = false;
+          }
+          setEdits((current) => ({ ...current, [name]: value }));
+        }}
         values={values}
       />
       {onCreated && (

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
-import { readingOnDay, readingWithout } from "./reading-without";
+import { readingWithout } from "./reading-without";
 import { resolvedTitle, withReading } from "./task-reading";
 
 // A Wednesday.
@@ -128,18 +128,19 @@ test("a reading adds tags to the initial tag and preserves the chosen slot time"
 
 test("on a given day, a time or repeat with no day of its own lands on it", () => {
   const day = Temporal.PlainDate.from("2026-12-07");
-  const call = readingOnDay(reading("[T:Call teacher] [S:at 9am]"), day, now);
+  const onDay = (marked: string, ...fields: string[]) =>
+    readingWithout(reading(marked), new Set(fields), now, day);
+  const call = onDay("[T:Call teacher] [S:at 9am]");
   expect(call.startDate?.toString()).toBe("2026-12-07");
   expect(call.startTime?.toString()).toBe("09:00:00");
-  const daily = readingOnDay(reading("[T:Review notes] [R:daily]"), day, now);
-  const once = readingWithout(daily, new Set(["repeat"]), now);
-  expect(once.title).toBe("Review notes daily");
-  expect(once.recurrence).toBeNull();
-  expect(once.startDate?.toString()).toBe("2026-12-07");
-  const dated = readingOnDay(
-    reading("[T:Bibliography] [S:dec 19 3pm]"),
-    day,
-    now
-  );
+  const daily = onDay("[T:Review notes] [R:daily]", "repeat");
+  expect(daily.title).toBe("Review notes daily");
+  expect(daily.recurrence).toBeNull();
+  expect(daily.startDate?.toString()).toBe("2026-12-07");
+  // With something else taken off, the due time still counts from that day.
+  const due = onDay("[T:Call teacher] [S:at 9am] [U:due 5pm]", "repeat");
+  expect(due.startDate?.toString()).toBe("2026-12-07");
+  expect(due.dueDate?.toString()).toBe("2026-12-07");
+  const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
 });
