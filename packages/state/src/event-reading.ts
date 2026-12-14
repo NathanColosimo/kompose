@@ -224,6 +224,11 @@ export function readOnDay(
   return reading;
 }
 
+/** The last day of a typed range. A deadline is a task's, not an event's end. */
+function rangeEnd(read: ParsedTask) {
+  return read.spans.some((span) => span.label === "U") ? null : read.dueDate;
+}
+
 /**
  * When an event from `start` ends: after the length read, else on the last
  * day read at the hour it started ("Trip fri 4pm to mon"), else after the
@@ -237,10 +242,8 @@ function endOf(
   if (read.durationMinutes !== null) {
     return start.add({ minutes: read.durationMinutes });
   }
-  const last = read.dueDate;
-  return last &&
-    !read.spans.some((span) => span.label === "U") &&
-    Temporal.PlainDate.compare(last, start.toPlainDate()) > 0
+  const last = rangeEnd(read);
+  return last && Temporal.PlainDate.compare(last, start.toPlainDate()) > 0
     ? last.toPlainDateTime(start.toPlainTime())
     : start.add(slot);
 }
@@ -276,7 +279,7 @@ export function readEventTitle<Draft extends EventTimes>(
 
   const recurrence = rule ? [rule] : initial.recurrence;
   if (read.allDay) {
-    const last = read.dueDate ?? startDate;
+    const last = rangeEnd(read) ?? startDate;
     return {
       draft: {
         ...initial,

@@ -154,6 +154,15 @@ describe("whole days and ranges in a new event's title", () => {
     });
   });
 
+  test("a deadline doesn't make a whole-day event longer", () => {
+    const read = reading(
+      "[T:Report] [R:daily] [S:all day] due [U:tomorrow]",
+      "2026-12-01"
+    );
+    expect(read.allDay).toBe(true);
+    expect(read.end).toBe(read.start);
+  });
+
   test("runs from the first day of a range to its last", () => {
     expect(reading("[T:Trip to Vermont] [S:dec 19-21]")).toEqual({
       allDay: true,

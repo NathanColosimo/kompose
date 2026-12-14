@@ -1,4 +1,5 @@
 import type { Temporal } from "temporal-polyfill";
+import type { Phrase } from "./datetime/grammar";
 import {
   hasWeekdayList,
   isElapsedOffset,
@@ -664,6 +665,25 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+/**
+ * What a deadline counts from when no start sets its day. One with a day of
+ * its own ("due tomorrow", "due this evening") counts from today, as a start
+ * does. A bare clock lands on the selected day, unless that is today, where a
+ * clock already past still means tomorrow.
+ */
+function deadlineBase(
+  phrase: Phrase,
+  now: Temporal.ZonedDateTime,
+  selected?: Temporal.PlainDate
+) {
+  return isClockOnly(phrase) &&
+    !phrase.today &&
+    selected &&
+    !selected.equals(now.toPlainDate())
+    ? selected.toZonedDateTime(now.timeZoneId)
+    : now;
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -694,10 +714,9 @@ export function resolveFields({
   const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
-  // time cannot move the deadline to a different day. A deadline with a day
-  // of its own ("due tomorrow") counts from today, as a start does.
-  let dueFrom = reference;
-  if (anchor && isClockOnly(duePieces.phrase)) {
+  // time cannot move the deadline to a different day.
+  let dueFrom = deadlineBase(duePieces.phrase, reference, defaultDay);
+  if (anchor && isClockOnly(duePieces.phrase) && !duePieces.phrase.today) {
     const clock =
       repeat?.time && repeatText
         ? readWhen(`${repeatText} ${startPieces.text}`).phrase.time

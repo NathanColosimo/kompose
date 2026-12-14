@@ -561,4 +561,14 @@ test("on a selected day, a deadline's clock follows the start there, and its own
     "2026-10-28",
     "2026-10-24",
   ]);
+  // With no start, the deadline's clock is on the selected day too.
+  expect(onDay("[T:Call teacher] [U:due 5pm]")).toEqual([
+    undefined,
+    "2026-10-28",
+  ]);
+  // "This evening" is today's, wherever the start is.
+  expect(onDay("[T:Call teacher] [S:at 9am] [U:due this evening]")).toEqual([
+    "2026-10-28",
+    "2026-10-23",
+  ]);
 });
