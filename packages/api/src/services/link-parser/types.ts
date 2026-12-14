@@ -2,15 +2,11 @@ import type { LinkMeta } from "@kompose/db/schema/link";
 import type { Effect } from "effect";
 import { Schema } from "effect";
 
-/**
- * Turns the URLs of one site into link metadata. `LinkParserService` asks
- * each resolver in turn and falls back to the page's Open Graph tags.
- * See documents/link-parsing.md.
- */
-export interface LinkResolver {
-  matches: (url: URL) => boolean;
-  resolve: (url: string) => Effect.Effect<LinkMeta, LinkParseError>;
-}
+/** No match lets the next provider try. A matched provider owns any failure. */
+export type LinkResolver = (
+  parsed: URL,
+  url: string
+) => Effect.Effect<LinkMeta, LinkParseError> | undefined;
 
 /** `message` describes the failure for logs, so users get a fixed one. */
 export class LinkParseError extends Schema.TaggedError<LinkParseError>()(

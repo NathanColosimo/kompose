@@ -8,16 +8,16 @@ stored as a JSONB array in `task.links`.
 
 ## How it works
 
-1. `LinkParserService` asks each resolver in turn (`linkResolvers` in `service.ts`) and uses the first whose `matches(url)` is true, or the Open Graph fallback when none does.
+1. `LinkParserService` uses the first resolver that recognizes the URL. Only unrecognized links fall back to Open Graph. A failed lookup stays a failure.
 2. A resolver fetches through `fetchJson(request, schema)` and `fetchText(request)` in `fetch.ts`, which turn a failed request, a non-2xx status, unreadable JSON, or a schema mismatch into a `LinkParseError`.
 3. The client fills task fields from the **first** link's metadata only: the title if it is empty, and the duration if none was set.
 4. Links alone are enough to save a task: the title comes from the first link.
 
 ## Provider detection
 
-Each provider file in `providers/` exports a `LinkResolver`: `matches(url)` says which URLs it handles, and `resolve(url)` fetches their metadata. So a provider's URL patterns sit beside the code that reads them. They're tried in this order:
+Resolvers use the same normalized URL for detection and ID extraction. Metadata keeps the pasted URL except for Substack, which returns the post’s canonical URL. Providers are tried in this order.
 
-| Resolver | `matches(url)` |
+| Resolver | Recognized links |
 |----------|----------------|
 | `spotify` | `open.spotify.com/(track\|episode\|show\|album)/<id>` |
 | `youtube` | `youtube.com/watch?v=<id>`, `youtu.be/<id>`, `youtube.com/shorts/<id>` (11-character ID) |

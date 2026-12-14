@@ -1,12 +1,19 @@
 import { z } from "zod";
 
+export const spotifyResourceType = z.enum([
+  "track",
+  "episode",
+  "show",
+  "album",
+]);
+
 const spotifyLinkMeta = z.object({
   artistName: z.string().optional(),
   description: z.string().optional(),
   durationSeconds: z.number(),
   fetchedAt: z.string(),
   provider: z.literal("spotify"),
-  resourceType: z.enum(["track", "episode", "show", "album"]),
+  resourceType: spotifyResourceType,
   thumbnailUrl: z.url().optional(),
   title: z.string(),
   url: z.url(),
