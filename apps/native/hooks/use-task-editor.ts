@@ -276,9 +276,9 @@ export function useTaskEditor({
   }
 
   /**
-   * Add time and Split close the page as ✓ does, saving its edits first.
-   * Neither is offered on a repeating task, so no scope applies. `write`
-   * queues behind the save at once, so its block shows straight away.
+   * Add time, Split and a block's choice over edits close the page as ✓
+   * does, saving its edits first. None is offered on a repeating task, so
+   * no scope applies. `write` queues behind the save at once.
    */
   function commitThen(write: () => void) {
     if (!(task && canSave)) {

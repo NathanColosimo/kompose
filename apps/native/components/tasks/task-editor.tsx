@@ -541,6 +541,7 @@ function TaskForm({
           <TaskTimeRows
             canCommit={canSave}
             commitThen={commitThen}
+            hasChanges={hasChanges}
             task={{
               ...task,
               durationMinutes: draft.durationMinutes,

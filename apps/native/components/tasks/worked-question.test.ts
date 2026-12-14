@@ -15,17 +15,13 @@ const noon = {
   timeZone,
 };
 
-function makeBlock(
-  id: string,
-  day: string,
-  workedMinutes: number | null = null
-): TaskBlockDecoded {
+function makeBlock(id: string, day: string): TaskBlockDecoded {
   return {
     durationMinutes: 120,
     id,
     startDate: Temporal.PlainDate.from(day),
     startTime: Temporal.PlainTime.from("09:00"),
-    workedMinutes,
+    workedMinutes: null,
   };
 }
 
@@ -70,19 +66,8 @@ test("a split task with a block that ended unconfirmed asks about that block, wi
   expect(question?.message).toContain("11");
 });
 
-test("nothing is asked for a task with no unconfirmed block that has ended, or one already done", () => {
-  expect(workedQuestion([task("plain", [])], noon)).toBeNull();
-  expect(
-    workedQuestion(
-      [
-        task("worked", [
-          makeBlock("a", "2026-12-13", 120),
-          makeBlock("b", "2026-12-14"),
-        ]),
-      ],
-      noon
-    )
-  ).toBeNull();
+// Which block needs asking about is tested with blockToConfirmOnDone.
+test("nothing is asked for a task already done", () => {
   expect(
     workedQuestion(
       [

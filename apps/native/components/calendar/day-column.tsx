@@ -1,5 +1,8 @@
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  TaskBlockDecoded,
+  TaskSelectDecoded,
+} from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -28,6 +31,9 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { useBlockState } from "@kompose/state/hooks/use-tasks";
+import type { BlockState } from "@kompose/state/task-blocks";
+import { blockStateLabel } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
@@ -41,6 +47,8 @@ import {
   Activity,
   CalendarDays,
   ChevronLeft,
+  CircleCheck,
+  CircleDashed,
   Flame,
   Heart,
   HeartPulse,
@@ -74,8 +82,6 @@ import {
   textAboveBadge,
 } from "./block-fit";
 import type { BlockMenuOf } from "./block-menu";
-import type { StatedBlock } from "./block-state";
-import { blockDetail, useStatedBlock } from "./block-state";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
 import {
@@ -360,12 +366,12 @@ function TaskSegmentBlock({
   task: TaskSelectDecoded;
   timeZone: string;
 }) {
-  const stated = useStatedBlock(block, timeZone);
+  const state = useBlockState(block, timeZone);
   return (
     <TaskBlock
       {...rest}
-      details={taskDetails(task, undefined, stated)}
-      needsConfirming={stated?.state === "needsConfirming"}
+      details={taskDetails(task, undefined, block, state)}
+      needsConfirming={state === "needsConfirming"}
     />
   );
 }
@@ -471,12 +477,17 @@ function SleepBand({
 export function taskDetails(
   task: TaskSelectDecoded,
   today?: Temporal.PlainDate,
-  stated?: StatedBlock | null
+  block?: TaskBlockDecoded | null,
+  state?: BlockState | null
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
-  const worked = stated && blockDetail(stated);
-  if (worked) {
-    details.push(worked);
+  // Planned blocks look like any task.
+  if (block && state && state !== "planned") {
+    details.push({
+      icon: state === "worked" ? CircleCheck : CircleDashed,
+      label: blockStateLabel(block, state),
+      needsLabel: true,
+    });
   }
   const [first, ...rest] = task.tags;
   if (first) {

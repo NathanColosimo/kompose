@@ -20,6 +20,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { useBlockState } from "@kompose/state/hooks/use-tasks";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -57,7 +58,6 @@ import {
   formatPlainTime,
   formatShortDate,
 } from "@/lib/time-format";
-import { useStatedBlock } from "./block-state";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   describeBlock,
@@ -330,11 +330,13 @@ export function TaskRow({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
-  const stated = useStatedBlock(
-    times !== null && times !== "allDay" ? times.block : null,
-    timeZone
+  const block = times !== null && times !== "allDay" ? times.block : null;
+  const details = taskDetails(
+    task,
+    today,
+    block,
+    useBlockState(block, timeZone)
   );
-  const details = taskDetails(task, today, stated);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];

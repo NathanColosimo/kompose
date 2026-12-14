@@ -1,5 +1,4 @@
 import { MenuView } from "@expo/ui/community/menu";
-import type { BlockSlot } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -9,20 +8,19 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
-import type { AddTimeDraft, BlockState } from "@kompose/state/task-blocks";
+import type { BlockState, WorkedChoice } from "@kompose/state/task-blocks";
 import {
   addTimeDraft,
   blockState,
+  blockStateLabel,
   canScheduleBlocks,
+  confirmedWork,
   equalSplit,
+  slotWhen,
+  splitCounts,
   taskBlockTotals,
-  workedLabel,
 } from "@kompose/state/task-blocks";
-import {
-  formatDayLabel,
-  formatDuration,
-  formatEventWhen,
-} from "@kompose/state/temporal-utils";
+import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CircleCheck, CircleDashed } from "lucide-react-native";
 import React from "react";
@@ -45,11 +43,6 @@ import { Text } from "@/components/ui/text";
 import { durationOptionsFor, formatPlainTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
-/** Up to this many blocks from Split; more can be added with Add time. */
-const SPLIT_COUNTS = [2, 3, 4] as const;
-/** The shortest block Split makes. */
-const MIN_SPLIT_MINUTES = 15;
-
 interface Clock {
   now: Temporal.ZonedDateTime;
   timeZone: string;
@@ -66,12 +59,15 @@ interface Clock {
 export function TaskTimeRows({
   canCommit,
   commitThen,
+  hasChanges,
   task,
 }: {
   /** The page's edits can be saved, so Add time and Split can close it. */
   canCommit: boolean;
   /** Saves the page's edits, closes it, then runs `write`. */
   commitThen: (write: () => void) => void;
+  /** The page has unsaved edits. */
+  hasChanges: boolean;
   task: TaskSelectDecoded;
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
@@ -105,6 +101,12 @@ export function TaskTimeRows({
             <BlockRow
               block={block}
               key={block.id}
+              // A block's choice can move the task's slot, which ✓ would
+              // then save back, so unsaved edits go first. Edits that
+              // can't be saved can't be saved over it either.
+              onWrite={
+                hasChanges && canCommit ? commitThen : (write) => write()
+              }
               state={blockState(block, clock)}
               timeZone={timeZone}
             />
@@ -118,7 +120,7 @@ export function TaskTimeRows({
           {isSplit ? null : (
             <FormChip
               disabled={
-                !allowed || task.durationMinutes < 2 * MIN_SPLIT_MINUTES
+                !allowed || splitCounts(task.durationMinutes).length === 0
               }
               onPress={() => show("split")}
             >
@@ -187,19 +189,6 @@ const STATE_ICON = {
   worked: CircleCheck,
 } satisfies Record<BlockState, unknown>;
 
-function stateText(block: TaskBlockDecoded, state: BlockState) {
-  switch (state) {
-    case "worked":
-      return workedLabel(block.workedMinutes ?? 0);
-    case "needsConfirming":
-      return "Needs confirming";
-    case "planned":
-      return "Planned";
-    default:
-      return state satisfies never;
-  }
-}
-
 /** 15-minute steps short of the block's length, for "Worked part of it". */
 function partsOf(durationMinutes: number) {
   return Array.from(
@@ -211,21 +200,26 @@ function partsOf(durationMinutes: number) {
 /** A block's day, time and worked state; a tap opens its choices. */
 function BlockRow({
   block,
+  onWrite,
   state,
   timeZone,
 }: {
   block: TaskBlockDecoded;
+  /** Runs a write to the block, after saving the page's edits if needed. */
+  onWrite: (write: () => void) => void;
   state: BlockState;
   timeZone: string;
 }) {
   const { deleteBlock, updateBlock } = useTaskBlocks();
   const when = slotWhen(block, timeZone);
-  const text = stateText(block, state);
+  const text = blockStateLabel(block, state);
   const parts = partsOf(block.durationMinutes);
   const checked = (minutes: number) =>
     block.workedMinutes === minutes ? ("on" as const) : ("off" as const);
   const setWorked = (workedMinutes: number | null) =>
-    updateBlock.mutate({ block: { workedMinutes }, blockId: block.id });
+    onWrite(() =>
+      updateBlock.mutate({ block: { workedMinutes }, blockId: block.id })
+    );
 
   return (
     <FormItem>
@@ -268,7 +262,7 @@ function BlockRow({
           } else if (event === "unconfirmed") {
             setWorked(null);
           } else if (event === "delete") {
-            deleteBlock.mutate({ blockId: block.id });
+            onWrite(() => deleteBlock.mutate({ blockId: block.id }));
           } else {
             setWorked(Number(event));
           }
@@ -306,8 +300,6 @@ function BlockRow({
     </FormItem>
   );
 }
-
-type WorkedChoice = "none" | "notYet" | "worked";
 
 const WORKED_CHOICES = [
   { label: "Worked", value: "worked" },
@@ -474,30 +466,6 @@ function AddTimeRows({
   );
 }
 
-/** What Add time confirms, if anything; "Not yet" leaves the block unconfirmed. */
-function confirmedWork(
-  draft: AddTimeDraft,
-  worked: WorkedChoice,
-  workedMinutes: number
-) {
-  if (draft.confirmBlockId === undefined || worked === "notYet") {
-    return;
-  }
-  return {
-    blockId: draft.confirmBlockId,
-    workedMinutes: worked === "worked" ? workedMinutes : 0,
-  };
-}
-
-/** "Mon, Dec 14 · 9 – 11 AM". */
-function slotWhen(slot: BlockSlot, timeZone: string) {
-  const start = slot.startDate.toZonedDateTime({
-    plainTime: slot.startTime,
-    timeZone,
-  });
-  return formatEventWhen(start, start.add({ minutes: slot.durationMinutes }));
-}
-
 /** N equal blocks on consecutive days, to move where they belong after. */
 function SplitRows({
   canCommit,
@@ -513,9 +481,7 @@ function SplitRows({
   timeZone: string;
 }) {
   const { splitTask } = useTaskBlocks();
-  const counts = SPLIT_COUNTS.filter(
-    (option) => task.durationMinutes >= option * MIN_SPLIT_MINUTES
-  );
+  const counts = splitCounts(task.durationMinutes);
   const [count, setCount] = React.useState<number>(2);
   const slots = equalSplit(task, count);
 

@@ -1,6 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { blockToConfirmOnDone } from "@kompose/state/task-blocks";
-import { formatDuration, formatEventWhen } from "@kompose/state/temporal-utils";
+import { blockToConfirmOnDone, slotWhen } from "@kompose/state/task-blocks";
+import { formatDuration } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 
 const ONLY_CONFIRMED = "Only time you confirm counts as worked.";
@@ -33,17 +33,11 @@ export function workedQuestion(
       title: `Count the last blocks of ${asked.length} tasks as worked?`,
     };
   }
-  const last = only.block;
-  const start = last.startDate.toZonedDateTime({
-    plainTime: last.startTime,
-    timeZone: clock.timeZone,
-  });
-  const end = start.add({ minutes: last.durationMinutes });
   // Among several tasks, the one it is about.
   const which = tasks.length > 1 ? `${only.task.title}, ` : "";
   return {
     asked,
-    message: `${which}${formatEventWhen(start, end)}. ${ONLY_CONFIRMED}`,
-    title: `Count the last block (${formatDuration(last.durationMinutes)}) as worked?`,
+    message: `${which}${slotWhen(only.block, clock.timeZone)}. ${ONLY_CONFIRMED}`,
+    title: `Count the last block (${formatDuration(only.block.durationMinutes)}) as worked?`,
   };
 }
