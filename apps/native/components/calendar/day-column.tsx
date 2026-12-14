@@ -86,7 +86,7 @@ import {
   TaskBlock,
   useCalendarTextScale,
 } from "./calendar-blocks";
-import { MoreBlocks, MoreRow } from "./more-blocks";
+import { MoreBlocks, MoreRow, MoreTaskRow } from "./more-blocks";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const EVENT_BLOCK_INSET_PX = 1;
@@ -1254,29 +1254,29 @@ export const DayColumn = memo(function DayColumnInner({
               const row = {
                 onPress: pressOf(block).onPress,
                 time: formatTimeRange(block.segment.start, block.segment.end),
-                title: blockTitle(block),
               };
+              if (block.type === "task") {
+                return (
+                  <MoreTaskRow
+                    key={block.id}
+                    task={block.segment.task}
+                    {...row}
+                  />
+                );
+              }
+              const titled = { ...row, title: blockTitle(block) };
               if (block.type === "google-event") {
                 return (
                   <MoreEventRow
                     key={block.id}
                     source={block.segment.source}
-                    {...row}
+                    {...titled}
                   />
                 );
               }
-              if (block.type === "task") {
-                const { task } = block.segment;
-                return (
-                  <MoreRow
-                    color={taskTagSwatch(task.tags)}
-                    done={task.status === "done"}
-                    key={block.id}
-                    {...row}
-                  />
-                );
-              }
-              return <MoreRow color={workoutColor} key={block.id} {...row} />;
+              return (
+                <MoreRow color={workoutColor} key={block.id} {...titled} />
+              );
             })}
           </MoreBlocks>
         ))}

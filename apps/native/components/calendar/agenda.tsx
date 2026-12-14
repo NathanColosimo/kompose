@@ -61,6 +61,7 @@ import {
   describeBlock,
   eventDetails,
   useEventSurface,
+  useTaskMarkColor,
 } from "./calendar-blocks";
 import {
   taskDetails,
@@ -195,7 +196,7 @@ function ItemRow({
   /** The search the row was found by, whose words are tinted in it. */
   search?: string;
   struck?: boolean;
-  /** The start and, under it, the end; "All day"; or none, for no day. */
+  /** The start and, under it, the end; "All day" or "No time"; or none, for no day. */
   times: string[];
   title: string;
 }) {
@@ -314,7 +315,6 @@ export function EventRow({
   );
 }
 
-/** `times` is null for a task with no day. */
 export function TaskRow({
   onOpenTask,
   onToggleTask,
@@ -324,25 +324,26 @@ export function TaskRow({
   onOpenTask: (task: TaskSelectDecoded) => void;
   onToggleTask: (task: TaskSelectDecoded) => void;
   task: TaskSelectDecoded;
-  times: TaskSegment | "allDay" | null;
+  times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const details = taskDetails(task, today);
   const isDone = task.status === "done";
+  const color = useTaskMarkColor(task);
   let timeLines: string[] = [];
-  if (times === "allDay") {
-    timeLines = ["All day"];
-  } else if (times !== null) {
+  if (times) {
     timeLines = segmentTimes(times);
+  } else if (task.startDate) {
+    timeLines = ["No time"];
   }
   return (
     <ItemRow
       accessibilityLabel={
-        times !== null && times !== "allDay"
+        times
           ? describeBlock(task.title, times.start, times.end, details)
           : [
               task.title,
-              times === "allDay" ? "all day" : null,
+              task.startDate ? "task, no time set" : null,
               ...details.map(({ label, spoken }) => spoken ?? label),
             ]
               .filter(Boolean)
@@ -355,6 +356,7 @@ export function TaskRow({
         <Checkbox
           accessibilityLabel={`Done: ${task.title}`}
           checked={isDone}
+          color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
           onCheckedChange={() => onToggleTask(task)}
@@ -395,7 +397,7 @@ export function DayItemRow({
         onOpenTask={onOpenTask}
         onToggleTask={onToggleTask}
         task={row.item.task}
-        times={row.type === "task" ? row.item : "allDay"}
+        times={row.type === "task" ? row.item : null}
       />
     );
   }

@@ -12,32 +12,50 @@ import {
   accessibilityLabel,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { MORE_BADGE_PT } from "./block-fit";
-import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
+import { MAX_CALENDAR_TEXT_SCALE, useTaskMarkColor } from "./calendar-blocks";
+
+export function MoreTaskRow({
+  onPress,
+  task,
+  time = "No time set",
+}: {
+  onPress: () => void;
+  task: TaskSelectDecoded;
+  time?: string;
+}) {
+  const done = task.status === "done";
+  return (
+    <MoreRow
+      color={useTaskMarkColor(task)}
+      onPress={onPress}
+      systemImage={done ? "checkmark.square.fill" : "square"}
+      time={`${done ? "Done" : "Task"} · ${time}`}
+      title={task.title}
+    />
+  );
+}
 
 export function MoreRow({
   color,
-  done = false,
+  systemImage = "circle.fill",
   onPress,
   time,
   title,
 }: {
   color: string | undefined;
-  done?: boolean;
+  systemImage?: "circle.fill" | "square" | "checkmark.square.fill";
   onPress: () => void;
-  /** "9 – 10 AM", or "All day". */
   time: string;
   title: string;
 }) {
   return (
     <Button modifiers={color ? [tint(color)] : undefined} onPress={onPress}>
-      <Label
-        systemImage={done ? "checkmark.circle.fill" : "circle.fill"}
-        title={title}
-      />
+      <Label systemImage={systemImage} title={title} />
       <MenuText>{time}</MenuText>
     </Button>
   );

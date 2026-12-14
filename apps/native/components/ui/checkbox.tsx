@@ -14,6 +14,7 @@ import { BORDER_RADIUS } from "@/theme/globals";
 interface CheckboxProps
   extends Omit<ViewProps, "children" | "hitSlop" | "style"> {
   checked: boolean;
+  color?: string;
   disabled?: boolean;
   className?: string;
   hitSlop?: Insets;
@@ -28,6 +29,7 @@ interface CheckboxProps
  */
 export function Checkbox({
   checked,
+  color,
   disabled = false,
   className,
   hitSlop,
@@ -36,7 +38,8 @@ export function Checkbox({
   size = BORDER_RADIUS,
   ...props
 }: CheckboxProps) {
-  const primary = useColor("primary");
+  const defaultPrimary = useColor("primary");
+  const primary = color ?? defaultPrimary;
   const primaryForegroundColor = useColor("primaryForeground");
   // The hairline border colour is too faint for an empty circle.
   const borderColor = useColor("textMuted");
@@ -78,7 +81,7 @@ export function Checkbox({
   }));
   const circleStyle = useAnimatedStyle(() => ({
     backgroundColor: shown.get() ? primary : "transparent",
-    borderColor: shown.get() ? primary : borderColor,
+    borderColor: shown.get() ? primary : color ?? borderColor,
   }));
   const checkStyle = useAnimatedStyle(() => ({
     opacity: shown.get() ? 1 : 0,

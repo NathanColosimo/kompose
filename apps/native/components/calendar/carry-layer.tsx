@@ -62,7 +62,10 @@ function CarriedShape({
           {bar(hours.width)}
         </LiftedCard>
         {/* Above it would be under the day headers. */}
-        <TimeTag blockHeight={ALL_DAY_BAR_PT * scale} label="All day" />
+        <TimeTag
+          blockHeight={ALL_DAY_BAR_PT * scale}
+          label={"task" in what ? "No time" : "All day"}
+        />
       </>
     );
   }

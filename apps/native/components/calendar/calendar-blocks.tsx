@@ -1,3 +1,5 @@
+import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
@@ -1788,8 +1790,28 @@ export function AllDayBlock({
   );
 }
 
+const TASK_MARK_COLOR = tagColors.sky.swatch;
+
+/** A task in a bar too narrow for a separate tap target. */
+export function TaskMark({ color, done }: { color: string; done: boolean }) {
+  return (
+    <View
+      className="size-[7px] self-center rounded-[2px] border"
+      style={{ borderColor: color, backgroundColor: done ? color : undefined }}
+    />
+  );
+}
+
+export function taskMarkSwatch(task: TaskSelectDecoded) {
+  return taskTagSwatch(task.tags) ?? TASK_MARK_COLOR;
+}
+
+export function useTaskMarkColor(task: TaskSelectDecoded) {
+  return useEventSurface(taskMarkSwatch(task)).bar;
+}
+
 export function AllDayTaskBlock({
-  color,
+  color = TASK_MARK_COLOR,
   done,
   onPress,
   onToggleDone,
@@ -1801,7 +1823,6 @@ export function AllDayTaskBlock({
   onPress: () => void;
   onToggleDone: () => void;
   title: string;
-  /** The bar's width: in one of the week's days it has no checkbox. */
   width: number;
 }) {
   const surface = useEventSurface(color);
@@ -1810,14 +1831,14 @@ export function AllDayTaskBlock({
   const widths = blockWidths(width);
   return (
     <View
-      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${done ? "opacity-75" : ""}`}
+      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${done ? "opacity-75" : ""}`}
       style={[
         { height: ALL_DAY_BAR_PT * scale },
-        taskCardStyle(color, surface),
+        widths.slim
+          ? { backgroundColor: surface.fill, borderColor: surface.border }
+          : taskCardStyle(color, surface),
       ]}
     >
-      {/* A week's day gives the checkbox's room to the title, as a narrow
-          block does; done is in the editor. */}
       {widths.slim ? null : (
         <TaskCheckbox
           compact
@@ -1829,16 +1850,17 @@ export function AllDayTaskBlock({
       )}
       <Pressable
         accessibilityHint="Opens the task"
-        accessibilityLabel={`${title}, all day${done ? ", done" : ""}`}
+        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}`}
         accessibilityRole="button"
-        className={`h-full min-w-0 flex-1 justify-center ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
+        className={`h-full min-w-0 flex-1 flex-row items-center gap-0.5 ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
         onPress={() => {
           held.hold();
           onPress();
         }}
       >
+        {widths.slim ? <TaskMark color={surface.bar} done={done} /> : null}
         <Text
-          className={`font-sans-medium text-foreground leading-[13px] ${widths.slim ? "text-[9px]" : "text-[10px]"} ${done ? "line-through" : ""}`}
+          className={`font-sans-medium text-foreground min-w-0 flex-1 leading-[13px] ${widths.slim ? "text-[9px]" : "text-[10px]"} ${done ? "line-through" : ""}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
           numberOfLines={1}
         >

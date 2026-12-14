@@ -44,7 +44,7 @@ import {
 } from "./day-column";
 import type { DayPager } from "./day-strip";
 import { DayStripRow } from "./day-strip";
-import { MoreMenu, MoreRow } from "./more-blocks";
+import { MoreMenu, MoreTaskRow } from "./more-blocks";
 
 const AllDayEventBar = memo(function AllDayEventBarInner({
   continuesAfter,
@@ -200,7 +200,8 @@ function MoreAllDay({
   onOpenTask: (task: TaskSelectDecoded) => void;
   style: ComponentProps<typeof MoreMenu>["style"];
 }) {
-  const noun = items.some((item) => "task" in item) ? "item" : "event";
+  const hasTasks = items.some((item) => "task" in item);
+  const noun = hasTasks ? "item" : "all-day event";
   return (
     <MoreMenu
       badge={
@@ -214,19 +215,20 @@ function MoreAllDay({
         </View>
       }
       heading={formatLongDay(day)}
-      hint={`Lists every all-day ${noun} this day`}
-      label={`${count} more all-day ${count === 1 ? noun : `${noun}s`}`}
+      hint={
+        hasTasks
+          ? "Lists all-day events and tasks without a time"
+          : "Lists all-day events"
+      }
+      label={`${count} more ${noun}${count === 1 ? "" : "s"}`}
       style={style}
     >
       {items.map((item) =>
         "task" in item ? (
-          <MoreRow
-            color={taskTagSwatch(item.task.tags)}
-            done={item.task.status === "done"}
+          <MoreTaskRow
             key={allDayKey(item)}
             onPress={() => onOpenTask(item.task)}
-            time="All day"
-            title={item.task.title}
+            task={item.task}
           />
         ) : (
           <MoreEventRow
