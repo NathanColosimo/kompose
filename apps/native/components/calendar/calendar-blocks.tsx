@@ -424,8 +424,7 @@ function BlockTitle({
   title: string;
   type: ReturnType<typeof titleType>;
 }) {
-  // A narrow block's long words may break at a hyphen from the start, and
-  // another's once its first word is too long for a line (larger text).
+  // Narrow blocks allow hyphenation from the start.
   const fitted = keptTitleFit(fitKey);
   const [hyphenated, setHyphenated] = useState(
     fitted?.hyphenated ?? type.narrow
@@ -436,6 +435,8 @@ function BlockTitle({
   const words = titleWords(text);
   // How many of its words are drawn whole, or how iOS cuts it.
   const [kept, setKept] = useState(fitted?.kept ?? words.length);
+  const unbrokenTitle =
+    !hyphenated && kept === words.length ? title : undefined;
   if (kept === NOT_DRAWN) {
     return null;
   }
@@ -458,7 +459,8 @@ function BlockTitle({
             setBroken(withBreak);
             return;
           }
-          const fit = kept > 0 ? wholeWordsThatFit(lines, maxLines) : null;
+          const fit =
+            kept > 0 ? wholeWordsThatFit(lines, maxLines, unbrokenTitle) : null;
           if (fit === null) {
             const taken = Math.min(lines.length, maxLines);
             rememberTitleFit(fitKey, {
@@ -470,12 +472,11 @@ function BlockTitle({
             onLines?.(taken);
             return;
           }
-          const firstTooLong = fit === 0 && kept === words.length;
-          if (firstTooLong && !hyphenated) {
+          if (fit === "hyphenate") {
             setHyphenated(true);
             return;
           }
-          if (firstTooLong) {
+          if (fit === 0 && kept === words.length) {
             setKept(isStub(lines[0] ?? "") ? NOT_DRAWN : FIRST_WORD_TOO_LONG);
             return;
           }

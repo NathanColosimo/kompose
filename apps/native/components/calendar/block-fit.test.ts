@@ -111,6 +111,13 @@ test("a title is cut before a word too long for a line", () => {
   expect(wholeWordsThatFit(["Team ", "offsi", "te plan"], 2)).toBe(1);
 });
 
+test("a later word split across visible lines gets a chance to hyphenate", () => {
+  const lines = ["Organize ", "bookmark", "s"];
+  expect(wholeWordsThatFit(lines, 4, "Organize bookmarks")).toBe("hyphenate");
+  expect(wholeWordsThatFit(lines, 2, "Organize bookmarks")).toBe(1);
+  expect(wholeWordsThatFit(["Buy ", "XY", "Z"], 3, "Buy XYZ")).toBe(1);
+});
+
 test("no word fits when the first is too long for a line", () => {
   expect(wholeWordsThatFit(["Dent", "ist"], 3)).toBe(0);
 });
