@@ -13,6 +13,10 @@ import {
   taskSelectCodec,
   taskUpdateCodec,
 } from "@kompose/api/routers/task/contract";
+import {
+  isSubtaskInsideParent,
+  moveSubtaskInsideParent,
+} from "@kompose/api/routers/task/subtasks";
 import { safe } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -30,14 +34,7 @@ import type { ChecklistItem } from "../checklist";
 import { withoutItem } from "../checklist";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
-import {
-  OutsideParentError,
-  openSubtaskCount,
-  parentLeftBy,
-  withOpenSubtasksDone,
-  withoutTaskAndSubtasks,
-  withSubtasksMovedInside,
-} from "../subtasks";
+import { outsideParentMessage, parentLeftBy } from "../subtasks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 const TASK_UPDATE_SCOPE = "task-update";
@@ -152,7 +149,7 @@ export function updateTaskMutationOptions(
       // Refused here, as the server would, so a drag snaps back at once.
       const parentLeft = parentLeftBy(cached, id, task);
       if (parentLeft) {
-        throw new OutsideParentError(parentLeft);
+        throw new Error(outsideParentMessage(parentLeft));
       }
 
       // Only optimistic update for scope="this" (single task)
@@ -169,34 +166,40 @@ export function updateTaskMutationOptions(
         if (!old) {
           return old;
         }
-        let updated: TaskSelectDecoded | undefined;
-        let next = old.map((t) => {
-          if (t.id !== id) {
+        const parent = old.find((t) => t.id === id);
+        if (!parent) {
+          return old;
+        }
+        const nextTags =
+          task.tagIds === undefined
+            ? parent.tags
+            : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
+        const updated: TaskSelectDecoded = {
+          ...parent,
+          ...task,
+          ...completedAtChange(parent.status, task.status, now),
+          createdAt: parent.createdAt,
+          tags: nextTags,
+          updatedAt: task.updatedAt ?? now,
+        };
+        const finishSubtasks =
+          updated.status === "done" && completeOpenSubtasks;
+        return old.map((t) => {
+          if (t.id === id) {
+            return updated;
+          }
+          if (t.parentTaskId !== id) {
             return t;
           }
-
-          const nextTags =
-            task.tagIds === undefined
-              ? t.tags
-              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
-
-          updated = {
-            ...t,
-            ...task,
-            ...completedAtChange(t.status, task.status, now),
-            createdAt: t.createdAt,
-            tags: nextTags,
-            updatedAt: task.updatedAt ?? now,
-          };
-          return updated;
+          // What the server does with the flags, shown before it answers.
+          const moved =
+            moveSubtasksInside && !isSubtaskInsideParent(t, updated)
+              ? { ...t, ...moveSubtaskInsideParent(t, updated) }
+              : t;
+          return finishSubtasks && moved.status !== "done"
+            ? { ...moved, completedAt: now, status: "done", updatedAt: now }
+            : moved;
         });
-        if (updated && moveSubtasksInside) {
-          next = withSubtasksMovedInside(next, updated);
-        }
-        if (updated?.status === "done" && completeOpenSubtasks) {
-          next = withOpenSubtasksDone(next, id, now);
-        }
-        return next;
       });
 
       return { previousTasks };
@@ -333,7 +336,9 @@ export function useTasks(options: UseTasksOptions = {}) {
       queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
     const openCount =
       update.task.status === "done" && update.completeOpenSubtasks === undefined
-        ? openSubtaskCount(cached, update.id)
+        ? cached.filter(
+            (task) => task.parentTaskId === update.id && task.status !== "done"
+          ).length
         : 0;
     if (openCount > 0) {
       ask({ kind: "completeOpenSubtasks", openCount, update });
@@ -390,7 +395,8 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       queryClient.setQueryData<TaskSelectDecoded[]>(
         TASKS_QUERY_KEY,
-        (old) => old && withoutTaskAndSubtasks(old, id)
+        // A deleted task's subtasks go with it.
+        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
       );
 
       return { previousTasks };

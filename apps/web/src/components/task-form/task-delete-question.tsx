@@ -13,16 +13,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** "Its 3 subtasks go with it." */
-function subtasksGoing(count: number) {
-  if (count === 0) {
-    return "";
-  }
-  return count === 1
-    ? "Its subtask goes with it. "
-    : `Its ${count} subtasks go with it. `;
-}
-
 /**
  * "Delete task?", in an `AlertDialog`: for a repeating task, this occurrence
  * or this and following. A task's subtasks are deleted with it.
@@ -40,6 +30,12 @@ export function TaskDeleteQuestion({
   >["onCloseAutoFocus"];
   onDelete: (scope: DeleteScope) => void;
 }) {
+  let subtasksGoing = "";
+  if (subtaskCount === 1) {
+    subtasksGoing = "Its subtask goes with it. ";
+  } else if (subtaskCount > 1) {
+    subtasksGoing = `Its ${subtaskCount} subtasks go with it. `;
+  }
   return (
     <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
@@ -47,7 +43,7 @@ export function TaskDeleteQuestion({
         <AlertDialogDescription>
           {isRecurring
             ? SCOPE_DIALOG_COPY.deleteTask.description
-            : `${subtasksGoing(subtaskCount)}${SCOPE_DIALOG_COPY.deleteTaskAlone.description}`}
+            : `${subtasksGoing}${SCOPE_DIALOG_COPY.deleteTaskAlone.description}`}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter

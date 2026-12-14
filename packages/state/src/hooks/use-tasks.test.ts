@@ -143,3 +143,17 @@ test("moving subtasks inside moves them in the cache while the save is out", asy
     "2026-12-15",
   ]);
 });
+
+test("finishing a parent with completeOpenSubtasks finishes them in the cache while the save is out", async () => {
+  const { whileSent } = await update(
+    {
+      completeOpenSubtasks: true,
+      id: project.id,
+      scope: "this",
+      task: { status: "done" },
+    },
+    () => Promise.resolve([])
+  );
+  const shown = whileSent[0] as TaskSelectDecoded[];
+  expect(shown.map((task) => task.status)).toEqual(["done", "done"]);
+});

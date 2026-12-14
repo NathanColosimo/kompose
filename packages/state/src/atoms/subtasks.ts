@@ -2,12 +2,24 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
-import { subtaskProgressByParent } from "../subtasks";
 import { tasksQueryAtom } from "./tasks";
 
-const progressByParentAtom = atom((get) =>
-  subtaskProgressByParent(get(tasksQueryAtom).data ?? [])
-);
+/** Subtasks done out of all, for each parent that has any. */
+const progressByParentAtom = atom((get) => {
+  const progress = new Map<string, { done: number; total: number }>();
+  for (const task of get(tasksQueryAtom).data ?? []) {
+    if (task.parentTaskId === null) {
+      continue;
+    }
+    const counts = progress.get(task.parentTaskId) ?? { done: 0, total: 0 };
+    counts.total += 1;
+    if (task.status === "done") {
+      counts.done += 1;
+    }
+    progress.set(task.parentTaskId, counts);
+  }
+  return progress;
+});
 
 /**
  * A parent's subtasks done out of all, or null for a task without any.

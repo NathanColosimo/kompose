@@ -113,15 +113,14 @@ export function TaskChecklist({
     );
   }
 
-  function makeSubtask(key: string, make: (item: ChecklistItem) => void) {
-    const row = rows.find((candidate) => candidate.key === key);
-    const text = row?.text.trim();
-    if (!(row && text)) {
+  function makeSubtask(row: Row, make: (item: ChecklistItem) => void) {
+    const text = row.text.trim();
+    if (!text) {
       return;
     }
     make({ done: row.done, text });
     change(
-      rows.filter((other) => other.key !== key),
+      rows.filter((other) => other.key !== row.key),
       adding
     );
   }
@@ -193,7 +192,7 @@ export function TaskChecklist({
                 onEnter={() => addRef.current?.focus()}
                 onMakeSubtask={
                   onMakeSubtask
-                    ? () => makeSubtask(row.key, onMakeSubtask)
+                    ? () => makeSubtask(row, onMakeSubtask)
                     : undefined
                 }
                 onMove={(by) => move(index, index + by)}

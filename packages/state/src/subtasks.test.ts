@@ -1,19 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
-import {
-  canHaveSubtasks,
-  outsideParentMessage,
-  parentLeftBy,
-  subtaskProgressByParent,
-  withOpenSubtasksDone,
-  withoutTaskAndSubtasks,
-  withSubtasksMovedInside,
-} from "./subtasks";
+import { outsideParentMessage, parentLeftBy } from "./subtasks";
 
-// ICU puts thin spaces around the dash.
-const BOTH_ENDS = /^Outside English project 4 \(Dec 10\s*–\s*20\)$/u;
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 const date = (day: number) =>
   Temporal.PlainDate.from({ day, month: 12, year: 2026 });
@@ -78,14 +67,6 @@ const otherStep = makeTask({
 });
 const tasks = [project, outline, call, draft, other, otherStep];
 
-test("progress counts each parent's subtasks, done out of all", () => {
-  const progress = subtaskProgressByParent(tasks);
-  expect(Object.fromEntries(progress)).toEqual({
-    other: { done: 0, total: 1 },
-    project: { done: 1, total: 3 },
-  });
-});
-
 describe("parentLeftBy", () => {
   test("a subtask moved past its parent's due date leaves it", () => {
     expect(parentLeftBy(tasks, "draft", { startDate: date(21) })).toBe(project);
@@ -118,55 +99,17 @@ describe("parentLeftBy", () => {
   });
 });
 
-test("moving inside changes only that parent's subtasks outside its new dates", () => {
-  const shrunk = { ...project, dueDate: date(18), startDate: date(15) };
-  const moved = withSubtasksMovedInside(
-    [shrunk, outline, call, draft, otherStep],
-    shrunk
-  );
-  const byId = new Map(moved.map((task) => [task.id, task]));
-  expect(byId.get("outline")?.startDate?.toString()).toBe("2026-12-15");
-  // Keeps its time and length, a day earlier, so it ends by midnight.
-  expect(byId.get("call")?.startDate?.toString()).toBe("2026-12-17");
-  expect(byId.get("call")?.durationMinutes).toBe(120);
-  expect(byId.get("draft")).toBe(draft);
-  expect(byId.get("other-step")).toBe(otherStep);
-  for (const task of moved.filter((t) => t.parentTaskId === "project")) {
-    expect(isSubtaskInsideParent(task, shrunk)).toBe(true);
+test("the refusal names the parent and its dates, without formatRange, which Hermes lacks", () => {
+  const { formatRange } = Intl.DateTimeFormat.prototype;
+  Reflect.deleteProperty(Intl.DateTimeFormat.prototype, "formatRange");
+  try {
+    expect(outsideParentMessage(project)).toBe(
+      "Outside English project 4 (Dec 10 – Dec 20)"
+    );
+    expect(outsideParentMessage({ ...project, startDate: null })).toBe(
+      "Outside English project 4 (until Dec 20)"
+    );
+  } finally {
+    Intl.DateTimeFormat.prototype.formatRange = formatRange;
   }
-});
-
-test("finishing open subtasks leaves done ones and other parents' alone", () => {
-  const now = Temporal.Instant.from("2026-12-13T12:00:00Z");
-  const finished = withOpenSubtasksDone(tasks, "project", now);
-  expect(
-    finished.map((task) => [task.id, task.status, task.updatedAt === now])
-  ).toEqual([
-    ["project", "todo", false],
-    ["outline", "done", true],
-    ["call", "done", false],
-    ["draft", "done", true],
-    ["other", "todo", false],
-    ["other-step", "todo", false],
-  ]);
-});
-
-test("a deleted parent takes its subtasks with it", () => {
-  expect(withoutTaskAndSubtasks(tasks, "project").map((t) => t.id)).toEqual([
-    "other",
-    "other-step",
-  ]);
-});
-
-test("subtasks are one level deep and never repeat", () => {
-  expect(canHaveSubtasks(project)).toBe(true);
-  expect(canHaveSubtasks(outline)).toBe(false);
-  expect(canHaveSubtasks(makeTask({ seriesMasterId: "task" }))).toBe(false);
-});
-
-test("the refusal names the parent and its dates", () => {
-  expect(outsideParentMessage(project)).toMatch(BOTH_ENDS);
-  expect(outsideParentMessage({ ...project, startDate: null })).toBe(
-    "Outside English project 4 (until Dec 20)"
-  );
 });

@@ -26,10 +26,8 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import {
-  canHaveSubtasks,
   outsideParentMessage,
   parentLeftBy,
-  parentOf,
   subtasksOf,
 } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
@@ -407,7 +405,8 @@ function TaskEditForm({
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = tasks.find((item) => item.id === initialTask.id) ?? initialTask;
-  const parent = parentOf(tasks, task);
+  const parent =
+    tasks.find((candidate) => candidate.id === task.parentTaskId) ?? null;
   const subtaskCount = subtasksOf(tasks, task.id).length;
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   /** Mark done waiting on whether to finish the open subtasks too. */
@@ -489,7 +488,8 @@ function TaskEditForm({
   const parentLeft = parentLeftBy(tasks, task.id, watched);
   const saveBlocked = repeatBlocked || parentLeft !== null;
   // Repeating and subtasks rule each other out, in the draft as when saved.
-  const nestable = canHaveSubtasks(task) && !watched.recurrence;
+  const nestable =
+    parent === null && task.seriesMasterId === null && !watched.recurrence;
   const canRepeat =
     (parent === null && subtaskCount === 0) || Boolean(watched.recurrence);
 
@@ -659,9 +659,6 @@ function TaskEditForm({
     [handleSaveClick, open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
-  const makeSubtask = (item: ChecklistItem) =>
-    makeSubtaskFromItem(task.id, item);
-
   const answer = (flags: { completeOpenSubtasks?: boolean }) => {
     if (!question || committed.current) {
       return;
@@ -681,7 +678,11 @@ function TaskEditForm({
         canRepeat={canRepeat}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
-        onMakeSubtask={nestable ? makeSubtask : undefined}
+        onMakeSubtask={
+          nestable
+            ? (item: ChecklistItem) => makeSubtaskFromItem(task.id, item)
+            : undefined
+        }
         scheduleError={parentLeft && outsideParentMessage(parentLeft)}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
