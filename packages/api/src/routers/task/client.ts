@@ -1249,7 +1249,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           isException: true,
         });
       } else {
-        updatedTasks = [task];
+        // Nothing to write. Lock the row and read it again, so the subtask
+        // rules below see a reschedule that committed after the read above.
+        const db = yield* Database;
+        updatedTasks = yield* db
+          .select()
+          .from(taskTable)
+          .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+          .for("update")
+          .pipe(Effect.orDie);
       }
 
       const tagIdsToSet =
@@ -1262,12 +1270,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
-      // An edit that writes no task row can't break a rule, and `task` may
-      // predate a parallel reschedule of it and its subtasks.
-      const changedSubtasks =
-        hasDbUpdates || subtaskOptions.completeOpenSubtasks
-          ? yield* applySubtaskRules(userId, updatedTasks, subtaskOptions)
-          : [];
+      const changedSubtasks = yield* applySubtaskRules(
+        userId,
+        updatedTasks,
+        subtaskOptions
+      );
       return yield* dbSelectByIdsWithTags(
         userId,
         [...updatedTasks, ...changedSubtasks].map(({ id }) => id)
