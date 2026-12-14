@@ -78,15 +78,6 @@ export function withNotes(description: string, notes: string): string {
   return writeChecklist(readChecklist(description).items, notes);
 }
 
-/**
- * What an editor saves. The text is trimmed, so notes typed like a checklist
- * item, with no checklist over them, lose the blank line that kept them
- * notes, and become the checklist.
- */
-export function savedDescription(description: string): string | null {
-  return description.trim() || null;
-}
-
 /** An item is one line: pasted line breaks become spaces. */
 export function oneLine(text: string): string {
   return text.replace(/\s*\n\s*/gu, " ").trimStart();

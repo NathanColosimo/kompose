@@ -9,11 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
-import {
-  readChecklist,
-  savedDescription,
-  withNotes,
-} from "@kompose/state/checklist";
+import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -449,7 +445,9 @@ function TaskEditForm({
         id: task.id,
         scope,
         task: {
-          description: savedDescription(values.description),
+          // Trimmed as on the phone: notes typed like a checklist item lose
+          // the blank line that kept them notes, and become checklist items.
+          description: values.description.trim() || null,
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
@@ -726,7 +724,7 @@ export function TaskCreateForm({
       const final = resolveDraft(parsed);
       createTask.mutate({
         ...final.values,
-        description: savedDescription(final.values.description),
+        description: final.values.description.trim() || null,
         title: final.title,
       });
     }
