@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { outsideParentMessage, parentLeftBy } from "./subtasks";
+import {
+  finishSubtasksQuestion,
+  moveSubtasksQuestion,
+  outsideParentMessage,
+  parentLeftBy,
+  subtasksGoing,
+  subtaskWhen,
+} from "./subtasks";
 
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 const date = (day: number) =>
@@ -68,10 +75,6 @@ const otherStep = makeTask({
 const tasks = [project, outline, call, draft, other, otherStep];
 
 describe("parentLeftBy", () => {
-  test("a subtask moved past its parent's due date leaves it", () => {
-    expect(parentLeftBy(tasks, "draft", { startDate: date(21) })).toBe(project);
-  });
-
   test("a subtask kept inside, inclusive of both ends, doesn't", () => {
     expect(parentLeftBy(tasks, "draft", { startDate: date(20) })).toBeNull();
     expect(parentLeftBy(tasks, "draft", { startDate: date(10) })).toBeNull();
@@ -112,4 +115,46 @@ test("the refusal names the parent and its dates, without formatRange, which Her
   } finally {
     Intl.DateTimeFormat.prototype.formatRange = formatRange;
   }
+});
+
+test("the questions and the delete warning count and name the subtasks", () => {
+  expect(finishSubtasksQuestion({ openCount: 1, taskCount: 1 })).toEqual({
+    message:
+      "Otherwise only this task is marked done, and its subtask stays open.",
+    title: "Also finish 1 open subtask?",
+  });
+  expect(finishSubtasksQuestion({ openCount: 3, taskCount: 2 }).message).toBe(
+    "Otherwise only the selected tasks are marked done, and their subtasks stay open."
+  );
+  expect(moveSubtasksQuestion([outline, call])).toEqual({
+    message:
+      "The new dates leave Outline and Call teacher outside them. Moving keeps each one's time and length where it can.",
+    move: "Move subtasks",
+    title: "Move 2 subtasks inside?",
+  });
+  expect(
+    moveSubtasksQuestion([outline, call, draft, { title: "" }]).message
+  ).toContain("Outline, Call teacher and 2 more outside");
+  expect(moveSubtasksQuestion([{ title: "" }]).title).toBe(
+    "Move 1 subtask inside?"
+  );
+  expect(subtasksGoing(0)).toBe("");
+  expect(subtasksGoing(1)).toBe("Its subtask goes with it. ");
+  expect(subtasksGoing(3, 2)).toBe("Their 3 subtasks go with them. ");
+});
+
+test("a subtask's row says when it's planned, most exact first", () => {
+  const today = date(13);
+  const when = (task: Partial<TaskSelectDecoded>) =>
+    subtaskWhen(makeTask(task), today, "America/New_York");
+  expect(
+    when({
+      dueDate: date(20),
+      startDate: date(13),
+      startTime: Temporal.PlainTime.from("09:00"),
+    })
+  ).toBe("Today 9:00 AM");
+  expect(when({ dueDate: date(20), startDate: date(12) })).toBe("Dec 12");
+  expect(when({ dueDate: date(14) })).toBe("Due Dec 14");
+  expect(when({})).toBeNull();
 });

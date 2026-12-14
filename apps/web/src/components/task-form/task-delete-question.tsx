@@ -2,6 +2,7 @@
 
 import type { DeleteScope } from "@kompose/api/routers/task/contract";
 import { SCOPE_DIALOG_COPY } from "@kompose/state/recurrence-scope-options";
+import { subtasksGoing } from "@kompose/state/subtasks";
 import type { ComponentProps } from "react";
 import {
   AlertDialogAction,
@@ -30,12 +31,6 @@ export function TaskDeleteQuestion({
   >["onCloseAutoFocus"];
   onDelete: (scope: DeleteScope) => void;
 }) {
-  let subtasksGoing = "";
-  if (subtaskCount === 1) {
-    subtasksGoing = "Its subtask goes with it. ";
-  } else if (subtaskCount > 1) {
-    subtasksGoing = `Its ${subtaskCount} subtasks go with it. `;
-  }
   return (
     <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
@@ -43,7 +38,7 @@ export function TaskDeleteQuestion({
         <AlertDialogDescription>
           {isRecurring
             ? SCOPE_DIALOG_COPY.deleteTask.description
-            : `${subtasksGoing}${SCOPE_DIALOG_COPY.deleteTaskAlone.description}`}
+            : `${subtasksGoing(subtaskCount)}${SCOPE_DIALOG_COPY.deleteTaskAlone.description}`}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter

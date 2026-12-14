@@ -2,6 +2,10 @@
 
 import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
 import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  finishSubtasksQuestion,
+  moveSubtasksQuestion,
+} from "@kompose/state/subtasks";
 import { useAtom } from "jotai";
 import { useRef, useState } from "react";
 import {
@@ -15,21 +19,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-
-function subtasksWord(count: number) {
-  return count === 1 ? "subtask" : "subtasks";
-}
-
-/** "Outline, Call teacher and 1 more" */
-function namedSubtasks(subtasks: { title: string }[]) {
-  const titles = subtasks.map((subtask) => subtask.title || "(No title)");
-  if (titles.length <= 3) {
-    return new Intl.ListFormat(undefined, { type: "conjunction" }).format(
-      titles
-    );
-  }
-  return `${titles.slice(0, 2).join(", ")} and ${titles.length - 2} more`;
-}
 
 /**
  * What an update to a parent task waits on (`taskQuestionAtom`), mounted
@@ -99,17 +88,15 @@ export function TaskQuestionContent({
   };
   switch (question.kind) {
     case "completeOpenSubtasks": {
-      const count = question.openCount;
+      const { message, title } = finishSubtasksQuestion({
+        openCount: question.openCount,
+        taskCount: 1,
+      });
       return (
         <AlertDialogContent {...focus}>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Also finish {count} open {subtasksWord(count)}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Otherwise only this task is marked done, and its{" "}
-              {subtasksWord(count)} stay open.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            <AlertDialogDescription>{message}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -129,24 +116,19 @@ export function TaskQuestionContent({
       );
     }
     case "moveSubtasksInside": {
-      const count = question.subtasks.length;
+      const { message, move, title } = moveSubtasksQuestion(question.subtasks);
       return (
         <AlertDialogContent {...focus}>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Move {count} {subtasksWord(count)} inside?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The new dates leave {namedSubtasks(question.subtasks)} outside
-              them. Moving keeps each one's time and length where it can.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            <AlertDialogDescription>{message}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep old dates</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => onSend({ moveSubtasksInside: true })}
             >
-              Move {subtasksWord(count)}
+              {move}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

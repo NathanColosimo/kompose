@@ -7,35 +7,12 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { oneLine } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { subtasksOf } from "@kompose/state/subtasks";
-import { formatScheduledAt } from "@kompose/state/temporal-utils";
+import { subtasksOf, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-
-const SHORT_DATE = { day: "numeric", month: "short" } as const;
-
-/** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
-function useWhen(task: TaskSelectDecoded): string | null {
-  const timeZone = useAtomValue(timezoneAtom);
-  const today = useAtomValue(todayPlainDateAtom);
-  if (task.startDate && task.startTime) {
-    return formatScheduledAt(
-      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
-      today
-    );
-  }
-  if (task.startDate) {
-    return formatPlainDate(task.startDate, SHORT_DATE);
-  }
-  if (task.dueDate) {
-    return `Due ${formatPlainDate(task.dueDate, SHORT_DATE)}`;
-  }
-  return null;
-}
 
 /**
  * A task's subtasks in its editor: tick one, open it in the editor, or type
@@ -126,7 +103,11 @@ function SubtaskRow({
   onOpen: () => void;
   task: TaskSelectDecoded;
 }) {
-  const when = useWhen(task);
+  const when = subtaskWhen(
+    task,
+    useAtomValue(todayPlainDateAtom),
+    useAtomValue(timezoneAtom)
+  );
   const isDone = task.status === "done";
   return (
     <li className="hover:bg-muted/50 focus-within:bg-muted/50 flex items-center gap-2 rounded-md px-1">

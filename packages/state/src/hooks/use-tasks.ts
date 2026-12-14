@@ -36,8 +36,23 @@ import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import { outsideParentMessage, parentLeftBy } from "../subtasks";
 
-const TASK_UPDATE_KEY = ["tasks", "update"] as const;
-const TASK_UPDATE_SCOPE = "task-update";
+/**
+ * Creates and updates run one at a time, in order: each update sends a whole
+ * description, so two quick checklist ticks landing out of order would drop
+ * the first, and finishing a parent right after adding a subtask must reach
+ * the server after the subtask does.
+ */
+const TASK_WRITES = {
+  mutationKey: ["tasks", "write"],
+  scope: { id: "task-write" },
+} as const;
+
+/** A refetch before the last queued write lands would undo its change. */
+function refetchAfterLastWrite(queryClient: QueryClient) {
+  if (queryClient.isMutating({ mutationKey: TASK_WRITES.mutationKey }) === 1) {
+    queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+  }
+}
 
 export interface TaskUpdateVariables {
   /** When the task ends up done, finish its open subtasks too. */
@@ -100,10 +115,7 @@ export function updateTaskMutationOptions(
   }
 ) {
   return {
-    // One at a time, in order: each sends a whole description, so two quick
-    // checklist ticks landing out of order would drop the first.
-    mutationKey: TASK_UPDATE_KEY,
-    scope: { id: TASK_UPDATE_SCOPE },
+    ...TASK_WRITES,
     mutationFn: async ({ task, ...variables }: TaskUpdateVariables) => {
       const { data, definedError, error } = await safe(
         orpc.tasks.update({ ...variables, task: taskUpdateCodec.encode(task) })
@@ -204,12 +216,7 @@ export function updateTaskMutationOptions(
 
       return { previousTasks };
     },
-    onSettled: () => {
-      // A refetch before the last queued save lands would undo its tick.
-      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-      }
-    },
+    onSettled: () => refetchAfterLastWrite(queryClient),
   };
 }
 
@@ -227,9 +234,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   const createTask = useMutation({
-    // Queued with updates, so finishing a parent right after adding a
-    // subtask reaches the server after the subtask does and finishes it too.
-    scope: { id: TASK_UPDATE_SCOPE },
+    ...TASK_WRITES,
     mutationFn: async (task: ClientTaskInsertDecoded) => {
       const encoded = clientTaskInsertCodec.encode(task);
       const results = await orpc.tasks.create(encoded);
@@ -295,9 +300,7 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       return { optimisticId, previousTasks };
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
+    onSettled: () => refetchAfterLastWrite(queryClient),
     onSuccess: (createdTasks, _variables, context) => {
       if (!context?.optimisticId) {
         return;
@@ -351,27 +354,34 @@ export function useTasks(options: UseTasksOptions = {}) {
   /**
    * A subtask of `parentId` titled as `item`, then `item` leaves the parent's
    * saved notes. Only once the subtask exists, so a failed create keeps it.
+   * Resolves to whether it was made.
    */
-  function makeSubtaskFromItem(parentId: string, item: ChecklistItem) {
-    createTask
-      .mutateAsync({ parentTaskId: parentId, title: item.text })
-      .then(() => {
-        const parent = queryClient
-          .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
-          ?.find((task) => task.id === parentId);
-        const description = parent
-          ? withoutItem(parent.description, item)
-          : null;
-        if (description !== null) {
-          updateTask.mutate({
-            id: parentId,
-            scope: "this",
-            task: { description },
-          });
-        }
-      })
-      // createTask's onError has already shown it.
-      .catch(() => undefined);
+  function makeSubtaskFromItem(
+    parentId: string,
+    item: ChecklistItem
+  ): Promise<boolean> {
+    return (
+      createTask
+        .mutateAsync({ parentTaskId: parentId, title: item.text })
+        .then(() => {
+          const parent = queryClient
+            .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+            ?.find((task) => task.id === parentId);
+          const description = parent
+            ? withoutItem(parent.description, item)
+            : null;
+          if (description !== null) {
+            updateTask.mutate({
+              id: parentId,
+              scope: "this",
+              task: { description },
+            });
+          }
+          return true;
+        })
+        // createTask's onError has already shown it.
+        .catch(() => false)
+    );
   }
 
   const deleteTask = useMutation({

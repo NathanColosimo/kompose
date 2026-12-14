@@ -4,11 +4,12 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
+import { formatScheduledAt } from "./temporal-utils";
 
 /**
- * Subtasks as the apps read them from the `tasks.list` cache. The rules are
- * the server's, from `@kompose/api/routers/task/subtasks`; see "Subtasks" in
- * documents/state.md.
+ * Subtasks as the apps read them from the `tasks.list` cache, and what both
+ * apps say about them. The rules are the server's, from
+ * `@kompose/api/routers/task/subtasks`; see "Subtasks" in documents/state.md.
  */
 
 /** A task's subtasks, in the order they were added. */
@@ -71,4 +72,81 @@ export function parentLeftBy(
       changes.startTime === undefined ? task.startTime : changes.startTime,
   };
   return isSubtaskInsideParent(schedule, parent) ? null : parent;
+}
+
+/** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
+export function subtaskWhen(
+  task: Pick<TaskSelectDecoded, "dueDate" | "startDate" | "startTime">,
+  today: Temporal.PlainDate,
+  timeZone: string
+): string | null {
+  if (task.startDate && task.startTime) {
+    return formatScheduledAt(
+      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
+      today
+    );
+  }
+  if (task.startDate) {
+    return task.startDate.toLocaleString(undefined, SHORT_DATE);
+  }
+  if (task.dueDate) {
+    return `Due ${task.dueDate.toLocaleString(undefined, SHORT_DATE)}`;
+  }
+  return null;
+}
+
+function subtasksWord(count: number) {
+  return count === 1 ? "subtask" : "subtasks";
+}
+
+/** `taskCount` tasks are being finished, with `openCount` subtasks still open. */
+export function finishSubtasksQuestion({
+  openCount,
+  taskCount,
+}: {
+  openCount: number;
+  taskCount: number;
+}) {
+  const word = subtasksWord(openCount);
+  const stay = openCount === 1 ? "stays" : "stay";
+  return {
+    message:
+      taskCount === 1
+        ? `Otherwise only this task is marked done, and its ${word} ${stay} open.`
+        : `Otherwise only the selected tasks are marked done, and their ${word} ${stay} open.`,
+    title: `Also finish ${openCount} open ${word}?`,
+  };
+}
+
+/**
+ * "Move 2 subtasks inside?", naming them: "Outline, Call teacher and 1
+ * more". Hermes has no `Intl.ListFormat`.
+ */
+export function moveSubtasksQuestion(subtasks: readonly { title: string }[]) {
+  const word = subtasksWord(subtasks.length);
+  const titles = subtasks.map((subtask) => subtask.title || "(No title)");
+  let named = titles.at(-1) ?? "";
+  if (titles.length > 3) {
+    named = `${titles.slice(0, 2).join(", ")} and ${titles.length - 2} more`;
+  } else if (titles.length > 1) {
+    named = `${titles.slice(0, -1).join(", ")} and ${named}`;
+  }
+  return {
+    message: `The new dates leave ${named} outside them. Moving keeps each one's time and length where it can.`,
+    move: `Move ${word}`,
+    title: `Move ${subtasks.length} ${word} inside?`,
+  };
+}
+
+/** "Its 3 subtasks go with it. ", before a delete's "This can't be undone." */
+export function subtasksGoing(count: number, taskCount = 1): string {
+  if (count === 0) {
+    return "";
+  }
+  if (taskCount > 1) {
+    return `Their ${count} ${subtasksWord(count)} go with them. `;
+  }
+  return count === 1
+    ? "Its subtask goes with it. "
+    : `Its ${count} subtasks go with it. `;
 }

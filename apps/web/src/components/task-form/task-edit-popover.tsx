@@ -10,7 +10,11 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import type { ChecklistItem } from "@kompose/state/checklist";
-import { readChecklist, withNotes } from "@kompose/state/checklist";
+import {
+  readChecklist,
+  withNotes,
+  writeChecklist,
+} from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
@@ -293,7 +297,8 @@ export function TaskEditPopover({
             editorRef={contentRef}
             hidden={false}
             key={other.id}
-            onClose={handleCancel}
+            // Back to the form underneath, whose unsaved edits wait for it.
+            onClose={() => setOtherId(null)}
             onShowTask={showTask}
             open={open}
             task={other}
@@ -659,6 +664,19 @@ function TaskEditForm({
     [handleSaveClick, open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
+  /** A failed create, whose toast has shown, puts the item back where it was. */
+  const makeSubtask = (item: ChecklistItem, index: number) =>
+    makeSubtaskFromItem(task.id, item).then((made) => {
+      if (!made) {
+        const { items, notes } = readChecklist(getValues("description"));
+        setValue(
+          "description",
+          writeChecklist(items.toSpliced(index, 0, item), notes),
+          { shouldDirty: true }
+        );
+      }
+    });
+
   const answer = (flags: { completeOpenSubtasks?: boolean }) => {
     if (!question || committed.current) {
       return;
@@ -678,11 +696,7 @@ function TaskEditForm({
         canRepeat={canRepeat}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
-        onMakeSubtask={
-          nestable
-            ? (item: ChecklistItem) => makeSubtaskFromItem(task.id, item)
-            : undefined
-        }
+        onMakeSubtask={nestable ? makeSubtask : undefined}
         scheduleError={parentLeft && outsideParentMessage(parentLeft)}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
@@ -940,7 +954,7 @@ function TaskFields({
   ) => void;
   onArrangeChecklist?: (description: string) => void;
   /** Turn a checklist item into a subtask with its text. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  onMakeSubtask?: (item: ChecklistItem, index: number) => void;
   /** Why the dates can't be saved, under them. */
   scheduleError?: string | null;
   savedTitle?: string;
