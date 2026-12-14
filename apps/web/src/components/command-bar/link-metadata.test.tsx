@@ -3,9 +3,41 @@ import type { LinkMeta } from "@kompose/api/routers/task/contract";
 import type { StateConfig } from "@kompose/state/config";
 import { stateConfigAtom } from "@kompose/state/config";
 import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
+import { parsedTask } from "@kompose/task-parser/parser";
+import { parseMarkup } from "@kompose/task-parser/spans";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { renderToString } from "react-dom/server";
+import { Temporal } from "temporal-polyfill";
+import { buildTaskDataFromParsed } from "./command-bar-create-task";
+
+test("a link preview fills the title and duration only for the submitted URL", () => {
+  const video = "https://youtu.be/abcdefghijk";
+  const preview: LinkMeta = {
+    durationSeconds: 600,
+    fetchedAt: "2026-11-10T00:00:00Z",
+    provider: "youtube",
+    title: "First video",
+    url: "https://www.youtube.com/watch?v=abcdefghijk",
+  };
+  function submit(url: string) {
+    const { text, spans } = parseMarkup(`[L:${url}]`);
+    const now = Temporal.Now.zonedDateTimeISO();
+    const parsed = parsedTask(text, now, spans, [], []);
+    return buildTaskDataFromParsed(parsed, { [video]: preview });
+  }
+
+  expect(submit("https://example.org/read")).toMatchObject({
+    durationMinutes: 30,
+    links: [{ provider: "unknown", url: "https://example.org/read" }],
+    title: "example.org",
+  });
+  expect(submit(video)).toMatchObject({
+    durationMinutes: 10,
+    links: [preview],
+    title: "First video",
+  });
+});
 
 function Previews({
   urls,

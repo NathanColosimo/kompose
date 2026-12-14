@@ -76,43 +76,35 @@ function draft(text: string, task: ParsedTask | null): TaskDraft {
   };
 }
 
-/** Round link media durations up to whole minutes. */
-function buildTaskDataFromParsed(
+function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
+  const [url] = parsed.links;
+  const first = url ? linkMetaMap[url] : undefined;
+  return {
+    durationMinutes:
+      parsed.durationMinutes ?? (first ? getLinkDurationMinutes(first) : null),
+    title: parsed.title || first?.title || (url ? fallbackTitle(url) : ""),
+  };
+}
+
+export function buildTaskDataFromParsed(
   parsed: TaskDraft,
-  linkMetaMap: Record<string, LinkMeta>,
-  firstLinkMeta: LinkMeta | undefined
+  linkMetaMap: Record<string, LinkMeta>
 ): ClientTaskInsertDecoded {
-  const links = dedupeLinks(
-    parsed.links.map((url) => {
-      if (linkMetaMap[url]) {
-        return linkMetaMap[url];
-      }
-      return {
+  const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
+  const links = parsed.links.map(
+    (url): LinkMeta =>
+      linkMetaMap[url] ?? {
         fetchedAt: new Date().toISOString(),
-        provider: "unknown" as const,
+        provider: "unknown",
         url,
-      };
-    })
+      }
   );
-
-  let title = parsed.title || firstLinkMeta?.title || "";
-  let durationMinutes = parsed.durationMinutes ?? 30;
-  const linkMinutes = firstLinkMeta
-    ? getLinkDurationMinutes(firstLinkMeta)
-    : null;
-  if (!parsed.durationMinutes && linkMinutes !== null) {
-    durationMinutes = linkMinutes;
-  }
-
-  if (!title && parsed.links.length > 0) {
-    title = fallbackTitle(parsed.links[0]);
-  }
 
   return {
     description: parsed.description ?? undefined,
     dueDate: parsed.dueDate ?? undefined,
-    durationMinutes,
-    links,
+    durationMinutes: durationMinutes ?? 30,
+    links: dedupeLinks(links),
     recurrence: parsed.recurrence ?? undefined,
     startDate: parsed.startDate ?? undefined,
     startTime: parsed.startTime ?? undefined,
@@ -194,8 +186,7 @@ export function CommandBarCreateTask({
   const isValid = parsed.title.length > 0 || parsed.links.length > 0;
 
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
-  const firstLinkMeta =
-    parsed.links.length > 0 ? linkMetaMap[parsed.links[0]] : undefined;
+  const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
 
   const tagQuery = useMemo(() => {
     const match = TAG_QUERY_PATTERN.exec(search);
@@ -230,8 +221,7 @@ export function CommandBarCreateTask({
   };
 
   const createFrom = (input: TaskDraft) => {
-    const taskData = buildTaskDataFromParsed(input, linkMetaMap, firstLinkMeta);
-    createTask.mutate(taskData);
+    createTask.mutate(buildTaskDataFromParsed(input, linkMetaMap));
   };
 
   const handleCreate = () => {
@@ -249,15 +239,6 @@ export function CommandBarCreateTask({
       createFrom(draft(text, await magic.resolve()));
     });
   };
-
-  const effectiveDuration =
-    parsed.durationMinutes ??
-    (firstLinkMeta ? getLinkDurationMinutes(firstLinkMeta) : null);
-
-  const createItemLabel =
-    parsed.title ||
-    firstLinkMeta?.title ||
-    (parsed.links[0] ? fallbackTitle(parsed.links[0]) : "New task from link");
 
   // Keep the command item value stable across async parsing so cmdk does not
   // drop selection when the preview label changes.
@@ -291,7 +272,9 @@ export function CommandBarCreateTask({
           <CommandItem onSelect={handleCreate} value={createItemValue}>
             <CheckIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate font-medium">{createItemLabel}</span>
+              <span className="truncate font-medium">
+                {title || "New task from link"}
+              </span>
               {parsed.description && (
                 <span
                   className={cn(
@@ -324,10 +307,10 @@ export function CommandBarCreateTask({
                   </PreviewBadge>
                 )}
 
-                {effectiveDuration !== null && (
+                {durationMinutes !== null && (
                   <PreviewBadge className={smartClassName}>
                     <ClockIcon className="size-3.5" />
-                    {formatDuration(effectiveDuration)}
+                    {formatDuration(durationMinutes)}
                   </PreviewBadge>
                 )}
 
