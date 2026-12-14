@@ -301,12 +301,26 @@ function getDueDateForOccurrence(params: {
   return params.occurrenceDate.add(offset).toString();
 }
 
-/** Compare recurrence objects (undefined treated as null). */
+/**
+ * Compare recurrence objects (undefined treated as null). Postgres returns
+ * jsonb keys in its own order, and toggling a weekday in an editor reorders
+ * `byDay`, so both are sorted before comparing.
+ */
 function isSameRecurrence(
   a: TaskRecurrence | null | undefined,
   b: TaskRecurrence | null | undefined
 ): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const text = (value: TaskRecurrence | null | undefined) => {
+    if (!value) {
+      return "null";
+    }
+    const rule =
+      value.freq === "WEEKLY"
+        ? { ...value, byDay: [...value.byDay].sort() }
+        : value;
+    return JSON.stringify(rule, Object.keys(rule).sort());
+  };
+  return text(a) === text(b);
 }
 
 /**
