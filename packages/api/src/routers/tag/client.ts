@@ -76,37 +76,32 @@ export class TagService extends Context.Service<TagService>()("TagService", {
         );
       }
 
-      const [existing] = yield* dbSelectTagById(userId, tagId);
-      if (!existing) {
-        return yield* Effect.fail(new TagNotFoundError({ tagId }));
-      }
+      const name = input.name?.trim();
+      if (name !== undefined) {
+        const [existing] = yield* dbSelectTagById(userId, tagId);
+        if (!existing) {
+          return yield* Effect.fail(new TagNotFoundError({ tagId }));
+        }
 
-      let nextName = existing.name;
-      if (input.name !== undefined) {
-        const trimmed = input.name.trim();
-        if (!trimmed) {
+        if (!name) {
           return yield* Effect.fail(
             new InvalidTagError({ message: "Tag name is required" })
           );
         }
 
-        if (trimmed !== existing.name) {
-          const conflicting = yield* dbSelectTagByName(userId, trimmed);
-          const hasConflict = conflicting.some((tag) => tag.id !== tagId);
-          if (hasConflict) {
-            return yield* Effect.fail(new TagConflictError({ name: trimmed }));
+        if (name !== existing.name) {
+          const conflicting = yield* dbSelectTagByName(userId, name);
+          if (conflicting.some((tag) => tag.id !== tagId)) {
+            return yield* Effect.fail(new TagConflictError({ name }));
           }
         }
-
-        nextName = trimmed;
       }
 
       // Drizzle leaves out undefined fields, so unset ones keep their value.
       const [updated] = yield* dbUpdateTag(userId, tagId, {
         color: input.color,
         icon: input.icon,
-        name: nextName,
-        updatedAt: new Date().toISOString(),
+        name,
       });
 
       if (!updated) {
