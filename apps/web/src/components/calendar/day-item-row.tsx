@@ -1,6 +1,5 @@
 "use client";
 
-import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
@@ -23,7 +22,7 @@ import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
-import { taskDetails } from "./events/task-event";
+import { taskDetails, taskMarkSwatch } from "./events/task-event";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,
@@ -149,7 +148,7 @@ function TaskItem({
 }) {
   const { updateTask } = useTasks();
   const isDone = task.status === "done";
-  const ink = tagInk(taskTagSwatch(task.tags) ?? tagColors.sky.swatch);
+  const ink = tagInk(taskMarkSwatch(task));
   const toggle = () =>
     updateTask.mutate({
       id: task.id,

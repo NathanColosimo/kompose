@@ -9,7 +9,7 @@ import { Temporal } from "temporal-polyfill";
 import { orpc } from "@/utils/orpc";
 import { DayItemRow } from "./day-item-row";
 
-test("a task with a date but no time has a colored checkbox and no all-day label", () => {
+function renderTask(tags: TaskSelectDecoded["tags"]) {
   const date = Temporal.PlainDate.from("2026-12-13");
   const now = Temporal.Now.instant();
   const task: TaskSelectDecoded = {
@@ -25,14 +25,14 @@ test("a task with a date but no time has a colored checkbox and no all-day label
     startDate: date,
     startTime: null,
     status: "todo",
-    tags: [],
+    tags,
     title: "Pick up a gift",
     updatedAt: now,
     userId: "user",
   };
   const store = createStore();
   store.set(stateConfigAtom, { orpc });
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={new QueryClient()}>
         <DayItemRow
@@ -42,7 +42,28 @@ test("a task with a date but no time has a colored checkbox and no all-day label
       </QueryClientProvider>
     </Provider>
   );
+}
+
+test("a task with a date but no time has a colored checkbox and no all-day label", () => {
+  const html = renderTask([]);
   expect(html).not.toContain("All day");
   expect(html).toContain("No time");
   expect(html).toContain(tagColors.sky.swatch);
+});
+
+test("the checkbox uses the tag color when available", () => {
+  const now = Temporal.Now.instant().toString();
+  const html = renderTask([
+    {
+      id: "tag",
+      name: "Outdoors",
+      icon: "Tag",
+      color: "sage",
+      userId: "user",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ]);
+  expect(html).toContain(tagColors.sage.swatch);
+  expect(html).not.toContain(tagColors.sky.swatch);
 });
