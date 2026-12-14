@@ -6,7 +6,7 @@ const CALENDAR_LIST_PATH = "/calendar/v3/users/me/calendarList";
 
 async function requestsOnConnect(watches?: { eventsExpireInMs: number }) {
   const { appRuntime, linked, saveWatch } = await createWatchAccount();
-  const { WebhookService } = await import("./webhook-service");
+  const { renewDueWatches } = await import("./webhook-service");
   const googleRequests: string[] = [];
   mockGoogleFetch((input) => {
     const { pathname } = new URL(String(input));
@@ -34,11 +34,7 @@ async function requestsOnConnect(watches?: { eventsExpireInMs: number }) {
       watches.eventsExpireInMs
     );
   }
-  await appRuntime.runPromise(
-    WebhookService.use((service) =>
-      service.renewDueWatches({ userId: linked.userId })
-    )
-  );
+  await appRuntime.runPromise(renewDueWatches(linked.userId));
   return googleRequests;
 }
 

@@ -6,7 +6,6 @@ import { TagService } from "./routers/tag/client";
 import { TaskService } from "./routers/task/client";
 import { WhoopService } from "./routers/whoop/service";
 import { LinkParserService } from "./services/link-parser/service";
-import { WebhookService } from "./webhooks/webhook-service";
 
 /**
  * Every service the API serves requests with. Built once per process by
@@ -22,7 +21,6 @@ const AppLayer = Layer.mergeAll(
   LinkParserService.layer,
   TagService.layer,
   TaskService.layer,
-  WebhookService.layer,
   WhoopService.layer,
   TelemetryLive
 );
