@@ -5,15 +5,12 @@ import {
   visibleCalendarsAtom,
   visibleCalendarsHydratedAtom,
 } from "./atoms/visible-calendars";
-import { setStorageAdapter } from "./storage";
+import { createWebStorageAdapter, setStorageAdapter } from "./storage";
 
 function createPreferences() {
   const storage = new Map<string, string | Promise<string | null>>();
   setStorageAdapter({
     getItem: (key) => storage.get(key) ?? null,
-    removeItem: (key) => {
-      storage.delete(key);
-    },
     setItem: (key, value) => {
       storage.set(key, value);
     },
@@ -25,6 +22,48 @@ function createPreferences() {
   };
   return { mountOnce, storage, store };
 }
+
+test("blocked localStorage keeps preferences usable in memory", () => {
+  const { mountOnce, storage, store } = createPreferences();
+  storage.set("visible-days-count", "3");
+  store.sub(visibleDaysCountAtom, () => undefined)();
+
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw new Error("Storage denied");
+    },
+  });
+  try {
+    setStorageAdapter(createWebStorageAdapter());
+    mountOnce();
+    expect(store.get(visibleDaysCountAtom)).toBe(3);
+    expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
+    expect(store.get(visibleCalendarsAtom)).toBeNull();
+    store.set(visibleCalendarsAtom, []);
+    expect(store.get(visibleCalendarsAtom)).toEqual([]);
+  } finally {
+    if (original) {
+      Object.defineProperty(globalThis, "localStorage", original);
+    } else {
+      Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  }
+});
+
+test("a rejected write keeps the selection without an unhandled rejection", async () => {
+  setStorageAdapter({
+    getItem: () => null,
+    setItem: () => Promise.reject(new Error("Storage full")),
+  });
+  const store = createStore();
+  store.set(visibleCalendarsAtom, []);
+  // Let the runtime report any unhandled rejection before this test ends.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  store.sub(visibleCalendarsAtom, () => undefined)();
+  expect(store.get(visibleCalendarsAtom)).toEqual([]);
+});
 
 test("a day-count change survives an older startup storage read", async () => {
   const read = Promise.withResolvers<string | null>();
