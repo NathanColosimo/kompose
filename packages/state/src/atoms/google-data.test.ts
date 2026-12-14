@@ -9,6 +9,7 @@ import { stateConfigAtom } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { setStorageAdapter } from "../storage";
 import {
+  calendarSelectionAtom,
   googleAccountsDataAtom,
   googleAccountsLoadedAtom,
   googleCalendarsDataAtom,
@@ -101,15 +102,25 @@ test("a failed calendar list keeps saved IDs while successful lists filter missi
     })
   ).rejects.toThrow("Calendar discovery failed");
 
-  const unsubscribe = store.sub(
-    resolvedVisibleCalendarIdsAtom,
-    () => undefined
-  );
+  const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
   try {
     expect(store.get(resolvedVisibleCalendarIdsAtom)).toEqual([
       { accountId: "personal", calendarId: "primary" },
     ]);
     expect(store.get(visibleCalendarsAtom)).toEqual(saved);
+
+    // The only row is unchecked, despite the saved ID on the failed account.
+    client.setQueryData(getGoogleCalendarsQueryKey("work"), [
+      { accountId: "work", calendar: { id: "primary" } },
+    ]);
+    await subscribersNotified();
+    expect(store.get(calendarSelectionAtom)).toMatchObject({
+      allShown: false,
+      totalCount: 1,
+      visibleCount: 0,
+    });
+    store.set(calendarSelectionAtom, "all");
+    expect(store.get(visibleCalendarsAtom)).toBeNull();
   } finally {
     unsubscribe();
     client.clear();

@@ -12,6 +12,8 @@ import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
 import type { CalendarIdentifier } from "./visible-calendars";
 import {
+  isCalendarVisible,
+  toggleCalendarSelection,
   visibleCalendarsAtom,
   visibleCalendarsHydratedAtom,
 } from "./visible-calendars";
@@ -156,6 +158,48 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
         query.data.some(({ calendar }) => calendar.id === calendarId)
       );
     });
+  }
+);
+
+export const calendarSelectionAtom = atom(
+  (get) => {
+    // A failed list keeps its saved IDs for events. Count only checked rows.
+    const visible = get(resolvedVisibleCalendarIdsAtom);
+    const calendars = get(googleCalendarsDataAtom).map(
+      ({ accountId, calendar }) => ({
+        calendar,
+        identifier: { accountId, calendarId: calendar.id },
+        shown: isCalendarVisible(visible, accountId, calendar.id),
+      })
+    );
+    const visibleCount = calendars.filter(({ shown }) => shown).length;
+    return {
+      accounts: get(googleAccountsDataAtom),
+      allShown: visibleCount === calendars.length,
+      calendarsOf: (accountId: string) =>
+        calendars.filter(
+          ({ identifier }) => identifier.accountId === accountId
+        ),
+      hasCalendars: calendars.length > 0,
+      isLoading: get(googleCalendarsLoadingAtom),
+      totalCount: calendars.length,
+      visibleCount,
+    };
+  },
+  (get, set, target: CalendarIdentifier | "all") => {
+    const { allShown, isLoading } = get(calendarSelectionAtom);
+    // The first toggle saves all other calendars. Wait for late lists so
+    // their calendars aren't hidden when they arrive.
+    if (isLoading) {
+      return;
+    }
+    if (target === "all") {
+      set(visibleCalendarsAtom, allShown ? [] : null);
+      return;
+    }
+    const saved =
+      get(visibleCalendarsAtom) ?? get(resolvedVisibleCalendarIdsAtom);
+    set(visibleCalendarsAtom, toggleCalendarSelection(saved, target));
   }
 );
 
