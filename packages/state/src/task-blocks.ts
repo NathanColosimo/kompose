@@ -218,8 +218,8 @@ function elapsedMinutes(slot: BlockSlot, { now, timeZone }: Clock): number {
 
 export interface AddTimeDraft {
   /**
-   * The block "Worked" confirms: the open block's ID, null for an unsplit
-   * task's slot, or undefined when nothing is left to confirm.
+   * The block "Worked" confirms: the open block at the task's slot, null for
+   * an unsplit task's slot, or undefined when nothing is left to confirm.
    */
   confirmBlockId: string | null | undefined;
   /** The block worked in so far: the task's slot. */
@@ -246,8 +246,17 @@ export function addTimeDraft(task: TaskSelectDecoded, clock: Clock) {
     return null;
   }
   const current = { durationMinutes, startDate, startTime };
+  // The block at the task's slot, which the form asks about. An edit can
+  // move it past another open block, so it isn't always the earliest.
   const confirmBlockId =
-    task.blocks.length === 0 ? null : openBlock(task.blocks)?.id;
+    task.blocks.length === 0
+      ? null
+      : task.blocks.find(
+          (block) =>
+            block.workedMinutes === null &&
+            block.startDate.equals(startDate) &&
+            block.startTime.equals(startTime)
+        )?.id;
   const today = clock.now.toPlainDate();
   const after =
     Temporal.PlainDate.compare(startDate, today) > 0 ? startDate : today;

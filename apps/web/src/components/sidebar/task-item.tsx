@@ -1,13 +1,14 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { openBlock } from "@kompose/api/routers/task/blocks";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
-import { workedOfPlanned } from "@kompose/state/task-blocks";
+import { canMoveSlot, workedOfPlanned } from "@kompose/state/task-blocks";
 import {
   formatDuration,
   formatScheduledAt,
@@ -48,10 +49,13 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
-      block: null,
+      // A split task's row moves the block it shows, as the server would.
+      block: openBlock(task.blocks) ?? null,
       task,
       type: "task",
     } satisfies DragData,
+    // Once every block is confirmed, nothing can move: Add time plans more.
+    disabled: !canMoveSlot(task),
     id: `task-${task.id}`,
   });
 

@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import {
   addTimeDraft,
   blockToConfirmOnDone,
+  confirmedWork,
   equalSplit,
   taskBlockTotals,
   taskPlacements,
@@ -104,18 +105,26 @@ describe("add time later", () => {
     expect(draft?.next.startDate).toEqual(date("2026-12-15"));
   });
 
-  test("starts from the open block as an editor shows it, unsaved", () => {
+  test("confirms the block as an editor moved it, past another open block", () => {
     const split = makeTask({
       blocks: [
-        block("morning", "2026-12-13 09:00", 120),
-        block("later", "2026-12-15 09:00", 120),
+        block("first", "2026-12-13 09:00", 45),
+        block("second", "2026-12-13 10:00", 15),
       ],
+      durationMinutes: 45,
     });
-    // Moved to 3 PM in the editor: nothing of it has happened by noon.
-    const draft = addTimeDraft({ ...split, startTime: time("15:00") }, noon);
-    expect(draft?.confirmBlockId).toBe("morning");
-    expect(draft?.workedMinutes).toBeNull();
-    expect(draft?.next.startTime).toEqual(time("15:00"));
+    // Moved to 11:00 in the editor, unsaved: the form asks about 11–11:45.
+    const edited = withEditedSlot(split, {
+      ...split,
+      startTime: time("11:00"),
+    });
+    const draft = addTimeDraft(edited, noon);
+    expect(draft?.current.startTime).toEqual(time("11:00"));
+    expect(draft && confirmedWork(draft, "worked", 45)).toEqual({
+      blockId: "first",
+      workedMinutes: 45,
+    });
+    expect(draft?.next.startTime).toEqual(time("11:00"));
   });
 
   test("has nothing to confirm once every block is", () => {

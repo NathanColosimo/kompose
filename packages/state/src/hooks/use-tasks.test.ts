@@ -70,39 +70,41 @@ test("confirming a block shows at once, is sent encoded, and comes back on failu
   expect(told.map((error) => error.message)).toEqual(["failed"]);
 });
 
+/** The task as the server sends it, with each block's worked minutes. */
+const answered = (worked: (number | null)[]) => ({
+  ...task,
+  blocks: task.blocks.map((block, index) => ({
+    ...block,
+    startDate: block.startDate.toString(),
+    startTime: block.startTime.toString(),
+    workedMinutes: worked[index],
+  })),
+  createdAt: "2026-12-01 09:00:00.000",
+  description: null,
+  dueDate: null,
+  durationMinutes: 120,
+  isException: false,
+  links: [],
+  recurrence: null,
+  seriesMasterId: null,
+  startDate: "2026-12-14",
+  startTime: "09:00:00",
+  status: "todo",
+  tags: [],
+  title: "Report",
+  updatedAt: "2026-12-13 12:00:00.000",
+  userId: "user",
+});
+
 test("add time shows the task the server returns, not a guess made before it answers", async () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(TASKS_QUERY_KEY, [task]);
   const whileSent: unknown[] = [];
-  const confirmed = {
-    blocks: task.blocks.map((block) => ({
-      ...block,
-      startDate: block.startDate.toString(),
-      startTime: block.startTime.toString(),
-      workedMinutes: block.id === BLOCK ? 120 : null,
-    })),
-    createdAt: "2026-12-01 09:00:00.000",
-    description: null,
-    dueDate: null,
-    durationMinutes: 120,
-    id: TASK,
-    isException: false,
-    links: [],
-    recurrence: null,
-    seriesMasterId: null,
-    startDate: "2026-12-14",
-    startTime: "09:00:00",
-    status: "todo",
-    tags: [],
-    title: "Report",
-    updatedAt: "2026-12-13 12:00:00.000",
-    userId: "user",
-  };
   const orpc = {
     tasks: {
       addBlock: () => {
         whileSent.push(queryClient.getQueryData(TASKS_QUERY_KEY));
-        return Promise.resolve(confirmed);
+        return Promise.resolve(answered([120, null]));
       },
     },
   } as unknown as StateConfig["orpc"];
@@ -134,30 +136,6 @@ test("confirming two blocks quickly keeps both shown while the second is sent", 
   const [second] = task.blocks.slice(1);
   const { promise: secondHeld, resolve: answerSecond } =
     Promise.withResolvers<void>();
-  const answered = (worked: (number | null)[]) => ({
-    ...task,
-    blocks: task.blocks.map((block, index) => ({
-      ...block,
-      startDate: block.startDate.toString(),
-      startTime: block.startTime.toString(),
-      workedMinutes: worked[index],
-    })),
-    createdAt: "2026-12-01 09:00:00.000",
-    description: null,
-    dueDate: null,
-    durationMinutes: 120,
-    isException: false,
-    links: [],
-    recurrence: null,
-    seriesMasterId: null,
-    startDate: "2026-12-14",
-    startTime: "09:00:00",
-    status: "todo",
-    tags: [],
-    title: "Report",
-    updatedAt: "2026-12-13 12:00:00.000",
-    userId: "user",
-  });
   const orpc = {
     tasks: {
       updateBlock: (input: { blockId: string }) =>

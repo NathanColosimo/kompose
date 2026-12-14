@@ -14,7 +14,6 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { openBlock } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -281,12 +280,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleTaskMoveDrop = useCallback(
     ({ block, task }: ActiveTask, startTime: Temporal.ZonedDateTime) => {
-      // A split task's block moves alone. Its row in the list moves its
-      // open block, as the server would, so the calendar shows it at once.
-      const movedBlock =
-        block ?? (task.blocks.length > 0 ? openBlock(task.blocks) : undefined);
-      if (movedBlock) {
-        const blockUpdate = buildBlockMoveUpdate(movedBlock, startTime);
+      // A split task's block moves alone.
+      if (block) {
+        const blockUpdate = buildBlockMoveUpdate(block, startTime);
         if (blockUpdate) {
           updateBlock.mutate(blockUpdate);
         }

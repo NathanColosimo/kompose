@@ -23,7 +23,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { withEditedSlot } from "@kompose/state/task-blocks";
+import { canMoveSlot, withEditedSlot } from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -637,6 +637,7 @@ function TaskEditForm({
         isSplit={task.blocks.length > 0}
         onArrangeChecklist={arrangeChecklist}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
+        slotLocked={!canMoveSlot(task)}
         values={shown}
       />
 
@@ -864,6 +865,7 @@ export function TaskCreateForm({
 
 function TaskFields({
   isSplit = false,
+  slotLocked = false,
   onArrangeChecklist,
   values,
   setField,
@@ -871,8 +873,13 @@ function TaskFields({
   loadingLinks,
   editForm,
 }: {
-  /** A split task is unscheduled by deleting its blocks, not its date. */
+  /** A split task is unscheduled by deleting its blocks, not by clearing its date. */
   isSplit?: boolean;
+  /**
+   * Every block of a split task is confirmed, so its date, time and length
+   * can't move: Add time plans more.
+   */
+  slotLocked?: boolean;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
@@ -939,6 +946,7 @@ function TaskFields({
                 "justify-start gap-2 text-left text-xs font-medium",
                 !startDate && "text-muted-foreground"
               )}
+              disabled={slotLocked}
               variant="outline"
             >
               <CalendarClock className="size-4 shrink-0" />
@@ -956,6 +964,11 @@ function TaskFields({
             <Calendar
               mode="single"
               onSelect={(date) => {
+                // Clicking the chosen day clears it; a split task's blocks
+                // keep their days.
+                if (!date && isSplit) {
+                  return;
+                }
                 const start = date ? pickerDateToTemporal(date) : null;
                 setField("startDate", start);
                 if (!start) {
@@ -998,12 +1011,14 @@ function TaskFields({
         </Popover>
 
         <TimePicker
+          disabled={slotLocked}
           onChange={(time) =>
             setField("startTime", time ? Temporal.PlainTime.from(time) : null)
           }
           value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
         />
         <DurationPicker
+          disabled={slotLocked}
           onChange={(minutes) => setField("durationMinutes", minutes)}
           value={durationMinutes}
         />
