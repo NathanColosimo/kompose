@@ -688,10 +688,13 @@ function TaskEditForm({
     if (!question || committed.current) {
       return;
     }
-    committed.current = true;
-    updateTask.mutate({ ...question.update, ...flags });
     setQuestion(null);
-    onClose();
+    // Through the same check, so a second question (the dates, after
+    // finishing) is asked here too and Cancel still keeps the draft.
+    if (updateTaskOrAsk({ ...question.update, ...flags }, setQuestion)) {
+      committed.current = true;
+      onClose();
+    }
   };
 
   return (
