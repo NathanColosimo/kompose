@@ -592,20 +592,22 @@ function inlineDetails(
     </Text>
   );
   return details.flatMap(({ icon, label: text, needsLabel, short, spoken }) => {
+    // "0/1" can be a checklist's and the subtasks', and a parent can share a
+    // tag's name.
+    const key = spoken ?? text;
     if (short || needsLabel) {
       return [
-        // "0/1" can be a checklist's and the subtasks'.
-        <View className="flex-row items-center gap-0.5" key={spoken ?? text}>
+        <View className="flex-row items-center gap-0.5" key={key}>
           <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
       ];
     }
     return [
-      <View key={`${text}-icon`}>
+      <View key={`${key}-icon`}>
         <Icon as={icon} className={meta} size={10 * scale} />
       </View>,
-      <View className="-ml-0.5" key={text}>
+      <View className="-ml-0.5" key={key}>
         {label(text)}
       </View>,
     ];
