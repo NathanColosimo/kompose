@@ -4,15 +4,13 @@ import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
 } from "@kompose/api/routers/task/contract";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-} from "@kompose/state/atoms/current-date";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks, useTasks } from "@kompose/state/hooks/use-tasks";
 import { blockToConfirmOnDone, slotWhen } from "@kompose/state/task-blocks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
+import { Temporal } from "temporal-polyfill";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,12 +48,15 @@ export function useAskWorkedBeforeDone() {
   const setQuestion = useSetAtom(workedQuestionAtom);
   return useCallback(
     (task: TaskSelectDecoded, finish: () => void) => {
+      const timeZone = store.get(timezoneAtom);
+      // The clock's atom ticks each minute: a block that ended since would
+      // be passed over.
       const block =
         task.status === "done"
           ? undefined
           : blockToConfirmOnDone(task, {
-              now: store.get(nowZonedDateTimeAtom),
-              timeZone: store.get(timezoneAtom),
+              now: Temporal.Now.zonedDateTimeISO(timeZone),
+              timeZone,
             });
       if (!block) {
         finish();
