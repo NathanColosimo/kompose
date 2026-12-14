@@ -577,7 +577,17 @@ function TaskForm({
           onMakeSubtask={makeSubtask}
         />
 
-        {task && canNest ? <TaskSubtasks parent={task} today={today} /> : null}
+        {task && canNest ? (
+          <TaskSubtasks
+            // The totals count the length and status being edited.
+            parent={{
+              ...task,
+              durationMinutes: draft.durationMinutes,
+              status: draft.status,
+            }}
+            today={today}
+          />
+        ) : null}
 
         {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">

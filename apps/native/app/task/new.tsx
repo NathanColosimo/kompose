@@ -28,7 +28,13 @@ export default function NewTaskScreen() {
       key={JSON.stringify(params)}
       parentTaskId={params.parentId ?? null}
       title={params.title}
-      without={new Set(params.without?.split(","))}
+      // A subtask can't repeat, so "daily" stays in its title.
+      without={
+        new Set([
+          ...(params.without?.split(",") ?? []),
+          ...(params.parentId ? ["repeat"] : []),
+        ])
+      }
     />
   );
 }
