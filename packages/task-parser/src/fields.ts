@@ -74,11 +74,8 @@ const AT_CUE_PATTERN = /(?:^|\s)(?:at|@)\s*$/iu;
 const HOUR_ON_PATTERN = /^\d{1,2}(?::[0-5]\d)?\s+on\s/iu;
 
 /** Restore a cue that sits just outside the labelled schedule. */
-function withScheduleContext(span: Span, text?: string) {
+function withScheduleContext(span: Span, text: string) {
   const phrase = span.text.trim();
-  if (!text) {
-    return phrase;
-  }
   const prefix = text.slice(0, span.start);
   // "between [12 and 1:30]": without its cue, "and" lists two times.
   if (BETWEEN_CUE_PATTERN.test(prefix) && AND_PATTERN.test(phrase)) {
@@ -351,19 +348,15 @@ function joinRanges(spans: Span[], text: string) {
  * is the title's put back in it, a stretch the model read as a repeat made
  * a start.
  */
-export function prepareSpans(original: Span[], text?: string) {
+export function prepareSpans(original: Span[], text: string) {
   // Both the model and the markup reader already return spans in text order.
-  let spans = original.some(
+  const ordered = original.some(
     (span, i) => span.start < (original[i - 1]?.start ?? 0)
   )
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
-  spans = onceNotRepeat(spans);
-  if (!text) {
-    return spans;
-  }
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
-  spans = joinRanges(spans, text);
+  const spans = joinRanges(onceNotRepeat(ordered), text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
@@ -456,7 +449,7 @@ function appendSchedule(
   span: Span,
   previous: Span | undefined,
   now: Temporal.ZonedDateTime,
-  text?: string
+  text: string
 ) {
   schedule.first ??= span;
   const last = schedule.pieces.at(-1);
@@ -464,30 +457,26 @@ function appendSchedule(
   const context = withScheduleContext(span, text);
   let piece = readWhen(context);
   if (last && previous?.label === span.label) {
-    const gap = text?.slice(previous.end, span.start);
-    if (gap !== undefined || span.start - previous.end <= 1) {
-      const joiner = scheduleJoiner(
-        gap ?? "",
-        last,
-        context === raw ? piece : readWhen(raw),
-        now
-      );
-      if (joiner !== null) {
-        schedule.pieces.pop();
-        piece = readWhen(`${last.text} ${joiner} ${raw}`);
-      }
+    const joiner = scheduleJoiner(
+      text.slice(previous.end, span.start),
+      last,
+      context === raw ? piece : readWhen(raw),
+      now
+    );
+    if (joiner !== null) {
+      schedule.pieces.pop();
+      piece = readWhen(`${last.text} ${joiner} ${raw}`);
     }
   }
   schedule.pieces.push(piece);
 }
 
-function proseJoiner(span: Span, previous: Span | undefined, text?: string) {
-  const gap = previous && text?.slice(previous.end, span.start);
-  return gap !== undefined &&
-    (previous?.end === span.start ||
-      (previous?.label === span.label && JOINER_PATTERN.test(gap)))
-    ? gap
-    : " ";
+function proseJoiner(span: Span, previous: Span | undefined, text: string) {
+  if (!previous || previous.end === span.start) {
+    return "";
+  }
+  const gap = text.slice(previous.end, span.start);
+  return previous.label === span.label && JOINER_PATTERN.test(gap) ? gap : " ";
 }
 
 function cleanField(text: string) {
@@ -555,14 +544,13 @@ function prosePart(
   spans: Span[],
   index: number,
   first: boolean,
-  text?: string
+  text: string
 ) {
-  const heading =
-    span.label === "D" && text ? noteHeading(spans, index, text) : "";
+  const heading = span.label === "D" ? noteHeading(spans, index, text) : "";
   const joiner = heading ? ". " : proseJoiner(span, spans[index - 1], text);
   const due = spans[index + 1];
   const context =
-    text && due?.label === "U"
+    due?.label === "U"
       ? deadlineContext(span, due, spans[index + 2], text)
       : "";
   return (first ? "" : joiner) + heading + span.text + context;
@@ -571,12 +559,11 @@ function prosePart(
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
-  text?: string
+  text: string
 ) {
   const spans = prepareSpans(original, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
-    text &&
     (hasStart || spans.some(({ label }) => label === "M")) &&
     ELAPSED_CUE.test(text.normalize("NFKC"));
   const prose = { D: "", M: "", R: "", T: "" };
@@ -624,7 +611,7 @@ function collectFields(
   return {
     hasStart,
     prose,
-    links: (text ? spans : original)
+    links: spans
       .filter(({ label }) => label === "L")
       .map(({ text: link }) => toLink(link)),
     startPieces: selectSchedule(schedule.S, correction),
@@ -689,7 +676,7 @@ export function resolveFields({
   now: Temporal.ZonedDateTime;
   spans: Span[];
   /** The input, so split fields keep their punctuation. */
-  text?: string;
+  text: string;
 }): TaskFields {
   const fields = collectFields(original, reference, text);
   const { prose, links, startPieces, duePieces, dueSpan } = fields;
@@ -763,7 +750,7 @@ const UNTIL_GAP_PATTERN =
   /\b(?<cue>until|till|til|thru|through|ending(?: on)?)\s*$/iu;
 
 /** As in "every Sunday through January". */
-export function deadlineEndsRepeat(spans: Span[], text?: string) {
+export function deadlineEndsRepeat(spans: Span[], text: string) {
   const due = spans
     .filter(({ label }) => label === "U")
     .sort((a, b) => a.start - b.start)[0];
@@ -771,10 +758,9 @@ export function deadlineEndsRepeat(spans: Span[], text?: string) {
 }
 
 /** Whether the first due span follows "until"/"through" (a repeat's end). */
-function repeatEndCue(due: Span | undefined, text?: string) {
+function repeatEndCue(due: Span | undefined, text: string) {
   const cue =
     due &&
-    text &&
     UNTIL_GAP_PATTERN.exec(
       text.slice(Math.max(0, due.start - 20), due.start)
     )?.groups?.cue?.toLowerCase();

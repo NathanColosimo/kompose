@@ -300,7 +300,7 @@ function fill(label: Label, make: () => string, field: keyof TaskFields) {
       continue;
     }
     const spans = [{ label, text: phrase, start: 0, end: phrase.length }];
-    if (resolveFields({ now, spans })[field] !== null) {
+    if (resolveFields({ now, spans, text: phrase })[field] !== null) {
       seen.add(phrase);
     }
   }
