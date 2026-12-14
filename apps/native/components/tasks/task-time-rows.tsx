@@ -8,7 +8,11 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
-import type { BlockState, WorkedChoice } from "@kompose/state/task-blocks";
+import type {
+  BlockState,
+  Clock,
+  WorkedChoice,
+} from "@kompose/state/task-blocks";
 import {
   addTimeDraft,
   blockState,
@@ -25,7 +29,6 @@ import { useAtomValue } from "jotai";
 import { CalendarClock, CircleCheck, CircleDashed } from "lucide-react-native";
 import React from "react";
 import { View } from "react-native";
-import type { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,
@@ -42,11 +45,6 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { durationOptionsFor, formatPlainTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
-
-interface Clock {
-  now: Temporal.ZonedDateTime;
-  timeZone: string;
-}
 
 /**
  * A timed task's scheduled blocks and the ways to add them, as the web's
