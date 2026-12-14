@@ -1,6 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { createTestUser } from "../user-fixture.test";
 
 /** The parts of a request that the fake Cronometer reads. */
 interface CronometerRequest {
@@ -114,9 +114,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         },
       },
     }));
-    const { db } = await import("@kompose/db/legacy");
-    const { DatabaseLive } = await import("@kompose/db");
-    const { user } = await import("@kompose/db/schema/auth");
+    const { appRuntime, context, db, id: userId } = await createTestUser();
     const { connectionTable } = await import("@kompose/db/schema/connection");
     const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
@@ -124,25 +122,6 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
     const { pluginsRouter } = await import("../plugins/router");
     const { cronometerRouter } = await import("./router");
     const { CronometerService } = await import("./service");
-    const runtime = ManagedRuntime.make(
-      Layer.mergeAll(DatabaseLive, CronometerService.layer)
-    );
-
-    const userId = `cronometer-sync-${crypto.randomUUID()}`;
-    const testUser = {
-      createdAt: new Date(),
-      email: `${userId}@example.com`,
-      emailVerified: true,
-      id: userId,
-      name: "Cronometer sync test",
-      updatedAt: new Date(),
-    };
-    await db.insert(user).values(testUser);
-    // These procedures consume only the services supplied by this runtime.
-    const context = {
-      "effect/context": await runtime.context(),
-      user: testUser,
-    } as import("../../context").Context;
     const connect = (password: string) =>
       call(cronometerRouter.connect, { email, password }, { context });
     const readRange = (startDate: string, endDate: string) =>
@@ -235,12 +214,11 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       cronometer.sessions.clear();
       cronometer.diary.set(cronometerDay(day), ["oats"]);
       cronometer.diary.delete(cronometerDay(emptiedDay));
-      const syncRecent = () =>
-        runtime.runPromise(
-          CronometerService.use((service) => service.syncRecent(userId))
-        );
-      await syncRecent();
-      await syncRecent();
+      const syncRecent = CronometerService.use((service) =>
+        service.syncRecent(userId)
+      );
+      await appRuntime.runPromise(syncRecent);
+      await appRuntime.runPromise(syncRecent);
       expect(signIns()).toBe(1);
       expect(published).toHaveLength(2);
       requests.length = 0;
@@ -295,8 +273,6 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       });
     } finally {
       fetchSpy.mockRestore();
-      await db.delete(user).where(eq(user.id, userId));
-      await runtime.dispose();
     }
   });
 });

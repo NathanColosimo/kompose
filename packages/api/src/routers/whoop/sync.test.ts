@@ -1,7 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import type { Effect } from "effect";
-import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
 describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
@@ -118,33 +117,18 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         },
       },
     }));
-    const { db } = await import("@kompose/db/legacy");
-    const { DatabaseLive } = await import("@kompose/db");
-    const { account, user } = await import("@kompose/db/schema/auth");
+    const { appRuntime, context, db, id: userId } = await createTestUser();
+    const { account } = await import("@kompose/db/schema/auth");
     const { connectionTable } = await import("@kompose/db/schema/connection");
     const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
     const { daysRouter } = await import("../days/router");
     const { WhoopService } = await import("./service");
-    const runtime = ManagedRuntime.make(
-      Layer.mergeAll(DatabaseLive, WhoopService.layer)
-    );
-
-    const userId = `whoop-sync-${crypto.randomUUID()}`;
-    const testUser = {
-      createdAt: new Date(),
-      email: `${userId}@example.com`,
-      emailVerified: true,
-      id: userId,
-      name: "WHOOP sync test",
-      updatedAt: new Date(),
-    };
     const accountId = `whoop-account-${crypto.randomUUID()}`;
     const connectionId = crypto.randomUUID();
     // WHOOP user IDs are integers; a random one keeps runs apart.
     const whoopUserId = String(Math.floor(Math.random() * 1e9));
     const now = new Date();
-    await db.insert(user).values(testUser);
     await db.insert(account).values({
       accessToken: "test-token",
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
@@ -161,16 +145,6 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       .insert(connectionTable)
       .values({ accountId, id: connectionId, pluginId: "whoop", userId });
 
-    const run = <A, E>(
-      use: (
-        service: (typeof WhoopService)["Service"]
-      ) => Effect.Effect<A, E, Layer.Success<typeof DatabaseLive>>
-    ) => runtime.runPromise(WhoopService.use(use));
-    // This procedure consumes only the services supplied by this runtime.
-    const context = {
-      "effect/context": await runtime.context(),
-      user: testUser,
-    } as import("../../context").Context;
     const readRange = (startDate: string, endDate: string) =>
       call(daysRouter.list, { endDate, startDate }, { context });
     const readDay = () => readRange(day, day);
@@ -297,8 +271,10 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       workout.score.kilojoule = 0;
       workout.score.strain = 9.9;
       const changed = (type: string, id: string, forUser = whoopUserId) =>
-        run((service) =>
-          service.dataChanged({ id, type, whoopUserId: forUser })
+        appRuntime.runPromise(
+          WhoopService.use((service) =>
+            service.dataChanged({ id, type, whoopUserId: forUser })
+          )
         );
       await changed("workout.updated", workoutId);
       expect(fetches.sort()).toEqual([...lists, "get workouts"].sort());
@@ -345,8 +321,11 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       }
       cycle.score.strain = 14;
       stepCount = 0;
-      await run((service) => service.syncRecent(userId));
-      await run((service) => service.syncRecent(userId));
+      const syncRecent = WhoopService.use((service) =>
+        service.syncRecent(userId)
+      );
+      await appRuntime.runPromise(syncRecent);
+      await appRuntime.runPromise(syncRecent);
       expect(fetches.sort()).toEqual(lists);
       expect(published).toHaveLength(5);
       const refreshed = (await readDay()).metrics;
@@ -390,8 +369,6 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       });
     } finally {
       fetchSpy.mockRestore();
-      await db.delete(user).where(eq(user.id, userId));
-      await runtime.dispose();
     }
   });
 });
