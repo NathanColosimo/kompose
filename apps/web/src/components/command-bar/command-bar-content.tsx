@@ -88,6 +88,7 @@ export function CommandBarContent({
   return (
     <Command
       className={className}
+      label={placeholder}
       onKeyDown={handleKeyDown}
       shouldFilter={view === "root"}
       size="lg"

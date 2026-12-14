@@ -3,7 +3,13 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom } from "jotai";
 import { useCallback } from "react";
-import { CommandDialog } from "@/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { CommandBarContent } from "./command-bar-content";
 
 export function CommandBar() {
@@ -21,13 +27,20 @@ export function CommandBar() {
   }, []);
 
   return (
-    <CommandDialog
-      onEscapeKeyDown={handleEscapeKeyDown}
-      onOpenChange={setOpen}
-      open={open}
-      size="lg"
-    >
-      {open ? <CommandBarContent onRequestClose={handleRequestClose} /> : null}
-    </CommandDialog>
+    <Dialog onOpenChange={setOpen} open={open}>
+      <DialogContent
+        className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        onEscapeKeyDown={handleEscapeKeyDown}
+        showCloseButton={false}
+      >
+        <DialogHeader className="sr-only">
+          <DialogTitle>Command Palette</DialogTitle>
+          <DialogDescription>Search for a command to run...</DialogDescription>
+        </DialogHeader>
+        {open ? (
+          <CommandBarContent onRequestClose={handleRequestClose} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
