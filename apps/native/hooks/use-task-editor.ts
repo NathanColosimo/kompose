@@ -5,6 +5,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { withEditedSlot } from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -283,7 +284,7 @@ export function useTaskEditor({
       write();
       return;
     }
-    askWorked([task], (confirm) =>
+    askWorked([withEditedSlot(task, draft)], (confirm) =>
       write()?.then(() => confirm?.(task.id), ignoreFailure)
     );
   }
