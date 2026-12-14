@@ -83,7 +83,10 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
-import { allDayRowHeight } from "@/components/calendar/all-day-bars";
+import {
+  allDayRowHeight,
+  allDayRowLabel,
+} from "@/components/calendar/all-day-bars";
 import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
 import { useBlockMenus } from "@/components/calendar/block-menu";
@@ -1311,16 +1314,16 @@ export default function CalendarTab() {
               style={allDayStyle}
             >
               <View
-                className="border-border items-end border-r pt-1.5 pr-2"
+                className="border-border items-end justify-center border-r pr-2"
                 style={{ width: TIME_GUTTER_WIDTH_PT }}
               >
                 <Text
                   adjustsFontSizeToFit
-                  className="text-muted-foreground text-[10px]"
+                  className="text-muted-foreground text-right text-[10px]"
                   maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
-                  All day
+                  {allDayRowLabel(pager.days, itemsByDay)}
                 </Text>
               </View>
               <DragSessionContext value={dragSession}>

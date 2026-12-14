@@ -1,3 +1,5 @@
+import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
@@ -1788,8 +1790,14 @@ export function AllDayBlock({
   );
 }
 
+const TASK_MARK_COLOR = tagColors.sky.swatch;
+
+export function useTaskMarkColor(task: TaskSelectDecoded) {
+  return useEventSurface(taskTagSwatch(task.tags) ?? TASK_MARK_COLOR).bar;
+}
+
 export function AllDayTaskBlock({
-  color,
+  color = TASK_MARK_COLOR,
   done,
   onPress,
   onToggleDone,
@@ -1810,7 +1818,7 @@ export function AllDayTaskBlock({
   const widths = blockWidths(width);
   return (
     <View
-      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${done ? "opacity-75" : ""}`}
+      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${done ? "opacity-75" : ""}`}
       style={[
         { height: ALL_DAY_BAR_PT * scale },
         taskCardStyle(color, surface),
@@ -1829,7 +1837,7 @@ export function AllDayTaskBlock({
       )}
       <Pressable
         accessibilityHint="Opens the task"
-        accessibilityLabel={`${title}, all day${done ? ", done" : ""}`}
+        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}`}
         accessibilityRole="button"
         className={`h-full min-w-0 flex-1 justify-center ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
         onPress={() => {

@@ -1,4 +1,19 @@
 import { MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
+import type { ItemsByDay } from "@kompose/state/day-items";
+import type { DayPager } from "./day-strip";
+
+export function allDayRowLabel(
+  days: Pick<DayPager["days"][number], "key" | "inView">[],
+  { allDay, allDayTasks }: Pick<ItemsByDay, "allDay" | "allDayTasks">
+) {
+  const visible = days.filter((day) => day.inView);
+  if (!visible.some((day) => allDayTasks.has(day.key))) {
+    return "All day";
+  }
+  return visible.some((day) => allDay.has(day.key))
+    ? "All day\n+ tasks"
+    : "Tasks";
+}
 
 /** An all-day bar's height, before the text scale. */
 export const ALL_DAY_BAR_PT = 20;
