@@ -24,6 +24,8 @@ import {
   isGoogleHolidayCalendarId,
 } from "./constants";
 
+export type WatchAccount = Pick<LinkedAccount, "id" | "accountId" | "userId">;
+
 export type Watch = Pick<
   WebhookSubscriptionSelect,
   "active" | "config" | "expiresAt" | "id" | "updatedAt"
@@ -134,7 +136,7 @@ export const deactivateEventsWatch = Effect.fn(
 
 /** Save a replacement before stopping the old channel. */
 export function renewWatch(
-  link: Pick<LinkedAccount, "id" | "accountId" | "userId">,
+  link: WatchAccount,
   target: WebhookSubscriptionConfigBase,
   existing?: Watch
 ) {
@@ -157,11 +159,12 @@ export function renewWatch(
       ? client.watchCalendarList(input)
       : client.watchCalendarEvents(target.calendarId, input);
     const channel = yield* request.pipe(
-      Effect.mapError(toProviderError(`${target.type}-watch`)),
-      Effect.catchTag("WebhookProviderError", (error) => {
+      Effect.catchTag("GoogleApiError", (error) => {
+        // GoogleApiError keeps Google's message only on its cause.
+        const message = formatUnknownCause(error.cause);
         const unsupported =
-          error.message.includes("pushNotSupportedForRequestedResource") ||
-          error.message.includes(
+          message.includes("pushNotSupportedForRequestedResource") ||
+          message.includes(
             "Push notifications are not supported by this resource."
           );
         if (list || !unsupported) {
@@ -170,9 +173,9 @@ export function renewWatch(
         return Effect.logWarning("GOOGLE_EVENTS_WEBHOOK_UNSUPPORTED", {
           accountId: link.id,
           calendarId: target.calendarId,
-          error,
-        }).pipe(Effect.as(undefined));
-      })
+        });
+      }),
+      Effect.mapError(toProviderError(`${target.type}-watch`))
     );
     if (!channel) {
       return;

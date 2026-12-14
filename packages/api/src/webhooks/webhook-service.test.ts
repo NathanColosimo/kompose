@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { webhookSubscriptionTable as subscriptions } from "@kompose/db/schema/webhook-subscription";
+import { eq } from "drizzle-orm";
 import { createWatchAccount, mockGoogleFetch } from "./watch-fixture.test";
 
 const DAY_MS = 86_400_000;
@@ -53,6 +55,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
         eventsExpireInMs: 3_600_000,
       });
       expect(googleRequests).toContain(CALENDAR_LIST_PATH);
+    });
+
+    test("an unsupported calendar does not interrupt setup for the others", async () => {
+      const { appRuntime, db, linked } = await createWatchAccount();
+      const { renewDueWatches } = await import("./webhook-service");
+      const reason = "pushNotSupportedForRequestedResource";
+      mockGoogleFetch((input, init) => {
+        const { pathname } = new URL(String(input));
+        if (pathname === CALENDAR_LIST_PATH) {
+          const items = ["unsupported", "work"].map((id) => ({
+            id,
+            summary: id,
+          }));
+          return Promise.resolve(Response.json({ items }));
+        }
+        if (pathname.endsWith("/unsupported/events/watch")) {
+          const error = { errors: [{ reason }] };
+          return Promise.resolve(Response.json({ error }, { status: 400 }));
+        }
+        const channel = JSON.parse(String(init?.body));
+        return Promise.resolve(
+          Response.json({ id: channel.id, resourceId: pathname })
+        );
+      });
+
+      await appRuntime.runPromise(renewDueWatches(linked.userId));
+      const rows = await db
+        .select({ config: subscriptions.config })
+        .from(subscriptions)
+        .where(eq(subscriptions.accountId, linked.id));
+      expect(rows.map(({ config }) => config.resourceId).sort()).toEqual([
+        "/calendar/v3/calendars/work/events/watch",
+        `${CALENDAR_LIST_PATH}/watch`,
+      ]);
     });
 
     test("a newly linked account, with no watches yet, goes to Google", async () => {

@@ -8,7 +8,6 @@ import {
 } from "@kompose/google-cal/client";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
-import type { LinkedAccount } from "../lib/linked-account";
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "../realtime/events";
 import { publishToUser } from "../realtime/sync";
 import { GoogleCalendarCacheService } from "../routers/google-cal/cache";
@@ -18,7 +17,7 @@ import {
   WebhookRepositoryError,
 } from "./errors";
 import { GOOGLE_PROVIDER } from "./google-cal/constants";
-import type { Watch } from "./google-cal/webhook-service";
+import type { Watch, WatchAccount } from "./google-cal/webhook-service";
 import {
   deactivateEventsWatch,
   isFresh,
@@ -36,7 +35,7 @@ interface GoogleChannelNotification {
 interface AccountWatches {
   activeEvents: { id: string; resourceId: string; calendarId: string }[];
   events: Map<string, Watch>;
-  link: LinkedAccount;
+  link: WatchAccount;
   list?: Watch;
 }
 
@@ -84,11 +83,7 @@ const loadAccountWatches = (params: { accountId?: string; userId: string }) =>
       let watches = accounts.get(linked.id);
       if (!watches) {
         watches = {
-          link: {
-            ...linked,
-            providerId: GOOGLE_PROVIDER,
-            userId: params.userId,
-          },
+          link: { ...linked, userId: params.userId },
           events: new Map(),
           activeEvents: [],
         };
@@ -113,7 +108,7 @@ const loadAccountWatches = (params: { accountId?: string; userId: string }) =>
   });
 
 const createGoogleClient = Effect.fn("WebhookService.createGoogleClient")(
-  function* ({ id: accountId, userId }: LinkedAccount) {
+  function* ({ id: accountId, userId }: WatchAccount) {
     yield* Effect.annotateCurrentSpan({ accountId, userId });
     const result = yield* Effect.tryPromise({
       catch: (cause) =>
@@ -254,28 +249,27 @@ export const handleGoogleNotification = Effect.fn(
   }
   const cache = yield* GoogleCalendarCacheService;
   const fields = { accountId, providerAccountId, userId };
-  let calendarId: string;
-  if (config.type === "google-calendar-list") {
-    calendarId = GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID;
-    yield* Effect.log("WEBHOOK_CALENDAR_LIST_CHANGED", fields);
-    yield* cache.invalidateCalendars(userId, accountId);
-  } else if (config.type === "google-calendar-events") {
-    calendarId = config.calendarId;
-    yield* Effect.log("WEBHOOK_CALENDAR_EVENTS_CHANGED", {
-      ...fields,
-      calendarId,
-    });
-    yield* cache.invalidateAllEvents(userId, accountId, calendarId);
-  } else {
-    return;
-  }
-
   // Cache keys use the local account ID. Clients use Google's ID.
-  yield* publishToUser(userId, {
-    payload: { accountId: providerAccountId, calendarId },
-    type: "google-calendar",
-  });
-  if (config.type === "google-calendar-list") {
-    yield* refreshAccount({ accountId, userId });
+  const publish = (calendarId: string) =>
+    publishToUser(userId, {
+      payload: { accountId: providerAccountId, calendarId },
+      type: "google-calendar",
+    });
+
+  switch (config.type) {
+    case "google-calendar-events":
+      yield* Effect.log("WEBHOOK_CALENDAR_EVENTS_CHANGED", {
+        ...fields,
+        calendarId: config.calendarId,
+      });
+      yield* cache.invalidateAllEvents(userId, accountId, config.calendarId);
+      return yield* publish(config.calendarId);
+    case "google-calendar-list":
+      yield* Effect.log("WEBHOOK_CALENDAR_LIST_CHANGED", fields);
+      yield* cache.invalidateCalendars(userId, accountId);
+      yield* publish(GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID);
+      return yield* refreshAccount({ accountId, userId });
+    default:
+      config satisfies never;
   }
 });
