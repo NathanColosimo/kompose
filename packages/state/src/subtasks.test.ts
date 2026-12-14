@@ -166,6 +166,10 @@ describe("newSubtaskStartDate", () => {
     const duePast = { ...project, dueDate: date(12), startDate: null };
     expect(newSubtaskStartDate(duePast, today)).toEqual(date(12));
   });
+  test("none for a parent that starts after its due date, as Do today leaves an overdue task", () => {
+    const overdue = { ...project, dueDate: date(14), startDate: today };
+    expect(newSubtaskStartDate(overdue, today)).toBeNull();
+  });
 });
 
 test("totals count the task and its subtasks, done in full or not at all", () => {

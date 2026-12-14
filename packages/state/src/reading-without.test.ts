@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { parsedTask } from "@kompose/task-parser/parser";
 import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
-import { readingWithout } from "./reading-without";
+import { readingOnDay, readingWithout } from "./reading-without";
 import { resolvedTitle, withReading } from "./task-reading";
 
 // A Wednesday.
@@ -124,4 +124,22 @@ test("a reading adds tags to the initial tag and preserves the chosen slot time"
   expect(draft.startTime).toEqual(now.toPlainTime());
   expect(draft.tagIds).toEqual(["home", "tag-work"]);
   expect(resolvedTitle(draft, read)).toBe("Call Sam");
+});
+
+test("on a given day, a time or repeat with no day of its own lands on it", () => {
+  const day = Temporal.PlainDate.from("2026-12-07");
+  const call = readingOnDay(reading("[T:Call teacher] [S:at 9am]"), day, now);
+  expect(call.startDate?.toString()).toBe("2026-12-07");
+  expect(call.startTime?.toString()).toBe("09:00:00");
+  const daily = readingOnDay(reading("[T:Review notes] [R:daily]"), day, now);
+  const once = readingWithout(daily, new Set(["repeat"]), now);
+  expect(once.title).toBe("Review notes daily");
+  expect(once.recurrence).toBeNull();
+  expect(once.startDate?.toString()).toBe("2026-12-07");
+  const dated = readingOnDay(
+    reading("[T:Bibliography] [S:dec 19 3pm]"),
+    day,
+    now
+  );
+  expect(dated.startDate?.toString()).toBe("2026-12-19");
 });

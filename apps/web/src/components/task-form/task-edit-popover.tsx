@@ -26,6 +26,7 @@ import {
   getProviderLabel,
   URL_REGEX,
 } from "@kompose/state/link-meta-utils";
+import { readingOnDay } from "@kompose/state/reading-without";
 import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -897,11 +898,20 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    // A subtask can't repeat, so "daily" stays in its title.
+    // A subtask's "at 9am" is on its preset day, inside the parent. It
+    // can't repeat, so "daily" stays in its title.
+    const onDay =
+      parsed && parent && initial.startDate
+        ? readingOnDay(
+            parsed,
+            initial.startDate,
+            Temporal.Now.zonedDateTimeISO()
+          )
+        : parsed;
     const read =
-      parsed &&
+      onDay &&
       taskReadingAfterEdits(
-        parsed,
+        onDay,
         parent ? { ...edits, recurrence: null } : edits
       );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };

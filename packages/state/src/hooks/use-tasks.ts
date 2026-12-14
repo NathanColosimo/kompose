@@ -37,6 +37,14 @@ import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import { scheduleProblem } from "../subtasks";
 
+/** A parent's subtasks in their new order. */
+type SubtaskOrder = Parameters<
+  StateConfig["orpc"]["tasks"]["reorderSubtasks"]
+>[0];
+
+/** The `userId` of a new task until the server has made it. */
+export const UNSAVED_USER_ID = "optimistic";
+
 /**
  * Creates and updates run one at a time, in order: each update sends a whole
  * description, so two quick checklist ticks landing out of order would drop
@@ -139,58 +147,6 @@ export function questionBeforeUpdate(
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
-}
-
-/** Puts a parent's subtasks in the order of `subtaskIds`, at once. */
-export function reorderSubtasksMutationOptions(
-  queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
-) {
-  return {
-    ...TASK_WRITES,
-    mutationFn: ({
-      parentTaskId,
-      subtaskIds,
-    }: Parameters<typeof orpc.tasks.reorderSubtasks>[0]) => {
-      // Queued behind adding a subtask, the order still holds the new one's
-      // stand-in ID, which the server doesn't know. Left out, it stays last.
-      const known = new Set(
-        queryClient
-          .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
-          ?.filter((task) => task.parentTaskId === parentTaskId)
-          .map(({ id }) => id)
-      );
-      return orpc.tasks.reorderSubtasks({
-        parentTaskId,
-        subtaskIds: subtaskIds.filter((id) => known.has(id)),
-      });
-    },
-    onError: (
-      error: Error,
-      _variables: unknown,
-      context: { previousTasks?: TaskSelectDecoded[] } | undefined
-    ) => {
-      notifyError?.(error);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
-    },
-    onMutate: async ({
-      subtaskIds,
-    }: Parameters<typeof orpc.tasks.reorderSubtasks>[0]) => {
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => {
-          const subtaskPosition = subtaskIds.indexOf(task.id);
-          return subtaskPosition === -1 ? task : { ...task, subtaskPosition };
-        })
-      );
-      return { previousTasks };
-    },
-    onSettled: () => refetchAfterLastWrite(queryClient),
-  };
 }
 
 /**
@@ -387,7 +343,7 @@ export function useTasks(options: UseTasksOptions = {}) {
         tags: optimisticTags,
         title: task.title,
         updatedAt: now,
-        userId: "optimistic",
+        userId: UNSAVED_USER_ID,
       };
 
       queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => [
@@ -482,9 +438,30 @@ export function useTasks(options: UseTasksOptions = {}) {
     );
   }
 
-  const reorderSubtasks = useMutation(
-    reorderSubtasksMutationOptions(queryClient, { notifyError, orpc })
-  );
+  /** Puts a parent's subtasks in the order of `subtaskIds`, at once. */
+  const reorderSubtasks = useMutation({
+    ...TASK_WRITES,
+    mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
+    onError: (err, _variables, context) => {
+      notifyError?.(err);
+      if (context?.previousTasks) {
+        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+      }
+    },
+    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      const previousTasks =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
+        old?.map((task) => {
+          const subtaskPosition = subtaskIds.indexOf(task.id);
+          return subtaskPosition === -1 ? task : { ...task, subtaskPosition };
+        })
+      );
+      return { previousTasks };
+    },
+    onSettled: () => refetchAfterLastWrite(queryClient),
+  });
 
   const deleteTask = useMutation({
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>

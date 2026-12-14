@@ -249,19 +249,6 @@ function ChecklistRow({
   // One subtask per click, however often it's clicked while that's saving.
   const [making, startMaking] = useTransition();
 
-  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
-    if (!by) {
-      return;
-    }
-    event.preventDefault();
-    // Moving its row can take the handle out of the document and back,
-    // which drops its focus.
-    const handle = event.currentTarget;
-    flushSync(() => onMove(by));
-    handle.focus();
-  }
-
   return (
     <li
       className={cn(
@@ -316,18 +303,56 @@ function ChecklistRow({
       >
         <X className="size-3.5" />
       </button>
-      <button
-        {...listeners}
-        aria-keyshortcuts="ArrowUp ArrowDown"
-        aria-label={`Reorder ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
-        ref={setActivatorNodeRef}
-        title="Drag, or press ↑ or ↓, to reorder"
-        type="button"
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+      <ReorderHandle
+        label={`Reorder ${row.text}`}
+        listeners={listeners}
+        onMove={onMove}
+        setActivatorNodeRef={setActivatorNodeRef}
+      />
     </li>
+  );
+}
+
+/** A sortable row's grip: drag it, or press ↑ or ↓ on it. */
+export function ReorderHandle({
+  label,
+  listeners,
+  onMove,
+  setActivatorNodeRef,
+}: Pick<ReturnType<typeof useSortable>, "listeners" | "setActivatorNodeRef"> & {
+  label: string;
+  /** One place up (-1) or down (1). */
+  onMove: (by: -1 | 1) => void;
+}) {
+  function handleKey(event: KeyboardEvent<HTMLButtonElement>) {
+    let by: -1 | 1;
+    if (event.key === "ArrowUp") {
+      by = -1;
+    } else if (event.key === "ArrowDown") {
+      by = 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    // Moving its row can take the handle out of the document and back,
+    // which drops its focus.
+    const handle = event.currentTarget;
+    flushSync(() => onMove(by));
+    handle.focus();
+  }
+
+  return (
+    <button
+      {...listeners}
+      aria-keyshortcuts="ArrowUp ArrowDown"
+      aria-label={label}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+      onKeyDown={handleKey}
+      ref={setActivatorNodeRef}
+      title="Drag, or press ↑ or ↓, to reorder"
+      type="button"
+    >
+      <GripVertical className="size-3.5" />
+    </button>
   );
 }

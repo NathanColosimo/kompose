@@ -19,12 +19,12 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { UNSAVED_USER_ID, useTasks } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
-import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useId } from "react";
+import { ReorderHandle } from "@/components/task-form/task-checklist";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
@@ -56,9 +56,12 @@ export function TaskSubtasks({
   );
   const done = subtasks.filter((task) => task.status === "done").length;
   const ids = subtasks.map(({ id }) => id);
+  // Until a new subtask has its ID from the server, an order with it in
+  // would name a task the server doesn't know.
+  const adding = subtasks.some((task) => task.userId === UNSAVED_USER_ID);
 
   function move(from: number, to: number) {
-    if (to < 0 || to >= ids.length || from === to) {
+    if (adding || to < 0 || to >= ids.length || from === to) {
       return;
     }
     reorderSubtasks.mutate({
@@ -97,7 +100,11 @@ export function TaskSubtasks({
         onDragEnd={handleDragEnd}
         sensors={sensors}
       >
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          disabled={adding}
+          items={ids}
+          strategy={verticalListSortingStrategy}
+        >
           <ul>
             {subtasks.map((subtask, index) => (
               <SubtaskRow
@@ -157,15 +164,6 @@ function SubtaskRow({
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
 
-  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
-    if (!by) {
-      return;
-    }
-    event.preventDefault();
-    onMove(by);
-  }
-
   return (
     <li
       className={cn(
@@ -210,18 +208,12 @@ function SubtaskRow({
           className="text-muted-foreground size-3.5 shrink-0"
         />
       </button>
-      <button
-        {...listeners}
-        aria-keyshortcuts="ArrowUp ArrowDown"
-        aria-label={`Reorder ${title}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
-        ref={setActivatorNodeRef}
-        title="Drag, or press ↑ or ↓, to reorder"
-        type="button"
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+      <ReorderHandle
+        label={`Reorder ${title}`}
+        listeners={listeners}
+        onMove={onMove}
+        setActivatorNodeRef={setActivatorNodeRef}
+      />
     </li>
   );
 }

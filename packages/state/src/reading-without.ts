@@ -84,3 +84,16 @@ export function readingWithout(
     text,
   };
 }
+
+/**
+ * `read` with a time or repeat that names no day of its own ("at 9am",
+ * "daily") on `day` instead of today.
+ */
+export function readingOnDay(
+  read: ParsedTask,
+  day: Temporal.PlainDate,
+  now: Temporal.ZonedDateTime
+): ParsedTask {
+  const { spans, text } = read;
+  return { ...read, ...resolveFields({ defaultDay: day, now, spans, text }) };
+}

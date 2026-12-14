@@ -52,14 +52,18 @@ export function outsideParent(
 /**
  * Where a subtask added to `parent` starts: with the parent, or, for a
  * parent without a start date, today while today is inside its range and
- * its due date after.
+ * its due date after. Nowhere for a parent that starts after its due date,
+ * where no day is inside.
  */
 export function newSubtaskStartDate(
   parent: Pick<TaskSelectDecoded, "dueDate" | "startDate">,
   today: Temporal.PlainDate
-): Temporal.PlainDate {
+): Temporal.PlainDate | null {
   if (parent.startDate) {
-    return parent.startDate;
+    return parent.dueDate &&
+      Temporal.PlainDate.compare(parent.startDate, parent.dueDate) > 0
+      ? null
+      : parent.startDate;
   }
   return parent.dueDate && Temporal.PlainDate.compare(today, parent.dueDate) > 0
     ? parent.dueDate
