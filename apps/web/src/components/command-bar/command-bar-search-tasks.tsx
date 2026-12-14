@@ -26,6 +26,7 @@ import {
   CircleIcon,
   InboxIcon,
 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
@@ -206,9 +207,9 @@ export function CommandBarSearchTasks({
   const timeZone = useAtomValue(timezoneAtom);
 
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
-  const applyCommandBarTaskOpenRequest = useSetAtom(
-    applyCommandBarTaskOpenRequestAtom
-  );
+  const pathname = usePathname();
+  const { push } = useRouter();
+  const openTask = useSetAtom(applyCommandBarTaskOpenRequestAtom);
 
   const { todo, done } = useMemo(() => {
     const searchable = (tasks ?? []).filter(
@@ -233,11 +234,11 @@ export function CommandBarSearchTasks({
         return;
       }
 
-      applyCommandBarTaskOpenRequest(request);
+      openTask(request, { pathname }, push);
 
       setCommandBarOpen(false);
     },
-    [selectionMode, applyCommandBarTaskOpenRequest, setCommandBarOpen]
+    [selectionMode, openTask, pathname, push, setCommandBarOpen]
   );
 
   if (isLoading) {
