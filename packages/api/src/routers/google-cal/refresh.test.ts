@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { Effect, Exit, Option } from "effect";
+import { Effect, Exit } from "effect";
 
 // An in-memory Redis behind the real cache and realtime code, so the test
 // checks what a write leaves cached and who hears about it.
@@ -36,7 +36,12 @@ const { GoogleCalendarCacheService } = await import("./cache");
 const { invalidateGoogleCalendarEvents } = await import("./refresh");
 
 const user = "user-1";
-const account = "account-1";
+const link = {
+  accountId: "provider-1",
+  id: "account-1",
+  providerId: "google",
+  userId: user,
+} as const;
 const event = (id: string) => ({
   end: { dateTime: "2026-11-16T09:30:00-05:00" },
   id,
@@ -52,27 +57,24 @@ const cachedAfter = <A, E>(
 ) =>
   Effect.gen(function* () {
     const cache = yield* GoogleCalendarCacheService;
-    for (const calendarId of ["work", "home", "other"]) {
-      yield* cache.setCachedEvents(user, account, calendarId, ...range, [
-        event(occurrence),
-      ]);
+    const list = (calendarId: string) =>
+      cache.events(link, calendarId, ...range);
+    const single = (eventId: string) => cache.event(link, "work", eventId);
+    const calendarIds = ["work", "home", "other"];
+    const eventIds = [occurrence, "series", "unrelated"];
+    for (const calendarId of calendarIds) {
+      yield* Effect.succeed([event(occurrence)]).pipe(list(calendarId));
     }
-    for (const eventId of [occurrence, "series", "unrelated"]) {
-      yield* cache.setCachedEvent(
-        user,
-        account,
-        "work",
-        eventId,
-        event(eventId)
-      );
+    for (const eventId of eventIds) {
+      yield* Effect.succeed(event(eventId)).pipe(single(eventId));
     }
 
     const exit = yield* Effect.exit(
       write.pipe(
         Effect.ensuring(
           invalidateGoogleCalendarEvents({
-            accountId: account,
-            linkedAccountId: account,
+            accountId: link.accountId,
+            linkedAccountId: link.id,
             eventId: occurrence,
             userId: user,
             ...params,
@@ -81,30 +83,13 @@ const cachedAfter = <A, E>(
       )
     );
 
-    const lists: string[] = [];
-    for (const calendarId of ["work", "home", "other"]) {
-      const list = yield* cache.getCachedEvents(
-        user,
-        account,
-        calendarId,
-        ...range
-      );
-      if (Option.isSome(list)) {
-        lists.push(calendarId);
-      }
-    }
-    const events: string[] = [];
-    for (const eventId of [occurrence, "series", "unrelated"]) {
-      const cached = yield* cache.getCachedEvent(
-        user,
-        account,
-        "work",
-        eventId
-      );
-      if (Option.isSome(cached)) {
-        events.push(eventId);
-      }
-    }
+    const miss = Effect.fail("cache miss");
+    const lists = yield* Effect.filter(calendarIds, (id) =>
+      miss.pipe(list(id), Effect.isSuccess)
+    );
+    const events = yield* Effect.filter(eventIds, (id) =>
+      miss.pipe(single(id), Effect.isSuccess)
+    );
     const told = published.map(({ message }) => message.payload.calendarId);
     return { events, exit, lists, told };
   }).pipe(Effect.provide(GoogleCalendarCacheService.layer), Effect.runPromise);
