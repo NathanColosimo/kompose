@@ -8,6 +8,7 @@ import {
 import { monthDate } from "@kompose/state/month-grid";
 import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import type { Temporal } from "temporal-polyfill";
 import {
   dashboardResponsiveLayoutAtom,
@@ -106,19 +107,28 @@ export const openDayFromWeekAtom = atom(
   }
 );
 
-/**
- * The day of the agenda's top row, with the date its list starts from: a
- * list from another date hasn't scrolled yet.
- */
-export const agendaTopDayAtom = atom<{
-  day: Temporal.PlainDate;
-  start: Temporal.PlainDate;
-} | null>(null);
+// Match AgendaList's React key. Picking the same day can give us a new
+// PlainDate without replacing the scrolled list.
+const agendaStartAtom = selectAtom(
+  currentDateAtom,
+  (day) => day,
+  (previous, next) => previous.equals(next)
+);
+
+/** Each agenda list starts with its own first day at the top. */
+export const agendaListAtom = atom((get) => {
+  // Switching views also replaces the list, even when the date stays put.
+  get(calendarViewAtom);
+  const start = get(agendaStartAtom);
+  const topDay = atom(start);
+  // The dashboard can unmount and reopen on the same date.
+  topDay.onMount = (set) => () => set(start);
+  return topDay;
+});
 
 /** The View menu's Agenda: a new list from today, as on the phone. */
 export const showAgendaAtom = atom(null, (get, set) => {
   set(calendarViewAtom, "agenda");
-  set(agendaTopDayAtom, null);
   set(openedFromWeekAtom, false);
   set(currentDateAtom, get(todayPlainDateAtom));
 });
@@ -151,9 +161,8 @@ export const titleDaysAtom = atom((get) => {
   if (view === "month") {
     return [get(currentDateAtom)];
   }
-  const start = get(currentDateAtom);
-  const top = get(agendaTopDayAtom);
-  return [top?.start.equals(start) ? top.day : start];
+  const topDayAtom = get(agendaListAtom);
+  return [get(topDayAtom)];
 });
 
 /**
