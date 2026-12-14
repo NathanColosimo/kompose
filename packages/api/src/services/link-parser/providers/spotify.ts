@@ -1,3 +1,4 @@
+import { spotifyResourceType } from "@kompose/db/schema/link";
 import { env } from "@kompose/env";
 import { Effect } from "effect";
 import { HttpClientRequest } from "effect/http";
@@ -15,7 +16,7 @@ const SPOTIFY_URL =
 
 const spotifyResource = z.object({
   id: z.string(),
-  resourceType: z.enum(["track", "episode", "show", "album"]),
+  resourceType: spotifyResourceType,
 });
 
 const spotifyTokenResponse = z.object({
