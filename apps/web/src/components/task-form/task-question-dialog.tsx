@@ -88,10 +88,7 @@ export function TaskQuestionContent({
   };
   switch (question.kind) {
     case "completeOpenSubtasks": {
-      const { message, title } = finishSubtasksQuestion({
-        openCount: question.openCount,
-        taskCount: 1,
-      });
+      const { message, title } = finishSubtasksQuestion(question.openCount);
       return (
         <AlertDialogContent {...focus}>
           <AlertDialogHeader>

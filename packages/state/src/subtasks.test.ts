@@ -118,13 +118,13 @@ test("the refusal names the parent and its dates, without formatRange, which Her
 });
 
 test("the questions and the delete warning count and name the subtasks", () => {
-  expect(finishSubtasksQuestion({ openCount: 1, taskCount: 1 })).toEqual({
+  expect(finishSubtasksQuestion(1)).toEqual({
     message:
       "Otherwise only this task is marked done, and its subtask stays open.",
     title: "Also finish 1 open subtask?",
   });
-  expect(finishSubtasksQuestion({ openCount: 3, taskCount: 2 }).message).toBe(
-    "Otherwise only the selected tasks are marked done, and their subtasks stay open."
+  expect(finishSubtasksQuestion(3).message).toBe(
+    "Otherwise only this task is marked done, and its subtasks stay open."
   );
   expect(moveSubtasksQuestion([outline, call])).toEqual({
     message:
@@ -140,7 +140,7 @@ test("the questions and the delete warning count and name the subtasks", () => {
   );
   expect(subtasksGoing(0)).toBe("");
   expect(subtasksGoing(1)).toBe("Its subtask goes with it. ");
-  expect(subtasksGoing(3, 2)).toBe("Their 3 subtasks go with them. ");
+  expect(subtasksGoing(3)).toBe("Its 3 subtasks go with it. ");
 });
 
 test("a subtask's row says when it's planned, most exact first", () => {
