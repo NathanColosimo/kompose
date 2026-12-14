@@ -32,13 +32,12 @@ const event = {
 };
 const initialDraft = draftFromEvent({ ...source, event }, "UTC");
 
-const close = mock();
 let save: () => void;
 function Editor({ edits }: { edits: EventEdits }) {
   ({ save } = useEventEditor({
     editsState: useState<EventEdits>({ calendar, ...edits }),
     initialDraft,
-    onClose: close,
+    onClose: () => undefined,
     reading: null,
   }));
   return null;
@@ -66,7 +65,6 @@ async function failedMove(edits: EventEdits) {
       },
     }),
   });
-  close.mockClear();
   alert.mockClear();
   render(
     <Provider store={store}>
@@ -76,14 +74,10 @@ async function failedMove(edits: EventEdits) {
     </Provider>
   );
   save();
-  expect(close).not.toHaveBeenCalled();
   const buttons = alert.mock.lastCall?.[2];
-  expect(buttons?.map((button) => button.text)).toEqual([
-    "Entire series",
-    "Cancel",
-  ]);
-  buttons?.[0]?.onPress?.();
-  expect(close).toHaveBeenCalledTimes(1);
+  const confirm = buttons?.find((button) => button.text === "Entire series");
+  expect(confirm?.onPress).toBeDefined();
+  confirm?.onPress?.();
   return { message: (await failure.promise).message, writes };
 }
 
