@@ -47,3 +47,28 @@ export function matchParts(text: string, search: string): TextPart[] {
   }
   return parts;
 }
+
+const SPACES = /\s+/gu;
+const CUT_WORD = /^\S*\s/u;
+const LEAD_CHARACTERS = 24;
+
+/** Keep the first match visible when a search row truncates the end of the line. */
+export function lineWith(
+  text: string | undefined,
+  query: string
+): string | null {
+  const line = (text ?? "").replace(SPACES, " ").trim();
+  const [first, second] = matchParts(line, query);
+  if (first?.isMatch) {
+    return line;
+  }
+  if (!(first && second)) {
+    return null;
+  }
+  const before = first.text;
+  if (before.length <= LEAD_CHARACTERS) {
+    return line;
+  }
+  const lead = before.slice(-LEAD_CHARACTERS).replace(CUT_WORD, "");
+  return `…${lead}${line.slice(before.length)}`;
+}

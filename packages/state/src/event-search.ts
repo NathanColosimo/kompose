@@ -6,7 +6,7 @@ import type {
 } from "./atoms/google-data";
 import type { ByDay, DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder, eventKey, googleEventsByDay } from "./day-items";
-import { matchParts } from "./match-parts";
+import { lineWith } from "./match-parts";
 import { startOfDayZoned } from "./temporal-utils";
 
 type FoundEvent = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -21,31 +21,6 @@ export type SearchRow = {
 );
 
 const NO_ITEMS: ByDay<never> = new Map();
-
-const SPACES = /\s+/gu;
-/** What is left of a word cut in two, at the start of a text. */
-const CUT_WORD = /^\S*\s/u;
-
-const LEAD_CHARACTERS = 24;
-
-/** `text` as one line from just before the match, so a row that cuts the line's end shows it. */
-function lineWith(text: string | undefined, query: string): string | null {
-  const line = (text ?? "").replace(SPACES, " ").trim();
-  const [first, second] = matchParts(line, query);
-  if (first?.isMatch) {
-    return line;
-  }
-  if (!(first && second)) {
-    return null;
-  }
-  const before = first.text;
-  if (before.length <= LEAD_CHARACTERS) {
-    return line;
-  }
-  // From a whole word on.
-  const lead = before.slice(-LEAD_CHARACTERS).replace(CUT_WORD, "");
-  return `…${lead}${line.slice(before.length)}`;
-}
 
 export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,
