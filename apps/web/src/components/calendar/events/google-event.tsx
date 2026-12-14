@@ -173,7 +173,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     // biome-ignore lint/a11y/useSemanticElements: a button can't hold the lock tooltip (see openOnEnterOrSpace)
     <div
       className={cn(
-        "group bg-background pointer-events-auto relative rounded-md p-px",
+        "group pointer-events-auto relative rounded-md pt-px",
         BLOCK_RAISE_CLASS,
         isEditable ? "cursor-grab" : "cursor-default opacity-90",
         isDragging || isMoving ? "opacity-0" : ""
@@ -297,7 +297,7 @@ export const GoogleCalendarEventPreview = memo(
 
     return (
       <div
-        className="bg-background w-48 cursor-grabbing rounded-md p-px shadow-lg"
+        className="w-48 cursor-grabbing rounded-md shadow-lg"
         style={isShortEvent ? { height: shortEventHeight } : undefined}
       >
         <div

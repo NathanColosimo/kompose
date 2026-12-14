@@ -21,7 +21,7 @@ export function calculateEventPosition(
 
 /**
  * Pixels per indent level: the edge and color bar of the item underneath
- * stay in view, and its text (10px in from its edge) stays covered.
+ * stay in view, and its text stays covered.
  */
 const STACK_INDENT_PX = 9;
 /** Deeper levels stop indenting, so a block never gets too narrow to read. */
@@ -40,11 +40,10 @@ export function blockStackStyle(zIndex: number | undefined) {
  * so an item underneath shows its whole span and both resize grips. Not on
  * hover: a raised block would hide everything stacked on it and cover the
  * create and drag previews. A keyboard-focused block rises too, so its
- * focus ring shows in full. The ring drawn outside the box fills the gap
- * to a side-by-side neighbour, so nothing underneath shows through it.
+ * focus ring shows in full.
  */
 export const BLOCK_RAISE_CLASS =
-  "z-(--block-z) shadow-[0_0_0_1px_var(--background)] data-[state=open]:z-50 aria-expanded:z-50 focus-visible:z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+  "z-(--block-z) data-[state=open]:z-50 aria-expanded:z-50 focus-visible:z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
 /**
  * Left and width for a timed block from its collision layout: indent by its
@@ -60,7 +59,6 @@ export function blockHorizontalStyle(
     Math.min(layout?.stackDepth ?? 0, MAX_STACK_INDENT_LEVELS) *
     STACK_INDENT_PX;
   const rest = `(100% - ${indent}px)`;
-  // A 1px gap each side, filled by the block's outer ring (BLOCK_RAISE_CLASS).
   return {
     left: `calc(${rest} * ${column / columns} + ${indent + 1}px)`,
     width: `calc(${rest} * ${span / columns} - 2px)`,

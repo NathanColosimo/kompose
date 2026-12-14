@@ -89,7 +89,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
   return (
     <div
       className={cn(
-        "bg-background pointer-events-auto absolute rounded-md p-px",
+        "pointer-events-auto absolute rounded-md pt-px",
         BLOCK_RAISE_CLASS,
         "has-[:focus-visible]:z-50 has-[[aria-expanded=true]]:z-50 has-[[data-state=open]]:z-50"
       )}
