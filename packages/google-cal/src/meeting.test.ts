@@ -9,6 +9,19 @@ test("a quoted Zoom href keeps the password without the HTML quotes", () => {
   }
 });
 
+test("only the href decodes HTML query separators", () => {
+  const url = "https://zoom.us/j/123?uname=Pat&amp;pwd=AbC";
+  for (const description of [
+    `<a href=' ${url}'>Join</a>`,
+    `<a HREF = "${url}">Join</a>`,
+  ]) {
+    expect(extractMeetingLink({ description })?.url).toBe(
+      "https://zoom.us/j/123?uname=Pat&pwd=AbC"
+    );
+  }
+  expect(extractMeetingLink({ description: url })?.url).toBe(url);
+});
+
 test("mixed-case HTTP(S) links keep their spelling in every source", () => {
   const url = "HtTpS://Meet.Google.com/AbC";
   for (const event of [

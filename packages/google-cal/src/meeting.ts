@@ -34,7 +34,10 @@ function ruleIndex(hostname: string): number {
   return index === -1 ? OTHER_MEETING : index;
 }
 
-const URL_REGEX = /https?:\/\/[^\s<>"]+/giu;
+// In HTML, the matching quote ends the href. A bare URL can contain apostrophes.
+const URL_REGEX =
+  /\bhref\s*=\s*(?<quote>["'])\s*(?<href>https?:\/\/[^\s<>]+?)\s*\k<quote>|https?:\/\/[^\s<>"]+/giu;
+const HTML_AMPERSAND = /&(?:amp|#0*38|#x0*26);/giu;
 
 function* meetingUrls(event: Partial<GoogleEvent>) {
   for (const entry of event.conferenceData?.entryPoints ?? []) {
@@ -47,11 +50,8 @@ function* meetingUrls(event: Partial<GoogleEvent>) {
     if (!text) {
       continue;
     }
-    for (const { 0: url, index } of text.matchAll(URL_REGEX)) {
-      // Apostrophes can be part of a URL or delimit a quoted href.
-      yield text[index - 1] === "'" && url.endsWith("'")
-        ? url.slice(0, -1)
-        : url;
+    for (const match of text.matchAll(URL_REGEX)) {
+      yield match.groups?.href?.replace(HTML_AMPERSAND, "&") ?? match[0];
     }
   }
 }
