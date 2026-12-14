@@ -1,12 +1,10 @@
 import { env } from "@kompose/env";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { Effect, Predicate } from "effect";
 import { z } from "zod";
 import { authed } from "../..";
+import { sendAs } from "../../errors";
 import { mapsRateLimit } from "../../ratelimit";
-import type { LocationSuggestion } from "./contract";
 import { GoogleMapsError } from "./errors";
-
-const tracer = trace.getTracer("kompose-api");
 
 const AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
 const MIN_QUERY_LENGTH = 2;
@@ -37,11 +35,11 @@ const PlacesAutocompleteResponseSchema = z.object({
     .optional(),
 });
 
-function mapSuggestions(
+const mapSuggestions = Effect.fnUntraced(function* (
   data: z.infer<typeof PlacesAutocompleteResponseSchema>
-): LocationSuggestion[] {
+) {
   if (data.error?.message || data.message) {
-    throw new GoogleMapsError({
+    return yield* new GoogleMapsError({
       message: data.error?.message ?? data.message ?? "Places API error",
     });
   }
@@ -68,7 +66,7 @@ function mapSuggestions(
       { description, placeId, primary: primary || description, secondary },
     ];
   });
-}
+});
 
 async function extractPlacesErrorMessage(res: Response): Promise<string> {
   let errorDetails = "";
@@ -84,11 +82,21 @@ async function extractPlacesErrorMessage(res: Response): Promise<string> {
   return `Places API error (${res.status})${errorDetails ? `: ${errorDetails}` : ""}`;
 }
 
-function fetchAutocomplete(query: string) {
-  return tracer.startActiveSpan("GooglePlaces.autocomplete", async (span) => {
-    span.setAttribute("query", query);
-    try {
-      const res = await fetch(AUTOCOMPLETE_URL, {
+function placesError(cause: unknown) {
+  return new GoogleMapsError({
+    cause,
+    message: Predicate.isError(cause) ? cause.message : String(cause),
+  });
+}
+
+const fetchAutocomplete = Effect.fn("GooglePlaces.autocomplete")(function* (
+  query: string
+) {
+  yield* Effect.annotateCurrentSpan("query", query);
+  const res = yield* Effect.tryPromise({
+    catch: placesError,
+    try: () =>
+      fetch(AUTOCOMPLETE_URL, {
         body: JSON.stringify({ input: query }),
         headers: {
           "Content-Type": "application/json",
@@ -102,51 +110,41 @@ function fetchAutocomplete(query: string) {
           ].join(","),
         },
         method: "POST",
-      });
-
-      span.setAttribute("http.status_code", res.status);
-
-      if (!res.ok) {
-        throw new GoogleMapsError({
-          message: await extractPlacesErrorMessage(res),
-        });
-      }
-
-      const json = await res.json();
-      const parsed = PlacesAutocompleteResponseSchema.safeParse(json);
-      if (!parsed.success) {
-        throw new GoogleMapsError({
-          message: `Places API response parse failed: ${parsed.error.message}`,
-        });
-      }
-      return parsed.data;
-    } catch (error) {
-      span.recordException(
-        error instanceof Error ? error : new Error(String(error))
-      );
-      span.setStatus({ code: SpanStatusCode.ERROR });
-      throw error;
-    } finally {
-      span.end();
-    }
+      }),
   });
-}
+  yield* Effect.annotateCurrentSpan("http.status_code", res.status);
+  if (!res.ok) {
+    return yield* new GoogleMapsError({
+      message: yield* Effect.promise(() => extractPlacesErrorMessage(res)),
+    });
+  }
+
+  const json = yield* Effect.tryPromise({
+    catch: placesError,
+    try: () => res.json(),
+  });
+  const parsed = PlacesAutocompleteResponseSchema.safeParse(json);
+  if (!parsed.success) {
+    return yield* new GoogleMapsError({
+      cause: parsed.error,
+      message: `Places API response parse failed: ${parsed.error.message}`,
+    });
+  }
+  return parsed.data;
+});
 
 const os = authed.maps.use(mapsRateLimit);
 
 export const mapsRouter = {
-  search: os.search.handler(async ({ errors, input }) => {
+  search: os.search.effect(function* ({ errors, input }) {
     const query = input.query.trim();
     if (query.length < MIN_QUERY_LENGTH) {
       return [];
     }
 
-    try {
-      return mapSuggestions(await fetchAutocomplete(query));
-    } catch (cause) {
-      throw cause instanceof GoogleMapsError
-        ? errors.BAD_GATEWAY({ cause })
-        : cause;
-    }
+    return yield* fetchAutocomplete(query).pipe(
+      Effect.flatMap(mapSuggestions),
+      Effect.catchTag("GoogleMapsError", sendAs(errors.BAD_GATEWAY))
+    );
   }),
 };
