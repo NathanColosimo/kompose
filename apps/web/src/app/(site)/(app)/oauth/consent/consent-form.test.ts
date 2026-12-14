@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { consentOptions } from "./consent-form";
 
-test("a rejected offline consent request can be retried with a different decision", async () => {
+test("offline consent fails privately without queuing the decision", async () => {
   const submit = mock()
     .mockRejectedValueOnce(new Error("private transport details"))
     .mockResolvedValueOnce({ error: { message: "Consent link expired" } });
@@ -17,7 +17,9 @@ test("a rejected offline consent request can be retried with a different decisio
     onlineManager.setOnline(false);
     const request = consent.mutate(true);
     expect(consent.getCurrentResult().isPaused).toBe(false);
-    await expect(request).rejects.toThrow("Something went wrong. Try again.");
+    await expect(request).rejects.toMatchObject({
+      message: "Something went wrong. Try again.",
+    });
 
     onlineManager.setOnline(true);
     await expect(consent.mutate(false)).rejects.toThrow("Consent link expired");
