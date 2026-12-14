@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
+import { ORPCError } from "@orpc/server";
 import { Layer, ManagedRuntime } from "effect";
 import type { TaskUpdateDecoded, taskContract } from "./contract";
 
@@ -81,7 +82,10 @@ async function failure(promise: Promise<unknown>) {
     () => expect.unreachable(),
     (caught: unknown) => caught
   );
-  return error as { code: string; data: unknown; message: string };
+  if (!(error instanceof ORPCError)) {
+    throw error;
+  }
+  return error;
 }
 
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>
