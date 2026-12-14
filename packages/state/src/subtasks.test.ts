@@ -211,6 +211,7 @@ test("the questions and the delete warning count and name the subtasks", () => {
   expect(subtasksGoing(1)).toBe("Its subtask goes with it. ");
   expect(subtasksGoing(3)).toBe("Its 3 subtasks go with it. ");
   expect(subtasksGoing(3, 2)).toBe("Their 3 subtasks go with them. ");
+  expect(subtasksGoing(1, 2)).toBe("Their 1 subtask goes with them. ");
 });
 
 test("a subtask's row says when it's planned, most exact first", () => {

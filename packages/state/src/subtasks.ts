@@ -195,7 +195,9 @@ export function subtasksGoing(count: number, taskCount = 1): string {
     return "";
   }
   if (taskCount > 1) {
-    return `Their ${count} ${subtasksWord(count)} go with them. `;
+    return count === 1
+      ? "Their 1 subtask goes with them. "
+      : `Their ${count} subtasks go with them. `;
   }
   return count === 1
     ? "Its subtask goes with it. "
