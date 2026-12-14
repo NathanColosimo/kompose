@@ -9,8 +9,8 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskBlocks, useTasks } from "@kompose/state/hooks/use-tasks";
-import { blockToConfirmOnDone } from "@kompose/state/task-blocks";
-import { formatDuration, formatEventWhen } from "@kompose/state/temporal-utils";
+import { blockToConfirmOnDone, slotWhen } from "@kompose/state/task-blocks";
+import { formatDuration } from "@kompose/state/temporal-utils";
 import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
 import {
@@ -35,9 +35,10 @@ interface PendingDone {
  * The question's subject stays after it closes, so its words don't change
  * as it fades.
  */
-const workedQuestionAtom = atom<{ open: boolean; pending: PendingDone | null }>(
-  { open: false, pending: null }
-);
+export const workedQuestionAtom = atom<{
+  open: boolean;
+  pending: PendingDone | null;
+}>({ open: false, pending: null });
 
 /**
  * Runs `finish` (marking `task` done), first asking "Count the last block
@@ -87,10 +88,6 @@ export function WorkedQuestion() {
   const timeZone = useAtomValue(timezoneAtom);
   const { updateBlock } = useTaskBlocks();
   const block = pending?.block;
-  const start = block?.startDate.toZonedDateTime({
-    plainTime: block.startTime,
-    timeZone,
-  });
 
   return (
     <AlertDialog
@@ -107,9 +104,7 @@ export function WorkedQuestion() {
             worked?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {block && start
-              ? `${formatEventWhen(start, start.add({ minutes: block.durationMinutes }))}. `
-              : ""}
+            {block ? `${slotWhen(block, timeZone)}. ` : ""}
             Only time you confirm counts as worked.
           </AlertDialogDescription>
         </AlertDialogHeader>

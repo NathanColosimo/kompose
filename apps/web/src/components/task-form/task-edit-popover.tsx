@@ -59,7 +59,7 @@ import type {
   UseFormReturn,
   UseFormSetValue,
 } from "react-hook-form";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
@@ -102,7 +102,7 @@ import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
 import { TaskTimeSection } from "./task-time-section";
-import { useAskWorkedBeforeDone } from "./worked-question";
+import { useAskWorkedBeforeDone, workedQuestionAtom } from "./worked-question";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -376,6 +376,11 @@ function TaskEditForm({
   const askWorked = useAskWorkedBeforeDone();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
+  // The editor's keys wait while a question is over it: they would act
+  // without the answer, and drop the choice made in it.
+  const askingWorked = useAtomValue(workedQuestionAtom).open;
+  const behindQuestion =
+    showTagScopeDialog || showDeleteConfirm || askingWorked;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
@@ -425,19 +430,14 @@ function TaskEditForm({
       deleteFromKeyRef.current = true;
       setShowDeleteConfirm(true);
     },
-    // Not behind a dialog over the editor, where it would delete the task
-    // out from under the question being asked.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-    },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !behindQuestion },
+    [open, behindQuestion]
   );
 
   const form = useForm<TaskFormValues>({
     defaultValues: buildTaskEditValues(task, resolvedRecurrence),
   });
   const {
-    control,
     setValue,
     handleSubmit,
     getValues,
@@ -446,9 +446,8 @@ function TaskEditForm({
 
   useSyncedSchedule(task, setValue);
 
-  const startDate = useWatch({ control, name: "startDate" });
-  const recurrence = useWatch({ control, name: "recurrence" });
-  const repeatBlocked = Boolean(recurrence && !startDate);
+  const shown = form.watch();
+  const repeatBlocked = Boolean(shown.recurrence && !shown.startDate);
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -465,6 +464,18 @@ function TaskEditForm({
         Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
+      const slot = {
+        durationMinutes: normalizedDuration,
+        startDate: values.startDate,
+        startTime: values.startTime,
+      };
+      // The slot goes only when edited: a block's choice can move a split
+      // task's slot on the server before the editor hears of it, and
+      // sending the one shown would move it back.
+      const slotEdited = haveTaskCoreFieldsChanged({
+        next: { ...task, ...slot },
+        previous: task,
+      });
 
       updateTask.mutate({
         id: task.id,
@@ -474,12 +485,10 @@ function TaskEditForm({
           // the blank line that kept them notes, and become checklist items.
           description: values.description.trim() || null,
           dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
           links: values.links,
           recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
           tagIds: values.tagIds,
+          ...(slotEdited ? slot : {}),
           title: values.title.trim(),
           ...extra,
         },
@@ -575,8 +584,9 @@ function TaskEditForm({
     askScope,
   ]);
 
-  // Add time and Split close the editor, as Save does, saving its edits
-  // first. Neither is offered on a repeating task, so no scope applies.
+  // Add time, Split and a block's choice over edits close the editor, as
+  // Save does, saving its edits first. None is offered on a repeating task,
+  // so no scope applies.
   const commitThen = useCallback(
     (write: () => void) => {
       if (committed.current) {
@@ -613,16 +623,10 @@ function TaskEditForm({
       e.preventDefault();
       handleSaveClick();
     },
-    // Not behind a dialog over the editor, where it would re-ask and drop
-    // the choice made in it.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-      enableOnFormTags: true,
-    },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !behindQuestion, enableOnFormTags: true },
+    [handleSaveClick, open, behindQuestion]
   );
 
-  const shown = form.watch();
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
       <TaskFields
