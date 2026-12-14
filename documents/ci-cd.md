@@ -191,9 +191,6 @@ CI runs `bun run db:check`. It fails when `drizzle-kit check` reports a problem
 or warns that the schema differs from the committed migrations (run
 `bun run db:generate` and commit the result).
 
-The Migrations job runs the API and auth test scripts directly. Turbo can
-reuse a result from a run without `DATABASE_URL` that skipped the Postgres tests.
-
 `DATABASE_URL` for the migration step should be a direct connection or
 Supabase's session pooler (port 5432), not the transaction pooler (port 6543).
 

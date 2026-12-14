@@ -85,6 +85,7 @@ jobs:
           POSTGRES_PASSWORD: ci
         ports:
           - 5432:5432
+        # During setup the temporary Postgres server accepts only socket connections.
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
           --health-interval 2s
@@ -100,6 +101,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run db:check
       - run: bun run --cwd packages/db db:migrate
+      # Turbo drops DATABASE_URL from test tasks and can replay cached skips.
       - run: bun run --cwd packages/api test
         env:
           BETTER_AUTH_SECRET_V2: only-for-ephemeral-ci-database-tests
