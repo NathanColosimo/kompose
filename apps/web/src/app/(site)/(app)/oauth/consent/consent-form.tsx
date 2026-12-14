@@ -1,7 +1,7 @@
 "use client";
 
+import { mutationOptions, useMutation } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { authClient, extractAuthErrorMessage } from "@/lib/auth-client";
@@ -21,23 +21,32 @@ interface ConsentFormProps {
   userEmail: string;
 }
 
-export function ConsentForm({ client, scopes, userEmail }: ConsentFormProps) {
-  const [pending, setPending] = useState<"allow" | "deny" | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+const RETRY_MESSAGE = "Something went wrong. Try again.";
 
+export function consentOptions(submit: typeof authClient.oauth2.consent) {
+  return mutationOptions({
+    networkMode: "always",
+    mutationFn: async (accept: boolean) => {
+      let message: string | null;
+      try {
+        const result = await submit({ accept });
+        message = extractAuthErrorMessage(result);
+        if (!message && result.data?.url) {
+          window.location.href = result.data.url;
+          return;
+        }
+      } catch (cause) {
+        throw new Error(RETRY_MESSAGE, { cause });
+      }
+      throw new Error(message ?? RETRY_MESSAGE);
+    },
+  });
+}
+
+export function ConsentForm({ client, scopes, userEmail }: ConsentFormProps) {
   // oauthProviderClient attaches this page's signed query to the request.
-  const respond = async (accept: boolean) => {
-    setPending(accept ? "allow" : "deny");
-    setSubmitError(null);
-    const result = await authClient.oauth2.consent({ accept });
-    const message = extractAuthErrorMessage(result);
-    if (message || !result.data?.url) {
-      setSubmitError(message ?? "Something went wrong. Try again.");
-      setPending(null);
-      return;
-    }
-    window.location.href = result.data.url;
-  };
+  const consent = useMutation(consentOptions(authClient.oauth2.consent));
+  const busy = consent.isPending || consent.isSuccess;
 
   return (
     <>
@@ -73,28 +82,28 @@ export function ConsentForm({ client, scopes, userEmail }: ConsentFormProps) {
           ))}
         </ul>
       </div>
-      {submitError ? (
+      {consent.isError ? (
         <p className="text-destructive text-sm" role="alert">
-          {submitError}
+          {consent.error.message}
         </p>
       ) : null}
       <div className="flex gap-3">
         <Button
           className="h-9 flex-1 text-sm"
-          disabled={pending !== null}
-          onClick={() => respond(false)}
+          disabled={busy}
+          onClick={() => consent.mutate(false)}
           type="button"
           variant="outline"
         >
-          {pending === "deny" ? "Cancelling…" : "Cancel"}
+          {busy && !consent.variables ? "Cancelling…" : "Cancel"}
         </Button>
         <Button
           className="h-9 flex-1 text-sm"
-          disabled={pending !== null}
-          onClick={() => respond(true)}
+          disabled={busy}
+          onClick={() => consent.mutate(true)}
           type="button"
         >
-          {pending === "allow" ? "Allowing…" : "Allow"}
+          {busy && consent.variables ? "Allowing…" : "Allow"}
         </Button>
       </div>
     </>
