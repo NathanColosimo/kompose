@@ -13,10 +13,6 @@ export function setStorageAdapter(adapter: StorageAdapter) {
   storageAdapter = adapter;
 }
 
-export function getStorageAdapter() {
-  return storageAdapter;
-}
-
 /** Missing or invalid JSON falls back to the initial atom value. */
 function parseStoredValue<T>(raw: string | null, fallback: T): T {
   if (!raw) {
@@ -29,47 +25,52 @@ function parseStoredValue<T>(raw: string | null, fallback: T): T {
   }
 }
 
-/** Stored data loads on mount; reads before hydration use the initial value. */
-export function createPersistedAtom<T>(key: string, initialValue: T) {
-  const baseAtom = atom({ value: initialValue, written: false });
+/** Once settled, a preference ignores later reads, including those already in flight. */
+export function createPersistedAtom<T>(
+  key: string,
+  initialValue: T,
+  hydrate: "once" | "until-written"
+) {
+  const baseAtom = atom({ value: initialValue, settled: false });
 
   baseAtom.onMount = (setValue) => {
-    const adapter = storageAdapter;
-    if (!adapter) {
-      return;
-    }
-    const read = adapter.getItem(key);
-    const apply = (raw: string | null) => {
-      setValue((current) =>
-        current.written
-          ? current
-          : { value: parseStoredValue(raw, initialValue), written: false }
-      );
+    // A missing key (null) restores the default. A failed or unavailable read keeps the current value.
+    const apply = (raw?: string | null) => {
+      setValue((current) => {
+        if (current.settled) {
+          return current;
+        }
+        return {
+          settled: hydrate === "once",
+          value:
+            raw === undefined
+              ? current.value
+              : parseStoredValue(raw, initialValue),
+        };
+      });
     };
 
-    if (read && typeof (read as Promise<string | null>).then === "function") {
-      (read as Promise<string | null>).then(apply).catch(() => undefined);
+    const read = storageAdapter?.getItem(key);
+    if (typeof read === "object" && read !== null) {
+      read.then(apply).catch(() => apply());
     } else {
-      apply(read as string | null);
+      apply(read);
     }
   };
 
-  return atom(
+  const valueAtom = atom(
     (get) => get(baseAtom).value,
     (get, set, update: T | ((prev: T) => T)) => {
       const next =
         typeof update === "function"
           ? (update as (prev: T) => T)(get(baseAtom).value)
           : update;
-      set(baseAtom, { value: next, written: true });
-
-      const adapter = storageAdapter;
-      if (!adapter) {
-        return;
-      }
-      adapter.setItem(key, JSON.stringify(next));
+      set(baseAtom, { value: next, settled: true });
+      storageAdapter?.setItem(key, JSON.stringify(next));
     }
   );
+
+  return { valueAtom, settledAtom: atom((get) => get(baseAtom).settled) };
 }
 
 /** Storage is a no-op when localStorage is unavailable, including during SSR. */

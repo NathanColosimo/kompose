@@ -7,17 +7,29 @@ import {
 } from "./atoms/visible-calendars";
 import { setStorageAdapter } from "./storage";
 
-test("a day-count change survives an older startup storage read", async () => {
-  const read = Promise.withResolvers<string | null>();
-  let stored = "7";
+function createPreferences() {
+  const storage = new Map<string, string | Promise<string | null>>();
   setStorageAdapter({
-    getItem: () => read.promise,
-    removeItem: () => undefined,
-    setItem: (_key, value) => {
-      stored = value;
+    getItem: (key) => storage.get(key) ?? null,
+    removeItem: (key) => {
+      storage.delete(key);
+    },
+    setItem: (key, value) => {
+      storage.set(key, value);
     },
   });
   const store = createStore();
+  const mountOnce = () => {
+    store.sub(visibleDaysCountAtom, () => undefined)();
+    store.sub(visibleCalendarsHydratedAtom, () => undefined)();
+  };
+  return { mountOnce, storage, store };
+}
+
+test("a day-count change survives an older startup storage read", async () => {
+  const read = Promise.withResolvers<string | null>();
+  const { storage, store } = createPreferences();
+  storage.set("visible-days-count", read.promise);
   const unsubscribe = store.sub(visibleDaysCountAtom, () => undefined);
   try {
     store.set(visibleDaysCountAtom, 3);
@@ -25,7 +37,7 @@ test("a day-count change survives an older startup storage read", async () => {
     await read.promise;
 
     expect(store.get(visibleDaysCountAtom)).toBe(3);
-    expect(stored).toBe("3");
+    expect(storage.get("visible-days-count")).toBe("3");
   } finally {
     unsubscribe();
   }
@@ -33,15 +45,8 @@ test("a day-count change survives an older startup storage read", async () => {
 
 test("a calendar choice survives an older startup storage read", async () => {
   const read = Promise.withResolvers<string | null>();
-  let stored = "null";
-  setStorageAdapter({
-    getItem: () => read.promise,
-    removeItem: () => undefined,
-    setItem: (_key, value) => {
-      stored = value;
-    },
-  });
-  const store = createStore();
+  const { storage, store } = createPreferences();
+  storage.set("visible-calendars", read.promise);
   const unsubscribe = store.sub(visibleCalendarsAtom, () => undefined);
   try {
     store.set(visibleCalendarsAtom, []);
@@ -51,8 +56,73 @@ test("a calendar choice survives an older startup storage read", async () => {
 
     expect(store.get(visibleCalendarsAtom)).toEqual([]);
     expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
-    expect(stored).toBe("[]");
+    expect(storage.get("visible-calendars")).toBe("[]");
   } finally {
     unsubscribe();
   }
+});
+
+test("remounts refresh the day count until written and keep the first calendar choice", () => {
+  const { mountOnce, storage, store } = createPreferences();
+  storage.set("visible-days-count", "3");
+  storage.set("visible-calendars", "[]");
+  mountOnce();
+  expect(store.get(visibleDaysCountAtom)).toBe(3);
+  expect(store.get(visibleCalendarsAtom)).toEqual([]);
+  expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
+
+  storage.set("visible-days-count", "4");
+  storage.set("visible-calendars", "null");
+  mountOnce();
+  expect(store.get(visibleDaysCountAtom)).toBe(4);
+  expect(store.get(visibleCalendarsAtom)).toEqual([]);
+
+  store.set(visibleDaysCountAtom, 2);
+  storage.set("visible-days-count", "5");
+  mountOnce();
+  expect(store.get(visibleDaysCountAtom)).toBe(2);
+});
+
+test("a rejected read settles calendars but keeps the last count until the next mount", async () => {
+  const { mountOnce, storage, store } = createPreferences();
+  storage.set("visible-days-count", "3");
+  store.sub(visibleDaysCountAtom, () => undefined)();
+
+  const read = Promise.withResolvers<string | null>();
+  storage.set("visible-days-count", read.promise);
+  storage.set("visible-calendars", read.promise);
+  const stopDays = store.sub(visibleDaysCountAtom, () => undefined);
+  const ready = Promise.withResolvers<void>();
+  const stopCalendars = store.sub(visibleCalendarsHydratedAtom, ready.resolve);
+  expect(store.get(visibleCalendarsHydratedAtom)).toBe(false);
+  read.reject(new Error("Storage unavailable"));
+  await ready.promise;
+  expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
+  expect(store.get(visibleCalendarsAtom)).toBeNull();
+  expect(store.get(visibleDaysCountAtom)).toBe(3);
+  stopCalendars();
+  stopDays();
+
+  storage.set("visible-calendars", "[]");
+  storage.set("visible-days-count", "4");
+  mountOnce();
+  expect(store.get(visibleCalendarsAtom)).toBeNull();
+  expect(store.get(visibleDaysCountAtom)).toBe(4);
+});
+
+test("an earlier failed calendar read does not hide a successful remount in the same turn", async () => {
+  const { mountOnce, storage, store } = createPreferences();
+  const first = Promise.withResolvers<string | null>();
+  const second = Promise.withResolvers<string | null>();
+  storage.set("visible-calendars", first.promise);
+  mountOnce();
+  storage.set("visible-calendars", second.promise);
+  mountOnce();
+
+  first.reject(new Error("Storage unavailable"));
+  second.resolve("[]");
+  await Promise.allSettled([first.promise, second.promise]);
+
+  expect(store.get(visibleCalendarsHydratedAtom)).toBe(true);
+  expect(store.get(visibleCalendarsAtom)).toEqual([]);
 });
