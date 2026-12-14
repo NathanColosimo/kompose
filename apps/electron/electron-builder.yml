@@ -10,6 +10,9 @@ files:
   - "!node_modules/**"
 asar: true
 protocols:
+  - name: Kompose Calendar
+    schemes:
+      - kompose
   - name: Kompose Authentication
     schemes:
       - com.nathancolosimo.kompose

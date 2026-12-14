@@ -10,7 +10,8 @@ import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { AgendaView } from "@/components/calendar/agenda-view";
 import { DaysView } from "@/components/calendar/days-view";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
@@ -33,6 +34,7 @@ import {
 import {
   calendarViewAtom,
   goToTodayAtom,
+  openLinkedDayAtom,
   titleDaysAtom,
   turnPageAtom,
   visibleDaysAtom,
@@ -40,6 +42,17 @@ import {
 } from "@/state/calendar-navigation";
 
 export default function Page() {
+  const search = useSearchParams();
+  const openLinkedDay = useSetAtom(openLinkedDayAtom);
+  useLayoutEffect(() => {
+    if (!search.has("date")) {
+      return;
+    }
+    openLinkedDay(search.getAll("date"));
+    const url = new URL(window.location.href);
+    url.searchParams.delete("date");
+    window.history.replaceState(null, "", url);
+  }, [search, openLinkedDay]);
   const [hydrated, setHydrated] = useState(false);
 
   useMountEffect(() => {

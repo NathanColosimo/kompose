@@ -1,3 +1,4 @@
+import { linkedDay } from "@kompose/desktop/calendar-link";
 import {
   currentDateAtom,
   todayPlainDateAtom,
@@ -8,7 +9,10 @@ import { monthDate } from "@kompose/state/month-grid";
 import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
-import { dashboardResponsiveLayoutAtom } from "./sidebar";
+import {
+  dashboardResponsiveLayoutAtom,
+  sidebarLeftNarrowOpenAtom,
+} from "./sidebar";
 
 /**
  * What fills the calendar area: the hours grid over `visibleDaysAtom`, the
@@ -79,6 +83,17 @@ export const chooseDayCountAtom = atom(null, (_get, set, count: number) => {
   set(calendarViewAtom, "days");
   set(openedFromWeekAtom, false);
   set(visibleDaysCountAtom, count);
+});
+
+/** A link opens the hours grid without changing the preferred day count. */
+export const openLinkedDayAtom = atom(null, (_get, set, dates: string[]) => {
+  const day = linkedDay(dates);
+  if (day) {
+    set(currentDateAtom, day);
+    set(calendarViewAtom, "days");
+    set(openedFromWeekAtom, false);
+    set(sidebarLeftNarrowOpenAtom, false);
+  }
 });
 
 /** A date clicked in the week: that day alone, with the way back. */

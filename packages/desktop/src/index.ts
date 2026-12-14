@@ -27,6 +27,7 @@ export interface DesktopBridge {
   getReadyUpdate: () => Promise<string | null>;
   getShortcut: () => Promise<DesktopCommandBarShortcutPresetId>;
   installUpdate: () => Promise<void>;
+  onOpenCalendarDay: (callback: (date: string) => void) => () => void;
   /** Delivers a command bar selection to the main window. */
   onOpenTask: (
     callback: (selection: DesktopTaskSelection) => void

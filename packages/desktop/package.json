@@ -3,10 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./calendar-link": "./src/calendar-link.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
     "@kompose/config": "workspace:*",
