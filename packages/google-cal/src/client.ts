@@ -221,7 +221,8 @@ export interface GoogleCalendarService {
   readonly deleteEvent: (
     calendarId: string,
     eventId: string,
-    scope: RecurrenceScope
+    scope: RecurrenceScope,
+    currentEvent: Event
   ) => Effect.Effect<void, GoogleApiError | GoogleCalendarZodError>;
   readonly getCalendar: (
     calendarId: string
@@ -268,7 +269,8 @@ export interface GoogleCalendarService {
     calendarId: string,
     eventId: string,
     destinationCalendarId: string,
-    scope: RecurrenceScope
+    scope: RecurrenceScope,
+    currentEvent: Event
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   readonly stopWatch: (params: {
     channelId: string;
@@ -664,11 +666,9 @@ export function makeGoogleCalendarService(
   const updateEventAll = (
     calendarId: string,
     event: CreateEvent,
-    currentEvent: Event
+    master: Event
   ) =>
     Effect.gen(function* () {
-      const master = yield* getMasterRecurrence(calendarId, currentEvent);
-
       // Preserve the master date, but apply edited times and duration.
       const { start: mergedStart, end: mergedEnd } = mergeStartEnd(
         master.start,
@@ -752,7 +752,7 @@ export function makeGoogleCalendarService(
 
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, currentEvent);
+        return yield* updateEventAll(calendarId, event, master);
       }
 
       const originalRecurrence = [...master.recurrence];
@@ -872,8 +872,10 @@ export function makeGoogleCalendarService(
     switch (scope) {
       case "this":
         return yield* updateEventThis(calendarId, eventId, event, currentEvent);
-      case "all":
-        return yield* updateEventAll(calendarId, event, currentEvent);
+      case "all": {
+        const master = yield* getMasterRecurrence(calendarId, currentEvent);
+        return yield* updateEventAll(calendarId, event, master);
+      }
       case "following":
         return yield* updateEventFollowing(calendarId, event, currentEvent);
       default:
@@ -883,73 +885,23 @@ export function makeGoogleCalendarService(
     }
   });
 
-  /** Cancel an occurrence without affecting the rest of its series. */
-  const deleteEventThis = (calendarId: string, eventId: string) =>
+  const requireRecurringEvent = (event: Event) => {
+    if (event.recurringEventId || event.recurrence?.length) {
+      return Effect.void;
+    }
+    return Effect.fail(
+      new GoogleApiError({
+        cause: new Error(
+          "Cannot use recurrence scope for a non-recurring event"
+        ),
+      })
+    );
+  };
+
+  const deleteEventFollowing = (calendarId: string, currentEvent: Event) =>
     Effect.gen(function* () {
-      const instance = yield* getEvent(calendarId, eventId);
-
-      // Preserve the occurrence identity and time bounds when cancelling an exception.
-      yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(eventId, {
-            calendarId,
-            status: "cancelled",
-            start: instance.start,
-            end: instance.end,
-            ...(instance.originalStartTime && {
-              originalStartTime: instance.originalStartTime,
-            }),
-            ...(instance.recurringEventId && {
-              recurringEventId: instance.recurringEventId,
-            }),
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-    }).pipe(Effect.asVoid);
-
-  const deleteEventAll = (calendarId: string, eventId: string) =>
-    Effect.gen(function* () {
-      const instance = yield* getEvent(calendarId, eventId);
-
-      const isRecurring = Boolean(
-        instance.recurringEventId || instance.recurrence?.length
-      );
-
-      let masterId = eventId;
-      if (instance.recurringEventId) {
-        const master = yield* getMasterRecurrence(calendarId, instance);
-        masterId = master.id;
-      } else if (!isRecurring) {
-        return yield* Effect.tryPromise({
-          try: () => client.calendars.events.delete(eventId, { calendarId }),
-          catch: (cause) => new GoogleApiError({ cause }),
-        }).pipe(Effect.asVoid);
-      }
-
-      return yield* Effect.tryPromise({
-        try: () => client.calendars.events.delete(masterId, { calendarId }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      }).pipe(Effect.asVoid);
-    });
-
-  const deleteEventFollowing = (calendarId: string, eventId: string) =>
-    Effect.gen(function* () {
-      const instance = yield* getEvent(calendarId, eventId);
-
-      const isRecurring = Boolean(
-        instance.recurringEventId || instance.recurrence?.length
-      );
-      if (!isRecurring) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error(
-              "Cannot use recurrence scope for a non-recurring event"
-            ),
-          })
-        );
-      }
-
-      const master = yield* getMasterRecurrence(calendarId, instance);
+      yield* requireRecurringEvent(currentEvent);
+      const master = yield* getMasterRecurrence(calendarId, currentEvent);
       if (!master.recurrence?.length) {
         return yield* Effect.fail(
           new GoogleApiError({
@@ -959,10 +911,10 @@ export function makeGoogleCalendarService(
       }
 
       const originalStartIso =
-        instance.originalStartTime?.dateTime ??
-        instance.originalStartTime?.date ??
-        instance.start.dateTime ??
-        instance.start.date;
+        currentEvent.originalStartTime?.dateTime ??
+        currentEvent.originalStartTime?.date ??
+        currentEvent.start.dateTime ??
+        currentEvent.start.date;
 
       if (!originalStartIso) {
         return yield* Effect.fail(
@@ -991,23 +943,46 @@ export function makeGoogleCalendarService(
           }),
         catch: (cause) => new GoogleApiError({ cause }),
       });
-    }).pipe(Effect.asVoid);
+    });
 
   const deleteEvent = Effect.fn("GoogleCalendar.deleteEvent")(function* (
     calendarId: string,
     eventId: string,
-    scope: RecurrenceScope
+    scope: RecurrenceScope,
+    currentEvent: Event
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan("eventId", eventId);
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
-      case "this":
-        return yield* deleteEventThis(calendarId, eventId);
+      case "this": {
+        // Preserve the occurrence identity and time bounds when cancelling an exception.
+        const { start, end, originalStartTime, recurringEventId } =
+          currentEvent;
+        return yield* Effect.tryPromise({
+          try: () =>
+            client.calendars.events.update(eventId, {
+              calendarId,
+              status: "cancelled",
+              start,
+              end,
+              ...(originalStartTime && { originalStartTime }),
+              ...(recurringEventId && { recurringEventId }),
+            }),
+          catch: (cause) => new GoogleApiError({ cause }),
+        }).pipe(Effect.asVoid);
+      }
       case "all":
-        return yield* deleteEventAll(calendarId, eventId);
+        return yield* Effect.tryPromise({
+          try: () =>
+            client.calendars.events.delete(
+              currentEvent.recurringEventId || eventId,
+              { calendarId }
+            ),
+          catch: (cause) => new GoogleApiError({ cause }),
+        }).pipe(Effect.asVoid);
       case "following":
-        return yield* deleteEventFollowing(calendarId, eventId);
+        return yield* deleteEventFollowing(calendarId, currentEvent);
       default:
         return yield* Effect.fail(
           new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
@@ -1051,7 +1026,8 @@ export function makeGoogleCalendarService(
     calendarId: string,
     eventId: string,
     destinationCalendarId: string,
-    scope: RecurrenceScope
+    scope: RecurrenceScope,
+    currentEvent: Event
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan("eventId", eventId);
@@ -1064,32 +1040,17 @@ export function makeGoogleCalendarService(
       return yield* moveSingleEvent(calendarId, eventId, destinationCalendarId);
     }
 
-    const instance = yield* getEvent(calendarId, eventId);
-
-    const isRecurring = Boolean(
-      instance.recurringEventId || instance.recurrence?.length
-    );
-    if (!isRecurring) {
-      return yield* Effect.fail(
-        new GoogleApiError({
-          cause: new Error(
-            "Cannot use recurrence scope for a non-recurring event"
-          ),
-        })
-      );
-    }
-
+    yield* requireRecurringEvent(currentEvent);
     if (scope === "all") {
-      const master = yield* getMasterRecurrence(calendarId, instance);
       return yield* moveSingleEvent(
         calendarId,
-        master.id,
+        currentEvent.recurringEventId || currentEvent.id,
         destinationCalendarId
       );
     }
 
     if (scope === "following") {
-      const master = yield* getMasterRecurrence(calendarId, instance);
+      const master = yield* getMasterRecurrence(calendarId, currentEvent);
       if (!master.recurrence?.length) {
         return yield* Effect.fail(
           new GoogleApiError({
@@ -1099,10 +1060,10 @@ export function makeGoogleCalendarService(
       }
 
       const originalStartIso =
-        instance.originalStartTime?.dateTime ??
-        instance.originalStartTime?.date ??
-        instance.start.dateTime ??
-        instance.start.date;
+        currentEvent.originalStartTime?.dateTime ??
+        currentEvent.originalStartTime?.date ??
+        currentEvent.start.dateTime ??
+        currentEvent.start.date;
 
       if (!originalStartIso) {
         return yield* Effect.fail(
@@ -1134,21 +1095,12 @@ export function makeGoogleCalendarService(
         catch: (cause) => new GoogleApiError({ cause }),
       });
 
-      const truncatedMasterParsed = EventSchema.safeParse(
-        truncatedMasterResponse
-      );
-      if (!truncatedMasterParsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: truncatedMasterParsed.error })
-        );
-      }
+      yield* parseEventResponse(truncatedMasterResponse);
 
       // 2) Create a new series in the destination calendar starting at this occurrence.
       const newSeriesPayload = sanitizeEventPayload({
         ...master,
-        ...instance,
-        start: instance.start,
-        end: instance.end,
+        ...currentEvent,
         recurrence: master.recurrence,
       });
 
@@ -1181,14 +1133,7 @@ export function makeGoogleCalendarService(
         )
       );
 
-      const createdParsed = EventSchema.safeParse(createResponse);
-      if (!createdParsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: createdParsed.error })
-        );
-      }
-
-      return createdParsed.data;
+      return yield* parseEventResponse(createResponse);
     }
 
     return yield* Effect.fail(
@@ -1215,39 +1160,17 @@ export function makeGoogleCalendarService(
   const getMasterRecurrence = Effect.fn("GoogleCalendar.getMasterRecurrence")(
     function* (calendarId: string, event: Event) {
       yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-      const parsed = EventSchema.safeParse(event);
-      if (!parsed.success) {
+      if (event.recurringEventId) {
+        return yield* getEvent(calendarId, event.recurringEventId);
+      }
+      if (!event.recurrence) {
         return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsed.error })
+          new GoogleApiError({
+            cause: new Error("Event is not a recurring event"),
+          })
         );
       }
-
-      const recurringEventId = parsed.data.recurringEventId;
-      if (!recurringEventId) {
-        if (!parsed.data.recurrence) {
-          return yield* Effect.fail(
-            new GoogleApiError({
-              cause: new Error("Event is not a recurring event"),
-            })
-          );
-        }
-        return parsed.data;
-      }
-
-      const master = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.retrieve(recurringEventId, { calendarId }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-
-      const parsedMaster = EventSchema.safeParse(master);
-      if (!parsedMaster.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsedMaster.error })
-        );
-      }
-
-      return parsedMaster.data;
+      return event;
     }
   );
 
