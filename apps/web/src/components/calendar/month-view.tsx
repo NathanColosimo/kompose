@@ -1,6 +1,5 @@
 "use client";
 
-import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -31,12 +30,13 @@ import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
+import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
-import { taskSurface } from "./events/task-event";
+import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
 
 /** The day number's row, above the bars. */
@@ -382,18 +382,27 @@ function MonthBar({ bar }: { bar: WeekBar }) {
   );
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
-    const surface = taskSurface(task);
+    const swatch = taskMarkSwatch(task);
+    const ink = tagInk(swatch);
     const isDone = task.status === "done";
     return (
       <span
         className={cn(
           BAR_CLASS,
-          surface.className,
+          "event-surface pl-1",
           ends,
           isDone && "line-through opacity-60"
         )}
-        style={{ ...surface.style, ...openEnds(bar) }}
+        style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
       >
+        <span
+          aria-hidden
+          className="mr-1 inline-block size-2 rounded-[2px] border"
+          style={{
+            backgroundColor: isDone ? ink : undefined,
+            borderColor: ink,
+          }}
+        />
         {task.title}
       </span>
     );
@@ -429,7 +438,12 @@ function EventBar({
 /** A day's item while the weeks are too short for bars. */
 function Dot({ item }: { item: DayItem }) {
   if ("task" in item.item) {
-    return <DotOf color={taskTagSwatch(item.item.task.tags)} />;
+    return (
+      <span
+        className="size-[5px] rounded-[1px]"
+        style={{ backgroundColor: tagInk(taskMarkSwatch(item.item.task)) }}
+      />
+    );
   }
   if (item.type === "workout") {
     return null;
@@ -438,10 +452,7 @@ function Dot({ item }: { item: DayItem }) {
 }
 
 function EventDot({ source }: { source: GoogleEventSource }) {
-  return <DotOf color={useEventBackground(source)} />;
-}
-
-function DotOf({ color }: { color: string | null | undefined }) {
+  const color = useEventBackground(source);
   return (
     <span
       className="size-[5px] rounded-full bg-(--event)"

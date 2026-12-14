@@ -1,7 +1,7 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
@@ -31,11 +31,15 @@ import {
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
+export function taskMarkSwatch(task: TaskSelectDecoded) {
+  return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
+}
+
 /**
- * A task block's surface: tinted like an event when a tag gives it a color,
+ * A timed task block's surface: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-export function taskSurface(task: TaskSelectDecoded) {
+function taskSurface(task: TaskSelectDecoded) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {

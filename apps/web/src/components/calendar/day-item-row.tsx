@@ -15,13 +15,14 @@ import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
 import type { KeyboardEvent } from "react";
+import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
-import { taskDetails } from "./events/task-event";
+import { taskDetails, taskMarkSwatch } from "./events/task-event";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,
@@ -147,6 +148,7 @@ function TaskItem({
 }) {
   const { updateTask } = useTasks();
   const isDone = task.status === "done";
+  const ink = tagInk(taskMarkSwatch(task));
   const toggle = () =>
     updateTask.mutate({
       id: task.id,
@@ -189,7 +191,7 @@ function TaskItem({
             }
             struck={isDone}
             time={
-              segment ? formatTimeRange(segment.start, segment.end) : "All day"
+              segment ? formatTimeRange(segment.start, segment.end) : "No time"
             }
             title={task.title}
           />
@@ -201,6 +203,7 @@ function TaskItem({
         checked={isDone}
         className="absolute top-1/2 left-3 -translate-y-1/2"
         onCheckedChange={toggle}
+        style={{ backgroundColor: isDone ? ink : undefined, borderColor: ink }}
         tabIndex={-1}
       />
     </div>
