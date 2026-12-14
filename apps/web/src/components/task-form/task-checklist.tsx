@@ -62,7 +62,7 @@ export function TaskChecklist({
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
   /** Make a subtask with an item's text, which then leaves the notes. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  onMakeSubtask?: (item: ChecklistItem) => Promise<void>;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -231,7 +231,7 @@ function ChecklistRow({
   onBlur: () => void;
   onDone: (done: boolean) => void;
   onEnter: () => void;
-  onMakeSubtask?: () => void;
+  onMakeSubtask?: () => Promise<void>;
   /** One place up (-1) or down (1). */
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
@@ -246,6 +246,8 @@ function ChecklistRow({
     transform,
     transition,
   } = useSortable({ id: row.key });
+  // One subtask per click, however often it's clicked while that's saving.
+  const [making, setMaking] = useState(false);
 
   function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
@@ -298,7 +300,11 @@ function ChecklistRow({
         <button
           aria-label={`Make subtask: ${row.text}`}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-          onClick={onMakeSubtask}
+          disabled={making}
+          onClick={() => {
+            setMaking(true);
+            onMakeSubtask().finally(() => setMaking(false));
+          }}
           title="Make subtask"
           type="button"
         >

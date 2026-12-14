@@ -673,13 +673,16 @@ function TaskEditForm({
    * The item stays in the draft until the subtask exists, so a save
    * meanwhile, or a failed create, keeps it.
    */
-  const makeSubtask = (item: ChecklistItem) =>
-    makeSubtaskFromItem(task.id, item).then((made) => {
-      const description = made && withoutItem(getValues("description"), item);
-      if (description) {
-        setValue("description", description);
-      }
-    });
+  const makeSubtask = async (item: ChecklistItem) => {
+    if (!(await makeSubtaskFromItem(task.id, item))) {
+      return;
+    }
+    // Empty when it was the notes' only line.
+    const description = withoutItem(getValues("description"), item);
+    if (description !== null) {
+      setValue("description", description);
+    }
+  };
 
   const answer = (flags: { completeOpenSubtasks?: boolean }) => {
     if (!question || committed.current) {
@@ -958,7 +961,7 @@ function TaskFields({
   ) => void;
   onArrangeChecklist?: (description: string) => void;
   /** Turn a checklist item into a subtask with its text. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  onMakeSubtask?: (item: ChecklistItem) => Promise<void>;
   /** Why the dates can't be saved, under them. */
   scheduleError?: string | null;
   savedTitle?: string;
