@@ -61,11 +61,8 @@ export function TaskChecklist({
   /** As `onChange`, for an item ticked or moved to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
-  /**
-   * Make a subtask with an item's text, and take the item out of the saved
-   * notes. The item, at `index`, leaves this list as an edit.
-   */
-  onMakeSubtask?: (item: ChecklistItem, index: number) => void;
+  /** Make a subtask with an item's text, which then leaves the notes. */
+  onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -109,21 +106,6 @@ export function TaskChecklist({
   function remove(key: string) {
     change(
       rows.filter((row) => row.key !== key),
-      adding
-    );
-  }
-
-  function makeSubtask(
-    row: Row,
-    make: (item: ChecklistItem, index: number) => void
-  ) {
-    const text = row.text.trim();
-    if (!text) {
-      return;
-    }
-    make({ done: row.done, text }, rows.indexOf(row));
-    change(
-      rows.filter((other) => other.key !== row.key),
       adding
     );
   }
@@ -194,8 +176,9 @@ export function TaskChecklist({
                 }
                 onEnter={() => addRef.current?.focus()}
                 onMakeSubtask={
-                  onMakeSubtask
-                    ? () => makeSubtask(row, onMakeSubtask)
+                  onMakeSubtask && row.text.trim()
+                    ? () =>
+                        onMakeSubtask({ done: row.done, text: row.text.trim() })
                     : undefined
                 }
                 onMove={(by) => move(index, index + by)}

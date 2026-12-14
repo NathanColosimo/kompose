@@ -13,7 +13,7 @@ import type { ChecklistItem } from "@kompose/state/checklist";
 import {
   readChecklist,
   withNotes,
-  writeChecklist,
+  withoutItem,
 } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
@@ -271,7 +271,12 @@ export function TaskEditPopover({
         onContextMenu={(e) => e.stopPropagation()}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          handleCancel();
+          // As the shown form's Cancel: back to the form underneath, if any.
+          if (other) {
+            setOtherId(null);
+          } else {
+            handleCancel();
+          }
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
@@ -664,16 +669,15 @@ function TaskEditForm({
     [handleSaveClick, open, question, showDeleteConfirm, showTagScopeDialog]
   );
 
-  /** A failed create, whose toast has shown, puts the item back where it was. */
-  const makeSubtask = (item: ChecklistItem, index: number) =>
+  /**
+   * The item stays in the draft until the subtask exists, so a save
+   * meanwhile, or a failed create, keeps it.
+   */
+  const makeSubtask = (item: ChecklistItem) =>
     makeSubtaskFromItem(task.id, item).then((made) => {
-      if (!made) {
-        const { items, notes } = readChecklist(getValues("description"));
-        setValue(
-          "description",
-          writeChecklist(items.toSpliced(index, 0, item), notes),
-          { shouldDirty: true }
-        );
+      const description = made && withoutItem(getValues("description"), item);
+      if (description) {
+        setValue("description", description);
       }
     });
 
@@ -954,7 +958,7 @@ function TaskFields({
   ) => void;
   onArrangeChecklist?: (description: string) => void;
   /** Turn a checklist item into a subtask with its text. */
-  onMakeSubtask?: (item: ChecklistItem, index: number) => void;
+  onMakeSubtask?: (item: ChecklistItem) => void;
   /** Why the dates can't be saved, under them. */
   scheduleError?: string | null;
   savedTitle?: string;
