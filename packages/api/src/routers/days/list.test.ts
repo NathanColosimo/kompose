@@ -1,9 +1,8 @@
-import { describe, expect, mock, onTestFinished, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { call } from "@orpc/server";
-import { eq } from "drizzle-orm";
-import { Layer, ManagedRuntime } from "effect";
+import { createTestUser } from "../user-fixture.test";
 import type { SourcePriority } from "./contract";
 
 const publish = mock(() => Promise.resolve(1));
@@ -36,32 +35,12 @@ const reading = (
 });
 
 async function reader(rows: ReturnType<typeof reading>[]) {
-  const { db } = await import("@kompose/db/legacy");
-  const { DatabaseLive } = await import("@kompose/db");
-  const { account, user } = await import("@kompose/db/schema/auth");
+  const { context, db, id } = await createTestUser();
+  const { account } = await import("@kompose/db/schema/auth");
   const { connectionTable } = await import("@kompose/db/schema/connection");
   const { dayMetricTable } = await import("@kompose/db/schema/day-metric");
-  const { CronometerService } = await import("../cronometer/service");
-  const { WhoopService } = await import("../whoop/service");
   const { daysRouter } = await import("./router");
-  const runtime = ManagedRuntime.make(
-    Layer.mergeAll(DatabaseLive, WhoopService.layer, CronometerService.layer)
-  );
   const now = new Date();
-  const id = crypto.randomUUID();
-  const testUser = {
-    createdAt: now,
-    email: `${id}@example.com`,
-    emailVerified: true,
-    id,
-    name: "Days list test",
-    updatedAt: now,
-  };
-  onTestFinished(async () => {
-    await db.delete(user).where(eq(user.id, id));
-    await runtime.dispose();
-  });
-  await db.insert(user).values(testUser);
   await db.insert(account).values({
     accountId: id,
     createdAt: now,
@@ -87,14 +66,10 @@ async function reader(rows: ReturnType<typeof reading>[]) {
       connectionId: connections[pluginId],
     }))
   );
-  // These handlers need only the database and the two sync services.
-  const context = {
-    "effect/context": await runtime.context(),
-    user: testUser,
-  } as import("../../context").Context;
   const list = () =>
     call(daysRouter.list, { startDate: date, endDate: tomorrow }, { context });
   return {
+    db,
     list,
     whoop: connections.whoop,
     metrics: async () =>
@@ -111,7 +86,6 @@ async function reader(rows: ReturnType<typeof reading>[]) {
 // Run with a migrated scratch DATABASE_URL.
 describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
   test("returns only the user's activities and resolves each number in plugin order", async () => {
-    const { db } = await import("@kompose/db/legacy");
     const { activityTable } = await import("@kompose/db/schema/activity");
     const strain = reading("whoop", "strain", 8.2);
     const protein = reading(phone, "protein_g", 120);
@@ -132,7 +106,7 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
       externalId: "workout",
       startAt: new Date(workout.startAt),
     };
-    await db.insert(activityTable).values([
+    await owner.db.insert(activityTable).values([
       { ...activity, connectionId: owner.whoop, id },
       { ...activity, connectionId: other.whoop, id: crypto.randomUUID() },
     ]);
