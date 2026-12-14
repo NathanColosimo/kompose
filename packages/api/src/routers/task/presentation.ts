@@ -29,6 +29,19 @@ export interface TaskPresentation {
   section: (typeof TODAY_SECTION_ORDER)[number] | null;
 }
 
+/**
+ * The local day a done task was finished. Null for a task that isn't done
+ * or has no completion time: it is in no day's Done.
+ */
+function localCompletionDate(
+  task: Pick<TaskSelectDecoded, "completedAt" | "status">,
+  timeZone: string
+): Temporal.PlainDate | null {
+  return task.status === "done" && task.completedAt
+    ? task.completedAt.toZonedDateTimeISO(timeZone).toPlainDate()
+    : null;
+}
+
 function getSearchDestination(
   task: TaskSelectDecoded,
   {
@@ -85,9 +98,7 @@ export function deriveTaskPresentation(
             .add({ minutes: task.durationMinutes }),
           now
         ) < 0));
-  const completedDate = done
-    ? task.updatedAt.toZonedDateTimeISO(timeZone).toPlainDate()
-    : null;
+  const completedDate = localCompletionDate(task, timeZone);
   const isTargetToday = targetDate.equals(today);
 
   let section: TaskPresentation["section"] = null;

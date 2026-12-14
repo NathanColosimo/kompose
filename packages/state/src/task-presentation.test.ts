@@ -36,6 +36,7 @@ function makeTask(
   overrides: Partial<TaskSelectDecoded> = {}
 ): TaskSelectDecoded {
   return {
+    completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,
     dueDate: null,
@@ -457,12 +458,13 @@ describe("time boundaries", () => {
     ).toBe("overdue");
   });
 
-  test("Done uses the local update date; tag Done includes older completions", () => {
+  test("Done uses the local completion date, not the last edit; tag Done includes older completions", () => {
     const task = makeTask({
+      completedAt: Temporal.Instant.from("2026-11-06T02:00:00Z"),
       dueDate: past,
       startDate: future,
       status: "done",
-      updatedAt: Temporal.Instant.from("2026-11-06T02:00:00Z"),
+      updatedAt: now.toInstant(),
     });
     expect(deriveTaskPresentation(task, context).section).toBeNull();
     expect(
@@ -538,11 +540,16 @@ describe("section grouping and ordering", () => {
       id: "oldest-inbox",
       updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
-    const newestDone = makeTask({ id: "newest-done", status: "done" });
+    const newestDone = makeTask({
+      id: "newest-done",
+      status: "done",
+      updatedAt: now.subtract({ days: 3 }).toInstant(),
+    });
+    // Edited after it was done; completion still orders it.
     const oldestDone = makeTask({
+      completedAt: now.subtract({ days: 2 }).toInstant(),
       id: "oldest-done",
       status: "done",
-      updatedAt: now.subtract({ days: 2 }).toInstant(),
     });
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),

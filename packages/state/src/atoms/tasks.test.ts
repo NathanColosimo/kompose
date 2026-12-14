@@ -7,6 +7,7 @@ const PLAN = "01a26291-694b-7aa8-8aca-dbff165d93f0";
 const GROCERIES = "01a26291-694b-7aa8-8aca-dbff165d93f1";
 
 const sentTask = (id: string, title: string) => ({
+  completedAt: null,
   createdAt: "2026-12-01 09:00:00.000",
   description: null,
   dueDate: null,

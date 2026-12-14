@@ -30,6 +30,7 @@ function makeTask(
   overrides: Partial<TaskSelectDecoded> = {}
 ): TaskSelectDecoded {
   return {
+    completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,
     dueDate: null,
@@ -103,8 +104,8 @@ describe("buildWidgetSnapshot", () => {
       }),
       makeTask("carried-over", { startDate: today.subtract({ days: 2 }) }),
       makeTask("done-yesterday", {
+        completedAt: now.subtract({ days: 1 }).toInstant(),
         status: "done",
-        updatedAt: now.subtract({ days: 1 }).toInstant(),
       }),
       makeTask("tomorrow", { startDate: today.add({ days: 1 }) }),
       makeTask("inbox"),

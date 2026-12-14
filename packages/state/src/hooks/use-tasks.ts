@@ -9,6 +9,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import {
   clientTaskInsertCodec,
+  completedAtChange,
   taskSelectCodec,
   taskUpdateCodec,
 } from "@kompose/api/routers/task/contract";
@@ -73,6 +74,7 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       const optimisticId = uuidv7();
       const optimisticTask: TaskSelectDecoded = {
+        completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
         dueDate: task.dueDate ?? null,
@@ -177,6 +179,7 @@ export function useTasks(options: UseTasksOptions = {}) {
           return {
             ...t,
             ...task,
+            ...completedAtChange(t.status, task.status, Temporal.Now.instant()),
             createdAt: t.createdAt,
             tags: nextTags,
             updatedAt: task.updatedAt ?? Temporal.Now.instant(),

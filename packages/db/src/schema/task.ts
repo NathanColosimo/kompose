@@ -73,6 +73,12 @@ export const taskStatusEnum = pgEnum("task_status", [
 export const taskTable = pgTable(
   "task",
   {
+    /**
+     * When the status last became done, in UTC like the other timestamps;
+     * null while not done. Drizzle can't read `timestamptz` as a string
+     * through @effect/sql-pg.
+     */
+    completedAt: timestamp("completed_at", { mode: "string" }),
     createdAt: timestamp("created_at", { mode: "string" })
       .notNull()
       .defaultNow(),

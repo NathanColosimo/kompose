@@ -60,7 +60,7 @@ export const mcpRouter = {
   searchTasks: tool(taskRouter.list, {
     annotations: readOnly,
     description:
-      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back.",
+      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset.",
     name: "search_tasks",
     title: "Search tasks",
   }),
@@ -71,7 +71,7 @@ export const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done". Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence. Returns every task that changed.',
+      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Returns every task that changed.',
     name: "update_task",
     title: "Update task",
   }),
