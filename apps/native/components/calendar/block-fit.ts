@@ -125,12 +125,14 @@ function countWords(text: string): number {
 
 /**
  * How many of a title's words to draw, from the lines iOS laid it out on
- * when given one line more than `maxLines`. Null when it fits as it is.
+ * when given one line more than `maxLines`. Null when it fits as it is,
+ * or "hyphenate" to retry the full title with soft hyphens.
  */
 export function wholeWordsThatFit(
   lines: string[],
-  maxLines: number
-): number | null {
+  maxLines: number,
+  unbrokenTitle?: string
+): number | "hyphenate" | null {
   let whole = "";
   for (const [index, line] of lines.slice(0, maxLines).entries()) {
     const runsOn =
@@ -138,7 +140,17 @@ export function wholeWordsThatFit(
       !ENDS_BETWEEN_WORDS.test(line) &&
       !ENDS_AT_HYPHEN.test(line);
     if (runsOn) {
-      return countWords(whole + line.replace(LAST_WORD, ""));
+      const kept = countWords(whole + line.replace(LAST_WORD, ""));
+      // Try a break before dropping the first word, or a later word that
+      // fits entirely within the visible lines. Only retry if text changes.
+      if (
+        unbrokenTitle &&
+        (kept === 0 || lines.length <= maxLines) &&
+        hyphenate(unbrokenTitle) !== unbrokenTitle
+      ) {
+        return "hyphenate";
+      }
+      return kept;
     }
     whole += line;
   }
