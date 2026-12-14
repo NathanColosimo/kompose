@@ -56,14 +56,16 @@ async function update(
   const queryClient = new QueryClient();
   queryClient.setQueryData(TASKS_QUERY_KEY, [project, outline]);
   const sent: unknown[] = [];
-  const whileSent: unknown[] = [];
+  const whileSent: (TaskSelectDecoded[] | undefined)[] = [];
   const told: Error[] = [];
   const asked: TaskQuestion[] = [];
   const orpc = {
     tasks: {
       update: (input: unknown) => {
         sent.push(input);
-        whileSent.push(queryClient.getQueryData(TASKS_QUERY_KEY));
+        whileSent.push(
+          queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+        );
         return answer();
       },
     },
@@ -137,8 +139,7 @@ test("moving subtasks inside moves them in the cache while the save is out", asy
   );
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ moveSubtasksInside: true });
-  const shown = whileSent[0] as TaskSelectDecoded[];
-  expect(shown.map((task) => task.startDate?.toString())).toEqual([
+  expect(whileSent[0]?.map((task) => task.startDate?.toString())).toEqual([
     "2026-12-15",
     "2026-12-15",
   ]);
@@ -154,8 +155,7 @@ test("finishing a parent with completeOpenSubtasks finishes them in the cache wh
     },
     () => Promise.resolve([])
   );
-  const shown = whileSent[0] as TaskSelectDecoded[];
-  expect(shown.map((task) => task.status)).toEqual(["done", "done"]);
+  expect(whileSent[0]?.map((task) => task.status)).toEqual(["done", "done"]);
 });
 
 test("a parent's new dates that leave subtasks outside ask before sending", () => {
@@ -181,6 +181,14 @@ test("a parent's new dates that leave subtasks outside ask before sending", () =
     questionBeforeUpdate([project, outline], {
       ...shrink,
       task: { ...rename, startDate: date(11) },
+    })
+  ).toBeNull();
+  // Starting after its due date, as "Do today" does to an overdue parent:
+  // no day fits, so it's sent for the server to refuse.
+  expect(
+    questionBeforeUpdate([project, outline], {
+      ...shrink,
+      task: { startDate: date(21) },
     })
   ).toBeNull();
 });

@@ -327,18 +327,27 @@ function useSyncedSchedule(
   task: TaskSelectDecoded,
   setValue: UseFormSetValue<TaskFormValues>
 ) {
-  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}|${task.dueDate}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
+  const lastTaskRef = useRef(task);
   useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
-      return;
+    const last = lastTaskRef.current;
+    lastTaskRef.current = task;
+    // Only what changed, so an unsaved edit to another field stays.
+    const changed = (
+      name: "dueDate" | "durationMinutes" | "startDate" | "startTime"
+    ) => String(task[name]) !== String(last[name]);
+    if (changed("startDate")) {
+      setValue("startDate", task.startDate);
     }
-    lastScheduleKeyRef.current = scheduleKey;
-    setValue("startDate", task.startDate ?? null);
-    setValue("startTime", task.startTime ?? null);
-    setValue("durationMinutes", task.durationMinutes);
-    setValue("dueDate", task.dueDate ?? null);
-  }, [scheduleKey, setValue, task]);
+    if (changed("startTime")) {
+      setValue("startTime", task.startTime);
+    }
+    if (changed("durationMinutes")) {
+      setValue("durationMinutes", task.durationMinutes);
+    }
+    if (changed("dueDate")) {
+      setValue("dueDate", task.dueDate);
+    }
+  }, [setValue, task]);
 }
 
 /** Cancel and Save. */

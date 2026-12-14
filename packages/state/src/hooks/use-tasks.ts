@@ -26,6 +26,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { atom, useAtomValue, useSetAtom } from "jotai";
+import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { tagsDataAtom } from "../atoms/tags";
@@ -118,6 +119,15 @@ export function questionBeforeUpdate(
     dueDate: dueDate === undefined ? parent.dueDate : dueDate,
     startDate: startDate === undefined ? parent.startDate : startDate,
   };
+  if (
+    dates.startDate &&
+    dates.dueDate &&
+    Temporal.PlainDate.compare(dates.startDate, dates.dueDate) > 0
+  ) {
+    // No day is inside, so there's nowhere to move them; the server refuses
+    // it with that reason.
+    return null;
+  }
   const outside = subtasks.filter(
     (task) => !isSubtaskInsideParent(task, dates)
   );
@@ -365,26 +375,31 @@ export function useTasks(options: UseTasksOptions = {}) {
     })
   );
 
+  const { mutate: sendUpdate } = updateTask;
   /**
    * `updateTask`, except that it first asks what `questionBeforeUpdate`
    * finds: through `taskQuestionAtom`, or `ask` for a screen that asks
-   * itself. Returns whether it sent the update.
+   * itself. Returns whether it sent the update. Stable, so memoized rows and
+   * calendar days that take it don't draw again.
    */
-  function updateTaskOrAsk(
-    update: TaskUpdateVariables,
-    ask: (question: TaskQuestion) => void = setQuestion
-  ): boolean {
-    const question = questionBeforeUpdate(
-      queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
-      update
-    );
-    if (question) {
-      ask(question);
-      return false;
-    }
-    updateTask.mutate(update);
-    return true;
-  }
+  const updateTaskOrAsk = useCallback(
+    (
+      update: TaskUpdateVariables,
+      ask: (question: TaskQuestion) => void = setQuestion
+    ): boolean => {
+      const question = questionBeforeUpdate(
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
+        update
+      );
+      if (question) {
+        ask(question);
+        return false;
+      }
+      sendUpdate(update);
+      return true;
+    },
+    [queryClient, sendUpdate, setQuestion]
+  );
 
   /**
    * A subtask of `parentId` titled as `item`, then `item` leaves the parent's
