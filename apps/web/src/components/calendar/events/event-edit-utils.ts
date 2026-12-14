@@ -4,10 +4,15 @@ import type {
 } from "@kompose/google-cal/schema";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
-import { moveEventStart } from "@kompose/state/temporal-utils";
+import {
+  formatAllDayWhen,
+  formatEventWhen,
+  moveEventStart,
+} from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 import {
   dateToDateString,
+  isoStringToZonedDateTime,
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
@@ -193,6 +198,47 @@ export function eventForScope({
   };
 }
 
+/** The same time or date range in the editor and the drop's scope question. */
+export function eventWhen({ start, end }: GoogleEvent, timeZone: string) {
+  if (start?.date) {
+    const first = Temporal.PlainDate.from(start.date);
+    // Google's all-day end date is exclusive.
+    const last = end?.date
+      ? Temporal.PlainDate.from(end.date).subtract({ days: 1 })
+      : first;
+    return formatAllDayWhen(first, last);
+  }
+  if (start?.dateTime && end?.dateTime) {
+    return formatEventWhen(
+      isoStringToZonedDateTime(start.dateTime, timeZone),
+      isoStringToZonedDateTime(end.dateTime, timeZone)
+    );
+  }
+}
+
+export function eventScopeSubject(
+  event: GoogleEvent,
+  moved: boolean,
+  timeZone: string
+) {
+  const when = eventWhen(event, timeZone);
+  return when
+    ? { moved, name: event.summary || "(No title)", when }
+    : undefined;
+}
+
+export function eventStartDay(
+  start: GoogleEvent["start"] | undefined,
+  timeZone: string
+) {
+  if (start?.date) {
+    return Temporal.PlainDate.from(start.date);
+  }
+  return start?.dateTime
+    ? isoStringToZonedDateTime(start.dateTime, timeZone).toPlainDate()
+    : null;
+}
+
 /** A day move would be lost when Entire series keeps the first event's date. */
 export function saveFacts({
   edited,
@@ -203,13 +249,9 @@ export function saveFacts({
   event: GoogleEvent;
   timeZone: string;
 }): Pick<EventSaveChanges, "dateMoved"> {
-  const day = (start: GoogleEvent["start"]) =>
-    start.date ??
-    (start.dateTime
-      ? Temporal.Instant.from(start.dateTime)
-          .toZonedDateTimeISO(timeZone)
-          .toPlainDate()
-          .toString()
-      : undefined);
-  return { dateMoved: day(edited.start) !== day(event.start) };
+  return {
+    dateMoved:
+      eventStartDay(edited.start, timeZone)?.toString() !==
+      eventStartDay(event.start, timeZone)?.toString(),
+  };
 }

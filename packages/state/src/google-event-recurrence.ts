@@ -236,6 +236,41 @@ export function untilDefaultDay(
 
 const isRule = (line: string) => line.startsWith("RRULE:");
 
+/** A split truncates the first line and copies the pattern to a new series.
+ * That can't preserve extra rules or exceptions, or the remaining COUNT. */
+export function canSplitGoogleSeries(
+  recurrence: string[] | undefined,
+  start: GoogleEvent["start"],
+  changesDayOrKind: boolean,
+  timeZone: string
+): boolean {
+  const rule = recurrence?.[0];
+  if (
+    !rule ||
+    recurrence?.length !== 1 ||
+    !isRule(rule) ||
+    rule.includes("COUNT=") ||
+    (changesDayOrKind && rule.includes("UNTIL="))
+  ) {
+    return false;
+  }
+  try {
+    const dtstart = start.dateTime
+      ? Temporal.Instant.from(start.dateTime).toZonedDateTimeISO(
+          start.timeZone ?? timeZone
+        )
+      : Temporal.PlainDate.from(start.date ?? "").toZonedDateTime("UTC");
+    // A Monday-only rule starting on Tuesday would skip the dropped event.
+    return new RRuleTemporal({
+      rruleString: rule,
+      dtstart,
+      temporal: Temporal,
+    }).matches(dtstart);
+  } catch {
+    return false;
+  }
+}
+
 /** The series' RRULE line; Google may list EXDATE/RDATE lines with it. */
 export function getPrimaryRecurrenceRule(
   recurrence: string[] | null | undefined

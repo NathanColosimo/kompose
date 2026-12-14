@@ -15,17 +15,13 @@ export function truncateRecurrenceForFollowing(
     return recurrence;
   }
 
-  const untilDate = new Date(occurrenceStart);
-  if (allDay) {
-    untilDate.setDate(untilDate.getDate() - 1);
-    untilDate.setHours(0, 0, 0, 0);
-  } else {
-    untilDate.setSeconds(untilDate.getSeconds() - 1);
-  }
-  const untilIso = untilDate
-    .toISOString()
-    .replace(STRIP_TIME_SEPARATORS, "")
-    .replace(STRIP_MILLIS_SUFFIX, "Z");
+  // UNTIL is inclusive and must have the same date form as DTSTART.
+  // A date-only occurrence parses at UTC midnight, so the preceding
+  // second also gives the previous calendar day in every server zone.
+  const before = new Date(occurrenceStart.getTime() - 1000).toISOString();
+  const untilIso = (
+    allDay ? before.slice(0, 10) : before.replace(STRIP_MILLIS_SUFFIX, "Z")
+  ).replace(STRIP_TIME_SEPARATORS, "");
 
   // COUNT and UNTIL are mutually exclusive per RFC 5545 — strip COUNT before adding UNTIL.
   const withoutCountOrUntil = baseRule

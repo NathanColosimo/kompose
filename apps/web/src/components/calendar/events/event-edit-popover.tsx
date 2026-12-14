@@ -60,10 +60,6 @@ import {
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
-import {
-  formatAllDayWhen,
-  formatEventWhen,
-} from "@kompose/state/temporal-utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
@@ -146,6 +142,9 @@ import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
   eventForScope,
+  eventScopeSubject,
+  eventStartDay,
+  eventWhen,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -1786,37 +1785,7 @@ function savedSubject(
   ) {
     return;
   }
-  const start = new Date(
-    edited.start?.dateTime ?? `${edited.start?.date}T00:00`
-  );
-  const end = new Date(edited.end?.dateTime ?? `${edited.end?.date}T00:00`);
-  return {
-    moved,
-    name: edited.summary || "(No title)",
-    when: describeEventWhen(edited, start, end, timeZone),
-  };
-}
-
-/** When a read-only event happens, in words: "Thu, Nov 12 · All day". */
-function describeEventWhen(
-  event: GoogleEvent | undefined,
-  start: Date,
-  end: Date,
-  timeZone: string
-): string {
-  if (event?.start?.date) {
-    const first = Temporal.PlainDate.from(event.start.date);
-    // Google's all-day end date is exclusive.
-    const last = event.end?.date
-      ? Temporal.PlainDate.from(event.end.date).subtract({ days: 1 })
-      : first;
-    return formatAllDayWhen(first, last);
-  }
-  const toZoned = (date: Date) =>
-    Temporal.Instant.fromEpochMilliseconds(date.getTime()).toZonedDateTimeISO(
-      timeZone
-    );
-  return formatEventWhen(toZoned(start), toZoned(end));
+  return eventScopeSubject(edited, moved, timeZone);
 }
 
 function EventGuests({
@@ -1885,7 +1854,6 @@ function ReadOnlyEventDetails({
   calendarColor,
   calendarLabel,
   description,
-  end,
   event,
   location,
   mapsUrl,
@@ -1902,8 +1870,7 @@ function ReadOnlyEventDetails({
   calendarColor: string | undefined;
   calendarLabel: string | undefined;
   description: string | undefined;
-  end: Date;
-  event: GoogleEvent | undefined;
+  event: GoogleEvent;
   location: string | undefined;
   mapsUrl: string | null;
   meetingLink: MeetingLink | null;
@@ -1920,15 +1887,15 @@ function ReadOnlyEventDetails({
 }) {
   const timeZone = useAtomValue(timezoneAtom);
   const repeats = describeEventRecurrence({
-    eventType: event?.eventType,
-    recurringEventId: event?.recurringEventId,
+    eventType: event.eventType,
+    recurringEventId: event.recurringEventId,
     rules: recurrence,
     start: repeatDay ?? pickerDateToTemporal(start),
     timeZone: seriesTimeZone,
   });
   // Google keeps birthdays on the primary calendar; name what they are.
   const calendarName =
-    event?.eventType === "birthday" ? "Birthdays" : calendarLabel;
+    event.eventType === "birthday" ? "Birthdays" : calendarLabel;
   const place = location?.trim();
   const notes = description?.trim();
   return (
@@ -1941,9 +1908,7 @@ function ReadOnlyEventDetails({
       ) : null}
       <div className="space-y-1">
         <p className="text-base font-medium">{summary || "(No title)"}</p>
-        <p className="text-muted-foreground">
-          {describeEventWhen(event, start, end, timeZone)}
-        </p>
+        <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
         {repeats ? <p className="text-muted-foreground">{repeats}</p> : null}
         {calendarName ? (
           <p className="text-muted-foreground flex items-center gap-1.5">
@@ -2185,11 +2150,11 @@ export function EventEditForm({
   // is UTC midnight, which is the day before west of UTC, and saving would
   // then move the event a day earlier.)
   const initialStartDate = useMemo(() => {
-    if (isAllDay && event?.start?.date) {
+    if (event?.start?.date) {
       return temporalToPickerDate(Temporal.PlainDate.from(event.start.date));
     }
     return start;
-  }, [event?.start?.date, isAllDay, start]);
+  }, [event?.start?.date, start]);
 
   const initialEndDate = useMemo(() => {
     if (isAllDay && event?.end?.date) {
@@ -2579,14 +2544,7 @@ export function EventEditForm({
     getValues(),
     clampToStartIfNeeded
   )?.startPayload;
-  let formStartDay: Temporal.PlainDate | null = null;
-  if (repeatStart?.date) {
-    formStartDay = Temporal.PlainDate.from(repeatStart.date);
-  } else if (repeatStart?.dateTime) {
-    formStartDay = Temporal.Instant.from(repeatStart.dateTime)
-      .toZonedDateTimeISO(seriesTimeZone)
-      .toPlainDate();
-  }
+  const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
@@ -2604,13 +2562,12 @@ export function EventEditForm({
       ownCalendar={source?.calendar.accessRole === "owner"}
     />
   );
-  if (readOnly) {
+  if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
         calendarColor={source?.calendar.backgroundColor ?? undefined}
         calendarLabel={source?.calendar.summary}
         description={watchedValues.description}
-        end={end}
         event={event}
         guests={guests}
         location={watchedValues.location}

@@ -6,11 +6,13 @@ import { taskUpdateCodec } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
+  buildAllDayUpdate,
   buildGoogleMoveUpdate,
   buildGoogleResizeUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
   buildTaskUnscheduleUpdate,
+  googleDropScopes,
 } from "./drop-handlers";
 
 const zoned = (iso: string) => Temporal.ZonedDateTime.from(iso);
@@ -151,4 +153,193 @@ describe("calendar drops", () => {
     ).toBeNull();
     expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
   });
+});
+
+describe("all-day drops", () => {
+  const start = zoned("2026-03-07T00:00-05:00[America/New_York]");
+  const bar = {
+    accountId: "a",
+    calendarId: "c",
+    type: "google-event" as const,
+    start,
+    end: start.add({ days: 3 }),
+    event: {
+      id: "trip",
+      start: { date: "2026-03-07" },
+      end: { date: "2026-03-10" },
+    },
+  };
+  test("a shift across the clock change keeps the whole bar and exclusive end", () => {
+    expect(buildAllDayUpdate(bar, 1)?.event).toMatchObject({
+      start: { date: "2026-03-08" },
+      end: { date: "2026-03-11" },
+    });
+    expect(buildAllDayUpdate(bar, 0)).toBeNull();
+  });
+  test("dropping into hours gives a bar one hour, even at its original midnight", () => {
+    const timed = buildGoogleMoveUpdate(bar, start)?.event;
+    expect(timed?.start.dateTime).toBe("2026-03-07T00:00:00-05:00");
+    expect(timed?.end.dateTime).toBe("2026-03-07T01:00:00-05:00");
+    expect(timed?.start.date).toBeUndefined();
+  });
+  test("a timed event includes its last day unless it ends at midnight", () => {
+    const timed = {
+      ...bar,
+      start: start.add({ hours: 22 }),
+      end: start.add({ days: 1 }),
+      event: {
+        id: "trip",
+        start: {
+          dateTime: "2026-03-07T22:00:00-05:00",
+          timeZone: "America/New_York",
+        },
+        end: { dateTime: "2026-03-08T00:00:00-05:00" },
+      },
+    };
+    const same = buildAllDayUpdate(timed, 0);
+    expect(same?.event.start).toEqual({
+      date: "2026-03-07",
+      timeZone: "America/New_York",
+    });
+    expect(same?.event.end).toEqual({ date: "2026-03-08" });
+    expect(
+      buildAllDayUpdate({ ...timed, end: timed.end.add({ minutes: 1 }) }, 1)
+        ?.event.end
+    ).toEqual({ date: "2026-03-10" });
+  });
+});
+
+test("a recurring drop offers only scopes that can keep its new date and kind", () => {
+  const master = {
+    id: "weekly",
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+    start: { date: "2026-12-11" },
+    end: { date: "2026-12-12" },
+  };
+  const occurrence = {
+    ...master,
+    id: "first",
+    recurringEventId: master.id,
+    originalStartTime: master.start,
+  };
+  const edited = {
+    ...occurrence,
+    start: { dateTime: "2026-12-11T09:00:00Z" },
+    end: { dateTime: "2026-12-11T10:00:00Z" },
+  };
+  const series = { data: master, ruleReady: true, ruleFailed: false };
+  const scopes = (event: GoogleEvent, change: GoogleEvent) =>
+    googleDropScopes(event, change, series, "UTC").disabled;
+  expect(scopes(occurrence, edited)).toEqual({ all: true, following: true });
+  expect(
+    scopes(occurrence, {
+      ...occurrence,
+      start: { date: "2026-12-12" },
+      end: { date: "2026-12-13" },
+    })
+  ).toEqual({ all: true, following: true });
+  const later = { ...occurrence, originalStartTime: { date: "2026-12-18" } };
+  expect(scopes(later, edited)).toEqual({ all: true, following: false });
+});
+
+test("moving within Sunday in LA can cross midnight for a New York series", () => {
+  const at = (hour: string) => ({
+    dateTime: `2026-12-14T${hour}:00:00-05:00`,
+    timeZone: "America/New_York",
+  });
+  const master = { id: "weekly", start: at("01"), end: at("02") };
+  const first = {
+    ...master,
+    id: "first",
+    recurringEventId: master.id,
+    originalStartTime: master.start,
+  };
+  const series = { data: master, ruleReady: true, ruleFailed: false };
+  const scopes = (dateTime: string) =>
+    googleDropScopes(
+      first,
+      { ...first, start: { dateTime } },
+      series,
+      "America/Los_Angeles"
+    ).disabled;
+  // 10pm to 6pm vs. 10pm to 9pm in Los Angeles.
+  expect(scopes("2026-12-13T21:00:00-05:00")).toEqual({
+    all: true,
+    following: true,
+  });
+  expect(scopes("2026-12-14T00:00:00-05:00")).toEqual({});
+});
+
+test("a split must not restart COUNT or keep a timed UNTIL on an all-day event", () => {
+  const at = (day: number) => ({ dateTime: `2026-12-${day}T09:00:00Z` });
+  const event = {
+    id: "third",
+    recurringEventId: "daily",
+    originalStartTime: at(13),
+    start: at(13),
+    end: { dateTime: "2026-12-13T10:00:00Z" },
+  };
+  const allDay = {
+    ...event,
+    start: { date: "2026-12-13" },
+    end: { date: "2026-12-14" },
+  };
+  const scopes = (end: string, edited: GoogleEvent) =>
+    googleDropScopes(
+      event,
+      edited,
+      {
+        data: {
+          id: "daily",
+          start: at(11),
+          end: { dateTime: "2026-12-11T10:00:00Z" },
+          recurrence: [`RRULE:FREQ=DAILY;${end}`],
+        },
+        ruleReady: true,
+        ruleFailed: false,
+      },
+      "UTC"
+    ).disabled;
+  for (const end of ["COUNT=4", "UNTIL=20261214T090000Z"]) {
+    expect(scopes(end, allDay)).toEqual({ all: true, following: true });
+  }
+  const later = { ...event, start: { dateTime: "2026-12-13T09:30:00Z" } };
+  expect(scopes("COUNT=4", later)).toEqual({ following: true });
+  expect(scopes("UNTIL=20261214T090000Z", later)).toEqual({});
+});
+
+test("a split needs one rule that includes the dropped day", () => {
+  const day = (date: string) => ({ date: `2026-12-${date}` });
+  const event = {
+    id: "monday",
+    recurringEventId: "weekly",
+    start: day("14"),
+    end: day("15"),
+  };
+  const moved = { ...event, start: day("15"), end: day("16") };
+  const monday = "RRULE:FREQ=WEEKLY;BYDAY=MO";
+  const tuesday = "RRULE:FREQ=WEEKLY;BYDAY=TU";
+  const disabled = (recurrence: string[]) =>
+    googleDropScopes(
+      event,
+      moved,
+      {
+        data: {
+          id: "weekly",
+          start: day("07"),
+          end: day("08"),
+          recurrence,
+        },
+        ruleReady: true,
+        ruleFailed: false,
+      },
+      "UTC"
+    ).disabled;
+  expect(disabled([monday])).toEqual({ all: true, following: true });
+  expect(disabled([`${monday},TU`])).toEqual({ all: true, following: false });
+  expect(disabled(["EXDATE;VALUE=DATE:20261222", `${monday},TU`])).toEqual({
+    all: true,
+    following: true,
+  });
+  expect(disabled([monday, tuesday])).toEqual({ all: true, following: true });
 });

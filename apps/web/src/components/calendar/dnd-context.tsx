@@ -5,6 +5,7 @@ import type {
   DragEndEvent,
   DragMoveEvent,
   DragStartEvent,
+  Modifier,
 } from "@dnd-kit/core";
 import {
   DndContext,
@@ -22,15 +23,13 @@ import type {
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
-  eventSaveDescription,
-  eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -54,11 +53,14 @@ import {
 } from "./dnd/day-column-slots";
 import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
+  buildAllDayUpdate,
   buildGoogleMoveUpdate,
   buildGoogleResizeUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
   buildTaskUnscheduleUpdate,
+  googleDropScopes,
+  movedEventEnd,
 } from "./dnd/drop-handlers";
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import {
@@ -69,11 +71,27 @@ import {
   resizedRange,
 } from "./dnd/helpers";
 import { movingItemKey, movingItemKeyAtom } from "./dnd/moving-item";
-import type { DragData, PreviewRect } from "./dnd/types";
-import { eventForScope, saveFacts } from "./events/event-edit-utils";
+import type { ActiveGoogleEventData, DragData, PreviewRect } from "./dnd/types";
+import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 import { GoogleCalendarEventPreview } from "./events/google-event";
 import { TaskEventPreview } from "./events/task-event";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
+
+/** A bar may have been picked up several columns from its left edge. */
+const followPointer: Modifier = ({
+  activatorEvent,
+  activeNodeRect,
+  transform,
+}) => {
+  if (!(activatorEvent instanceof PointerEvent && activeNodeRect)) {
+    return transform;
+  }
+  return {
+    ...transform,
+    x: transform.x + activatorEvent.clientX - activeNodeRect.left + 8,
+    y: transform.y + activatorEvent.clientY - activeNodeRect.top + 8,
+  };
+};
 
 /** A recurring task's drop, waiting for its scope. */
 interface PendingTaskUpdate {
@@ -97,26 +115,6 @@ function taskDropSubject(
   };
 }
 
-/** "Retro → Mon, Nov 9 · 4 – 4:45 PM": a dropped occurrence and its new time. */
-function droppedSubject(
-  pending: PendingGoogleUpdate,
-  timeZone: string
-): ScopeDialogSubject | undefined {
-  const { end, start } = pending.update.event;
-  if (!(start?.dateTime && end?.dateTime)) {
-    return;
-  }
-  const when = formatEventWhen(
-    Temporal.Instant.from(start.dateTime).toZonedDateTimeISO(timeZone),
-    Temporal.Instant.from(end.dateTime).toZonedDateTimeISO(timeZone)
-  );
-  return {
-    moved: pending.moved,
-    name: pending.occurrence.summary || "(No title)",
-    when,
-  };
-}
-
 /** A recurring event's dropped move or resize, waiting for its scope. */
 interface PendingGoogleUpdate {
   /** A drop moved it; a resize changed its length. */
@@ -130,11 +128,6 @@ interface SidebarDropData {
   sidebarTargetDate?: Temporal.PlainDate;
   sidebarView?: SidebarLeftBaseViewId;
 }
-
-type ActiveGoogleEventData = Extract<
-  DragData,
-  { type: "google-event" | "google-event-resize" }
->;
 
 interface DragState {
   activeGoogleEvent: ActiveGoogleEventData | null;
@@ -347,49 +340,21 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     [updateTask, timeZone]
   );
 
-  const handleGoogleEventDrop = useCallback(
-    (
-      data: Extract<DragData, { type: "google-event" }>,
-      start: Temporal.ZonedDateTime
-    ) => {
-      const update = buildGoogleMoveUpdate(data, start);
+  const saveGoogleDrop = useCallback(
+    (data: ActiveGoogleEventData, update: UpdateGoogleEventInput | null) => {
       if (!update) {
         return;
       }
-      if (data.event.recurringEventId) {
-        setGooglePick(null);
-        setPendingGoogleUpdate({ moved: true, occurrence: data.event, update });
-        setScopeDialog("google");
-        return;
-      }
-      updateGoogleEventMutation.mutate(update);
-    },
-    [updateGoogleEventMutation]
-  );
-
-  const handleGoogleEventResizeDrop = useCallback(
-    ({
-      data,
-      targetDateTime,
-    }: {
-      data: Extract<DragData, { type: "google-event-resize" }>;
-      targetDateTime: Temporal.ZonedDateTime;
-    }) => {
-      const update = buildGoogleResizeUpdate({ data, targetDateTime });
-      if (!update) {
-        return;
-      }
-      if (data.event.recurringEventId) {
+      if (isRecurringGoogleEvent(data) || data.event.originalStartTime) {
         setGooglePick(null);
         setPendingGoogleUpdate({
-          moved: false,
+          moved: data.type === "google-event",
           occurrence: data.event,
           update,
         });
         setScopeDialog("google");
         return;
       }
-
       updateGoogleEventMutation.mutate(update);
     },
     [updateGoogleEventMutation]
@@ -402,7 +367,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       setMovingItemKey(data ? movingItemKey(data) : null);
       if (event.activatorEvent instanceof PointerEvent) {
         stopEdgeScrollRef.current = startEdgeScroll(
-          event.activatorEvent.clientY
+          event.activatorEvent.clientY,
+          data?.type === "google-event"
         );
       }
 
@@ -467,27 +433,28 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           });
           return;
         case "google-event":
-          handleGoogleEventDrop(
+          saveGoogleDrop(
             data,
-            targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
+            buildGoogleMoveUpdate(
+              data,
+              targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
+            )
           );
           return;
         case "google-event-resize":
-          handleGoogleEventResizeDrop({
+          saveGoogleDrop(
             data,
-            targetDateTime: targetDateTimeAdjusted,
-          });
+            buildGoogleResizeUpdate({
+              data,
+              targetDateTime: targetDateTimeAdjusted,
+            })
+          );
           return;
         default:
           return;
       }
     },
-    [
-      handleGoogleEventDrop,
-      handleGoogleEventResizeDrop,
-      handleTaskMoveDrop,
-      handleTaskResizeDrop,
-    ]
+    [saveGoogleDrop, handleTaskMoveDrop, handleTaskResizeDrop]
   );
 
   const handleDragEnd = useCallback(
@@ -507,6 +474,20 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
+      const target = over.data.current;
+      if (
+        data.type === "google-event" &&
+        target?.type === "all-day" &&
+        event.activatorEvent instanceof PointerEvent
+      ) {
+        // Whole columns between the press and the drop, even on a clipped bar.
+        const days = -Math.floor(
+          (event.activatorEvent.clientX - over.rect.left) / over.rect.width
+        );
+        saveGoogleDrop(data, buildAllDayUpdate(data, days));
+        return;
+      }
+
       if (overId === SIDEBAR_TASK_LIST_DROPPABLE_ID) {
         const sidebarData = over.data?.current as SidebarDropData | undefined;
         handleSidebarDrop(data, sidebarData);
@@ -517,7 +498,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         handleSlotDrop(data, slotDateTime(slot));
       }
     },
-    [handleSidebarDrop, handleSlotDrop, resetDragState]
+    [handleSidebarDrop, handleSlotDrop, resetDragState, saveGoogleDrop]
   );
 
   const handleDragCancel = useCallback(() => {
@@ -615,12 +596,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       const start = targetDateTime.subtract({
         minutes: data.grabOffsetMinutes ?? 0,
       });
-      const duration = durationInMinutes(data.start, data.end, 1);
       return buildPreviewRect({
         columnRect,
         day: targetDateTime.toPlainDate(),
         minimum: 1,
-        range: { end: start.add({ minutes: duration }), start },
+        range: { end: movedEventEnd(data, start), start },
       });
     },
     [buildPreviewRect]
@@ -690,6 +670,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     }
 
     if (!activeTask && activeGoogleEvent && !isResizing) {
+      if (activeGoogleEvent.event.start.date) {
+        return (
+          <div className="bg-popover text-popover-foreground w-40 truncate rounded px-2 py-1 text-xs shadow-lg">
+            {activeGoogleEvent.event.summary || "(No title)"}
+          </div>
+        );
+      }
       return (
         <GoogleCalendarEventPreview
           accountId={activeGoogleEvent.accountId}
@@ -754,28 +741,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     }
   }, [pendingUpdate, taskScope, updateTask]);
 
-  const googleSaveChanges: EventSaveChanges | null = pendingGoogleUpdate
-    ? {
-        // A new day, or a new time on its own day, as the editor reads it.
-        ...saveFacts({
-          edited: pendingGoogleUpdate.update.event,
-          event: pendingGoogleUpdate.occurrence,
-          timeZone,
-        }),
-        calendarMoved: false,
-        patternChanged: false,
-        seriesRuleFailed: pendingMaster.ruleFailed,
-        seriesRuleLoaded: pendingMaster.ruleReady,
-      }
-    : null;
-
-  // The drop's dialog: the scopes it can't use and its line saying why, and
-  // the scope it shows and saves with, all worked out each time.
-  const googleDialog = googleSaveChanges
-    ? {
-        description: eventSaveDescription(googleSaveChanges),
-        disabled: eventSaveDisabledScopes(googleSaveChanges),
-      }
+  const googleDialog = pendingGoogleUpdate
+    ? googleDropScopes(
+        pendingGoogleUpdate.occurrence,
+        pendingGoogleUpdate.update.event,
+        pendingMaster,
+        timeZone
+      )
     : { description: SCOPE_DIALOG_COPY.saveEvent.description, disabled: {} };
   const googleScope = chosenScope(googlePick, "this", googleDialog.disabled);
 
@@ -832,7 +804,14 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         ) : null}
 
         {overlayContent ? (
-          <DragOverlay dropAnimation={null}>{overlayContent}</DragOverlay>
+          <DragOverlay
+            dropAnimation={null}
+            modifiers={
+              activeGoogleEvent?.event.start.date ? [followPointer] : undefined
+            }
+          >
+            {overlayContent}
+          </DragOverlay>
         ) : null}
       </DndContext>
 
@@ -846,7 +825,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         options={RECURRENCE_SCOPE_OPTIONS}
         subject={
           pendingGoogleUpdate
-            ? droppedSubject(pendingGoogleUpdate, timeZone)
+            ? eventScopeSubject(
+                pendingGoogleUpdate.update.event,
+                pendingGoogleUpdate.moved,
+                timeZone
+              )
             : undefined
         }
         title={SCOPE_DIALOG_COPY.saveEvent.title}

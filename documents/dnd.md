@@ -26,8 +26,10 @@ The slot under a drag is worked out from geometry in
   did.
 - The chosen slot is on the column's collision as `data.slot` (`DropSlot`);
   `getDropSlot(collisions)` reads the winner's, and `slotDateTime(slot)`
-  gives its `ZonedDateTime`. The target follows the dragged rect (the
-  overlay or the resize handle), not the pointer.
+  gives its `ZonedDateTime`. Timed moves and resizes follow the dragged rect.
+- Only an event move can land on the all-day row. Use the pointer for
+  that row and for bars entering the hours. A bar can span several days,
+  so its center may be days away from the date under the pointer.
 - Picking the slot in closed form ignores dnd-kit's 4-decimal rounding of
   intersection ratios, so an edge within about 0.01px of a slot boundary
   can land on the later of two near-tied slots, where per-slot droppables
@@ -42,7 +44,9 @@ The slot under a drag is worked out from geometry in
   Control-click doesn't drag either: on a Mac it's a right-click with the
   primary button, and it opens the task's menu. dnd-kit already ignores
   the other buttons.
-- A move keeps the duration.
+- A move within a row or within the hours keeps the duration. As on iPad,
+  dropping into the hours makes a one-hour event. Dropping into the row
+  keeps every date the event touches, with an exclusive end.
 - A resize is at least 15 minutes and stays on the edge's own day
   (`resizedRange`): an end at midnight belongs to the day before, so an
   overnight item's end can be dragged on its second day. A target on
@@ -82,10 +86,12 @@ The slot under a drag is worked out from geometry in
 - A drop that leaves the start and end unchanged saves nothing and asks
   nothing: the payload builders return `null` for it.
 - **A recurring event's occurrence asks for the scope first,** in the
-  shared scope dialog (`eventSaveDisabledScopes`), as the editor does: a
-  new day applies to this occurrence or from it on, since Entire series
-  keeps the series' date; a time-only change can also apply to the whole
-  series. Recurring tasks ask this-or-following in the same dialog.
+  shared scope dialog (`eventSaveDisabledScopes`). Updates to the master
+  keep its date and all-day setting. This includes This and following
+  on the first occurrence. Later splits copy the rule verbatim, so drops
+  can split only a single uncounted RRULE that includes the new start.
+  With an UNTIL, a split must also keep the date and all-day setting.
+  Recurring tasks ask this-or-following in the same dialog.
 - The series loads from the moment an occurrence's drag starts, so the
   dialog usually opens with its choices ready. It stays open while the save
   runs, and a failure keeps it open with the app's error toast.
