@@ -2,7 +2,6 @@
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
-import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import { readChecklist } from "@kompose/state/checklist";
 import type {
   DayItem,
@@ -13,9 +12,10 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
-import { useAtomValue } from "jotai";
 import type { KeyboardEvent } from "react";
+import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
+import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { EventListItem } from "./event-list-row";
@@ -74,16 +74,13 @@ export function DayItemRow({
 }
 
 function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
-  const { details, end, id, start } = workout;
+  const { details, end, pluginId, start } = workout;
   const title = workout.title || "Workout";
-  const pluginId = useAtomValue(workoutsAtom).find(
-    (activity) => activity.id === id
-  )?.pluginId;
   return (
     <WorkoutPopover
       details={details}
       end={end}
-      source={pluginId ? pluginName(pluginId) : ""}
+      source={pluginName(pluginId)}
       start={start}
       title={title}
     >
@@ -146,6 +143,7 @@ function TaskItem({
   segment: TaskSegment | null;
   task: TaskSelectDecoded;
 }) {
+  const editorButtonRef = useRef<HTMLButtonElement>(null);
   const { updateTask } = useTasks();
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
@@ -166,46 +164,58 @@ function TaskItem({
     }
   };
   return (
-    <div className="relative">
-      <TaskEditPopover
-        align="start"
-        side="right"
-        surface="calendar"
-        task={task}
-      >
-        <button
-          aria-keyshortcuts="Space"
-          className={ROW_CLASS}
-          onKeyDown={takeSpace}
-          onKeyUp={takeSpace}
-          type="button"
+    <TaskActionMenu
+      editorButtonRef={editorButtonRef}
+      surface="calendar"
+      task={task}
+    >
+      <div className="relative">
+        <TaskEditPopover
+          align="start"
+          side="right"
+          surface="calendar"
+          task={task}
         >
-          <ListRowBody
-            details={
-              <Details
-                details={taskDetails(
-                  task,
-                  readChecklist(task.description ?? "").items
-                )}
-              />
-            }
-            struck={isDone}
-            time={
-              segment ? formatTimeRange(segment.start, segment.end) : "No time"
-            }
-            title={task.title}
-          />
-        </button>
-      </TaskEditPopover>
-      {/* The row takes Space, so the checkbox is one more Tab stop for nothing. */}
-      <Checkbox
-        aria-label={`Done: ${task.title}`}
-        checked={isDone}
-        className="absolute top-1/2 left-3 -translate-y-1/2"
-        onCheckedChange={toggle}
-        style={{ backgroundColor: isDone ? ink : undefined, borderColor: ink }}
-        tabIndex={-1}
-      />
-    </div>
+          <button
+            aria-keyshortcuts="Space"
+            className={ROW_CLASS}
+            onKeyDown={takeSpace}
+            onKeyUp={takeSpace}
+            ref={editorButtonRef}
+            type="button"
+          >
+            <ListRowBody
+              details={
+                <Details
+                  details={taskDetails(
+                    task,
+                    readChecklist(task.description ?? "").items
+                  )}
+                />
+              }
+              struck={isDone}
+              time={
+                segment
+                  ? formatTimeRange(segment.start, segment.end)
+                  : "No time"
+              }
+              title={task.title}
+            />
+          </button>
+        </TaskEditPopover>
+        {/* The row takes Space, so the checkbox is one more Tab stop for nothing. */}
+        <Checkbox
+          aria-label={`Done: ${task.title}`}
+          checked={isDone}
+          className="absolute top-1/2 left-3 -translate-y-1/2"
+          onCheckedChange={toggle}
+          style={{
+            backgroundColor: isDone ? ink : undefined,
+            borderColor: ink,
+          }}
+          tabIndex={-1}
+        />
+      </div>
+    </TaskActionMenu>
   );
 }

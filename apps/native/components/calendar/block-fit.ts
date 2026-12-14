@@ -232,7 +232,10 @@ export const MORE_BADGE_PT = { height: 16, width: 20 };
 export function laneCount(width: number, scale: number): number {
   return Math.max(
     1,
-    Math.floor(width / (NARROW_CHROME_PT + MIN_LANE_TITLE_PT * scale))
+    Math.min(
+      4,
+      Math.floor(width / (NARROW_CHROME_PT + MIN_LANE_TITLE_PT * scale))
+    )
   );
 }
 

@@ -64,6 +64,7 @@ export interface PositionedWorkout extends DaySegment {
   details: WorkoutActivity["details"];
   end: Temporal.ZonedDateTime;
   id: string;
+  pluginId: WorkoutActivity["pluginId"];
   start: Temporal.ZonedDateTime;
   /** The provider's name for it, such as its sport. */
   title: string | null;
@@ -294,7 +295,9 @@ export function tasksByDay(
       plainTime: task.startTime,
       timeZone,
     });
-    const end = start.add({ minutes: taskMinutes(task) });
+    // Both grids apply a minimum height. Overflow needs the actual end
+    // to avoid resuming an expired task or spilling it into tomorrow.
+    const end = start.add({ minutes: task.durationMinutes });
     addSegments(byDay, { end, start, task }, timeZone);
   }
   return { allDay, timed: byDay };
@@ -310,6 +313,7 @@ export function workoutSegmentsByDay(
       details: workout.details,
       end: zoned(workout.endAt, timeZone),
       id: workout.id,
+      pluginId: workout.pluginId,
       start: zoned(workout.startAt, timeZone),
       title: workout.title,
     };

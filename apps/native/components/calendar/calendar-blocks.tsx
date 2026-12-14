@@ -85,7 +85,7 @@ const MIN_DRAWN_PT = 15;
  * layout is given the same length.
  */
 export function minDrawnMinutes(hourHeight: number): number {
-  return Math.max(15, (MIN_DRAWN_PT * DEFAULT_HOUR_PT) / hourHeight);
+  return Math.max(15, Math.ceil((MIN_DRAWN_PT * DEFAULT_HOUR_PT) / hourHeight));
 }
 
 /**

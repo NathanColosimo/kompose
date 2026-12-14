@@ -87,6 +87,7 @@ import type { UseFormSetValue } from "react-hook-form";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -2174,6 +2175,7 @@ export function EventEditForm({
   headerContent?: ReactNode;
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
 }) {
+  useKeepGridLayout();
   const isCreateMode = mode === "create";
   // Delete hotkey - only active when popover is open in edit mode, skips text inputs
   // Uses "backspace" for Mac compatibility (Mac's delete key = backspace)

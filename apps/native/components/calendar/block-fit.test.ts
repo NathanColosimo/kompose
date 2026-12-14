@@ -200,11 +200,11 @@ test("a cut title ends after a word, not a dash", () => {
 // A 3-day column's block area is 104pt on a 402pt phone and 95pt on a
 // 375pt one; a 2-day column's is 156pt, a 1-day column's 329pt and a day
 // of the week's 44pt.
-test("a 3-day column has two lanes, a 2-day three, and 1 day seven", () => {
+test("a 3-day column has two lanes, a 2-day three, and 1 day four", () => {
   expect(laneCount(104, 1)).toBe(2);
   expect(laneCount(95, 1)).toBe(2);
   expect(laneCount(156, 1)).toBe(3);
-  expect(laneCount(329, 1)).toBe(7);
+  expect(laneCount(329, 1)).toBe(4);
 });
 
 test("a day of the week has one lane", () => {

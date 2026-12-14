@@ -4,10 +4,8 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
-import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
-import type { AllDayGoogleEvent } from "@kompose/state/day-items";
-import { eventKey, googleEventsByDay } from "@kompose/state/day-items";
+import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -36,23 +34,13 @@ import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
  */
 export function AllDayRow({
   days,
-  googleEvents,
+  byDay,
   timeZone,
 }: {
   days: Temporal.PlainDate[];
-  googleEvents: GoogleEventWithSource[];
+  byDay: ByDay<AllDayGoogleEvent>;
   timeZone: string;
 }) {
-  const calendars = useAtomValue(googleCalendarsDataAtom);
-  const byDay = useMemo(
-    () =>
-      googleEventsByDay(
-        googleEvents.filter(({ event }) => !event.start.dateTime),
-        calendars,
-        timeZone
-      ).allDay,
-    [calendars, googleEvents, timeZone]
-  );
   const { bars, hidden } = useMemo(
     () =>
       allDayLayout({
@@ -83,7 +71,7 @@ export function AllDayRow({
             <div
               className="min-w-0"
               key={`${eventKey(bar.item.source)}-${bar.slot}`}
-              // Same edges as the timed blocks below (blockHorizontalStyle),
+              // Same edges as the timed blocks below (blockStyle),
               // except where the event goes on past the days shown.
               style={{
                 gridColumn: `${bar.slot + 1} / span ${bar.days}`,

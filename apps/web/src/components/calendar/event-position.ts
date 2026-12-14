@@ -1,22 +1,88 @@
-import type { ItemLayout } from "@kompose/state/collision-utils";
-import type { Temporal } from "temporal-polyfill";
-import { minutesFromMidnight } from "@/lib/temporal-utils";
+import { itemKey } from "@kompose/state/agenda-rows";
+import type {
+  ItemLayout,
+  PositionedItem,
+} from "@kompose/state/collision-utils";
+import { calculateCollisionLayout } from "@kompose/state/collision-utils";
+import type {
+  DayItem,
+  DaySegment,
+  ItemsByDay,
+  PositionedGoogleEvent,
+} from "@kompose/state/day-items";
+import {
+  eventKey,
+  minutesFromMidnight,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
 import { PIXELS_PER_HOUR } from "./constants";
 
-export function calculateEventPosition(
-  startTime: Temporal.ZonedDateTime,
-  durationMinutes: number
-): { top: string; height: string } {
-  const startHour = minutesFromMidnight(startTime) / 60;
-  const durationHours = durationMinutes / 60;
-  const top = startHour * PIXELS_PER_HOUR;
-  const height = durationHours * PIXELS_PER_HOUR;
+export type TimedRow = Extract<DayItem, { item: DaySegment }>;
 
-  return {
-    // Minimum height matches a 15-minute slot (20px).
-    height: `${Math.max(height, 20)}px`,
-    top: `${top}px`,
-  };
+// A 154px day fits four starts. At phone widths leave room for a short label.
+export function columnsForDay(width: number) {
+  return Math.max(1, Math.min(4, Math.floor(width / 38)));
+}
+
+export function layoutBlocks(
+  rows: TimedRow[],
+  maxColumns: number,
+  current?: ItemsByDay["timed"]
+) {
+  // A sync can move an open event to another day. Pin its segment, not its schedule.
+  const live = new Map<string, PositionedGoogleEvent>();
+  if (current) {
+    for (const events of current.values()) {
+      for (const event of events) {
+        live.set(eventKey(event.source), event);
+      }
+    }
+  }
+
+  const blocks = rows.map((row): PositionedItem & { row: TimedRow } => {
+    const id = itemKey(row);
+    const event = row.type === "event" && live.get(id);
+    const { segmentStart, segmentEnd } = row.item;
+    return {
+      row: event
+        ? { type: "event", item: { ...event, segmentStart, segmentEnd } }
+        : row,
+      id,
+      type: row.type === "event" ? "google-event" : row.type,
+      startMinutes: minutesFromMidnight(segmentStart),
+      endMinutes: segmentEndMinutes(row.item),
+    };
+  });
+  const layouts = calculateCollisionLayout(blocks, { maxColumns });
+  const visible = blocks.flatMap(({ id, row, startMinutes }) => {
+    const layout = layouts.get(id);
+    if (!layout || (layout.hiddenBy && layout.continuesFrom === null)) {
+      return [];
+    }
+    return [{ id, layout, row, start: layout.continuesFrom ?? startMinutes }];
+  });
+  // Overlap controls share the right edge. Combine starts closer than one
+  // button height (20px = 15 minutes), including the last slot before midnight.
+  const overflow: { start: number; end: number; rows: TimedRow[] }[] = [];
+  for (const block of blocks) {
+    const layout = layouts.get(block.id);
+    if (!layout?.hiddenBy) {
+      continue;
+    }
+    const start = Math.min(block.startMinutes, 24 * 60 - 15);
+    const end = layout.continuesFrom ?? block.endMinutes;
+    const last = overflow.at(-1);
+    if (last && start - last.start <= 15) {
+      last.rows.push(block.row);
+      last.end = Math.max(last.end, end);
+    } else {
+      if (last) {
+        last.end = Math.min(last.end, start);
+      }
+      overflow.push({ start, end, rows: [block.row] });
+    }
+  }
+  return { visible, overflow };
 }
 
 /**
@@ -27,46 +93,30 @@ const STACK_INDENT_PX = 9;
 /** Deeper levels stop indenting, so a block never gets too narrow to read. */
 const MAX_STACK_INDENT_LEVELS = 4;
 
-/**
- * A block's stacking order as a CSS variable, so an open popover can raise
- * it (see BLOCK_RAISE_CLASS).
- */
-export function blockStackStyle(zIndex: number | undefined) {
-  return { "--block-z": zIndex ?? 1 } as React.CSSProperties;
-}
-
-/**
- * Raises a block above its stack while its popover is open (it's selected),
- * so an item underneath shows its whole span and both resize grips. Not on
- * hover: a raised block would hide everything stacked on it and cover the
- * create and drag previews. A keyboard-focused block rises too, so its
- * focus ring shows in full.
- */
-export const BLOCK_RAISE_CLASS =
-  "z-(--block-z) data-[state=open]:z-50 aria-expanded:z-50 focus-visible:z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
-
-/**
- * Left and width for a timed block from its collision layout: indent by its
- * level, then split the rest of the column into its group's columns.
- */
-export function blockHorizontalStyle(
-  layout: ItemLayout | undefined
-): Pick<React.CSSProperties, "left" | "width"> {
-  const columns = layout?.totalColumns ?? 1;
-  const column = layout?.columnIndex ?? 0;
-  const span = layout?.columnSpan ?? 1;
+export function blockStyle(
+  layout: ItemLayout,
+  segment: DaySegment,
+  front: number
+): React.CSSProperties & { "--block-z": number; "--front-z": number } {
+  const { columnIndex, columnSpan, totalColumns, continuesFrom, stackDepth } =
+    layout;
+  const top = continuesFrom ?? minutesFromMidnight(segment.segmentStart);
   const indent =
-    Math.min(layout?.stackDepth ?? 0, MAX_STACK_INDENT_LEVELS) *
-    STACK_INDENT_PX;
-  const rest = `(100% - ${indent}px)`;
+    Math.min(stackDepth, MAX_STACK_INDENT_LEVELS) * STACK_INDENT_PX;
+  const area = `(100% - ${indent}px)`;
   return {
-    left: `calc(${rest} * ${column / columns} + ${indent + 1}px)`,
-    width: `calc(${rest} * ${span / columns} - 2px)`,
+    // Draw by original start even when Tab reaches a continuation later.
+    "--block-z": layout.zIndex,
+    "--front-z": front,
+    height: Math.max(
+      continuesFrom === null ? 20 : 0,
+      ((segmentEndMinutes(segment) - top) * PIXELS_PER_HOUR) / 60
+    ),
+    top: (top * PIXELS_PER_HOUR) / 60,
+    left: `calc(${area} * ${columnIndex / totalColumns} + ${indent + 1}px)`,
+    width: `calc(${area} * ${columnSpan / totalColumns} - 2px)`,
   };
 }
 
-/**
- * Resize grips are pointer-only; leave them out of the tab order so each
- * block is one stop (its times are edited in the editor).
- */
+/** Resize grips are pointer-only. Times are keyboard editable in the editor. */
 export const GRIP_PROPS = { "aria-hidden": true, tabIndex: -1 } as const;

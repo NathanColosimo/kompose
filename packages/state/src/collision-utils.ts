@@ -75,17 +75,23 @@ export interface ItemLayout {
   zIndex: number;
 }
 
+/** Layout extends short blocks for drawing, but a hidden block can only
+ * resume while the appointment itself is still running. */
+interface DrawnItem extends PositionedItem {
+  actualEnd: number;
+}
+
 interface Group {
   depth: number;
-  members: PositionedItem[];
+  members: DrawnItem[];
   start: number;
 }
 
-function itemsOverlap(a: PositionedItem, b: PositionedItem): boolean {
+function itemsOverlap(a: DrawnItem, b: DrawnItem): boolean {
   return a.startMinutes < b.endMinutes && b.startMinutes < a.endMinutes;
 }
 
-function isRunningAt(item: PositionedItem, minutes: number): boolean {
+function isRunningAt(item: DrawnItem, minutes: number): boolean {
   return item.startMinutes <= minutes && item.endMinutes > minutes;
 }
 
@@ -101,10 +107,7 @@ function depthAt(groups: Group[], minutes: number): number {
 }
 
 /** The first member `item` overlaps that started under 15 minutes before it. */
-function crowdedMember(
-  item: PositionedItem,
-  group: Group
-): PositionedItem | undefined {
+function crowdedMember(item: DrawnItem, group: Group): DrawnItem | undefined {
   return group.members.find(
     (member) =>
       itemsOverlap(member, item) &&
@@ -119,8 +122,8 @@ function crowdedMember(
  */
 function splitPoint(
   group: Group,
-  item: PositionedItem,
-  crowded: PositionedItem
+  item: DrawnItem,
+  crowded: DrawnItem
 ): number | null {
   let start = crowded.startMinutes;
   while (true) {
@@ -152,7 +155,7 @@ function splitPoint(
  * `stacks` false, into groups of every item that overlaps another, at one
  * level.
  */
-function groupItems(sorted: PositionedItem[], stacks: boolean): Group[] {
+function groupItems(sorted: DrawnItem[], stacks: boolean): Group[] {
   const groups: Group[] = [];
   for (const item of sorted) {
     const latest = groups.at(-1);
@@ -202,7 +205,7 @@ function groupItems(sorted: PositionedItem[], stacks: boolean): Group[] {
 
 /** When a later, deeper group first covers `item`, in minutes from its start. */
 function uncoveredMinutes(
-  item: PositionedItem,
+  item: DrawnItem,
   group: Group,
   later: Group[]
 ): number {
@@ -222,21 +225,16 @@ function uncoveredMinutes(
 /** An item's drawn part in a lane: all of it, or the rest from `start`. */
 interface LaneSegment {
   end: number;
-  item: PositionedItem;
+  item: DrawnItem;
   start: number;
 }
 
 interface Lanes {
-  /** Minutes from which a hidden item that outlasts its host is drawn. */
-  continuesFrom: Map<string, number>;
   /** Every item hidden at its start, the drawn rest of one included. */
   hiddenBy: Map<string, string>;
   lanes: LaneSegment[][];
-}
-
-/** How many items are never drawn in a lane. */
-function unseenCount({ continuesFrom, hiddenBy }: Lanes): number {
-  return hiddenBy.size - continuesFrom.size;
+  /** Items still waiting after the final lane frees. */
+  unseen: number;
 }
 
 function laneEnd(lane: LaneSegment[]): number {
@@ -248,22 +246,27 @@ function laneEnd(lane: LaneSegment[]): number {
  * the last lane's item; once a lane frees while it still runs, the rest of
  * it is drawn there, so no lane looks free while an item runs.
  */
-function lanesOf(members: PositionedItem[], maxColumns: number): Lanes {
+function lanesOf(
+  members: DrawnItem[],
+  maxColumns: number,
+  minContinuation: number
+): Lanes {
   const lanes: LaneSegment[][] = [];
   const hiddenBy = new Map<string, string>();
-  const continuesFrom = new Map<string, number>();
-  const waiting: PositionedItem[] = [];
+  const waiting: DrawnItem[] = [];
   /** Draws the rest of hidden items in the lanes that free before `time`. */
   const resumeBefore = (time: number) => {
     while (waiting.length > 0) {
       let freed: {
         at: number;
         lane: LaneSegment[];
-        rest: PositionedItem;
+        rest: DrawnItem;
       } | null = null;
       for (const lane of lanes) {
         const at = laneEnd(lane);
-        const rest = waiting.find((item) => isRunningAt(item, at));
+        const rest = waiting.find(
+          (item) => item.startMinutes <= at && at < item.actualEnd
+        );
         if (rest && at < time && (!freed || at < freed.at)) {
           freed = { at, lane, rest };
         }
@@ -273,8 +276,11 @@ function lanesOf(members: PositionedItem[], maxColumns: number): Lanes {
       }
       const { at, lane, rest } = freed;
       waiting.splice(waiting.indexOf(rest), 1);
-      lane.push({ end: rest.endMinutes, item: rest, start: at });
-      continuesFrom.set(rest.id, at);
+      lane.push({
+        end: Math.max(rest.actualEnd, at + minContinuation),
+        item: rest,
+        start: at,
+      });
     }
   };
   for (const member of members) {
@@ -298,19 +304,18 @@ function lanesOf(members: PositionedItem[], maxColumns: number): Lanes {
     }
   }
   resumeBefore(Number.POSITIVE_INFINITY);
-  return { continuesFrom, hiddenBy, lanes };
+  return { hiddenBy, lanes, unseen: waiting.length };
 }
 
 /** Fewer lanes while an item drawn in one would have too little room for its title (`laneFits`). */
 function fittedLanes(
-  members: PositionedItem[],
-  maxColumns: number,
-  rails: number,
-  laneFits: LaneFits | undefined
+  members: DrawnItem[],
+  { laneFits, maxColumns, minContinuation }: LaneOptions,
+  rails: number
 ): Lanes {
   let columns = Math.min(maxColumns, members.length);
   while (true) {
-    const fitted = lanesOf(members, columns);
+    const fitted = lanesOf(members, columns, minContinuation);
     const count = fitted.lanes.length;
     const fits =
       !laneFits ||
@@ -326,25 +331,23 @@ function fittedLanes(
 
 /** Items longer than `railMinutes` are rails beside the lanes, where that hides fewer items. */
 function laneLayout(
-  members: PositionedItem[],
-  { laneFits, maxColumns, railMinutes }: LaneOptions
-): Lanes & { rails: PositionedItem[] } {
-  const all = fittedLanes(members, maxColumns, 0, laneFits);
+  members: DrawnItem[],
+  options: LaneOptions
+): Lanes & { rails: DrawnItem[] } {
+  const all = fittedLanes(members, options, 0);
   const rails = members.filter(
-    (member) => member.endMinutes - member.startMinutes > railMinutes
+    (member) => member.endMinutes - member.startMinutes > options.railMinutes
   );
-  if (unseenCount(all) === 0 || rails.length === 0) {
+  // Multiple rails can consume a narrow day, leaving no room for a title.
+  if (all.unseen === 0 || rails.length !== 1) {
     return { ...all, rails: [] };
   }
   const rest = fittedLanes(
     members.filter((member) => !rails.includes(member)),
-    maxColumns,
-    rails.length,
-    laneFits
+    options,
+    rails.length
   );
-  return unseenCount(rest) < unseenCount(all)
-    ? { ...rest, rails }
-    : { ...all, rails: [] };
+  return rest.unseen < all.unseen ? { ...rest, rails } : { ...all, rails: [] };
 }
 
 /**
@@ -356,6 +359,7 @@ type LaneFits = (id: string, lanes: number, rails: number) => boolean;
 interface LaneOptions {
   laneFits?: LaneFits;
   maxColumns: number;
+  minContinuation: number;
   railMinutes: number;
 }
 
@@ -363,8 +367,7 @@ interface LaneOptions {
 function freeSpan(
   columns: LaneSegment[][],
   columnIndex: number,
-  start: number,
-  end: number
+  { start, end }: LaneSegment
 ): number {
   let span = 1;
   for (const column of columns.slice(columnIndex + 1)) {
@@ -385,7 +388,6 @@ function layoutGroup(
   result: Map<string, ItemLayout>
 ): void {
   const {
-    continuesFrom,
     hiddenBy,
     lanes: columns,
     rails,
@@ -395,18 +397,21 @@ function layoutGroup(
     stackDepth: group.depth,
     totalColumns: columns.length,
   };
-  const columnOf = new Map<string, number>();
-  for (const [index, column] of columns.entries()) {
-    for (const { item } of column) {
-      columnOf.set(item.id, index);
+  const placement = new Map<
+    string,
+    { columnIndex: number; segment: LaneSegment }
+  >();
+  for (const [columnIndex, column] of columns.entries()) {
+    for (const segment of column) {
+      placement.set(segment.item.id, { columnIndex, segment });
     }
   }
 
   for (const member of group.members) {
     const rail = rails.indexOf(member);
-    const columnIndex = columnOf.get(member.id);
+    const place = placement.get(member.id);
     const behind = hiddenBy.get(member.id) ?? null;
-    if (rail >= 0 || columnIndex === undefined) {
+    if (!place) {
       result.set(member.id, {
         ...shared,
         columnIndex: 0,
@@ -420,23 +425,18 @@ function layoutGroup(
       });
       continue;
     }
-    const from = continuesFrom.get(member.id) ?? null;
+    const { columnIndex, segment } = place;
     result.set(member.id, {
       ...shared,
       columnIndex,
-      columnSpan: freeSpan(
-        columns,
-        columnIndex,
-        from ?? member.startMinutes,
-        member.endMinutes
-      ),
-      continuesFrom: from,
+      columnSpan: freeSpan(columns, columnIndex, segment),
+      continuesFrom: behind === null ? null : segment.start,
       hiddenBy: behind,
       rail: null,
       uncoveredMinutes:
-        from === null
+        behind === null
           ? uncoveredMinutes(member, group, later)
-          : member.endMinutes - from,
+          : segment.end - segment.start,
       zIndex: zIndexOf.get(member.id) ?? 1,
     });
   }
@@ -458,10 +458,14 @@ export function calculateCollisionLayout(
     minDrawnMinutes = 15,
     railMinutes = Number.POSITIVE_INFINITY,
     stacks = true,
-  }: Partial<LaneOptions> & { minDrawnMinutes?: number; stacks?: boolean } = {}
+  }: Partial<Omit<LaneOptions, "minContinuation">> & {
+    minDrawnMinutes?: number;
+    stacks?: boolean;
+  } = {}
 ): Map<string, ItemLayout> {
   const drawn = items.map((item) => ({
     ...item,
+    actualEnd: item.endMinutes,
     endMinutes: Math.max(item.endMinutes, item.startMinutes + minDrawnMinutes),
   }));
   // Earlier first; for equal starts the longer item goes first, underneath.
@@ -475,11 +479,14 @@ export function calculateCollisionLayout(
 
   const result = new Map<string, ItemLayout>();
   const groups = groupItems(sorted, stacks);
+  // Native lanes draw a resumed block at the minimum height too. Stacked
+  // web blocks draw only the remaining time, down to the scheduled end.
+  const minContinuation = stacks ? 0 : minDrawnMinutes;
   for (const [index, group] of groups.entries()) {
     layoutGroup(
       group,
       groups.slice(index + 1),
-      { laneFits, maxColumns, railMinutes },
+      { laneFits, maxColumns, minContinuation, railMinutes },
       zIndexOf,
       result
     );

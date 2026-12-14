@@ -6,12 +6,12 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
-import type { ItemLayout } from "@kompose/state/collision-utils";
+import type { TaskSegment } from "@kompose/state/day-items";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import { CalendarCheck, ListChecks } from "lucide-react";
 import { memo, useCallback, useRef } from "react";
-import type { Temporal } from "temporal-polyfill";
+
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
@@ -21,13 +21,7 @@ import { Checkbox } from "../../ui/checkbox";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
-import {
-  BLOCK_RAISE_CLASS,
-  blockHorizontalStyle,
-  blockStackStyle,
-  calculateEventPosition,
-  GRIP_PROPS,
-} from "../event-position";
+import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
@@ -81,37 +75,16 @@ export function taskDetails(
   return details;
 }
 
-type ScheduledTask = TaskSelectDecoded & {
-  startDate: Temporal.PlainDate;
-  startTime: Temporal.PlainTime;
-};
-
-interface TaskEventProps {
-  /** Whether this segment contains the task's actual start time */
-  isFirstSegment: boolean;
-  /** Whether this segment contains the task's actual end time */
-  isLastSegment: boolean;
-  /** Placement among overlapping items on its day. */
-  layout?: ItemLayout;
-  /** Clipped end time for this visible day segment */
-  segmentEnd: Temporal.ZonedDateTime;
-  /** Clipped start time for this visible day segment */
-  segmentStart: Temporal.ZonedDateTime;
-  task: ScheduledTask;
-}
-
 export const TaskEvent = memo(function TaskEventInner({
   task,
   segmentStart,
   segmentEnd,
-  isFirstSegment,
-  isLastSegment,
-  layout,
-}: TaskEventProps) {
-  const taskStart = task.startDate.toZonedDateTime({
-    plainTime: task.startTime,
-    timeZone: segmentStart.timeZoneId,
-  });
+  start: taskStart,
+  end: taskEnd,
+  uncoveredMinutes,
+}: TaskSegment & { uncoveredMinutes: number }) {
+  const isFirstSegment = segmentStart.equals(taskStart);
+  const isLastSegment = segmentEnd.equals(taskEnd);
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
   // task's two parts need their own.
   const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
@@ -174,26 +147,11 @@ export const TaskEvent = memo(function TaskEventInner({
   const segmentDurationMinutes = Math.round(
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
   );
-  const { top, height } = calculateEventPosition(
-    segmentStart,
-    segmentDurationMinutes
-  );
   const isDone = task.status === "done";
   const checklist = readChecklist(task.description ?? "");
   // Under 30 minutes visible, the block is one centered line.
-  const isShort =
-    Math.min(
-      segmentDurationMinutes,
-      layout?.uncoveredMinutes ?? segmentDurationMinutes
-    ) < 30;
+  const isShort = Math.min(segmentDurationMinutes, uncoveredMinutes) < 30;
   const surface = taskSurface(task);
-  const style: React.CSSProperties = {
-    ...blockHorizontalStyle(layout),
-    height,
-    position: "absolute",
-    top,
-    ...blockStackStyle(layout?.zIndex),
-  };
 
   return (
     // The block drags (pointer only); its checkbox and the button that
@@ -208,15 +166,12 @@ export const TaskEvent = memo(function TaskEventInner({
     >
       <div
         className={cn(
-          "group pointer-events-auto relative cursor-grab rounded-md pt-px",
-          BLOCK_RAISE_CLASS,
-          // The editor's trigger is the inner button, so raise on its state.
-          "has-[:focus-visible]:z-50 has-[[data-state=open]]:z-50",
+          "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
           isDragging || isMoving ? "opacity-0" : "",
           isDone ? "opacity-60" : ""
         )}
         ref={setNodeRef}
-        style={style}
+        title={task.title}
         {...ownPresses(listeners)}
       >
         <div
@@ -261,12 +216,12 @@ export const TaskEvent = memo(function TaskEventInner({
                 description={checklist.notes}
                 details={taskDetails(task, checklist.items)}
                 end={segmentEnd}
-                shownEnd={taskStart.add({ minutes: task.durationMinutes })}
+                shownEnd={taskEnd}
                 shownStart={taskStart}
                 start={segmentStart}
                 struck={isDone}
                 title={task.title}
-                uncoveredMinutes={layout?.uncoveredMinutes}
+                uncoveredMinutes={uncoveredMinutes}
               />
             </button>
           </TaskEditPopover>

@@ -62,6 +62,7 @@ import type {
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -338,7 +339,7 @@ function TaskDoneButton({
 /** Edits a task: Save, Mark done and Delete, with the scope question for a series. */
 function TaskEditForm({
   editorRef,
-  task,
+  task: initialTask,
   onClose,
   open,
 }: {
@@ -347,8 +348,17 @@ function TaskEditForm({
   editorRef: RefObject<HTMLDivElement | null>;
   open: boolean;
 }) {
+  useKeepGridLayout();
   const committed = useRef(false);
   const { updateTask, deleteTask, tasksQuery } = useTasks();
+  // The grid pins the trigger's layout while editing. Checklist saves and
+  // schedule changes still need the latest task.
+  const task = useMemo(
+    () =>
+      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
+      initialTask,
+    [initialTask, tasksQuery.data]
+  );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
