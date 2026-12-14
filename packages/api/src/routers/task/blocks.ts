@@ -18,7 +18,7 @@ type ListedBlock = Pick<
 >;
 
 /** Orders blocks by their local start, then ID, as the API lists them. */
-function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
+export function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
   return (
     Temporal.PlainDate.compare(a.startDate, b.startDate) ||
     Temporal.PlainTime.compare(a.startTime, b.startTime) ||

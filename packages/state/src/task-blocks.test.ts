@@ -266,6 +266,31 @@ describe("completing", () => {
     expect(edited({ startTime: time("15:00") })).toBeUndefined();
   });
 
+  test("asks about the latest ended block once an edit moves one past another", () => {
+    const task = makeTask({
+      blocks: [
+        block("first", "2026-12-13 09:00", 45),
+        block("second", "2026-12-13 10:00", 15),
+      ],
+      durationMinutes: 45,
+    });
+    const moved = withEditedSlot(task, { ...task, startTime: time("11:00") });
+    expect(blockToConfirmOnDone(moved, noon)?.id).toBe("first");
+  });
+
+  test("moves no block for an edit that leaves the slot as it was", () => {
+    // Today's block confirmed a moment ago: the row still shows its slot
+    // until the server answers, though tomorrow's is now the shown block.
+    const pending = makeTask({
+      blocks: [
+        block("today", "2026-12-13 09:00", 120, 120),
+        block("tomorrow", "2026-12-14 09:00", 120),
+      ],
+    });
+    const retitled = { ...pending, title: "Report, retitled" };
+    expect(withEditedSlot(pending, retitled).blocks).toEqual(pending.blocks);
+  });
+
   test("asks nothing when every ended block is confirmed", () => {
     expect(blockToConfirmOnDone(report, noon)).toBeUndefined();
   });

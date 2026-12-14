@@ -1,5 +1,9 @@
 import type { BlockSlot } from "@kompose/api/routers/task/blocks";
-import { mirroredBlock, openBlock } from "@kompose/api/routers/task/blocks";
+import {
+  compareBlockStart,
+  mirroredBlock,
+  openBlock,
+} from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -140,28 +144,36 @@ export function blockToConfirmOnDone(
 }
 
 /**
- * The task as an editor's save leaves it: an edited slot moves the shown
- * block, as the server does. Completing from an editor asks about the
- * block as it will be.
+ * The task as an editor's save leaves it: its slot as edited, which also
+ * moves a split task's shown block, as the server does. The editor's Time
+ * section and its Done ask about the blocks as they will be.
+ *
+ * Only an edited slot moves a block: with none, the task row may lag a
+ * block write still being sent, and would move the wrong block.
  */
 export function withEditedSlot(
   task: TaskSelectDecoded,
-  slot: Pick<TaskSelectDecoded, "durationMinutes" | "startDate" | "startTime">
+  edits: Pick<TaskSelectDecoded, "durationMinutes" | "startDate" | "startTime">
 ): TaskSelectDecoded {
+  const { durationMinutes, startDate, startTime } = edits;
+  const slotted = { ...task, durationMinutes, startDate, startTime };
   const shown = mirroredBlock(task.blocks);
-  const { durationMinutes, startDate, startTime } = slot;
-  const edited = haveTaskCoreFieldsChanged({
-    next: { ...task, ...slot },
-    previous: task,
-  });
-  if (!(shown && edited && startDate && startTime)) {
-    return task;
+  if (
+    !(
+      shown &&
+      startDate &&
+      startTime &&
+      haveTaskCoreFieldsChanged({ next: slotted, previous: task })
+    )
+  ) {
+    return slotted;
   }
   const moved = { ...shown, durationMinutes, startDate, startTime };
   return {
-    ...task,
-    ...slot,
-    blocks: task.blocks.map((block) => (block === shown ? moved : block)),
+    ...slotted,
+    blocks: task.blocks
+      .map((block) => (block === shown ? moved : block))
+      .sort(compareBlockStart),
   };
 }
 

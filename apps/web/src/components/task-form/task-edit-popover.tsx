@@ -634,23 +634,18 @@ function TaskEditForm({
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
       <TaskFields
         editForm={form}
+        isSplit={task.blocks.length > 0}
         onArrangeChecklist={arrangeChecklist}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         values={shown}
       />
 
-      {/* As the form shows it: Add time and Split start from unsaved
-          edits, which `commitThen` saves first. */}
+      {/* As the form shows it: Add time, Split and the blocks start from
+          unsaved edits, which `commitThen` saves first. */}
       <TaskTimeSection
         commitThen={commitThen}
         isDirty={isDirty}
-        task={{
-          ...task,
-          durationMinutes: shown.durationMinutes,
-          recurrence: shown.recurrence,
-          startDate: shown.startDate,
-          startTime: shown.startTime,
-        }}
+        task={{ ...withEditedSlot(task, shown), recurrence: shown.recurrence }}
       />
 
       <Separator />
@@ -868,6 +863,7 @@ export function TaskCreateForm({
 }
 
 function TaskFields({
+  isSplit = false,
   onArrangeChecklist,
   values,
   setField,
@@ -875,6 +871,8 @@ function TaskFields({
   loadingLinks,
   editForm,
 }: {
+  /** A split task is unscheduled by deleting its blocks, not its date. */
+  isSplit?: boolean;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
@@ -979,7 +977,7 @@ function TaskFields({
               }}
               selected={startDate ? temporalToPickerDate(startDate) : undefined}
             />
-            {startDate && (
+            {startDate && !isSplit && (
               <div className="border-t p-2">
                 <Button
                   className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
