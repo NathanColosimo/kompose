@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Effect } from "effect";
+import { createTestUser } from "../routers/user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Only Redis and provider calls are faked.
 describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
@@ -23,7 +24,9 @@ describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
         },
       },
     }));
+    const { GoogleCalendar } = await import("@kompose/google-cal/client");
     mock.module("@kompose/google-cal/client", () => ({
+      GoogleCalendar,
       makeGoogleCalendarService: () => ({
         listCalendars: () =>
           Effect.sync(() => {
@@ -32,71 +35,44 @@ describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
           }),
       }),
     }));
-    const { db } = await import("@kompose/db/legacy");
-    const { DatabaseLive } = await import("@kompose/db");
-    const { account, user } = await import("@kompose/db/schema/auth");
+    const { account } = await import("@kompose/db/schema/auth");
     const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
     const { googleCalRouter } = await import("../routers/google-cal/router");
-    const { GoogleCalendarCacheService } = await import(
-      "../routers/google-cal/cache"
-    );
-    const runtime = ManagedRuntime.make(
-      Layer.mergeAll(DatabaseLive, GoogleCalendarCacheService.layer)
-    );
-    const userId = `cache-test-${crypto.randomUUID()}`;
+    const { context, db, id: userId } = await createTestUser();
     const now = new Date();
-    const testUser = {
-      createdAt: now,
-      email: `${userId}@example.com`,
-      emailVerified: true,
-      id: userId,
-      name: "Cache test",
-      updatedAt: now,
-    };
-    await db.insert(user).values(testUser);
-    try {
-      // These procedures consume only the services supplied by this runtime.
-      const context = {
-        "effect/context": await runtime.context(),
-        user: testUser,
-      } as import("../context").Context;
-      const accountId = `cache-account-${crypto.randomUUID()}`;
-      const insertAccount = (id: string) =>
-        db.insert(account).values({
-          accessToken: "test-token",
-          accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
-          accountId: "provider",
-          createdAt: now,
-          id,
-          providerId: "google",
-          refreshToken: "test-refresh",
-          scope: "offline",
-          updatedAt: now,
-          userId,
-        });
-      const read = () =>
-        call(
-          googleCalRouter.calendars.list,
-          { accountId: "provider" },
-          { context }
-        );
-      await insertAccount(accountId);
-      await read();
-      await read();
-      expect(providerReads).toBe(1);
-      const readsBeforeUnlink = cacheReads;
-      await db.delete(account).where(eq(account.id, accountId));
-      await expect(read()).rejects.toMatchObject({
-        code: "PRECONDITION_FAILED",
+    const accountId = `cache-account-${crypto.randomUUID()}`;
+    const insertAccount = (id: string) =>
+      db.insert(account).values({
+        accessToken: "test-token",
+        accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        accountId: "provider",
+        createdAt: now,
+        id,
+        providerId: "google",
+        refreshToken: "test-refresh",
+        scope: "offline",
+        updatedAt: now,
+        userId,
       });
-      expect(cacheReads).toBe(readsBeforeUnlink);
-      await insertAccount(`${accountId}-relinked`);
-      await read();
-      expect(providerReads).toBe(2);
-    } finally {
-      await db.delete(user).where(eq(user.id, userId));
-      await runtime.dispose();
-    }
+    const read = () =>
+      call(
+        googleCalRouter.calendars.list,
+        { accountId: "provider" },
+        { context }
+      );
+    await insertAccount(accountId);
+    await read();
+    await read();
+    expect(providerReads).toBe(1);
+    const readsBeforeUnlink = cacheReads;
+    await db.delete(account).where(eq(account.id, accountId));
+    await expect(read()).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    expect(cacheReads).toBe(readsBeforeUnlink);
+    await insertAccount(`${accountId}-relinked`);
+    await read();
+    expect(providerReads).toBe(2);
   });
 });
