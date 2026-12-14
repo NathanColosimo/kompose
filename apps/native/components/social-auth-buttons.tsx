@@ -1,116 +1,67 @@
+import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
 import { AlertCircle } from "lucide-react-native";
-import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
-import { useColorScheme } from "@/lib/color-scheme-context";
-import { NAV_THEME } from "@/lib/theme";
-import { queryClient } from "@/utils/orpc";
 
-type SocialProvider = "google" | "apple";
+const providers = [
+  { id: "google", name: "Google", variant: "default" },
+  { id: "apple", name: "Apple", variant: "outline" },
+] as const;
 
-function signInErrorMessage(error: unknown, provider: SocialProvider): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return `Failed to sign in with ${provider === "apple" ? "Apple" : "Google"}`;
-}
+type SocialProvider = (typeof providers)[number];
 
 export function SocialAuthButtons() {
-  const { colorScheme } = useColorScheme();
-  const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
-  const [activeProvider, setActiveProvider] = useState<SocialProvider | null>(
-    null
-  );
-  const [error, setError] = useState<string | null>(null);
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
-
-  async function handleSocialSignIn(provider: SocialProvider) {
-    if (activeProvider) {
-      return;
-    }
-
-    setActiveProvider(provider);
-    setError(null);
-
-    const callbackURL = createURL("");
-    const errorCallbackURL = createURL("settings");
-
-    try {
-      await authClient.signIn.social(
-        {
-          callbackURL,
-          errorCallbackURL,
-          provider,
-        },
-        {
-          onError(err: unknown) {
-            setError(signInErrorMessage(err, provider));
-            setActiveProvider(null);
-          },
-          onFinished() {
-            setActiveProvider(null);
-          },
-          onSuccess() {
-            queryClient.invalidateQueries();
-          },
-        }
-      );
-    } catch (err) {
-      setError(signInErrorMessage(err, provider));
-      setActiveProvider(null);
-    }
-  }
+  const signIn = useMutation<void, unknown, SocialProvider>({
+    mutationFn: async (provider) => {
+      // Expo resolves normally on cancellation, without a session.
+      const { error } = await authClient.signIn.social({
+        callbackURL: createURL(""),
+        errorCallbackURL: createURL("settings"),
+        provider: provider.id,
+      });
+      if (error) {
+        throw error;
+      }
+    },
+  });
 
   return (
     <View className="gap-4">
-      {error ? (
+      {signIn.isError ? (
         <Alert icon={AlertCircle} variant="destructive">
           <AlertTitle>Sign in failed</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {signIn.error instanceof Error
+              ? signIn.error.message
+              : `Failed to sign in with ${signIn.variables.name}`}
+          </AlertDescription>
         </Alert>
       ) : null}
 
-      <Button
-        disabled={activeProvider !== null}
-        onPress={() => handleSocialSignIn("google")}
-      >
-        {activeProvider === "google" ? (
-          <ActivityIndicator color={theme.colors.card} size="small" />
-        ) : (
+      {providers.map((provider) => (
+        <Button
+          disabled={signIn.isPending}
+          key={provider.id}
+          loading={signIn.isPending && signIn.variables.id === provider.id}
+          onPress={() => signIn.mutate(provider)}
+          variant={provider.variant}
+        >
           <View className="flex-row items-center gap-2">
-            <Text>Continue with Google</Text>
-            {lastUsedMethod === "google" ? (
+            <Text>Continue with {provider.name}</Text>
+            {lastUsedMethod === provider.id ? (
               <Badge style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
                 Last used
               </Badge>
             ) : null}
           </View>
-        )}
-      </Button>
-
-      <Button
-        disabled={activeProvider !== null}
-        onPress={() => handleSocialSignIn("apple")}
-        variant="outline"
-      >
-        {activeProvider === "apple" ? (
-          <ActivityIndicator color={theme.colors.card} size="small" />
-        ) : (
-          <View className="flex-row items-center gap-2">
-            <Text>Continue with Apple</Text>
-            {lastUsedMethod === "apple" ? (
-              <Badge style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-                Last used
-              </Badge>
-            ) : null}
-          </View>
-        )}
-      </Button>
+        </Button>
+      ))}
     </View>
   );
 }

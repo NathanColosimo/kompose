@@ -17,33 +17,35 @@ function generateTraceparent(): string {
   return `00-${traceId}-${parentId}-01`;
 }
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnMount: true,
-      refetchOnWindowFocus: true,
-      retry: (failureCount, error) =>
-        !isUnauthorized(error) && failureCount < 1,
-      staleTime: 1000 * 60,
+export function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnMount: true,
+        refetchOnWindowFocus: true,
+        retry: (failureCount, error) =>
+          !isUnauthorized(error) && failureCount < 1,
+        staleTime: 1000 * 60,
+      },
     },
-  },
-  queryCache: new QueryCache({
-    onError: (error) => {
-      console.log(error);
-      if (!isUnauthorized(error)) {
-        return;
-      }
-      // The session ended on the server while the app still shows it, so
-      // check it now instead of on the next return to the foreground. Each
-      // open query fails this way, and refetch cancels a check in flight to
-      // start another, so only the first failure starts one.
-      const session = authClient.$store.atoms.session.get();
-      if (session.data && !session.isRefetching) {
-        session.refetch();
-      }
-    },
-  }),
-});
+    queryCache: new QueryCache({
+      onError: (error) => {
+        console.log(error);
+        if (!isUnauthorized(error)) {
+          return;
+        }
+        // The session ended on the server while the app still shows it, so
+        // check it now instead of on the next return to the foreground. Each
+        // open query fails this way, and refetch cancels a check in flight to
+        // start another, so only the first failure starts one.
+        const session = authClient.$store.atoms.session.get();
+        if (session.data && !session.isRefetching) {
+          session.refetch();
+        }
+      },
+    }),
+  });
+}
 
 const link = new RPCLink({
   // React Native's built-in fetch does not support SSE / ReadableStream.

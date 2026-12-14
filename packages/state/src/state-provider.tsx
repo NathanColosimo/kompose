@@ -19,10 +19,7 @@ interface StateProviderProps {
   subscribeToResume?: SubscribeToResume;
 }
 
-/**
- * Shared state hydrator for both web and native apps.
- * Uses the default Jotai store to allow non-hook access.
- */
+/** Shared state hydrator for both web and native apps. */
 export function StateProvider({
   children,
   config,
