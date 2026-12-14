@@ -27,6 +27,7 @@ function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
     startDate: null,
     startTime: null,
     status: "todo",
+    subtaskPosition: 0,
     tags: [],
     title: "Task",
     updatedAt: created,
@@ -98,7 +99,7 @@ test("a subtask moved outside its parent is refused without sending", async () =
   );
   expect(sent).toEqual([]);
   expect(told).toHaveLength(1);
-  expect(told[0]?.message).toStartWith("Outside English project 4 (");
+  expect(told[0]?.message).toStartWith("Outside English project 4 range: ");
   expect(after).toEqual([project, outline]);
 });
 

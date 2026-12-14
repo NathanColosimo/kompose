@@ -2,9 +2,10 @@ import type {
   TaskSelectDecoded,
   TaskUpdateDecoded,
 } from "@kompose/api/routers/task/contract";
+import type { SubtaskSchedule } from "@kompose/api/routers/task/subtasks";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
-import { formatScheduledAt } from "./temporal-utils";
+import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
 /**
  * Subtasks as the apps read them from the `tasks.list` cache, and what both
@@ -12,37 +13,76 @@ import { formatScheduledAt } from "./temporal-utils";
  * `@kompose/api/routers/task/subtasks`; see "Subtasks" in documents/state.md.
  */
 
-/** A task's subtasks, in the order they were added. */
+/** A task's subtasks, in their order: as set, then as added. */
 export function subtasksOf(
   tasks: readonly TaskSelectDecoded[],
   parentId: string
 ): TaskSelectDecoded[] {
   return tasks
     .filter((task) => task.parentTaskId === parentId)
-    .sort((a, b) => Temporal.Instant.compare(a.createdAt, b.createdAt));
+    .sort(
+      (a, b) =>
+        a.subtaskPosition - b.subtaskPosition ||
+        Temporal.Instant.compare(a.createdAt, b.createdAt)
+    );
 }
 
 const SHORT_DATE = { day: "numeric", month: "short" } as const;
 
 /**
- * "Outside English project 4 (Dec 10 – Dec 20)", "(from Dec 10)" or
- * "(until Dec 20)". Each end on its own: the phone's Hermes has no
- * `formatRange`.
+ * Null when `schedule` fits inside `parent`, or why not: "Outside English
+ * project 4 range: start Dec 10 - due Dec 20", naming only the ends it has.
  */
-function outsideParentMessage({
-  dueDate,
-  startDate,
-  title,
-}: Pick<TaskSelectDecoded, "dueDate" | "startDate" | "title">): string {
-  const name = title || "its parent";
-  const start = startDate?.toLocaleString(undefined, SHORT_DATE);
-  const due = dueDate?.toLocaleString(undefined, SHORT_DATE);
-  if (start && due) {
-    return `Outside ${name} (${start} – ${due})`;
+export function outsideParent(
+  schedule: SubtaskSchedule,
+  parent: Pick<TaskSelectDecoded, "dueDate" | "startDate" | "title">
+): string | null {
+  if (isSubtaskInsideParent(schedule, parent)) {
+    return null;
   }
-  return start
-    ? `Outside ${name} (from ${start})`
-    : `Outside ${name} (until ${due})`;
+  const ends = [
+    parent.startDate &&
+      `start ${parent.startDate.toLocaleString(undefined, SHORT_DATE)}`,
+    parent.dueDate &&
+      `due ${parent.dueDate.toLocaleString(undefined, SHORT_DATE)}`,
+  ].filter(Boolean);
+  return `Outside ${parent.title || "its parent"} range: ${ends.join(" - ")}`;
+}
+
+/**
+ * Where a subtask added to `parent` starts: with the parent, or, for a
+ * parent without a start date, today while today is inside its range and
+ * its due date after.
+ */
+export function newSubtaskStartDate(
+  parent: Pick<TaskSelectDecoded, "dueDate" | "startDate">,
+  today: Temporal.PlainDate
+): Temporal.PlainDate {
+  if (parent.startDate) {
+    return parent.startDate;
+  }
+  return parent.dueDate && Temporal.PlainDate.compare(today, parent.dueDate) > 0
+    ? parent.dueDate
+    : today;
+}
+
+/**
+ * "30m of 2h 30m done": the length of `task` and its subtasks together, and
+ * of the ones done. A task counts in full once it's done, and not before.
+ */
+export function subtaskTotals(
+  task: Pick<TaskSelectDecoded, "durationMinutes" | "status">,
+  subtasks: readonly Pick<TaskSelectDecoded, "durationMinutes" | "status">[]
+): string {
+  let done = 0;
+  let total = 0;
+  for (const { durationMinutes, status } of [task, ...subtasks]) {
+    total += durationMinutes;
+    if (status === "done") {
+      done += durationMinutes;
+    }
+  }
+  return `${formatDuration(done)} of ${formatDuration(total)} done`;
 }
 
 /**
@@ -74,9 +114,7 @@ export function scheduleProblem(
   };
   const parent = tasks.find((candidate) => candidate.id === task.parentTaskId);
   if (parent) {
-    return isSubtaskInsideParent(schedule, parent)
-      ? null
-      : outsideParentMessage(parent);
+    return outsideParent(schedule, parent);
   }
   const { dueDate, startDate } = schedule;
   const reversed =

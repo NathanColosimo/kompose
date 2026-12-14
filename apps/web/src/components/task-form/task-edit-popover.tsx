@@ -9,6 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import {
   readChecklist,
@@ -29,7 +30,12 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { scheduleProblem, subtasksOf } from "@kompose/state/subtasks";
+import {
+  newSubtaskStartDate,
+  outsideParent,
+  scheduleProblem,
+  subtasksOf,
+} from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -199,13 +205,17 @@ export function TaskEditPopover({
   // task's own form at the bottom. Every form stays mounted under the next,
   // so its unsaved edits wait for the way back.
   const [openedIds, setOpenedIds] = useState<string[]>([]);
+  /** A new subtask's form, over its parent's, the top one. */
+  const [isAddingSubtask, setIsAddingSubtask] = useState(false);
   const { tasksQuery } = useTasks();
+  const today = useAtomValue(todayPlainDateAtom);
   const forms = [
     task,
     ...openedIds.flatMap(
       (id) => tasksQuery.data?.find((candidate) => candidate.id === id) ?? []
     ),
   ];
+  const top = forms.at(-1) ?? task;
   const showTask = useCallback(
     (id: string) =>
       setOpenedIds((ids) => {
@@ -223,6 +233,7 @@ export function TaskEditPopover({
   const handleCancel = useCallback(() => {
     setOpen(false);
     setOpenedIds([]);
+    setIsAddingSubtask(false);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -279,7 +290,9 @@ export function TaskEditPopover({
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           // As the shown form's Cancel: back to the form underneath, if any.
-          if (forms.length > 1) {
+          if (isAddingSubtask) {
+            setIsAddingSubtask(false);
+          } else if (forms.length > 1) {
             closeTop();
           } else {
             handleCancel();
@@ -296,12 +309,13 @@ export function TaskEditPopover({
         side={isNarrow ? "bottom" : side}
       >
         {forms.map((shown, index) => {
-          const isShown = index === forms.length - 1;
+          const isShown = index === forms.length - 1 && !isAddingSubtask;
           return (
             <TaskEditForm
               editorRef={contentRef}
               hidden={!isShown}
               key={shown.id}
+              onAddSubtask={() => setIsAddingSubtask(true)}
               onClose={index === 0 ? handleCancel : closeTop}
               onShowTask={showTask}
               open={open && isShown}
@@ -309,6 +323,20 @@ export function TaskEditPopover({
             />
           );
         })}
+        {isAddingSubtask ? (
+          <>
+            <SubtaskParentLink
+              onOpen={() => setIsAddingSubtask(false)}
+              parent={top}
+            />
+            <TaskCreateForm
+              initialValues={{ startDate: newSubtaskStartDate(top, today) }}
+              onCancel={() => setIsAddingSubtask(false)}
+              onCreated={() => setIsAddingSubtask(false)}
+              parent={top}
+            />
+          </>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
@@ -399,6 +427,7 @@ function TaskEditForm({
   editorRef,
   hidden,
   task: initialTask,
+  onAddSubtask,
   onClose,
   onShowTask,
   open,
@@ -406,6 +435,8 @@ function TaskEditForm({
   task: TaskSelectDecoded;
   /** Another task's form is shown over it. */
   hidden: boolean;
+  /** Show the form for a new subtask of this task. */
+  onAddSubtask: () => void;
   onClose: () => void;
   /** Show a subtask or the parent in the editor. */
   onShowTask: (taskId: string) => void;
@@ -723,8 +754,9 @@ function TaskEditForm({
         subtasks={
           nestable ? (
             <TaskSubtasks
+              onAdd={onAddSubtask}
               onOpen={onShowTask}
-              parentId={task.id}
+              parent={task}
               subtasks={subtasks}
             />
           ) : null
@@ -834,12 +866,18 @@ export function TaskCreateForm({
   createInteropRef,
   initialValues,
   submitRef,
+  onCancel,
   onCreated,
+  parent,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
   submitRef?: React.Ref<() => boolean>;
+  /** Shows Cancel beside Create. */
+  onCancel?: () => void;
   onCreated?: () => void;
+  /** Makes the task a subtask of this one, inside its dates. */
+  parent?: TaskSelectDecoded;
 }) {
   const submitted = useRef(false);
   const { createTask } = useTasks();
@@ -873,7 +911,9 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
-  const blocked = Boolean(values.recurrence && !values.startDate);
+  const scheduleError = parent ? outsideParent(values, parent) : null;
+  const blocked =
+    Boolean(values.recurrence && !values.startDate) || scheduleError !== null;
   const canCreate = Boolean(text || values.links.length) && !blocked;
 
   function submit() {
@@ -886,6 +926,7 @@ export function TaskCreateForm({
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
+        parentTaskId: parent?.id,
         title: final.title,
       });
     }
@@ -937,6 +978,7 @@ export function TaskCreateForm({
       }}
     >
       <TaskFields
+        canRepeat={!parent}
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
@@ -944,13 +986,19 @@ export function TaskCreateForm({
             ? text
             : title
         }
+        scheduleError={scheduleError}
         setField={(name, value) =>
           setEdits((current) => ({ ...current, [name]: value }))
         }
         values={values}
       />
       {onCreated && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {onCancel ? (
+            <Button onClick={onCancel} type="button" variant="ghost">
+              Cancel
+            </Button>
+          ) : null}
           <Button disabled={!canCreate} type="submit">
             Create
           </Button>

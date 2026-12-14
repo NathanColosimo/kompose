@@ -4,8 +4,12 @@ import { Temporal } from "temporal-polyfill";
 import {
   finishSubtasksQuestion,
   moveSubtasksQuestion,
+  newSubtaskStartDate,
+  outsideParent,
   scheduleProblem,
   subtasksGoing,
+  subtasksOf,
+  subtaskTotals,
   subtaskWhen,
 } from "./subtasks";
 
@@ -28,6 +32,7 @@ function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
     startDate: null,
     startTime: null,
     status: "todo",
+    subtaskPosition: 0,
     tags: [],
     title: "Task",
     updatedAt: created,
@@ -91,7 +96,7 @@ describe("scheduleProblem", () => {
     const at = (time: string) => ({ startTime: Temporal.PlainTime.from(time) });
     expect(scheduleProblem(withLate, "call", at("22:00"))).toBeNull();
     expect(scheduleProblem(withLate, "call", at("23:00"))).toBe(
-      "Outside English project 4 (Dec 10 – Dec 20)"
+      "Outside English project 4 range: start Dec 10 - due Dec 20"
     );
   });
 
@@ -111,21 +116,72 @@ describe("scheduleProblem", () => {
   });
 });
 
-test("the refusal names the parent and its dates, without formatRange, which Hermes lacks", () => {
-  const { formatRange } = Intl.DateTimeFormat.prototype;
-  Reflect.deleteProperty(Intl.DateTimeFormat.prototype, "formatRange");
+test("the refusal names the parent and each end of its range it has", () => {
   const later = { startDate: date(30) };
-  try {
-    expect(scheduleProblem(tasks, "draft", later)).toBe(
-      "Outside English project 4 (Dec 10 – Dec 20)"
-    );
-    const openStart = { ...project, startDate: null };
-    expect(scheduleProblem([openStart, draft], "draft", later)).toBe(
-      "Outside English project 4 (until Dec 20)"
-    );
-  } finally {
-    Intl.DateTimeFormat.prototype.formatRange = formatRange;
-  }
+  expect(scheduleProblem(tasks, "draft", later)).toBe(
+    "Outside English project 4 range: start Dec 10 - due Dec 20"
+  );
+  const openStart = { ...project, startDate: null };
+  expect(scheduleProblem([openStart, draft], "draft", later)).toBe(
+    "Outside English project 4 range: due Dec 20"
+  );
+  const openEnd = { ...project, dueDate: null };
+  expect(outsideParent({ ...draft, startDate: date(1) }, openEnd)).toBe(
+    "Outside English project 4 range: start Dec 10"
+  );
+  expect(outsideParent(draft, openEnd)).toBeNull();
+});
+
+test("subtasks are in their set order, then the order they were added", () => {
+  const added = (id: string, minutes: number, subtaskPosition: number) =>
+    makeTask({
+      createdAt: created.add({ minutes }),
+      id,
+      parentTaskId: "project",
+      subtaskPosition,
+    });
+  const list = [
+    added("third", 0, 2),
+    added("first", 2, 0),
+    added("second-older", 1, 1),
+    added("second-newer", 3, 1),
+    other,
+  ];
+  expect(subtasksOf(list, "project").map(({ id }) => id)).toEqual([
+    "first",
+    "second-older",
+    "second-newer",
+    "third",
+  ]);
+});
+
+describe("newSubtaskStartDate", () => {
+  const today = date(15);
+  test("the parent's start date, when it has one", () => {
+    expect(newSubtaskStartDate(project, today)).toEqual(date(10));
+  });
+  test("without one, today while today is inside the parent's range", () => {
+    const dueLater = { ...project, startDate: null };
+    expect(newSubtaskStartDate(dueLater, today)).toEqual(today);
+    expect(newSubtaskStartDate(other, today)).toEqual(today);
+  });
+  test("without one, the parent's due date once today is past it", () => {
+    const duePast = { ...project, dueDate: date(12), startDate: null };
+    expect(newSubtaskStartDate(duePast, today)).toEqual(date(12));
+  });
+});
+
+test("totals count the task and its subtasks, done in full or not at all", () => {
+  const parent = makeTask({ durationMinutes: 120, title: "Project 4" });
+  const doneStep = makeTask({ durationMinutes: 30, status: "done" });
+  const openStep = makeTask({ durationMinutes: 45, status: "in_progress" });
+  expect(subtaskTotals(parent, [doneStep])).toBe("30m of 2h 30m done");
+  expect(subtaskTotals(parent, [doneStep, openStep])).toBe(
+    "30m of 3h 15m done"
+  );
+  expect(
+    subtaskTotals({ ...parent, status: "done" }, [doneStep, openStep])
+  ).toBe("2h 30m of 3h 15m done");
 });
 
 test("the questions and the delete warning count and name the subtasks", () => {

@@ -136,6 +136,12 @@ export function questionBeforeUpdate(
     : null;
 }
 
+/** A parent's subtasks in their new order. */
+interface SubtaskOrder {
+  parentTaskId: string;
+  subtaskIds: string[];
+}
+
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
@@ -430,6 +436,34 @@ export function useTasks(options: UseTasksOptions = {}) {
     );
   }
 
+  /** Puts a parent's subtasks in the order of `subtaskIds`, at once. */
+  const reorderSubtasks = useMutation({
+    ...TASK_WRITES,
+    mutationFn: async (input: SubtaskOrder) => {
+      const subtasks = await orpc.tasks.reorderSubtasks(input);
+      return subtasks.map((t) => taskSelectCodec.parse(t));
+    },
+    onError: (err, _variables, context) => {
+      notifyError?.(err);
+      if (context?.previousTasks) {
+        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+      }
+    },
+    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      const previousTasks =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
+        old?.map((task) => {
+          const subtaskPosition = subtaskIds.indexOf(task.id);
+          return subtaskPosition === -1 ? task : { ...task, subtaskPosition };
+        })
+      );
+      return { previousTasks };
+    },
+    onSettled: () => refetchAfterLastWrite(queryClient),
+  });
+
   const deleteTask = useMutation({
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
       await orpc.tasks.delete({ id, scope }),
@@ -470,6 +504,7 @@ export function useTasks(options: UseTasksOptions = {}) {
     createTask,
     deleteTask,
     makeSubtaskFromItem,
+    reorderSubtasks,
     parseLink,
     tasksQuery,
     updateTask,
