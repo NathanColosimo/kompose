@@ -1,7 +1,8 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
+import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import type { LinkedAccount } from "../../lib/linked-account";
 import {
   getLinkedAccessToken,
@@ -30,9 +31,7 @@ function includesSearchText(value: string | undefined, query: string): boolean {
   return value?.toLowerCase().includes(query) ?? false;
 }
 
-function filterEventsBySearch<
-  T extends { summary?: string; description?: string; location?: string },
->(events: T[], query: string): T[] {
+function filterEventsBySearch(events: Event[], query: string) {
   return events.filter(
     (event) =>
       includesSearchText(event.summary, query) ||
@@ -114,21 +113,10 @@ export const getCalendar = Effect.fnUntraced(function* (
   const link = yield* getGoogleAccount(userId, input.accountId);
   const cache = yield* GoogleCalendarCacheService;
 
-  const cached = yield* cache.getCachedCalendar(
-    userId,
-    link.id,
-    input.calendarId
+  return yield* getGoogleCalendar(link).pipe(
+    Effect.flatMap((google) => google.getCalendar(input.calendarId)),
+    cache.calendar(link, input.calendarId)
   );
-  if (Option.isSome(cached)) {
-    return cached.value;
-  }
-
-  const google = yield* getGoogleCalendar(link);
-  const calendar = yield* google.getCalendar(input.calendarId);
-
-  yield* cache.setCachedCalendar(userId, link.id, input.calendarId, calendar);
-
-  return calendar;
 });
 
 export const listCalendars = Effect.fnUntraced(function* (
@@ -138,17 +126,10 @@ export const listCalendars = Effect.fnUntraced(function* (
   const link = yield* getGoogleAccount(userId, input.accountId);
   const cache = yield* GoogleCalendarCacheService;
 
-  const cached = yield* cache.getCachedCalendars(userId, link.id);
-  if (Option.isSome(cached)) {
-    return cached.value;
-  }
-
-  const google = yield* getGoogleCalendar(link);
-  const calendars = yield* google.listCalendars();
-
-  yield* cache.setCachedCalendars(userId, link.id, calendars);
-
-  return calendars;
+  return yield* getGoogleCalendar(link).pipe(
+    Effect.flatMap((google) => google.listCalendars()),
+    cache.calendars(link)
+  );
 });
 
 export const updateCalendar = Effect.fnUntraced(function* (
@@ -181,17 +162,10 @@ export const listColors = Effect.fnUntraced(function* (
   const link = yield* getGoogleAccount(userId, input.accountId);
   const cache = yield* GoogleCalendarCacheService;
 
-  const cached = yield* cache.getCachedColors(userId, link.id);
-  if (Option.isSome(cached)) {
-    return cached.value;
-  }
-
-  const google = yield* getGoogleCalendar(link);
-  const colors = yield* google.listColors();
-
-  yield* cache.setCachedColors(userId, link.id, colors);
-
-  return colors;
+  return yield* getGoogleCalendar(link).pipe(
+    Effect.flatMap((google) => google.listColors()),
+    cache.colors(link)
+  );
 });
 
 export const createEvent = Effect.fnUntraced(function* (
@@ -246,28 +220,12 @@ export const getEvent = Effect.fnUntraced(function* (
   const link = yield* getGoogleAccount(userId, input.accountId);
   const cache = yield* GoogleCalendarCacheService;
 
-  const cached = yield* cache.getCachedEvent(
-    userId,
-    link.id,
-    input.calendarId,
-    input.eventId
+  return yield* getGoogleCalendar(link).pipe(
+    Effect.flatMap((google) =>
+      google.getEvent(input.calendarId, input.eventId)
+    ),
+    cache.event(link, input.calendarId, input.eventId)
   );
-  if (Option.isSome(cached)) {
-    return cached.value;
-  }
-
-  const google = yield* getGoogleCalendar(link);
-  const event = yield* google.getEvent(input.calendarId, input.eventId);
-
-  yield* cache.setCachedEvent(
-    userId,
-    link.id,
-    input.calendarId,
-    input.eventId,
-    event
-  );
-
-  return event;
 });
 
 export const listEvents = Effect.fnUntraced(function* (
@@ -275,44 +233,16 @@ export const listEvents = Effect.fnUntraced(function* (
   input: Input["events"]["list"]
 ) {
   const link = yield* getGoogleAccount(userId, input.accountId);
-  const searchQuery = input.params.query?.toLowerCase();
-
   const cache = yield* GoogleCalendarCacheService;
+  const { timeMin, timeMax, query } = input.params;
 
-  const cached = yield* cache.getCachedEvents(
-    userId,
-    link.id,
-    input.calendarId,
-    input.params.timeMin,
-    input.params.timeMax
+  const events = yield* getGoogleCalendar(link).pipe(
+    Effect.flatMap((google) =>
+      google.listEvents(input.calendarId, timeMin, timeMax)
+    ),
+    cache.events(link, input.calendarId, timeMin, timeMax)
   );
-  if (Option.isSome(cached)) {
-    if (!searchQuery) {
-      return cached.value;
-    }
-    return filterEventsBySearch(cached.value, searchQuery);
-  }
-
-  const google = yield* getGoogleCalendar(link);
-  const events = yield* google.listEvents(
-    input.calendarId,
-    input.params.timeMin,
-    input.params.timeMax
-  );
-
-  yield* cache.setCachedEvents(
-    userId,
-    link.id,
-    input.calendarId,
-    input.params.timeMin,
-    input.params.timeMax,
-    events
-  );
-
-  if (!searchQuery) {
-    return events;
-  }
-  return filterEventsBySearch(events, searchQuery);
+  return query ? filterEventsBySearch(events, query.toLowerCase()) : events;
 });
 
 export const moveEvent = Effect.fnUntraced(function* (

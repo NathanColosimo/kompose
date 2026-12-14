@@ -1,18 +1,17 @@
-import type { Event } from "@kompose/google-cal/schema";
 import {
   CalendarSchema,
   ColorsSchema,
   EventSchema,
 } from "@kompose/google-cal/schema";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
+import type { z } from "zod";
+import type { LinkedAccount } from "../../lib/linked-account";
 import { makeRedisJsonCache } from "../../lib/redis-cache";
 
 const KEY_PREFIX = "gcal";
 
-/** TTLs backstop webhook invalidation. See documents/caching.md. */
-const CALENDARS_TTL_SECONDS = 24 * 60 * 60;
-const COLORS_TTL_SECONDS = 24 * 60 * 60;
-const EVENTS_TTL_SECONDS = 24 * 60 * 60;
+/** The TTL backstops webhook invalidation. See documents/caching.md. */
+const TTL_SECONDS = 24 * 60 * 60;
 
 // accountId is the owned local account row ID, checked before cache access.
 // Relinking creates a new row and therefore fresh cache keys.
@@ -21,30 +20,8 @@ function calendarsKey(userId: string, accountId: string): string {
   return `${KEY_PREFIX}:cals:${userId}:${accountId}`;
 }
 
-function calendarKey(
-  userId: string,
-  accountId: string,
-  calendarId: string
-): string {
-  return `${KEY_PREFIX}:cal:${userId}:${accountId}:${calendarId}`;
-}
-
 function calendarSingleKeyPrefix(userId: string, accountId: string): string {
   return `${KEY_PREFIX}:cal:${userId}:${accountId}:`;
-}
-
-function colorsKey(userId: string, accountId: string): string {
-  return `${KEY_PREFIX}:colors:${userId}:${accountId}`;
-}
-
-function eventsKey(
-  userId: string,
-  accountId: string,
-  calendarId: string,
-  timeMin: string,
-  timeMax: string
-): string {
-  return `${KEY_PREFIX}:events:${userId}:${accountId}:${calendarId}:${timeMin}:${timeMax}`;
 }
 
 function eventsListKeyPrefix(
@@ -61,7 +38,7 @@ function eventSingleKey(
   calendarId: string,
   eventId: string
 ): string {
-  return `${KEY_PREFIX}:event:${userId}:${accountId}:${calendarId}:${eventId}`;
+  return `${eventSingleKeyPrefix(userId, accountId, calendarId)}${eventId}`;
 }
 
 function eventSingleKeyPrefix(
@@ -80,30 +57,86 @@ export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCa
     make: Effect.sync(() => {
       const cache = makeRedisJsonCache();
 
-      // ── Calendars ───────────────────────────────────────────────
+      const readThrough =
+        <A>(
+          resource: string,
+          schema: z.ZodType<A>,
+          key: string,
+          attributes: Record<string, string>
+        ) =>
+        <E>(load: Effect.Effect<A, E>) =>
+          Effect.gen(function* () {
+            const get = `getCached${resource}`;
+            const cached = yield* Effect.withSpan(
+              cache.get(get, key, schema),
+              `GoogleCalendarCacheService.${get}`,
+              { attributes }
+            );
+            if (Option.isSome(cached)) {
+              return cached.value;
+            }
 
-      const getCachedCalendars = Effect.fn(
-        "GoogleCalendarCacheService.getCachedCalendars"
-      )(function* (userId: string, accountId: string) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        return yield* cache.get(
-          "getCachedCalendars",
-          calendarsKey(userId, accountId),
-          CalendarSchema.array()
-        );
-      });
+            const value = yield* load;
+            const set = `setCached${resource}`;
+            yield* Effect.withSpan(
+              cache.set(set, key, value, TTL_SECONDS),
+              `GoogleCalendarCacheService.${set}`,
+              { attributes }
+            );
+            return value;
+          });
 
-      const setCachedCalendars = Effect.fn(
-        "GoogleCalendarCacheService.setCachedCalendars"
-      )(function* (userId: string, accountId: string, data: unknown) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* cache.set(
-          "setCachedCalendars",
+      const calendars = ({ userId, id: accountId }: LinkedAccount) =>
+        readThrough(
+          "Calendars",
+          CalendarSchema.array(),
           calendarsKey(userId, accountId),
-          data,
-          CALENDARS_TTL_SECONDS
+          { accountId }
         );
-      });
+
+      const calendar = (
+        { userId, id: accountId }: LinkedAccount,
+        calendarId: string
+      ) =>
+        readThrough(
+          "Calendar",
+          CalendarSchema,
+          `${calendarSingleKeyPrefix(userId, accountId)}${calendarId}`,
+          { accountId, calendarId }
+        );
+
+      const colors = ({ userId, id: accountId }: LinkedAccount) =>
+        readThrough(
+          "Colors",
+          ColorsSchema,
+          `${KEY_PREFIX}:colors:${userId}:${accountId}`,
+          { accountId }
+        );
+
+      const events = (
+        { userId, id: accountId }: LinkedAccount,
+        calendarId: string,
+        timeMin: string,
+        timeMax: string
+      ) =>
+        readThrough(
+          "Events",
+          EventSchema.array(),
+          `${eventsListKeyPrefix(userId, accountId, calendarId)}${timeMin}:${timeMax}`,
+          { accountId, calendarId }
+        );
+
+      const event = (
+        { userId, id: accountId }: LinkedAccount,
+        calendarId: string,
+        eventId: string
+      ) =>
+        readThrough(
+          "Event",
+          EventSchema,
+          eventSingleKey(userId, accountId, calendarId, eventId),
+          { accountId, calendarId, eventId }
+        );
 
       /**
        * Webhooks don't identify the changed calendar, so clear the list and singles.
@@ -117,145 +150,6 @@ export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCa
           prefixes: [calendarSingleKeyPrefix(userId, accountId)],
         });
       });
-
-      // ── Single calendar ──────────────────────────────────────────
-
-      const getCachedCalendar = Effect.fn(
-        "GoogleCalendarCacheService.getCachedCalendar"
-      )(function* (userId: string, accountId: string, calendarId: string) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        return yield* cache.get(
-          "getCachedCalendar",
-          calendarKey(userId, accountId, calendarId),
-          CalendarSchema
-        );
-      });
-
-      const setCachedCalendar = Effect.fn(
-        "GoogleCalendarCacheService.setCachedCalendar"
-      )(function* (
-        userId: string,
-        accountId: string,
-        calendarId: string,
-        data: unknown
-      ) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        yield* cache.set(
-          "setCachedCalendar",
-          calendarKey(userId, accountId, calendarId),
-          data,
-          CALENDARS_TTL_SECONDS
-        );
-      });
-
-      // ── Colors ──────────────────────────────────────────────────
-
-      const getCachedColors = Effect.fn(
-        "GoogleCalendarCacheService.getCachedColors"
-      )(function* (userId: string, accountId: string) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        return yield* cache.get(
-          "getCachedColors",
-          colorsKey(userId, accountId),
-          ColorsSchema
-        );
-      });
-
-      const setCachedColors = Effect.fn(
-        "GoogleCalendarCacheService.setCachedColors"
-      )(function* (userId: string, accountId: string, data: unknown) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* cache.set(
-          "setCachedColors",
-          colorsKey(userId, accountId),
-          data,
-          COLORS_TTL_SECONDS
-        );
-      });
-
-      // ── Events ──────────────────────────────────────────────────
-
-      const getCachedEvents = Effect.fn(
-        "GoogleCalendarCacheService.getCachedEvents"
-      )(function* (
-        userId: string,
-        accountId: string,
-        calendarId: string,
-        timeMin: string,
-        timeMax: string
-      ) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        return yield* cache.get(
-          "getCachedEvents",
-          eventsKey(userId, accountId, calendarId, timeMin, timeMax),
-          EventSchema.array()
-        );
-      });
-
-      const setCachedEvents = Effect.fn(
-        "GoogleCalendarCacheService.setCachedEvents"
-      )(function* (
-        userId: string,
-        accountId: string,
-        calendarId: string,
-        timeMin: string,
-        timeMax: string,
-        data: Event[]
-      ) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        yield* cache.set(
-          "setCachedEvents",
-          eventsKey(userId, accountId, calendarId, timeMin, timeMax),
-          data,
-          EVENTS_TTL_SECONDS
-        );
-      });
-
-      // ── Single event ────────────────────────────────────────────
-
-      const getCachedEvent = Effect.fn(
-        "GoogleCalendarCacheService.getCachedEvent"
-      )(function* (
-        userId: string,
-        accountId: string,
-        calendarId: string,
-        eventId: string
-      ) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        yield* Effect.annotateCurrentSpan("eventId", eventId);
-        return yield* cache.get(
-          "getCachedEvent",
-          eventSingleKey(userId, accountId, calendarId, eventId),
-          EventSchema
-        );
-      });
-
-      const setCachedEvent = Effect.fn(
-        "GoogleCalendarCacheService.setCachedEvent"
-      )(function* (
-        userId: string,
-        accountId: string,
-        calendarId: string,
-        eventId: string,
-        data: unknown
-      ) {
-        yield* Effect.annotateCurrentSpan("accountId", accountId);
-        yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-        yield* Effect.annotateCurrentSpan("eventId", eventId);
-        yield* cache.set(
-          "setCachedEvent",
-          eventSingleKey(userId, accountId, calendarId, eventId),
-          data,
-          EVENTS_TTL_SECONDS
-        );
-      });
-
-      // ── Invalidation ────────────────────────────────────────────
 
       /**
        * Webhooks don't identify the changed event, so clear lists and singles.
@@ -303,20 +197,15 @@ export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCa
       });
 
       return {
-        getCachedCalendar,
-        getCachedCalendars,
-        getCachedColors,
-        getCachedEvent,
-        getCachedEvents,
+        calendar,
+        calendars,
+        colors,
+        event,
+        events,
         invalidateAllEvents,
         invalidateCalendars,
         invalidateEvent,
         invalidateEventLists,
-        setCachedCalendar,
-        setCachedCalendars,
-        setCachedColors,
-        setCachedEvent,
-        setCachedEvents,
       };
     }),
   }
