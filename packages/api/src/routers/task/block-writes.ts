@@ -31,12 +31,6 @@ const slotFields = (slot: BlockSlot) => ({
   startTime: slot.startTime.toString(),
 });
 
-const sameBlock = (a: Block, b: Block) =>
-  a.startDate.equals(b.startDate) &&
-  a.startTime.equals(b.startTime) &&
-  a.durationMinutes === b.durationMinutes &&
-  a.workedMinutes === b.workedMinutes;
-
 /**
  * The rows and task slot a task keeps after a change to its blocks. A lone
  * unconfirmed block folds back into an ordinary task, so only split tasks,
@@ -295,7 +289,11 @@ const moveOpenBlock =
       startDate: slot.data.startDate ?? shown.startDate,
       startTime: slot.data.startTime ?? shown.startTime,
     };
-    if (sameBlock(moved, shown)) {
+    if (
+      moved.startDate.equals(shown.startDate) &&
+      moved.startTime.equals(shown.startTime) &&
+      moved.durationMinutes === shown.durationMinutes
+    ) {
       return Effect.succeed(blocks);
     }
     if (shown.workedMinutes !== null) {
