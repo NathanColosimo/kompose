@@ -18,6 +18,7 @@ import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
   getGoogleEventsByCalendarQueryKey,
+  getGoogleEventWindowsQueryKey,
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
 import {
@@ -71,17 +72,16 @@ export function useGoogleEventMutations() {
 }
 
 /**
- * Each cached list of a calendar's events, through `edit`. A rollback edits
+ * Each cached event list under `queryKey`, through `edit`. A rollback edits
  * only its own event, so what a refetch brought meanwhile stays.
  */
 function editCachedEvents(
   queryClient: QueryClient,
-  calendar: { accountId: string; calendarId: string },
+  queryKey: readonly unknown[],
   edit: (events: Event[]) => Event[]
 ): void {
-  queryClient.setQueriesData<Event[]>(
-    { queryKey: getGoogleEventsByCalendarQueryKey(calendar) },
-    (cached) => (Array.isArray(cached) ? edit(cached) : cached)
+  queryClient.setQueriesData<Event[]>({ queryKey }, (cached) =>
+    Array.isArray(cached) ? edit(cached) : cached
   );
 }
 
@@ -143,7 +143,7 @@ function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
 }
 
 /**
- * A create: a one-off event shows in the cached lists at once, under a
+ * A create: a one-off event shows in the grid at once, under a
  * stand-in id the server's copy replaces. Failures use the app's error toast.
  */
 export function createGoogleEventMutationOptions(
@@ -169,12 +169,13 @@ export function createGoogleEventMutationOptions(
         queryKey: getGoogleEventsByCalendarQueryKey(variables),
       });
 
+      const queryKey = getGoogleEventWindowsQueryKey(variables);
       const optimisticId = `optimistic-${uuidv7()}`;
       const optimisticEvent: Event = {
         id: optimisticId,
         ...variables.event,
       };
-      editCachedEvents(queryClient, variables, (events) => [
+      editCachedEvents(queryClient, queryKey, (events) => [
         ...events,
         optimisticEvent,
       ]);
@@ -190,7 +191,8 @@ export function createGoogleEventMutationOptions(
       if (!optimisticId) {
         return;
       }
-      editCachedEvents(queryClient, variables, (events) =>
+      const queryKey = getGoogleEventWindowsQueryKey(variables);
+      editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) =>
           event.id === optimisticId ? createdEvent : event
         )
@@ -204,7 +206,8 @@ export function createGoogleEventMutationOptions(
       reportHeldSaveFailure(notifyError, err, variables);
       const optimisticId = context?.optimisticId;
       if (optimisticId) {
-        editCachedEvents(queryClient, variables, (events) =>
+        const queryKey = getGoogleEventWindowsQueryKey(variables);
+        editCachedEvents(queryClient, queryKey, (events) =>
           events.filter((event) => event.id !== optimisticId)
         );
       }
@@ -255,7 +258,7 @@ export function updateGoogleEventMutationOptions(
       await queryClient.cancelQueries({ queryKey });
 
       const previous = cachedCopies(queryClient, queryKey, variables.eventId);
-      editCachedEvents(queryClient, variables, (events) =>
+      editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) =>
           event.id === variables.eventId ? variables.event : event
         )
@@ -292,7 +295,8 @@ export function updateGoogleEventMutationOptions(
       ) {
         return;
       }
-      editCachedEvents(queryClient, variables, (events) =>
+      const queryKey = getGoogleEventsByCalendarQueryKey(variables);
+      editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) => (event.id === saved.id ? saved : event))
       );
     },
@@ -333,7 +337,7 @@ export function deleteGoogleEventMutationOptions(
         queryKey,
         variables.eventId
       );
-      editCachedEvents(queryClient, variables, (events) =>
+      editCachedEvents(queryClient, queryKey, (events) =>
         events.filter((event) => event.id !== variables.eventId)
       );
 
