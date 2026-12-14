@@ -221,18 +221,20 @@ export const deleteEvent = Effect.fnUntraced(function* (
   const currentEvent = yield* google.getEvent(input.calendarId, input.eventId);
   yield* ensureGoogleEventEditable(currentEvent);
 
-  yield* google.deleteEvent(input.calendarId, input.eventId, input.scope).pipe(
-    Effect.ensuring(
-      invalidateGoogleCalendarEvents({
-        linkedAccountId: link.id,
-        accountId: input.accountId,
-        calendarIds: [input.calendarId],
-        recurringEventId: currentEvent.recurringEventId,
-        eventId: input.eventId,
-        userId,
-      })
-    )
-  );
+  yield* google
+    .deleteEvent(input.calendarId, input.eventId, input.scope, currentEvent)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          recurringEventId: currentEvent.recurringEventId,
+          eventId: input.eventId,
+          userId,
+        })
+      )
+    );
 
   return null;
 });
@@ -327,7 +329,8 @@ export const moveEvent = Effect.fnUntraced(function* (
       input.calendarId,
       input.eventId,
       input.destinationCalendarId,
-      input.scope
+      input.scope,
+      currentEvent
     )
     .pipe(
       Effect.ensuring(

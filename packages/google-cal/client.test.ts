@@ -134,3 +134,53 @@ test("saving an event sends Google's own copy of the settings Kompose doesn't sh
     expect.objectContaining({ ...settings, summary: "Dentist, moved" })
   );
 });
+
+test("editing from the first occurrence reads and updates the series once", async () => {
+  const dates = { start: { date: "2026-12-14" }, end: { date: "2026-12-15" } };
+  const master = { ...dates, id: "series", recurrence: ["RRULE:FREQ=WEEKLY"] };
+  const retrieve = spyOn(Events.prototype, "retrieve").mockResolvedValue(
+    master
+  );
+  const update = spyOn(Events.prototype, "update").mockResolvedValue(master);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.updateEvent(
+      "primary",
+      "first",
+      { ...dates, summary: "Edited" },
+      "following",
+      { ...dates, id: "first", recurringEventId: master.id }
+    )
+  );
+
+  expect(retrieve).toHaveBeenCalledTimes(1);
+  expect(retrieve).toHaveBeenCalledWith("series", { calendarId: "primary" });
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith("series", {
+    ...dates,
+    calendarId: "primary",
+    recurrence: master.recurrence,
+    summary: "Edited",
+  });
+});
+
+test("deleting a series uses the checked occurrence's series ID without another read", async () => {
+  const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
+    new Error("unexpected read")
+  );
+  const remove = spyOn(Events.prototype, "delete").mockResolvedValue(undefined);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.deleteEvent("primary", "first", "all", {
+      start: { date: "2026-12-14" },
+      end: { date: "2026-12-15" },
+      id: "first",
+      recurringEventId: "series",
+    })
+  );
+
+  expect(retrieve).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+});
