@@ -11,21 +11,11 @@ import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
  */
 export const applyCommandBarTaskOpenRequestAtom = atom(
   null,
-  (
-    _get,
-    set,
-    request: CommandBarTaskOpenRequest,
-    from: "desktop-popup" | { pathname: string },
-    push: (path: "/dashboard") => void
-  ) => {
+  (_get, set, request: CommandBarTaskOpenRequest) => {
     if (
-      from === "desktop-popup" ||
-      (request.target === "calendar" && from.pathname !== "/dashboard")
+      (request.target === "calendar" || request.target === "sidebar") &&
+      request.date
     ) {
-      push("/dashboard");
-    }
-
-    if (request.date) {
       set(currentDateAtom, request.date);
     }
 

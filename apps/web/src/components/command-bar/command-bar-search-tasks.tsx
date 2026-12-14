@@ -13,11 +13,12 @@ import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
+import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
 } from "@kompose/state/task-search-routing";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import {
   CalendarClockIcon,
   CalendarIcon,
@@ -192,6 +193,20 @@ function formatSidebarDateLabel(
   });
 }
 
+export function selectLocalTask(
+  store: ReturnType<typeof useStore>,
+  request: CommandBarTaskOpenRequest,
+  pathname: string,
+  push: (path: "/dashboard") => void
+) {
+  // Only the calendar needs its page mounted. Sidebar rows live in the layout.
+  if (request.target === "calendar" && pathname !== "/dashboard") {
+    push("/dashboard");
+  }
+  store.set(applyCommandBarTaskOpenRequestAtom, request);
+  store.set(commandBarOpenAtom, false);
+}
+
 /** See documents/command-bar.md for search destinations and desktop task opening. */
 export function CommandBarSearchTasks({
   search,
@@ -206,10 +221,9 @@ export function CommandBarSearchTasks({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
 
-  const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
+  const store = useStore();
   const pathname = usePathname();
   const { push } = useRouter();
-  const openTask = useSetAtom(applyCommandBarTaskOpenRequestAtom);
 
   const { todo, done } = useMemo(() => {
     const searchable = (tasks ?? []).filter(
@@ -234,11 +248,9 @@ export function CommandBarSearchTasks({
         return;
       }
 
-      openTask(request, { pathname }, push);
-
-      setCommandBarOpen(false);
+      selectLocalTask(store, request, pathname, push);
     },
-    [selectionMode, openTask, pathname, push, setCommandBarOpen]
+    [selectionMode, store, pathname, push]
   );
 
   if (isLoading) {

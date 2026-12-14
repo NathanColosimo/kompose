@@ -128,7 +128,8 @@ export default function DashboardLayout({
     const bridge = desktopBridge();
     const unsubscribe = bridge.onOpenTask((payload) => {
       const request = deserializeCommandBarTaskOpenRequest(payload);
-      applyCommandBarTaskOpenRequest(request, "desktop-popup", push);
+      push("/dashboard");
+      applyCommandBarTaskOpenRequest(request);
     });
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
