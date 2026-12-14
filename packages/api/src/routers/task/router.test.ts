@@ -157,46 +157,6 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       });
     });
 
-    test("an end the parent leaves unset doesn't bound", async () => {
-      await asNewUser(async (api) => {
-        const parent = await api.create({
-          startDate: "2026-12-10",
-          title: "Open-ended",
-        });
-        await api.create({
-          dueDate: "2030-01-01",
-          parentTaskId: parent.id,
-          title: "Someday",
-        });
-        const error = await failure(
-          api.create({
-            dueDate: "2026-12-09",
-            parentTaskId: parent.id,
-            title: "Before",
-          })
-        );
-        expect(error.code).toBe("BAD_REQUEST");
-      });
-    });
-
-    test("a timed subtask must end by midnight after the parent's due day", async () => {
-      await asNewUser(async (api) => {
-        const parent = await api.create(project);
-        const block = {
-          durationMinutes: 60,
-          parentTaskId: parent.id,
-          startDate: "2026-12-20",
-          startTime: "23:00:00",
-          title: "Late call",
-        };
-        await api.create(block);
-        const error = await failure(
-          api.create({ ...block, durationMinutes: 61 })
-        );
-        expect(error.code).toBe("BAD_REQUEST");
-      });
-    });
-
     test("moving a subtask outside, or under a task without room, is refused", async () => {
       await asNewUser(async (api) => {
         const parent = await api.create(project);

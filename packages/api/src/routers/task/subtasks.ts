@@ -63,21 +63,29 @@ function clampDate(
 }
 
 /**
- * Where a timed block ends, in wall-clock time: the server has no time zone,
- * so the apps mustn't apply one either, or the two would disagree on a night
- * the clocks change.
+ * How many minutes a timed block runs past midnight after `dueDate`; zero or
+ * less when it ends by then. Counted in wall-clock time: the server has no
+ * time zone, so the apps mustn't apply one either, or the two would disagree
+ * on a night the clocks change.
  */
-function blockEnd(
-  startDate: Temporal.PlainDate,
-  startTime: Temporal.PlainTime,
-  durationMinutes: number
-): Temporal.PlainDateTime {
-  return startDate.toPlainDateTime(startTime).add({ minutes: durationMinutes });
-}
-
-/** Midnight after the due day: a block may end exactly then. */
-function endOfDueDay(dueDate: Temporal.PlainDate): Temporal.PlainDateTime {
-  return dueDate.add({ days: 1 }).toPlainDateTime();
+function minutesPastDueDay(
+  block: {
+    durationMinutes: number;
+    startDate: Temporal.PlainDate;
+    startTime: Temporal.PlainTime;
+  },
+  dueDate: Temporal.PlainDate
+): number {
+  return dueDate
+    .add({ days: 1 })
+    .toPlainDateTime()
+    .until(
+      block.startDate
+        .toPlainDateTime(block.startTime)
+        .add({ minutes: block.durationMinutes }),
+      { largestUnit: "minutes" }
+    )
+    .total({ unit: "minutes" });
 }
 
 /**
@@ -100,9 +108,9 @@ export function isSubtaskInsideParent(
     return true;
   }
   return (
-    Temporal.PlainDateTime.compare(
-      blockEnd(startDate, startTime, durationMinutes),
-      endOfDueDay(parent.dueDate)
+    minutesPastDueDay(
+      { durationMinutes, startDate, startTime },
+      parent.dueDate
     ) <= 0
   );
 }
@@ -130,12 +138,10 @@ export function moveSubtaskInsideParent(
   if (!(startDate && startTime && parent.dueDate)) {
     return moved;
   }
-  const limit = endOfDueDay(parent.dueDate);
-  const minutesOver = limit
-    .until(blockEnd(startDate, startTime, durationMinutes), {
-      largestUnit: "minutes",
-    })
-    .total({ unit: "minutes" });
+  const minutesOver = minutesPastDueDay(
+    { durationMinutes, startDate, startTime },
+    parent.dueDate
+  );
   if (minutesOver <= 0) {
     return moved;
   }
@@ -148,14 +154,13 @@ export function moveSubtaskInsideParent(
   ) {
     return { ...moved, startDate: earlierStart };
   }
+  const minutesOverFromFirstDay = minutesPastDueDay(
+    { durationMinutes, startDate: parent.startDate, startTime },
+    parent.dueDate
+  );
   return {
     ...moved,
-    durationMinutes: Math.floor(
-      parent.startDate
-        .toPlainDateTime(startTime)
-        .until(limit, { largestUnit: "minutes" })
-        .total({ unit: "minutes" })
-    ),
+    durationMinutes: durationMinutes - Math.ceil(minutesOverFromFirstDay),
     startDate: parent.startDate,
   };
 }
