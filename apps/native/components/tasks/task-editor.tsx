@@ -2,6 +2,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { withEditedSlot } from "@kompose/state/task-blocks";
 import {
   formatDayLabel,
   formatDuration,
@@ -164,6 +165,7 @@ function KeyboardRow({
 function TaskScheduleRows({
   closePicker,
   draft,
+  isSplit,
   openPicker,
   today,
   togglePicker,
@@ -171,6 +173,7 @@ function TaskScheduleRows({
 }: {
   closePicker: () => void;
   draft: TaskDraft;
+  isSplit: boolean;
   openPicker: OpenPicker | null;
   today: Temporal.PlainDate;
   togglePicker: (picker: OpenPicker) => void;
@@ -230,8 +233,9 @@ function TaskScheduleRows({
             today={today}
             value={draft.startDate}
           />
-          {/* A repeat counts from the start, so it stays while one is set. */}
-          {draft.startDate && !draft.recurrence ? (
+          {/* A repeat counts from the start, and a split task's blocks
+              keep their slots, so the start stays for either. */}
+          {draft.startDate && !(draft.recurrence || isSplit) ? (
             <ClearButton
               label="Remove start date"
               onPress={() => {
@@ -253,13 +257,15 @@ function TaskScheduleRows({
               }
               value={draft.startTime ?? addedStartTime(draft.startDate)}
             />
-            <ClearButton
-              label="Remove time"
-              onPress={() => {
-                closePicker();
-                updateDraft((current) => ({ ...current, startTime: null }));
-              }}
-            />
+            {isSplit ? null : (
+              <ClearButton
+                label="Remove time"
+                onPress={() => {
+                  closePicker();
+                  updateDraft((current) => ({ ...current, startTime: null }));
+                }}
+              />
+            )}
           </FormDrawer>
         ) : null}
       </FormRow>
@@ -521,6 +527,7 @@ function TaskForm({
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
+            isSplit={Boolean(task?.blocks.length)}
             openPicker={openPicker}
             today={today}
             togglePicker={togglePicker}
@@ -543,11 +550,8 @@ function TaskForm({
             commitThen={commitThen}
             hasChanges={hasChanges}
             task={{
-              ...task,
-              durationMinutes: draft.durationMinutes,
+              ...withEditedSlot(task, draft),
               recurrence: draft.recurrence,
-              startDate: draft.startDate,
-              startTime: draft.startTime,
             }}
           />
         ) : null}
