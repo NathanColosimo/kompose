@@ -106,6 +106,11 @@ export const taskTable = pgTable(
     /** Local HH:mm:ss, combined with startDate for calendar scheduling. */
     startTime: time("start_time"),
     status: taskStatusEnum("status").default("todo").notNull(),
+    /**
+     * Where a subtask sits in its parent's list, lowest first. The server
+     * sets it: a new subtask goes last, and `tasks.reorderSubtasks` renumbers.
+     */
+    subtaskPosition: integer("subtask_position").notNull().default(0),
     title: text("title").notNull(),
     updatedAt: timestamp("updated_at", { mode: "string" })
       .notNull()

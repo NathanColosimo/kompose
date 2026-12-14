@@ -12,7 +12,7 @@ import { taskRouter } from "../routers/task/router";
  */
 
 const SUBTASKS =
-  "Set parentTaskId to make the task a subtask of another task, e.g. one step of a project; set it to null to make it a task of its own. A subtask is a full task with its own dates, time and status. Subtasks are one level deep: a subtask can't have subtasks, a task with subtasks can't become one, and repeating tasks can't have subtasks or be one. A subtask's start and due dates must fall within its parent's start and due dates (an unset end doesn't limit), and a timed subtask must end by the end of the parent's due day. Finishing every subtask doesn't finish the parent. Checklist items are different: lines like \"- [ ] Buy flour\" at the start of the description, with no dates of their own; use them for small steps and subtasks for steps that need their own dates.";
+  "Set parentTaskId to make the task a subtask of another task, e.g. one step of a project; set it to null to make it a task of its own. A subtask is a full task with its own dates, time and status. Subtasks are one level deep: a subtask can't have subtasks, a task with subtasks can't become one, and repeating tasks can't have subtasks or be one. A subtask's start and due dates must fall within its parent's start and due dates (an unset end doesn't limit), and a timed subtask must end by the end of the parent's due day. Finishing every subtask doesn't finish the parent. A task's subtasks are ordered by subtaskPosition, lowest first; a new subtask goes last, and reorder_subtasks changes the order. Checklist items are different: lines like \"- [ ] Buy flour\" at the start of the description, with no dates of their own; use them for small steps and subtasks for steps that need their own dates.";
 
 const readOnly = { openWorldHint: false, readOnlyHint: true };
 
@@ -60,6 +60,17 @@ export const mcpRouter = {
       "List the user's tags. Use their IDs to filter search_tasks or set tagIds on a task.",
     name: "list_tags",
     title: "List tags",
+  }),
+  reorderSubtasks: tool(taskRouter.reorderSubtasks, {
+    annotations: {
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    description:
+      "Reorder a task's subtasks. Give subtaskIds in the new order; subtasks left out keep their order after them. Returns every subtask of the task, in the new order.",
+    name: "reorder_subtasks",
+    title: "Reorder subtasks",
   }),
   searchTasks: tool(taskRouter.list, {
     annotations: readOnly,

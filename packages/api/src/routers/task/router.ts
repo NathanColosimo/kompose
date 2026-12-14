@@ -80,6 +80,24 @@ export const taskRouter = {
     );
   }),
 
+  reorderSubtasks: os.reorderSubtasks.effect(function* ({
+    input,
+    context,
+    errors,
+  }) {
+    const subtasks = yield* TaskService.use((service) =>
+      service.reorderSubtasks(
+        context.user.id,
+        input.parentTaskId,
+        input.subtaskIds
+      )
+    ).pipe(
+      Effect.catchTag("InvalidTaskError", sendMessageAs(errors.BAD_REQUEST))
+    );
+    yield* publishTasksEvent(context.user.id);
+    return subtasks.map(normalizeTaskTags);
+  }),
+
   update: os.update.effect(function* ({ input, context, errors }) {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }

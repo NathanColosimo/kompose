@@ -51,10 +51,12 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
   tagIds: tagIdsSchema.optional(),
 });
 
-// Only the server records when a task was done.
+// Only the server records when a task was done, and places a subtask: last
+// when it's added, then by `tasks.reorderSubtasks`.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   completedAt: true,
   createdAt: true,
+  subtaskPosition: true,
   updatedAt: true,
   userId: true,
 });
@@ -67,6 +69,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     createdAt: true,
     id: true,
     seriesMasterId: true,
+    subtaskPosition: true,
     userId: true,
   })
   .extend({
@@ -297,6 +300,20 @@ export const getTask = oc
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
+export const reorderSubtasks = oc
+  .errors({ BAD_REQUEST: {} })
+  .input(
+    z.object({
+      parentTaskId: z.uuidv7(),
+      subtaskIds: z
+        .array(z.uuidv7())
+        .describe(
+          "The parent's subtasks in their new order. Subtasks left out keep their order after these."
+        ),
+    })
+  )
+  .output(z.array(taskSelectSchemaWithTags)); // Every subtask of the parent, in order
+
 export const parseLink = oc
   .errors({
     UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
@@ -310,6 +327,7 @@ export const taskContract = {
   get: getTask,
   list: listTasks,
   parseLink,
+  reorderSubtasks,
   update: updateTask,
 };
 

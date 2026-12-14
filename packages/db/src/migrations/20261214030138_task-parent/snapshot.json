@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "1bd7cc5a-dcb3-40e1-a419-53f2008c1f41",
+  "id": "eec300b8-eb0f-48c5-aec8-c296ff24e810",
   "prevIds": [
     "c50260f0-8a6d-4737-870c-ca173f3379c1"
   ],
@@ -19,6 +19,24 @@
         "s|col|public.task.parent_task_id",
         "n|col|public.task.parent_task_id",
         "e|col|public.task.parent_task_id"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "subtask_position"
+      ],
+      "writes": [
+        "s|col|public.task.subtask_position",
+        "n|col|public.task.subtask_position",
+        "e|col|public.task.subtask_position"
       ],
       "reads": [
         "n|tbl|public.task",
@@ -81,6 +99,22 @@
         "notNull": false,
         "dimensions": 0,
         "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "subtask_position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
         "generated": null,
         "identity": null,
         "entityType": "columns"

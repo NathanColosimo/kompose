@@ -38,6 +38,7 @@ const occurrence = (
   startDate,
   startTime: "09:00:00",
   status,
+  subtaskPosition: 0,
   title: "Before",
   updatedAt: "2026-11-10T00:00:00Z",
   userId: "user",

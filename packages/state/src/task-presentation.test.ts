@@ -50,6 +50,7 @@ function makeTask(
     startDate: null,
     startTime: null,
     status: "todo",
+    subtaskPosition: 0,
     tags: [tag],
     title: "Test task",
     updatedAt: now.toInstant(),

@@ -21,6 +21,7 @@ const sentTask = (id: string, title: string) => ({
   startDate: "2026-12-04",
   startTime: "12:30:00",
   status: "todo",
+  subtaskPosition: 0,
   tags: [],
   title,
   updatedAt: "2026-12-01 09:00:00.000",

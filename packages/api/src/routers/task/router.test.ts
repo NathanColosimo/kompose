@@ -71,6 +71,8 @@ async function connect() {
       call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
     list: (params: NonNullable<Input["list"]>["params"]) =>
       call(taskRouter.list, { params }, { context }),
+    reorderSubtasks: (input: Input["reorderSubtasks"]) =>
+      call(taskRouter.reorderSubtasks, input, { context }),
     update: (input: Input["update"]) =>
       call(taskRouter.update, input, { context }),
   };
@@ -493,6 +495,112 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
         expect(detached).toMatchObject({
           parentTaskId: null,
           startDate: "2027-06-01",
+        });
+      });
+    });
+
+    describe("order", () => {
+      /** The parent's subtask titles in their order. */
+      async function order(
+        api: Awaited<ReturnType<typeof connect>>,
+        parentTaskId: string
+      ) {
+        const subtasks = await api.list({ parentTaskId });
+        return subtasks
+          .toSorted((a, b) => a.subtaskPosition - b.subtaskPosition)
+          .map(({ title }) => title);
+      }
+
+      test("a new subtask, or a task moved under a parent, goes last", async () => {
+        await asNewUser(async (api) => {
+          const parent = await api.create(project);
+          const first = await api.create({
+            parentTaskId: parent.id,
+            title: "Outline",
+          });
+          await api.create({ parentTaskId: parent.id, title: "Draft" });
+          const loose = await api.create({ title: "Proofread" });
+          await api.update({
+            id: loose.id,
+            scope: "this",
+            task: { parentTaskId: parent.id },
+          });
+          // Back under it, the oldest subtask goes after the newer ones.
+          await api.update({
+            id: first.id,
+            scope: "this",
+            task: { parentTaskId: null },
+          });
+          await api.update({
+            id: first.id,
+            scope: "this",
+            task: { parentTaskId: parent.id },
+          });
+          expect(await order(api, parent.id)).toEqual([
+            "Draft",
+            "Proofread",
+            "Outline",
+          ]);
+        });
+      });
+
+      test("reorderSubtasks puts the listed subtasks first, in that order", async () => {
+        await asNewUser(async (api) => {
+          const parent = await api.create(project);
+          const [outline, draft, proofread] = await Promise.all(
+            ["Outline", "Draft", "Proofread"].map((title) =>
+              api.create({ parentTaskId: parent.id, title })
+            )
+          );
+          if (!(outline && draft && proofread)) {
+            return expect.unreachable();
+          }
+          const reordered = await api.reorderSubtasks({
+            parentTaskId: parent.id,
+            subtaskIds: [proofread.id, outline.id, draft.id],
+          });
+          expect(reordered.map(({ title }) => title)).toEqual([
+            "Proofread",
+            "Outline",
+            "Draft",
+          ]);
+          // Left out, Outline keeps its place after the ones listed.
+          await api.reorderSubtasks({
+            parentTaskId: parent.id,
+            subtaskIds: [draft.id, proofread.id],
+          });
+          expect(await order(api, parent.id)).toEqual([
+            "Draft",
+            "Proofread",
+            "Outline",
+          ]);
+        });
+      });
+
+      test("reorderSubtasks refuses a task that isn't one of the parent's subtasks", async () => {
+        await asNewUser(async (api) => {
+          const parent = await api.create(project);
+          await api.create({ parentTaskId: parent.id, title: "Outline" });
+          const other = await api.create({ title: "Other" });
+          const error = await failure(
+            api.reorderSubtasks({
+              parentTaskId: parent.id,
+              subtaskIds: [other.id],
+            })
+          );
+          expect(error.code).toBe("BAD_REQUEST");
+          expect(error.message).toBe(
+            "Only the task's own subtasks can be reordered."
+          );
+          await asNewUser(async (stranger) => {
+            const missing = await failure(
+              stranger.reorderSubtasks({
+                parentTaskId: parent.id,
+                subtaskIds: [],
+              })
+            );
+            expect(missing.message).toBe("Parent task not found.");
+          });
         });
       });
     });

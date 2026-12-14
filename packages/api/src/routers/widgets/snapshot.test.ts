@@ -44,6 +44,7 @@ function makeTask(
     startDate: null,
     startTime: null,
     status: "todo",
+    subtaskPosition: 0,
     tags: [],
     title: id,
     updatedAt: now.toInstant(),

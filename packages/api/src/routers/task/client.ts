@@ -9,7 +9,7 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import type { SQL } from "drizzle-orm";
-import { and, asc, EmptyFilter, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, asc, EmptyFilter, eq, gte, inArray, max, ne } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -1035,6 +1035,19 @@ const lockParentBeforeEdit = Effect.fn("lockParentBeforeEdit")(function* (
   yield* lockParents(userId, [parentTaskId ?? task.parentTaskId]);
 });
 
+/** Where a task added under the locked `parentTaskId` goes: last. */
+const nextSubtaskPosition = Effect.fn("nextSubtaskPosition")(function* (
+  parentTaskId: string
+) {
+  const db = yield* Database;
+  const [row] = yield* db
+    .select({ last: max(taskTable.subtaskPosition) })
+    .from(taskTable)
+    .where(eq(taskTable.parentTaskId, parentTaskId))
+    .pipe(Effect.orDie);
+  return (row?.last ?? -1) + 1;
+});
+
 /** Fails when a written task can't be under its parent. */
 const checkParents = Effect.fn("checkParents")(function* (
   userId: string,
@@ -1165,7 +1178,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
-      yield* lockParents(userId, [taskInput.parentTaskId]);
+      const { parentTaskId } = taskInput;
+      yield* lockParents(userId, [parentTaskId]);
+      const subtaskPosition = parentTaskId
+        ? yield* nextSubtaskPosition(parentTaskId)
+        : 0;
       const tasks = yield* dbInsert(
         taskInput.recurrence && taskInput.startDate
           ? buildRecurringTaskRows(
@@ -1174,7 +1191,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
               taskInput.recurrence,
               taskInput.startDate
             )
-          : [{ ...taskInput, id: uuidv7(), userId }]
+          : [{ ...taskInput, id: uuidv7(), subtaskPosition, userId }]
       );
       // A new task has no subtasks yet.
       yield* checkParents(userId, tasks, []);
@@ -1208,7 +1225,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
-      const dbInput = {
+      const edits = {
         ...rest,
         ...completedAtChange(
           task.status,
@@ -1216,9 +1233,17 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           new Date().toISOString()
         ),
       };
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
+      const hasDbUpdates = Object.keys(edits).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
-      yield* lockParentBeforeEdit(userId, task, dbInput.parentTaskId);
+      yield* lockParentBeforeEdit(userId, task, edits.parentTaskId);
+      // A task moved under a parent goes last.
+      const dbInput =
+        edits.parentTaskId && edits.parentTaskId !== task.parentTaskId
+          ? {
+              ...edits,
+              subtaskPosition: yield* nextSubtaskPosition(edits.parentTaskId),
+            }
+          : edits;
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
@@ -1313,7 +1338,71 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
     });
 
-    return { createTask, deleteTask, getTask, listTasks, updateTask };
+    /**
+     * Puts `subtaskIds` first among the parent's subtasks, in that order,
+     * and the rest after them as they were. Returns every subtask, in order.
+     */
+    const reorderSubtasks = Effect.fn("TaskService.reorderSubtasks")(function* (
+      userId: string,
+      parentTaskId: string,
+      subtaskIds: readonly string[]
+    ) {
+      yield* Effect.annotateCurrentSpan("userId", userId);
+      yield* Effect.annotateCurrentSpan("taskId", parentTaskId);
+      yield* lockParents(userId, [parentTaskId]);
+      const db = yield* Database;
+      const subtasks = yield* db
+        .select()
+        .from(taskTable)
+        .where(
+          and(
+            eq(taskTable.parentTaskId, parentTaskId),
+            eq(taskTable.userId, userId)
+          )
+        )
+        .orderBy(
+          asc(taskTable.subtaskPosition),
+          asc(taskTable.createdAt),
+          asc(taskTable.id)
+        )
+        .pipe(Effect.orDie);
+      const ids = subtasks.map(({ id }) => id);
+      const listed = new Set(subtaskIds);
+      if ([...listed].some((id) => !ids.includes(id))) {
+        return yield* Effect.fail(
+          new InvalidTaskError({
+            message: "Only the task's own subtasks can be reordered.",
+          })
+        );
+      }
+      const order = [...listed, ...ids.filter((id) => !listed.has(id))];
+      for (const subtask of subtasks) {
+        const subtaskPosition = order.indexOf(subtask.id);
+        if (subtask.subtaskPosition !== subtaskPosition) {
+          // Kept, or a done subtask would show as done today.
+          const { updatedAt } = subtask;
+          yield* dbUpdateSubtasks(
+            userId,
+            parentTaskId,
+            { subtaskPosition, updatedAt },
+            eq(taskTable.id, subtask.id)
+          );
+        }
+      }
+      const reordered = yield* dbSelectByIdsWithTags(userId, order);
+      return reordered.toSorted(
+        (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
+      );
+    }, inTransaction);
+
+    return {
+      createTask,
+      deleteTask,
+      getTask,
+      listTasks,
+      reorderSubtasks,
+      updateTask,
+    };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

@@ -88,6 +88,16 @@ export function useTasks(options: UseTasksOptions = {}) {
         startDate: task.startDate ?? null,
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
+        // Last among its siblings, as the server places it.
+        subtaskPosition:
+          Math.max(
+            -1,
+            ...(previousTasks ?? []).flatMap((sibling) =>
+              task.parentTaskId && sibling.parentTaskId === task.parentTaskId
+                ? [sibling.subtaskPosition]
+                : []
+            )
+          ) + 1,
         tags: optimisticTags,
         title: task.title,
         updatedAt: now,
