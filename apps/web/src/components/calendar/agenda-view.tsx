@@ -9,14 +9,14 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useStore } from "jotai";
 import type { UIEvent } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  agendaTopDayAtom,
+  agendaListAtom,
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
@@ -99,23 +99,22 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
 
   // The toolbar names the month of the top row.
-  const setTopDay = useSetAtom(agendaTopDayAtom);
-  const topDayRef = useRef(start.toString());
+  const store = useStore();
+  const topDayAtom = useAtomValue(agendaListAtom);
   const followTop = useCallback(
     (event: UIEvent<HTMLDivElement>) => {
       const list = event.currentTarget;
       for (const section of list.querySelectorAll<HTMLElement>("[data-day]")) {
         if (section.offsetTop + section.offsetHeight > list.scrollTop) {
-          const day = section.dataset.day ?? "";
-          if (day !== topDayRef.current) {
-            topDayRef.current = day;
-            setTopDay({ day: Temporal.PlainDate.from(day), start });
+          const day = section.dataset.day;
+          if (day && day !== store.get(topDayAtom).toString()) {
+            store.set(topDayAtom, Temporal.PlainDate.from(day));
           }
           return;
         }
       }
     },
-    [setTopDay, start]
+    [store, topDayAtom]
   );
 
   // Today, pressed on a list that already starts today, goes back to its

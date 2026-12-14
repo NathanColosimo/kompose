@@ -9,9 +9,10 @@ import {
 import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import {
-  agendaTopDayAtom,
+  agendaListAtom,
   calendarViewAtom,
   chooseDayCountAtom,
+  goToTodayAtom,
   moveDayAtom,
   openDayFromMonthAtom,
   openDayFromWeekAtom,
@@ -104,7 +105,7 @@ describe("calendar navigation", () => {
     expect(store.get(currentDateAtom).equals(today)).toBe(true);
 
     const later = today.add({ days: 40 });
-    store.set(agendaTopDayAtom, { day: later, start: today });
+    store.set(store.get(agendaListAtom), later);
     expect(store.get(titleDaysAtom).map(String)).toEqual([later.toString()]);
     // The date picker starts a new list, which hasn't scrolled.
     store.set(currentDateAtom, date("2026-03-02"));
@@ -117,10 +118,37 @@ describe("calendar navigation", () => {
       "2026-03-03",
     ]);
 
-    // Back to Agenda: a new list from today, though it starts where the
-    // last scrolled one did.
-    store.set(agendaTopDayAtom, { day: later, start: today });
     store.set(showAgendaAtom);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+  });
+
+  test("reselecting the date or Agenda keeps the top day until the view closes", () => {
+    const store = storeShowing(5, 1600);
+    store.set(showAgendaAtom);
+    const today = store.get(todayPlainDateAtom);
+    const later = today.add({ days: 40 });
+    store.set(store.get(agendaListAtom), later);
+
+    store.set(currentDateAtom, date(today.toString()));
+    expect(store.get(titleDaysAtom).map(String)).toEqual([later.toString()]);
+    store.set(showAgendaAtom);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([later.toString()]);
+
+    store.set(chooseDayCountAtom, 2);
+    store.set(showAgendaAtom);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+  });
+
+  test("Today after a date pick does not restore the old agenda's top day", () => {
+    const store = storeShowing(5, 1600);
+    store.set(showAgendaAtom);
+    const today = store.get(todayPlainDateAtom);
+    store.set(store.get(agendaListAtom), today.add({ days: 40 }));
+
+    const picked = today.subtract({ months: 1 });
+    store.set(currentDateAtom, picked);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([picked.toString()]);
+    store.set(goToTodayAtom);
     expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
   });
 
