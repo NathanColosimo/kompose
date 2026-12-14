@@ -353,6 +353,10 @@ export const updateTaskBlock = oc
   .input(updateTaskBlockInput)
   .output(taskSelectSchemaWithTags);
 
+export type SplitTaskInput = z.output<typeof splitTaskInput>;
+export type AddTaskBlockInput = z.output<typeof addTaskBlockInput>;
+export type UpdateTaskBlockInput = z.output<typeof updateTaskBlockInput>;
+
 export const deleteTaskBlock = oc
   .errors({ BAD_REQUEST: {}, ...blockNotFound })
   .input(z.object({ blockId: z.uuidv7() }))

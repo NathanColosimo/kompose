@@ -1,7 +1,6 @@
 "use client";
 
 import type { BlockSlot } from "@kompose/api/routers/task/blocks";
-import { taskBlockTotals } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -17,6 +16,7 @@ import {
   blockState,
   canScheduleBlocks,
   equalSplit,
+  taskBlockTotals,
   workedLabel,
 } from "@kompose/state/task-blocks";
 import { formatDuration, formatEventWhen } from "@kompose/state/temporal-utils";

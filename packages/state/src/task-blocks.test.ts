@@ -6,12 +6,9 @@ import type {
 import { Temporal } from "temporal-polyfill";
 import {
   addTimeDraft,
-  applyAddBlock,
-  applyDeleteBlock,
-  applySplit,
-  applyUpdateBlock,
   blockToConfirmOnDone,
   equalSplit,
+  taskBlockTotals,
   taskPlacements,
   workedOfPlanned,
 } from "./task-blocks";
@@ -64,17 +61,6 @@ function block(
   };
 }
 
-/** Blocks as "date time length worked" and the task's own slot. */
-function shape(task: TaskSelectDecoded) {
-  return {
-    blocks: task.blocks.map(
-      (b) =>
-        `${b.startDate} ${b.startTime.toString().slice(0, 5)} ${b.durationMinutes} ${b.workedMinutes ?? "-"}`
-    ),
-    slot: `${task.startDate} ${task.startTime?.toString().slice(0, 5)} ${task.durationMinutes}`,
-  };
-}
-
 /** A task split into a worked block today and a planned one tomorrow. */
 const report = makeTask({
   blocks: [
@@ -85,7 +71,7 @@ const report = makeTask({
 });
 
 describe("add time later", () => {
-  test("keeps today's worked block and adds tomorrow's, which the task then shows", () => {
+  test("confirms today's slot, offers tomorrow at the same time, and counts only confirmed work", () => {
     const draft = addTimeDraft(makeTask(), noon);
     expect(draft).not.toBeNull();
     if (!draft) {
@@ -94,15 +80,13 @@ describe("add time later", () => {
     expect(draft.confirmBlockId).toBeNull();
     // The block ended at 11:00, so all of it can have been worked.
     expect(draft.workedMinutes).toBe(120);
-    const added = applyAddBlock(makeTask(), {
-      block: draft.next,
-      confirmBlock: { blockId: null, workedMinutes: 120 },
+    expect(draft.next).toEqual({
+      durationMinutes: 120,
+      startDate: date("2026-12-14"),
+      startTime: time("09:00"),
     });
-    expect(shape(added)).toEqual({
-      blocks: ["2026-12-13 09:00 120 120", "2026-12-14 09:00 120 -"],
-      slot: "2026-12-14 09:00 120",
-    });
-    expect(workedOfPlanned(added)).toBe("2h of 4h");
+    // After the server adds it: worked 2h out of 4h planned.
+    expect(workedOfPlanned(report)).toBe("2h of 4h");
   });
 
   test("suggests only the time that has passed in a block under way", () => {
@@ -138,9 +122,11 @@ describe("add time later", () => {
   });
 
   test("has nothing to confirm once every block is", () => {
-    const allWorked = applyUpdateBlock(report, {
-      block: { workedMinutes: 60 },
-      blockId: "tomorrow",
+    const allWorked = makeTask({
+      blocks: [
+        block("today", "2026-12-13 09:00", 120, 120),
+        block("tomorrow", "2026-12-14 09:00", 120, 60),
+      ],
     });
     const draft = addTimeDraft(allWorked, noon);
     expect(draft?.confirmBlockId).toBeUndefined();
@@ -153,13 +139,20 @@ describe("add time later", () => {
 });
 
 describe("split upfront", () => {
-  test("cuts the task into equal blocks on following days, and shows the first", () => {
+  test("cuts the task into equal blocks on following days", () => {
     const task = makeTask({ durationMinutes: 240, startTime: time("13:00") });
-    const split = applySplit(task, equalSplit(task, 2));
-    expect(shape(split)).toEqual({
-      blocks: ["2026-12-13 13:00 120 -", "2026-12-14 13:00 120 -"],
-      slot: "2026-12-13 13:00 120",
-    });
+    expect(equalSplit(task, 2)).toEqual([
+      {
+        durationMinutes: 120,
+        startDate: date("2026-12-13"),
+        startTime: time("13:00"),
+      },
+      {
+        durationMinutes: 120,
+        startDate: date("2026-12-14"),
+        startTime: time("13:00"),
+      },
+    ]);
   });
 
   test("gives leftover minutes to the first block", () => {
@@ -170,67 +163,81 @@ describe("split upfront", () => {
   });
 });
 
-describe("changing a block", () => {
-  test("correcting worked time leaves the planned total alone", () => {
-    const corrected = applyUpdateBlock(report, {
-      block: { workedMinutes: 60 },
-      blockId: "today",
-    });
-    expect(workedOfPlanned(corrected)).toBe("1h of 4h");
+describe("taskBlockTotals", () => {
+  const at = (zoned: string) => ({
+    now: Temporal.ZonedDateTime.from(zoned),
+    timeZone,
   });
 
-  test("moving a worked block keeps its minutes, and the task keeps showing the open one", () => {
-    const moved = applyUpdateBlock(report, {
-      block: { startTime: time("08:00") },
-      blockId: "today",
+  test("counts confirmed work, not elapsed time", () => {
+    // Worked two hours today, two more planned tomorrow.
+    expect(
+      taskBlockTotals(report.blocks, at("2026-12-13T12:00[America/New_York]"))
+    ).toEqual({
+      needsConfirmingMinutes: 0,
+      plannedAheadMinutes: 120,
+      workedMinutes: 120,
     });
-    expect(shape(moved)).toEqual({
-      blocks: ["2026-12-13 08:00 120 120", "2026-12-14 09:00 120 -"],
-      slot: "2026-12-14 09:00 120",
-    });
-  });
-
-  test("moving the open block before another makes that one the task's next", () => {
-    const task = makeTask({
-      blocks: [
-        block("a", "2026-12-14 09:00", 60),
-        block("b", "2026-12-15 09:00", 30),
-      ],
-      startDate: date("2026-12-14"),
-    });
-    const moved = applyUpdateBlock(task, {
-      block: { startDate: date("2026-12-16") },
-      blockId: "a",
-    });
-    expect(shape(moved).slot).toBe("2026-12-15 09:00 30");
-  });
-
-  test("a task left with one unconfirmed block is an ordinary task again", () => {
-    const task = makeTask({
-      blocks: [
-        block("a", "2026-12-14 09:00", 60),
-        block("b", "2026-12-15 10:00", 30),
-      ],
-    });
-    expect(shape(applyDeleteBlock(task, "a"))).toEqual({
-      blocks: [],
-      slot: "2026-12-15 10:00 30",
+    // Tomorrow's block ended unconfirmed: it needs confirming, not worked.
+    expect(
+      taskBlockTotals(report.blocks, at("2026-12-14T11:00[America/New_York]"))
+    ).toEqual({
+      needsConfirmingMinutes: 120,
+      plannedAheadMinutes: 0,
+      workedMinutes: 120,
     });
   });
 
-  test("a lone worked block stays, so the work stays visible", () => {
-    expect(shape(applyDeleteBlock(report, "tomorrow"))).toEqual({
-      blocks: ["2026-12-13 09:00 120 120"],
-      slot: "2026-12-13 09:00 120",
+  test("counts a block under way as planned and 0 worked as confirmed", () => {
+    const blocks = [
+      block("a", "2026-12-13 09:00", 60, 0),
+      block("b", "2026-12-13 11:00", 60),
+    ];
+    expect(
+      taskBlockTotals(blocks, at("2026-12-13T11:30[America/New_York]"))
+    ).toEqual({
+      needsConfirmingMinutes: 0,
+      plannedAheadMinutes: 60,
+      workedMinutes: 0,
     });
   });
 
-  test("deleting the last block leaves the task unscheduled", () => {
-    const lone = applyDeleteBlock(report, "tomorrow");
-    const gone = applyDeleteBlock(lone, "today");
-    expect(gone.blocks).toEqual([]);
-    expect(gone.startDate).toBeNull();
-    expect(gone.startTime).toBeNull();
+  test("ends a block that crosses midnight on the next day", () => {
+    const blocks = [block("late", "2026-12-13 23:00", 120)];
+    expect(
+      taskBlockTotals(blocks, at("2026-12-14T00:30[America/New_York]"))
+        .plannedAheadMinutes
+    ).toBe(120);
+    expect(
+      taskBlockTotals(blocks, at("2026-12-14T01:00[America/New_York]"))
+        .needsConfirmingMinutes
+    ).toBe(120);
+  });
+
+  test("ends a block after its real length when clocks spring forward", () => {
+    // 01:30 EST + 90 minutes is 04:00 EDT, not 03:00: 02:00-03:00 doesn't exist.
+    const blocks = [block("dst", "2026-03-08 01:30", 90)];
+    expect(
+      taskBlockTotals(blocks, at("2026-03-08T03:30-04:00[America/New_York]"))
+        .plannedAheadMinutes
+    ).toBe(90);
+    expect(
+      taskBlockTotals(blocks, at("2026-03-08T04:00-04:00[America/New_York]"))
+        .needsConfirmingMinutes
+    ).toBe(90);
+  });
+
+  test("ends a block after its real length when clocks fall back", () => {
+    // 00:30 EDT + 120 minutes is the second 01:30, in EST.
+    const blocks = [block("dst", "2026-11-01 00:30", 120)];
+    expect(
+      taskBlockTotals(blocks, at("2026-11-01T01:15-05:00[America/New_York]"))
+        .plannedAheadMinutes
+    ).toBe(120);
+    expect(
+      taskBlockTotals(blocks, at("2026-11-01T01:45-05:00[America/New_York]"))
+        .needsConfirmingMinutes
+    ).toBe(120);
   });
 });
 

@@ -61,23 +61,6 @@ function taskSurface(task: TaskSelectDecoded) {
   return { className: "event-surface pl-2", style: eventColor(swatch) };
 }
 
-/** What a split task's block says first: its worked time, or that it needs it. */
-function blockDetail(
-  block: TaskBlockDecoded,
-  state: BlockState
-): BlockDetail | null {
-  if (block.workedMinutes !== null) {
-    return {
-      icon: CircleCheck,
-      label: workedLabel(block.workedMinutes),
-      needsLabel: true,
-    };
-  }
-  return state === "needsConfirming"
-    ? { icon: CircleDashed, label: "Needs confirming", needsLabel: true }
-    : null;
-}
-
 /**
  * The block's worked state (for a split task's block), the task's first
  * tag, plus a count of the rest, its due date and checklist.
@@ -88,9 +71,18 @@ export function taskDetails(
   block?: { block: TaskBlockDecoded; state: BlockState }
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
-  const worked = block && blockDetail(block.block, block.state);
-  if (worked) {
-    details.push(worked);
+  if (block?.state === "worked") {
+    details.push({
+      icon: CircleCheck,
+      label: workedLabel(block.block.workedMinutes ?? 0),
+      needsLabel: true,
+    });
+  } else if (block?.state === "needsConfirming") {
+    details.push({
+      icon: CircleDashed,
+      label: "Needs confirming",
+      needsLabel: true,
+    });
   }
   const [first, ...rest] = task.tags;
   if (first) {

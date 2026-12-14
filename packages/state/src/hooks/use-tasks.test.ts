@@ -4,9 +4,10 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { StateConfig } from "../config";
-import { taskBlockMutationOptions, taskBlockWrites } from "./use-tasks";
+import { taskBlockMutations } from "./use-tasks";
 
 const BLOCK = "01a26291-694b-7aa8-8aca-dbff165d93f0";
+const TASK = "01a26291-694b-7aa8-8aca-dbff165d93e0";
 
 const task = {
   blocks: [
@@ -25,7 +26,7 @@ const task = {
       workedMinutes: null,
     },
   ],
-  id: "task",
+  id: TASK,
   startDate: Temporal.PlainDate.from("2026-12-13"),
   startTime: Temporal.PlainTime.from("09:00"),
 } as TaskSelectDecoded;
@@ -50,11 +51,10 @@ test("confirming a block shows at once, is sent encoded, and comes back on failu
   } as unknown as StateConfig["orpc"];
   const observer = new MutationObserver(
     queryClient,
-    taskBlockMutationOptions(
-      queryClient,
-      { notifyError: (error) => told.push(error) },
-      taskBlockWrites(orpc).updateBlock
-    )
+    taskBlockMutations(queryClient, {
+      notifyError: (error: Error) => told.push(error),
+      orpc,
+    }).updateBlock
   );
 
   await observer
@@ -68,4 +68,62 @@ test("confirming a block shows at once, is sent encoded, and comes back on failu
     null,
   ]);
   expect(told.map((error) => error.message)).toEqual(["failed"]);
+});
+
+test("add time shows the task the server returns, not a guess made before it answers", async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(TASKS_QUERY_KEY, [task]);
+  const whileSent: unknown[] = [];
+  const confirmed = {
+    blocks: task.blocks.map((block) => ({
+      ...block,
+      startDate: block.startDate.toString(),
+      startTime: block.startTime.toString(),
+      workedMinutes: block.id === BLOCK ? 120 : null,
+    })),
+    createdAt: "2026-12-01 09:00:00.000",
+    description: null,
+    dueDate: null,
+    durationMinutes: 120,
+    id: TASK,
+    isException: false,
+    links: [],
+    recurrence: null,
+    seriesMasterId: null,
+    startDate: "2026-12-14",
+    startTime: "09:00:00",
+    status: "todo",
+    tags: [],
+    title: "Report",
+    updatedAt: "2026-12-13 12:00:00.000",
+    userId: "user",
+  };
+  const orpc = {
+    tasks: {
+      addBlock: () => {
+        whileSent.push(queryClient.getQueryData(TASKS_QUERY_KEY));
+        return Promise.resolve(confirmed);
+      },
+    },
+  } as unknown as StateConfig["orpc"];
+  const observer = new MutationObserver(
+    queryClient,
+    taskBlockMutations(queryClient, { orpc }).addBlock
+  );
+
+  await observer.mutate({
+    block: {
+      durationMinutes: 60,
+      startDate: Temporal.PlainDate.from("2026-12-15"),
+      startTime: Temporal.PlainTime.from("09:00"),
+    },
+    confirmBlock: { blockId: BLOCK, workedMinutes: 120 },
+    taskId: TASK,
+  });
+
+  expect(workedMinutes(whileSent[0])).toEqual([null, null]);
+  expect(workedMinutes(queryClient.getQueryData(TASKS_QUERY_KEY))).toEqual([
+    120,
+    null,
+  ]);
 });

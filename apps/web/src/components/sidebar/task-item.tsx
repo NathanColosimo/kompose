@@ -137,7 +137,12 @@ export const TaskItem = memo(function TaskItemInner({
 
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
               {task.blocks.length > 0 ? (
-                <WorkedOfPlanned task={task} />
+                // A split task's confirmed work out of its planned time.
+                <span className="flex items-center gap-1">
+                  <CircleCheck className="size-3" />
+                  <span className="sr-only">Worked</span>
+                  {workedOfPlanned(task)}
+                </span>
               ) : (
                 <span className="flex items-center gap-1">
                   <Clock className="size-3" />
@@ -196,14 +201,3 @@ export const TaskItem = memo(function TaskItemInner({
     </TaskActionMenu>
   );
 });
-
-/** A split task's confirmed work out of its planned time: "2h of 4h". */
-function WorkedOfPlanned({ task }: { task: TaskSelectDecoded }) {
-  return (
-    <span className="flex items-center gap-1">
-      <CircleCheck className="size-3" />
-      <span className="sr-only">Worked</span>
-      {workedOfPlanned(task)}
-    </span>
-  );
-}

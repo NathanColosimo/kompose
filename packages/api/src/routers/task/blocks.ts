@@ -27,7 +27,9 @@ function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
 }
 
 /** The earliest block the user hasn't confirmed, if any. */
-function openBlock<T extends ListedBlock>(blocks: readonly T[]): T | undefined {
+export function openBlock<T extends ListedBlock>(
+  blocks: readonly T[]
+): T | undefined {
   return blocks
     .filter((block) => block.workedMinutes === null)
     .sort(compareBlockStart)[0];

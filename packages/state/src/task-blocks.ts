@@ -1,24 +1,15 @@
 import type { BlockSlot } from "@kompose/api/routers/task/blocks";
-import {
-  needsConfirming,
-  openBlock,
-  settleBlocks,
-} from "@kompose/api/routers/task/blocks";
+import { openBlock } from "@kompose/api/routers/task/blocks";
 import type {
-  AddTaskBlockInput,
   TaskBlockDecoded,
   TaskSelectDecoded,
-  UpdateTaskBlockInput,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
 import { formatDuration } from "./temporal-utils";
 
 /**
- * A split task's blocks on the client: where each shows, and the cache
- * changes the block mutations make before the server answers. The rules
- * (which block the task mirrors, when a task folds back) are the server's,
- * from `@kompose/api/routers/task/blocks`. See documents/task-blocks.md.
+ * A split task's blocks on the client: where each shows, what the user has
+ * worked, and what Add time and Split offer. See documents/task-blocks.md.
  */
 
 interface Clock {
@@ -69,103 +60,42 @@ export function canScheduleBlocks(task: TaskSelectDecoded): boolean {
   );
 }
 
-// ============================================================================
-// Optimistic changes, as the server makes them
-// ============================================================================
-
-const newBlock = (slot: BlockSlot): TaskBlockDecoded => ({
-  durationMinutes: slot.durationMinutes,
-  id: uuidv7(),
-  startDate: slot.startDate,
-  startTime: slot.startTime,
-  workedMinutes: null,
-});
-
-/** The task with these blocks, folded and mirrored as the server does. */
-function withBlocks(
-  task: TaskSelectDecoded,
-  blocks: TaskBlockDecoded[]
-): TaskSelectDecoded {
-  const settled = settleBlocks(blocks);
-  return {
-    ...task,
-    blocks: settled.blocks,
-    durationMinutes: settled.slot?.durationMinutes ?? task.durationMinutes,
-    startDate: settled.slot?.startDate ?? null,
-    startTime: settled.slot?.startTime ?? null,
-  };
-}
-
-/** `tasks.split`: the slots replace the task's own. */
-export function applySplit(
-  task: TaskSelectDecoded,
-  slots: BlockSlot[]
-): TaskSelectDecoded {
-  return withBlocks(task, slots.map(newBlock));
+/** An unconfirmed block that has ended; the user should say how long they worked. */
+function needsConfirming(
+  block: TaskBlockDecoded,
+  { now, timeZone }: Clock
+): boolean {
+  // Its end in the user's time zone, over a clock change too.
+  const end = block.startDate
+    .toZonedDateTime({ plainTime: block.startTime, timeZone })
+    .add({ minutes: block.durationMinutes });
+  return (
+    block.workedMinutes === null &&
+    Temporal.ZonedDateTime.compare(end, now) <= 0
+  );
 }
 
 /**
- * `tasks.addBlock`: a task not split yet keeps its slot as its first block,
- * which `confirmBlock` with a null ID confirms.
+ * Minutes worked (what the user confirmed, never elapsed time), ended
+ * unconfirmed, and still ahead or under way.
  */
-export function applyAddBlock(
-  task: TaskSelectDecoded,
-  { block, confirmBlock }: Pick<AddTaskBlockInput, "block" | "confirmBlock">
-): TaskSelectDecoded {
-  const existing =
-    task.blocks.length > 0
-      ? task.blocks
-      : taskPlacements(task).map((placement) => newBlock(placement));
-  const targetId =
-    confirmBlock?.blockId === null ? existing[0]?.id : confirmBlock?.blockId;
-  return withBlocks(task, [
-    ...existing.map((existingBlock) =>
-      confirmBlock && existingBlock.id === targetId
-        ? { ...existingBlock, workedMinutes: confirmBlock.workedMinutes }
-        : existingBlock
-    ),
-    newBlock(block),
-  ]);
+export function taskBlockTotals(blocks: TaskBlockDecoded[], clock: Clock) {
+  const totals = {
+    needsConfirmingMinutes: 0,
+    plannedAheadMinutes: 0,
+    workedMinutes: 0,
+  };
+  for (const block of blocks) {
+    if (block.workedMinutes !== null) {
+      totals.workedMinutes += block.workedMinutes;
+    } else if (needsConfirming(block, clock)) {
+      totals.needsConfirmingMinutes += block.durationMinutes;
+    } else {
+      totals.plannedAheadMinutes += block.durationMinutes;
+    }
+  }
+  return totals;
 }
-
-/** `tasks.updateBlock`. */
-export function applyUpdateBlock(
-  task: TaskSelectDecoded,
-  { blockId, block }: UpdateTaskBlockInput
-): TaskSelectDecoded {
-  return withBlocks(
-    task,
-    task.blocks.map((existing) =>
-      existing.id === blockId
-        ? {
-            ...existing,
-            durationMinutes: block.durationMinutes ?? existing.durationMinutes,
-            startDate: block.startDate ?? existing.startDate,
-            startTime: block.startTime ?? existing.startTime,
-            workedMinutes:
-              block.workedMinutes === undefined
-                ? existing.workedMinutes
-                : block.workedMinutes,
-          }
-        : existing
-    )
-  );
-}
-
-/** `tasks.deleteBlock`. */
-export function applyDeleteBlock(
-  task: TaskSelectDecoded,
-  blockId: string
-): TaskSelectDecoded {
-  return withBlocks(
-    task,
-    task.blocks.filter((block) => block.id !== blockId)
-  );
-}
-
-// ============================================================================
-// What the apps offer
-// ============================================================================
 
 /**
  * The block to ask about when the task is marked done: its latest that has

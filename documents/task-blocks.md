@@ -47,5 +47,7 @@ work done stays on the calendar when more time is added later. Rows live in
   its timed slot as its first block. Only an unconfirmed block can be
   confirmed this way, so a retried request changes nothing.
 - Completing a task changes nothing on the server. When the task has a block
-  that needs confirming, the client asks whether to count it as worked and
-  sets it with `tasks.updateBlock`.
+  that needs confirming, the client asks whether to count it as worked. It
+  marks the task done first and then sets the block with `tasks.updateBlock`:
+  confirming moves the task's slot on to its next block, and an open
+  editor's save, which carries the slot it shows, would move it back.
