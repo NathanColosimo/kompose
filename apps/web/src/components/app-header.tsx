@@ -78,9 +78,9 @@ export function AppHeader({ user }: { user: User }) {
     >
       <div className="flex w-full items-center">
         {/* Left: macOS traffic-light safe area. */}
-        <div className="w-(--window-controls-width) shrink-0 select-none" />
+        <div className="hidden w-(--window-controls-width) shrink-0 sm:block [[data-desktop-runtime=electron]_&]:block" />
 
-        <div className="flex flex-1 justify-center">
+        <div className="flex min-w-0 flex-1 justify-center">
           <SearchButton />
         </div>
 
@@ -121,7 +121,7 @@ function SearchButton() {
   return (
     <button
       className={cn(
-        "border-border/70 bg-card/60 text-muted-foreground flex h-7 w-full max-w-md items-center gap-2 rounded-md border px-2.5 text-sm transition-colors",
+        "border-border/70 bg-card/60 text-muted-foreground flex h-7 w-full max-w-md min-w-0 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors",
         "hover:border-border hover:bg-card hover:text-foreground"
       )}
       onClick={() => setCommandBarOpen(true)}
