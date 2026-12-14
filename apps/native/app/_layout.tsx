@@ -6,6 +6,7 @@ import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 import { Alert, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -28,7 +29,7 @@ import {
 } from "@/lib/stack-options";
 import { createSecureStoreAdapter } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
-import { orpc, queryClient } from "@/utils/orpc";
+import { createQueryClient, orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
@@ -65,14 +66,13 @@ function SessionGateScreen({
   );
 }
 
-function RootLayoutContent() {
+function RootLayoutContent({
+  data: session,
+  error: sessionError,
+  isPending: isSessionPending,
+  refetch: refetchSession,
+}: ReturnType<typeof authClient.useSession>) {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
-  const {
-    data: session,
-    error: sessionError,
-    isPending: isSessionPending,
-    refetch: refetchSession,
-  } = authClient.useSession();
   const sessionUser = session?.user;
   useNativeRealtimeSync(sessionUser?.id);
   usePagePrefetch();
@@ -172,17 +172,29 @@ const stateConfig: StateConfig = {
   orpc,
 };
 
-export default function RootLayout() {
-  React.use(appearanceReady);
+function SessionProviders({ children }: { children: React.ReactNode }) {
+  const [queryClient] = React.useState(createQueryClient);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <StateProvider config={stateConfig} storage={storage}>
-        {/* Keep the gesture root stable; Uniwind applies theme changes globally. */}
-        <GestureHandlerRootView className="flex-1">
-          <RootLayoutContent />
-        </GestureHandlerRootView>
-      </StateProvider>
+      <JotaiProvider>
+        <StateProvider config={stateConfig} storage={storage}>
+          {children}
+        </StateProvider>
+      </JotaiProvider>
     </QueryClientProvider>
+  );
+}
+
+export default function RootLayout() {
+  React.use(appearanceReady);
+  const session = authClient.useSession();
+
+  return (
+    <GestureHandlerRootView className="flex-1">
+      <SessionProviders key={session.data?.user.id}>
+        <RootLayoutContent {...session} />
+      </SessionProviders>
+    </GestureHandlerRootView>
   );
 }

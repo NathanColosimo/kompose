@@ -323,12 +323,10 @@ it; its tests hold the cases.
 - **A session check that fails isn't a sign-out.** The app opens on the
   session saved on the phone, and a network error while checking keeps the
   signed-in state. Only a missing or expired session signs the app out.
-- **Sign-out resets every cached query** (`queryClient.resetQueries()`),
-  and sign-in marks every one stale, so no list of query keys has to keep
-  up with the app. It is a reset, not `clear()` or `removeQueries()`: those
-  drop a query from the cache without telling the shared Jotai query atoms,
-  which would keep the last session's data and show it after the next
-  sign-in.
+- **Each change of user, including sign-out, starts a new query client
+  and Jotai store.** Resetting queries leaves unmounted atoms holding their
+  last result, and a failed save can still roll back into the old client
+  after sign-out.
 
 ## Running locally
 

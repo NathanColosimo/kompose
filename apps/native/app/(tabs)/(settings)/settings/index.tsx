@@ -25,17 +25,17 @@ import { useWorkspacePane } from "@/components/workspace/workspace";
 import { authClient } from "@/lib/auth-client";
 import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
-import { queryClient } from "@/utils/orpc";
 
 function confirmSignOut() {
   Alert.alert("Sign out of Kompose?", undefined, [
     { style: "cancel", text: "Cancel" },
     {
       onPress: async () => {
-        await authClient.signOut();
-        // Not clear(): that leaves the shared atoms holding the data they
-        // last read, and the next sign-in would show it.
-        queryClient.resetQueries();
+        // Expo signs out locally before the server answers.
+        const result = await authClient.signOut().catch(() => null);
+        if (!result || result.error) {
+          Alert.alert("Couldn't confirm sign-out with Kompose.");
+        }
       },
       style: "destructive",
       text: "Sign out",

@@ -20,8 +20,8 @@ file's own comments.
   navigation. The Jotai store and the query client live as long as the page,
   and `queryClient.clear()` does not empty a Jotai query atom: it keeps the
   last result it read. A full load starts the next sign-in with a new store
-  and client. The same goes for a session that ended elsewhere. The iPhone
-  app resets its queries instead; see [mobile.md](./mobile.md#auth--rpc).
+  and client. The same goes for a session that ended elsewhere. The [iPhone
+  app](./mobile.md#auth--rpc) replaces both when the user changes.
 
 ## Calendars shown
 
