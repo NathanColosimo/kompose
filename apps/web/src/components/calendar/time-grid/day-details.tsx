@@ -1,6 +1,5 @@
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
-import { formatDuration } from "@kompose/state/temporal-utils";
-import type { LucideIcon } from "lucide-react";
+import { dayMetricGroups } from "@kompose/state/day-metrics";
 import {
   Activity,
   Beef,
@@ -29,98 +28,17 @@ export function recoveryColor(score: number): string {
   return "bg-red-500";
 }
 
-const wholeNumber = (value: number) => Math.round(value).toLocaleString();
-
-interface DetailRow {
-  /** Null for recovery, which shows its colored dot instead. */
-  icon: LucideIcon | null;
-  label: string;
-  metric: keyof DayMetrics;
-  /** The day's target for the metric, shown after it: "1,850 / 2,000". */
-  target?: keyof DayMetrics;
-  unit?: string;
-  value: (value: number) => string;
-}
-
-/**
- * Every metric a day can have, in groups: how the body did, energy in and
- * out, then what was eaten. A row shows only when its number exists.
- */
-const DETAIL_GROUPS: DetailRow[][] = [
-  [
-    {
-      icon: null,
-      label: "Recovery",
-      metric: "recovery_score",
-      value: (value) => `${Math.round(value)}%`,
-    },
-    {
-      icon: Activity,
-      label: "Strain",
-      metric: "strain",
-      value: (value) => value.toFixed(1),
-    },
-    {
-      icon: Moon,
-      label: "Sleep score",
-      metric: "sleep_performance",
-      value: (value) => `${Math.round(value)}%`,
-    },
-    {
-      icon: Timer,
-      label: "Time asleep",
-      metric: "sleep_duration_min",
-      value: formatDuration,
-    },
-  ],
-  [
-    {
-      icon: Flame,
-      label: "Calories burned",
-      metric: "energy_burned_kcal",
-      value: wholeNumber,
-    },
-    {
-      icon: Utensils,
-      label: "Calories eaten",
-      metric: "energy_eaten_kcal",
-      target: "energy_target_kcal",
-      value: wholeNumber,
-    },
-    {
-      icon: Footprints,
-      label: "Steps",
-      metric: "steps",
-      value: wholeNumber,
-    },
-  ],
-  [
-    {
-      icon: Beef,
-      label: "Protein",
-      metric: "protein_g",
-      target: "protein_target_g",
-      unit: "g",
-      value: wholeNumber,
-    },
-    {
-      icon: Wheat,
-      label: "Carbs",
-      metric: "carbohydrates_g",
-      target: "carbohydrates_target_g",
-      unit: "g",
-      value: wholeNumber,
-    },
-    {
-      icon: Droplet,
-      label: "Fat",
-      metric: "fat_g",
-      target: "fat_target_g",
-      unit: "g",
-      value: wholeNumber,
-    },
-  ],
-];
+const ICONS = {
+  Activity,
+  Beef,
+  Droplet,
+  Flame,
+  Footprints,
+  Moon,
+  Timer,
+  Utensils,
+  Wheat,
+};
 
 /** Every number of a day, opened from its header. */
 export function DayDetails({
@@ -133,20 +51,7 @@ export function DayDetails({
   /** Names the popover after the date. */
   titleId: string;
 }) {
-  const groups = DETAIL_GROUPS.map((group) =>
-    group.flatMap((row) => {
-      const value = metrics[row.metric];
-      return value === undefined
-        ? []
-        : [
-            {
-              ...row,
-              amount: value,
-              goal: row.target ? metrics[row.target] : undefined,
-            },
-          ];
-    })
-  ).filter((group) => group.length > 0);
+  const groups = dayMetricGroups(metrics);
 
   return (
     <div className="flex flex-col gap-2">
@@ -158,11 +63,13 @@ export function DayDetails({
         })}
       </p>
       {groups.map((group, index) => (
-        <Fragment key={group[0]?.metric}>
+        <Fragment key={group[0]?.key}>
           {index > 0 ? <Separator /> : null}
           <DetailList
-            rows={group.map(
-              ({ amount, goal, icon: Icon, label, metric, unit, value }) => ({
+            rows={group.map(({ amount, icon, ...row }) => {
+              const Icon = icon && ICONS[icon];
+              return {
+                ...row,
                 icon: Icon ? (
                   <Icon className="size-3.5" />
                 ) : (
@@ -170,13 +77,8 @@ export function DayDetails({
                     className={cn("size-2 rounded-full", recoveryColor(amount))}
                   />
                 ),
-                goal: goal === undefined ? undefined : value(goal),
-                key: metric,
-                label,
-                unit,
-                value: value(amount),
-              })
-            )}
+              };
+            })}
           />
         </Fragment>
       ))}
