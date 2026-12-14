@@ -2,108 +2,59 @@
 
 import type { DesktopCommandBarShortcutPresetId } from "@kompose/desktop";
 import { desktopCommandBarShortcutPresets } from "@kompose/desktop";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 import { desktopBridge } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { SettingsSection } from "./settings-section";
 
-interface DesktopShortcutFormValues {
-  presetId: DesktopCommandBarShortcutPresetId;
-}
+const shortcutKey = ["desktop-shortcut"] as const;
 
 export function DesktopShortcutSettings() {
-  const [isLoading, setIsLoading] = useState(false);
-  const form = useForm<DesktopShortcutFormValues>({
-    defaultValues: {
-      presetId: "cmd_or_ctrl_shift_k",
+  const queryClient = useQueryClient();
+  const shortcut = useQuery({
+    queryKey: shortcutKey,
+    queryFn: async () => {
+      try {
+        return await desktopBridge().getShortcut();
+      } catch (cause) {
+        throw new Error("Could not load the command bar shortcut.", { cause });
+      }
     },
+    networkMode: "always",
+    refetchOnWindowFocus: false,
+    retry: false,
   });
-  const selectedPresetId = form.watch("presetId");
-
-  useMountEffect(() => {
-    setIsLoading(true);
-    let cancelled = false;
-    desktopBridge()
-      .getShortcut()
-      .then((presetId) => {
-        if (cancelled) {
-          return;
-        }
-        form.setValue("presetId", presetId, {
-          shouldDirty: false,
-          shouldTouch: false,
-          shouldValidate: false,
-        });
-      })
-      .catch((error) => {
-        console.warn(
-          "Failed to load desktop command bar shortcut preset.",
-          error
-        );
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  const applyForm = form.handleSubmit(async ({ presetId }) => {
-    await desktopBridge().setShortcut(presetId);
-    toast.success("Shortcut updated.");
-  });
-
-  const handlePresetChange = (
-    nextPresetId: DesktopCommandBarShortcutPresetId
-  ) => {
-    if (
-      isLoading ||
-      form.formState.isSubmitting ||
-      nextPresetId === selectedPresetId
-    ) {
-      return;
-    }
-
-    const previousPresetId = selectedPresetId;
-    form.setValue("presetId", nextPresetId, {
-      shouldDirty: false,
-      shouldTouch: false,
-      shouldValidate: false,
-    });
-
-    applyForm().catch((error) => {
-      form.setValue("presetId", previousPresetId, {
-        shouldDirty: false,
-        shouldTouch: false,
-        shouldValidate: false,
-      });
+  const save = useMutation({
+    mutationFn: (presetId: DesktopCommandBarShortcutPresetId) =>
+      desktopBridge().setShortcut(presetId),
+    networkMode: "always",
+    onSuccess: async (_, presetId) => {
+      // A retry from the global error toast may still be reading the old choice.
+      await queryClient.cancelQueries({ queryKey: shortcutKey });
+      queryClient.setQueryData(shortcutKey, presetId);
+      toast.success("Shortcut updated.");
+    },
+    onError: (error) => {
       toast.error(
         error instanceof Error
           ? error.message
           : "Failed to update desktop command bar shortcut."
       );
-    });
-  };
+    },
+  });
+  const isBusy = shortcut.isFetching || save.isPending;
+  const selectedPresetId = save.isPending ? save.variables : shortcut.data;
 
   return (
     <SettingsSection
       description="Opens the command bar from anywhere on your computer."
       title="Command bar shortcut"
     >
-      {/* The presets are fixed, so they show while the saved one loads.
-          Busy, not disabled, while it loads or a choice saves: a disabled
-          radio drops focus, and the arrow keys would stop working.
-          handlePresetChange ignores changes meanwhile. */}
+      {/* Disabling the radios while busy drops focus and breaks arrow keys. */}
       <fieldset
-        aria-busy={isLoading || form.formState.isSubmitting}
+        aria-busy={isBusy}
         className="divide-y transition-opacity aria-busy:opacity-50"
       >
         <legend className="sr-only">Command bar shortcut</legend>
@@ -118,7 +69,11 @@ export function DesktopShortcutSettings() {
                 checked={isSelected}
                 className="sr-only"
                 name="command-bar-shortcut"
-                onChange={() => handlePresetChange(preset.id)}
+                onChange={() => {
+                  if (!isBusy) {
+                    save.mutate(preset.id);
+                  }
+                }}
                 type="radio"
                 value={preset.id}
               />
