@@ -1,8 +1,11 @@
-import { onTestFinished, spyOn } from "bun:test";
+import { mock, onTestFinished, spyOn } from "bun:test";
 import { account } from "@kompose/db/schema/auth";
 import type { WebhookSubscriptionConfig } from "@kompose/db/schema/webhook-subscription";
 import { webhookSubscriptionTable } from "@kompose/db/schema/webhook-subscription";
 import { createTestUser } from "../routers/user-fixture.test";
+
+// Importing the app runtime would open an unused Redis connection.
+mock.module("@kompose/redis", () => ({ createSubscriber: mock(), redis: {} }));
 
 export async function createWatchAccount() {
   const { appRuntime, db, id: userId } = await createTestUser();
