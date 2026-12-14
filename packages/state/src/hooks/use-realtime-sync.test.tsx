@@ -150,7 +150,6 @@ function hold(queryKey: readonly unknown[]) {
   });
   const stop = observer.subscribe(() => undefined);
   return {
-    queryKey,
     stop,
     requests,
     data: () => queryClient.getQueryData(queryKey),
