@@ -11,11 +11,7 @@ import type {
   TaskUpdateVariables,
 } from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import {
-  canHaveSubtasks,
-  parentLeftBy,
-  parentOf,
-} from "@kompose/state/subtasks";
+import { parentLeftBy } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -172,7 +168,8 @@ export function useTaskEditor({
   const draft = { ...untouched, ...edits };
 
   const tasks = tasksQuery.data ?? [];
-  const parent = task && parentOf(tasks, task);
+  const parent =
+    task && (tasks.find((other) => other.id === task.parentTaskId) ?? null);
   const hasSubtasks = task
     ? tasks.some((other) => other.parentTaskId === task.id)
     : false;
@@ -181,7 +178,11 @@ export function useTaskEditor({
   // Repeating and subtasks rule each other out, in the draft as when saved.
   const canRepeat =
     (parent === null && !hasSubtasks) || draft.recurrence !== null;
-  const canNest = task !== null && canHaveSubtasks(task) && !draft.recurrence;
+  // Subtasks are one level deep, and a repeating task can't have any.
+  const canNest =
+    task?.parentTaskId === null &&
+    task.seriesMasterId === null &&
+    !draft.recurrence;
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
     setEdits((current) => {

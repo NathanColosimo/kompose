@@ -5,6 +5,7 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { subtasksGoing } from "@kompose/state/subtasks";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -33,10 +34,7 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
-import {
-  subtasksDeletedWith,
-  subtasksGoing,
-} from "@/components/tasks/subtasks";
+import { subtasksDeletedWith } from "@/components/tasks/subtasks";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";

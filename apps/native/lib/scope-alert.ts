@@ -18,15 +18,15 @@ import {
   TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { useQueryClient } from "@tanstack/react-query";
-import React from "react";
-import { Alert } from "react-native";
 import {
   finishSubtasksQuestion,
   moveSubtasksQuestion,
-  subtasksDeletedWith,
   subtasksGoing,
-} from "@/components/tasks/subtasks";
+} from "@kompose/state/subtasks";
+import { useQueryClient } from "@tanstack/react-query";
+import React from "react";
+import { Alert } from "react-native";
+import { subtasksDeletedWith } from "@/components/tasks/subtasks";
 
 /**
  * An alert can't grey a button out, so pass only the scopes the action can
@@ -140,7 +140,10 @@ export function askFinishSubtasks(
   counts: { openCount: number; taskCount: number },
   onAnswer: (finishSubtasks: boolean) => void
 ) {
-  const { message, title } = finishSubtasksQuestion(counts);
+  const { message, title } = finishSubtasksQuestion(
+    counts.openCount,
+    counts.taskCount
+  );
   Alert.alert(title, message, [
     { onPress: () => onAnswer(true), text: "Finish all" },
     {

@@ -1,89 +1,10 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { formatScheduledAt } from "@kompose/state/temporal-utils";
-import type { Temporal } from "temporal-polyfill";
-import { formatShortDate } from "@/lib/time-format";
+import { plural } from "@/lib/time-format";
 
 /**
- * What the app says about subtasks: the questions a parent's changes ask,
- * in the web's words (`TaskQuestionContent`), and what finishing or
- * deleting a parent takes with it.
+ * The subtasks that finishing or deleting tasks takes with them, for the
+ * phone's ticks, selection and Undo notice.
  */
-
-/** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
-export function subtaskWhen(
-  task: Pick<TaskSelectDecoded, "dueDate" | "startDate" | "startTime">,
-  today: Temporal.PlainDate,
-  timeZone: string
-): string | null {
-  if (task.startDate && task.startTime) {
-    return formatScheduledAt(
-      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
-      today
-    );
-  }
-  if (task.startDate) {
-    return formatShortDate(task.startDate);
-  }
-  if (task.dueDate) {
-    return `Due ${formatShortDate(task.dueDate)}`;
-  }
-  return null;
-}
-
-function subtasksWord(count: number) {
-  return count === 1 ? "subtask" : "subtasks";
-}
-
-/** "Outline, Call teacher and 1 more". Hermes has no `Intl.ListFormat`. */
-function namedSubtasks(subtasks: readonly { title: string }[]): string {
-  const titles = subtasks.map((subtask) => subtask.title || "(No title)");
-  if (titles.length > 3) {
-    return `${titles.slice(0, 2).join(", ")} and ${titles.length - 2} more`;
-  }
-  const last = titles.pop() ?? "";
-  return titles.length > 0 ? `${titles.join(", ")} and ${last}` : last;
-}
-
-/** `taskCount` tasks are being finished, with `openCount` subtasks still open. */
-export function finishSubtasksQuestion({
-  openCount,
-  taskCount,
-}: {
-  openCount: number;
-  taskCount: number;
-}) {
-  const word = subtasksWord(openCount);
-  const stay = openCount === 1 ? "stays" : "stay";
-  return {
-    message:
-      taskCount === 1
-        ? `Otherwise only this task is marked done, and its ${word} ${stay} open.`
-        : `Otherwise only the selected tasks are marked done, and their ${word} ${stay} open.`,
-    title: `Also finish ${openCount} open ${word}?`,
-  };
-}
-
-export function moveSubtasksQuestion(subtasks: readonly { title: string }[]) {
-  const word = subtasksWord(subtasks.length);
-  return {
-    message: `The new dates leave ${namedSubtasks(subtasks)} outside them. Moving keeps each one's time and length where it can.`,
-    move: `Move ${word}`,
-    title: `Move ${subtasks.length} ${word} inside?`,
-  };
-}
-
-/** "Its 3 subtasks go with it. ", before "This can't be undone." */
-export function subtasksGoing(count: number, taskCount = 1): string {
-  if (count === 0) {
-    return "";
-  }
-  if (taskCount > 1) {
-    return `Their ${count} ${subtasksWord(count)} go with them. `;
-  }
-  return count === 1
-    ? "Its subtask goes with it. "
-    : `Its ${count} subtasks go with it. `;
-}
 
 /** The subtasks that go with `deleting`, not counting any of them. */
 export function subtasksDeletedWith(
@@ -133,21 +54,6 @@ export interface Completion {
   task: TaskSelectDecoded;
 }
 
-/**
- * Completions for `finishing`, with their `open` subtasks when `all` of
- * them are to be finished too.
- */
-export function completionsFor(
-  finishing: readonly TaskSelectDecoded[],
-  open: ReadonlyMap<string, TaskSelectDecoded[]>,
-  all: boolean
-): Completion[] {
-  return finishing.map((task) => ({
-    subtasks: all ? (open.get(task.id) ?? []) : [],
-    task,
-  }));
-}
-
 /** The Undo notice's words: "Completed “Outline”", "Completed 3 tasks and 2 subtasks". */
 export function completedMessage(completions: readonly Completion[]): string {
   const [first] = completions;
@@ -162,5 +68,5 @@ export function completedMessage(completions: readonly Completion[]): string {
   if (subtaskCount === 0) {
     return `Completed ${tasks}`;
   }
-  return `Completed ${tasks} and ${subtaskCount} ${subtasksWord(subtaskCount)}`;
+  return `Completed ${tasks} and ${plural(subtaskCount, "subtask")}`;
 }

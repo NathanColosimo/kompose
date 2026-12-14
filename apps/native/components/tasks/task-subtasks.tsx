@@ -1,7 +1,7 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { oneLine } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { subtasksOf } from "@kompose/state/subtasks";
+import { subtasksOf, subtaskWhen } from "@kompose/state/subtasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { Link, router, useNavigation } from "expo-router";
 import { ChevronRight, CornerDownRight, Plus } from "lucide-react-native";
@@ -10,7 +10,6 @@ import { Keyboard, Pressable, View } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import { FormItem, FormSection, FormTextArea } from "@/components/form/form";
 import { askDiscard } from "@/components/form/leave-guard";
-import { subtaskWhen } from "@/components/tasks/subtasks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";

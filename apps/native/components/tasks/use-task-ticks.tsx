@@ -5,11 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import type { Temporal } from "temporal-polyfill";
 import type { Completion } from "@/components/tasks/subtasks";
-import {
-  completedMessage,
-  completionsFor,
-  openSubtasksOf,
-} from "@/components/tasks/subtasks";
+import { completedMessage, openSubtasksOf } from "@/components/tasks/subtasks";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 import { askFinishSubtasks } from "@/lib/scope-alert";
 
@@ -94,8 +90,14 @@ export function useTaskTicks() {
       queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
       tasks
     );
+    // Each with its open subtasks when `all` of them are finished too.
+    const completions = (all: boolean) =>
+      tasks.map((task) => ({
+        subtasks: all ? (open.get(task.id) ?? []) : [],
+        task,
+      }));
     if (open.size === 0) {
-      finish(completionsFor(tasks, open, false));
+      finish(completions(false));
       return;
     }
     const openCount = [...open.values()].reduce(
@@ -103,7 +105,7 @@ export function useTaskTicks() {
       0
     );
     askFinishSubtasks({ openCount, taskCount: tasks.length }, (all) =>
-      finish(completionsFor(tasks, open, all))
+      finish(completions(all))
     );
   }
 
