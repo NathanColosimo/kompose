@@ -27,18 +27,14 @@ export function consentOptions(submit: typeof authClient.oauth2.consent) {
   return mutationOptions({
     networkMode: "always",
     mutationFn: async (accept: boolean) => {
-      let message: string | null;
-      try {
-        const result = await submit({ accept });
-        message = extractAuthErrorMessage(result);
-        if (!message && result.data?.url) {
-          window.location.href = result.data.url;
-          return;
-        }
-      } catch (cause) {
+      const result = await submit({ accept }).catch((cause) => {
         throw new Error(RETRY_MESSAGE, { cause });
+      });
+      const message = extractAuthErrorMessage(result);
+      if (message || !result.data?.url) {
+        throw new Error(message ?? RETRY_MESSAGE);
       }
-      throw new Error(message ?? RETRY_MESSAGE);
+      window.location.href = result.data.url;
     },
   });
 }
