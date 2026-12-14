@@ -1070,6 +1070,8 @@ function TaskFields({
         </Popover>
 
         <RecurrenceEditor
+          // The server refuses a repeat on a split task.
+          disabled={isSplit}
           onChange={(value) => setField("recurrence", value)}
           referenceDate={startDate}
           value={recurrence}

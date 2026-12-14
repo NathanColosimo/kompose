@@ -89,6 +89,8 @@ export function TaskTimeSection({
     return null;
   }
   const isSplit = task.blocks.length > 0;
+  // A repeat chosen while a form is open hides it: the server refuses both.
+  const openForm = canScheduleBlocks(task) ? form : null;
 
   return (
     <>
@@ -96,7 +98,7 @@ export function TaskTimeSection({
       <section aria-label="Time" className="space-y-2">
         <div className="flex items-center gap-1">
           <h3 className={cn(LABEL, "mr-auto")}>Time</h3>
-          {form === null ? (
+          {openForm === null ? (
             <TimeActions
               onAddTime={() => setForm("addTime")}
               onSplit={() => setForm("split")}
@@ -105,7 +107,7 @@ export function TaskTimeSection({
           ) : null}
         </div>
         {isSplit ? <BlockTotals clock={clock} task={task} /> : null}
-        {isSplit && form === null ? (
+        {isSplit && openForm === null ? (
           <ul className="-mx-1 space-y-px">
             {task.blocks.map((block) => (
               <BlockRow
@@ -118,7 +120,7 @@ export function TaskTimeSection({
             ))}
           </ul>
         ) : null}
-        {form === "addTime" ? (
+        {openForm === "addTime" ? (
           <AddTimeForm
             clock={clock}
             // Drawn afresh when the editor's slot changes: what it confirms
@@ -129,7 +131,7 @@ export function TaskTimeSection({
             task={task}
           />
         ) : null}
-        {form === "split" ? (
+        {openForm === "split" ? (
           <SplitForm
             onCancel={() => setForm(null)}
             onSplit={commitThen}
