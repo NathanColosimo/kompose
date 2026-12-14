@@ -1,13 +1,26 @@
 import { afterAll, afterEach, expect, mock, test, vi } from "bun:test";
+import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { ClientOptions } from "@orpc/client";
 import { createORPCClient } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
+import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import {
+  getGoogleCalendarsQueryKey,
+  getGoogleEventMastersByCalendarQueryKey,
+  getGoogleEventsQueryKey,
+} from "../google-calendar-query-keys";
 import type { RealtimeSyncOptions } from "./use-realtime-sync";
 import { useRealtimeSync } from "./use-realtime-sync";
 
@@ -48,8 +61,6 @@ function Harness(options: RealtimeSyncOptions) {
 async function setup() {
   vi.useFakeTimers();
   queryClient = new QueryClient();
-  const refresh = mock(() => Promise.resolve());
-  queryClient.refetchQueries = refresh;
   const streams: ReadableStreamDefaultController<SyncEvent>[] = [];
   const closed = mock();
   const call = mock(
@@ -97,33 +108,163 @@ async function setup() {
   };
   renderer = undefined;
   await render();
-  const send = async () => {
-    await act(() =>
-      streams.at(-1)?.enqueue({ type: "keepalive", payload: {} })
-    );
-  };
+  const send = (event: SyncEvent = { type: "keepalive", payload: {} }) =>
+    act(() => streams.at(-1)?.enqueue(event));
   const advance = async (ms: number) => {
     await act(() => {
       vi.advanceTimersByTime(ms);
     });
   };
-  return { advance, call, closed, refresh, render, send, streams };
+  return { advance, call, closed, render, send, streams };
 }
 
+const work = { accountId: "a", calendarId: "work" };
+const month = { timeMin: "a", timeMax: "b" };
+const windowKey = getGoogleEventsQueryKey(work, month);
+const masterKey = [...getGoogleEventMastersByCalendarQueryKey(work), "series"];
+const listKeys = [TASKS_QUERY_KEY, getGoogleCalendarsQueryKey(work.accountId)];
+const eventKeys = [windowKey, masterKey];
+const dayKeys = [
+  [...DAY_DATA_QUERY_KEY, "start", "end"],
+  PLUGIN_CONNECTIONS_QUERY_KEY,
+];
+const change: SyncEvent = { type: "google-calendar", payload: work };
+const listChange: SyncEvent = {
+  type: "google-calendar",
+  payload: {
+    accountId: work.accountId,
+    calendarId: GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID,
+  },
+};
+const tasksChange: SyncEvent = { type: "tasks", payload: {} };
+
+function hold(queryKey: readonly unknown[]) {
+  const requests: ((value: string) => void)[] = [];
+  const observer = new QueryObserver(queryClient, {
+    queryKey,
+    queryFn: () =>
+      new Promise<string>((resolve) => {
+        requests.push(resolve);
+      }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const stop = observer.subscribe(() => undefined);
+  return {
+    queryKey,
+    stop,
+    requests,
+    data: () => queryClient.getQueryData(queryKey),
+  };
+}
+
+function answer(...reads: ReturnType<typeof hold>[]) {
+  return act(() => {
+    for (const { requests } of reads) {
+      requests[1]?.("new");
+      requests[0]?.("old");
+    }
+  });
+}
+
+function expectRefreshed(reads: ReturnType<typeof hold>[]) {
+  for (const read of reads) {
+    expect(read.requests).toHaveLength(2);
+    expect(read.data()).toBe("new");
+  }
+}
+
+test("changes during first load replace only the affected reads", async () => {
+  const { send } = await setup();
+  const affected = [...listKeys, ...eventKeys].map(hold);
+  const others = [
+    getGoogleCalendarsQueryKey("b"),
+    [
+      ...getGoogleEventMastersByCalendarQueryKey({ ...work, accountId: "b" }),
+      "series",
+    ],
+    getGoogleEventsQueryKey({ ...work, calendarId: "home" }, month),
+    ...dayKeys,
+  ].map(hold);
+  await send(tasksChange);
+  await send(listChange);
+  await send(change);
+  await answer(...affected, ...others);
+  expectRefreshed(affected);
+  for (const read of others) {
+    expect(read.requests).toHaveLength(1);
+    expect(read.data()).toBe("old");
+  }
+});
+
+test("a second change supersedes a still pending replacement", async () => {
+  const { send } = await setup();
+  const events = hold(windowKey);
+  await send(change);
+  await send(change);
+  await answer(events);
+  expect(events.data()).toBeUndefined();
+  await act(() => events.requests[2]?.("latest"));
+  expect(events.data()).toBe("latest");
+});
+
+test("first reads left without observers finish with refreshed lists and stale events", async () => {
+  const { send } = await setup();
+  const lists = listKeys.map(hold);
+  const events = eventKeys.map(hold);
+  for (const read of [...lists, ...events]) {
+    read.stop();
+  }
+  await send(tasksChange);
+  await send(listChange);
+  await send(change);
+  await answer(...lists, ...events);
+  expectRefreshed(lists);
+  for (const read of events) {
+    expect(read.requests).toHaveLength(1);
+    expect(queryClient.getQueryState(read.queryKey)).toMatchObject({
+      data: "old",
+      isInvalidated: true,
+      fetchStatus: "idle",
+    });
+  }
+});
+
+test("reopening a series during its inactive read still fetches the new rule", async () => {
+  const { send } = await setup();
+  const initial = hold(masterKey);
+  initial.stop();
+  await send(change);
+  const reopened = hold(masterKey);
+  await answer(initial);
+  expect(queryClient.getQueryState(masterKey)?.isInvalidated).toBe(true);
+  await act(() => reopened.requests[0]?.("new rule"));
+  expect(reopened.data()).toBe("new rule");
+});
+
 test("refreshes changes missed during a broken connection after the replacement subscribes", async () => {
-  const { advance, call, refresh, send, streams } = await setup();
+  const { advance, call, send, streams } = await setup();
+  const reads = [...listKeys, ...eventKeys, ...dayKeys].map(hold);
   await send();
-  expect(refresh).not.toHaveBeenCalled();
   await act(() => streams[0]?.error(new Error("Connection lost")));
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(2);
-  expect(refresh).not.toHaveBeenCalled();
+  for (const read of reads) {
+    expect(read.requests).toHaveLength(1);
+  }
+  // A change as the first event is covered by catch-up exactly once.
+  await send(change);
   await send();
-  expect(refresh).toHaveBeenCalled();
+  await answer(...reads);
+  expectRefreshed(reads);
 });
 
 test("native backgrounding disconnects after 30 seconds and catches up on return", async () => {
-  const { advance, call, closed, refresh, render, send } = await setup();
+  const { advance, call, closed, render, send } = await setup();
+  const lists = listKeys.map(hold);
+  await answer(...lists);
+  for (const read of lists) {
+    read.stop();
+  }
   await send();
   await render({ foreground: false });
   await advance(29_999);
@@ -134,9 +275,12 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   await render({ foreground: true });
   await advance(0);
   expect(call).toHaveBeenCalledTimes(2);
-  expect(refresh).not.toHaveBeenCalled();
+  for (const read of lists) {
+    expect(read.requests).toHaveLength(1);
+  }
   await send();
-  expect(refresh).toHaveBeenCalled();
+  await answer(...lists);
+  expectRefreshed(lists);
 });
 
 test("browser blur disconnects at 30 seconds despite keepalives and reconnects on focus", async () => {

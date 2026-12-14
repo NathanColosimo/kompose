@@ -2,6 +2,7 @@
 
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { refreshDayData } from "../atoms/day-data";
@@ -11,8 +12,10 @@ import {
   GOOGLE_CALENDARS_QUERY_KEY,
   GOOGLE_EVENT_MASTER_QUERY_KEY,
   GOOGLE_EVENTS_QUERY_KEY,
+  getGoogleCalendarsQueryKey,
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
+import { refreshQueries } from "../refresh-queries";
 
 const BASE_RECONNECT_DELAY_MS = 1000;
 const MAX_RECONNECT_ATTEMPTS = 10;
@@ -73,6 +76,43 @@ function canKeepRealtimeConnected(): boolean {
   return true;
 }
 
+function refreshSyncQueries(
+  queryClient: QueryClient,
+  event: SyncEvent | { type: "catch-up" }
+) {
+  switch (event.type) {
+    case "catch-up":
+      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
+      refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
+      refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
+      refreshDayData(queryClient);
+      return;
+    case "google-calendar":
+      if (event.payload.calendarId === GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID) {
+        refreshQueries(
+          queryClient,
+          getGoogleCalendarsQueryKey(event.payload.accountId),
+          "all"
+        );
+      } else {
+        invalidateGoogleEventQueries(queryClient, [event.payload]);
+      }
+      return;
+    case "tasks":
+      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      return;
+    case "days":
+      refreshDayData(queryClient);
+      return;
+    case "keepalive":
+    case "reconnect":
+      return;
+    default:
+      event satisfies never;
+  }
+}
+
 export function useRealtimeSync({
   enabled = true,
   foreground,
@@ -83,68 +123,6 @@ export function useRealtimeSync({
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
   const isForeground = React.useEffectEvent(
     () => foreground ?? canKeepRealtimeConnected()
-  );
-
-  const invalidateTaskQueries = React.useCallback(() => {
-    // Refresh inactive cached task lists too, as with calendar lists below.
-    return queryClient.refetchQueries({ queryKey: TASKS_QUERY_KEY });
-  }, [queryClient]);
-
-  const invalidateGoogleCalendarQueries = React.useCallback(
-    (event: Extract<SyncEvent, { type: "google-calendar" }>) => {
-      if (event.payload.calendarId === GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID) {
-        // Refetch cached calendar lists even when no view currently observes them.
-        return queryClient.refetchQueries({
-          queryKey: GOOGLE_CALENDARS_QUERY_KEY,
-        });
-      }
-
-      // A change from elsewhere (another device, Google itself) can be
-      // to a series: its loaded master is stale too.
-      return invalidateGoogleEventQueries(queryClient, [
-        {
-          accountId: event.payload.accountId,
-          calendarId: event.payload.calendarId,
-        },
-      ]);
-    },
-    [queryClient]
-  );
-
-  const invalidateCriticalQueries = React.useCallback(() => {
-    return Promise.all([
-      invalidateTaskQueries(),
-      // Include inactive calendar lists, as in invalidateGoogleCalendarQueries.
-      queryClient.refetchQueries({ queryKey: GOOGLE_CALENDARS_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: GOOGLE_EVENTS_QUERY_KEY }),
-      queryClient.invalidateQueries({
-        queryKey: GOOGLE_EVENT_MASTER_QUERY_KEY,
-      }),
-      refreshDayData(queryClient),
-    ]);
-  }, [invalidateTaskQueries, queryClient]);
-
-  const handleSyncEvent = React.useCallback(
-    (event: SyncEvent) => {
-      switch (event.type) {
-        case "google-calendar": {
-          invalidateGoogleCalendarQueries(event);
-          return;
-        }
-        case "tasks": {
-          invalidateTaskQueries();
-          return;
-        }
-        case "days": {
-          refreshDayData(queryClient);
-          return;
-        }
-        default: {
-          return;
-        }
-      }
-    },
-    [invalidateGoogleCalendarQueries, invalidateTaskQueries, queryClient]
   );
 
   React.useEffect(() => {
@@ -301,15 +279,14 @@ export function useRealtimeSync({
         }
 
         // The server sends its first keepalive only after Redis subscribes.
-        if (firstEvent) {
-          if (hasConnected) {
-            invalidateCriticalQueries();
-          }
-          hasConnected = true;
-          firstEvent = false;
-        }
+        const catchUp = firstEvent && hasConnected;
+        hasConnected = true;
+        firstEvent = false;
         resetInactivityTimer();
-        handleSyncEvent(next.value);
+        refreshSyncQueries(
+          queryClient,
+          catchUp ? { type: "catch-up" } : next.value
+        );
 
         if (next.value.type === "reconnect") {
           reconnectRequested = true;
@@ -393,7 +370,7 @@ export function useRealtimeSync({
       }
       closeActiveIterator();
     };
-  }, [enabled, handleSyncEvent, invalidateCriticalQueries, orpc, userId]);
+  }, [enabled, orpc, queryClient, userId]);
 
   React.useEffect(() => {
     if (foreground !== undefined) {
