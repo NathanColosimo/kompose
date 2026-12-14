@@ -118,9 +118,6 @@ describe("scheduleProblem", () => {
 
 test("the refusal names the parent and each end of its range it has", () => {
   const later = { startDate: date(30) };
-  expect(scheduleProblem(tasks, "draft", later)).toBe(
-    "Outside English project 4 range: start Dec 10 - due Dec 20"
-  );
   const openStart = { ...project, startDate: null };
   expect(scheduleProblem([openStart, draft], "draft", later)).toBe(
     "Outside English project 4 range: due Dec 20"

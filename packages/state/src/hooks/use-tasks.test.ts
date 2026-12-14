@@ -6,7 +6,11 @@ import { Temporal } from "temporal-polyfill";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { StateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "./use-tasks";
-import { questionBeforeUpdate, updateTaskMutationOptions } from "./use-tasks";
+import {
+  questionBeforeUpdate,
+  reorderSubtasksMutationOptions,
+  updateTaskMutationOptions,
+} from "./use-tasks";
 
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 const date = (day: number) =>
@@ -192,4 +196,37 @@ test("a parent's new dates that leave subtasks outside ask before sending", () =
       task: { startDate: date(21) },
     })
   ).toBeNull();
+});
+
+test("a reorder queued behind adding a subtask leaves out the new one's stand-in ID", async () => {
+  const draft = makeTask({
+    id: "01a27172-2ebd-70a8-9997-3ab41a0c5583",
+    parentTaskId: project.id,
+    title: "Draft",
+  });
+  const queryClient = new QueryClient();
+  // The add has landed: its stand-in is gone from the cache.
+  queryClient.setQueryData(TASKS_QUERY_KEY, [project, outline, draft]);
+  const sent: unknown[] = [];
+  const orpc = {
+    tasks: {
+      reorderSubtasks: (input: unknown) => {
+        sent.push(input);
+        return Promise.resolve([]);
+      },
+    },
+  } as unknown as StateConfig["orpc"];
+  await new MutationObserver(
+    queryClient,
+    reorderSubtasksMutationOptions(queryClient, {
+      notifyError: () => undefined,
+      orpc,
+    })
+  ).mutate({
+    parentTaskId: project.id,
+    subtaskIds: [draft.id, "stand-in", outline.id],
+  });
+  expect(sent).toEqual([
+    { parentTaskId: project.id, subtaskIds: [draft.id, outline.id] },
+  ]);
 });

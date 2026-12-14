@@ -756,7 +756,8 @@ function TaskEditForm({
             <TaskSubtasks
               onAdd={onAddSubtask}
               onOpen={onShowTask}
-              parent={task}
+              // The totals count the length being edited.
+              parent={{ ...task, durationMinutes: watched.durationMinutes }}
               subtasks={subtasks}
             />
           ) : null
@@ -896,7 +897,13 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    const read = parsed && taskReadingAfterEdits(parsed, edits);
+    // A subtask can't repeat, so "daily" stays in its title.
+    const read =
+      parsed &&
+      taskReadingAfterEdits(
+        parsed,
+        parent ? { ...edits, recurrence: null } : edits
+      );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
@@ -923,19 +930,33 @@ export function TaskCreateForm({
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
       const final = resolveDraft(parsed);
+      if (parent && outsideParent(final.values, parent)) {
+        submitted.current = false;
+        return false;
+      }
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
         parentTaskId: parent?.id,
         title: final.title,
       });
+      return true;
     }
     if (magic.parse.status === "done") {
       create(magic.parse.task);
+      onCreated?.();
+    } else if (parent) {
+      // Open until the title's last reading is in: it can move the subtask
+      // out of the parent's dates, and the form then says so.
+      magic.resolve().then((parsed) => {
+        if (create(parsed)) {
+          onCreated?.();
+        }
+      });
     } else {
       magic.resolve().then(create);
+      onCreated?.();
     }
-    onCreated?.();
     return true;
   }
 
