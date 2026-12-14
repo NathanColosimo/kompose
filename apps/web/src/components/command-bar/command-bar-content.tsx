@@ -16,21 +16,7 @@ interface CommandBarContentProps {
   selectionMode?: "desktop-popup" | "local";
 }
 
-function activateCommandItem(
-  event: React.KeyboardEvent,
-  fallbackToFirst: boolean
-) {
-  const selected =
-    document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]') ??
-    (fallbackToFirst
-      ? document.querySelector<HTMLElement>("[cmdk-item]")
-      : null);
-  if (!selected) {
-    return;
-  }
-  event.preventDefault();
-  selected.click();
-}
+const SELECTED_ITEM = '[cmdk-item][aria-selected="true"]';
 
 /** Shared by the dashboard dialog and desktop popup window. */
 export function CommandBarContent({
@@ -56,18 +42,25 @@ export function CommandBarContent({
         return;
       }
 
-      if (view === "root") {
-        return;
-      }
-
-      if (e.key === "Enter" && selectionMode === "desktop-popup") {
-        activateCommandItem(e, true);
-        return;
-      }
-
-      // Tab auto-completes the currently highlighted item (e.g., tag selection).
+      let item: HTMLElement | null = null;
       if (e.key === "Tab" && view === "create-task") {
-        activateCommandItem(e, false);
+        item = e.currentTarget.querySelector(SELECTED_ITEM);
+      } else if (
+        e.key === "Enter" &&
+        view === "search-tasks" &&
+        selectionMode === "desktop-popup" &&
+        // cmdk calls us before its IME check.
+        !e.nativeEvent.isComposing &&
+        e.keyCode !== 229 &&
+        !e.currentTarget.querySelector(SELECTED_ITEM)
+      ) {
+        // Opening Search with an empty query can leave all tasks unhighlighted.
+        item = e.currentTarget.querySelector("[cmdk-item]");
+      }
+
+      if (item) {
+        e.preventDefault();
+        item.click();
       }
     },
     [onRequestClose, selectionMode, view]
