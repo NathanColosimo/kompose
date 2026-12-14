@@ -27,6 +27,7 @@ import {
   isOverTrayButtonCorner,
   isSameChange,
   snapBlockResize,
+  timeTagTop,
   unmoved,
 } from "./block-drag";
 import type { DayPager } from "./day-strip";
@@ -126,8 +127,7 @@ interface Bounds {
 interface DragListener {
   /** The finger let go, or the system took the touch away (`canceled`). */
   onDrop: (change: BlockChange, canceled: boolean) => void;
-  /** What is dragged moved a step, with the grid scrolled `scrollTop` points. */
-  onStep: (change: BlockChange, scrollTop: number) => void;
+  onStep: (change: BlockChange) => void;
 }
 
 /**
@@ -202,8 +202,7 @@ export function useDragSession({
   const listener = useRef<DragListener | null>(null);
 
   const session = useMemo(() => {
-    const onStep = (next: BlockChange, at: number) =>
-      listener.current?.onStep(next, at);
+    const onStep = (next: BlockChange) => listener.current?.onStep(next);
     const onDrop = (next: BlockChange, canceled: boolean) =>
       listener.current?.onDrop(next, canceled);
     const isLanded = () => {
@@ -462,19 +461,18 @@ export function useDragSession({
           );
         }
         change.set(next);
-        scheduleOnRN(onStep, next, scrolled.get());
+        scheduleOnRN(onStep, next);
       },
       frameOf,
       /**
        * `at` and `columnLeft` (the left edge of the day it was taken on;
-       * without it, the first day in view) are in window points. Returns the
-       * grid's scroll, or null when the finger already has another part: a
-       * handle's touch is on the body too.
+       * without it, the first day in view) are in window points. A handle's
+       * touch is on the body too, so only the first grab succeeds.
        */
-      grab: (block: Grab, at: Point, columnLeft?: number): number | null => {
+      grab: (block: Grab, at: Point, columnLeft?: number): boolean => {
         "worklet";
         if (held.get()) {
-          return null;
+          return false;
         }
         findBounds();
         const column =
@@ -498,7 +496,16 @@ export function useDragSession({
         };
         held.set(taking);
         taken.set(taking);
-        return scrollTop.get();
+        return true;
+      },
+      tagTop: (top: number | undefined, height: number) => {
+        "worklet";
+        if (top === undefined) {
+          return height + 6;
+        }
+        const { gridTop, gridBottom } = bounds.get();
+        const scroll = held.get() ? scrolled.get() : scrollTop.get();
+        return timeTagTop(top - scroll, height, gridBottom - gridTop);
       },
       isLanded,
       /** The block's gesture, on the JS thread, hears of this drag. */
@@ -605,8 +612,11 @@ export function useDragSession({
   }, [active, frame]);
 
   const style = useAnimatedStyle(() => {
-    const { lengthen, minutes } = change.get();
     const block = taken.get();
+    // A body move belongs to the carry layer. If the drop resolves back
+    // to the same time, the lifted handles stay on the original block.
+    const { lengthen, minutes } =
+      block?.part === "body" ? unmoved(block) : change.get();
     return {
       height: Math.max(
         (block?.height ?? 0) + (lengthen * hourHeight) / 60,
@@ -639,6 +649,7 @@ export function useDragSession({
       },
       release: session.release,
       style,
+      tagTop: session.tagTop,
       undo: session.undo,
     }),
     [carriedStyle, finger, held, reach, session, style]

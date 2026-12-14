@@ -129,9 +129,20 @@ function blockTop(segment: DaySegment, hourHeight: number): number {
   );
 }
 
-/** Drawn from later than its start: the rest of a hidden block, or an overnight item's next day. */
-function isCut(segment: DaySegment & { start: Temporal.ZonedDateTime }) {
-  return !segment.segmentStart.equals(segment.start);
+export function blockFrame(
+  segment: Pick<TaskSegment, "start" | "end" | "segmentStart" | "segmentEnd">,
+  hourHeight: number
+) {
+  const minutes = segmentMinutes(segment);
+  return {
+    cutTop: !segment.segmentStart.equals(segment.start),
+    end: segment.end,
+    height: blockHeight(minutes, hourHeight),
+    hourHeight,
+    minutes,
+    start: segment.start,
+    top: blockTop(segment, hourHeight),
+  };
 }
 
 function blockHeight(minutes: number, hourHeight: number): number {
@@ -999,22 +1010,15 @@ export const DayColumn = memo(function DayColumnInner({
     const badge = badgeOn(id);
     const room = frame && badge ? textAboveBadge(frame, badge.top) : undefined;
     const layout = layouts.get(id);
-    const minutes = segmentMinutes(segment);
     return {
+      ...blockFrame(segment, hourHeight),
       areaWidth,
       clearSpans: clearSpansOf(id),
       columnIndex: layout?.columnIndex,
       columnSpan: layout?.columnSpan,
-      cutTop: isCut(segment),
-      end: segment.end,
-      height: blockHeight(minutes, hourHeight),
       hitSlop: slops.get(id),
-      hourHeight,
       inset: (layout?.rails ?? 0) * RAIL_PT,
       minHeight: frame?.minHeight,
-      minutes,
-      start: segment.start,
-      top: blockTop(segment, hourHeight),
       totalColumns: layout?.totalColumns,
       uncoveredMinutes:
         room === undefined ? undefined : (room * 60) / hourHeight,
@@ -1041,15 +1045,7 @@ export const DayColumn = memo(function DayColumnInner({
       ...(segment.segmentEnd.equals(segment.end) ? ["end" as const] : []),
     ];
     return {
-      carry: {
-        from: {
-          end: segment.end,
-          start: segment.start,
-          top: minutesFromMidnight(segment.segmentStart),
-        },
-        id,
-        what,
-      },
+      carry: { from: segment, id, what },
       edges,
       endMinutes: segmentEndMinutes(segment),
       lifted: liftedId === id,

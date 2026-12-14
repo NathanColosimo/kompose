@@ -4,23 +4,21 @@ import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { GoogleEventSource } from "@kompose/state/day-items";
+import { minutesFromMidnight } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { ViewStyle } from "react-native";
 import { View } from "react-native";
-import type { AnimatedRef, AnimatedStyle } from "react-native-reanimated";
+import type { AnimatedRef } from "react-native-reanimated";
 import Animated from "react-native-reanimated";
-import type { Temporal } from "temporal-polyfill";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
-import { carriedTimes } from "./block-drag";
+import { carriedSegment } from "./block-drag";
 import {
   AllDayBlock,
   AllDayTaskBlock,
   EventCard,
   eventDetails,
-  isTagBelow,
   LIFTED_OPACITY,
   LiftedCard,
   TaskCard,
@@ -29,26 +27,21 @@ import {
 } from "./calendar-blocks";
 import type { Carried } from "./carry";
 import { carriedAtom } from "./carry";
-import { taskDetails, useGoogleEventColors } from "./day-column";
+import { blockFrame, taskDetails, useGoogleEventColors } from "./day-column";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
+import { useGridDrag } from "./drag-session";
 
 const noop = () => undefined;
 
-interface CardShape {
-  end: Temporal.ZonedDateTime;
-  height: number;
-  hourHeight: number;
+interface CardShape extends ReturnType<typeof blockFrame> {
   lifted: boolean;
-  minutes: number;
-  start: Temporal.ZonedDateTime;
-  top: number;
   width: number;
 }
 
 function CarriedShape({
   bar,
   block,
-  carried: { change, dropped, from, hours, scrollTop },
+  carried: { change, dropped, from, hours, what },
   hourHeight,
 }: {
   bar: (width: number) => ReactNode;
@@ -69,35 +62,38 @@ function CarriedShape({
           {bar(hours.width)}
         </LiftedCard>
         {/* Above it would be under the day headers. */}
-        <TimeTag below blockHeight={ALL_DAY_BAR_PT * scale} label="All day" />
+        <TimeTag blockHeight={ALL_DAY_BAR_PT * scale} label="All day" />
       </>
     );
   }
-  const { end, start } = carriedTimes(from, change, timeZone);
-  // Its top, in points from midnight.
-  const top =
-    ((("top" in from ? from.top : 0) + change.minutes) * hourHeight) / 60;
+  // Tasks reload from local times. Events retain their offset in a repeated hour.
+  const offset = "task" in what ? "ignore" : "prefer";
+  const piece = carriedSegment(from, change, timeZone, offset);
+  if (!piece) {
+    return null;
+  }
+  const frame = blockFrame(piece, hourHeight);
+  const height = Math.max(frame.height, hours.minHeight ?? 0);
+  // The layer moves the grabbed piece. More of an overnight block may now be above it.
+  const original = "day" in from ? 0 : minutesFromMidnight(from.segmentStart);
+  const delta =
+    minutesFromMidnight(piece.segmentStart) - original - change.minutes;
+  const shift = (delta * hourHeight) / 60;
   return (
-    <>
+    <View
+      className="absolute right-0 left-0"
+      style={{ top: shift, bottom: hours.height - height - shift }}
+    >
       {/* A block's ring in the page colour, as on the grid. */}
       <View className="bg-background h-full rounded-md p-px">
-        {block({
-          end,
-          height: hours.height,
-          hourHeight,
-          lifted,
-          minutes: end.since(start).total({ unit: "minutes" }),
-          start,
-          top,
-          width: hours.width,
-        })}
+        {block({ ...frame, height, lifted, width: hours.width })}
       </View>
       <TimeTag
-        below={isTagBelow(top - scrollTop)}
-        blockHeight={hours.height}
-        label={formatTimeRange(start, end)}
+        blockHeight={height}
+        label={formatTimeRange(piece.start, piece.end)}
+        top={frame.top}
       />
-    </>
+    </View>
   );
 }
 
@@ -186,12 +182,11 @@ function CarriedTask({
 export function CarryLayer({
   hourHeight,
   layerRef,
-  style,
 }: {
   hourHeight: number;
   layerRef: AnimatedRef<Animated.View>;
-  style: AnimatedStyle<ViewStyle>;
 }) {
+  const { carriedStyle: style } = useGridDrag();
   const carried = useAtomValue(carriedAtom);
   // Over the tray nothing is: the tray shows where a task would go, and
   // an event there goes back.
