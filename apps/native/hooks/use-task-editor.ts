@@ -22,7 +22,7 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   askTaskQuestion,
@@ -166,8 +166,15 @@ export function useTaskEditor({
   // subtask: out of the draft, and not yet out of the saved notes, which a
   // save meanwhile would overwrite.
   const converting = task !== null && createTask.isPending;
-  // A ✓ on a new subtask waiting for the title's reading; a second waits too.
-  const resolving = useRef(false);
+  // A new subtask's ✓ waiting for the title's reading. A second ✓ waits
+  // with it; changing the draft or leaving the page drops it.
+  const waiting = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      waiting.current = null;
+    },
+    []
+  );
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -195,6 +202,7 @@ export function useTaskEditor({
     !draft.recurrence;
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
+    waiting.current = null;
     setEdits((current) => {
       const shown = { ...untouched, ...current };
       const next = updater(shown);
@@ -313,12 +321,16 @@ export function useTaskEditor({
     }
     // A subtask's page stays open until then: the reading can move it out
     // of the parent's dates, and the page then says so.
-    if (resolving.current) {
+    if (waiting.current) {
       return;
     }
-    resolving.current = true;
+    const mine = {};
+    waiting.current = mine;
     reading.resolve().then((finalRead) => {
-      resolving.current = false;
+      if (waiting.current !== mine) {
+        return;
+      }
+      waiting.current = null;
       if (create(finalRead)) {
         onClose();
       }

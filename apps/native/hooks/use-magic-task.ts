@@ -8,7 +8,7 @@ import {
   useMagicParse,
 } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { readingOnDay, readingWithout } from "@kompose/state/reading-without";
+import { readingWithout } from "@kompose/state/reading-without";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { createTaskParser } from "@kompose/task-parser/parser";
 import weightsAsset from "@kompose/task-parser/task-parser.bin";
@@ -69,7 +69,7 @@ export function useTitleReading({
   title,
   without,
 }: {
-  /** Where a time or repeat with no day of its own lands (`readingOnDay`). */
+  /** Where a time or repeat with no day of its own lands (`readingWithout`). */
   day?: Temporal.PlainDate | null;
   isWanted?: boolean;
   title: string;
@@ -84,8 +84,7 @@ export function useTitleReading({
       (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name })),
       isWanted
     ),
-    (task) =>
-      readingWithout(day ? readingOnDay(task, day, now) : task, without, now)
+    (task) => readingWithout(task, without, now, day)
   );
   // Settled, so an address typed by hand isn't looked up letter by letter.
   const addresses = useSettled(reading.parse.task?.links.join("\n") ?? "", 500);
