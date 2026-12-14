@@ -11,7 +11,7 @@ import type {
   TaskUpdateVariables,
 } from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { scheduleProblem } from "@kompose/state/subtasks";
+import { outsideParent, scheduleProblem } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -132,6 +132,7 @@ export function useTaskEditor({
   initialDraft,
   onClose,
   onCreate,
+  parentTaskId,
   reading,
   task,
 }: {
@@ -146,6 +147,8 @@ export function useTaskEditor({
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
     created: Promise<TaskSelectDecoded[]>
   ) => void;
+  /** The task's parent; for a new task, the one it's added to. */
+  parentTaskId: string | null;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -168,13 +171,17 @@ export function useTaskEditor({
   const draft = { ...untouched, ...edits };
 
   const tasks = tasksQuery.data ?? [];
-  const parent =
-    task && (tasks.find((other) => other.id === task.parentTaskId) ?? null);
+  const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
   const hasSubtasks = task
     ? tasks.some((other) => other.parentTaskId === task.id)
     : false;
   // Dates the server would refuse for the subtask rules.
-  const scheduleError = task ? scheduleProblem(tasks, task.id, draft) : null;
+  let scheduleError: string | null = null;
+  if (task) {
+    scheduleError = scheduleProblem(tasks, task.id, draft);
+  } else if (parent) {
+    scheduleError = outsideParent(draft, parent);
+  }
   // Repeating and subtasks rule each other out, in the draft as when saved.
   const canRepeat =
     (parent === null && !hasSubtasks) || draft.recurrence !== null;
@@ -269,6 +276,7 @@ export function useTaskEditor({
     const created = createTask.mutateAsync({
       ...writtenFields(final, finalRead),
       isException: false,
+      parentTaskId,
       seriesMasterId: null,
       status: "todo",
     });

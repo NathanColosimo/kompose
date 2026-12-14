@@ -6,6 +6,8 @@ import { dayFromLink, timeFromLink } from "@/lib/link-params";
 export default function NewTaskScreen() {
   const params = useLocalSearchParams<{
     dueDate?: string;
+    /** Adds the task as a subtask of this one. */
+    parentId?: string;
     startDate?: string;
     startTime?: string;
     tagId?: string;
@@ -24,6 +26,7 @@ export default function NewTaskScreen() {
       // A push reuses a page built ahead (the composer's warm-up, or a
       // press-in) with the push's params: the editor starts again from them.
       key={JSON.stringify(params)}
+      parentTaskId={params.parentId ?? null}
       title={params.title}
       without={new Set(params.without?.split(","))}
     />

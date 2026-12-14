@@ -347,6 +347,7 @@ export function TaskEditor({
       editsState={React.useState<TaskEdits>({})}
       initialDraft={initialDraft}
       opensTyping={false}
+      parentTaskId={task.parentTaskId}
       reading={null}
       task={task}
     />
@@ -359,10 +360,12 @@ export function TaskEditor({
  */
 export function NewTaskEditor({
   initialDraft,
+  parentTaskId,
   title,
   without,
 }: {
   initialDraft: TaskDraft;
+  parentTaskId: string | null;
   title?: string;
   without: ReadonlySet<string>;
 }) {
@@ -377,6 +380,7 @@ export function NewTaskEditor({
       initialDraft={initialDraft}
       // With the composer's title, the page is opened for the fields under it.
       opensTyping={!title}
+      parentTaskId={parentTaskId}
       reading={reading}
       task={null}
     />
@@ -387,6 +391,7 @@ function TaskForm({
   editsState,
   initialDraft,
   opensTyping,
+  parentTaskId,
   reading,
   task,
 }: {
@@ -394,6 +399,7 @@ function TaskForm({
   initialDraft: TaskDraft;
   /** The page opens with its title focused and the keyboard up. */
   opensTyping: boolean;
+  parentTaskId: string | null;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -421,6 +427,7 @@ function TaskForm({
     editsState,
     initialDraft,
     onClose: () => leave(),
+    parentTaskId,
     reading,
     task,
   });

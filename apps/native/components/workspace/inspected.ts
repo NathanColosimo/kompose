@@ -37,8 +37,8 @@ function isInspected(name: string) {
 
 /**
  * Whether `top` is a page that `below` opens over itself: one listed for it
- * in `INSPECTED`, or a subtask's page opened from its parent's, which
- * pushes it with `over` set to the parent's ID.
+ * in `INSPECTED`, or a subtask's page, or a new subtask's, opened from its
+ * parent's, which pushes it with `over` set to the parent's ID.
  */
 function opensOver(below: Route | undefined, top: Route): boolean {
   if (!below) {
@@ -50,7 +50,7 @@ function opensOver(below: Route | undefined, top: Route): boolean {
   const over: unknown = top.params && Reflect.get(top.params, "over");
   return (
     below.name === "task/[id]" &&
-    top.name === "task/[id]" &&
+    (top.name === "task/[id]" || top.name === "task/new") &&
     over !== undefined &&
     over === (below.params && Reflect.get(below.params, "id"))
   );

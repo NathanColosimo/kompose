@@ -27,6 +27,7 @@ function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
     startDate: null,
     startTime: null,
     status: "todo",
+    subtaskPosition: 0,
     tags: [],
     title: "Task",
     updatedAt: created,

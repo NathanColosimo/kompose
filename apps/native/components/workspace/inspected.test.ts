@@ -77,6 +77,20 @@ describe("a subtask's page opened from its parent's", () => {
     ).toEqual([project, outline]);
   });
 
+  test("a new subtask's page stacks over its parent too", () => {
+    const adding = {
+      key: "2",
+      name: "task/new",
+      params: { over: "project", parentId: "project" },
+    };
+    expect(
+      replaceInspected(
+        { index: 1, routes: [tabs, project] },
+        { index: 2, routes: [tabs, project, adding] }
+      )
+    ).toBeNull();
+  });
+
   test("another task's page still takes the inspector's place", () => {
     const errand = task("2", { id: "errand" });
     const elsewhere = task("2", { id: "outline", over: "another" });
