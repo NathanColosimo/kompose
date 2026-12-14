@@ -6,7 +6,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { mirroredBlock, openBlock } from "./blocks";
+import type { BlockSlot } from "./blocks";
+import { mirroredBlock } from "./blocks";
 import type { TaskBlockDecoded } from "./contract";
 import { taskBlockCodec } from "./contract";
 import {
@@ -14,12 +15,6 @@ import {
   TaskBlockNotFoundError,
   TaskNotFoundError,
 } from "./errors";
-
-/** A block's place on the calendar, without its ID or confirmation. */
-export type BlockSlot = Pick<
-  TaskBlockDecoded,
-  "durationMinutes" | "startDate" | "startTime"
->;
 
 type Block = TaskBlockDecoded;
 
@@ -315,14 +310,10 @@ const moveOpenBlock =
         ? Temporal.PlainTime.from(startTime)
         : shown.startTime,
     };
-    if (
-      moved.durationMinutes === shown.durationMinutes &&
-      moved.startDate.equals(shown.startDate) &&
-      moved.startTime.equals(shown.startTime)
-    ) {
+    if (sameBlock(moved, shown)) {
       return Effect.succeed(blocks);
     }
-    if (shown !== openBlock(blocks)) {
+    if (shown.workedMinutes !== null) {
       return Effect.fail(
         new InvalidTaskError({
           message:

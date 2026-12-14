@@ -6,6 +6,12 @@ import type { TaskBlockDecoded } from "./contract";
  * apps. See documents/task-blocks.md.
  */
 
+/** A block's place on the calendar, without its ID or confirmation. */
+export type BlockSlot = Pick<
+  TaskBlockDecoded,
+  "durationMinutes" | "startDate" | "startTime"
+>;
+
 type ListedBlock = Pick<
   TaskBlockDecoded,
   "id" | "startDate" | "startTime" | "workedMinutes"
@@ -21,9 +27,7 @@ function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
 }
 
 /** The earliest block the user hasn't confirmed, if any. */
-export function openBlock<T extends ListedBlock>(
-  blocks: readonly T[]
-): T | undefined {
+function openBlock<T extends ListedBlock>(blocks: readonly T[]): T | undefined {
   return blocks
     .filter((block) => block.workedMinutes === null)
     .sort(compareBlockStart)[0];

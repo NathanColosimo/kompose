@@ -13,7 +13,7 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
-import type { BlockChange, BlockSlot } from "./block-writes";
+import type { BlockChange } from "./block-writes";
 import {
   addBlock,
   blockTaskId,
@@ -23,6 +23,7 @@ import {
   updateBlock,
   updateSplitTask,
 } from "./block-writes";
+import type { BlockSlot } from "./blocks";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
