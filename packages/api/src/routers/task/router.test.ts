@@ -147,7 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
 
     expect(
       await titles({
-        completedAtMax: "2026-12-08T00:00:00-05:00",
+        completedAtMax: "2026-12-07T00:00:00-05:00",
         completedAtMin: "2026-12-07T00:00:00-05:00",
       })
     ).toEqual(["filter: Dec 7"]);
