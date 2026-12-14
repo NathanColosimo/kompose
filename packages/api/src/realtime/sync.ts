@@ -1,6 +1,7 @@
 import { createSubscriber, redis } from "@kompose/redis";
 import { trace } from "@opentelemetry/api";
-import { Effect } from "effect";
+import type { Cause } from "effect";
+import { Effect, Queue, Stream } from "effect";
 import type { SyncEvent } from "./events";
 import { syncEventSchema } from "./events";
 
@@ -8,54 +9,6 @@ const USER_CHANNEL_PREFIX = "user";
 const RECONNECT_EVENT_AFTER_MS = 11 * 60 * 1000;
 const KEEPALIVE_INTERVAL_MS = 10_000;
 const tracer = trace.getTracer("sync");
-
-interface AsyncQueue<T> {
-  close: () => void;
-  next: () => Promise<IteratorResult<T>>;
-  push: (value: T) => void;
-}
-
-function createAsyncQueue<T>(): AsyncQueue<T> {
-  const buffered: T[] = [];
-  let closed = false;
-  let waiter: ((result: IteratorResult<T>) => void) | null = null;
-
-  return {
-    close() {
-      if (closed) {
-        return;
-      }
-      closed = true;
-      if (waiter) {
-        waiter({ done: true, value: undefined as T });
-        waiter = null;
-      }
-    },
-    async next() {
-      if (buffered.length > 0) {
-        const value = buffered.shift() as T;
-        return { done: false, value };
-      }
-      if (closed) {
-        return { done: true, value: undefined as T };
-      }
-      return await new Promise<IteratorResult<T>>((resolve) => {
-        waiter = resolve;
-      });
-    },
-    push(value) {
-      if (closed) {
-        return;
-      }
-      if (waiter) {
-        waiter({ done: false, value });
-        waiter = null;
-        return;
-      }
-      buffered.push(value);
-    },
-  };
-}
 
 function getUserSyncChannel(userId: string): string {
   return `${USER_CHANNEL_PREFIX}:${userId}`;
@@ -92,13 +45,14 @@ export async function* createUserSyncEventIterator(
   connectionSpan.setAttribute("userId", userId);
   connectionSpan.setAttribute("channel", channel);
 
-  const queue = createAsyncQueue<SyncEvent>();
+  const queue = Effect.runSync(Queue.unbounded<SyncEvent, Cause.Done>());
+  const close = () => Queue.endUnsafe(queue);
   const subscriber = createSubscriber();
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
   let messagesReceived = 0;
 
-  const listener = (message: string) => {
+  subscriber.on("message", (_channel, message) => {
     try {
       const parsed = syncEventSchema.safeParse(JSON.parse(message));
       if (!parsed.success) {
@@ -109,65 +63,49 @@ export async function* createUserSyncEventIterator(
         eventType: parsed.data.type,
         messageNumber: messagesReceived,
       });
-      queue.push(parsed.data);
+      Queue.offerUnsafe(queue, parsed.data);
     } catch (error) {
       connectionSpan.recordException(
         error instanceof Error ? error : new Error(String(error))
       );
     }
-  };
+  });
 
   // The connection carries only this channel. If it drops, end the stream so
   // the client reconnects and catches up instead of missing events.
-  subscriber.on("message", (_channel: string, message: string) =>
-    listener(message)
-  );
-  subscriber.on("close", queue.close);
+  subscriber.on("close", close);
   if (signal?.aborted) {
-    queue.close();
+    close();
   }
-  signal?.addEventListener("abort", queue.close, { once: true });
+  signal?.addEventListener("abort", close, { once: true });
 
   try {
     await subscriber.subscribe(channel);
     connectionSpan.addEvent("sync.subscribed");
-    queue.push({ payload: {}, type: "keepalive" });
 
-    keepaliveTimer = setInterval(() => {
-      queue.push({ payload: {}, type: "keepalive" });
-    }, KEEPALIVE_INTERVAL_MS);
+    const keepalive = () =>
+      Queue.offerUnsafe(queue, { payload: {}, type: "keepalive" });
+    keepalive();
+    keepaliveTimer = setInterval(keepalive, KEEPALIVE_INTERVAL_MS);
 
     reconnectTimer = setTimeout(() => {
-      queue.push({
-        payload: {},
-        type: "reconnect",
-      });
-      queue.close();
+      Queue.offerUnsafe(queue, { payload: {}, type: "reconnect" });
+      close();
     }, RECONNECT_EVENT_AFTER_MS);
 
-    while (true) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential async iterator
-      const next = await queue.next();
-      if (next.done) {
-        return;
-      }
+    for await (const event of Stream.toAsyncIterable(Stream.fromQueue(queue))) {
+      yield event;
 
-      yield next.value;
-
-      if (next.value.type === "reconnect") {
+      if (event.type === "reconnect") {
         connectionSpan.addEvent("sync.reconnect_triggered");
         return;
       }
     }
   } finally {
-    signal?.removeEventListener("abort", queue.close);
-    if (keepaliveTimer) {
-      clearInterval(keepaliveTimer);
-    }
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
-    }
-    queue.close();
+    signal?.removeEventListener("abort", close);
+    clearInterval(keepaliveTimer);
+    clearTimeout(reconnectTimer);
+    close();
 
     connectionSpan.setAttribute("messagesReceived", messagesReceived);
 
