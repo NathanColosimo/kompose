@@ -199,23 +199,34 @@ export function TaskEditPopover({
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
 
-  // A subtask or parent opened from this editor. The task's own form stays
-  // mounted under it, so its unsaved edits wait for the way back.
-  const [otherId, setOtherId] = useState<string | null>(null);
+  // Subtasks and parents opened from this editor, each over the last, the
+  // task's own form at the bottom. Every form stays mounted under the next,
+  // so its unsaved edits wait for the way back.
+  const [openedIds, setOpenedIds] = useState<string[]>([]);
   const { tasksQuery } = useTasks();
-  const other =
-    otherId === null
-      ? null
-      : (tasksQuery.data?.find((candidate) => candidate.id === otherId) ??
-        null);
+  const forms = [
+    task,
+    ...openedIds.flatMap(
+      (id) => tasksQuery.data?.find((candidate) => candidate.id === id) ?? []
+    ),
+  ];
   const showTask = useCallback(
-    (id: string) => setOtherId(id === task.id ? null : id),
+    (id: string) =>
+      setOpenedIds((ids) => {
+        // Back to a form already open drops the ones over it.
+        const at = [task.id, ...ids].indexOf(id);
+        return at === -1 ? [...ids, id] : ids.slice(0, at);
+      }),
     [task.id]
+  );
+  const closeTop = useCallback(
+    () => setOpenedIds((ids) => ids.slice(0, -1)),
+    []
   );
 
   const handleCancel = useCallback(() => {
     setOpen(false);
-    setOtherId(null);
+    setOpenedIds([]);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -272,8 +283,8 @@ export function TaskEditPopover({
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           // As the shown form's Cancel: back to the form underneath, if any.
-          if (other) {
-            setOtherId(null);
+          if (forms.length > 1) {
+            closeTop();
           } else {
             handleCancel();
           }
@@ -288,41 +299,35 @@ export function TaskEditPopover({
         // placement up or down, so the editor opens below it instead.
         side={isNarrow ? "bottom" : side}
       >
-        <TaskEditForm
-          editorRef={contentRef}
-          hidden={other !== null}
-          key={task.id}
-          onClose={handleCancel}
-          onShowTask={showTask}
-          open={open && other === null}
-          task={task}
-        />
-        {other ? (
-          <TaskEditForm
-            editorRef={contentRef}
-            hidden={false}
-            key={other.id}
-            // Back to the form underneath, whose unsaved edits wait for it.
-            onClose={() => setOtherId(null)}
-            onShowTask={showTask}
-            open={open}
-            task={other}
-          />
-        ) : null}
+        {forms.map((shown, index) => {
+          const isShown = index === forms.length - 1;
+          return (
+            <TaskEditForm
+              editorRef={contentRef}
+              hidden={!isShown}
+              key={shown.id}
+              onClose={index === 0 ? handleCancel : closeTop}
+              onShowTask={showTask}
+              open={open && isShown}
+              task={shown}
+            />
+          );
+        })}
       </PopoverContent>
     </Popover>
   );
 }
 
 /**
- * A move or resize while the editor is open updates its times, keeping any
- * other unsaved edits, so Save can't write the old times back.
+ * A move or resize while the editor is open, or its parent's "Move subtasks
+ * inside", updates its schedule, keeping any other unsaved edits, so Save
+ * can't write the old schedule back.
  */
 function useSyncedSchedule(
   task: TaskSelectDecoded,
   setValue: UseFormSetValue<TaskFormValues>
 ) {
-  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}`;
+  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}|${task.dueDate}`;
   const lastScheduleKeyRef = useRef(scheduleKey);
   useEffect(() => {
     if (scheduleKey === lastScheduleKeyRef.current) {
@@ -332,6 +337,7 @@ function useSyncedSchedule(
     setValue("startDate", task.startDate ?? null);
     setValue("startTime", task.startTime ?? null);
     setValue("durationMinutes", task.durationMinutes);
+    setValue("dueDate", task.dueDate ?? null);
   }, [scheduleKey, setValue, task]);
 }
 
@@ -417,7 +423,7 @@ function TaskEditForm({
   const task = tasks.find((item) => item.id === initialTask.id) ?? initialTask;
   const parent =
     tasks.find((candidate) => candidate.id === task.parentTaskId) ?? null;
-  const subtaskCount = subtasksOf(tasks, task.id).length;
+  const subtasks = subtasksOf(tasks, task.id);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   /** Mark done waiting on whether to finish the open subtasks too. */
   const [question, setQuestion] = useState<TaskQuestion | null>(null);
@@ -501,7 +507,7 @@ function TaskEditForm({
   const nestable =
     parent === null && task.seriesMasterId === null && !watched.recurrence;
   const canRepeat =
-    (parent === null && subtaskCount === 0) || Boolean(watched.recurrence);
+    (parent === null && subtasks.length === 0) || Boolean(watched.recurrence);
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -710,7 +716,13 @@ function TaskEditForm({
         scheduleError={parentLeft && outsideParentMessage(parentLeft)}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
-          nestable ? <TaskSubtasks onOpen={onShowTask} parent={task} /> : null
+          nestable ? (
+            <TaskSubtasks
+              onOpen={onShowTask}
+              parentId={task.id}
+              subtasks={subtasks}
+            />
+          ) : null
         }
         values={watched}
       />
@@ -755,7 +767,7 @@ function TaskEditForm({
               editorRef.current?.focus();
             }}
             onDelete={confirmDelete}
-            subtaskCount={subtaskCount}
+            subtaskCount={subtasks.length}
           />
         </AlertDialog>
         <TaskDoneButton

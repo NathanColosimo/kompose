@@ -7,7 +7,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { oneLine } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { subtasksOf, subtaskWhen } from "@kompose/state/subtasks";
+import { subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useId, useState } from "react";
@@ -20,22 +20,24 @@ import { cn } from "@/lib/utils";
  */
 export function TaskSubtasks({
   onOpen,
-  parent,
+  parentId,
+  subtasks,
 }: {
   onOpen: (taskId: string) => void;
-  parent: TaskSelectDecoded;
+  parentId: string;
+  /** In the order they were added (`subtasksOf`). */
+  subtasks: TaskSelectDecoded[];
 }) {
-  const { createTask, tasksQuery, updateTask } = useTasks();
+  const { createTask, updateTask } = useTasks();
   const [adding, setAdding] = useState("");
   const headingId = useId();
-  const subtasks = subtasksOf(tasksQuery.data ?? [], parent.id);
   const done = subtasks.filter((task) => task.status === "done").length;
 
   function add() {
     const title = adding.trim();
     setAdding("");
     if (title) {
-      createTask.mutate({ parentTaskId: parent.id, title });
+      createTask.mutate({ parentTaskId: parentId, title });
     }
   }
 
@@ -77,6 +79,8 @@ export function TaskSubtasks({
         <input
           aria-label="Add subtask"
           className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent py-1 text-sm outline-none"
+          // As the checklist's add field, so Save doesn't drop what's typed.
+          onBlur={add}
           onChange={(event) => setAdding(oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {

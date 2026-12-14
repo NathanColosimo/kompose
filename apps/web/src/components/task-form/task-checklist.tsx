@@ -24,7 +24,7 @@ import {
 } from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -247,7 +247,7 @@ function ChecklistRow({
     transition,
   } = useSortable({ id: row.key });
   // One subtask per click, however often it's clicked while that's saving.
-  const [making, setMaking] = useState(false);
+  const [making, startMaking] = useTransition();
 
   function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
@@ -301,10 +301,7 @@ function ChecklistRow({
           aria-label={`Make subtask: ${row.text}`}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
           disabled={making}
-          onClick={() => {
-            setMaking(true);
-            onMakeSubtask().finally(() => setMaking(false));
-          }}
+          onClick={() => startMaking(onMakeSubtask)}
           title="Make subtask"
           type="button"
         >

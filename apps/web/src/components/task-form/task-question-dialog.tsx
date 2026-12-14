@@ -103,11 +103,11 @@ export function TaskQuestionContent({
             >
               No, just this task
             </Button>
-            <AlertDialogAction
-              onClick={() => onSend({ completeOpenSubtasks: true })}
-            >
+            {/* Not an AlertDialogAction, which would close the dialog after
+                `onSend`, dropping the editor's next question. */}
+            <Button onClick={() => onSend({ completeOpenSubtasks: true })}>
               Finish all
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       );
