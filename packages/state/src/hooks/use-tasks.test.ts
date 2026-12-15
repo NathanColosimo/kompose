@@ -85,6 +85,7 @@ const answered = (worked: (number | null)[]) => ({
     startTime: block.startTime.toString(),
     workedMinutes: worked[index],
   })),
+  completedAt: null,
   createdAt: "2026-12-01 09:00:00.000",
   description: null,
   dueDate: null,

@@ -27,6 +27,7 @@ const noon = {
 function makeTask(fields: Partial<TaskSelectDecoded> = {}): TaskSelectDecoded {
   return {
     blocks: [],
+    completedAt: null,
     createdAt: Temporal.Instant.from("2026-12-01T00:00:00Z"),
     description: null,
     dueDate: null,
