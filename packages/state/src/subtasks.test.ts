@@ -19,6 +19,7 @@ const date = (day: number) =>
 
 function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
   return {
+    completedAt: null,
     createdAt: created,
     description: null,
     dueDate: null,

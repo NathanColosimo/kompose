@@ -14,6 +14,7 @@ const date = (day: number) =>
 
 function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
   return {
+    completedAt: null,
     createdAt: created,
     description: null,
     dueDate: null,
@@ -156,7 +157,12 @@ test("finishing a parent with completeOpenSubtasks finishes them in the cache wh
     },
     () => Promise.resolve([])
   );
-  expect(whileSent[0]?.map((task) => task.status)).toEqual(["done", "done"]);
+  expect(
+    whileSent[0]?.map(({ completedAt, status }) => [status, completedAt])
+  ).toEqual([
+    ["done", expect.any(Temporal.Instant)],
+    ["done", expect.any(Temporal.Instant)],
+  ]);
 });
 
 test("a parent's new dates that leave subtasks outside ask before sending", () => {
