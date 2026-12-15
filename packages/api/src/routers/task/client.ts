@@ -896,6 +896,41 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 // Subtasks
 // ============================================================================
 
+/** Writes an edit to `task` the way its scope asks. Returns the rows. */
+const writeEdit = Effect.fn("writeEdit")(function* ({
+  dbInput,
+  recurrenceChanged,
+  scope,
+  task,
+  userId,
+}: {
+  dbInput: TaskUpdateInput;
+  recurrenceChanged: boolean;
+  scope: UpdateScope;
+  task: TaskSelect;
+  userId: string;
+}) {
+  if (task.seriesMasterId && scope === "following") {
+    return yield* updateFollowing(userId, task, dbInput, recurrenceChanged);
+  }
+  if (!task.seriesMasterId && dbInput.recurrence) {
+    return yield* convertToRecurring(userId, task, dbInput);
+  }
+  if (Object.keys(dbInput).length > 0) {
+    // Edit this task alone, marked as an exception to its series.
+    return yield* dbUpdate(userId, task.id, { ...dbInput, isException: true });
+  }
+  // Nothing to write. Lock the row and read it again, so the subtask rules
+  // see a reschedule that committed after the caller read it.
+  const db = yield* Database;
+  return yield* db
+    .select()
+    .from(taskTable)
+    .where(and(eq(taskTable.id, task.id), eq(taskTable.userId, userId)))
+    .for("update")
+    .pipe(Effect.orDie);
+});
+
 /** For an update: what may happen to the task's subtasks. */
 interface SubtaskOptions {
   completeOpenSubtasks?: boolean;
@@ -1233,7 +1268,6 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           new Date().toISOString()
         ),
       };
-      const hasDbUpdates = Object.keys(edits).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       yield* lockParentBeforeEdit(userId, task, edits.parentTaskId);
       // A task moved under a parent goes last.
@@ -1257,33 +1291,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
             ) ?? [])
           : [];
 
-      let updatedTasks: TaskSelect[];
-      if (task.seriesMasterId && scope === "following") {
-        updatedTasks = yield* updateFollowing(
-          userId,
-          task,
-          dbInput,
-          recurrenceChanged
-        );
-      } else if (!task.seriesMasterId && dbInput.recurrence) {
-        updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
-        // Edit this task alone, marked as an exception to its series.
-        updatedTasks = yield* dbUpdate(userId, taskId, {
-          ...dbInput,
-          isException: true,
-        });
-      } else {
-        // Nothing to write. Lock the row and read it again, so the subtask
-        // rules below see a reschedule that committed after the read above.
-        const db = yield* Database;
-        updatedTasks = yield* db
-          .select()
-          .from(taskTable)
-          .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
-          .for("update")
-          .pipe(Effect.orDie);
-      }
+      const updatedTasks = yield* writeEdit({
+        dbInput,
+        recurrenceChanged,
+        scope,
+        task,
+        userId,
+      });
 
       const tagIdsToSet =
         normalizedTagIds ??
