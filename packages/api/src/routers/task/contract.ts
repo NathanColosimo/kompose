@@ -1,6 +1,7 @@
 import { linkMetaSchema } from "@kompose/db/schema/link";
 import {
   taskInsertSchema,
+  taskPatternSchema,
   taskRecurrenceSchema,
   taskSelectSchema,
   taskStatusEnum,
@@ -100,11 +101,21 @@ export const newSeriesSchema = clientTaskInsertSchema
     recurrence: datedRecurrenceSchema,
   });
 
+// Send only changed fields. Omit the end to keep the remaining count or
+// end date, clear it to repeat forever, or clear the pattern to stop.
 export const occurrencePatchSchema = clientTaskUpdateSchema
   .omit(seriesFields)
   .extend({
     ...scheduleFields,
     startDate: z.iso.date().nullable().optional(),
+    pattern: taskPatternSchema.nullable().optional(),
+    end: z
+      .union([
+        z.strictObject({ count: z.int().positive().max(1000) }),
+        z.strictObject({ until: z.iso.date() }),
+      ])
+      .nullable()
+      .optional(),
   })
   .strict();
 
