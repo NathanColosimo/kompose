@@ -49,5 +49,5 @@ work done stays on the calendar when more time is added later. Rows live in
 - Completing a task changes nothing on the server. When the task has a block
   that needs confirming, the client asks whether to count it as worked. It
   marks the task done first and then sets the block with `tasks.updateBlock`:
-  confirming moves the task's slot on to its next block, and an open
-  editor's save, which carries the slot it shows, would move it back.
+  confirming moves the task's slot on to its next block, and an editor's save
+  that changed the slot would move it back.

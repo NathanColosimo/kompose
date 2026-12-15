@@ -956,10 +956,14 @@ function TaskFields({
               <CalendarClock className="size-4 shrink-0" />
               <span className="truncate">
                 {startDate
-                  ? `Start: ${formatPlainDate(startDate, {
-                      day: "numeric",
-                      month: "short",
-                    })}`
+                  ? // A split task's slot is its next open block's.
+                    `${isSplit ? "Next block" : "Start"}: ${formatPlainDate(
+                      startDate,
+                      {
+                        day: "numeric",
+                        month: "short",
+                      }
+                    )}`
                   : "Schedule"}
               </span>
             </Button>
