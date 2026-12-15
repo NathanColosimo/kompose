@@ -8,9 +8,9 @@ import type { DragData } from "./types";
  */
 export const movingItemKeyAtom = atom<string | null>(null);
 
-/** A task's own slot by its ID; a split task's block, which moves alone, by the block's. */
-export function taskItemKey(placementKey: string) {
-  return `task:${placementKey}`;
+/** A task by its ID; a split task's block, which moves alone, by the block's. */
+export function taskItemKey(itemId: string) {
+  return `task:${itemId}`;
 }
 
 export function googleItemKey(
