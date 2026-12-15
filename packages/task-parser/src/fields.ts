@@ -649,19 +649,18 @@ export function splitRepeatTime(span: Span): Span[] {
 }
 
 /** Anchor a repeat with no start, or a clock with no day, to the selected
- * day. A clock already past on today's slot still means tomorrow. */
+ * day. Today counts as no day, so a clock already past still means
+ * tomorrow, alone or in a repeat ("daily at 7am"). */
 function scheduleAnchor(
   { hasStart, startPieces, prose }: ReturnType<typeof collectFields>,
   now: Temporal.ZonedDateTime,
   selected?: Temporal.PlainDate
 ) {
-  if (!selected) {
+  if (!selected || selected.equals(now.toPlainDate())) {
     return now;
   }
   const { day, repeat, start, today } = startPieces.phrase;
-  const onSlot = hasStart
-    ? !(day || repeat || start || today || selected.equals(now.toPlainDate()))
-    : !!prose.R;
+  const onSlot = hasStart ? !(day || repeat || start || today) : !!prose.R;
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
