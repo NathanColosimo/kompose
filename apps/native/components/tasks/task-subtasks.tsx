@@ -36,10 +36,12 @@ const HELD_ROW = { opacity: 0 };
 /** A row that opens a page, built ahead from the press. */
 function PageLink({
   children,
+  disabled = false,
   hint,
   href,
 }: {
   children: React.ReactNode;
+  disabled?: boolean;
   hint: string;
   href: Href;
 }) {
@@ -49,6 +51,7 @@ function PageLink({
         accessibilityHint={hint}
         accessibilityRole="button"
         className="min-h-[44px] flex-1 flex-row items-center gap-2 py-[11px] pr-3 active:opacity-60"
+        disabled={disabled}
         onPressIn={() => prefetchPage(href)}
         onPressOut={endPagePress}
       >
@@ -70,11 +73,14 @@ function SubtaskRow({
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
   const when = subtaskWhen(task, today, getSystemTimeZone());
+  // Until the server has made it, it has no ID a tick or its page could use.
+  const unsaved = task.userId === UNSAVED_USER_ID;
   return (
     <FormItem className="flex-row items-center gap-3 pl-4">
       <Checkbox
         accessibilityLabel={`Done: ${title}`}
         checked={isDone}
+        disabled={unsaved}
         // With the row's height, a 44pt target around the 22pt circle.
         hitSlop={{ bottom: 11, left: 16, right: 6, top: 11 }}
         onCheckedChange={(done) => {
@@ -86,6 +92,7 @@ function SubtaskRow({
       {/* `over` stacks it over the parent's page in the iPad's inspector
           (`opensOver`), so Back and the parent's row return to the parent. */}
       <PageLink
+        disabled={unsaved}
         hint="Opens the subtask"
         href={`/task/${task.id}?over=${task.parentTaskId}`}
       >

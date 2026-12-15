@@ -228,11 +228,12 @@ export function TaskChecklist({
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
-  function remove(row: Row) {
+  /** A delete tells `onArrange`; a line made into a subtask, `onChange`. */
+  function remove(row: Row, tell = onArrange) {
     change(
       rows.filter((each) => each.key !== row.key),
       adding,
-      onArrange
+      tell
     );
     setIsClosingUp(true);
   }
@@ -247,14 +248,9 @@ export function TaskChecklist({
         { done: row.done, text: row.text.trim() },
         rows.indexOf(row)
       );
-      if (!started) {
-        return;
+      if (started) {
+        remove(row, onChange);
       }
-      change(
-        rows.filter((each) => each.key !== row.key),
-        adding
-      );
-      setIsClosingUp(true);
     };
   }
 

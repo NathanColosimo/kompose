@@ -162,6 +162,7 @@ function CarriedTask({
           done={done}
           onPress={noop}
           onToggleDone={noop}
+          subtasks={subtasks}
           title={task.title}
           width={width}
         />
