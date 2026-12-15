@@ -23,7 +23,11 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { canMoveSlot, withEditedSlot } from "@kompose/state/task-blocks";
+import {
+  canMoveSlot,
+  slotLabel,
+  withEditedSlot,
+} from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -956,8 +960,7 @@ function TaskFields({
               <CalendarClock className="size-4 shrink-0" />
               <span className="truncate">
                 {startDate
-                  ? // A split task's slot is its next open block's.
-                    `${isSplit ? "Next block" : "Start"}: ${formatPlainDate(
+                  ? `${slotLabel(isSplit, slotLocked)}: ${formatPlainDate(
                       startDate,
                       {
                         day: "numeric",

@@ -305,11 +305,8 @@ describe("completing", () => {
   });
 });
 
-test("a split task shows each block, an unsplit one its own slot, and an untimed one nothing", () => {
-  expect(taskPlacements(report).map((place) => place.block?.id)).toEqual([
-    "today",
-    "tomorrow",
-  ]);
+// A split task's blocks are checked through the calendar in day-items.test.ts.
+test("an unsplit task shows its own slot, and an untimed one nothing", () => {
   expect(taskPlacements(makeTask()).map((place) => place.block)).toEqual([
     null,
   ]);

@@ -187,6 +187,17 @@ export function canMoveSlot(task: Pick<TaskSelectDecoded, "blocks">) {
   return task.blocks.length === 0 || openBlock(task.blocks) !== undefined;
 }
 
+/**
+ * What a task's date field is called. A split task's slot is its next open
+ * block's, or its last block's once every block is confirmed.
+ */
+export function slotLabel(isSplit: boolean, slotLocked: boolean) {
+  if (!isSplit) {
+    return "Start";
+  }
+  return slotLocked ? "Last block" : "Next block";
+}
+
 /** "Mon, Dec 14 · 9 – 11 AM", or without the day when it's today. */
 export function slotWhen(slot: BlockSlot, timeZone: string): string {
   const start = slot.startDate.toZonedDateTime({

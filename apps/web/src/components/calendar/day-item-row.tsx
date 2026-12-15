@@ -174,7 +174,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface={!segment || opensFromSearch(segment) ? "calendar" : null}
+          surface={opensFromSearch({ block, task }) ? "calendar" : null}
           task={task}
         >
           <button
