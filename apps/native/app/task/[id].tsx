@@ -4,6 +4,7 @@ import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
+import { LeaveButton } from "@/components/form/form";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { Text } from "@/components/ui/text";
 import { draftFromTask } from "@/hooks/use-task-editor";
@@ -29,6 +30,8 @@ export default function EditTaskScreen() {
   if (!task) {
     return (
       <View className="flex-1 items-center justify-center p-6">
+        {/* The inspector's first page has no Back of its own. */}
+        <LeaveButton />
         {tasksQuery.isPending ? (
           <ActivityIndicator />
         ) : (

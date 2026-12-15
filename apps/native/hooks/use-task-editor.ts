@@ -10,7 +10,7 @@ import type {
   TaskQuestion,
   TaskUpdateVariables,
 } from "@kompose/state/hooks/use-tasks";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { UNSAVED_USER_ID, useTasks } from "@kompose/state/hooks/use-tasks";
 import { outsideParent, scheduleProblem } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
@@ -185,10 +185,12 @@ export function useTaskEditor({
   // Repeating and subtasks rule each other out, in the draft as when saved.
   const canRepeat =
     (parent === null && !hasSubtasks) || draft.recurrence !== null;
-  // Subtasks are one level deep, and a repeating task can't have any.
+  // Subtasks are one level deep, and a repeating task can't have any. A task
+  // the server hasn't made yet has no ID a subtask could point at.
   const canNest =
     task?.parentTaskId === null &&
     task.seriesMasterId === null &&
+    task.userId !== UNSAVED_USER_ID &&
     !draft.recurrence;
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
