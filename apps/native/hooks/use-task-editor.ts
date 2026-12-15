@@ -299,18 +299,19 @@ export function useTaskEditor({
 
   /**
    * Add time, Split and a block's choice over edits close the page as ✓
-   * does, saving its edits first. None is offered on a repeating task, so
-   * no scope applies. `write` queues behind the save at once.
+   * does, saving its edits first: the write acts on the task as saved, so
+   * it waits for the save and is dropped if the save fails. None is offered
+   * on a repeating task, so no scope applies.
    */
   function commitThen(write: () => void) {
     if (!(task && canSave)) {
       return;
     }
     if (hasChanges) {
-      commitUpdate(task, draft, "this");
-    } else {
-      onClose();
+      commitUpdate(task, draft, "this").then(write, ignoreFailure);
+      return;
     }
+    onClose();
     write();
   }
 

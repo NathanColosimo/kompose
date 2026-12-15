@@ -25,15 +25,11 @@ function makeBlock(id: string, day: string): TaskBlockDecoded {
   };
 }
 
-function task(
-  id: string,
-  blocks: TaskBlockDecoded[],
-  status: TaskSelectDecoded["status"] = "todo"
-): TaskSelectDecoded {
+function task(id: string, blocks: TaskBlockDecoded[]): TaskSelectDecoded {
   const instant = Temporal.Instant.from("2026-12-01T00:00:00Z");
   return {
     blocks,
-    completedAt: status === "done" ? instant : null,
+    completedAt: null,
     createdAt: instant,
     description: null,
     dueDate: null,
@@ -45,7 +41,7 @@ function task(
     seriesMasterId: null,
     startDate: Temporal.PlainDate.from("2026-12-14"),
     startTime: Temporal.PlainTime.from("09:00"),
-    status,
+    status: "todo",
     tags: [],
     title: id,
     updatedAt: instant,
@@ -65,22 +61,6 @@ test("a split task with a block that ended unconfirmed asks about that block, wi
     "Only time you confirm counts as worked."
   );
   expect(question?.message).toContain("11");
-});
-
-// Which block needs asking about is tested with blockToConfirmOnDone.
-test("nothing is asked for a task already done", () => {
-  expect(
-    workedQuestion(
-      [
-        task(
-          "done",
-          [makeBlock("a", "2026-12-13"), makeBlock("b", "2026-12-14")],
-          "done"
-        ),
-      ],
-      noon
-    )
-  ).toBeNull();
 });
 
 test("several tasks completed together are asked about once, for each one's block", () => {

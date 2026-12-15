@@ -331,12 +331,8 @@ export function TaskRow({
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const block = times?.block ?? null;
-  const details = taskDetails(
-    task,
-    today,
-    block,
-    useBlockState(block, timeZone)
-  );
+  const state = useBlockState(block, timeZone);
+  const details = taskDetails(task, today, block, state);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];

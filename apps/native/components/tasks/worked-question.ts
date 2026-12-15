@@ -14,8 +14,7 @@ export function workedQuestion(
   clock: Clock
 ) {
   const asked = tasks.flatMap((task) => {
-    const block =
-      task.status === "done" ? undefined : blockToConfirmOnDone(task, clock);
+    const block = blockToConfirmOnDone(task, clock);
     return block ? [{ block, task }] : [];
   });
   const [only] = asked;
