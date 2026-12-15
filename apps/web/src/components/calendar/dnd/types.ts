@@ -23,7 +23,7 @@ export type DragData =
       task: TaskSelectDecoded;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
-       * except on a continuation after midnight.
+       * except on a continuation after midnight or a covered start.
        */
       grabOffsetMinutes?: number;
     }
@@ -42,7 +42,7 @@ export type DragData =
       end: Temporal.ZonedDateTime;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
-       * except on a continuation after midnight.
+       * except on a continuation after midnight or a covered start.
        */
       grabOffsetMinutes?: number;
     }

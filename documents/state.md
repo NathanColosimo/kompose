@@ -98,6 +98,8 @@ visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
 
 `collision-utils.ts` lays out overlapping calendar items for both apps.
 
+Both grids cap simultaneous starts at four columns and use fewer in narrow days. The overflow count sits over the cards so it never shrinks them.
+
 - **Web:** items that start within 30 minutes of a group's first one sit
   side by side in it. A later one stacks on top, indented one level, so a
   long block keeps its width and its title shows. Nothing is covered before

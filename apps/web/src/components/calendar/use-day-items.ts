@@ -1,3 +1,4 @@
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import {
@@ -15,14 +16,37 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
+import { Temporal } from "temporal-polyfill";
+
+// Avoid expanding the whole task history into zoned segments on every page
+// of the hours grid. Allow an extra day for a clock change during a task.
+function mayTouchDays(
+  task: TaskSelectDecoded,
+  first: Temporal.PlainDate,
+  last: Temporal.PlainDate
+) {
+  const { startDate, startTime, durationMinutes } = task;
+  if (
+    !(startDate && startTime) ||
+    Temporal.PlainDate.compare(startDate, last) > 0
+  ) {
+    return false;
+  }
+  const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
+  const days = Math.floor(minutes / (24 * 60)) + 1;
+  return Temporal.PlainDate.compare(startDate.add({ days }), first) >= 0;
+}
 
 /**
- * Everything on each day of `windows` (the agenda's, a month's): the
+ * Everything on each day of `windows`: the
  * visible calendars' events, dated tasks, and workouts. Workouts come from
  * the day data, which covers the selected date's month and a week either
  * side, not `windows`.
  */
-export function useDayItems(windows: GoogleEventsWindow[]): {
+export function useDayItems(
+  windows: GoogleEventsWindow[],
+  visibleDays?: Temporal.PlainDate[]
+): {
   isLoading: boolean;
   items: ItemsByDay;
 } {
@@ -32,9 +56,19 @@ export function useDayItems(windows: GoogleEventsWindow[]): {
   const workouts = useAtomValue(workoutsAtom);
   const { tasksQuery } = useTasks();
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
+  const tasks = useMemo(() => {
+    const first = visibleDays?.[0];
+    const last = visibleDays?.at(-1);
+    const all = tasksQuery.data ?? [];
+    return tasksByDay(
+      first && last
+        ? all.filter((task) => mayTouchDays(task, first, last))
+        : all,
+      timeZone
+    );
+  }, [tasksQuery.data, timeZone, visibleDays]);
   const items = useMemo(() => {
     const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
-    const tasks = tasksByDay(tasksQuery.data ?? [], timeZone);
     return {
       allDay,
       allDayTasks: tasks.allDay,
@@ -42,6 +76,6 @@ export function useDayItems(windows: GoogleEventsWindow[]): {
       timed,
       workouts: workoutSegmentsByDay(workouts, timeZone),
     };
-  }, [calendars, events, tasksQuery.data, timeZone, workouts]);
+  }, [calendars, events, tasks, timeZone, workouts]);
   return { isLoading, items };
 }

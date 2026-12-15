@@ -1,9 +1,8 @@
 "use client";
 
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { pluginName } from "@kompose/plugins";
 import {
   currentDateAtom,
+  eventWindowsAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
@@ -11,14 +10,8 @@ import {
   dayMetricsByDayAtom,
   hasDayDataAtom,
   sleepsAtom,
-  workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
-import type {
-  ItemLayout,
-  PositionedItem,
-} from "@kompose/state/collision-utils";
-import { calculateCollisionLayout } from "@kompose/state/collision-utils";
+import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   memo,
@@ -29,12 +22,6 @@ import {
   useState,
 } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  clampZonedDateTime,
-  getDayBoundsZoned,
-  isoStringToZonedDateTime,
-  minutesFromMidnight,
-} from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import {
   CREATE_EVENT_REQUEST_TTL_MS,
@@ -56,14 +43,15 @@ import {
   useEventCreation,
   useEventCreationState,
 } from "./event-creation/use-event-creation";
-import { GoogleCalendarEvent } from "./events/google-event";
+import { columnsForDay } from "./event-position";
 import { SleepBand } from "./events/sleep-band";
-import { TaskEvent } from "./events/task-event";
-import { WorkoutEvent } from "./events/workout-event";
 import { keyboardCreateStart } from "./keyboard-create-start";
 import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
+import { GridEditContext } from "./time-grid/grid-edit";
 import { TimeGutter } from "./time-grid/time-gutter";
+import { TimedBlocks } from "./time-grid/timed-blocks";
+import { useDayItems } from "./use-day-items";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -71,135 +59,6 @@ const DEFAULT_SCROLL_HOUR = 7;
 const HOUR_LABEL_CLEARANCE = 12;
 /** Where the grid was scrolled when it unmounted, for Settings or another view. */
 let lastScrollTop: number | null = null;
-const EMPTY_GOOGLE_EVENTS: GoogleEventWithSource[] = [];
-
-type PositionedGoogleEvent = GoogleEventWithSource & {
-  start: Temporal.ZonedDateTime;
-  end: Temporal.ZonedDateTime;
-};
-
-type ScheduledTask = TaskSelectDecoded & {
-  startDate: Temporal.PlainDate;
-  startTime: Temporal.PlainTime;
-};
-
-interface PositionedTaskSegment {
-  end: Temporal.ZonedDateTime;
-  isFirstSegment: boolean;
-  isLastSegment: boolean;
-  start: Temporal.ZonedDateTime;
-  task: ScheduledTask;
-}
-
-/**
- * Start and end, in minutes from midnight, of an item's part on one day. An
- * end at midnight is the day's end (1440), as on a middle day of a
- * multi-day event, which runs midnight to midnight.
- */
-function dayPartMinutes(
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime
-): { endMinutes: number; startMinutes: number } {
-  const startMinutes = minutesFromMidnight(start);
-  const endMinutes = minutesFromMidnight(end);
-  return {
-    endMinutes:
-      endMinutes === 0 && Temporal.ZonedDateTime.compare(end, start) > 0
-        ? 1440
-        : endMinutes,
-    startMinutes,
-  };
-}
-
-/**
- * Clamp a positioned event to a single day's boundaries (midnight to midnight).
- * Returns null if the event doesn't overlap the given day.
- */
-function clampEventToDay(
-  event: PositionedGoogleEvent,
-  day: Temporal.PlainDate,
-  timeZone: string
-): PositionedGoogleEvent | null {
-  const { dayStart, dayEnd } = getDayBoundsZoned(day, timeZone);
-
-  if (
-    Temporal.ZonedDateTime.compare(event.end, dayStart) <= 0 ||
-    Temporal.ZonedDateTime.compare(event.start, dayEnd) >= 0
-  ) {
-    return null;
-  }
-
-  return {
-    ...event,
-    end: clampZonedDateTime(event.end, dayStart, dayEnd),
-    start: clampZonedDateTime(event.start, dayStart, dayEnd),
-  };
-}
-
-/** The event's part on each of `days` it touches; an overnight event splits at midnight. */
-function daySegments(
-  event: PositionedGoogleEvent,
-  days: Temporal.PlainDate[],
-  timeZone: string
-): PositionedGoogleEvent[] {
-  if (event.start.toPlainDate().equals(event.end.toPlainDate())) {
-    return [event];
-  }
-  return days.flatMap((day) => clampEventToDay(event, day, timeZone) ?? []);
-}
-
-/** Timed events by day key; all-day events and days outside `days` are dropped. */
-function timedEventsOnDays({
-  days,
-  googleEvents,
-  timeZone,
-}: {
-  days: Temporal.PlainDate[];
-  googleEvents: GoogleEventWithSource[];
-  timeZone: string;
-}): Map<string, PositionedGoogleEvent[]> {
-  const timed = new Map<string, PositionedGoogleEvent[]>();
-  for (const day of days) {
-    timed.set(day.toString(), []);
-  }
-
-  for (const sourceEvent of googleEvents) {
-    if (!sourceEvent.event.start.dateTime) {
-      continue;
-    }
-    const positioned = toPositionedGoogleEvent(sourceEvent, timeZone);
-    if (!positioned) {
-      continue;
-    }
-    for (const segment of daySegments(positioned, days, timeZone)) {
-      timed.get(segment.start.toPlainDate().toString())?.push(segment);
-    }
-  }
-
-  return timed;
-}
-
-function toPositionedGoogleEvent(
-  sourceEvent: GoogleEventWithSource,
-  timeZone: string
-): PositionedGoogleEvent | null {
-  const startStr =
-    sourceEvent.event.start.dateTime ?? sourceEvent.event.start.date;
-  const endStr = sourceEvent.event.end.dateTime ?? sourceEvent.event.end.date;
-
-  if (!(startStr && endStr)) {
-    return null;
-  }
-
-  try {
-    const start = isoStringToZonedDateTime(startStr, timeZone);
-    const end = isoStringToZonedDateTime(endStr, timeZone);
-    return { ...sourceEvent, end, start };
-  } catch {
-    return null;
-  }
-}
-
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
 function timeZoneLabel(timeZone: string, day: Temporal.PlainDate): string {
   const noon = day.toZonedDateTime({ plainTime: "12:00", timeZone });
@@ -210,95 +69,17 @@ function timeZoneLabel(timeZone: string, day: Temporal.PlainDate): string {
   );
 }
 
-function isScheduledTask(task: TaskSelectDecoded): task is ScheduledTask {
-  return task.startDate !== null && task.startTime !== null;
-}
-
-/**
- * Whether `task` could touch a day from `first` to `last`, using cheap date
- * math: wall-clock days, widened by one so DST shifts can't hide a day. It
- * may keep a task that doesn't touch the range (`clampTaskToDay` decides),
- * but never drops one that does.
- */
-function mayTouchDays(
-  task: ScheduledTask,
-  first: Temporal.PlainDate,
-  last: Temporal.PlainDate
-): boolean {
-  if (Temporal.PlainDate.compare(task.startDate, last) > 0) {
-    return false;
-  }
-  const startMinutes = task.startTime.hour * 60 + task.startTime.minute;
-  const spanDays =
-    Math.floor((startMinutes + task.durationMinutes) / (24 * 60)) + 1;
-  return (
-    Temporal.PlainDate.compare(task.startDate.add({ days: spanDays }), first) >=
-    0
-  );
-}
-
-function clampTaskToDay(
-  task: ScheduledTask,
-  day: Temporal.PlainDate,
-  timeZone: string
-): PositionedTaskSegment | null {
-  const start = task.startDate.toZonedDateTime({
-    plainTime: task.startTime,
-    timeZone,
-  });
-  const end = start.add({ minutes: task.durationMinutes });
-  const { dayStart, dayEnd } = getDayBoundsZoned(day, timeZone);
-
-  if (
-    Temporal.ZonedDateTime.compare(end, dayStart) <= 0 ||
-    Temporal.ZonedDateTime.compare(start, dayEnd) >= 0
-  ) {
-    return null;
-  }
-
-  const clampedStart = clampZonedDateTime(start, dayStart, dayEnd);
-  const clampedEnd = clampZonedDateTime(end, dayStart, dayEnd);
-
-  return {
-    end: clampedEnd,
-    isFirstSegment: Temporal.ZonedDateTime.compare(clampedStart, start) === 0,
-    isLastSegment: Temporal.ZonedDateTime.compare(clampedEnd, end) === 0,
-    start: clampedStart,
-    task,
-  };
-}
-
-interface DaysViewProps {
-  /** Google events (raw from API) to render separately from tasks */
-  googleEvents?: GoogleEventWithSource[];
-  /** All tasks to display (will be filtered to scheduled ones) */
-  tasks: TaskSelectDecoded[];
-}
-
-/**
- * DaysView - Displays 1-7 days starting from the current date.
- * Provides the event creation context for click-and-drag event creation.
- */
-export const DaysView = memo(function DaysViewComponent({
-  tasks,
-  googleEvents = EMPTY_GOOGLE_EVENTS,
-}: DaysViewProps) {
+export function DaysView() {
   const eventCreation = useEventCreationState();
   return (
     <EventCreationContext.Provider value={eventCreation}>
-      <DaysViewInner googleEvents={googleEvents} tasks={tasks} />
+      <DaysViewInner />
     </EventCreationContext.Provider>
   );
-});
+}
 
-/**
- * Inner component that has access to EventCreationContext.
- */
-const DaysViewInner = memo(function DaysViewInnerComponent({
-  tasks,
-  googleEvents = EMPTY_GOOGLE_EVENTS,
-}: DaysViewProps) {
-  const visibleDays = useAtomValue(visibleDaysAtom);
+const DaysViewInner = memo(function DaysViewInnerComponent() {
+  const days = useAtomValue(visibleDaysAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -307,6 +88,17 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
     scrollToNowRequestedAtom
   );
   const headerContainerRef = useRef<HTMLDivElement>(null);
+  const [gridWidth, setGridWidth] = useState(0);
+  const [pins, setPins] = useState<
+    {
+      day: string;
+      days: Temporal.PlainDate[];
+      items: ItemsByDay;
+      columns: number;
+    }[]
+  >([]);
+  const visibleDays = pins[0]?.days ?? days;
+  const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
   const [headerHeight, setHeaderHeight] = useState(49);
 
   // Event creation context for click-and-drag
@@ -398,7 +190,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
       return;
     }
 
-    const measure = () => setHeaderHeight(node.offsetHeight || 49);
+    const measure = () => {
+      setHeaderHeight(node.offsetHeight || 49);
+      setGridWidth(scrollRef.current?.clientWidth ?? node.offsetWidth);
+    };
     measure();
 
     const observer = new ResizeObserver(measure);
@@ -406,44 +201,14 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
     return () => observer.disconnect();
   }, []);
 
-  // Every scheduled task in the list (all history, plus recurring occurrences)
-  // would otherwise go through time-zone math for each visible day.
-  const nearbyScheduledTasks = useMemo(() => {
-    const first = visibleDays[0];
-    const last = visibleDays.at(-1);
-    if (!(first && last)) {
-      return [];
-    }
-    return tasks.filter(
-      (task): task is ScheduledTask =>
-        isScheduledTask(task) && mayTouchDays(task, first, last)
-    );
-  }, [tasks, visibleDays]);
-
-  // Split scheduled tasks into per-day display segments so tasks that cross
-  // midnight render in each touched day without overflowing the grid.
-  const taskSegmentsByDay = useMemo(() => {
-    const grouped = new Map<string, PositionedTaskSegment[]>();
-
-    for (const day of visibleDays) {
-      grouped.set(
-        day.toString(),
-        nearbyScheduledTasks.flatMap((task) => {
-          const segment = clampTaskToDay(task, day, timeZone);
-          return segment ? [segment] : [];
-        })
-      );
-    }
-
-    return grouped;
-  }, [visibleDays, nearbyScheduledTasks, timeZone]);
-
-  const timedEventsByDay = useMemo(
-    () => timedEventsOnDays({ days: visibleDays, googleEvents, timeZone }),
-    [visibleDays, googleEvents, timeZone]
-  );
-
-  const hasGoogleEvents = googleEvents.length > 0;
+  const windows = useAtomValue(eventWindowsAtom);
+  const { items } = useDayItems(windows, visibleDays);
+  // Another editor can open while this one waits for a save.
+  function pinLayout(day: string, snapshot: ItemsByDay) {
+    const layout = { day, days: visibleDays, items: snapshot, columns };
+    setPins((current) => [...current, layout]);
+    return () => setPins((current) => current.filter((pin) => pin !== layout));
+  }
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -453,78 +218,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
   // move when paging to days without data.
   const showStatsRow = useAtomValue(hasDayDataAtom);
 
-  // Every loaded sleep and workout, not only the visible days': one that
-  // crosses midnight shows on both days, and SleepBand and WorkoutEvent clamp
-  // it to their column.
   const sleeps = useAtomValue(sleepsAtom);
-  const workouts = useAtomValue(workoutsAtom);
-
-  // Calculate collision layouts for all visible days
-  // Combines tasks, google events, and workouts into unified collision groups
-  const collisionLayoutsByDay = useMemo(() => {
-    const layoutsByDay = new Map<string, Map<string, ItemLayout>>();
-
-    for (const day of visibleDays) {
-      const dayKey = day.toString();
-      const dayTaskSegments = taskSegmentsByDay.get(dayKey) ?? [];
-      const dayGoogleEvents = timedEventsByDay.get(dayKey) ?? [];
-
-      // Convert task segments to PositionedItems. Segments are already
-      // clamped to day boundaries, matching the rendered task blocks.
-      const taskItems: PositionedItem[] = dayTaskSegments.map((segment) => ({
-        ...dayPartMinutes(segment.start, segment.end),
-        id: `task-${segment.task.id}`,
-        type: "task" as const,
-      }));
-
-      // Convert google events to PositionedItems.
-      // Events are already clamped to day boundaries by buildGoogleEventMaps.
-      const googleItems: PositionedItem[] = dayGoogleEvents.map((ge) => {
-        const { endMinutes, startMinutes } = dayPartMinutes(ge.start, ge.end);
-        return {
-          endMinutes:
-            endMinutes > startMinutes ? endMinutes : startMinutes + 30,
-          id: `google-${ge.accountId}-${ge.calendarId}-${ge.event.id}`,
-          startMinutes,
-          type: "google-event" as const,
-        };
-      });
-
-      // Convert workouts to PositionedItems, clamped to this day.
-      const { dayStart, dayEnd } = getDayBoundsZoned(day, timeZone);
-
-      const { compare } = Temporal.ZonedDateTime;
-      const workoutItems: PositionedItem[] = workouts.flatMap((workout) => {
-        const wStart = isoStringToZonedDateTime(workout.startAt, timeZone);
-        const wEnd = isoStringToZonedDateTime(workout.endAt, timeZone);
-        if (compare(wEnd, dayStart) <= 0 || compare(wStart, dayEnd) >= 0) {
-          return [];
-        }
-        const clampedStart = clampZonedDateTime(wStart, dayStart, dayEnd);
-        const clampedEnd = clampZonedDateTime(wEnd, dayStart, dayEnd);
-        const { endMinutes, startMinutes } = dayPartMinutes(
-          clampedStart,
-          clampedEnd
-        );
-        return {
-          endMinutes: Math.max(endMinutes, startMinutes + 15),
-          id: `workout-${workout.id}`,
-          startMinutes,
-          type: "workout" as const,
-        };
-      });
-
-      // Calculate layout for all items on this day
-      const allItems = [...taskItems, ...googleItems, ...workoutItems];
-      // Blocks are at least 20px tall, a 15-minute slot (event-position.ts).
-      const layout = calculateCollisionLayout(allItems, {
-        minDrawnMinutes: 15,
-      });
-      layoutsByDay.set(dayKey, layout);
-    }
-
-    return layoutsByDay;
-  }, [visibleDays, taskSegmentsByDay, timedEventsByDay, workouts, timeZone]);
 
   // Each day column width as percentage of the parent container
   const dayColumnWidth = `${100 / visibleDays.length}%`;
@@ -597,8 +291,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
             </div>
 
             <AllDayRow
+              byDay={items.allDay}
               days={visibleDays}
-              googleEvents={googleEvents}
               timeZone={timeZone}
             />
           </div>
@@ -614,10 +308,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
           <div className="flex w-full">
             {visibleDays.map((day) => {
               const dayKey = day.toString();
-              const dayTaskSegments = taskSegmentsByDay.get(dayKey) ?? [];
-              const dayGoogleEvents = timedEventsByDay.get(dayKey) ?? [];
-              const dayLayouts = collisionLayoutsByDay.get(dayKey);
-
+              const pinned = pins.find((pin) => pin.day === dayKey)?.items;
               return (
                 <DayColumn
                   date={day}
@@ -642,85 +333,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent({
                       timeZone={timeZone}
                     />
                   ))}
-                  {/* One list in start order (the layout's z order), so
-                      Tab moves through the day's events and tasks in time
-                      order. */}
-                  {[
-                    ...(hasGoogleEvents
-                      ? dayGoogleEvents.map(
-                          ({
-                            event,
-                            start,
-                            end,
-                            calendarId,
-                            accountId,
-                          }: PositionedGoogleEvent) => {
-                            const layoutKey = `google-${accountId}-${calendarId}-${event.id}`;
-                            const layout = dayLayouts?.get(layoutKey);
-                            return {
-                              node: (
-                                <GoogleCalendarEvent
-                                  accountId={accountId}
-                                  calendarId={calendarId}
-                                  end={end}
-                                  event={event}
-                                  // Keyed by identity, not times: a time change keeps the
-                                  // block (and an open editor's draft) mounted.
-                                  key={layoutKey}
-                                  layout={layout}
-                                  start={start}
-                                />
-                              ),
-                              order: layout?.zIndex ?? 0,
-                            };
-                          }
-                        )
-                      : []),
-                    ...dayTaskSegments.map((segment) => {
-                      const layoutKey = `task-${segment.task.id}`;
-                      const layout = dayLayouts?.get(layoutKey);
-                      return {
-                        node: (
-                          <TaskEvent
-                            isFirstSegment={segment.isFirstSegment}
-                            isLastSegment={segment.isLastSegment}
-                            key={layoutKey}
-                            layout={layout}
-                            segmentEnd={segment.end}
-                            segmentStart={segment.start}
-                            task={segment.task}
-                          />
-                        ),
-                        order: layout?.zIndex ?? 0,
-                      };
-                    }),
-                    ...workouts.flatMap((workout) => {
-                      const layout = dayLayouts?.get(`workout-${workout.id}`);
-                      if (!layout) {
-                        return [];
-                      }
-                      return [
-                        {
-                          node: (
-                            <WorkoutEvent
-                              columnDate={day}
-                              details={workout.details}
-                              end={workout.endAt}
-                              key={workout.id}
-                              layout={layout}
-                              source={pluginName(workout.pluginId)}
-                              start={workout.startAt}
-                              timeZone={timeZone}
-                              title={workout.title}
-                            />
-                          ),
-                          order: layout.zIndex,
-                        },
-                      ];
-                    }),
-                  ]
-                    .sort((a, b) => a.order - b.order)
-                    .map(({ node }) => node)}
+                  <GridEditContext
+                    value={() => pinLayout(dayKey, pinned ?? items)}
+                  >
+                    <TimedBlocks
+                      day={dayKey}
+                      items={items}
+                      maxColumns={columns}
+                      pinned={pinned}
+                    />
+                  </GridEditContext>
                 </DayColumn>
               );
             })}

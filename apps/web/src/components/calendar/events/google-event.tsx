@@ -6,7 +6,7 @@ import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
-import type { ItemLayout } from "@kompose/state/collision-utils";
+import type { PositionedGoogleEvent } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
@@ -18,21 +18,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { openOnEnterOrSpace } from "@/lib/keyboard";
-import {
-  isoStringToZonedDateTime,
-  zonedDateTimeToDate,
-} from "@/lib/temporal-utils";
+import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
-import {
-  BLOCK_RAISE_CLASS,
-  blockHorizontalStyle,
-  blockStackStyle,
-  calculateEventPosition,
-  GRIP_PROPS,
-} from "../event-position";
+import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
@@ -47,45 +38,27 @@ function eventDetails(event: GoogleEvent): BlockDetail[] {
   return place ? [{ icon: MapPin, label: place }] : [];
 }
 
-interface GoogleCalendarEventProps {
-  accountId: string;
-  calendarId: string;
-  end: Temporal.ZonedDateTime;
-  event: GoogleEvent;
-  /** Placement among overlapping items on its day. */
-  layout?: ItemLayout;
-  start: Temporal.ZonedDateTime;
-}
-
 export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
-  event,
-  start,
-  end,
-  accountId,
-  calendarId,
-  layout,
-}: GoogleCalendarEventProps) {
+  source: {
+    accountId,
+    calendarId,
+    event,
+    accessRole,
+    calendarBackgroundColor,
+    calendarForegroundColor,
+  },
+  start: shownStart,
+  end: shownEnd,
+  segmentStart: start,
+  segmentEnd: end,
+  uncoveredMinutes,
+}: PositionedGoogleEvent & { uncoveredMinutes: number }) {
   const durationMinutes = Math.max(
     1,
     Math.round(end.since(start).total({ unit: "minutes" }))
   );
-  const calendars = useAtomValue(googleCalendarsDataAtom);
-  // The event's calendar: its colors, and whether the user can write to it.
-  const calendar = calendars.find(
-    (c) => c.accountId === accountId && c.calendar.id === calendarId
-  );
-  const accessRole = calendar?.calendar.accessRole;
   const editBlockedReason = calendarEventEditBlockReason(event, accessRole);
   const isEditable = editBlockedReason === null;
-  // An overnight event is drawn as one part per day (start/end). Its text,
-  // editor, and drags use the whole event's times, so editing or moving
-  // the second day's part never cuts the event at midnight.
-  const shownStart = event.start.dateTime
-    ? isoStringToZonedDateTime(event.start.dateTime, start.timeZoneId)
-    : start;
-  const shownEnd = event.end.dateTime
-    ? isoStringToZonedDateTime(event.end.dateTime, end.timeZoneId)
-    : end;
   const hasStartEdge = start.equals(shownStart);
   const hasEndEdge = end.equals(shownEnd);
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
@@ -146,25 +119,15 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const { top, height } = calculateEventPosition(start, durationMinutes);
-
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(accountId)
   );
   const { background: backgroundColor } = resolveGoogleEventColors({
-    calendarBackgroundColor: calendar?.calendar.backgroundColor,
-    calendarForegroundColor: calendar?.calendar.foregroundColor,
+    calendarBackgroundColor,
+    calendarForegroundColor,
     colorId: event.colorId,
     palette: normalizedPalette?.event,
   });
-
-  const style: React.CSSProperties = {
-    ...blockHorizontalStyle(layout),
-    height,
-    position: "absolute",
-    top,
-    ...blockStackStyle(layout?.zIndex),
-  };
 
   const eventColorStyle = eventColor(backgroundColor);
   const details = useMemo(() => eventDetails(event), [event]);
@@ -174,12 +137,12 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     <div
       className={cn(
         "group pointer-events-auto relative rounded-md pt-px",
-        BLOCK_RAISE_CLASS,
+        "focus-visible:ring-ring/60 h-full focus-visible:ring-2 focus-visible:outline-none",
         isEditable ? "cursor-grab" : "cursor-default opacity-90",
         isDragging || isMoving ? "opacity-0" : ""
       )}
       ref={setNodeRef}
-      style={style}
+      title={event.summary || "(No title)"}
       {...attributes}
       {...ownPresses(listeners)}
       // A read-only event can't be dragged, but it still opens its details,
@@ -192,12 +155,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       <div
         className={cn(
           "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
-          Math.min(
-            durationMinutes,
-            layout?.uncoveredMinutes ?? durationMinutes
-          ) < 30
-            ? "py-0"
-            : "py-1",
+          Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
           isEditable ? "" : "pr-5"
         )}
         style={eventColorStyle}
@@ -209,7 +167,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           shownStart={shownStart}
           start={start}
           title={event.summary || "(No title)"}
-          uncoveredMinutes={layout?.uncoveredMinutes}
+          uncoveredMinutes={uncoveredMinutes}
         />
         {!isEditable && editBlockedReason ? (
           <Tooltip>

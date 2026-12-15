@@ -93,7 +93,7 @@ test("an all-day event is on each day up to its exclusive end", () => {
   expect(timed.size).toBe(0);
 });
 
-test("a task is at least fifteen minutes long, one with a day and no time is all day, and an unscheduled one is left out", () => {
+test("a timed task keeps its duration, a dated task without a time is all day, and an unscheduled one is left out", () => {
   const task = (fields: Partial<TaskSelectDecoded>) =>
     ({ status: "todo", ...fields }) as TaskSelectDecoded;
   const { allDay, timed } = tasksByDay(
@@ -120,7 +120,7 @@ test("a task is at least fifteen minutes long, one with a day and no time is all
     ],
     TIME_ZONE
   );
-  expect(parts(timed)).toEqual({ "2026-12-02": ["09:00–09:15"] });
+  expect(parts(timed)).toEqual({ "2026-12-02": ["09:00–09:05"] });
   // The open ones first.
   expect(
     allDay.get("2026-12-02")?.map((item) => `${item.task.id} ${item.date}`)
@@ -154,4 +154,15 @@ test("a night's sleep is on both of its days, and a nap on one", () => {
     false,
     true,
   ]);
+});
+
+test("five minutes near midnight stay on one day when layout supplies the minimum height", () => {
+  const task = {
+    durationMinutes: 5,
+    startDate: Temporal.PlainDate.from("2026-12-02"),
+    startTime: Temporal.PlainTime.from("23:50"),
+    status: "todo",
+  } as TaskSelectDecoded;
+  const { timed } = tasksByDay([task], TIME_ZONE);
+  expect(parts(timed)).toEqual({ "2026-12-02": ["23:50–23:55"] });
 });

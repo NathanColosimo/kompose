@@ -349,6 +349,48 @@ describe("calculateCollisionLayout", () => {
     });
   });
 
+  test("an expired item never resumes or takes the next free lane", () => {
+    for (const maxColumns of [1, 4]) {
+      const layout = calculateCollisionLayout(
+        [
+          ...Array.from({ length: maxColumns }, (_, i) =>
+            item(String(i), at(9), at(9, 15))
+          ),
+          item("short", at(9, 10), at(9, 15)),
+          item("next", at(9, 20), at(9, 25)),
+        ],
+        { maxColumns, stacks: maxColumns === 1 }
+      );
+      expect(layout.get("short")?.continuesFrom).toBeNull();
+      expect(layout.get("next")?.hiddenBy).toBeNull();
+    }
+  });
+
+  test("a resumed block gives back its lane when its visible part ends", () => {
+    const items = [
+      item("a", at(9), at(9, 15)),
+      item("b", at(9, 10), at(9, 20)),
+      item("c", at(9, 20), at(9, 25)),
+    ];
+    for (const maxColumns of [1, 4]) {
+      const others = Array.from({ length: maxColumns - 1 }, (_, i) =>
+        item(String(i), at(9), at(10))
+      );
+      const web = calculateCollisionLayout([...others, ...items], {
+        maxColumns,
+      });
+      expect(web.get("b")?.continuesFrom).toBe(at(9, 15));
+      expect(web.get("b")?.uncoveredMinutes).toBe(5);
+      expect(web.get("c")?.hiddenBy).toBeNull();
+    }
+    const phone = calculateCollisionLayout(items, {
+      maxColumns: 1,
+      stacks: false,
+    });
+    expect(phone.get("b")?.uncoveredMinutes).toBe(15);
+    expect(phone.get("c")?.hiddenBy).toBe("b");
+  });
+
   test("leaves no lane free while a hidden item runs", () => {
     for (const items of busyDays(500)) {
       for (const maxColumns of [1, 2, 3]) {
@@ -378,6 +420,19 @@ describe("calculateCollisionLayout", () => {
           }
         }
       }
+    }
+  });
+
+  test("a crowded group of long events keeps a titled lane", () => {
+    const options = { maxColumns: 1, railMinutes: 180, stacks: false };
+    const long = ["a", "b", "c", "d", "e"].map((id) => item(id, at(9), at(14)));
+    for (const group of [long, [...long, item("meeting", at(10), at(11))]]) {
+      const layout = calculateCollisionLayout(group, options);
+      expect(layout.get("a")).toMatchObject({
+        rail: null,
+        rails: 0,
+        totalColumns: 1,
+      });
     }
   });
 

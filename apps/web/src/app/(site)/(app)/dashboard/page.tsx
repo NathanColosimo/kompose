@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  currentDateAtom,
-  eventWindowsAtom,
-} from "@kompose/state/atoms/current-date";
-import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
-import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { currentDateAtom } from "@kompose/state/atoms/current-date";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -141,7 +135,7 @@ function DashboardCalendarGrid() {
       {
         {
           agenda: <AgendaView />,
-          days: <DashboardDaysView />,
+          days: <DaysView />,
           month: <MonthView />,
         }[view]
       }
@@ -149,20 +143,6 @@ function DashboardCalendarGrid() {
       <RecurringDeleteDialog />
     </>
   );
-}
-
-function DashboardDaysView() {
-  const windows = useAtomValue(eventWindowsAtom);
-  const visibleGoogleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
-  const { tasksQuery } = useTasks();
-  const { events: googleEvents } = useGoogleEvents({
-    visibleCalendars: visibleGoogleCalendars,
-    windows,
-  });
-
-  const tasks = tasksQuery.data ?? [];
-
-  return <DaysView googleEvents={googleEvents} tasks={tasks} />;
 }
 
 function CalendarGridPlaceholder() {

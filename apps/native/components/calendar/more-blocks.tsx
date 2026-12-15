@@ -116,7 +116,6 @@ export function MoreMenu({
 /** A badge takes touches this far past its left, top and bottom edges. */
 const BADGE_SLOP_PT = { left: 16, vertical: 8 };
 
-/** A control's grey: as a white card it read as an event with no title. */
 export function MoreBlocks({
   children,
   count,
@@ -145,9 +144,9 @@ export function MoreBlocks({
             marginTop: BADGE_SLOP_PT.vertical,
           }}
         >
-          <View className="bg-muted h-full items-center justify-center rounded-[5px]">
+          <View className="h-full items-center justify-center rounded-[5px] bg-red-700">
             <Text
-              className="font-sans-medium text-[11px] leading-[13px]"
+              className="font-sans-medium text-[11px] leading-[13px] text-white"
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
               numberOfLines={1}
             >
