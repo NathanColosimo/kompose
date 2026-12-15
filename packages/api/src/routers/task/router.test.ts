@@ -650,7 +650,7 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       }
       const step = await api.create({ parentTaskId: from.id, title: "Step" });
       // Sent together, as an agent's parallel calls can.
-      const [moved] = await Promise.allSettled([
+      const [moved, deleted] = await Promise.allSettled([
         api.update({
           id: step.id,
           scope: "this",
@@ -658,10 +658,16 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
         }),
         api.delete(from.id),
       ]);
+      expect(deleted.status).toBe("fulfilled");
       const left = await api.list({ parentTaskId: to.id });
       // Moved first, it survives; deleted with its old parent first, the
       // move says it's gone instead of succeeding.
-      expect(left.length === 1).toBe(moved.status === "fulfilled");
+      if (moved.status === "fulfilled") {
+        expect(left).toHaveLength(1);
+      } else {
+        expect(moved.reason).toMatchObject({ code: "NOT_FOUND" });
+        expect(left).toHaveLength(0);
+      }
     });
   });
 });
