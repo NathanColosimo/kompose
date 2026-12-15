@@ -638,5 +638,30 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       await api.delete(parent.id);
       expect((await api.list({})).map(({ id }) => id)).toEqual([kept.id]);
     });
+
+    test("a subtask moved away while its old parent is deleted isn't lost", async () => {
+      const api = await newUser();
+      const [from, to] = await Promise.all([
+        api.create(project),
+        api.create(project),
+      ]);
+      if (!(from && to)) {
+        return expect.unreachable();
+      }
+      const step = await api.create({ parentTaskId: from.id, title: "Step" });
+      // Sent together, as an agent's parallel calls can.
+      const [moved] = await Promise.allSettled([
+        api.update({
+          id: step.id,
+          scope: "this",
+          task: { parentTaskId: to.id },
+        }),
+        api.delete(from.id),
+      ]);
+      const left = await api.list({ parentTaskId: to.id });
+      // Moved first, it survives; deleted with its old parent first, the
+      // move says it's gone instead of succeeding.
+      expect(left.length === 1).toBe(moved.status === "fulfilled");
+    });
   });
 });

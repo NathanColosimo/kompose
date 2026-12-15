@@ -1353,7 +1353,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           task.startDate
         );
       }
-    });
+    }, inUserTransaction);
 
     /**
      * Puts `subtaskIds` first among the parent's subtasks, in that order,
