@@ -39,6 +39,8 @@ const monthlyRecurrence = z.object({
 });
 
 const yearlyRecurrence = z.object({
+  // A split can start on Feb 28 even when the yearly task is for Feb 29.
+  byMonthDay: z.number().int().min(1).max(31).optional(),
   freq: z.literal("YEARLY"),
   interval: z.number().int().positive().default(1),
 });
