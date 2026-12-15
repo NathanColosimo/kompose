@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
+    "audit:task-series": "bun src/offline/audit.ts",
     "test": "bun test --isolate src",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
   },
