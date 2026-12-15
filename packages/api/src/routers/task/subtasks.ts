@@ -23,11 +23,10 @@ export type SubtaskNestingError =
 
 /**
  * Why `task` can't be a subtask of `parent`, or null when it can. Subtasks
- * are one level deep, and neither side may repeat. `task.id` is unset for a
- * task not yet created.
+ * are one level deep, and neither side may repeat.
  */
 export function subtaskNestingError(
-  task: { hasSubtasks: boolean; id?: string; recurring: boolean },
+  task: { hasSubtasks: boolean; id: string; recurring: boolean },
   parent: {
     id: string;
     parentTaskId: string | null;

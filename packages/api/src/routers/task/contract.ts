@@ -275,7 +275,7 @@ export const updateTask = oc
       moveSubtasksInside: z
         .boolean()
         .describe(
-          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates inside instead of refusing the update."
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates inside instead of refusing the update. A timed subtask keeps its time and length when a day inside fits it; one too long for the days left is shortened to end at midnight after the due day."
         )
         .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */

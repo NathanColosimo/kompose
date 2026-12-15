@@ -464,6 +464,24 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
       expect(byId(changed, open.id).status).toBe("done");
     });
 
+    test("a parent finishing its subtasks and a subtask's own edit take turns", async () => {
+      const api = await newUser();
+      const parent = await api.create(project);
+      const step = await api.create({ parentTaskId: parent.id, title: "Step" });
+      // Sent together, as two devices or an agent's parallel calls can.
+      await Promise.all([
+        api.update({
+          completeOpenSubtasks: true,
+          id: parent.id,
+          scope: "this",
+          task: { status: "done" },
+        }),
+        api.update({ id: step.id, scope: "this", task: { status: "todo" } }),
+      ]);
+      const { completedAt, status } = byId(await api.list({}), step.id);
+      expect(completedAt === null).toBe(status !== "done");
+    });
+
     test("a subtask's status never changes its parent's", async () => {
       const api = await newUser();
       const parent = await api.create(project);

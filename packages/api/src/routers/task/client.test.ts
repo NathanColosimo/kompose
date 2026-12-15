@@ -72,6 +72,7 @@ async function saveFollowing(
   const db = {
     // Queries inside join the transaction through the SQL client, not `tx`.
     transaction: <A>(run: () => A) => run(),
+    execute: () => Effect.succeed([]),
     select: () => ({
       from: () => ({
         where: (condition: SQL) => {

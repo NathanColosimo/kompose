@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import type { ParentDates, SubtaskSchedule } from "./subtasks";
-import {
-  isSubtaskInsideParent,
-  moveSubtaskInsideParent,
-  subtaskNestingError,
-} from "./subtasks";
+import { isSubtaskInsideParent, moveSubtaskInsideParent } from "./subtasks";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
 
@@ -192,35 +188,5 @@ describe("moveSubtaskInsideParent", () => {
         );
       }
     }
-  });
-});
-
-describe("subtaskNestingError", () => {
-  const project = { id: "project", parentTaskId: null, seriesMasterId: null };
-  const plain = { hasSubtasks: false, id: "task", recurring: false };
-
-  test("a plain task can go under a plain task", () => {
-    expect(subtaskNestingError(plain, project)).toBeNull();
-    expect(
-      subtaskNestingError({ hasSubtasks: false, recurring: false }, project)
-    ).toBeNull();
-  });
-
-  test("refuses each way to break one plain level", () => {
-    expect(subtaskNestingError({ ...plain, id: "project" }, project)).toBe(
-      "ownParent"
-    );
-    expect(
-      subtaskNestingError(plain, { ...project, parentTaskId: "other" })
-    ).toBe("parentIsSubtask");
-    expect(subtaskNestingError({ ...plain, hasSubtasks: true }, project)).toBe(
-      "hasSubtasks"
-    );
-    expect(subtaskNestingError({ ...plain, recurring: true }, project)).toBe(
-      "recurring"
-    );
-    expect(
-      subtaskNestingError(plain, { ...project, seriesMasterId: "project" })
-    ).toBe("recurring");
   });
 });

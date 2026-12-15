@@ -88,7 +88,7 @@ export const mcpRouter = {
     description:
       'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Returns every task that changed, including subtasks it moved or completed. ' +
       SUBTASKS +
-      " New dates that would leave a task's subtasks outside are refused with SUBTASKS_OUTSIDE_PARENT, listing them; ask the user, then retry with moveSubtasksInside: true to move them inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
+      " New dates that would leave a task's subtasks outside are refused with SUBTASKS_OUTSIDE_PARENT, listing them; ask the user, saying that a timed subtask too long for the new days gets shorter, then retry with moveSubtasksInside: true to move them inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
     name: "update_task",
     title: "Update task",
   }),

@@ -9,7 +9,17 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import type { SQL } from "drizzle-orm";
-import { and, asc, EmptyFilter, eq, gte, inArray, max, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  EmptyFilter,
+  eq,
+  gte,
+  inArray,
+  max,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -107,10 +117,7 @@ const dbSelectById = (userId: string, taskId: string) =>
       .pipe(Effect.orDie);
   });
 
-/**
- * Updates the parent's subtasks that match `where`. One moved to another
- * parent since it was read is skipped.
- */
+/** Updates the parent's subtasks that match `where`. */
 const dbUpdateSubtasks = (
   userId: string,
   parentTaskId: string,
@@ -920,15 +927,7 @@ const writeEdit = Effect.fn("writeEdit")(function* ({
     // Edit this task alone, marked as an exception to its series.
     return yield* dbUpdate(userId, task.id, { ...dbInput, isException: true });
   }
-  // Nothing to write. Lock the row and read it again, so the subtask rules
-  // see a reschedule that committed after the caller read it.
-  const db = yield* Database;
-  return yield* db
-    .select()
-    .from(taskTable)
-    .where(and(eq(taskTable.id, task.id), eq(taskTable.userId, userId)))
-    .for("update")
-    .pipe(Effect.orDie);
+  return [task];
 });
 
 /** For an update: what may happen to the task's subtasks. */
@@ -953,12 +952,8 @@ function toSchedule(task: TaskSelect): SubtaskSchedule {
   };
 }
 
-/**
- * The parents, failing when one isn't the user's. They stay locked until the
- * write commits, so a subtask saved against a parent's old dates and the
- * parent's new dates can't both pass.
- */
-const lockParents = (
+/** The parents, failing when one isn't the user's. */
+const selectParents = (
   userId: string,
   parentTaskIds: ReadonlyArray<string | null | undefined>
 ) =>
@@ -972,7 +967,6 @@ const lockParents = (
       .select()
       .from(taskTable)
       .where(and(inArray(taskTable.id, ids), eq(taskTable.userId, userId)))
-      .for("update")
       .pipe(Effect.orDie);
     if (parents.length < ids.length) {
       return yield* Effect.fail(
@@ -1053,11 +1047,11 @@ const updateSubtasksOf = Effect.fn("updateSubtasksOf")(function* (
 });
 
 /**
- * Locks the parent `task` will have before the edit locks the task itself, the
- * order a parent's own update locks them in. Series edits can replace or
- * delete a series task's rows, so one can't take a parent.
+ * Fails for a parent the edit can't give `task`, before the write. Series
+ * edits can replace or delete a series task's rows, so one can't take a
+ * parent.
  */
-const lockParentBeforeEdit = Effect.fn("lockParentBeforeEdit")(function* (
+const checkNewParent = Effect.fn("checkNewParent")(function* (
   userId: string,
   task: TaskSelect,
   parentTaskId: string | null | undefined
@@ -1067,10 +1061,10 @@ const lockParentBeforeEdit = Effect.fn("lockParentBeforeEdit")(function* (
       new InvalidTaskError({ message: nestingMessages.recurring })
     );
   }
-  yield* lockParents(userId, [parentTaskId ?? task.parentTaskId]);
+  yield* selectParents(userId, [parentTaskId]);
 });
 
-/** Where a task added under the locked `parentTaskId` goes: last. */
+/** Where a task added under `parentTaskId` goes: last. */
 const nextSubtaskPosition = Effect.fn("nextSubtaskPosition")(function* (
   parentTaskId: string
 ) {
@@ -1089,7 +1083,7 @@ const checkParents = Effect.fn("checkParents")(function* (
   written: TaskSelect[],
   subtasks: TaskSelect[]
 ) {
-  const parents = yield* lockParents(
+  const parents = yield* selectParents(
     userId,
     written.map((task) => task.parentTaskId)
   );
@@ -1155,13 +1149,22 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
 });
 
 /**
- * Runs a write in one transaction, so a broken subtask rule rolls it all
- * back. Queries inside join it.
+ * Runs a write by `userId` in one transaction, so a broken subtask rule rolls
+ * it all back. Queries inside join it. The user's task writes take turns: a
+ * subtask saved against its parent's old dates, or a parent finishing its
+ * subtasks, then reads what the other write left.
  */
-const inTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+const inUserTransaction = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  userId: string
+) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db.transaction(() => effect);
+    return yield* db.transaction(() =>
+      db
+        .execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`)
+        .pipe(Effect.orDie, Effect.andThen(effect))
+    );
   }).pipe(
     // The transaction failing to begin or commit.
     Effect.catchTag("SqlError", Effect.die)
@@ -1214,7 +1217,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
 
       const { parentTaskId } = taskInput;
-      yield* lockParents(userId, [parentTaskId]);
+      yield* selectParents(userId, [parentTaskId]);
       const subtaskPosition = parentTaskId
         ? yield* nextSubtaskPosition(parentTaskId)
         : 0;
@@ -1240,7 +1243,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         userId,
         tasks.map((task) => task.id)
       );
-    }, inTransaction);
+    }, inUserTransaction);
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
       userId: string,
@@ -1269,7 +1272,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         ),
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
-      yield* lockParentBeforeEdit(userId, task, edits.parentTaskId);
+      yield* checkNewParent(userId, task, edits.parentTaskId);
       // A task moved under a parent goes last.
       const dbInput =
         edits.parentTaskId && edits.parentTaskId !== task.parentTaskId
@@ -1318,7 +1321,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         userId,
         [...updatedTasks, ...changedSubtasks].map(({ id }) => id)
       );
-    }, inTransaction);
+    }, inUserTransaction);
 
     const deleteTask = Effect.fn("TaskService.deleteTask")(function* (
       userId: string,
@@ -1363,7 +1366,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", parentTaskId);
-      yield* lockParents(userId, [parentTaskId]);
+      yield* selectParents(userId, [parentTaskId]);
       const db = yield* Database;
       const subtasks = yield* db
         .select()
@@ -1408,7 +1411,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       return reordered.toSorted(
         (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
       );
-    }, inTransaction);
+    }, inUserTransaction);
 
     return {
       createTask,

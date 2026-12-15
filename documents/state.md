@@ -137,7 +137,9 @@ notes (`checklist.ts`), with no dates or status of their own.
   server and both apps import, so an editor can refuse what the server would.
   The server checks every write after making it, inside one transaction, so a
   write that breaks a rule leaves nothing behind whatever path made it
-  (create, an edit, a conversion to a series).
+  (create, an edit, a conversion to a series). A user's task writes take
+  turns on a transaction-scoped advisory lock, so two devices, or an agent's
+  parallel tool calls, each check the rules against what the other left.
 - **One level, never repeating, same user.** Recurrence would copy one
   parent's subtasks into every occurrence, so it is refused both ways.
 - **Dates:** a subtask's start and due dates each fall within the parent's,
