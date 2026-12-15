@@ -1009,7 +1009,7 @@ const updateSubtasksOf = Effect.fn("updateSubtasksOf")(function* (
       ...(yield* dbUpdateSubtasks(
         userId,
         parent.id,
-        { status: "done" },
+        { completedAt: new Date().toISOString(), status: "done" },
         ne(taskTable.status, "done")
       ))
     );

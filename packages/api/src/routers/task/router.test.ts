@@ -437,6 +437,7 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
         expect(changed.map(({ id }) => id).sort()).toEqual(
           [parent.id, open.id].sort()
         );
+        expect(byId(changed, open.id).completedAt).not.toBeNull();
         expect(new Set((await statuses()).map(([, status]) => status))).toEqual(
           new Set(["done"])
         );
