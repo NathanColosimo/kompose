@@ -571,6 +571,11 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
         if (!(outline && draft && proofread)) {
           return expect.unreachable();
         }
+        // Created at once, each still gets a place of its own.
+        expect(
+          new Set([outline, draft, proofread].map((t) => t.subtaskPosition))
+            .size
+        ).toBe(3);
         const reordered = await api.reorderSubtasks({
           parentTaskId: parent.id,
           subtaskIds: [proofread.id, outline.id, draft.id],
