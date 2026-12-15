@@ -2,7 +2,11 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { canMoveSlot, withEditedSlot } from "@kompose/state/task-blocks";
+import {
+  canMoveSlot,
+  slotLabel,
+  withEditedSlot,
+} from "@kompose/state/task-blocks";
 import {
   formatDayLabel,
   formatDuration,
@@ -195,7 +199,7 @@ function TaskScheduleRows({
   return (
     <>
       <FormRow
-        label="Start"
+        label={slotLabel(isSplit, slotLocked)}
         trailing={
           <>
             <FormChip
