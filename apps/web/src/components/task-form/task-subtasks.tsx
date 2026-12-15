@@ -163,6 +163,8 @@ function SubtaskRow({
   );
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
+  // Until the server has made it, it has no ID a tick or its editor could use.
+  const unsaved = task.userId === UNSAVED_USER_ID;
 
   return (
     <li
@@ -182,11 +184,13 @@ function SubtaskRow({
         aria-label={`Done: ${task.title}`}
         checked={isDone}
         className="rounded-full"
+        disabled={unsaved}
         onCheckedChange={(checked) => onDone(checked === true)}
       />
       <button
         aria-label={`Open ${title}`}
         className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left text-sm outline-none focus-visible:ring-2"
+        disabled={unsaved}
         onClick={onOpen}
         type="button"
       >

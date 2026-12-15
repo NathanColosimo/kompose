@@ -17,7 +17,8 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
-import { safe } from "@orpc/client";
+import type { InferClientError } from "@orpc/client";
+import { isDefinedError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   keepPreviousData,
@@ -71,15 +72,6 @@ export interface TaskUpdateVariables {
   moveSubtasksInside?: boolean;
   scope: UpdateScope;
   task: TaskUpdateDecoded;
-}
-
-/** The server refused a parent's new dates for leaving these subtasks outside. */
-class SubtasksOutsideParentError extends Error {
-  readonly subtasks: { id: string; title: string }[];
-  constructor(error: Error, subtasks: { id: string; title: string }[]) {
-    super(error.message, { cause: error });
-    this.subtasks = subtasks;
-  }
 }
 
 /**
@@ -170,32 +162,24 @@ export function updateTaskMutationOptions(
   return {
     ...TASK_WRITES,
     mutationFn: async ({ task, ...variables }: TaskUpdateVariables) => {
-      const { data, definedError, error } = await safe(
-        orpc.tasks.update({ ...variables, task: taskUpdateCodec.encode(task) })
-      );
-      if (definedError?.code === "SUBTASKS_OUTSIDE_PARENT") {
-        throw new SubtasksOutsideParentError(
-          definedError,
-          definedError.data.subtasks
-        );
-      }
-      if (error) {
-        throw error;
-      }
-      return data.map((t) => taskSelectCodec.parse(t));
+      const results = await orpc.tasks.update({
+        ...variables,
+        task: taskUpdateCodec.encode(task),
+      });
+      return results.map((t) => taskSelectCodec.parse(t));
     },
     onError: (
-      err: Error,
+      err: InferClientError<StateConfig["orpc"]["tasks"]["update"]> | Error,
       variables: TaskUpdateVariables,
       context: { previousTasks: TaskSelectDecoded[] | undefined } | undefined
     ) => {
       if (context?.previousTasks) {
         queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
       }
-      if (err instanceof SubtasksOutsideParentError) {
+      if (isDefinedError(err) && err.code === "SUBTASKS_OUTSIDE_PARENT") {
         ask({
           kind: "moveSubtasksInside",
-          subtasks: err.subtasks,
+          subtasks: err.data.subtasks,
           update: variables,
         });
         return;
@@ -416,7 +400,11 @@ export function useTasks(options: UseTasksOptions = {}) {
   ): Promise<boolean> {
     return (
       createTask
-        .mutateAsync({ parentTaskId: parentId, title: item.text })
+        .mutateAsync({
+          parentTaskId: parentId,
+          status: item.done ? "done" : "todo",
+          title: item.text,
+        })
         .then(() => {
           const parent = queryClient
             .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)

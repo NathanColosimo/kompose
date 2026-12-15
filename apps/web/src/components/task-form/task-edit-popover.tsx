@@ -17,7 +17,10 @@ import {
   withoutItem,
 } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
+import type {
+  TaskQuestion,
+  TaskUpdateVariables,
+} from "@kompose/state/hooks/use-tasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -726,7 +729,12 @@ function TaskEditForm({
     }
   };
 
-  const answer = (flags: { completeOpenSubtasks?: boolean }) => {
+  const answer = (
+    flags: Pick<
+      TaskUpdateVariables,
+      "completeOpenSubtasks" | "moveSubtasksInside"
+    >
+  ) => {
     if (!question || committed.current) {
       return;
     }
@@ -881,15 +889,6 @@ export function TaskCreateForm({
   parent?: TaskSelectDecoded;
 }) {
   const submitted = useRef(false);
-  // A subtask's Create waiting for the title's reading. Editing or closing
-  // the form drops it.
-  const waiting = useRef<object | null>(null);
-  useEffect(
-    () => () => {
-      waiting.current = null;
-    },
-    []
-  );
   const { createTask } = useTasks();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
@@ -906,15 +905,15 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    // A subtask's "at 9am" is on its preset day, inside the parent. It
-    // can't repeat, so "daily" stays in its title.
+    // A subtask's "at 9am" is on its chosen start day, inside the parent.
+    // It can't repeat, so "daily" stays in its title.
     const read =
       parsed &&
       (parent
         ? taskReadingAfterEdits(
             parsed,
             { ...edits, recurrence: null },
-            initial.startDate
+            edits.startDate === undefined ? initial.startDate : edits.startDate
           )
         : taskReadingAfterEdits(parsed, edits));
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
@@ -934,7 +933,12 @@ export function TaskCreateForm({
   const scheduleError = parent ? outsideParent(values, parent) : null;
   const blocked =
     Boolean(values.recurrence && !values.startDate) || scheduleError !== null;
-  const canCreate = Boolean(text || values.links.length) && !blocked;
+  // A subtask is made as the form shows it, checked against its parent, so
+  // Create waits for the title's reading instead of reading after closing.
+  const canCreate =
+    Boolean(text || values.links.length) &&
+    !blocked &&
+    !(parent && magic.parse.status === "reading");
 
   function submit() {
     if (!canCreate || submitted.current) {
@@ -943,35 +947,19 @@ export function TaskCreateForm({
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
       const final = resolveDraft(parsed);
-      if (parent && outsideParent(final.values, parent)) {
-        submitted.current = false;
-        return false;
-      }
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
         parentTaskId: parent?.id,
         title: final.title,
       });
-      return true;
     }
-    if (magic.parse.status === "done") {
+    if (parent || magic.parse.status === "done") {
       create(magic.parse.task);
-      onCreated?.();
-    } else if (parent) {
-      // Open until the title's last reading is in: it can move the subtask
-      // out of the parent's dates, and the form then says so.
-      const mine = {};
-      waiting.current = mine;
-      magic.resolve().then((parsed) => {
-        if (waiting.current === mine && create(parsed)) {
-          onCreated?.();
-        }
-      });
     } else {
       magic.resolve().then(create);
-      onCreated?.();
     }
+    onCreated?.();
     return true;
   }
 
@@ -1023,13 +1011,9 @@ export function TaskCreateForm({
             : title
         }
         scheduleError={scheduleError}
-        setField={(name, value) => {
-          if (waiting.current) {
-            waiting.current = null;
-            submitted.current = false;
-          }
-          setEdits((current) => ({ ...current, [name]: value }));
-        }}
+        setField={(name, value) =>
+          setEdits((current) => ({ ...current, [name]: value }))
+        }
         values={values}
       />
       {onCreated && (
