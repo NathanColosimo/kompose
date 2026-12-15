@@ -153,7 +153,7 @@ notes (`checklist.ts`), with no dates or status of their own.
   subtask's status never changes its parent's.
 - **Order:** `subtaskPosition`, which only the server writes. A subtask
   added or moved under a parent goes last; `tasks.reorderSubtasks` sets the
-  rest, keeping each subtask's `updatedAt`, which decides the Done section.
+  rest, keeping each subtask's `updatedAt`, which orders the Inbox.
 - The apps derive subtask counts and parent titles from the `tasks.list`
   cache; there is no separate endpoint.
 

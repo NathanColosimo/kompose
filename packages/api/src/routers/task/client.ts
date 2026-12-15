@@ -1379,7 +1379,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       for (const subtask of subtasks) {
         const subtaskPosition = order.indexOf(subtask.id);
         if (subtask.subtaskPosition !== subtaskPosition) {
-          // Kept, or a done subtask would show as done today.
+          // Kept, or the reorder would move undated subtasks to the top of
+          // the Inbox, which lists the latest updated first.
           const { updatedAt } = subtask;
           yield* dbUpdateSubtasks(
             userId,

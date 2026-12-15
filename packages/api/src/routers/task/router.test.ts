@@ -563,7 +563,7 @@ describe.skipIf(!process.env.DATABASE_URL)("tasks router", () => {
           "Draft",
         ]);
         // Reordering isn't an edit: each keeps its update time, which
-        // decides the day a done one shows under Done.
+        // orders the Inbox.
         const updatedAt = (tasks: { id: string; updatedAt: string }[]) =>
           tasks.map(({ id, updatedAt: at }) => [id, at]).sort();
         expect(updatedAt(reordered)).toEqual(
