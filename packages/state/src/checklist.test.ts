@@ -70,6 +70,14 @@ test("reads items from the web marked with * or X, or set in", () => {
   ).toEqual({ items: [passport, flights], notes: "Before March." });
 });
 
+test("reads a checklist saved with Windows line breaks, notes and all", () => {
+  expect(
+    readChecklist(
+      "- [ ] Book flights\r\n- [x] Renew passport\r\n\r\nLisbon.\r\nAsk Sam."
+    )
+  ).toEqual({ items: [flights, passport], notes: "Lisbon.\nAsk Sam." });
+});
+
 test("a task item under other notes is part of the notes", () => {
   const notes = "Before the trip:\n- [ ] Book flights";
   expect(readChecklist(notes)).toEqual({ items: [], notes });
