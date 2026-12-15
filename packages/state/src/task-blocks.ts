@@ -26,8 +26,6 @@ export interface Clock {
 export interface TaskPlacement extends BlockSlot {
   /** The block it draws; null for a task not split, drawn from its own slot. */
   block: TaskBlockDecoded | null;
-  /** Stable while it moves: the block's ID, or the task's. */
-  key: string;
 }
 
 /** Each block of a split task, or a timed task's own slot. */
@@ -36,7 +34,6 @@ export function taskPlacements(task: TaskSelectDecoded): TaskPlacement[] {
     return task.blocks.map((block) => ({
       block,
       durationMinutes: block.durationMinutes,
-      key: block.id,
       startDate: block.startDate,
       startTime: block.startTime,
     }));
@@ -48,7 +45,6 @@ export function taskPlacements(task: TaskSelectDecoded): TaskPlacement[] {
     {
       block: null,
       durationMinutes: task.durationMinutes,
-      key: task.id,
       startDate: task.startDate,
       startTime: task.startTime,
     },

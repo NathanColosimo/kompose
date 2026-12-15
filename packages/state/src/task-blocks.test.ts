@@ -305,13 +305,13 @@ describe("completing", () => {
   });
 });
 
-test("a split task shows each block, keyed by it; an untimed task shows none", () => {
-  expect(taskPlacements(report).map((place) => place.key)).toEqual([
+test("a split task shows each block, an unsplit one its own slot, and an untimed one nothing", () => {
+  expect(taskPlacements(report).map((place) => place.block?.id)).toEqual([
     "today",
     "tomorrow",
   ]);
-  expect(taskPlacements(makeTask()).map((place) => place.key)).toEqual([
-    "task",
+  expect(taskPlacements(makeTask()).map((place) => place.block)).toEqual([
+    null,
   ]);
   expect(taskPlacements(makeTask({ startTime: null }))).toEqual([]);
 });

@@ -191,6 +191,7 @@ test("a night's sleep is on both of its days, and a nap on one", () => {
 
 test("five minutes near midnight stay on one day when layout supplies the minimum height", () => {
   const task = {
+    blocks: [] as TaskSelectDecoded["blocks"],
     durationMinutes: 5,
     startDate: Temporal.PlainDate.from("2026-12-02"),
     startTime: Temporal.PlainTime.from("23:50"),
