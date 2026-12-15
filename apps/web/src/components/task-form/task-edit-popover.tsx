@@ -945,19 +945,20 @@ export function TaskCreateForm({
       return !blocked;
     }
     submitted.current = true;
-    function create(parsed: ParsedTask | null) {
-      const final = resolveDraft(parsed);
+    function create(draft: ReturnType<typeof resolveDraft>) {
       createTask.mutate({
-        ...final.values,
-        description: final.values.description.trim() || null,
+        ...draft.values,
+        description: draft.values.description.trim() || null,
         parentTaskId: parent?.id,
-        title: final.title,
+        title: draft.title,
       });
     }
+    // What the form shows, as checked; read again, "in 30 minutes" would
+    // move with the clock.
     if (parent || magic.parse.status === "done") {
-      create(magic.parse.task);
+      create({ title, values });
     } else {
-      magic.resolve().then(create);
+      magic.resolve().then((parsed) => create(resolveDraft(parsed)));
     }
     onCreated?.();
     return true;
