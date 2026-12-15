@@ -33,6 +33,7 @@ function task(
   const instant = Temporal.Instant.from("2026-12-01T00:00:00Z");
   return {
     blocks,
+    completedAt: status === "done" ? instant : null,
     createdAt: instant,
     description: null,
     dueDate: null,

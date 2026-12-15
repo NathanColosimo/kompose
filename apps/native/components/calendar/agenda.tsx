@@ -330,7 +330,7 @@ export function TaskRow({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
-  const block = times !== null && times !== "allDay" ? times.block : null;
+  const block = times?.block ?? null;
   const details = taskDetails(
     task,
     today,
