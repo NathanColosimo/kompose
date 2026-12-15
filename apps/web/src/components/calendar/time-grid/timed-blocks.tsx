@@ -2,6 +2,7 @@ import { itemKey } from "@kompose/state/agenda-rows";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder, minutesFromMidnight } from "@kompose/state/day-items";
+import { opensFromSearch } from "@kompose/state/task-blocks";
 import { useAtomValue } from "jotai";
 import { memo, useMemo, useRef, useState } from "react";
 import {
@@ -52,7 +53,8 @@ export const TimedBlocks = memo(function TimedBlocksInner({
       (block) =>
         "row" in block &&
         block.row.type === "task" &&
-        block.row.item.task.id === request.taskId
+        block.row.item.task.id === request.taskId &&
+        opensFromSearch(block.row.item)
     )
       ? request.taskId
       : undefined;
@@ -151,7 +153,10 @@ function MoreBlocks({
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const requested = rows.some(
-    (row) => row.type === "task" && row.item.task.id === requestedTask
+    (row) =>
+      row.type === "task" &&
+      row.item.task.id === requestedTask &&
+      opensFromSearch(row.item)
   );
   return (
     // The nested editor may refuse dismissal during a save. Closing this

@@ -11,6 +11,7 @@ import type {
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useBlockState } from "@kompose/state/hooks/use-tasks";
+import { opensFromSearch } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
@@ -173,7 +174,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface="calendar"
+          surface={!segment || opensFromSearch(segment) ? "calendar" : null}
           task={task}
         >
           <button

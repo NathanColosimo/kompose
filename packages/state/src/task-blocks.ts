@@ -51,6 +51,20 @@ export function taskPlacements(task: TaskSelectDecoded): TaskPlacement[] {
   ];
 }
 
+/**
+ * Whether search opens the task's editor at this place: its own slot, or
+ * the block a split task's row mirrors, which the calendar scrolls to.
+ */
+export function opensFromSearch({
+  block,
+  task,
+}: {
+  block: TaskBlockDecoded | null;
+  task: TaskSelectDecoded;
+}) {
+  return block === null || block.id === mirroredBlock(task.blocks)?.id;
+}
+
 /** Whether the task can be split or given more time: timed and not repeating. */
 export function canScheduleBlocks(task: TaskSelectDecoded): boolean {
   return (

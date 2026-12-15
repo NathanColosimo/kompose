@@ -2,7 +2,6 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type {
   TaskBlockDecoded,
   TaskSelectDecoded,
@@ -13,7 +12,7 @@ import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
 import { useBlockState, useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import type { BlockState } from "@kompose/state/task-blocks";
-import { blockStateLabel } from "@kompose/state/task-blocks";
+import { blockStateLabel, opensFromSearch } from "@kompose/state/task-blocks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
@@ -173,11 +172,6 @@ export const TaskEvent = memo(function TaskEventInner({
   const isShort = Math.min(segmentDurationMinutes, uncoveredMinutes) < 30;
   const surface = taskSurface(task);
   const needsConfirming = block !== null && state === "needsConfirming";
-  // Search opens the task where the calendar scrolls to: the start of the
-  // block it mirrors.
-  const opensFromSearch =
-    isFirstSegment &&
-    (block === null || block.id === mirroredBlock(task.blocks)?.id);
 
   return (
     // The block drags (pointer only); its checkbox and the button that
@@ -231,7 +225,7 @@ export const TaskEvent = memo(function TaskEventInner({
           <TaskEditPopover
             align="start"
             side="right"
-            surface={opensFromSearch ? "calendar" : null}
+            surface={opensFromSearch({ block, task }) ? "calendar" : null}
             task={task}
           >
             <button
@@ -263,7 +257,7 @@ export const TaskEvent = memo(function TaskEventInner({
           {needsConfirming ? (
             <button
               aria-label={`Count ${formatDuration(block.durationMinutes)} as worked`}
-              className="bg-background/80 text-foreground hover:bg-background focus-visible:ring-ring/60 border-foreground/25 relative z-10 flex h-5 shrink-0 cursor-pointer items-center gap-1 self-start rounded-sm border px-1 text-[11px] font-medium transition-[background-color,transform] focus-visible:ring-2 focus-visible:outline-none active:scale-[0.97] @max-[7rem]:px-0.5"
+              className="bg-background/80 text-foreground hover:bg-background focus-visible:ring-ring/60 border-foreground/25 relative z-10 flex h-5 shrink-0 cursor-pointer items-center gap-1 self-start rounded-sm border px-1 text-[11px] font-medium transition-[background-color,transform] focus-visible:ring-2 focus-visible:outline-none active:scale-[0.97] @max-[12rem]:px-0.5"
               onClick={() =>
                 updateBlock.mutate({
                   block: { workedMinutes: block.durationMinutes },
@@ -273,7 +267,7 @@ export const TaskEvent = memo(function TaskEventInner({
               type="button"
             >
               <Check aria-hidden className="size-3" />
-              <span className="@max-[7rem]:hidden">Worked</span>
+              <span className="@max-[12rem]:hidden">Worked</span>
             </button>
           ) : null}
         </div>

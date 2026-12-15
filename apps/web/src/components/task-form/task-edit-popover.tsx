@@ -478,7 +478,7 @@ function TaskEditForm({
         previous: task,
       });
 
-      updateTask.mutate({
+      const saved = updateTask.mutateAsync({
         id: task.id,
         scope,
         task: {
@@ -494,7 +494,10 @@ function TaskEditForm({
           ...extra,
         },
       });
+      // `useTasks` has shown a failure.
+      saved.catch(() => undefined);
       onClose();
+      return saved;
     },
     [onClose, task, updateTask]
   );
@@ -588,19 +591,20 @@ function TaskEditForm({
   ]);
 
   // Add time, Split and a block's choice over edits close the editor, as
-  // Save does, saving its edits first. None is offered on a repeating task,
-  // so no scope applies.
+  // Save does, saving its edits first: the write acts on the task as saved,
+  // so it waits for the save and is dropped if the save fails. None is
+  // offered on a repeating task, so no scope applies.
   const commitThen = useCallback(
     (write: () => void) => {
       if (committed.current) {
         return;
       }
       if (isDirty) {
-        commitUpdate(getValues(), "this");
-      } else {
-        committed.current = true;
-        onClose();
+        commitUpdate(getValues(), "this")?.then(write, () => undefined);
+        return;
       }
+      committed.current = true;
+      onClose();
       write();
     },
     [commitUpdate, getValues, isDirty, onClose]
