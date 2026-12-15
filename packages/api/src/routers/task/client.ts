@@ -79,6 +79,10 @@ const dbSelect = (userId: string, params: TaskListParams) =>
   Effect.gen(function* () {
     const db = yield* Database;
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
+    const startDate: Record<"gte" | "lte", string | typeof EmptyFilter> = {
+      gte: params.startDateMin ?? EmptyFilter,
+      lte: params.startDateMax ?? EmptyFilter,
+    };
     return yield* db.query.taskTable
       .findMany({
         limit: params.limit ?? undefined,
@@ -95,10 +99,11 @@ const dbSelect = (userId: string, params: TaskListParams) =>
           OR: text
             ? [{ title: { ilike: text } }, { description: { ilike: text } }]
             : EmptyFilter,
-          startDate: {
-            gte: params.startDateMin ?? EmptyFilter,
-            lte: params.startDateMax ?? EmptyFilter,
-          },
+          // A split task's row shows only its next open block.
+          AND:
+            params.startDateMin || params.startDateMax
+              ? [{ OR: [{ startDate }, { blocks: { startDate } }] }]
+              : EmptyFilter,
           status: params.status?.length ? { in: params.status } : EmptyFilter,
           // Tasks with any of the given tags
           tags: params.tagIds?.length

@@ -202,6 +202,30 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
+  test("a date search finds a split task by any of its blocks", async () => {
+    const task = await create({
+      startDate: "2026-12-21",
+      startTime: "09:00:00",
+      title: "Find me by Wednesday",
+    });
+    await call(
+      router.split,
+      {
+        blocks: [at("2026-12-21", "09:00", 60), at("2026-12-23", "09:00", 60)],
+        taskId: task.id,
+      },
+      { context }
+    );
+    const found = (day: string) =>
+      call(
+        router.list,
+        { params: { startDateMax: day, startDateMin: day } },
+        { context }
+      ).then((tasks) => tasks.some((each) => each.id === task.id));
+    expect(await found("2026-12-23")).toBe(true);
+    expect(await found("2026-12-22")).toBe(false);
+  });
+
   test("a plain update moves only the open block", async () => {
     const task = await create({
       durationMinutes: 60,

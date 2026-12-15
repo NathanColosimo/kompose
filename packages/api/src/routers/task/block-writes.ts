@@ -17,9 +17,7 @@ import {
   TaskNotFoundError,
 } from "./errors";
 
-type Block = TaskBlockDecoded;
-
-const newBlock = (slot: BlockSlot): Block => ({
+const newBlock = (slot: BlockSlot): TaskBlockDecoded => ({
   ...slot,
   id: uuidv7(),
   workedMinutes: null,
@@ -36,8 +34,8 @@ const slotFields = (slot: BlockSlot) => ({
  * unconfirmed block folds back into an ordinary task, so only split tasks,
  * or tasks with confirmed work, have rows. No blocks leave it unscheduled.
  */
-function settle(blocks: Block[]): {
-  rows: Block[];
+function settle(blocks: TaskBlockDecoded[]): {
+  rows: TaskBlockDecoded[];
   slot: Pick<TaskUpdate, "durationMinutes" | "startDate" | "startTime">;
 } {
   const mirrored = mirroredBlock(blocks);
@@ -48,26 +46,10 @@ function settle(blocks: Block[]): {
   return { rows: folds ? [] : blocks, slot: slotFields(mirrored) };
 }
 
-/**
- * Where a task's blocks may go, checked on the task as the change leaves it.
- * Blocks of a task in a repeating series would have to follow its edits to
- * every occurrence, so such tasks can't be split.
- */
-function checkBlocksAllowed(task: TaskSelect) {
-  if (task.seriesMasterId || task.recurrence) {
-    return Effect.fail(
-      new InvalidTaskError({
-        message: "A repeating task can't be split into blocks.",
-      })
-    );
-  }
-  return Effect.void;
-}
-
 export type BlockChange<E = InvalidTaskError> = (
   task: TaskSelect,
-  blocks: Block[]
-) => Effect.Effect<Block[], E>;
+  blocks: TaskBlockDecoded[]
+) => Effect.Effect<TaskBlockDecoded[], E>;
 
 /**
  * Applies `change` to a task's blocks and writes the result with the task's
@@ -106,7 +88,16 @@ export const changeTaskBlocks = Effect.fn("changeTaskBlocks")(function* <E>({
           taskBlockCodec.parse(row)
         );
         const next = yield* change(task, current);
-        yield* checkBlocksAllowed({ ...task, ...taskFields });
+        // Blocks of a task in a repeating series would have to follow its
+        // edits to every occurrence, so such tasks can't be split.
+        const after = { ...task, ...taskFields };
+        if (after.seriesMasterId || after.recurrence) {
+          return yield* Effect.fail(
+            new InvalidTaskError({
+              message: "A repeating task can't be split into blocks.",
+            })
+          );
+        }
         const { rows, slot } = settle(next);
 
         yield* tx
@@ -283,7 +274,7 @@ const moveOpenBlock =
     if (!shown) {
       return Effect.succeed(blocks);
     }
-    const moved: Block = {
+    const moved: TaskBlockDecoded = {
       ...shown,
       durationMinutes: slot.data.durationMinutes ?? shown.durationMinutes,
       startDate: slot.data.startDate ?? shown.startDate,

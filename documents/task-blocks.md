@@ -16,7 +16,8 @@ work done stays on the calendar when more time is added later. Rows live in
   `startDate`, `startTime` and `durationMinutes` are those of its earliest
   unconfirmed block, or its latest block once every block is confirmed. Today,
   overdue, search, widgets, MCP and clients that don't know about blocks read
-  the task row and keep working. Every block write rewrites the mirror in the
+  the task row and keep working. Only a search by start date also matches the
+  task's other blocks, so an agent asking about a day finds the task there. Every block write rewrites the mirror in the
   same transaction, with the task row locked.
 - **Worked time is only what the user confirms.** `worked_minutes` is null
   until the user says how long they worked; 0 means they didn't. Nothing sets

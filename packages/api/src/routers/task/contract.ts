@@ -223,7 +223,9 @@ export const listTasksParamsSchema = z.object({
     .optional(),
   startDateMin: z.iso
     .date()
-    .describe("Earliest start date to include (YYYY-MM-DD).")
+    .describe(
+      "Earliest start date to include (YYYY-MM-DD). A split task is included when any of its blocks is in range."
+    )
     .nullable()
     .optional(),
   status: z
