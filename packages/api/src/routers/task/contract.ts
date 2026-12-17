@@ -51,20 +51,25 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
   tagIds: tagIdsSchema.optional(),
 });
 
-// Only the server records when a task was done.
+// Only the server records when a task was done, and places a subtask: last
+// when it's added, then by `tasks.reorderSubtasks`.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   completedAt: true,
   createdAt: true,
+  subtaskPosition: true,
   updatedAt: true,
   userId: true,
 });
 
-// A task's ID, owner and creation time never change through an update.
+// A task's ID, owner, creation time and series never change through an
+// update; the server sets `seriesMasterId` when it makes or splits a series.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
     completedAt: true,
     createdAt: true,
     id: true,
+    seriesMasterId: true,
+    subtaskPosition: true,
     userId: true,
   })
   .extend({
@@ -187,6 +192,11 @@ export const listTasksParamsSchema = z.object({
     .describe("Earliest due date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
+  parentTaskId: z
+    .uuidv7()
+    .describe("Only subtasks of this task.")
+    .nullable()
+    .optional(),
   limit: z
     .int()
     .min(1)
@@ -241,10 +251,33 @@ export const createTask = oc
   .output(z.array(taskSelectSchemaWithTags)); // Returns array (single for non-recurring, multiple for recurring)
 
 export const updateTask = oc
-  .errors({ BAD_REQUEST: {}, ...taskNotFound })
+  .errors({
+    BAD_REQUEST: {},
+    ...taskNotFound,
+    SUBTASKS_OUTSIDE_PARENT: {
+      data: z.object({
+        subtasks: z.array(z.object({ id: z.string(), title: z.string() })),
+      }),
+      message:
+        "The new dates would leave subtasks outside them. Move the subtasks inside, or keep the old dates.",
+      status: 400,
+    },
+  })
   .input(
     z.object({
+      completeOpenSubtasks: z
+        .boolean()
+        .describe(
+          "When the task ends up done, also mark its unfinished subtasks done. Without it, subtasks keep their status."
+        )
+        .optional(),
       id: z.uuidv7(),
+      moveSubtasksInside: z
+        .boolean()
+        .describe(
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates inside instead of refusing the update. A timed subtask keeps its time and length when a day inside fits it; one too long for the days left is shortened to end at midnight after the due day."
+        )
+        .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: updateScopeSchema,
       task: clientTaskUpdateSchema,
@@ -267,6 +300,20 @@ export const getTask = oc
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
+export const reorderSubtasks = oc
+  .errors({ BAD_REQUEST: {} })
+  .input(
+    z.object({
+      parentTaskId: z.uuidv7(),
+      subtaskIds: z
+        .array(z.uuidv7())
+        .describe(
+          "The parent's subtasks in their new order. Subtasks left out keep their order after these."
+        ),
+    })
+  )
+  .output(z.array(taskSelectSchemaWithTags)); // Every subtask of the parent, in order
+
 export const parseLink = oc
   .errors({
     UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
@@ -280,6 +327,7 @@ export const taskContract = {
   get: getTask,
   list: listTasks,
   parseLink,
+  reorderSubtasks,
   update: updateTask,
 };
 

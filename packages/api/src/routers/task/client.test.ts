@@ -28,6 +28,7 @@ const occurrence = (
   id,
   isException: false,
   links: [],
+  parentTaskId: null,
   // In the key order Postgres returns jsonb in.
   recurrence:
     id === "first"
@@ -37,6 +38,7 @@ const occurrence = (
   startDate,
   startTime: "09:00:00",
   status,
+  subtaskPosition: 0,
   title: "Before",
   updatedAt: "2026-11-10T00:00:00Z",
   userId: "user",
@@ -68,6 +70,9 @@ async function saveFollowing(
     );
   };
   const db = {
+    // Queries inside join the transaction through the SQL client, not `tx`.
+    transaction: <A>(run: () => A) => run(),
+    execute: () => Effect.succeed([]),
     select: () => ({
       from: () => ({
         where: (condition: SQL) => {
@@ -111,13 +116,19 @@ async function saveFollowing(
         findMany: ({
           where,
         }: {
-          where: { id: { in: string[] }; userId: string };
+          where:
+            | { id: { in: string[] }; userId: string }
+            | { parentTaskId: { in: string[] }; userId: string };
         }) =>
           Effect.sync(() =>
             rows
               .filter(
                 (row) =>
-                  where.id.in.includes(row.id) && row.userId === where.userId
+                  ("id" in where
+                    ? where.id.in.includes(row.id)
+                    : row.parentTaskId !== null &&
+                      where.parentTaskId.in.includes(row.parentTaskId)) &&
+                  row.userId === where.userId
               )
               .map((row) => ({ ...row, tags: [] }))
           ),
@@ -135,7 +146,8 @@ async function saveFollowing(
           ...(status === "unchanged" ? {} : { status }),
           title: "After",
         },
-        "following"
+        "following",
+        {}
       );
     }).pipe(
       // The fake implements only the Drizzle operations used by these service paths.

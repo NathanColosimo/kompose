@@ -14,3 +14,13 @@ export class InvalidTaskError extends Schema.TaggedError<InvalidTaskError>()(
     message: Schema.String,
   }
 ) {}
+
+/** A parent's new dates would leave these subtasks outside them. */
+export class SubtasksOutsideParentError extends Schema.TaggedError<SubtasksOutsideParentError>()(
+  "SubtasksOutsideParentError",
+  {
+    subtasks: Schema.Array(
+      Schema.Struct({ id: Schema.String, title: Schema.String })
+    ),
+  }
+) {}

@@ -8,14 +8,35 @@ import type {
   TaskUpdate,
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
-import { and, asc, EmptyFilter, eq, gte, inArray } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  EmptyFilter,
+  eq,
+  gte,
+  inArray,
+  max,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
-import { InvalidTaskError, TaskNotFoundError } from "./errors";
+import {
+  InvalidTaskError,
+  SubtasksOutsideParentError,
+  TaskNotFoundError,
+} from "./errors";
+import type { SubtaskNestingError, SubtaskSchedule } from "./subtasks";
+import {
+  isSubtaskInsideParent,
+  moveSubtaskInsideParent,
+  subtaskNestingError,
+} from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
 
@@ -69,6 +90,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
           OR: text
             ? [{ title: { ilike: text } }, { description: { ilike: text } }]
             : EmptyFilter,
+          parentTaskId: params.parentTaskId ?? EmptyFilter,
           startDate: {
             gte: params.startDateMin ?? EmptyFilter,
             lte: params.startDateMax ?? EmptyFilter,
@@ -92,6 +114,29 @@ const dbSelectById = (userId: string, taskId: string) =>
       .select()
       .from(taskTable)
       .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+      .pipe(Effect.orDie);
+  });
+
+/** Updates the parent's subtasks that match `where`. */
+const dbUpdateSubtasks = (
+  userId: string,
+  parentTaskId: string,
+  input: TaskUpdate,
+  where: SQL
+) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db
+      .update(taskTable)
+      .set(input)
+      .where(
+        and(
+          eq(taskTable.parentTaskId, parentTaskId),
+          eq(taskTable.userId, userId),
+          where
+        )
+      )
+      .returning()
       .pipe(Effect.orDie);
   });
 
@@ -855,6 +900,277 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 });
 
 // ============================================================================
+// Subtasks
+// ============================================================================
+
+/** Writes an edit to `task` the way its scope asks. Returns the rows. */
+const writeEdit = Effect.fn("writeEdit")(function* ({
+  dbInput,
+  recurrenceChanged,
+  scope,
+  task,
+  userId,
+}: {
+  dbInput: TaskUpdateInput;
+  recurrenceChanged: boolean;
+  scope: UpdateScope;
+  task: TaskSelect;
+  userId: string;
+}) {
+  if (task.seriesMasterId && scope === "following") {
+    return yield* updateFollowing(userId, task, dbInput, recurrenceChanged);
+  }
+  if (!task.seriesMasterId && dbInput.recurrence) {
+    return yield* convertToRecurring(userId, task, dbInput);
+  }
+  if (Object.keys(dbInput).length > 0) {
+    // Edit this task alone, marked as an exception to its series.
+    return yield* dbUpdate(userId, task.id, { ...dbInput, isException: true });
+  }
+  return [task];
+});
+
+/** For an update: what may happen to the task's subtasks. */
+interface SubtaskOptions {
+  completeOpenSubtasks?: boolean;
+  moveSubtasksInside?: boolean;
+}
+
+const nestingMessages: Record<SubtaskNestingError, string> = {
+  hasSubtasks: "A task with subtasks can't become a subtask.",
+  ownParent: "A task can't be its own subtask.",
+  parentIsSubtask: "A subtask can't have subtasks of its own.",
+  recurring: "Repeating tasks can't have subtasks or be one.",
+};
+
+function toSchedule(task: TaskSelect): SubtaskSchedule {
+  return {
+    dueDate: parsePlainDate(task.dueDate),
+    durationMinutes: task.durationMinutes,
+    startDate: parsePlainDate(task.startDate),
+    startTime: parsePlainTime(task.startTime),
+  };
+}
+
+/** The parents, failing when one isn't the user's. */
+const selectParents = (
+  userId: string,
+  parentTaskIds: ReadonlyArray<string | null | undefined>
+) =>
+  Effect.gen(function* () {
+    const ids = [...new Set(parentTaskIds)].filter((id) => id != null);
+    if (ids.length === 0) {
+      return [];
+    }
+    const db = yield* Database;
+    const parents = yield* db
+      .select()
+      .from(taskTable)
+      .where(and(inArray(taskTable.id, ids), eq(taskTable.userId, userId)))
+      .pipe(Effect.orDie);
+    if (parents.length < ids.length) {
+      return yield* Effect.fail(
+        new InvalidTaskError({ message: "Parent task not found." })
+      );
+    }
+    return parents;
+  });
+
+/**
+ * Keeps `parent`'s subtasks inside its dates, moving them when `options`
+ * allow and refusing otherwise, and completes them when asked. Returns the
+ * subtasks it changed.
+ */
+const updateSubtasksOf = Effect.fn("updateSubtasksOf")(function* (
+  userId: string,
+  parent: TaskSelect,
+  subtasks: TaskSelect[],
+  options: SubtaskOptions
+) {
+  // `checkParents` has refused a subtask with subtasks of its own.
+  if (parent.seriesMasterId !== null) {
+    return yield* Effect.fail(
+      new InvalidTaskError({ message: nestingMessages.recurring })
+    );
+  }
+  const dates = toSchedule(parent);
+  const outside = subtasks.filter(
+    (subtask) => !isSubtaskInsideParent(toSchedule(subtask), dates)
+  );
+  if (
+    outside.length > 0 &&
+    dates.startDate &&
+    dates.dueDate &&
+    Temporal.PlainDate.compare(dates.startDate, dates.dueDate) > 0
+  ) {
+    // No day is inside, so there is nowhere to move them.
+    return yield* Effect.fail(
+      new InvalidTaskError({
+        message: "A task with dated subtasks can't start after its due date.",
+      })
+    );
+  }
+  if (outside.length > 0 && !options.moveSubtasksInside) {
+    return yield* Effect.fail(
+      new SubtasksOutsideParentError({
+        subtasks: outside.map(({ id, title }) => ({ id, title })),
+      })
+    );
+  }
+  const changed: TaskSelect[] = [];
+  for (const subtask of outside) {
+    const moved = moveSubtaskInsideParent(toSchedule(subtask), dates);
+    changed.push(
+      ...(yield* dbUpdateSubtasks(
+        userId,
+        parent.id,
+        {
+          dueDate: moved.dueDate?.toString() ?? null,
+          durationMinutes: moved.durationMinutes,
+          startDate: moved.startDate?.toString() ?? null,
+        },
+        eq(taskTable.id, subtask.id)
+      ))
+    );
+  }
+  if (options.completeOpenSubtasks && parent.status === "done") {
+    changed.push(
+      ...(yield* dbUpdateSubtasks(
+        userId,
+        parent.id,
+        { completedAt: new Date().toISOString(), status: "done" },
+        ne(taskTable.status, "done")
+      ))
+    );
+  }
+  return changed;
+});
+
+/**
+ * Fails for a parent the edit can't give `task`, before the write. Series
+ * edits can replace or delete a series task's rows, so one can't take a
+ * parent.
+ */
+const checkNewParent = Effect.fn("checkNewParent")(function* (
+  userId: string,
+  task: TaskSelect,
+  parentTaskId: string | null | undefined
+) {
+  if (parentTaskId && task.seriesMasterId) {
+    return yield* Effect.fail(
+      new InvalidTaskError({ message: nestingMessages.recurring })
+    );
+  }
+  yield* selectParents(userId, [parentTaskId]);
+});
+
+/** Where a task added under `parentTaskId` goes: last. */
+const nextSubtaskPosition = Effect.fn("nextSubtaskPosition")(function* (
+  parentTaskId: string
+) {
+  const db = yield* Database;
+  const [row] = yield* db
+    .select({ last: max(taskTable.subtaskPosition) })
+    .from(taskTable)
+    .where(eq(taskTable.parentTaskId, parentTaskId))
+    .pipe(Effect.orDie);
+  return (row?.last ?? -1) + 1;
+});
+
+/** Fails when a written task can't be under its parent. */
+const checkParents = Effect.fn("checkParents")(function* (
+  userId: string,
+  written: TaskSelect[],
+  subtasks: TaskSelect[]
+) {
+  const parents = yield* selectParents(
+    userId,
+    written.map((task) => task.parentTaskId)
+  );
+  for (const task of written) {
+    const parent = parents.find(({ id }) => id === task.parentTaskId);
+    if (!parent) {
+      continue;
+    }
+    const nesting = subtaskNestingError(
+      {
+        hasSubtasks: subtasks.some(
+          (subtask) => subtask.parentTaskId === task.id
+        ),
+        id: task.id,
+        recurring: task.seriesMasterId !== null,
+      },
+      parent
+    );
+    if (nesting) {
+      return yield* Effect.fail(
+        new InvalidTaskError({ message: nestingMessages[nesting] })
+      );
+    }
+    if (!isSubtaskInsideParent(toSchedule(task), toSchedule(parent))) {
+      return yield* Effect.fail(
+        new InvalidTaskError({
+          message: `A subtask's dates must be within its parent's (${parent.startDate ?? "no start"} to ${parent.dueDate ?? "no due date"}), and a timed subtask must end by the end of the parent's due day.`,
+        })
+      );
+    }
+  }
+});
+
+/**
+ * Checks the written rows against the subtask rules (documents/state.md,
+ * "Subtasks"); a failure rolls back the write. Returns the subtasks it changed
+ * as `options` allow.
+ */
+const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
+  userId: string,
+  written: TaskSelect[],
+  options: SubtaskOptions
+) {
+  const db = yield* Database;
+  const subtasks = yield* db.query.taskTable
+    .findMany({
+      where: { parentTaskId: { in: written.map(({ id }) => id) }, userId },
+    })
+    .pipe(Effect.orDie);
+  yield* checkParents(userId, written, subtasks);
+  const changed: TaskSelect[] = [];
+  for (const task of written) {
+    const ownSubtasks = subtasks.filter(
+      (subtask) => subtask.parentTaskId === task.id
+    );
+    if (ownSubtasks.length > 0) {
+      changed.push(
+        ...(yield* updateSubtasksOf(userId, task, ownSubtasks, options))
+      );
+    }
+  }
+  return changed;
+});
+
+/**
+ * Runs a write by `userId` in one transaction, so a broken subtask rule rolls
+ * it all back. Queries inside join it. The user's task writes take turns: a
+ * subtask saved against its parent's old dates, or a parent finishing its
+ * subtasks, then reads what the other write left.
+ */
+const inUserTransaction = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  userId: string
+) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db.transaction(() =>
+      db
+        .execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`)
+        .pipe(Effect.orDie, Effect.andThen(effect))
+    );
+  }).pipe(
+    // The transaction failing to begin or commit.
+    Effect.catchTag("SqlError", Effect.die)
+  );
+
+// ============================================================================
 // Service Definition (Effect.Service + Effect.fn pattern)
 // ============================================================================
 
@@ -892,21 +1208,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
 
-      // Non-recurring task: simple insert
-      if (!taskInput.recurrence) {
-        const masterId = uuidv7();
-        const tasks = yield* dbInsert([{ ...taskInput, id: masterId, userId }]);
-        if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([masterId], normalizedTagIds);
-        }
-        return yield* dbSelectByIdsWithTags(
-          userId,
-          tasks.map((task) => task.id)
-        );
-      }
-
-      // Recurring task: validate and generate occurrences
-      if (!taskInput.startDate) {
+      if (taskInput.recurrence && !taskInput.startDate) {
         return yield* Effect.fail(
           new InvalidTaskError({
             message: "Recurring tasks require a startDate",
@@ -914,13 +1216,23 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
-      const taskRows = buildRecurringTaskRows(
-        userId,
-        taskInput,
-        taskInput.recurrence,
-        taskInput.startDate
+      const { parentTaskId } = taskInput;
+      yield* selectParents(userId, [parentTaskId]);
+      const subtaskPosition = parentTaskId
+        ? yield* nextSubtaskPosition(parentTaskId)
+        : 0;
+      const tasks = yield* dbInsert(
+        taskInput.recurrence && taskInput.startDate
+          ? buildRecurringTaskRows(
+              userId,
+              taskInput,
+              taskInput.recurrence,
+              taskInput.startDate
+            )
+          : [{ ...taskInput, id: uuidv7(), subtaskPosition, userId }]
       );
-      const tasks = yield* dbInsert(taskRows);
+      // A new task has no subtasks yet.
+      yield* checkParents(userId, tasks, []);
       if (normalizedTagIds) {
         yield* insertTaskTagsForTasks(
           tasks.map((task) => task.id),
@@ -931,13 +1243,14 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         userId,
         tasks.map((task) => task.id)
       );
-    });
+    }, inUserTransaction);
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
       userId: string,
       taskId: string,
       input: TaskUpdateInput,
-      scope: UpdateScope
+      scope: UpdateScope,
+      subtaskOptions: SubtaskOptions
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", taskId);
@@ -950,7 +1263,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
-      const dbInput = {
+      const edits = {
         ...rest,
         ...completedAtChange(
           task.status,
@@ -958,8 +1271,16 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           new Date().toISOString()
         ),
       };
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
+      yield* checkNewParent(userId, task, edits.parentTaskId);
+      // A task moved under a parent goes last.
+      const dbInput =
+        edits.parentTaskId && edits.parentTaskId !== task.parentTaskId
+          ? {
+              ...edits,
+              subtaskPosition: yield* nextSubtaskPosition(edits.parentTaskId),
+            }
+          : edits;
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
@@ -973,25 +1294,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
             ) ?? [])
           : [];
 
-      let updatedTasks: TaskSelect[];
-      if (task.seriesMasterId && scope === "following") {
-        updatedTasks = yield* updateFollowing(
-          userId,
-          task,
-          dbInput,
-          recurrenceChanged
-        );
-      } else if (!task.seriesMasterId && dbInput.recurrence) {
-        updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
-        // Edit this task alone, marked as an exception to its series.
-        updatedTasks = yield* dbUpdate(userId, taskId, {
-          ...dbInput,
-          isException: true,
-        });
-      } else {
-        updatedTasks = [task];
-      }
+      const updatedTasks = yield* writeEdit({
+        dbInput,
+        recurrenceChanged,
+        scope,
+        task,
+        userId,
+      });
 
       const tagIdsToSet =
         normalizedTagIds ??
@@ -1003,11 +1312,16 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
+      const changedSubtasks = yield* applySubtaskRules(
+        userId,
+        updatedTasks,
+        subtaskOptions
+      );
       return yield* dbSelectByIdsWithTags(
         userId,
-        updatedTasks.map((updatedTask) => updatedTask.id)
+        [...updatedTasks, ...changedSubtasks].map(({ id }) => id)
       );
-    });
+    }, inUserTransaction);
 
     const deleteTask = Effect.fn("TaskService.deleteTask")(function* (
       userId: string,
@@ -1039,9 +1353,74 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           task.startDate
         );
       }
-    });
+    }, inUserTransaction);
 
-    return { createTask, deleteTask, getTask, listTasks, updateTask };
+    /**
+     * Puts `subtaskIds` first among the parent's subtasks, in that order,
+     * and the rest after them as they were. Returns every subtask, in order.
+     */
+    const reorderSubtasks = Effect.fn("TaskService.reorderSubtasks")(function* (
+      userId: string,
+      parentTaskId: string,
+      subtaskIds: readonly string[]
+    ) {
+      yield* Effect.annotateCurrentSpan("userId", userId);
+      yield* Effect.annotateCurrentSpan("taskId", parentTaskId);
+      yield* selectParents(userId, [parentTaskId]);
+      const db = yield* Database;
+      const subtasks = yield* db
+        .select()
+        .from(taskTable)
+        .where(
+          and(
+            eq(taskTable.parentTaskId, parentTaskId),
+            eq(taskTable.userId, userId)
+          )
+        )
+        .orderBy(
+          asc(taskTable.subtaskPosition),
+          asc(taskTable.createdAt),
+          asc(taskTable.id)
+        )
+        .pipe(Effect.orDie);
+      const ids = subtasks.map(({ id }) => id);
+      const listed = new Set(subtaskIds);
+      if ([...listed].some((id) => !ids.includes(id))) {
+        return yield* Effect.fail(
+          new InvalidTaskError({
+            message: "Only the task's own subtasks can be reordered.",
+          })
+        );
+      }
+      const order = [...listed, ...ids.filter((id) => !listed.has(id))];
+      for (const subtask of subtasks) {
+        const subtaskPosition = order.indexOf(subtask.id);
+        if (subtask.subtaskPosition !== subtaskPosition) {
+          // Kept, or the reorder would move undated subtasks to the top of
+          // the Inbox, which lists the latest updated first.
+          const { updatedAt } = subtask;
+          yield* dbUpdateSubtasks(
+            userId,
+            parentTaskId,
+            { subtaskPosition, updatedAt },
+            eq(taskTable.id, subtask.id)
+          );
+        }
+      }
+      const reordered = yield* dbSelectByIdsWithTags(userId, order);
+      return reordered.toSorted(
+        (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
+      );
+    }, inUserTransaction);
+
+    return {
+      createTask,
+      deleteTask,
+      getTask,
+      listTasks,
+      reorderSubtasks,
+      updateTask,
+    };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
