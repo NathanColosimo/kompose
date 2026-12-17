@@ -19,7 +19,8 @@ interface CheckboxProps
   className?: string;
   hitSlop?: Insets;
   style?: ViewStyle;
-  onCheckedChange: (checked: boolean) => void;
+  /** `revert` draws the circle as it was, as when a question is cancelled. */
+  onCheckedChange: (checked: boolean, revert: () => void) => void;
   size?: number;
 }
 
@@ -56,6 +57,8 @@ export function Checkbox({
     setHasCheck(true);
   }
 
+  const changed = (next: boolean) =>
+    onCheckedChange(next, () => shown.set(!next));
   const tap = useTapGesture({
     enabled: !disabled,
     hitSlop,
@@ -63,7 +66,7 @@ export function Checkbox({
       "worklet";
       const next = !shown.get();
       shown.set(next);
-      scheduleOnRN(onCheckedChange, next);
+      scheduleOnRN(changed, next);
     },
     onBegin: () => {
       "worklet";
@@ -100,7 +103,7 @@ export function Checkbox({
         )}
         // VoiceOver's double tap, which the gesture never sees.
         onAccessibilityTap={
-          disabled ? undefined : () => onCheckedChange(!checked)
+          disabled ? undefined : () => changed(!checked)
         }
         style={[style, pressStyle]}
         {...props}

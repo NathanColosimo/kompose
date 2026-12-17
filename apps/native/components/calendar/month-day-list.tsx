@@ -45,7 +45,7 @@ export function MonthDayList({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: TaskSelectDecoded) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: TaskSelectDecoded, onCancel?: () => void) => void;
   /** For a day with nothing: the next days with something, and their items. */
   planned: { day: Temporal.PlainDate; rows: DayItem[] }[];
   /** The last day `planned` could come from: the last one loaded. */

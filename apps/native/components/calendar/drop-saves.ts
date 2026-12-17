@@ -95,6 +95,25 @@ export function taskDropFields(
     );
     return { startDate: start.toPlainDate(), startTime: start.toPlainTime() };
   }
+  return timedDropFields(was, change);
+}
+
+/**
+ * A split task's block, moved or resized in the hours. Null for a drop in
+ * the all-day row or the tray: a block always has a day and a time, and
+ * unscheduling one session isn't a thing. Its worked minutes stay.
+ */
+export function blockDropFields(
+  was: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
+  change: BlockChange
+) {
+  return change.tray || change.allDay ? null : timedDropFields(was, change);
+}
+
+function timedDropFields(
+  was: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
+  change: BlockChange
+) {
   const dragged = changedTimes(was.start, was.end, change, "ignore");
   return {
     ...(change.days !== 0 || change.minutes !== 0

@@ -95,9 +95,12 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
 }
 
 export function TaskLinkRows({
+  keepDuration,
   links,
   updateDraft,
 }: {
+  /** The task's length can't change, so a first link doesn't set it. */
+  keepDuration: boolean;
   links: LinkMeta[];
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
@@ -141,7 +144,7 @@ export function TaskLinkRows({
               next.title = meta.title;
             }
             const duration = getLinkDurationMinutes(meta);
-            if (duration !== null) {
+            if (duration !== null && !keepDuration) {
               next.durationMinutes = duration;
             }
           }

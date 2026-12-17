@@ -986,10 +986,7 @@ export default function TasksScreen() {
       {selected ? (
         <SelectionBar
           canComplete={selectedTodo.length > 0}
-          onComplete={() => {
-            setSelected(null);
-            completeAll(selectedTodo);
-          }}
+          onComplete={() => completeAll(selectedTodo, () => setSelected(null))}
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}
           onSchedule={(date) => {

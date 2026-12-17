@@ -38,7 +38,8 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskBlocks, useTasks } from "@kompose/state/hooks/use-tasks";
+import { canMoveSlot } from "@kompose/state/task-blocks";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -117,7 +118,10 @@ import {
   DragSessionContext,
   useDragSession,
 } from "@/components/calendar/drag-session";
-import { taskDropFields } from "@/components/calendar/drop-saves";
+import {
+  blockDropFields,
+  taskDropFields,
+} from "@/components/calendar/drop-saves";
 import type { EventComposerHandle } from "@/components/calendar/event-composer";
 import { EventComposer } from "@/components/calendar/event-composer";
 import { useEventDrag } from "@/components/calendar/event-drag";
@@ -135,6 +139,7 @@ import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
+import { useAskWorkedBeforeDone } from "@/components/tasks/use-ask-worked";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
@@ -632,8 +637,12 @@ export default function CalendarTab() {
   const {
     deleteTask: { mutate: removeTask },
     tasksQuery,
-    updateTask: { mutate: mutateTask },
+    updateTask: { mutate: mutateTask, mutateAsync: saveTask },
   } = useTasks();
+  const {
+    updateBlock: { mutate: mutateBlock },
+  } = useTaskBlocks();
+  const askWorked = useAskWorkedBeforeDone();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
@@ -809,13 +818,22 @@ export default function CalendarTab() {
   );
 
   const toggleTaskDone = useCallback(
-    (task: TaskSelectDecoded) =>
-      mutateTask({
-        id: task.id,
-        scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
-      }),
-    [mutateTask]
+    (task: TaskSelectDecoded, onCancel?: () => void) => {
+      if (task.status === "done") {
+        mutateTask({ id: task.id, scope: "this", task: { status: "todo" } });
+        return;
+      }
+      askWorked(
+        [task],
+        (confirm) =>
+          saveTask({ id: task.id, scope: "this", task: { status: "done" } })
+            .then(() => confirm?.(task.id))
+            // `notifyError` has shown the failure.
+            .catch(() => undefined),
+        onCancel
+      );
+    },
+    [askWorked, mutateTask, saveTask]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -847,6 +865,26 @@ export default function CalendarTab() {
       putBack: () => void
     ) => {
       const { task } = item;
+      // A split task's block moves on its own and keeps its worked time.
+      if ("block" in item && item.block) {
+        const block = blockDropFields(item, change);
+        if (block) {
+          mutateBlock({ block, blockId: item.block.id }, { onError: putBack });
+        } else {
+          putBack();
+        }
+        return;
+      }
+      // A split task carried from the iPad's sidebar moves its open block
+      // in the hours, as the server does. Anywhere else, or with every
+      // block confirmed, the server would refuse it, so it goes back.
+      if (
+        task.blocks.length > 0 &&
+        (change.allDay || change.tray || !canMoveSlot(task))
+      ) {
+        putBack();
+        return;
+      }
       const update = {
         id: task.id,
         scope: "this" as const,
@@ -861,7 +899,7 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [mutateTask, timeZone]
+    [mutateBlock, mutateTask, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();

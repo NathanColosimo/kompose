@@ -14,6 +14,8 @@ import {
   menuOrder,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import type { TaskBlockDecoded } from "@kompose/api/routers/task/contract";
+import { canMoveSlot } from "@kompose/state/task-blocks";
 import { Stack } from "expo-router/stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
@@ -55,10 +57,17 @@ export function SelectionBar({
   /** `isOnAll`: every selected task has the tag, so picking it takes it off. */
   onTag: (tagId: string, isOnAll: boolean) => void;
   tags: readonly { id: string; name: string }[];
-  tasks: readonly { tags: readonly { id: string }[] }[];
+  tasks: readonly {
+    blocks: TaskBlockDecoded[];
+    tags: readonly { id: string }[];
+  }[];
   today: Temporal.PlainDate;
 }) {
   const hasTasks = tasks.length > 0;
+  // Each move goes to every selected task, so it's offered only where it
+  // applies to all: a split task is unscheduled by deleting its blocks.
+  const canSchedule = hasTasks && tasks.every(canMoveSlot);
+  const canUnschedule = tasks.every((task) => task.blocks.length === 0);
   const { width } = usePaneSize();
   const foreground = useColor("foreground");
   const destructive = useColor("destructive");
@@ -83,16 +92,18 @@ export function SelectionBar({
               <Menu
                 label={<Text modifiers={label(SHARES.schedule)}>Schedule</Text>}
                 // Today first from the top, not first from the bar.
-                modifiers={[menuOrder("fixed"), disabled(!hasTasks)]}
+                modifiers={[menuOrder("fixed"), disabled(!canSchedule)]}
               >
-                {scheduleDays(today).map((day) => (
-                  <Button
-                    key={day.label}
-                    label={day.label}
-                    onPress={() => onSchedule(day.date)}
-                    systemImage={day.icon}
-                  />
-                ))}
+                {scheduleDays(today)
+                  .filter((day) => day.date !== null || canUnschedule)
+                  .map((day) => (
+                    <Button
+                      key={day.label}
+                      label={day.label}
+                      onPress={() => onSchedule(day.date)}
+                      systemImage={day.icon}
+                    />
+                  ))}
                 <Divider />
                 <Button
                   label="Pick date…"

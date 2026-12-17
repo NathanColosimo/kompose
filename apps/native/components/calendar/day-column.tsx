@@ -1,5 +1,8 @@
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  TaskBlockDecoded,
+  TaskSelectDecoded,
+} from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -28,6 +31,9 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { useBlockState } from "@kompose/state/hooks/use-tasks";
+import type { BlockState } from "@kompose/state/task-blocks";
+import { blockStateLabel } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
@@ -41,6 +47,8 @@ import {
   Activity,
   CalendarDays,
   ChevronLeft,
+  CircleCheck,
+  CircleDashed,
   Flame,
   Heart,
   HeartPulse,
@@ -347,6 +355,27 @@ export function MoreEventRow({
   return <MoreRow color={background} {...row} />;
 }
 
+/** A task's block on the grid; a split task's says whether it was worked. */
+function TaskSegmentBlock({
+  block,
+  task,
+  timeZone,
+  ...rest
+}: Omit<ComponentProps<typeof TaskBlock>, "details" | "needsConfirming"> & {
+  block: TaskSegment["block"];
+  task: TaskSelectDecoded;
+  timeZone: string;
+}) {
+  const state = useBlockState(block, timeZone);
+  return (
+    <TaskBlock
+      {...rest}
+      details={taskDetails(task, undefined, block, state)}
+      needsConfirming={state === "needsConfirming"}
+    />
+  );
+}
+
 type DayBlock =
   | { id: string; segment: PositionedGoogleEvent; type: "google-event" }
   | { id: string; segment: TaskSegment; type: "task" }
@@ -441,12 +470,25 @@ function SleepBand({
   );
 }
 
-/** Given `today`, a due date before it on a task not done is `danger`. */
+/**
+ * Given `today`, a due date before it on a task not done is `danger`. A
+ * split task's block says first whether it was worked.
+ */
 export function taskDetails(
   task: TaskSelectDecoded,
-  today?: Temporal.PlainDate
+  today?: Temporal.PlainDate,
+  block?: TaskBlockDecoded | null,
+  state?: BlockState | null
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
+  // Planned blocks look like any task.
+  if (block && state && state !== "planned") {
+    details.push({
+      icon: state === "worked" ? CircleCheck : CircleDashed,
+      label: blockStateLabel(block, state),
+      needsLabel: true,
+    });
+  }
   const [first, ...rest] = task.tags;
   if (first) {
     details.push({
@@ -877,8 +919,9 @@ export const DayColumn = memo(function DayColumnInner({
   const createGutter = createGutterPt(visibleDays);
   // Its border and the create strip aren't for blocks.
   const areaWidth = dayWidth - 1 - createGutter;
+  // A split task's blocks are each their own block, keyed by the block.
   const taskBlocks = tasks.map((segment) => ({
-    id: segment.task.id,
+    id: segment.block?.id ?? segment.task.id,
     segment,
     type: "task" as const,
   }));
@@ -1180,24 +1223,26 @@ export const DayColumn = memo(function DayColumnInner({
           const segment = shownPart(block.id, block.segment);
           const { end, start, task } = segment;
           return (
-            <TaskBlock
+            <TaskSegmentBlock
+              block={segment.block}
               color={taskTagSwatch(task.tags)}
               description={task.description}
-              details={taskDetails(task)}
               done={task.status === "done"}
               drag={dragOf(
-                task.id,
+                block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { task }
+                { block: segment.block, task }
               )}
-              key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
+              key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
               onToggleDone={() => onToggleTask(task)}
+              task={task}
+              timeZone={timeZone}
               title={task.title}
-              {...placeOf(task.id, segment)}
+              {...placeOf(block.id, segment)}
             />
           );
         })}

@@ -1,5 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { checklistProgress } from "@kompose/state/checklist";
+import { canMoveSlot, workedOfPlanned } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
   formatDuration,
@@ -11,6 +12,7 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  CircleCheck,
   Clock,
   ListChecks,
   Repeat,
@@ -54,7 +56,8 @@ export interface TaskRowActions {
   ) => void;
   /** A list with no select mode leaves it out, and the menu has no Select. */
   onSelect?: (task: TaskSelectDecoded) => void;
-  onToggleDone: (task: TaskSelectDecoded) => void;
+  /** `onCancel`: the user cancelled a question asked before completing it. */
+  onToggleDone: (task: TaskSelectDecoded, onCancel?: () => void) => void;
 }
 
 const ROW_MOVE_MS = 180;
@@ -123,7 +126,8 @@ function rowMenu(
   if (canMove && !task.startDate?.equals(tomorrow)) {
     move("tomorrow", "Do tomorrow", "sunrise", tomorrow);
   }
-  if (canMove && task.startDate !== null) {
+  // A split task is unscheduled by deleting its blocks.
+  if (canMove && task.startDate !== null && task.blocks.length === 0) {
     move("inbox", "Move to Inbox", "tray", null);
   }
   const rest: MenuAction[] = [];
@@ -234,11 +238,18 @@ function TaskDetails({
 }) {
   const checklist = checklistProgress(task.description);
   const size = useRowSize();
+  const worked = task.blocks.length > 0 ? workedOfPlanned(task) : null;
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
-        {formatDuration(task.durationMinutes)}
-      </TaskDetail>
+      {worked ? (
+        <TaskDetail icon={CircleCheck} label={`${worked} worked`}>
+          {worked}
+        </TaskDetail>
+      ) : (
+        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+          {formatDuration(task.durationMinutes)}
+        </TaskDetail>
+      )}
       {scheduled ? (
         <TaskDetail icon={CalendarClock}>
           {formatScheduledAt(scheduled, today)}
@@ -349,7 +360,7 @@ export const TaskRow = React.memo(function TaskRowInner({
 
   // A repeating task's day belongs to its series, so it moves from the
   // editor, where the change can be scoped.
-  const canMove = !(isDone || task.seriesMasterId);
+  const canMove = !(isDone || task.seriesMasterId) && canMoveSlot(task);
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday
@@ -385,7 +396,9 @@ export const TaskRow = React.memo(function TaskRowInner({
   function toggleDone() {
     impactHaptic("Light");
     setTapped(!isDone);
-    React.startTransition(() => actions.onToggleDone(task));
+    React.startTransition(() =>
+      actions.onToggleDone(task, () => setTapped(null))
+    );
   }
 
   const row = (

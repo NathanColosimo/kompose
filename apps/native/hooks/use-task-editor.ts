@@ -5,6 +5,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { withEditedSlot } from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -16,7 +17,11 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
+import { useAskWorkedBeforeDone } from "@/components/tasks/use-ask-worked";
 import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
+
+/** A failed save has shown the app's alert and rolled back (`useTasks`). */
+const ignoreFailure = () => undefined;
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
@@ -139,6 +144,7 @@ export function useTaskEditor({
   task: TaskSelectDecoded | null;
 }) {
   const { createTask, updateTask, deleteTask } = useTasks();
+  const askWorked = useAskWorkedBeforeDone();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -162,8 +168,13 @@ export function useTaskEditor({
           until: next.startDate.toString(),
         };
       }
-      // Only what this change touched becomes the user's own.
-      return { ...current, ...changedFields(shown, next) };
+      // On a saved task, an edit put back as it was is dropped: the page
+      // then follows the task, as when a block's choice moves a split
+      // task's slot, and ✓ won't move it back. On a new one, only what
+      // this change touched becomes the user's own.
+      return task
+        ? changedFields(untouched, next)
+        : { ...current, ...changedFields(shown, next) };
     });
   }
 
@@ -186,22 +197,36 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
-    updateTask.mutate({
+    const { durationMinutes, startDate, startTime, ...fields } = writtenFields(
+      nextDraft,
+      null
+    );
+    const slot = { durationMinutes, startDate, startTime };
+    // The slot goes only when edited: a block's choice can move a split
+    // task's slot on the server before the page hears of it, and sending
+    // the one shown would move it back.
+    const slotEdited = haveTaskCoreFieldsChanged({
+      next: { ...target, ...slot },
+      previous: target,
+    });
+    const saved = updateTask.mutateAsync({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...fields,
+        ...(slotEdited ? slot : {}),
       },
     });
+    saved.catch(ignoreFailure);
     onClose();
+    return saved;
   }
 
   function saveOver(target: TaskSelectDecoded, nextDraft: TaskDraft) {
     const { decision } = scopeDecisionFor(nextDraft, target);
     if (decision.action !== "prompt") {
-      commitUpdate(target, nextDraft, decision.scope);
-      return;
+      return commitUpdate(target, nextDraft, decision.scope);
     }
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
@@ -239,19 +264,55 @@ export function useTaskEditor({
     reading.resolve().then(create);
   }
 
-  function toggleDone() {
+  /** `onCancel`: the user cancelled a question asked before completing it. */
+  function toggleDone(onCancel?: () => void) {
     if (!task) {
       return;
     }
     const status = draft.status === "done" ? "todo" : "done";
-    if (!hasChanges) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
+    if (hasChanges && !canSave) {
       return;
     }
-    if (canSave) {
-      saveOver(task, { ...draft, status });
+    const write = () => {
+      if (hasChanges) {
+        return saveOver(task, { ...draft, status });
+      }
+      const saved = updateTask.mutateAsync({
+        id: task.id,
+        scope: "this",
+        task: { status },
+      });
+      saved.catch(ignoreFailure);
+      onClose();
+      return saved;
+    };
+    if (status === "todo") {
+      write();
+      return;
     }
+    askWorked(
+      [withEditedSlot(task, draft)],
+      (confirm) => write()?.then(() => confirm?.(task.id), ignoreFailure),
+      onCancel
+    );
+  }
+
+  /**
+   * Add time, Split and a block's choice over edits close the page as ✓
+   * does, saving its edits first: the write acts on the task as saved, so
+   * it waits for the save and is dropped if the save fails. None is offered
+   * on a repeating task, so no scope applies.
+   */
+  function commitThen(write: () => void) {
+    if (!(task && canSave)) {
+      return;
+    }
+    if (hasChanges) {
+      commitUpdate(task, draft, "this").then(write, ignoreFailure);
+      return;
+    }
+    onClose();
+    write();
   }
 
   // On a saved task a tick or a reorder saves at once, as the Done circle
@@ -276,6 +337,7 @@ export function useTaskEditor({
 
   return {
     canSave,
+    commitThen,
     draft,
     hasChanges,
     requestDelete,

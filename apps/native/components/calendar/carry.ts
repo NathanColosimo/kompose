@@ -1,4 +1,7 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type {
+  TaskBlockDecoded,
+  TaskSelectDecoded,
+} from "@kompose/api/routers/task/contract";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { atom, useStore } from "jotai";
 import { useEffect, useRef, useState } from "react";
@@ -20,9 +23,15 @@ export interface Carry {
   fromTray?: boolean;
   /** Its card's size over the hours, in points. */
   hours: { height: number; minHeight?: number; width: number };
-  /** A task's id or an event's key. */
+  /** A task's id, a split task's block's, or an event's key. */
   id: string;
-  what: { source: GoogleEventSource } | { task: TaskSelectDecoded };
+  what:
+    | { source: GoogleEventSource }
+    | {
+        /** One of a split task's blocks, which keeps a day and a time. */
+        block?: TaskBlockDecoded | null;
+        task: TaskSelectDecoded;
+      };
 }
 
 export interface Carried extends Carry {
@@ -139,9 +148,10 @@ export function useCarryGesture({
     });
     onHold();
   };
-  // The tray takes a task back; an event keeps a time or a day.
+  // The tray takes a task back; an event or a split task's block keeps a
+  // time or a day.
   const canCarry = carry !== undefined;
-  const toTray = canCarry && "task" in carry.what;
+  const toTray = canCarry && "task" in carry.what && !carry.what.block;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: canCarry || onMenu !== undefined,

@@ -3,6 +3,11 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
+  canMoveSlot,
+  slotLabel,
+  withEditedSlot,
+} from "@kompose/state/task-blocks";
+import {
   formatDayLabel,
   formatDuration,
   getSystemTimeZone,
@@ -46,6 +51,7 @@ import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
+import { TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -56,24 +62,14 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { formatPlainTime, spokenDuration } from "@/lib/time-format";
+import {
+  durationOptionsFor,
+  formatPlainTime,
+  spokenDuration,
+} from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type OpenPicker = "startDate" | "startTime" | "dueDate" | "duration" | "until";
-
-// 15-minute steps up to a day, plus the task's own when it is off-step (a
-// 20-minute task from the web), so the wheel can show it.
-function durationOptionsFor(current: number) {
-  const minutes = Array.from({ length: 96 }, (_, index) => (index + 1) * 15);
-  if (!minutes.includes(current)) {
-    minutes.push(current);
-    minutes.sort((a, b) => a - b);
-  }
-  return minutes.map((total) => ({
-    label: formatDuration(total),
-    value: String(total),
-  }));
-}
 
 function addedStartTime(day: Temporal.PlainDate): Temporal.PlainTime {
   return defaultStartTime(
@@ -173,14 +169,22 @@ function KeyboardRow({
 function TaskScheduleRows({
   closePicker,
   draft,
+  isSplit,
   openPicker,
+  slotLocked,
   today,
   togglePicker,
   updateDraft,
 }: {
   closePicker: () => void;
   draft: TaskDraft;
+  isSplit: boolean;
   openPicker: OpenPicker | null;
+  /**
+   * Every block of a split task is confirmed, so its date, time and length
+   * can't move: Add time plans more.
+   */
+  slotLocked: boolean;
   today: Temporal.PlainDate;
   togglePicker: (picker: OpenPicker) => void;
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
@@ -195,12 +199,13 @@ function TaskScheduleRows({
   return (
     <>
       <FormRow
-        label="Start"
+        label={slotLabel(isSplit, slotLocked)}
         trailing={
           <>
             <FormChip
               accessibilityLabel={`Start date, ${draft.startDate ? formatDayLabel(draft.startDate, today) : "none"}`}
               active={openPicker === "startDate"}
+              disabled={slotLocked}
               muted={!draft.startDate}
               onPress={() => togglePicker("startDate")}
             >
@@ -212,6 +217,7 @@ function TaskScheduleRows({
               <FormChip
                 accessibilityLabel={`Start time, ${draft.startTime ? formatPlainTime(draft.startTime) : "none"}`}
                 active={openPicker === "startTime"}
+                disabled={slotLocked}
                 muted={!draft.startTime}
                 onPress={() => {
                   updateDraft((current) => ({
@@ -233,14 +239,16 @@ function TaskScheduleRows({
           </>
         }
       >
-        <FormDrawer open={openPicker === "startDate"}>
+        {/* Closed when the slot locks under it. */}
+        <FormDrawer open={!slotLocked && openPicker === "startDate"}>
           <DayPicker
             onChange={(day) => pickDay("startDate", day)}
             today={today}
             value={draft.startDate}
           />
-          {/* A repeat counts from the start, so it stays while one is set. */}
-          {draft.startDate && !draft.recurrence ? (
+          {/* A repeat counts from the start, and a split task's blocks
+              keep their slots, so the start stays for either. */}
+          {draft.startDate && !(draft.recurrence || isSplit) ? (
             <ClearButton
               label="Remove start date"
               onPress={() => {
@@ -255,20 +263,22 @@ function TaskScheduleRows({
           ) : null}
         </FormDrawer>
         {draft.startDate ? (
-          <FormDrawer open={openPicker === "startTime"}>
+          <FormDrawer open={!slotLocked && openPicker === "startTime"}>
             <FormTimePicker
               onChange={(startTime) =>
                 updateDraft((current) => ({ ...current, startTime }))
               }
               value={draft.startTime ?? addedStartTime(draft.startDate)}
             />
-            <ClearButton
-              label="Remove time"
-              onPress={() => {
-                closePicker();
-                updateDraft((current) => ({ ...current, startTime: null }));
-              }}
-            />
+            {isSplit ? null : (
+              <ClearButton
+                label="Remove time"
+                onPress={() => {
+                  closePicker();
+                  updateDraft((current) => ({ ...current, startTime: null }));
+                }}
+              />
+            )}
           </FormDrawer>
         ) : null}
       </FormRow>
@@ -308,13 +318,14 @@ function TaskScheduleRows({
           <FormChip
             accessibilityLabel={`Duration, ${spokenDuration(draft.durationMinutes)}`}
             active={openPicker === "duration"}
+            disabled={slotLocked}
             onPress={() => togglePicker("duration")}
           >
             {formatDuration(draft.durationMinutes)}
           </FormChip>
         }
       >
-        <FormDrawer open={openPicker === "duration"}>
+        <FormDrawer open={!slotLocked && openPicker === "duration"}>
           <FormWheel
             onChange={(minutes) =>
               updateDraft((current) => ({
@@ -400,6 +411,7 @@ function TaskForm({
 
   const {
     canSave,
+    commitThen,
     draft,
     hasChanges,
     requestDelete,
@@ -416,6 +428,8 @@ function TaskForm({
     task,
   });
   const leave = useLeaveGuard(hasChanges);
+  const isSplit = Boolean(task?.blocks.length);
+  const slotLocked = task ? !canMoveSlot(task) : false;
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
@@ -474,7 +488,7 @@ function TaskForm({
                 // 26pt circle, level with the title's first line; the
                 // padding and slop make the target 44pt.
                 hitSlop={{ bottom: 4, left: 12, right: 6, top: 4 }}
-                onCheckedChange={toggleDone}
+                onCheckedChange={(_, revert) => toggleDone(revert)}
                 style={{ paddingBottom: 5, paddingTop: 5 }}
               />
             ) : null}
@@ -529,19 +543,38 @@ function TaskForm({
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
+            isSplit={isSplit}
             openPicker={openPicker}
+            slotLocked={slotLocked}
             today={today}
             togglePicker={togglePicker}
             updateDraft={updateDraft}
           />
-          <TaskRepeatRows
-            draft={draft}
-            isUntilOpen={openPicker === "until"}
-            onToggleUntil={() => togglePicker("until")}
-            today={today}
-            updateDraft={updateDraft}
-          />
+          {/* The server refuses a repeat on a split task. */}
+          {isSplit ? null : (
+            <TaskRepeatRows
+              draft={draft}
+              isUntilOpen={openPicker === "until"}
+              onToggleUntil={() => togglePicker("until")}
+              today={today}
+              updateDraft={updateDraft}
+            />
+          )}
         </FormSection>
+
+        {/* As the page shows it: Add time and Split start from unsaved
+            edits, which `commitThen` saves first. */}
+        {task ? (
+          <TaskTimeRows
+            canCommit={canSave}
+            commitThen={commitThen}
+            hasChanges={hasChanges}
+            task={{
+              ...withEditedSlot(task, draft),
+              recurrence: draft.recurrence,
+            }}
+          />
+        ) : null}
 
         <TaskChecklist
           description={draft.description}
@@ -559,7 +592,11 @@ function TaskForm({
           </FormSection>
         ) : null}
 
-        <TaskLinkRows links={draft.links} updateDraft={updateDraft} />
+        <TaskLinkRows
+          keepDuration={slotLocked}
+          links={draft.links}
+          updateDraft={updateDraft}
+        />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes

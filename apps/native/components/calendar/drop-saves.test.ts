@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import { carriedSegment, INTO_TRAY } from "./block-drag";
-import { eventDropTimes, taskDropFields } from "./drop-saves";
+import { blockDropFields, eventDropTimes, taskDropFields } from "./drop-saves";
 
 const ZONE = "America/New_York";
 const at = (time: string) =>
@@ -190,4 +190,21 @@ test("a skipped-hour drop cannot carry the original tail onto a different day", 
   const tail = { ...was, segmentStart: at("2026-03-09T00:00") };
   const by = intoHours(-1, 23 * 60);
   expect(carriedSegment(tail, by, ZONE, "prefer")).toBeNull();
+});
+
+test("a split task's block moves and resizes in the hours, and goes back from the all-day row or the tray", () => {
+  expect(blockDropFields(taskBlock, intoHours(1, 60))).toEqual({
+    startDate: day("2026-12-09"),
+    startTime: Temporal.PlainTime.from("17:00"),
+  });
+  expect(
+    blockDropFields(taskBlock, {
+      allDay: false,
+      days: 0,
+      lengthen: 30,
+      minutes: 0,
+    })
+  ).toEqual({ durationMinutes: 60 });
+  expect(blockDropFields(taskBlock, intoRow(0))).toBeNull();
+  expect(blockDropFields(taskBlock, INTO_TRAY)).toBeNull();
 });
