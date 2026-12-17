@@ -18,7 +18,7 @@ type ListedBlock = Pick<
 >;
 
 /** Orders blocks by their local start, then ID, as the API lists them. */
-function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
+export function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
   return (
     Temporal.PlainDate.compare(a.startDate, b.startDate) ||
     Temporal.PlainTime.compare(a.startTime, b.startTime) ||
@@ -27,7 +27,9 @@ function compareBlockStart(a: ListedBlock, b: ListedBlock): number {
 }
 
 /** The earliest block the user hasn't confirmed, if any. */
-function openBlock<T extends ListedBlock>(blocks: readonly T[]): T | undefined {
+export function openBlock<T extends ListedBlock>(
+  blocks: readonly T[]
+): T | undefined {
   return blocks
     .filter((block) => block.workedMinutes === null)
     .sort(compareBlockStart)[0];

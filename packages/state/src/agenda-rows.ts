@@ -12,7 +12,9 @@ export type AgendaRow = { day: Temporal.PlainDate; key: string } & (
 
 export function itemKey(row: DayItem): string {
   if ("task" in row.item) {
-    return row.item.task.id;
+    return "block" in row.item && row.item.block
+      ? row.item.block.id
+      : row.item.task.id;
   }
   return row.type === "workout"
     ? `workout-${row.item.id}`

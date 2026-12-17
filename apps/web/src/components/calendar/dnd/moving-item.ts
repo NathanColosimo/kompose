@@ -8,8 +8,9 @@ import type { DragData } from "./types";
  */
 export const movingItemKeyAtom = atom<string | null>(null);
 
-export function taskItemKey(taskId: string) {
-  return `task:${taskId}`;
+/** A task by its ID; a split task's block, which moves alone, by the block's. */
+export function taskItemKey(itemId: string) {
+  return `task:${itemId}`;
 }
 
 export function googleItemKey(
@@ -22,7 +23,7 @@ export function googleItemKey(
 
 export function movingItemKey(data: DragData): string | null {
   if (data.type === "task") {
-    return taskItemKey(data.task.id);
+    return taskItemKey(data.block?.id ?? data.task.id);
   }
   if (data.type === "google-event") {
     return googleItemKey(data.accountId, data.calendarId, data.event.id);

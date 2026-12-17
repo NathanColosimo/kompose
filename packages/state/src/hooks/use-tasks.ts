@@ -1,30 +1,47 @@
 "use client";
 
+import {
+  compareBlockStart,
+  mirroredBlock,
+} from "@kompose/api/routers/task/blocks";
 import type {
+  AddTaskBlockInput,
   ClientTaskInsertDecoded,
   DeleteScope,
+  SplitTaskInput,
+  TaskBlockDecoded,
   TaskSelectDecoded,
   TaskUpdateDecoded,
   UpdateScope,
+  UpdateTaskBlockInput,
 } from "@kompose/api/routers/task/contract";
 import {
+  addTaskBlockInput,
   clientTaskInsertCodec,
   completedAtChange,
+  splitTaskInput,
   taskSelectCodec,
   taskUpdateCodec,
+  updateTaskBlockInput,
 } from "@kompose/api/routers/task/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
+import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { nowZonedDateTimeAtom } from "../atoms/current-date";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
+import type { BlockState } from "../task-blocks";
+import { blockState } from "../task-blocks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
@@ -233,4 +250,135 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   return { createTask, deleteTask, parseLink, tasksQuery, updateTask };
+}
+
+/**
+ * Splitting a task into scheduled blocks, adding time, and changing or
+ * deleting a block (documents/task-blocks.md). Each write puts the task the
+ * server returns in the cache. Only moving or confirming a block shows at
+ * once (and goes back if the write fails): the others wait, so the server's
+ * fold and mirror rules live in one place and a new block has its real ID
+ * before it can be dragged. Block writes queue with task
+ * updates, so an editor's save lands first and a refetch never lands before
+ * the last one.
+ */
+export function taskBlockMutations(
+  queryClient: QueryClient,
+  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+) {
+  const replaceTask = (task: TaskSelectDecoded) =>
+    queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
+      old?.map((existing) => (existing.id === task.id ? task : existing))
+    );
+  /**
+   * Shows a change to one block at once, on the task as the cache has it
+   * now. The blocks stay in start order and the task's slot moves on with
+   * them, as the server's will: an edit saved before the answer would
+   * otherwise move the wrong block. Returns the block as it was.
+   */
+  const changeBlock = (blockId: string, block: Partial<TaskBlockDecoded>) => {
+    const owner = queryClient
+      .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+      ?.find((task) => task.blocks.some((each) => each.id === blockId));
+    if (!owner) {
+      return;
+    }
+    const blocks = owner.blocks
+      .map((each) => (each.id === blockId ? { ...each, ...block } : each))
+      .sort(compareBlockStart);
+    const shown = mirroredBlock(blocks);
+    replaceTask({
+      ...owner,
+      blocks,
+      ...(shown && {
+        durationMinutes: shown.durationMinutes,
+        startDate: shown.startDate,
+        startTime: shown.startTime,
+      }),
+    });
+    return owner.blocks.find((each) => each.id === blockId);
+  };
+  const write = <Input>(send: (input: Input) => Promise<unknown>) => ({
+    mutationKey: TASK_UPDATE_KEY,
+    scope: { id: "task-update" },
+    mutationFn: async (input: Input) =>
+      taskSelectCodec.parse(await send(input)),
+    onError: (err: Error) => notifyError?.(err),
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
+        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      }
+    },
+    // An earlier answer would hide a later write's change until it lands.
+    onSuccess: (task: TaskSelectDecoded) => {
+      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
+        replaceTask(task);
+      }
+    },
+  });
+
+  return {
+    /** With `confirmBlock`, "add time later" in one write. */
+    addBlock: write((input: AddTaskBlockInput) =>
+      orpc.tasks.addBlock(addTaskBlockInput.encode(input))
+    ),
+    deleteBlock: write((input: { blockId: string }) =>
+      orpc.tasks.deleteBlock(input)
+    ),
+    splitTask: write((input: SplitTaskInput) =>
+      orpc.tasks.split(splitTaskInput.encode(input))
+    ),
+    updateBlock: {
+      ...write((input: UpdateTaskBlockInput) =>
+        orpc.tasks.updateBlock(updateTaskBlockInput.encode(input))
+      ),
+      onError: (
+        err: Error,
+        { blockId }: UpdateTaskBlockInput,
+        context: { before: TaskBlockDecoded | undefined } | undefined
+      ) => {
+        notifyError?.(err);
+        // Only this block goes back: another write's change since stays.
+        if (context?.before) {
+          changeBlock(blockId, context.before);
+        }
+      },
+      onMutate: async ({ block, blockId }: UpdateTaskBlockInput) => {
+        await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+        return { before: changeBlock(blockId, block) };
+      },
+    },
+  };
+}
+
+export function useTaskBlocks() {
+  const queryClient = useQueryClient();
+  const mutations = taskBlockMutations(queryClient, useStateConfig());
+  return {
+    addBlock: useMutation(mutations.addBlock),
+    deleteBlock: useMutation(mutations.deleteBlock),
+    splitTask: useMutation(mutations.splitTask),
+    updateBlock: useMutation(mutations.updateBlock),
+  };
+}
+
+/**
+ * A split task's block's state, drawn again only when it changes: an
+ * unconfirmed block turns "needs confirming" as it ends. Null for a task's
+ * own slot.
+ */
+export function useBlockState(
+  block: TaskBlockDecoded | null,
+  timeZone: string
+): BlockState | null {
+  const stateAtom = useMemo(
+    () =>
+      atom((get) =>
+        block
+          ? blockState(block, { now: get(nowZonedDateTimeAtom), timeZone })
+          : null
+      ),
+    [block, timeZone]
+  );
+  return useAtomValue(stateAtom);
 }

@@ -2,6 +2,7 @@
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { readChecklist } from "@kompose/state/checklist";
 import type {
   DayItem,
@@ -9,14 +10,17 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useBlockState } from "@kompose/state/hooks/use-tasks";
+import { opensFromSearch } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
+import { useAtomValue } from "jotai";
 import type { KeyboardEvent } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
+import { useToggleTaskDone } from "@/components/task-form/worked-question";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
@@ -144,15 +148,12 @@ function TaskItem({
   task: TaskSelectDecoded;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const { updateTask } = useTasks();
+  const toggleDone = useToggleTaskDone();
+  const block = segment?.block ?? null;
+  const blockState = useBlockState(block, useAtomValue(timezoneAtom));
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
-  const toggle = () =>
-    updateTask.mutate({
-      id: task.id,
-      scope: "this",
-      task: { status: isDone ? "todo" : "done" },
-    });
+  const toggle = () => toggleDone(task);
   // A button's Space clicks it on keyup, which would open the editor too.
   const takeSpace = (event: KeyboardEvent) => {
     if (event.key !== " ") {
@@ -173,7 +174,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface="calendar"
+          surface={opensFromSearch({ block, task }) ? "calendar" : null}
           task={task}
         >
           <button
@@ -189,7 +190,10 @@ function TaskItem({
                 <Details
                   details={taskDetails(
                     task,
-                    readChecklist(task.description ?? "").items
+                    readChecklist(task.description ?? "").items,
+                    block && blockState
+                      ? { block, state: blockState }
+                      : undefined
                   )}
                 />
               }

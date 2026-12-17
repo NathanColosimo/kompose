@@ -81,6 +81,7 @@ function recurrenceReducer(
 }
 
 interface RecurrenceEditorProps {
+  disabled?: boolean;
   id?: string;
   onChange: (recurrence: TaskRecurrence | null) => void;
   /** Reference date for defaults (typically the task's startDate) */
@@ -89,6 +90,7 @@ interface RecurrenceEditorProps {
 }
 
 export function RecurrenceEditor({
+  disabled = false,
   id,
   value,
   onChange,
@@ -106,6 +108,7 @@ export function RecurrenceEditor({
             "justify-start gap-2 text-left text-xs font-medium",
             !value && "text-muted-foreground"
           )}
+          disabled={disabled}
           id={id}
           variant="outline"
         >

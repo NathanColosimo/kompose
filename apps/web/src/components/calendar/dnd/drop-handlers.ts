@@ -1,6 +1,8 @@
 import type {
+  TaskBlockDecoded,
   TaskSelectDecoded,
   UpdateScope,
+  UpdateTaskBlockInput,
 } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
@@ -26,26 +28,43 @@ export interface TaskDropUpdate {
   };
 }
 
+/** What a drop moves: a task's own slot, or a split task's block. */
+type DroppedSlot = Pick<
+  TaskSelectDecoded,
+  "durationMinutes" | "startDate" | "startTime"
+>;
+
+/** The slot's new start, or null for a drop back where it already was. */
+function movedStart(slot: DroppedSlot, targetDateTime: Temporal.ZonedDateTime) {
+  if (
+    slot.startDate?.equals(targetDateTime.toPlainDate()) &&
+    slot.startTime?.equals(targetDateTime.toPlainTime())
+  ) {
+    return null;
+  }
+  return {
+    startDate: targetDateTime.toPlainDate(),
+    startTime: targetDateTime.toPlainTime(),
+  };
+}
+
 /** A drop back where the task already was changes nothing, so it returns null. */
 export function buildTaskMoveUpdate(
   task: TaskSelectDecoded,
   targetDateTime: Temporal.ZonedDateTime
 ): TaskDropUpdate | null {
-  if (
-    task.startDate?.equals(targetDateTime.toPlainDate()) &&
-    task.startTime?.equals(targetDateTime.toPlainTime())
-  ) {
-    return null;
-  }
-  return {
-    id: task.id,
-    // Default scope; CalendarDndProvider asks for scope on recurring tasks.
-    scope: "this",
-    task: {
-      startDate: targetDateTime.toPlainDate(),
-      startTime: targetDateTime.toPlainTime(),
-    },
-  };
+  const moved = movedStart(task, targetDateTime);
+  // Default scope; CalendarDndProvider asks for scope on recurring tasks.
+  return moved && { id: task.id, scope: "this", task: moved };
+}
+
+/** A split task's block, moved on its own; its worked minutes stay. */
+export function buildBlockMoveUpdate(
+  block: TaskBlockDecoded,
+  targetDateTime: Temporal.ZonedDateTime
+): UpdateTaskBlockInput | null {
+  const moved = movedStart(block, targetDateTime);
+  return moved && { block: moved, blockId: block.id };
 }
 
 /**
@@ -76,47 +95,65 @@ export function buildTaskUnscheduleUpdate(
   };
 }
 
-export function buildTaskResizeUpdate({
-  task,
+/** The slot's times after dragging one edge, or null if they don't change. */
+function resizedTimes({
+  slot,
   targetDateTime,
   direction,
   timeZone,
 }: {
-  task: TaskSelectDecoded;
+  slot: DroppedSlot;
   targetDateTime: Temporal.ZonedDateTime;
   direction: DragDirection;
   timeZone: string;
-}): TaskDropUpdate | null {
-  if (!(task.startDate && task.startTime)) {
+}) {
+  if (!(slot.startDate && slot.startTime)) {
     return null;
   }
-
-  const originalStart = task.startDate.toZonedDateTime({
-    plainTime: task.startTime,
+  const originalStart = slot.startDate.toZonedDateTime({
+    plainTime: slot.startTime,
     timeZone,
   });
   const range = resizedRange({
     direction,
-    end: originalStart.add({ minutes: task.durationMinutes }),
+    end: originalStart.add({ minutes: slot.durationMinutes }),
     start: originalStart,
     target: targetDateTime,
   });
   if (
     !range ||
     (range.start.equals(originalStart) &&
-      durationInMinutes(range.start, range.end) === task.durationMinutes)
+      durationInMinutes(range.start, range.end) === slot.durationMinutes)
   ) {
     return null;
   }
   return {
-    id: task.id,
-    scope: "this",
-    task: {
-      durationMinutes: durationInMinutes(range.start, range.end),
-      startDate: range.start.toPlainDate(),
-      startTime: range.start.toPlainTime(),
-    },
+    durationMinutes: durationInMinutes(range.start, range.end),
+    startDate: range.start.toPlainDate(),
+    startTime: range.start.toPlainTime(),
   };
+}
+
+interface ResizeDrop {
+  direction: DragDirection;
+  targetDateTime: Temporal.ZonedDateTime;
+  timeZone: string;
+}
+
+export function buildTaskResizeUpdate({
+  task,
+  ...drop
+}: ResizeDrop & { task: TaskSelectDecoded }): TaskDropUpdate | null {
+  const times = resizedTimes({ ...drop, slot: task });
+  return times && { id: task.id, scope: "this", task: times };
+}
+
+export function buildBlockResizeUpdate({
+  block,
+  ...drop
+}: ResizeDrop & { block: TaskBlockDecoded }): UpdateTaskBlockInput | null {
+  const times = resizedTimes({ ...drop, slot: block });
+  return times && { block: times, blockId: block.id };
 }
 
 /** Keep the UTC offset but omit Temporal annotations that Google does not accept. */

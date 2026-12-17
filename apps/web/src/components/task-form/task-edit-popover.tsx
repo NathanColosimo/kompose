@@ -23,6 +23,11 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import {
+  canMoveSlot,
+  slotLabel,
+  withEditedSlot,
+} from "@kompose/state/task-blocks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -59,7 +64,7 @@ import type {
   UseFormReturn,
   UseFormSetValue,
 } from "react-hook-form";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
@@ -101,12 +106,18 @@ import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
+import { TaskTimeSection } from "./task-time-section";
+import { useAskWorkedBeforeDone, workedQuestionAtom } from "./worked-question";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
-  surface: "calendar" | "sidebar";
+  /**
+   * Where a search result opens this editor. Null on a copy search shouldn't
+   * open, so one result opens one editor.
+   */
+  surface: "calendar" | "sidebar" | null;
   task: TaskSelectDecoded;
 }
 
@@ -247,6 +258,14 @@ export function TaskEditPopover({
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
+          // Mark done can ask whether the last block was worked, in a
+          // dialog of its own (WorkedQuestion); Cancel there returns here.
+          if (
+            e.target instanceof Element &&
+            e.target.closest('[role="alertdialog"]')
+          ) {
+            return;
+          }
           handleCancel();
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
@@ -359,8 +378,14 @@ function TaskEditForm({
       initialTask,
     [initialTask, tasksQuery.data]
   );
+  const askWorked = useAskWorkedBeforeDone();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
+  // The editor's keys wait while a question is over it: they would act
+  // without the answer, and drop the choice made in it.
+  const askingWorked = useAtomValue(workedQuestionAtom).open;
+  const behindQuestion =
+    showTagScopeDialog || showDeleteConfirm || askingWorked;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
@@ -410,19 +435,14 @@ function TaskEditForm({
       deleteFromKeyRef.current = true;
       setShowDeleteConfirm(true);
     },
-    // Not behind a dialog over the editor, where it would delete the task
-    // out from under the question being asked.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-    },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !behindQuestion },
+    [open, behindQuestion]
   );
 
   const form = useForm<TaskFormValues>({
     defaultValues: buildTaskEditValues(task, resolvedRecurrence),
   });
   const {
-    control,
     setValue,
     handleSubmit,
     getValues,
@@ -431,9 +451,8 @@ function TaskEditForm({
 
   useSyncedSchedule(task, setValue);
 
-  const startDate = useWatch({ control, name: "startDate" });
-  const recurrence = useWatch({ control, name: "recurrence" });
-  const repeatBlocked = Boolean(recurrence && !startDate);
+  const shown = form.watch();
+  const repeatBlocked = Boolean(shown.recurrence && !shown.startDate);
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -450,8 +469,20 @@ function TaskEditForm({
         Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
+      const slot = {
+        durationMinutes: normalizedDuration,
+        startDate: values.startDate,
+        startTime: values.startTime,
+      };
+      // The slot goes only when edited: a block's choice can move a split
+      // task's slot on the server before the editor hears of it, and
+      // sending the one shown would move it back.
+      const slotEdited = haveTaskCoreFieldsChanged({
+        next: { ...task, ...slot },
+        previous: task,
+      });
 
-      updateTask.mutate({
+      const saved = updateTask.mutateAsync({
         id: task.id,
         scope,
         task: {
@@ -459,17 +490,18 @@ function TaskEditForm({
           // the blank line that kept them notes, and become checklist items.
           description: values.description.trim() || null,
           dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
           links: values.links,
           recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
           tagIds: values.tagIds,
+          ...(slotEdited ? slot : {}),
           title: values.title.trim(),
           ...extra,
         },
       });
+      // `useTasks` has shown a failure.
+      saved.catch(() => undefined);
       onClose();
+      return saved;
     },
     [onClose, task, updateTask]
   );
@@ -534,9 +566,11 @@ function TaskEditForm({
     const values = getValues();
     const decision = isDirty ? scopeDecisionFor(values) : null;
     if (!decision) {
-      committed.current = true;
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
+      askWorked(task, () => {
+        committed.current = true;
+        updateTask.mutate({ id: task.id, scope: "this", task: { status } });
+        onClose();
+      });
       return;
     }
     if (decision.action === "prompt") {
@@ -545,8 +579,11 @@ function TaskEditForm({
       askScope(decision.defaultScope);
       return;
     }
-    commitUpdate(values, decision.scope, { status });
+    askWorked(withEditedSlot(task, values), () =>
+      commitUpdate(values, decision.scope, { status })
+    );
   }, [
+    askWorked,
     commitUpdate,
     getValues,
     isDirty,
@@ -556,6 +593,26 @@ function TaskEditForm({
     updateTask,
     askScope,
   ]);
+
+  // Add time, Split and a block's choice over edits close the editor, as
+  // Save does, saving its edits first: the write acts on the task as saved,
+  // so it waits for the save and is dropped if the save fails. None is
+  // offered on a repeating task, so no scope applies.
+  const commitThen = useCallback(
+    (write: () => void) => {
+      if (committed.current) {
+        return;
+      }
+      if (isDirty) {
+        commitUpdate(getValues(), "this")?.then(write, () => undefined);
+        return;
+      }
+      committed.current = true;
+      onClose();
+      write();
+    },
+    [commitUpdate, getValues, isDirty, onClose]
+  );
 
   const handleSaveClick = useCallback(
     () => submit(getValues()),
@@ -577,22 +634,27 @@ function TaskEditForm({
       e.preventDefault();
       handleSaveClick();
     },
-    // Not behind a dialog over the editor, where it would re-ask and drop
-    // the choice made in it.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-      enableOnFormTags: true,
-    },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !behindQuestion, enableOnFormTags: true },
+    [handleSaveClick, open, behindQuestion]
   );
 
   return (
     <form className="space-y-3" onSubmit={handleSubmit(submit)}>
       <TaskFields
         editForm={form}
+        isSplit={task.blocks.length > 0}
         onArrangeChecklist={arrangeChecklist}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
-        values={form.watch()}
+        slotLocked={!canMoveSlot(task)}
+        values={shown}
+      />
+
+      {/* As the form shows it: Add time, Split and the blocks start from
+          unsaved edits, which `commitThen` saves first. */}
+      <TaskTimeSection
+        commitThen={commitThen}
+        isDirty={isDirty}
+        task={{ ...withEditedSlot(task, shown), recurrence: shown.recurrence }}
       />
 
       <Separator />
@@ -810,6 +872,8 @@ export function TaskCreateForm({
 }
 
 function TaskFields({
+  isSplit = false,
+  slotLocked = false,
   onArrangeChecklist,
   values,
   setField,
@@ -817,6 +881,13 @@ function TaskFields({
   loadingLinks,
   editForm,
 }: {
+  /** A split task is unscheduled by deleting its blocks, not by clearing its date. */
+  isSplit?: boolean;
+  /**
+   * Every block of a split task is confirmed, so its date, time and length
+   * can't move: Add time plans more.
+   */
+  slotLocked?: boolean;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
@@ -883,15 +954,19 @@ function TaskFields({
                 "justify-start gap-2 text-left text-xs font-medium",
                 !startDate && "text-muted-foreground"
               )}
+              disabled={slotLocked}
               variant="outline"
             >
               <CalendarClock className="size-4 shrink-0" />
               <span className="truncate">
                 {startDate
-                  ? `Start: ${formatPlainDate(startDate, {
-                      day: "numeric",
-                      month: "short",
-                    })}`
+                  ? `${slotLabel(isSplit, slotLocked)}: ${formatPlainDate(
+                      startDate,
+                      {
+                        day: "numeric",
+                        month: "short",
+                      }
+                    )}`
                   : "Schedule"}
               </span>
             </Button>
@@ -900,6 +975,11 @@ function TaskFields({
             <Calendar
               mode="single"
               onSelect={(date) => {
+                // Clicking the chosen day clears it; a split task's blocks
+                // keep their days.
+                if (!date && isSplit) {
+                  return;
+                }
                 const start = date ? pickerDateToTemporal(date) : null;
                 setField("startDate", start);
                 if (!start) {
@@ -921,7 +1001,7 @@ function TaskFields({
               }}
               selected={startDate ? temporalToPickerDate(startDate) : undefined}
             />
-            {startDate && (
+            {startDate && !isSplit && (
               <div className="border-t p-2">
                 <Button
                   className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
@@ -942,12 +1022,14 @@ function TaskFields({
         </Popover>
 
         <TimePicker
+          disabled={slotLocked}
           onChange={(time) =>
             setField("startTime", time ? Temporal.PlainTime.from(time) : null)
           }
           value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
         />
         <DurationPicker
+          disabled={slotLocked}
           onChange={(minutes) => setField("durationMinutes", minutes)}
           value={durationMinutes}
         />
@@ -999,6 +1081,8 @@ function TaskFields({
         </Popover>
 
         <RecurrenceEditor
+          // The server refuses a repeat on a split task.
+          disabled={isSplit}
           onChange={(value) => setField("recurrence", value)}
           referenceDate={startDate}
           value={recurrence}
@@ -1047,7 +1131,7 @@ function TaskFields({
                   setValue("title", meta.title, { shouldDirty: true });
                 }
                 const duration = getLinkDurationMinutes(meta);
-                if (duration !== null) {
+                if (duration !== null && !slotLocked) {
                   setValue("durationMinutes", duration, { shouldDirty: true });
                 }
               }

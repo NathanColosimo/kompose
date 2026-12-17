@@ -14,27 +14,29 @@ import {
 import type { GoogleEventsWindow } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { taskPlacements } from "@kompose/state/task-blocks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 
 // Avoid expanding the whole task history into zoned segments on every page
 // of the hours grid. Allow an extra day for a clock change during a task.
-function mayTouchDays(
+// A split task is drawn by its blocks, not by the slot its row mirrors.
+export function mayTouchDays(
   task: TaskSelectDecoded,
   first: Temporal.PlainDate,
   last: Temporal.PlainDate
 ) {
-  const { startDate, startTime, durationMinutes } = task;
-  if (
-    !(startDate && startTime) ||
-    Temporal.PlainDate.compare(startDate, last) > 0
-  ) {
-    return false;
-  }
-  const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
-  const days = Math.floor(minutes / (24 * 60)) + 1;
-  return Temporal.PlainDate.compare(startDate.add({ days }), first) >= 0;
+  return taskPlacements(task).some(
+    ({ startDate, startTime, durationMinutes }) => {
+      if (Temporal.PlainDate.compare(startDate, last) > 0) {
+        return false;
+      }
+      const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
+      const days = Math.floor(minutes / (24 * 60)) + 1;
+      return Temporal.PlainDate.compare(startDate.add({ days }), first) >= 0;
+    }
+  );
 }
 
 /**
