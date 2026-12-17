@@ -75,29 +75,39 @@ function getSearchDestination(
   };
 }
 
+export function isPastDue(
+  task: Pick<
+    TaskSelectDecoded,
+    "dueDate" | "startDate" | "startTime" | "durationMinutes"
+  >,
+  { now, today, timeZone }: TaskPresentationContext
+) {
+  return (
+    (task.dueDate !== null &&
+      Temporal.PlainDate.compare(task.dueDate, today) < 0) ||
+    (task.startDate !== null &&
+      task.startTime !== null &&
+      Temporal.ZonedDateTime.compare(
+        task.startDate
+          .toZonedDateTime({ plainTime: task.startTime, timeZone })
+          .add({ minutes: task.durationMinutes }),
+        now
+      ) < 0)
+  );
+}
+
 /** Date-view membership and search routing share these rules; see documents/state.md. */
 export function deriveTaskPresentation(
   task: TaskSelectDecoded,
   context: TaskPresentationContext
 ): TaskPresentation {
-  const { now, timeZone, today } = context;
+  const { timeZone, today } = context;
   const targetDate = context.targetDate ?? today;
   const done = task.status === "done";
   const scheduled = task.startDate !== null && task.startTime !== null;
   const inbox =
     !done && task.seriesMasterId === null && task.startDate === null;
-  const overdue =
-    !done &&
-    ((task.dueDate !== null &&
-      Temporal.PlainDate.compare(task.dueDate, today) < 0) ||
-      (task.startDate !== null &&
-        task.startTime !== null &&
-        Temporal.ZonedDateTime.compare(
-          task.startDate
-            .toZonedDateTime({ plainTime: task.startTime, timeZone })
-            .add({ minutes: task.durationMinutes }),
-          now
-        ) < 0));
+  const overdue = !done && isPastDue(task, context);
   const completedDate = localCompletionDate(task, timeZone);
   const isTargetToday = targetDate.equals(today);
 

@@ -1,6 +1,7 @@
 import { linkMetaSchema } from "@kompose/db/schema/link";
 import {
   taskInsertSchema,
+  taskRecurrenceSchema,
   taskSelectSchema,
   taskStatusEnum,
   taskUpdateSchema,
@@ -75,6 +76,11 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
       )
       .optional(),
   });
+
+export const datedRecurrenceSchema = taskRecurrenceSchema.refine(
+  (rule) =>
+    rule.until === undefined || z.iso.date().safeParse(rule.until).success
+);
 
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 
