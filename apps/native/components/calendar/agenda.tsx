@@ -11,6 +11,7 @@ import {
   monthWindows,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import type {
   DayItem,
   DaySegment,
@@ -252,7 +253,8 @@ function ItemRow({
                 return (
                   <View
                     className="max-w-full flex-row items-center gap-1"
-                    key={detail.label}
+                    // "0/1" can be a checklist's and the subtasks'.
+                    key={detail.spoken ?? detail.label}
                   >
                     <Icon as={detail.icon} className={tint} size={13} />
                     <Text
@@ -327,7 +329,8 @@ export function TaskRow({
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const details = taskDetails(task, today);
+  const facts = useSubtaskFacts(task);
+  const details = taskDetails(task, facts, today);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];
@@ -355,6 +358,12 @@ export function TaskRow({
       mark={
         <Checkbox
           accessibilityLabel={`Done: ${task.title}`}
+          // Finishing a parent with open subtasks asks first.
+          asks={
+            !isDone &&
+            facts.progress !== null &&
+            facts.progress.done < facts.progress.total
+          }
           checked={isDone}
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.

@@ -1,4 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { SubtaskFacts } from "@kompose/state/atoms/subtasks";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
@@ -12,7 +14,9 @@ import {
   CalendarDays,
   Check,
   Clock,
+  CornerDownRight,
   ListChecks,
+  ListTree,
   Repeat,
   Sun,
   Sunrise,
@@ -221,6 +225,7 @@ function TaskDetails({
   isPastDue,
   scheduled,
   search,
+  subtasks,
   tags,
   task,
   today,
@@ -228,6 +233,7 @@ function TaskDetails({
   isPastDue: boolean;
   scheduled: Temporal.ZonedDateTime | null;
   search: string;
+  subtasks: SubtaskFacts;
   tags: TaskSelectDecoded["tags"];
   task: TaskSelectDecoded;
   today: Temporal.PlainDate;
@@ -236,6 +242,14 @@ function TaskDetails({
   const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+      {subtasks.parentTitle === null ? null : (
+        <TaskDetail
+          icon={CornerDownRight}
+          label={`Subtask of ${subtasks.parentTitle || "(No title)"}`}
+        >
+          {subtasks.parentTitle || "(No title)"}
+        </TaskDetail>
+      )}
       <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
         {formatDuration(task.durationMinutes)}
       </TaskDetail>
@@ -255,6 +269,14 @@ function TaskDetails({
           label={`${checklist.done} of ${checklist.total} checklist items done`}
         >
           {`${checklist.done}/${checklist.total}`}
+        </TaskDetail>
+      ) : null}
+      {subtasks.progress ? (
+        <TaskDetail
+          icon={ListTree}
+          label={`${subtasks.progress.done} of ${subtasks.progress.total} subtasks done`}
+        >
+          {`${subtasks.progress.done}/${subtasks.progress.total}`}
         </TaskDetail>
       ) : null}
       {task.seriesMasterId ? (
@@ -339,6 +361,13 @@ export const TaskRow = React.memo(function TaskRowInner({
         })
       : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
+  const subtasks = useSubtaskFacts(task);
+  // Finishing a parent with open subtasks asks first (`useTaskTicks`), and
+  // the row shows the tick once it's answered.
+  const asksFirst =
+    !isDone &&
+    subtasks.progress !== null &&
+    subtasks.progress.done < subtasks.progress.total;
   const surface = useSurfaceClass();
   const size = useRowSize();
   const held = useHeldPress();
@@ -384,7 +413,9 @@ export const TaskRow = React.memo(function TaskRowInner({
   /** From the circle or the menu. A swipe has given its own tap by then. */
   function toggleDone() {
     impactHaptic("Light");
-    setTapped(!isDone);
+    if (!asksFirst) {
+      setTapped(!isDone);
+    }
     React.startTransition(() => actions.onToggleDone(task));
   }
 
@@ -476,6 +507,7 @@ export const TaskRow = React.memo(function TaskRowInner({
                 isPastDue={isPastDue}
                 scheduled={scheduled}
                 search={search}
+                subtasks={subtasks}
                 tags={tags}
                 task={task}
                 today={today}
@@ -495,6 +527,7 @@ export const TaskRow = React.memo(function TaskRowInner({
         <Checkbox
           accessibilityElementsHidden={selected !== null}
           accessibilityLabel={`Done: ${task.title}`}
+          asks={selected === null && asksFirst}
           // While selecting, the circle is the selection mark.
           checked={selected ?? isDone}
           // 26 by 34pt. The slop makes the target 44pt.

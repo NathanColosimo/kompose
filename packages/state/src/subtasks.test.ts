@@ -192,8 +192,8 @@ test("the questions and the delete warning count and name the subtasks", () => {
       "Otherwise only this task is marked done, and its subtask stays open.",
     title: "Also finish 1 open subtask?",
   });
-  expect(finishSubtasksQuestion(3).message).toBe(
-    "Otherwise only this task is marked done, and its subtasks stay open."
+  expect(finishSubtasksQuestion(3, 2).message).toBe(
+    "Otherwise only the selected tasks are marked done, and their subtasks stay open."
   );
   expect(moveSubtasksQuestion([outline, call])).toEqual({
     message:
@@ -210,6 +210,8 @@ test("the questions and the delete warning count and name the subtasks", () => {
   expect(subtasksGoing(0)).toBe("");
   expect(subtasksGoing(1)).toBe("Its subtask goes with it. ");
   expect(subtasksGoing(3)).toBe("Its 3 subtasks go with it. ");
+  expect(subtasksGoing(3, 2)).toBe("Their 3 subtasks go with them. ");
+  expect(subtasksGoing(1, 2)).toBe("Their 1 subtask goes with them. ");
 });
 
 test("a subtask's row says when it's planned, most exact first", () => {

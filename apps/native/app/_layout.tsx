@@ -12,6 +12,7 @@ import { Alert, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
+import { TaskQuestionAlerts } from "@/components/tasks/task-question-alerts";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { InspectorStack } from "@/components/workspace/inspector";
@@ -126,6 +127,7 @@ function RootLayoutContent({
               options={isWorkspace ? pageOptions : shortSheetOptions}
             />
           </RootStack>
+          <TaskQuestionAlerts />
         </View>
       </ThemeProvider>
     );

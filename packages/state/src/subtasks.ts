@@ -156,12 +156,15 @@ function subtasksWord(count: number) {
   return count === 1 ? "subtask" : "subtasks";
 }
 
-/** Asked when a task is marked done with `openCount` subtasks still open. */
-export function finishSubtasksQuestion(openCount: number) {
+/** `taskCount` tasks are being finished, with `openCount` subtasks still open. */
+export function finishSubtasksQuestion(openCount: number, taskCount = 1) {
   const word = subtasksWord(openCount);
   const stay = openCount === 1 ? "stays" : "stay";
   return {
-    message: `Otherwise only this task is marked done, and its ${word} ${stay} open.`,
+    message:
+      taskCount === 1
+        ? `Otherwise only this task is marked done, and its ${word} ${stay} open.`
+        : `Otherwise only the selected tasks are marked done, and their ${word} ${stay} open.`,
     title: `Also finish ${openCount} open ${word}?`,
   };
 }
@@ -187,9 +190,14 @@ export function moveSubtasksQuestion(subtasks: readonly { title: string }[]) {
 }
 
 /** "Its 3 subtasks go with it. ", before a delete's "This can't be undone." */
-export function subtasksGoing(count: number): string {
+export function subtasksGoing(count: number, taskCount = 1): string {
   if (count === 0) {
     return "";
+  }
+  if (taskCount > 1) {
+    return count === 1
+      ? "Their 1 subtask goes with them. "
+      : `Their ${count} subtasks go with them. `;
   }
   return count === 1
     ? "Its subtask goes with it. "
