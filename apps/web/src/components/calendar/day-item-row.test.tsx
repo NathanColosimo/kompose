@@ -13,6 +13,7 @@ function renderTask(tags: TaskSelectDecoded["tags"]) {
   const date = Temporal.PlainDate.from("2026-12-13");
   const now = Temporal.Now.instant();
   const task: TaskSelectDecoded = {
+    blocks: [],
     completedAt: null,
     createdAt: now,
     description: null,

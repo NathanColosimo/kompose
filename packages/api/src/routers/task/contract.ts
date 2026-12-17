@@ -5,6 +5,7 @@ import {
   taskStatusEnum,
   taskUpdateSchema,
 } from "@kompose/db/schema/task";
+import { taskBlockSelectSchema } from "@kompose/db/schema/task-block";
 import { oc } from "@orpc/contract";
 import z from "zod";
 import {
@@ -34,6 +35,11 @@ const tagIdsSchema = z.array(z.uuidv7());
 const tagsSchema = z.array(tagSelectSchemaWithIcon);
 
 export const taskSelectSchemaWithTags = taskSelectSchema.extend({
+  blocks: z
+    .array(taskBlockSelectSchema)
+    .describe(
+      "The task's scheduled blocks, earliest first. Empty unless the task is split; then startDate, startTime and durationMinutes mirror its next open block."
+    ),
   tags: tagsSchema,
 });
 
@@ -65,6 +71,8 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     completedAt: true,
     createdAt: true,
     id: true,
+    // Set by the server when it makes or splits a series.
+    seriesMasterId: true,
     userId: true,
   })
   .extend({
@@ -99,12 +107,20 @@ export function completedAtChange<T>(
 // SELECT CODEC (for API responses - decodes strings to Temporal)
 // ============================================================================
 
+export const taskBlockCodec = taskBlockSelectSchema.extend({
+  startDate: plainDateCodec,
+  startTime: plainTimeCodec,
+});
+
+export type TaskBlockDecoded = z.output<typeof taskBlockCodec>;
+
 /**
  * Task select codec with Temporal types for date/time fields.
  * Used for output contracts - decodes string dates to Temporal objects.
  * Note: recurrence stays as-is (already typed correctly from schema)
  */
 export const taskSelectCodec = taskSelectSchemaWithTags.extend({
+  blocks: z.array(taskBlockCodec),
   completedAt: instantCodec.nullable(),
   createdAt: instantCodec,
   dueDate: plainDateCodec.nullable(),
@@ -202,12 +218,16 @@ export const listTasksParamsSchema = z.object({
     .optional(),
   startDateMax: z.iso
     .date()
-    .describe("Latest start date to include (YYYY-MM-DD).")
+    .describe(
+      "Latest start date to include (YYYY-MM-DD). A split task is included when any of its blocks is in range."
+    )
     .nullable()
     .optional(),
   startDateMin: z.iso
     .date()
-    .describe("Earliest start date to include (YYYY-MM-DD).")
+    .describe(
+      "Earliest start date to include (YYYY-MM-DD). A split task is included when any of its blocks is in range."
+    )
     .nullable()
     .optional(),
   status: z
@@ -267,6 +287,77 @@ export const getTask = oc
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
+export const blockSlotSchema = z.object({
+  durationMinutes: z.int().min(1).describe("Length in minutes."),
+  startDate: plainDateCodec.describe("Local date, YYYY-MM-DD."),
+  startTime: plainTimeCodec.describe("Local start time, HH:mm:ss."),
+});
+
+const workedMinutesSchema = z
+  .int()
+  .min(0)
+  .describe("Minutes the user worked in the block; 0 means they didn't.");
+
+const taskBlockErrors = { BAD_REQUEST: {}, ...taskNotFound };
+const blockNotFound = { NOT_FOUND: { message: "Block not found." } };
+
+export const splitTaskInput = z.object({
+  blocks: z.array(blockSlotSchema).min(2).max(50),
+  taskId: z.uuidv7(),
+});
+
+export const splitTask = oc
+  .errors(taskBlockErrors)
+  .input(splitTaskInput)
+  .output(taskSelectSchemaWithTags);
+
+export const addTaskBlockInput = z.object({
+  block: blockSlotSchema,
+  confirmBlock: z
+    .object({
+      blockId: z
+        .uuidv7()
+        .nullable()
+        .describe(
+          "The unconfirmed block the user worked in, usually the open one the task's startDate and startTime show; null for the timed slot of a task not split yet."
+        ),
+      workedMinutes: workedMinutesSchema,
+    })
+    .optional()
+    .describe(
+      "Confirms a block first with the minutes worked. Refused if it is already confirmed (a retried request) or, for null, the task is already split. Leave out to add the block alone."
+    ),
+  taskId: z.uuidv7(),
+});
+
+export const addTaskBlock = oc
+  .errors(taskBlockErrors)
+  .input(addTaskBlockInput)
+  .output(taskSelectSchemaWithTags);
+
+export const updateTaskBlockInput = z.object({
+  block: blockSlotSchema
+    .extend({
+      workedMinutes: workedMinutesSchema
+        .nullable()
+        .describe(
+          "Minutes the user worked in the block; 0 means they didn't, null makes it unconfirmed again."
+        ),
+    })
+    .partial(),
+  blockId: z.uuidv7(),
+});
+
+export const updateTaskBlock = oc
+  .errors({ BAD_REQUEST: {}, ...blockNotFound })
+  .input(updateTaskBlockInput)
+  .output(taskSelectSchemaWithTags);
+
+export const deleteTaskBlock = oc
+  .errors({ BAD_REQUEST: {}, ...blockNotFound })
+  .input(z.object({ blockId: z.uuidv7() }))
+  .output(taskSelectSchemaWithTags);
+
 export const parseLink = oc
   .errors({
     UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
@@ -275,12 +366,16 @@ export const parseLink = oc
   .output(linkMetaSchema);
 
 export const taskContract = {
+  addBlock: addTaskBlock,
   create: createTask,
   delete: deleteTask,
+  deleteBlock: deleteTaskBlock,
   get: getTask,
   list: listTasks,
   parseLink,
+  split: splitTask,
   update: updateTask,
+  updateBlock: updateTaskBlock,
 };
 
 export type TaskListParams = z.infer<typeof listTasksParamsSchema>;

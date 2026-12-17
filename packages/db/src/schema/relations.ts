@@ -2,11 +2,13 @@ import { defineRelations } from "drizzle-orm";
 import { account, session, user } from "./auth";
 import { tagTable, taskTagTable } from "./tag";
 import { taskTable } from "./task";
+import { taskBlockTable } from "./task-block";
 
 const relationalSchema = {
   account,
   session,
   tagTable,
+  taskBlockTable,
   taskTable,
   taskTagTable,
   user,
@@ -31,6 +33,11 @@ export const relations = defineRelations(relationalSchema, (r) => ({
     }),
   },
   taskTable: {
+    // A split task's scheduled blocks
+    blocks: r.many.taskBlockTable({
+      from: r.taskTable.id,
+      to: r.taskBlockTable.taskId,
+    }),
     // A task's tags, joined through task_tag
     tags: r.many.tagTable({
       from: r.taskTable.id.through(r.taskTagTable.taskId),

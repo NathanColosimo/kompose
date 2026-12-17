@@ -30,6 +30,7 @@ function makeTask(
   overrides: Partial<TaskSelectDecoded> = {}
 ): TaskSelectDecoded {
   return {
+    blocks: [],
     completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,

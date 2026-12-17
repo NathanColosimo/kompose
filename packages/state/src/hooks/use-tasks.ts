@@ -74,6 +74,7 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       const optimisticId = uuidv7();
       const optimisticTask: TaskSelectDecoded = {
+        blocks: [],
         completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
