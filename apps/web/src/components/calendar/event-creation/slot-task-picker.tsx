@@ -101,7 +101,7 @@ export function SlotTaskPicker({
   start: Temporal.ZonedDateTime;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { tasksQuery, updateTask } = useTasks();
+  const { tasksQuery, updateTaskOrAsk } = useTasks();
   const [text, setText] = useState("");
   const [repeating, setRepeating] = useState<TaskSelectDecoded | null>(null);
   const [scope, setScope] = useState<UpdateScope>("this");
@@ -109,7 +109,7 @@ export function SlotTaskPicker({
   const offered = slotTasks(tasksQuery.data ?? [], today);
 
   const place = (task: TaskSelectDecoded, placeScope: UpdateScope) => {
-    updateTask.mutate({
+    updateTaskOrAsk({
       id: task.id,
       scope: placeScope,
       task: { startDate: start.toPlainDate(), startTime: start.toPlainTime() },

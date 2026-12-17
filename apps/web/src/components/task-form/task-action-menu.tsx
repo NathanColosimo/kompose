@@ -5,6 +5,7 @@ import type {
   TaskUpdateDecoded,
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { subtaskProgressAtomFamily } from "@kompose/state/atoms/subtasks";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
@@ -47,7 +48,9 @@ export function TaskActionMenu({
   task: TaskSelectDecoded;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { deleteTask, updateTask } = useTasks();
+  const { deleteTask, updateTaskOrAsk } = useTasks();
+  const subtaskCount =
+    useAtomValue(subtaskProgressAtomFamily(task.id))?.total ?? 0;
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -56,7 +59,7 @@ export function TaskActionMenu({
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskUpdateDecoded) =>
-    updateTask.mutate({ id: task.id, scope: "this", task: fields });
+    updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
 
   return (
     <>
@@ -116,6 +119,7 @@ export function TaskActionMenu({
             editorButtonRef.current?.focus();
           }}
           onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
+          subtaskCount={subtaskCount}
         />
       </AlertDialog>
     </>

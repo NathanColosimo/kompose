@@ -6,6 +6,7 @@ import {
   oneLine,
   readChecklist,
   sameItems,
+  withoutItem,
   writeChecklist,
   writtenItems,
 } from "./checklist";
@@ -139,4 +140,18 @@ test("the same items are the same text, ticks and order", () => {
   expect(sameItems([flights, passport], [passport, flights])).toBe(false);
   expect(sameItems([flights], [{ ...flights, done: true }])).toBe(false);
   expect(sameItems([flights], [])).toBe(false);
+});
+
+test("an item made a subtask leaves the saved notes, and the rest stays", () => {
+  const saved =
+    "- [x] Call Alex\n- [ ] Call Alex\n- [ ] Print rubric\n\nKeep MLA format.";
+  expect(withoutItem(saved, { done: false, text: "Call Alex" })).toBe(
+    "- [x] Call Alex\n- [ ] Print rubric\n\nKeep MLA format."
+  );
+  // Ticked only in the unsaved draft: still the saved item.
+  expect(withoutItem(saved, { done: true, text: "Print rubric" })).toBe(
+    "- [x] Call Alex\n- [ ] Call Alex\n\nKeep MLA format."
+  );
+  // Added or reworded in a draft that was never saved: nothing to take out.
+  expect(withoutItem(saved, { done: false, text: "Call Sam" })).toBeNull();
 });

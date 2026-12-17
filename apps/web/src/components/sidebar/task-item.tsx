@@ -6,6 +6,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
@@ -13,7 +14,14 @@ import {
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Clock, ListChecks } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  Clock,
+  CornerDownRight,
+  ListChecks,
+  ListTree,
+} from "lucide-react";
 import type { MouseEvent } from "react";
 import { memo, useLayoutEffect, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -46,7 +54,7 @@ export const TaskItem = memo(function TaskItemInner({
     id: `task-${task.id}`,
   });
 
-  const { updateTask } = useTasks();
+  const { updateTaskOrAsk } = useTasks();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
@@ -67,7 +75,7 @@ export const TaskItem = memo(function TaskItemInner({
   function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
     keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
     const newStatus = task.status === "done" ? "todo" : "done";
-    updateTask.mutate({
+    updateTaskOrAsk({
       id: task.id,
       scope: "this",
       task: { status: newStatus },
@@ -81,6 +89,7 @@ export const TaskItem = memo(function TaskItemInner({
 
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
+  const subtasks = useSubtaskFacts(task);
   const isPastDue =
     !isDone &&
     task.dueDate !== null &&
@@ -132,6 +141,15 @@ export const TaskItem = memo(function TaskItemInner({
             </span>
 
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
+              {subtasks.parentTitle === null ? null : (
+                <span className="flex max-w-full min-w-0 items-center gap-1">
+                  <CornerDownRight className="size-3 shrink-0" />
+                  <span className="sr-only">Subtask of</span>
+                  <span className="truncate">
+                    {subtasks.parentTitle || "(No title)"}
+                  </span>
+                </span>
+              )}
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
                 {formatDuration(task.durationMinutes)}
@@ -168,6 +186,13 @@ export const TaskItem = memo(function TaskItemInner({
                   <ListChecks className="size-3" />
                   <span className="sr-only">Checklist</span>
                   {checklist.done}/{checklist.total}
+                </span>
+              ) : null}
+              {subtasks.progress ? (
+                <span className="flex items-center gap-1">
+                  <ListTree className="size-3" />
+                  <span className="sr-only">Subtasks</span>
+                  {subtasks.progress.done}/{subtasks.progress.total}
                 </span>
               ) : null}
               {task.tags

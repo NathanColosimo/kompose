@@ -110,3 +110,24 @@ export function sameItems(
     )
   );
 }
+
+/**
+ * `description` without its first item like `item`, or null when it has
+ * none: the item may have been added or reworded in an unsaved draft. One
+ * with the same text and tick comes first; the tick may be the draft's.
+ */
+export function withoutItem(
+  description: string | null,
+  item: ChecklistItem
+): string | null {
+  const { items, notes } = readChecklist(description ?? "");
+  const sameText = (saved: ChecklistItem) => saved.text.trim() === item.text;
+  const same = items.findIndex(
+    (saved) => sameText(saved) && saved.done === item.done
+  );
+  const index = same === -1 ? items.findIndex(sameText) : same;
+  if (index === -1) {
+    return null;
+  }
+  return writeChecklist(items.toSpliced(index, 1), notes);
+}

@@ -2,6 +2,7 @@
 
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
+import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
 import { readChecklist } from "@kompose/state/checklist";
 import type {
   DayItem,
@@ -21,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
+import { detailKey } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { taskDetails, taskMarkSwatch } from "./events/task-event";
 import {
@@ -39,7 +41,10 @@ function Details({ details }: { details: BlockDetail[] }) {
   return (
     <span className="flex min-w-0 gap-3">
       {details.map(({ icon: Icon, label }) => (
-        <span className="flex min-w-0 items-center gap-1" key={label}>
+        <span
+          className="flex min-w-0 items-center gap-1"
+          key={detailKey({ icon: Icon, label })}
+        >
           <Icon aria-hidden className="size-3 shrink-0" />
           <span className="truncate">{label}</span>
         </span>
@@ -144,11 +149,12 @@ function TaskItem({
   task: TaskSelectDecoded;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const { updateTask } = useTasks();
+  const { updateTaskOrAsk } = useTasks();
+  const subtasks = useSubtaskFacts(task);
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
   const toggle = () =>
-    updateTask.mutate({
+    updateTaskOrAsk({
       id: task.id,
       scope: "this",
       task: { status: isDone ? "todo" : "done" },
@@ -189,7 +195,8 @@ function TaskItem({
                 <Details
                   details={taskDetails(
                     task,
-                    readChecklist(task.description ?? "").items
+                    readChecklist(task.description ?? "").items,
+                    subtasks
                   )}
                 />
               }

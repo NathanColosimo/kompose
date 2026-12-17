@@ -22,9 +22,9 @@ import {
   writeChecklist,
   writtenItems,
 } from "@kompose/state/checklist";
-import { GripVertical, Plus, X } from "lucide-react";
+import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -55,11 +55,14 @@ export function TaskChecklist({
   description,
   onArrange,
   onChange,
+  onMakeSubtask,
 }: {
   description: string;
   /** As `onChange`, for an item ticked or moved to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
+  /** Make a subtask with an item's text, which then leaves the notes. */
+  onMakeSubtask?: (item: ChecklistItem) => Promise<void>;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -172,6 +175,12 @@ export function TaskChecklist({
                   changeRow(row.key, { done: isDone }, onArrange)
                 }
                 onEnter={() => addRef.current?.focus()}
+                onMakeSubtask={
+                  onMakeSubtask && row.text.trim()
+                    ? () =>
+                        onMakeSubtask({ done: row.done, text: row.text.trim() })
+                    : undefined
+                }
                 onMove={(by) => move(index, index + by)}
                 onRemove={() => remove(row.key)}
                 onText={(text) => changeRow(row.key, { text: oneLine(text) })}
@@ -213,6 +222,7 @@ function ChecklistRow({
   onBlur,
   onDone,
   onEnter,
+  onMakeSubtask,
   onMove,
   onRemove,
   onText,
@@ -221,6 +231,7 @@ function ChecklistRow({
   onBlur: () => void;
   onDone: (done: boolean) => void;
   onEnter: () => void;
+  onMakeSubtask?: () => Promise<void>;
   /** One place up (-1) or down (1). */
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
@@ -235,19 +246,8 @@ function ChecklistRow({
     transform,
     transition,
   } = useSortable({ id: row.key });
-
-  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
-    if (!by) {
-      return;
-    }
-    event.preventDefault();
-    // Moving its row can take the handle out of the document and back,
-    // which drops its focus.
-    const handle = event.currentTarget;
-    flushSync(() => onMove(by));
-    handle.focus();
-  }
+  // One subtask per click, however often it's clicked while that's saving.
+  const [making, startMaking] = useTransition();
 
   return (
     <li
@@ -283,6 +283,18 @@ function ChecklistRow({
         }}
         value={row.text}
       />
+      {onMakeSubtask ? (
+        <button
+          aria-label={`Make subtask: ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+          disabled={making}
+          onClick={() => startMaking(onMakeSubtask)}
+          title="Make subtask"
+          type="button"
+        >
+          <ListTree className="size-3.5" />
+        </button>
+      ) : null}
       <button
         aria-label={`Remove ${row.text}`}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
@@ -291,18 +303,56 @@ function ChecklistRow({
       >
         <X className="size-3.5" />
       </button>
-      <button
-        {...listeners}
-        aria-keyshortcuts="ArrowUp ArrowDown"
-        aria-label={`Reorder ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
-        ref={setActivatorNodeRef}
-        title="Drag, or press ↑ or ↓, to reorder"
-        type="button"
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+      <ReorderHandle
+        label={`Reorder ${row.text}`}
+        listeners={listeners}
+        onMove={onMove}
+        setActivatorNodeRef={setActivatorNodeRef}
+      />
     </li>
+  );
+}
+
+/** A sortable row's grip: drag it, or press ↑ or ↓ on it. */
+export function ReorderHandle({
+  label,
+  listeners,
+  onMove,
+  setActivatorNodeRef,
+}: Pick<ReturnType<typeof useSortable>, "listeners" | "setActivatorNodeRef"> & {
+  label: string;
+  /** One place up (-1) or down (1). */
+  onMove: (by: -1 | 1) => void;
+}) {
+  function handleKey(event: KeyboardEvent<HTMLButtonElement>) {
+    let by: -1 | 1;
+    if (event.key === "ArrowUp") {
+      by = -1;
+    } else if (event.key === "ArrowDown") {
+      by = 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    // Moving its row can take the handle out of the document and back,
+    // which drops its focus.
+    const handle = event.currentTarget;
+    flushSync(() => onMove(by));
+    handle.focus();
+  }
+
+  return (
+    <button
+      {...listeners}
+      aria-keyshortcuts="ArrowUp ArrowDown"
+      aria-label={label}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+      onKeyDown={handleKey}
+      ref={setActivatorNodeRef}
+      title="Drag, or press ↑ or ↓, to reorder"
+      type="button"
+    >
+      <GripVertical className="size-3.5" />
+    </button>
   );
 }

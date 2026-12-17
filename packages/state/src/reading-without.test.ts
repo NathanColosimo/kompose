@@ -125,3 +125,38 @@ test("a reading adds tags to the initial tag and preserves the chosen slot time"
   expect(draft.tagIds).toEqual(["home", "tag-work"]);
   expect(resolvedTitle(draft, read)).toBe("Call Sam");
 });
+
+test("on a given day, a time or repeat with no day of its own lands on it", () => {
+  const day = Temporal.PlainDate.from("2026-12-07");
+  const onDay = (marked: string, ...fields: string[]) =>
+    readingWithout(reading(marked), new Set(fields), now, day);
+  const call = onDay("[T:Call teacher] [S:at 9am]");
+  expect(call.startDate?.toString()).toBe("2026-12-07");
+  expect(call.startTime?.toString()).toBe("09:00:00");
+  const daily = onDay("[T:Review notes] [R:daily]", "repeat");
+  expect(daily.title).toBe("Review notes daily");
+  expect(daily.recurrence).toBeNull();
+  expect(daily.startDate?.toString()).toBe("2026-12-07");
+  // With something else taken off, the due time still counts from that day.
+  const due = onDay("[T:Call teacher] [S:at 9am] [U:due 5pm]", "repeat");
+  expect(due.startDate?.toString()).toBe("2026-12-07");
+  expect(due.dueDate?.toString()).toBe("2026-12-07");
+  const alone = onDay("[T:Call teacher] [U:due 5pm]", "repeat");
+  expect(alone.dueDate?.toString()).toBe("2026-12-07");
+  const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
+  expect(dated.startDate?.toString()).toBe("2026-12-19");
+});
+
+test("on today, a time already past still means tomorrow, with or without a repeat", () => {
+  const today = now.toPlainDate();
+  const onToday = (marked: string) =>
+    readingWithout(
+      reading(marked),
+      new Set(),
+      now,
+      today
+    ).startDate?.toString();
+  expect(onToday("[T:Call teacher] [S:at 9am]")).toBe("2026-12-03");
+  expect(onToday("[T:Stretch] [R:daily at 7am]")).toBe("2026-12-03");
+  expect(onToday("[T:Stretch] [R:daily]")).toBe("2026-12-02");
+});
