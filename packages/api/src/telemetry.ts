@@ -106,7 +106,11 @@ if (traceExporter) {
   trace.setGlobalTracerProvider(
     new TracerProvider({
       resource: defaultResource().merge(
-        resourceFromAttributes({ "service.name": "kompose-api" })
+        resourceFromAttributes({
+          "service.name": "kompose-api",
+          // Vercel picks the Node patch itself; this shows which one served a request.
+          "process.runtime.version": process.versions.node,
+        })
       ),
       // The default follows a caller's `traceparent`, so a caller that sends
       // "not sampled" leaves no request span. WHOOP's webhook calls left none.
