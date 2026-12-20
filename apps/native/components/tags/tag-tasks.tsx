@@ -35,8 +35,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = getSystemTimeZone();
-  const { deleteTask, tasksQuery, updateTask } = useTasks();
-  const { mutate: update } = updateTask;
+  const { deleteTask, tasksQuery, updateTaskOrAsk } = useTasks();
   const { mutate: remove } = deleteTask;
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 
@@ -59,7 +58,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
     onDelete: (task) =>
       askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
     onMoveTo: (task, startDate) =>
-      update({
+      updateTaskOrAsk({
         id: task.id,
         scope: "this",
         task: startDate ? { startDate } : { startDate: null, startTime: null },

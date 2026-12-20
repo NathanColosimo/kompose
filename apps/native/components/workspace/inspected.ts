@@ -19,7 +19,6 @@ const INSPECTED: Record<string, readonly string[]> = {
 interface Route {
   key: string;
   name: string;
-  params?: object;
 }
 
 /**
@@ -36,27 +35,6 @@ function isInspected(name: string) {
 }
 
 /**
- * Whether `top` is a page that `below` opens over itself: one listed for it
- * in `INSPECTED`, or a subtask's page, or a new subtask's, opened from its
- * parent's, which pushes it with `over` set to the parent's ID.
- */
-function opensOver(below: Route | undefined, top: Route): boolean {
-  if (!below) {
-    return false;
-  }
-  if (INSPECTED[below.name]?.includes(top.name)) {
-    return true;
-  }
-  const over: unknown = top.params && Reflect.get(top.params, "over");
-  return (
-    below.name === "task/[id]" &&
-    (top.name === "task/[id]" || top.name === "task/new") &&
-    over !== undefined &&
-    over === (below.params && Reflect.get(below.params, "id"))
-  );
-}
-
-/**
  * The root stack split between the workspace and the inspector. A page
  * built ahead of a press goes in the inspector only where it would open
  * over the inspector's top page; elsewhere it isn't built, as its push
@@ -69,6 +47,7 @@ export function splitRoutes<R extends Route>({ index, routes }: Stack<R>) {
   if (first === -1) {
     first = open.length;
   }
+  const opensOver = INSPECTED[open.at(-1)?.name ?? ""] ?? [];
   const stack = (shown: R[], builtShown: R[]) => ({
     index: shown.length - 1,
     routes: [...shown, ...builtShown],
@@ -80,7 +59,7 @@ export function splitRoutes<R extends Route>({ index, routes }: Stack<R>) {
     ),
     inspected: stack(
       open.slice(first),
-      built.filter((route) => opensOver(open.at(-1), route))
+      built.filter((route) => opensOver.includes(route.name))
     ),
   };
 }
@@ -105,7 +84,7 @@ export function replaceInspected<R extends Route>(
   if (
     !(top && below && isInspected(top.name)) ||
     first === open.length - 1 ||
-    opensOver(below, top)
+    INSPECTED[below.name]?.includes(top.name)
   ) {
     return null;
   }

@@ -5,7 +5,6 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
-import { subtasksGoing } from "@kompose/state/subtasks";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -34,7 +33,6 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
-import { subtasksDeletedWith } from "@/components/tasks/subtasks";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -620,7 +618,7 @@ export default function TasksScreen() {
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
 
-  const { deleteTask, tasksQuery, updateTask } = useTasks();
+  const { deleteTask, tasksQuery, updateTask, updateTaskOrAsk } = useTasks();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
   const { mutate: update } = updateTask;
@@ -795,9 +793,11 @@ export default function TasksScreen() {
   // would) has the compiler build it again on every render, and every row too.
   function moveTo(
     task: TaskSelectDecoded,
-    startDate: Temporal.PlainDate | null
+    startDate: Temporal.PlainDate | null,
+    // A parent's new day can leave subtasks outside it, which asks first.
+    send = updateTaskOrAsk
   ) {
-    update({
+    send({
       id: task.id,
       scope: "this",
       task: startDate ? { startDate } : { startDate: null, startTime: null },
@@ -842,15 +842,11 @@ export default function TasksScreen() {
 
   function deleteSelected() {
     const count = selectedTasks.length;
-    const going = subtasksGoing(
-      subtasksDeletedWith(tasksQuery.data ?? [], selectedTasks),
-      count
-    );
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
       selectedTasks.some((task) => task.seriesMasterId)
-        ? `${going}This can't be undone. A repeating task loses this occurrence only.`
-        : `${going}This can't be undone.`,
+        ? "This can't be undone. A repeating task loses this occurrence only."
+        : "This can't be undone.",
       [
         { style: "cancel", text: "Cancel" },
         {
@@ -993,13 +989,18 @@ export default function TasksScreen() {
       {selected ? (
         <SelectionBar
           canComplete={selectedTodo.length > 0}
-          onComplete={() => completeAll(selectedTodo, () => setSelected(null))}
+          onComplete={() => {
+            setSelected(null);
+            completeAll(selectedTodo);
+          }}
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}
           onSchedule={(date) => {
             setSelected(null);
+            // One question can wait at a time, so tasks moved together
+            // don't ask: the server refuses a parent it would have asked for.
             for (const task of selectedTasks) {
-              moveTo(task, date);
+              moveTo(task, date, update);
             }
           }}
           onTag={tagSelected}

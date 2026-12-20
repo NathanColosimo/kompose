@@ -1,32 +1,39 @@
 import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
-import { useStore } from "jotai";
+import { useAtom } from "jotai";
 import React from "react";
-import { askTaskQuestion } from "@/lib/scope-alert";
+import { Alert } from "react-native";
 
 /**
- * Asks what an update to a parent task waits on (`taskQuestionAtom`), such
- * as moving subtasks its new dates leave outside. Mounted once with the
- * app: the page or row that made the update may be gone by the answer.
+ * Asks what an update to a task with subtasks waits on (`taskQuestionAtom`)
+ * and sends it with the answer. Mounted once with the app, since the page
+ * or row that asked may be gone by then.
  */
 export function TaskQuestionAlerts() {
-  const store = useStore();
-  // Stable, unlike the mutation object.
-  const {
-    updateTask: { mutate: update },
-  } = useTasks();
-  React.useEffect(
-    () =>
-      store.sub(taskQuestionAtom, () => {
-        const question = store.get(taskQuestionAtom);
-        if (!question) {
-          return;
-        }
-        store.set(taskQuestionAtom, null);
-        askTaskQuestion(question, (flags) =>
-          update({ ...question.update, ...flags })
-        );
-      }),
-    [store, update]
-  );
+  const [question, setQuestion] = useAtom(taskQuestionAtom);
+  const { updateTaskOrAsk } = useTasks();
+  // An alert is opened by a call, not drawn.
+  React.useEffect(() => {
+    if (!question) {
+      return;
+    }
+    setQuestion(null);
+    // Through the same check, so finishing can go on to ask about the dates.
+    const answer = (value: boolean) =>
+      updateTaskOrAsk({ ...question.update, [question.flag]: value });
+    Alert.alert(
+      question.title,
+      question.message,
+      question.flag === "completeOpenSubtasks"
+        ? [
+            { onPress: () => answer(true), text: "Finish all" },
+            { onPress: () => answer(false), text: "No, just this task" },
+            { style: "cancel", text: "Cancel" },
+          ]
+        : [
+            { style: "cancel", text: "Keep old dates" },
+            { onPress: () => answer(true), text: "Move subtasks" },
+          ]
+    );
+  }, [question, setQuestion, updateTaskOrAsk]);
   return null;
 }

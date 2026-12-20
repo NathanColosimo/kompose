@@ -372,7 +372,7 @@ export function NewTaskEditor({
   const editsState = React.useState<TaskEdits>(title ? { title } : {});
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
-    day: parentTaskId ? initialDraft.startDate : null,
+    day: (parentTaskId && initialDraft.startDate) || undefined,
     title: editsState[0].title ?? "",
     without,
   });
@@ -487,9 +487,6 @@ function TaskForm({
             {task ? (
               <Checkbox
                 accessibilityLabel="Done"
-                // Ticking saves, and may ask first: the circle shows the
-                // draft until then.
-                asks
                 checked={draft.status === "done"}
                 disabled={!canSave}
                 // 26pt circle, level with the title's first line; the
@@ -547,9 +544,7 @@ function TaskForm({
         title={savedTitle || draft.title}
       >
         <FormSection footer={scheduleError ?? undefined} footerIsError>
-          {parent ? (
-            <SubtaskParentRow hasChanges={hasChanges} parent={parent} />
-          ) : null}
+          {parent ? <SubtaskParentRow parent={parent} /> : null}
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
@@ -579,17 +574,7 @@ function TaskForm({
           onMakeSubtask={makeSubtask}
         />
 
-        {task && canNest ? (
-          <TaskSubtasks
-            // The totals count the length and status being edited.
-            parent={{
-              ...task,
-              durationMinutes: draft.durationMinutes,
-              status: draft.status,
-            }}
-            today={today}
-          />
-        ) : null}
+        {task && canNest ? <TaskSubtasks parent={task} today={today} /> : null}
 
         {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">

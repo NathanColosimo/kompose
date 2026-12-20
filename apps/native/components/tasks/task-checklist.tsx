@@ -83,10 +83,6 @@ function SwipedItem({
   onTick: () => void;
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
-  function run(action: () => void) {
-    swipeable.current?.close();
-    action();
-  }
   return (
     <ReanimatedSwipeable
       animationOptions={SWIPE_SPRING}
@@ -120,7 +116,7 @@ function SwipedItem({
               className="bg-foreground"
               icon={ListTree}
               label="Subtask"
-              onPress={() => run(onMakeSubtask)}
+              onPress={onMakeSubtask}
               opened={opened}
               shownBy={0.9}
               shownFrom={0.45}
@@ -130,7 +126,7 @@ function SwipedItem({
               className="bg-destructive"
               icon={Trash2}
               label="Delete"
-              onPress={() => run(onDelete)}
+              onPress={onDelete}
               opened={opened}
               shownBy={0.45}
               shownFrom={0.05}
@@ -167,12 +163,8 @@ export function TaskChecklist({
   /** As `onChange`, for an item ticked or dragged to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
-  /**
-   * Make a subtask with an item's text, and take the item, the `index`th,
-   * out of the saved notes. When it starts, the item leaves this list at
-   * once, as an edit; false when it can't start yet.
-   */
-  onMakeSubtask?: (item: ChecklistItem, index: number) => boolean;
+  /** Make a subtask titled as an item, which then leaves the list. */
+  onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
@@ -228,52 +220,24 @@ export function TaskChecklist({
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
-  /** A delete tells `onArrange`; a line made into a subtask, `onChange`. */
-  function remove(row: Row, tell = onArrange) {
+  function remove(row: Row) {
     change(
       rows.filter((each) => each.key !== row.key),
       adding,
-      tell
+      onArrange
     );
     setIsClosingUp(true);
   }
 
-  /** Undefined where the item can't become a subtask. */
-  function makeSubtaskFrom(row: Row) {
-    if (!(onMakeSubtask && row.text.trim())) {
-      return;
-    }
-    return () => {
-      const started = onMakeSubtask(
-        { done: row.done, text: row.text.trim() },
-        rows.indexOf(row)
-      );
-      if (started) {
-        remove(row, onChange);
-      }
-    };
-  }
-
   function itemRow(row: Row) {
-    const makeSubtask = makeSubtaskFrom(row);
     return (
       <FormItem className="flex-row items-start gap-3 pl-4">
         <Checkbox
-          accessibilityActions={[
-            ...(makeSubtask
-              ? [{ label: "Make subtask", name: "subtask" }]
-              : []),
-            { label: "Delete", name: "delete" },
-          ]}
           accessibilityLabel={`Done: ${row.text}`}
           checked={row.done}
           // With the padding, a 44pt target around the 22pt circle, which
           // is level with the text's first line.
           hitSlop={{ left: 16, right: 6 }}
-          // VoiceOver's way to the swipe's buttons.
-          onAccessibilityAction={({ nativeEvent }) =>
-            nativeEvent.actionName === "delete" ? remove(row) : makeSubtask?.()
-          }
           onCheckedChange={(isDone) => {
             impactHaptic("Light");
             changeRow(row.key, { done: isDone }, onArrange);
@@ -342,7 +306,17 @@ export function TaskChecklist({
                 done={row.done}
                 enabled={!order}
                 onDelete={() => remove(row)}
-                onMakeSubtask={makeSubtaskFrom(row)}
+                onMakeSubtask={
+                  onMakeSubtask && row.text.trim()
+                    ? () => {
+                        onMakeSubtask({
+                          done: row.done,
+                          text: row.text.trim(),
+                        });
+                        remove(row);
+                      }
+                    : undefined
+                }
                 onTick={() =>
                   changeRow(row.key, { done: !row.done }, onArrange)
                 }

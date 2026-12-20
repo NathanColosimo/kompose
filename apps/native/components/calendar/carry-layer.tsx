@@ -3,7 +3,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { minutesFromMidnight } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
@@ -153,7 +153,7 @@ function CarriedTask({
 }) {
   const color = taskTagSwatch(task.tags);
   const done = task.status === "done";
-  const subtasks = useSubtaskFacts(task);
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   return (
     <CarriedShape
       bar={(width) => (

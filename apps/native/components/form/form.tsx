@@ -252,7 +252,6 @@ export function FormSection({
       </View>
       {footer ? (
         <Text
-          accessibilityRole={footerIsError ? "alert" : undefined}
           className={cn(
             "px-4 text-[13px] leading-snug",
             footerIsError ? "text-destructive" : "text-muted-foreground"

@@ -1,6 +1,6 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import type { SubtaskFacts } from "@kompose/state/atoms/subtasks";
-import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
+import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
@@ -8,6 +8,7 @@ import {
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
+import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   CalendarClock,
@@ -233,7 +234,7 @@ function TaskDetails({
   isPastDue: boolean;
   scheduled: Temporal.ZonedDateTime | null;
   search: string;
-  subtasks: SubtaskFacts;
+  subtasks: SubtaskFacts | undefined;
   tags: TaskSelectDecoded["tags"];
   task: TaskSelectDecoded;
   today: Temporal.PlainDate;
@@ -242,7 +243,7 @@ function TaskDetails({
   const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      {subtasks.parentTitle === null ? null : (
+      {subtasks?.parentTitle === undefined ? null : (
         <TaskDetail
           icon={CornerDownRight}
           label={`Subtask of ${subtasks.parentTitle || "(No title)"}`}
@@ -271,12 +272,12 @@ function TaskDetails({
           {`${checklist.done}/${checklist.total}`}
         </TaskDetail>
       ) : null}
-      {subtasks.progress ? (
+      {subtasks?.total ? (
         <TaskDetail
           icon={ListTree}
-          label={`${subtasks.progress.done} of ${subtasks.progress.total} subtasks done`}
+          label={`${subtasks.done} of ${subtasks.total} subtasks done`}
         >
-          {`${subtasks.progress.done}/${subtasks.progress.total}`}
+          {`${subtasks.done}/${subtasks.total}`}
         </TaskDetail>
       ) : null}
       {task.seriesMasterId ? (
@@ -361,13 +362,11 @@ export const TaskRow = React.memo(function TaskRowInner({
         })
       : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
-  const subtasks = useSubtaskFacts(task);
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Finishing a parent with open subtasks asks first (`useTaskTicks`), and
   // the row shows the tick once it's answered.
   const asksFirst =
-    !isDone &&
-    subtasks.progress !== null &&
-    subtasks.progress.done < subtasks.progress.total;
+    !isDone && subtasks !== undefined && subtasks.done < subtasks.total;
   const surface = useSurfaceClass();
   const size = useRowSize();
   const held = useHeldPress();

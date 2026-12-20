@@ -11,7 +11,7 @@ import {
   monthWindows,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { useSubtaskFacts } from "@kompose/state/atoms/subtasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type {
   DayItem,
   DaySegment,
@@ -329,8 +329,8 @@ export function TaskRow({
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const facts = useSubtaskFacts(task);
-  const details = taskDetails(task, facts, today);
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
+  const details = taskDetails(task, subtasks, today);
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];
@@ -360,9 +360,7 @@ export function TaskRow({
           accessibilityLabel={`Done: ${task.title}`}
           // Finishing a parent with open subtasks asks first.
           asks={
-            !isDone &&
-            facts.progress !== null &&
-            facts.progress.done < facts.progress.total
+            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
           }
           checked={isDone}
           color={color}

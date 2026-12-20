@@ -3,7 +3,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { SubtaskFacts } from "@kompose/state/atoms/subtasks";
+import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { readChecklist } from "@kompose/state/checklist";
 import {
   formatClockRange,
@@ -1818,21 +1818,6 @@ export function useTaskMarkColor(task: TaskSelectDecoded) {
   return useEventSurface(taskMarkSwatch(task)).bar;
 }
 
-/** What an all-day bar says of a task's subtasks: its parent, or progress. */
-function subtaskNote({ parentTitle, progress }: SubtaskFacts) {
-  if (parentTitle !== null) {
-    const parent = parentTitle || "(No title)";
-    return { shown: `In ${parent}`, spoken: `subtask of ${parent}` };
-  }
-  if (progress) {
-    return {
-      shown: `${progress.done}/${progress.total}`,
-      spoken: `${progress.done} of ${progress.total} subtasks done`,
-    };
-  }
-  return null;
-}
-
 export function AllDayTaskBlock({
   color = TASK_MARK_COLOR,
   done,
@@ -1846,11 +1831,17 @@ export function AllDayTaskBlock({
   done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
-  subtasks: SubtaskFacts;
+  subtasks: SubtaskFacts | undefined;
   title: string;
   width: number;
 }) {
-  const note = subtaskNote(subtasks);
+  // After the title: a subtask's parent, or how many of its own are done.
+  let note: string | null = null;
+  if (subtasks?.parentTitle !== undefined) {
+    note = `In ${subtasks.parentTitle || "(No title)"}`;
+  } else if (subtasks?.total) {
+    note = `${subtasks.done}/${subtasks.total}`;
+  }
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
@@ -1876,7 +1867,7 @@ export function AllDayTaskBlock({
       )}
       <Pressable
         accessibilityHint="Opens the task"
-        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}${note ? `, ${note.spoken}` : ""}`}
+        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}`}
         accessibilityRole="button"
         className={`h-full min-w-0 flex-1 flex-row items-center gap-0.5 ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
         onPress={() => {
@@ -1892,7 +1883,7 @@ export function AllDayTaskBlock({
         >
           {title}
           {note && !widths.slim ? (
-            <Text className="text-muted-foreground">{` · ${note.shown}`}</Text>
+            <Text className="text-muted-foreground">{` · ${note}`}</Text>
           ) : null}
         </Text>
       </Pressable>

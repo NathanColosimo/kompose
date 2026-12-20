@@ -70,7 +70,7 @@ export function useTitleReading({
   without,
 }: {
   /** Where a time or repeat with no day of its own lands (`readingWithout`). */
-  day?: Temporal.PlainDate | null;
+  day?: Temporal.PlainDate;
   isWanted?: boolean;
   title: string;
   without: ReadonlySet<string>;

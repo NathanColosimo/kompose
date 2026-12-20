@@ -194,7 +194,6 @@ export function TaskComposer({
       const notice = addedNotice(task, list, today);
       setAdded(notice && { ...notice, created, title, without });
     },
-    parentTaskId: null,
     reading,
     task: null,
   });

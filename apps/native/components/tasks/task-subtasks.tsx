@@ -1,21 +1,20 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { UNSAVED_USER_ID, useTasks } from "@kompose/state/hooks/use-tasks";
+import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
+import { useTasks } from "@kompose/state/hooks/use-tasks";
 import {
-  newSubtaskStartDate,
   subtasksOf,
   subtaskTotals,
   subtaskWhen,
 } from "@kompose/state/subtasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import type { Href } from "expo-router";
-import { Link, router, useNavigation } from "expo-router";
+import { Link } from "expo-router";
 import { ChevronRight, CornerDownRight, Menu, Plus } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { FormItem, FormSection, useFormScroll } from "@/components/form/form";
-import { askDiscard } from "@/components/form/leave-guard";
 import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import { ROW_MOVES } from "@/components/tasks/task-row";
@@ -23,7 +22,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { impactHaptic } from "@/lib/haptics";
-import { useIsInInspector } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -36,12 +34,10 @@ const HELD_ROW = { opacity: 0 };
 /** A row that opens a page, built ahead from the press. */
 function PageLink({
   children,
-  disabled = false,
   hint,
   href,
 }: {
   children: React.ReactNode;
-  disabled?: boolean;
   hint: string;
   href: Href;
 }) {
@@ -51,7 +47,6 @@ function PageLink({
         accessibilityHint={hint}
         accessibilityRole="button"
         className="min-h-[44px] flex-1 flex-row items-center gap-2 py-[11px] pr-3 active:opacity-60"
-        disabled={disabled}
         onPressIn={() => prefetchPage(href)}
         onPressOut={endPagePress}
       >
@@ -73,14 +68,11 @@ function SubtaskRow({
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
   const when = subtaskWhen(task, today, getSystemTimeZone());
-  // Until the server has made it, it has no ID a tick or its page could use.
-  const unsaved = task.userId === UNSAVED_USER_ID;
   return (
     <FormItem className="flex-row items-center gap-3 pl-4">
       <Checkbox
         accessibilityLabel={`Done: ${title}`}
         checked={isDone}
-        disabled={unsaved}
         // With the row's height, a 44pt target around the 22pt circle.
         hitSlop={{ bottom: 11, left: 16, right: 6, top: 11 }}
         onCheckedChange={(done) => {
@@ -89,13 +81,7 @@ function SubtaskRow({
         }}
         size={CIRCLE}
       />
-      {/* `over` stacks it over the parent's page in the iPad's inspector
-          (`opensOver`), so Back and the parent's row return to the parent. */}
-      <PageLink
-        disabled={unsaved}
-        hint="Opens the subtask"
-        href={`/task/${task.id}?over=${task.parentTaskId}`}
-      >
+      <PageLink hint="Opens the subtask" href={`/task/${task.id}`}>
         <Text
           className={cn(
             "flex-1 text-[17px]",
@@ -143,12 +129,9 @@ export function TaskSubtasks({
   const { reorderSubtasks, tasksQuery, updateTask } = useTasks();
   const subtasks = subtasksOf(tasksQuery.data ?? [], parent.id);
   const done = subtasks.filter((task) => task.status === "done").length;
-  // Until a new subtask has its ID from the server, an order with it in
-  // would name a task the server doesn't know.
-  const adding = subtasks.some((task) => task.userId === UNSAVED_USER_ID);
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({
-      enabled: subtasks.length > 1 && !adding,
+      enabled: subtasks.length > 1,
       grip: HANDLE,
       onMove: ({ from, to }) =>
         reorderSubtasks.mutate({
@@ -160,11 +143,16 @@ export function TaskSubtasks({
     });
   const drawn = order ? inDragOrder(subtasks, order, ({ id }) => id) : subtasks;
   const held = subtasks.find((task) => task.id === heldId);
+  // Today, or the nearest day inside the parent's dates. A subtask can't
+  // repeat, so "daily" stays in its title.
   const addHref: Href = {
     params: {
-      over: parent.id,
       parentId: parent.id,
-      startDate: newSubtaskStartDate(parent, today)?.toString(),
+      startDate: moveSubtaskInsideParent(
+        { dueDate: null, startDate: today },
+        parent
+      ).startDate?.toString(),
+      without: "repeat",
     },
     pathname: "/task/new",
   };
@@ -231,59 +219,25 @@ export function TaskSubtasks({
   );
 }
 
-/**
- * "In English project 4 ›", over a subtask's dates, which stay inside the
- * parent's: back to the parent's page when it opened this one, or to a new
- * page of it. Back asks before dropping unsaved changes, as the page's own
- * Back does on a phone; the inspector's guard asks there.
- */
-export function SubtaskParentRow({
-  hasChanges,
-  parent,
-}: {
-  hasChanges: boolean;
-  parent: TaskSelectDecoded;
-}) {
-  const navigation = useNavigation();
-  const isInInspector = useIsInInspector();
-  const title = parent.title || "(No title)";
-  function open() {
-    const state = navigation.getState();
-    const below = state?.routes[state.index - 1];
-    const belowId: unknown = below?.params && Reflect.get(below.params, "id");
-    if (below?.name !== "task/[id]" || belowId !== parent.id) {
-      router.push(`/task/${parent.id}`);
-      return;
-    }
-    const back = () => navigation.goBack();
-    if (hasChanges && !isInInspector) {
-      askDiscard(back);
-    } else {
-      back();
-    }
-  }
+/** "In English project 4 ›", over a subtask's dates: opens the parent. */
+export function SubtaskParentRow({ parent }: { parent: TaskSelectDecoded }) {
   return (
-    <FormItem>
-      <Pressable
-        accessibilityHint="Opens the parent task"
-        accessibilityRole="link"
-        className="min-h-[52px] flex-row items-center gap-2 py-2 pr-3 pl-4 active:opacity-60"
-        onPress={open}
-      >
+    <FormItem className="pl-4">
+      <PageLink hint="Opens the parent task" href={`/task/${parent.id}`}>
         <Icon
           as={CornerDownRight}
           className="text-muted-foreground"
           size={16}
         />
         <Text className="flex-1 text-[17px]" numberOfLines={1}>
-          {`In ${title}`}
+          {`In ${parent.title || "(No title)"}`}
         </Text>
         <Icon
           as={ChevronRight}
           className="text-muted-foreground/60"
           size={16}
         />
-      </Pressable>
+      </PageLink>
     </FormItem>
   );
 }
