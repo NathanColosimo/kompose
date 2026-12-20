@@ -226,10 +226,13 @@ const CARD = "bg-card border-border overflow-hidden rounded-[20px] border";
 export function FormSection({
   children,
   footer,
+  footerIsError = false,
   title,
 }: {
   children: React.ReactNode;
   footer?: string;
+  /** The footer says why the section's values can't be saved. */
+  footerIsError?: boolean;
   title?: string;
 }) {
   return (
@@ -248,7 +251,13 @@ export function FormSection({
         <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
       </View>
       {footer ? (
-        <Text className="text-muted-foreground px-4 text-[13px] leading-snug">
+        <Text
+          accessibilityRole={footerIsError ? "alert" : undefined}
+          className={cn(
+            "px-4 text-[13px] leading-snug",
+            footerIsError ? "text-destructive" : "text-muted-foreground"
+          )}
+        >
           {footer}
         </Text>
       ) : null}

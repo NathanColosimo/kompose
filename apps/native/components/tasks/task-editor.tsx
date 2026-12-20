@@ -46,6 +46,10 @@ import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
+import {
+  SubtaskParentRow,
+  TaskSubtasks,
+} from "@/components/tasks/task-subtasks";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -343,6 +347,7 @@ export function TaskEditor({
       editsState={React.useState<TaskEdits>({})}
       initialDraft={initialDraft}
       opensTyping={false}
+      parentTaskId={task.parentTaskId}
       reading={null}
       task={task}
     />
@@ -355,15 +360,19 @@ export function TaskEditor({
  */
 export function NewTaskEditor({
   initialDraft,
+  parentTaskId,
   title,
   without,
 }: {
   initialDraft: TaskDraft;
+  parentTaskId: string | null;
   title?: string;
   without: ReadonlySet<string>;
 }) {
   const editsState = React.useState<TaskEdits>(title ? { title } : {});
   const reading = useTitleReading({
+    // A subtask's "at 9am" is on its preset day, inside the parent.
+    day: parentTaskId ? initialDraft.startDate : null,
     title: editsState[0].title ?? "",
     without,
   });
@@ -373,6 +382,7 @@ export function NewTaskEditor({
       initialDraft={initialDraft}
       // With the composer's title, the page is opened for the fields under it.
       opensTyping={!title}
+      parentTaskId={parentTaskId}
       reading={reading}
       task={null}
     />
@@ -383,6 +393,7 @@ function TaskForm({
   editsState,
   initialDraft,
   opensTyping,
+  parentTaskId,
   reading,
   task,
 }: {
@@ -390,6 +401,7 @@ function TaskForm({
   initialDraft: TaskDraft;
   /** The page opens with its title focused and the keyboard up. */
   opensTyping: boolean;
+  parentTaskId: string | null;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
@@ -399,12 +411,17 @@ function TaskForm({
   const tags = tagsQuery.data ?? [];
 
   const {
+    canNest,
+    canRepeat,
     canSave,
     draft,
     hasChanges,
+    makeSubtask,
+    parent,
     requestDelete,
     save,
     savedTitle,
+    scheduleError,
     arrangeChecklist,
     toggleDone,
     updateDraft,
@@ -412,6 +429,7 @@ function TaskForm({
     editsState,
     initialDraft,
     onClose: () => leave(),
+    parentTaskId,
     reading,
     task,
   });
@@ -469,6 +487,9 @@ function TaskForm({
             {task ? (
               <Checkbox
                 accessibilityLabel="Done"
+                // Ticking saves, and may ask first: the circle shows the
+                // draft until then.
+                asks
                 checked={draft.status === "done"}
                 disabled={!canSave}
                 // 26pt circle, level with the title's first line; the
@@ -525,7 +546,10 @@ function TaskForm({
         rightButtons={task ? 2 : 1}
         title={savedTitle || draft.title}
       >
-        <FormSection>
+        <FormSection footer={scheduleError ?? undefined} footerIsError>
+          {parent ? (
+            <SubtaskParentRow hasChanges={hasChanges} parent={parent} />
+          ) : null}
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
@@ -534,13 +558,16 @@ function TaskForm({
             togglePicker={togglePicker}
             updateDraft={updateDraft}
           />
-          <TaskRepeatRows
-            draft={draft}
-            isUntilOpen={openPicker === "until"}
-            onToggleUntil={() => togglePicker("until")}
-            today={today}
-            updateDraft={updateDraft}
-          />
+          {/* A subtask or a parent can't repeat. */}
+          {canRepeat ? (
+            <TaskRepeatRows
+              draft={draft}
+              isUntilOpen={openPicker === "until"}
+              onToggleUntil={() => togglePicker("until")}
+              today={today}
+              updateDraft={updateDraft}
+            />
+          ) : null}
         </FormSection>
 
         <TaskChecklist
@@ -549,7 +576,20 @@ function TaskForm({
           onChange={(description) =>
             updateDraft((current) => ({ ...current, description }))
           }
+          onMakeSubtask={makeSubtask}
         />
+
+        {task && canNest ? (
+          <TaskSubtasks
+            // The totals count the length and status being edited.
+            parent={{
+              ...task,
+              durationMinutes: draft.durationMinutes,
+              status: draft.status,
+            }}
+            today={today}
+          />
+        ) : null}
 
         {tags.length > 0 && !isTitleFocused ? (
           <FormSection title="Tags">

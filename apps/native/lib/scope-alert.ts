@@ -4,6 +4,8 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
+import type { TaskQuestion } from "@kompose/state/hooks/use-tasks";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
@@ -16,7 +18,15 @@ import {
   TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import {
+  finishSubtasksQuestion,
+  moveSubtasksQuestion,
+  subtasksGoing,
+} from "@kompose/state/subtasks";
+import { useQueryClient } from "@tanstack/react-query";
+import React from "react";
 import { Alert } from "react-native";
+import { subtasksDeletedWith } from "@/components/tasks/subtasks";
 
 /**
  * An alert can't grey a button out, so pass only the scopes the action can
@@ -81,8 +91,9 @@ export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
   });
 }
 
-export function askDeleteTask(
+function askDeleteTask(
   task: Pick<TaskSelectDecoded, "seriesMasterId">,
+  subtaskCount: number,
   onDelete: (scope: DeleteScope) => void
 ) {
   if (task.seriesMasterId) {
@@ -96,10 +107,82 @@ export function askDeleteTask(
     return;
   }
   const { description, title } = SCOPE_DIALOG_COPY.deleteTaskAlone;
-  Alert.alert(title, description, [
+  Alert.alert(title, `${subtasksGoing(subtaskCount)}${description}`, [
     { style: "cancel", text: "Cancel" },
     { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
   ]);
+}
+
+/**
+ * Asks before a task is deleted. Its subtasks go with it, so the question
+ * counts them, from the tasks as they are when it's asked.
+ */
+export function useAskDeleteTask() {
+  const queryClient = useQueryClient();
+  return React.useCallback(
+    (
+      task: Pick<TaskSelectDecoded, "id" | "seriesMasterId">,
+      onDelete: (scope: DeleteScope) => void
+    ) => {
+      const tasks =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [];
+      askDeleteTask(task, subtasksDeletedWith(tasks, [task]), onDelete);
+    },
+    [queryClient]
+  );
+}
+
+/**
+ * Finishing tasks with open subtasks: `onAnswer(true)` finishes those too,
+ * `false` only the tasks. Cancel finishes nothing.
+ */
+export function askFinishSubtasks(
+  counts: { openCount: number; taskCount: number },
+  onAnswer: (finishSubtasks: boolean) => void
+) {
+  const { message, title } = finishSubtasksQuestion(
+    counts.openCount,
+    counts.taskCount
+  );
+  Alert.alert(title, message, [
+    { onPress: () => onAnswer(true), text: "Finish all" },
+    {
+      onPress: () => onAnswer(false),
+      text: counts.taskCount === 1 ? "No, just this task" : "No, just these",
+    },
+    { style: "cancel", text: "Cancel" },
+  ]);
+}
+
+/**
+ * A question an update waits on (`TaskQuestion`). `send` gets the answer's
+ * flags; Cancel, or "Keep old dates", sends nothing.
+ */
+export function askTaskQuestion(
+  question: TaskQuestion,
+  send: (flags: {
+    completeOpenSubtasks?: boolean;
+    moveSubtasksInside?: boolean;
+  }) => void
+) {
+  switch (question.kind) {
+    case "completeOpenSubtasks":
+      askFinishSubtasks(
+        { openCount: question.openCount, taskCount: 1 },
+        (completeOpenSubtasks) => send({ completeOpenSubtasks })
+      );
+      return;
+    case "moveSubtasksInside": {
+      const { message, move, title } = moveSubtasksQuestion(question.subtasks);
+      Alert.alert(title, message, [
+        { style: "cancel", text: "Keep old dates" },
+        { onPress: () => send({ moveSubtasksInside: true }), text: move },
+      ]);
+      return;
+    }
+    default:
+      question satisfies never;
+  }
 }
 
 /**

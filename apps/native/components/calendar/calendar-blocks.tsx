@@ -3,6 +3,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { SubtaskFacts } from "@kompose/state/atoms/subtasks";
 import { readChecklist } from "@kompose/state/checklist";
 import {
   formatClockRange,
@@ -591,20 +592,23 @@ function inlineDetails(
       {text}
     </Text>
   );
-  return details.flatMap(({ icon, label: text, needsLabel, short }) => {
+  return details.flatMap(({ icon, label: text, needsLabel, short, spoken }) => {
+    // "0/1" can be a checklist's and the subtasks', and a parent can share a
+    // tag's name.
+    const key = spoken ?? text;
     if (short || needsLabel) {
       return [
-        <View className="flex-row items-center gap-0.5" key={text}>
+        <View className="flex-row items-center gap-0.5" key={key}>
           <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
       ];
     }
     return [
-      <View key={`${text}-icon`}>
+      <View key={`${key}-icon`}>
         <Icon as={icon} className={meta} size={10 * scale} />
       </View>,
-      <View className="-ml-0.5" key={text}>
+      <View className="-ml-0.5" key={key}>
         {label(text)}
       </View>,
     ];
@@ -630,8 +634,11 @@ function BlockRest({
 }) {
   return (
     <>
-      {details.map(({ icon, label }) => (
-        <View className="mt-0.5 flex-row items-center gap-1" key={label}>
+      {details.map(({ icon, label, spoken }) => (
+        <View
+          className="mt-0.5 flex-row items-center gap-1"
+          key={spoken ?? label}
+        >
           <Icon as={icon} className={meta} size={10 * scale} />
           <Text
             allowFontScaling={false}
@@ -1811,11 +1818,27 @@ export function useTaskMarkColor(task: TaskSelectDecoded) {
   return useEventSurface(taskMarkSwatch(task)).bar;
 }
 
+/** What an all-day bar says of a task's subtasks: its parent, or progress. */
+function subtaskNote({ parentTitle, progress }: SubtaskFacts) {
+  if (parentTitle !== null) {
+    const parent = parentTitle || "(No title)";
+    return { shown: `In ${parent}`, spoken: `subtask of ${parent}` };
+  }
+  if (progress) {
+    return {
+      shown: `${progress.done}/${progress.total}`,
+      spoken: `${progress.done} of ${progress.total} subtasks done`,
+    };
+  }
+  return null;
+}
+
 export function AllDayTaskBlock({
   color = TASK_MARK_COLOR,
   done,
   onPress,
   onToggleDone,
+  subtasks,
   title,
   width,
 }: {
@@ -1823,9 +1846,11 @@ export function AllDayTaskBlock({
   done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
+  subtasks: SubtaskFacts;
   title: string;
   width: number;
 }) {
+  const note = subtaskNote(subtasks);
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
@@ -1851,7 +1876,7 @@ export function AllDayTaskBlock({
       )}
       <Pressable
         accessibilityHint="Opens the task"
-        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}`}
+        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}${note ? `, ${note.spoken}` : ""}`}
         accessibilityRole="button"
         className={`h-full min-w-0 flex-1 flex-row items-center gap-0.5 ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
         onPress={() => {
@@ -1866,6 +1891,9 @@ export function AllDayTaskBlock({
           numberOfLines={1}
         >
           {title}
+          {note && !widths.slim ? (
+            <Text className="text-muted-foreground">{` · ${note.shown}`}</Text>
+          ) : null}
         </Text>
       </Pressable>
     </View>

@@ -13,6 +13,11 @@ import { BORDER_RADIUS } from "@/theme/globals";
 
 interface CheckboxProps
   extends Omit<ViewProps, "children" | "hitSlop" | "style"> {
+  /**
+   * The tap asks first and may be cancelled, so the circle waits for
+   * `checked` to change rather than drawing the tap.
+   */
+  asks?: boolean;
   checked: boolean;
   color?: string;
   disabled?: boolean;
@@ -28,6 +33,7 @@ interface CheckboxProps
  * thread as the finger lifts, and then tells JavaScript.
  */
 export function Checkbox({
+  asks = false,
   checked,
   color,
   disabled = false,
@@ -62,7 +68,9 @@ export function Checkbox({
     onActivate: () => {
       "worklet";
       const next = !shown.get();
-      shown.set(next);
+      if (!asks) {
+        shown.set(next);
+      }
       scheduleOnRN(onCheckedChange, next);
     },
     onBegin: () => {
