@@ -1,57 +1,42 @@
 @import "tailwindcss";
-
-@font-face {
-  font-family: "Sentient";
-  src: url("./fonts/Sentient-Variable.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: "Sentient";
-  src: url("./fonts/Sentient-VariableItalic.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-  font-style: italic;
-}
+@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: hsl(60 6.6667% 97.0588%);
-  --foreground: hsl(0 0% 11.7647%);
+  --background: hsl(0 0% 99.2%);
+  --foreground: hsl(0 0% 8.2%);
   --card: hsl(0 0% 100%);
-  --card-foreground: hsl(0 0% 11.7647%);
+  --card-foreground: hsl(0 0% 8.2%);
   --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(0 0% 11.7647%);
-  --primary: hsl(0 0% 18.0392%);
+  --popover-foreground: hsl(0 0% 8.2%);
+  --primary: hsl(0 0% 8.2%);
   --primary-foreground: hsl(0 0% 100%);
-  --secondary: hsl(60 2.7027% 92.7451%);
-  --secondary-foreground: hsl(0 0% 18.0392%);
-  --muted: hsl(60 2.1277% 90.7843%);
-  --muted-foreground: hsl(60 1.1364% 34.5098%);
-  --accent: hsl(60 3.2258% 87.8431%);
-  --accent-foreground: hsl(0 0% 18.0392%);
-  /* Dark enough for AA as small text on the paper background (5.1:1). */
+  --secondary: hsl(0 0% 95%);
+  --secondary-foreground: hsl(0 0% 8.2%);
+  --muted: hsl(0 0% 96%);
+  --muted-foreground: hsl(0 0% 35%);
+  --accent: hsl(0 0% 92%);
+  --accent-foreground: hsl(0 0% 8.2%);
+  /* Dark enough for AA as small text on the light background. */
   --destructive: hsl(355.909 61.6822% 41.9608%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(60 2.6316% 85.098%);
-  --input: hsl(60 2.5641% 77.0588%);
-  --ring: hsl(0 0% 18.0392%);
+  --border: hsl(0 0% 89%);
+  --input: hsl(0 0% 78%);
+  --ring: hsl(0 0% 22%);
   --chart-1: hsl(10.1887 69.4323% 55.098%);
   --chart-2: hsl(0 0% 11.7647%);
   --chart-3: hsl(60 1.1364% 34.5098%);
   --chart-4: hsl(60 0.8772% 44.7059%);
   --chart-5: hsl(60 1.2766% 53.9216%);
-  --sidebar: hsl(60 3.2258% 93.9216%);
-  --sidebar-foreground: hsl(0 0% 11.7647%);
-  --sidebar-primary: hsl(0 0% 18.0392%);
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(0 0% 8.2%);
+  --sidebar-primary: hsl(0 0% 8.2%);
   --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(60 3.2258% 87.8431%);
-  --sidebar-accent-foreground: hsl(0 0% 18.0392%);
-  --sidebar-border: hsl(60 2.6316% 85.098%);
-  --sidebar-ring: hsl(0 0% 18.0392%);
+  --sidebar-accent: hsl(0 0% 91%);
+  --sidebar-accent-foreground: hsl(0 0% 8.2%);
+  --sidebar-border: hsl(0 0% 89%);
+  --sidebar-ring: hsl(0 0% 22%);
   --sleep: hsl(245 40% 62%);
   --sleep-foreground: hsl(245 45% 50%);
   /* The current time: the now line and its time in the gutter (Tailwind's red-500). */
@@ -60,10 +45,7 @@
   --workout: hsl(178 45% 38%);
   /* How much of a tag's pastel its icons keep; the rest is ink, so icons reach 3:1 on the paper. */
   --tag-ink-mix: 40%;
-  --font-sans: "Sentient", serif;
-  --font-serif: "Sentient", serif;
-  --font-mono: "JetBrains Mono", monospace;
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --shadow-x: 0px;
   --shadow-y: 4px;
   --shadow-blur: 10px;
@@ -83,7 +65,6 @@
   --shadow-xl:
     0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 8px 10px -1px hsl(0 0% 0% / 0.08);
   --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.18);
-  --tracking-normal: 0.01em;
   --spacing: 0.25rem;
   /* macOS draws the window buttons over the top-left of the desktop window
      (hiddenInset title bar), in about this much width. */
@@ -91,48 +72,44 @@
 }
 
 .dark {
-  --background: hsl(0 0% 7.8431%);
-  --foreground: hsl(38.5714 23.3333% 88.2353%);
-  --card: hsl(0 0% 10.9804%);
-  --card-foreground: hsl(38.5714 23.3333% 88.2353%);
-  --popover: hsl(0 0% 10.9804%);
-  --popover-foreground: hsl(38.5714 23.3333% 88.2353%);
-  --primary: hsl(52.9412 15.5963% 78.6275%);
-  --primary-foreground: hsl(0 0% 21.1765%);
-  --secondary: hsl(0 0% 13.3333%);
-  --secondary-foreground: hsl(52.9412 15.5963% 78.6275%);
-  --muted: hsl(0 0% 16.4706%);
-  --muted-foreground: hsl(38.1818 5.641% 61.7647%);
-  --accent: hsl(0 0% 21.1765%);
-  --accent-foreground: hsl(52.9412 15.5963% 78.6275%);
+  --background: hsl(0 0% 0%);
+  --foreground: hsl(0 0% 97%);
+  --card: hsl(0 0% 6.3%);
+  --card-foreground: hsl(0 0% 97%);
+  --popover: hsl(0 0% 6.3%);
+  --popover-foreground: hsl(0 0% 97%);
+  --primary: hsl(0 0% 97%);
+  --primary-foreground: hsl(0 0% 0%);
+  --secondary: hsl(0 0% 11%);
+  --secondary-foreground: hsl(0 0% 97%);
+  --muted: hsl(0 0% 10%);
+  --muted-foreground: hsl(0 0% 68.6%);
+  --accent: hsl(0 0% 16%);
+  --accent-foreground: hsl(0 0% 97%);
   --destructive: hsl(0 84.2365% 60.1961%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(0 0% 17.2549%);
-  --input: hsl(0 0% 17.2549%);
-  --ring: hsl(52.9412 15.5963% 78.6275%);
+  --border: hsl(0 0% 14%);
+  --input: hsl(0 0% 24%);
+  --ring: hsl(0 0% 82%);
   --chart-1: hsl(11.1377 86.5285% 62.1569%);
   --chart-2: hsl(33.913 23.2323% 80.5882%);
   --chart-3: hsl(38.1818 4.6414% 53.5294%);
   --chart-4: hsl(40 3.3708% 34.9020%);
   --chart-5: hsl(0 0% 23.1373%);
-  --sidebar: hsl(0 0% 6.2745%);
-  --sidebar-foreground: hsl(38.5714 23.3333% 88.2353%);
-  --sidebar-primary: hsl(52.9412 15.5963% 78.6275%);
-  --sidebar-primary-foreground: hsl(0 0% 21.1765%);
-  --sidebar-accent: hsl(0 0% 21.1765%);
-  --sidebar-accent-foreground: hsl(52.9412 15.5963% 78.6275%);
-  --sidebar-border: hsl(0 0% 17.2549%);
-  --sidebar-ring: hsl(52.9412 15.5963% 78.6275%);
+  --sidebar: hsl(0 0% 6.3%);
+  --sidebar-foreground: hsl(0 0% 97%);
+  --sidebar-primary: hsl(0 0% 97%);
+  --sidebar-primary-foreground: hsl(0 0% 0%);
+  --sidebar-accent: hsl(0 0% 16%);
+  --sidebar-accent-foreground: hsl(0 0% 97%);
+  --sidebar-border: hsl(0 0% 14%);
+  --sidebar-ring: hsl(0 0% 82%);
   --sleep: hsl(245 40% 65%);
   --sleep-foreground: hsl(245 40% 72%);
   --now: oklch(63.7% 0.237 25.331);
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(176 45% 50%);
   --tag-ink-mix: 100%;
-  --font-sans: "Sentient", serif;
-  --font-serif: "Sentient", serif;
-  --font-mono: "JetBrains Mono", monospace;
-  --radius: 0.5rem;
   --shadow-x: 0px;
   --shadow-y: 6px;
   --shadow-blur: 15px;
@@ -155,6 +132,8 @@
 }
 
 @theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -192,10 +171,6 @@
   --color-now: var(--now);
   --color-now-foreground: var(--now-foreground);
 
-  --font-sans: "Sentient", serif;
-  --font-serif: "Sentient", serif;
-  --font-mono: "JetBrains Mono", monospace;
-
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -212,7 +187,7 @@
 
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
-  --tracking-normal: var(--tracking-normal);
+  --tracking-normal: -0.012em;
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
   --tracking-wider: calc(var(--tracking-normal) + 0.05em);
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
@@ -225,7 +200,7 @@
 
   body {
     letter-spacing: var(--tracking-normal);
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
   }
 
   @supports (overscroll-behavior-y: none) {

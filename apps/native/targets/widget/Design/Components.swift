@@ -65,7 +65,7 @@ struct TaskRow: View {
   var body: some View {
     Toggle(isOn: task.isDone, intent: SetTaskDoneIntent(taskID: task.id, done: !task.isDone)) {
       HStack(spacing: 6) {
-        Text(task.title).font(.serif(13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        Text(task.title).font(.kompose(13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         if let color = task.color {
           Circle().fill(theme.dot(color)).frame(width: 6, height: 6).widgetAccentable()
         }

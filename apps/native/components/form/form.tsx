@@ -221,7 +221,7 @@ export function FormScroll({
   );
 }
 
-const CARD = "bg-card overflow-hidden rounded-[20px]";
+const CARD = "bg-card border-border overflow-hidden rounded-[20px] border";
 
 export function FormSection({
   children,

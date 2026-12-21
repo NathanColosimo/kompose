@@ -1,7 +1,7 @@
+import geistUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2";
 import type { Metadata } from "next";
 import { preload } from "react-dom";
 import Providers from "@/components/providers";
-import sentientUprightUrl from "@/fonts/Sentient-Variable.woff2";
 
 export const rootMetadata: Metadata = {
   description:
@@ -15,10 +15,8 @@ export const rootMetadata: Metadata = {
  * layouts is a full page load, so that stylesheet never stays attached.
  */
 export function RootDocument({ children }: { children: React.ReactNode }) {
-  // Every page's text is Sentient (index.css), so fetch it with the HTML
-  // instead of after the CSS is parsed. The import resolves to the same
-  // content-hashed, immutable URL the stylesheet uses.
-  preload(sentientUprightUrl, {
+  // Use the same content-hashed URL as index.css to avoid a second font request.
+  preload(geistUrl, {
     as: "font",
     crossOrigin: "anonymous",
     type: "font/woff2",

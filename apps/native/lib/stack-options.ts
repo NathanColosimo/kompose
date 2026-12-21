@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 
 /** The header's worded buttons are in the title's face, as "Today" is. */
-export const BAR_BUTTON_FONT = { fontFamily: "Sentient-Medium" };
+export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
 
 /**
  * A page draws the bar's background itself once it has scrolled
@@ -29,7 +29,7 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerBackButtonDisplayMode: "minimal",
     headerShadowVisible: false,
     headerTintColor: textColor,
-    headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
+    headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
     headerTransparent: true,
     scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
   };
@@ -66,7 +66,7 @@ export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
     headerShadowVisible: false,
     headerStyle: { backgroundColor },
     headerTintColor: textColor,
-    headerTitleStyle: { color: textColor, fontFamily: "Sentient-Medium" },
+    headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
     presentation: "formSheet",
     sheetAllowedDetents: "fitToContents",
     sheetGrabberVisible: true,

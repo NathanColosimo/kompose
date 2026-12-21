@@ -122,7 +122,7 @@ export const DayHeader = memo(function DayHeaderInner({
           // Today's circle is drawn behind the number and takes no width,
           // so today's column has the same room for calories as the rest.
           isTodayHighlight
-            ? "text-primary-foreground dark:text-foreground before:bg-primary dark:before:bg-foreground/15 relative z-0 min-w-[2ch] text-center before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-[1.375rem] before:-translate-1/2 before:rounded-full"
+            ? "text-primary-foreground before:bg-primary relative z-0 min-w-[2ch] text-center before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-[1.375rem] before:-translate-1/2 before:rounded-full"
             : ""
         )}
       >

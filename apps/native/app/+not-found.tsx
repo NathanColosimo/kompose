@@ -13,7 +13,7 @@ export default function NotFoundScreen() {
       >
         <View className="items-center p-4">
           <Text className="mb-4 text-5xl">🤔</Text>
-          <Text className="text-foreground mb-2 text-center text-xl font-bold">
+          <Text className="text-foreground font-sans-semibold mb-2 text-center text-xl">
             Page Not Found
           </Text>
           <Text className="text-muted-foreground mb-6 text-center text-sm">

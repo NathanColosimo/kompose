@@ -42,8 +42,8 @@ private struct Notice: View {
     VStack(alignment: .leading, spacing: 4) {
       Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(theme.muted)
       Spacer(minLength: 0)
-      Text(title).font(.serif(17, medium: true))
-      Text(detail).font(.serif(12)).foregroundStyle(theme.muted)
+      Text(title).font(.kompose(17, medium: true))
+      Text(detail).font(.kompose(12)).foregroundStyle(theme.muted)
     }
   }
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import ridge from "@/app/(site)/(marketing)/ridge.webp";
 import { DesktopHandoff } from "@/components/auth/desktop-handoff";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { SocialAccountButtons } from "@/components/auth/social-account-buttons";
@@ -79,7 +81,7 @@ function DesktopSignIn() {
         straight back.
       </p>
       <Button
-        className="h-10 w-full text-sm"
+        className="h-11 w-full rounded-xl text-sm"
         onClick={requestBrowserSignIn}
         type="button"
       >
@@ -135,15 +137,29 @@ export default function LoginPageClient() {
           className="mx-auto flex h-16 max-w-6xl items-center px-6"
           data-window-controls-inset
         >
-          <Link className="font-serif text-lg font-medium" href="/">
+          <Link
+            className="flex items-center gap-2 text-xl font-semibold tracking-tight"
+            href="/"
+          >
+            <Image
+              alt=""
+              className="rounded-lg"
+              height={30}
+              loading="eager"
+              src="/favicon.ico"
+              unoptimized
+              width={30}
+            />
             Kompose
           </Link>
         </div>
       </header>
-      <main className="flex flex-1 items-center justify-center px-6 pb-[20svh]">
-        <div className="flex w-full max-w-sm flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <h1 className="font-serif text-3xl">Sign in to Kompose</h1>
+      <main className="flex flex-1 items-center justify-center px-6 py-10">
+        <div className="flex w-full max-w-[22rem] flex-col gap-7 text-center">
+          <div className="flex flex-col gap-2.5">
+            <h1 className="text-[clamp(1.75rem,6vw,2.25rem)] leading-tight font-semibold tracking-tight">
+              Sign in to Kompose
+            </h1>
             {isDesktop ? null : (
               <p className="text-muted-foreground text-sm">
                 New here? Continuing creates your account.
@@ -164,6 +180,12 @@ export default function LoginPageClient() {
           </p>
         </div>
       </main>
+      <Image
+        alt=""
+        className="pointer-events-none h-[min(37svh,35vw)] min-h-[min(14rem,31svh)] w-full mask-t-from-80% object-cover object-[82%_40%] invert select-none dark:invert-0"
+        src={ridge}
+        unoptimized
+      />
     </div>
   );
 }

@@ -66,7 +66,7 @@ struct ThreeDays: View {
       }
       .padding(.bottom, 2)
       if blocks.isEmpty {
-        Text("Nothing on.").font(.serif(11.5)).foregroundStyle(theme.muted)
+        Text("Nothing on.").font(.kompose(11.5)).foregroundStyle(theme.muted)
       }
       ForEach(blocks.prefix(rows)) { block in
         BlockChip(agenda: agenda, block: block, fontSize: 10.5)
@@ -85,7 +85,7 @@ struct BlockChip: View {
   var body: some View {
     BlockSurface(color: block.color, barWidth: 2.5) {
       VStack(alignment: .leading, spacing: 0) {
-        Text(block.title).font(.serif(fontSize, medium: true)).lineLimit(1)
+        Text(block.title).font(.kompose(fontSize, medium: true)).lineLimit(1)
         Text(block.start <= agenda.now ? "now" : agenda.time(block.start))
           .font(.label(fontSize - 2)).foregroundStyle(theme.muted)
       }
@@ -104,8 +104,8 @@ struct DayAgenda: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text(agenda.weekday(agenda.now, wide: true)).font(.serif(17, medium: true))
-        Text(agenda.monthDay(agenda.now)).font(.serif(13)).foregroundStyle(theme.muted)
+        Text(agenda.weekday(agenda.now, wide: true)).font(.kompose(17, medium: true))
+        Text(agenda.monthDay(agenda.now)).font(.kompose(13)).foregroundStyle(theme.muted)
         Spacer()
         Text(tasksLeft).font(.label(11.5)).foregroundStyle(theme.muted)
       }
@@ -118,7 +118,7 @@ struct DayAgenda: View {
               if first.kind == .task {
                 Image(systemName: "square").font(.system(size: 10.5)).foregroundStyle(theme.muted)
               }
-              Text(first.title).font(.serif(11)).lineLimit(1)
+              Text(first.title).font(.kompose(11)).lineLimit(1)
             }
             .padding(.horizontal, 5)
             .frame(maxHeight: .infinity, alignment: .leading)
@@ -176,7 +176,7 @@ struct AgendaList: View {
       .frame(height: 22)
       if blocks.isEmpty {
         Text(agenda.blocks(onDay: 0).isEmpty ? "Nothing on today." : "Nothing else today.")
-          .font(.serif(13)).foregroundStyle(theme.muted)
+          .font(.kompose(13)).foregroundStyle(theme.muted)
       }
       ForEach(shown) { block in
         BlockChip(agenda: agenda, block: block)
@@ -214,7 +214,7 @@ struct WeekView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline) {
-        Text("Next 7 days").font(.serif(17, medium: true))
+        Text("Next 7 days").font(.kompose(17, medium: true))
         Spacer()
         Text(summary).font(.label(11.5)).foregroundStyle(theme.muted)
       }
@@ -247,7 +247,7 @@ struct WeekView: View {
     return Link(destination: AppLink.day(day.date)) {
       HStack(spacing: 0) {
         Text(agenda.weekday(agenda.startOfDay(index)))
-          .font(.serif(11.5, medium: index == 0))
+          .font(.kompose(11.5, medium: index == 0))
           .foregroundStyle(index == 0 ? theme.ink : theme.muted)
           .frame(width: dayColumn, alignment: .leading)
         ZStack(alignment: .leading) {

@@ -50,7 +50,7 @@
           "image": "./assets/images/kompose-icon-light.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#fefefe",
+          "backgroundColor": "#fdfdfd",
           "dark": {
             "image": "./assets/images/kompose-icon.png",
             "backgroundColor": "#000000"
@@ -62,11 +62,9 @@
         "expo-font",
         {
           "fonts": [
-            "./assets/fonts/Sentient-Regular.ttf",
-            "./assets/fonts/Sentient-Medium.ttf",
-            "./assets/fonts/Sentient-Bold.ttf",
-            "./assets/fonts/Sentient-Italic.ttf",
-            "./assets/fonts/Sentient-Light.ttf"
+            "./assets/fonts/Geist-Regular.ttf",
+            "./assets/fonts/Geist-Medium.ttf",
+            "./assets/fonts/Geist-SemiBold.ttf"
           ]
         }
       ],

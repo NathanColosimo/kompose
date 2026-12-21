@@ -3,11 +3,9 @@
 @import "uniwind";
 
 @theme {
-  --font-sans: "Sentient-Regular";
-  --font-sans-medium: "Sentient-Medium";
-  --font-sans-bold: "Sentient-Bold";
-  --font-sans-light: "Sentient-Light";
-  --font-serif: "Sentient-Italic";
+  --font-sans: "Geist-Regular";
+  --font-sans-medium: "Geist-Medium";
+  --font-sans-semibold: "Geist-SemiBold";
   --radius-sm: calc(0.5rem - 4px);
   --radius-md: calc(0.5rem - 2px);
   --radius-lg: 0.5rem;
@@ -33,73 +31,73 @@
   /* biome-ignore lint/suspicious/noDuplicateSelectors: The earlier roots are in separate Uniwind platform media blocks. */
   :root {
     @variant light {
-      --color-background: hsl(60 6.6667% 97.0588%);
-      --color-foreground: hsl(0 0% 11.7647%);
+      --color-background: hsl(0 0% 99.2%);
+      --color-foreground: hsl(0 0% 8.2%);
       --color-card: hsl(0 0% 100%);
-      --color-card-foreground: hsl(0 0% 11.7647%);
+      --color-card-foreground: hsl(0 0% 8.2%);
       --color-popover: hsl(0 0% 100%);
-      --color-popover-foreground: hsl(0 0% 11.7647%);
-      --color-primary: hsl(0 0% 18.0392%);
+      --color-popover-foreground: hsl(0 0% 8.2%);
+      --color-primary: hsl(0 0% 8.2%);
       --color-primary-foreground: hsl(0 0% 100%);
-      --color-secondary: hsl(60 2.7027% 92.7451%);
-      --color-secondary-foreground: hsl(0 0% 18.0392%);
-      --color-muted: hsl(60 2.1277% 90.7843%);
-      --color-muted-foreground: hsl(60 1.1364% 34.5098%);
-      --color-accent: hsl(60 3.2258% 87.8431%);
-      --color-accent-foreground: hsl(0 0% 18.0392%);
+      --color-secondary: hsl(0 0% 95%);
+      --color-secondary-foreground: hsl(0 0% 8.2%);
+      --color-muted: hsl(0 0% 96%);
+      --color-muted-foreground: hsl(0 0% 35%);
+      --color-accent: hsl(0 0% 92%);
+      --color-accent-foreground: hsl(0 0% 8.2%);
       --color-destructive: hsl(355.909 61.6822% 41.9608%);
       --color-destructive-foreground: hsl(0 0% 100%);
-      --color-border: hsl(60 2.6316% 85.098%);
-      --color-input: hsl(60 2.5641% 77.0588%);
-      --color-ring: hsl(0 0% 18.0392%);
+      --color-border: hsl(0 0% 89%);
+      --color-input: hsl(0 0% 78%);
+      --color-ring: hsl(0 0% 22%);
       --color-chart-1: hsl(10.1887 69.4323% 55.098%);
       --color-chart-2: hsl(0 0% 11.7647%);
       --color-chart-3: hsl(60 1.1364% 34.5098%);
       --color-chart-4: hsl(60 0.8772% 44.7059%);
       --color-chart-5: hsl(60 1.2766% 53.9216%);
-      --color-sidebar: hsl(60 3.2258% 93.9216%);
-      --color-sidebar-foreground: hsl(0 0% 11.7647%);
-      --color-sidebar-primary: hsl(0 0% 18.0392%);
+      --color-sidebar: hsl(0 0% 98%);
+      --color-sidebar-foreground: hsl(0 0% 8.2%);
+      --color-sidebar-primary: hsl(0 0% 8.2%);
       --color-sidebar-primary-foreground: hsl(0 0% 100%);
-      --color-sidebar-accent: hsl(60 3.2258% 87.8431%);
-      --color-sidebar-accent-foreground: hsl(0 0% 18.0392%);
-      --color-sidebar-border: hsl(60 2.6316% 85.098%);
-      --color-sidebar-ring: hsl(0 0% 18.0392%);
+      --color-sidebar-accent: hsl(0 0% 91%);
+      --color-sidebar-accent-foreground: hsl(0 0% 8.2%);
+      --color-sidebar-border: hsl(0 0% 89%);
+      --color-sidebar-ring: hsl(0 0% 22%);
     }
 
     @variant dark {
-      --color-background: hsl(0 0% 7.8431%);
-      --color-foreground: hsl(38.5714 23.3333% 88.2353%);
-      --color-card: hsl(0 0% 10.9804%);
-      --color-card-foreground: hsl(38.5714 23.3333% 88.2353%);
-      --color-popover: hsl(0 0% 10.9804%);
-      --color-popover-foreground: hsl(38.5714 23.3333% 88.2353%);
-      --color-primary: hsl(52.9412 15.5963% 78.6275%);
-      --color-primary-foreground: hsl(0 0% 21.1765%);
-      --color-secondary: hsl(0 0% 13.3333%);
-      --color-secondary-foreground: hsl(52.9412 15.5963% 78.6275%);
-      --color-muted: hsl(0 0% 16.4706%);
-      --color-muted-foreground: hsl(38.1818 5.641% 61.7647%);
-      --color-accent: hsl(0 0% 21.1765%);
-      --color-accent-foreground: hsl(52.9412 15.5963% 78.6275%);
+      --color-background: hsl(0 0% 0%);
+      --color-foreground: hsl(0 0% 97%);
+      --color-card: hsl(0 0% 6.3%);
+      --color-card-foreground: hsl(0 0% 97%);
+      --color-popover: hsl(0 0% 6.3%);
+      --color-popover-foreground: hsl(0 0% 97%);
+      --color-primary: hsl(0 0% 97%);
+      --color-primary-foreground: hsl(0 0% 0%);
+      --color-secondary: hsl(0 0% 11%);
+      --color-secondary-foreground: hsl(0 0% 97%);
+      --color-muted: hsl(0 0% 10%);
+      --color-muted-foreground: hsl(0 0% 68.6%);
+      --color-accent: hsl(0 0% 16%);
+      --color-accent-foreground: hsl(0 0% 97%);
       --color-destructive: hsl(0 84.2365% 60.1961%);
       --color-destructive-foreground: hsl(0 0% 100%);
-      --color-border: hsl(0 0% 17.2549%);
-      --color-input: hsl(0 0% 17.2549%);
-      --color-ring: hsl(52.9412 15.5963% 78.6275%);
+      --color-border: hsl(0 0% 14%);
+      --color-input: hsl(0 0% 24%);
+      --color-ring: hsl(0 0% 82%);
       --color-chart-1: hsl(11.1377 86.5285% 62.1569%);
       --color-chart-2: hsl(33.913 23.2323% 80.5882%);
       --color-chart-3: hsl(38.1818 4.6414% 53.5294%);
       --color-chart-4: hsl(40 3.3708% 34.9020%);
       --color-chart-5: hsl(0 0% 23.1373%);
-      --color-sidebar: hsl(0 0% 6.2745%);
-      --color-sidebar-foreground: hsl(38.5714 23.3333% 88.2353%);
-      --color-sidebar-primary: hsl(52.9412 15.5963% 78.6275%);
-      --color-sidebar-primary-foreground: hsl(0 0% 21.1765%);
-      --color-sidebar-accent: hsl(0 0% 21.1765%);
-      --color-sidebar-accent-foreground: hsl(52.9412 15.5963% 78.6275%);
-      --color-sidebar-border: hsl(0 0% 17.2549%);
-      --color-sidebar-ring: hsl(52.9412 15.5963% 78.6275%);
+      --color-sidebar: hsl(0 0% 6.3%);
+      --color-sidebar-foreground: hsl(0 0% 97%);
+      --color-sidebar-primary: hsl(0 0% 97%);
+      --color-sidebar-primary-foreground: hsl(0 0% 0%);
+      --color-sidebar-accent: hsl(0 0% 16%);
+      --color-sidebar-accent-foreground: hsl(0 0% 97%);
+      --color-sidebar-border: hsl(0 0% 14%);
+      --color-sidebar-ring: hsl(0 0% 82%);
     }
   }
 }
