@@ -5,23 +5,24 @@
 
 /* This root layout also owns the search dialog and mobile navigation. */
 :root {
-  --background: #fbf9f1;
-  --foreground: #102c4b;
-  --card: #fffdf7;
-  --muted: #f1efe6;
-  --muted-foreground: #4b6072;
-  --primary: #b44023;
-  --primary-foreground: #fffdf7;
-  --accent: #e4edf1;
-  --border: #d7dddc;
+  --background: #fff;
+  --foreground: #191919;
+  --card: #fafafa;
+  --muted: #f4f4f4;
+  --muted-foreground: #606060;
+  --accent: #eaeaea;
+  --border: #e3e3e3;
+
   --font-sans: "DM Sans", sans-serif;
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
   --card-foreground: var(--foreground);
   --accent-foreground: var(--foreground);
   --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --ring: var(--primary);
+  --ring: var(--foreground);
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
   --sidebar-accent: var(--accent);
@@ -32,15 +33,13 @@
 }
 
 :root.dark {
-  --background: #0c1c2f;
-  --foreground: #f6f3e9;
-  --card: #142841;
-  --muted: #172d45;
-  --muted-foreground: #afc2d4;
-  --primary: #ff9977;
-  --primary-foreground: #102033;
-  --accent: #213e5c;
-  --border: #30465d;
+  --background: #131313;
+  --foreground: #f4f4f4;
+  --card: #191919;
+  --muted: #212121;
+  --muted-foreground: #b5b5b5;
+  --accent: #2e2e2e;
+  --border: #353535;
 }
 
 body {
@@ -52,34 +51,71 @@ body {
   --fd-layout-width: 100vw;
 }
 
-#nd-page :is(h1, h2, h3) {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  line-height: 1.12;
-  letter-spacing: -0.035em;
+.docs-pagination a {
+  text-align: start;
+}
+
+.docs-pagination a > div p {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+#nd-page {
+  gap: 0.75rem;
+  align-self: start;
+  max-width: 48rem;
 }
 
 #nd-page h1 {
-  font-size: clamp(2.4rem, 4vw, 3.65rem);
-  font-weight: 400;
-  letter-spacing: -0.05em;
+  font-family: var(--font-serif);
+  font-size: clamp(2.25rem, 3.6vw, 3.125rem);
+  font-weight: 450;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+
+#nd-page > p {
+  margin-bottom: 1.25rem;
+  line-height: 1.55;
+}
+
+#nd-page :is(h2, h3) {
+  margin-block: 1.7em 0.6em;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
 }
 
 #nd-page h2 {
-  margin-block: 1.5em 0.75em;
-  font-size: clamp(1.65rem, 2.4vw, 2.05rem);
-}
-
-#nd-page .prose p {
-  line-height: 1.7;
+  font-size: clamp(1.375rem, 2vw, 1.625rem);
 }
 
 #nd-page .prose :is(p, li) a {
-  color: var(--primary);
+  font-weight: 550;
+  text-decoration-color: var(--muted-foreground);
   text-underline-offset: 0.2em;
 }
 
 #nd-page .prose :is(p, li) a:hover {
   text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
   opacity: 1;
+}
+
+#nd-page .shiki pre {
+  width: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#nd-page .shiki code span {
+  color: inherit;
+}
+
+#nd-page [role="tab"][aria-selected="true"] {
+  box-shadow: inset 0 -1px currentColor;
+}
+
+:is(#nd-sidebar, #nd-toc) a[data-active="true"] {
+  font-weight: 600;
 }
