@@ -9,6 +9,7 @@ import { env } from "@kompose/env";
 import { GoogleCalendar } from "@kompose/google-cal/client";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import type { LinkedAccount } from "../../lib/linked-account";
 import {
@@ -35,7 +36,7 @@ export function isFresh(watch: Watch | undefined) {
   return (
     watch?.active === true &&
     watch.expiresAt !== null &&
-    Date.parse(watch.expiresAt) > Date.now() + GOOGLE_RENEWAL_BUFFER_MS
+    watch.expiresAt.epochMilliseconds > Date.now() + GOOGLE_RENEWAL_BUFFER_MS
   );
 }
 
@@ -57,12 +58,14 @@ function validateCallbackUrl() {
 }
 
 /** Fall back to our requested TTL if Google omits a usable expiration. */
-function computeExpiresAt(channelExpiration?: string): string {
+function computeExpiresAt(channelExpiration?: string) {
   const expiresMs = Number(channelExpiration);
 
-  return Number.isFinite(expiresMs) && expiresMs > 0
-    ? new Date(expiresMs).toISOString()
-    : new Date(Date.now() + GOOGLE_CHANNEL_TTL_MS).toISOString();
+  return Temporal.Instant.fromEpochMilliseconds(
+    Number.isFinite(expiresMs) && expiresMs > 0
+      ? expiresMs
+      : Date.now() + GOOGLE_CHANNEL_TTL_MS
+  );
 }
 
 function toProviderError(operation: string) {

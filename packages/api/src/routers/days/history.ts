@@ -17,11 +17,6 @@ export interface SyncedConnection {
   syncedFrom: Temporal.PlainDate | null;
 }
 
-/** Reads the `syncedFrom` of a connection's row. */
-export function parseSyncedFrom(syncedFrom: string | null) {
-  return syncedFrom === null ? null : Temporal.PlainDate.from(syncedFrom);
-}
-
 /**
  * Calendar reads fill gaps in a plugin's history. Client connections refresh
  * recent days. Each plugin looks up its own connections and stores each range.
@@ -59,7 +54,7 @@ export function makeDaySync<Connection extends SyncedConnection, E>(provider: {
     const setSyncedFrom = (day: Temporal.PlainDate) =>
       db
         .update(connectionTable)
-        .set({ syncedFrom: day.toString() })
+        .set({ syncedFrom: day })
         .where(eq(connectionTable.id, connection.id))
         .pipe(Effect.orDie);
 
@@ -131,7 +126,7 @@ const claimRecentSync = Effect.fn("Days.claimRecentSync")(function* (
   const db = yield* Database;
   const claimed = yield* db
     .update(connectionTable)
-    .set({ syncedAt: new Date().toISOString() })
+    .set({ syncedAt: Temporal.Now.instant() })
     .where(
       and(
         eq(connectionTable.userId, userId),
@@ -142,7 +137,9 @@ const claimRecentSync = Effect.fn("Days.claimRecentSync")(function* (
           isNull(connectionTable.syncedAt),
           lt(
             connectionTable.syncedAt,
-            new Date(Date.now() - RECENT_SYNC_INTERVAL_MS).toISOString()
+            Temporal.Now.instant().subtract({
+              milliseconds: RECENT_SYNC_INTERVAL_MS,
+            })
           )
         )
       )

@@ -1,5 +1,6 @@
 import { createContext } from "@kompose/api/context";
 import { appRouter } from "@kompose/api/routers/index";
+import { rpcSerializer } from "@kompose/api/rpc-serializer";
 import { trace } from "@opentelemetry/api";
 import { RateLimitHandlerPlugin } from "@orpc/ratelimit";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -9,6 +10,7 @@ const tracer = trace.getTracer("kompose-api");
 
 const rpcHandler = new RPCHandler(appRouter, {
   plugins: [new RateLimitHandlerPlugin()],
+  serializer: rpcSerializer,
 });
 
 async function handleRequest(req: NextRequest) {

@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis, the provider lookup and
@@ -80,9 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.connections", () => {
     await db
       .update(connectionTable)
       .set({
-        profileUpdatedAt: new Date(
-          Date.now() - 25 * 60 * 60 * 1000
-        ).toISOString(),
+        profileUpdatedAt: Temporal.Now.instant().subtract({ hours: 25 }),
       })
       .where(eq(connectionTable.id, connectionId));
     profile = { ...ada, name: "Ada Lovelace" };
@@ -95,7 +94,7 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.connections", () => {
     // A failed refresh keeps what is stored.
     await db
       .update(connectionTable)
-      .set({ profileUpdatedAt: "2026-01-01T00:00:00.000Z" })
+      .set({ profileUpdatedAt: Temporal.Instant.from("2026-01-01T00:00:00Z") })
       .where(eq(connectionTable.id, connectionId));
     profile = null;
     afterReply.length = 0;

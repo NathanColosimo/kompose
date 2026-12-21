@@ -197,7 +197,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         protein_g: 32,
         protein_target_g: 150,
       });
-      expect((await stored())?.syncedFrom).toBe(daysAgo(30));
+      expect((await stored())?.syncedFrom?.toString()).toBe(daysAgo(30));
       expect(signIns()).toBe(2);
 
       // Every later read of those days answers from the stored rows.

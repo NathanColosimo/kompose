@@ -3,28 +3,21 @@ import {
   dayMetricSelectSchema,
   priorityMetrics,
 } from "@kompose/db/schema/day-metric";
+import { plainDateSchema } from "@kompose/db/schema/temporal";
 import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
 import { Temporal } from "temporal-polyfill";
 import z from "zod";
-import { plainDateCodec } from "../../lib/temporal-codecs";
 
 const MAX_RANGE_DAYS = 62;
 
 /** The apps get the plugin that recorded a row in place of its connection. */
 const fromPlugin = { pluginId: pluginIdSchema };
-const activityFields = {
-  ...fromPlugin,
-  endAt: z.iso.datetime(),
-  startAt: z.iso.datetime(),
-};
 const activityOnlyOnServer = { connectionId: true, externalId: true } as const;
 
 const activitySchema = z.discriminatedUnion("kind", [
-  activitySelectSchemas.sleep.omit(activityOnlyOnServer).extend(activityFields),
-  activitySelectSchemas.workout
-    .omit(activityOnlyOnServer)
-    .extend(activityFields),
+  activitySelectSchemas.sleep.omit(activityOnlyOnServer).extend(fromPlugin),
+  activitySelectSchemas.workout.omit(activityOnlyOnServer).extend(fromPlugin),
 ]);
 
 const dayMetricSchema = dayMetricSelectSchema
@@ -54,7 +47,7 @@ export const daysContract = {
    */
   list: oc
     .input(
-      z.object({ endDate: plainDateCodec, startDate: plainDateCodec }).refine(
+      z.object({ endDate: plainDateSchema, startDate: plainDateSchema }).refine(
         ({ endDate, startDate }) => {
           const { days } = startDate.until(endDate);
           return days >= 0 && days < MAX_RANGE_DAYS;
@@ -92,14 +85,10 @@ export const daysContract = {
     .input(
       z
         .object({
-          endDate: plainDateCodec,
-          metrics: z.array(
-            dayMetricSelectSchema
-              .omit({ connectionId: true })
-              .extend({ date: plainDateCodec })
-          ),
+          endDate: plainDateSchema,
+          metrics: z.array(dayMetricSelectSchema.omit({ connectionId: true })),
           pluginId: devicePluginIdSchema,
-          startDate: plainDateCodec,
+          startDate: plainDateSchema,
         })
         .refine(
           ({ endDate, metrics, startDate }) =>

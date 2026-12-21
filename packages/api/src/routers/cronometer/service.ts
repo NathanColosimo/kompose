@@ -23,7 +23,7 @@ import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import { makeDaySync, parseSyncedFrom } from "../days/history";
+import { makeDaySync } from "../days/history";
 
 const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 /**
@@ -102,7 +102,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
       const findConnections = Effect.fn("CronometerService.findConnections")(
         function* (where: SQL) {
           const db = yield* Database;
-          const rows = yield* db
+          return yield* db
             .select({
               credential: connectionTable.credential,
               email: connectionTable.email,
@@ -121,12 +121,6 @@ export class CronometerService extends Context.Service<CronometerService>()(
               )
             )
             .pipe(Effect.orDie);
-          return rows.map(
-            (row): CronometerConnection => ({
-              ...row,
-              syncedFrom: parseSyncedFrom(row.syncedFrom),
-            })
-          );
         }
       );
 
@@ -294,7 +288,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
           }
           const row = (metric: DayMetric, value: number) => ({
             connectionId: connection.id,
-            date: date.toString(),
+            date,
             metric,
             value,
           });
@@ -313,11 +307,7 @@ export class CronometerService extends Context.Service<CronometerService>()(
                 .where(
                   and(
                     eq(dayMetricTable.connectionId, connection.id),
-                    between(
-                      dayMetricTable.date,
-                      startDate.toString(),
-                      endDate.toString()
-                    )
+                    between(dayMetricTable.date, startDate, endDate)
                   )
                 );
               // A read and a client connecting can sync the same days at

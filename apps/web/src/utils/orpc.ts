@@ -1,6 +1,8 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import { rpcSerializer } from "@kompose/api/rpc-serializer";
 import { clientEnv } from "@kompose/env/client";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
+import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
@@ -28,6 +30,7 @@ export function createAppQueryClient({
         // a signed-out visitor gets a 401; the layout redirects to /login.
         retry: (failureCount, error) =>
           !isUnauthorized(error) && failureCount < 3,
+        structuralSharing: keepUnchanged,
       },
     },
     queryCache: new QueryCache({
@@ -81,6 +84,7 @@ const link = new RPCLink({
   },
   origin: clientEnv.NEXT_PUBLIC_WEB_URL,
   plugins: [new RetryAfterLinkPlugin({ maxAttempts: 2 })],
+  serializer: rpcSerializer,
   url: "/api/rpc",
 });
 

@@ -2,6 +2,7 @@ import { mock, onTestFinished, spyOn } from "bun:test";
 import { account } from "@kompose/db/schema/auth";
 import type { WebhookSubscriptionConfig } from "@kompose/db/schema/webhook-subscription";
 import { webhookSubscriptionTable } from "@kompose/db/schema/webhook-subscription";
+import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../routers/user-fixture.test";
 
 // Importing the app runtime would open an unused Redis connection.
@@ -28,7 +29,7 @@ export async function createWatchAccount() {
       .values({
         accountId: linked.id,
         config,
-        expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+        expiresAt: Temporal.Now.instant().add({ milliseconds: expiresInMs }),
         id: crypto.randomUUID(),
         provider: "google",
         providerAccountId: linked.accountId,

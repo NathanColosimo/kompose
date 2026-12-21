@@ -8,6 +8,7 @@ import {
 } from "@kompose/google-cal/client";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { Temporal } from "temporal-polyfill";
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "../realtime/events";
 import { publishToUser } from "../realtime/sync";
 import { GoogleCalendarCacheService } from "../routers/google-cal/cache";
@@ -40,7 +41,8 @@ interface AccountWatches {
 }
 
 function latest(current: Watch | undefined, next: Watch) {
-  return current && Date.parse(current.updatedAt) > Date.parse(next.updatedAt)
+  return current &&
+    Temporal.Instant.compare(current.updatedAt, next.updatedAt) > 0
     ? current
     : next;
 }
@@ -239,7 +241,7 @@ export const handleGoogleNotification = Effect.fn(
   }
   yield* db
     .update(subscriptions)
-    .set({ lastNotifiedAt: new Date().toISOString() })
+    .set({ lastNotifiedAt: Temporal.Now.instant() })
     .where(eq(subscriptions.id, channelId));
   if (!resourceState || resourceState === "sync") {
     return yield* Effect.log("WEBHOOK_SYNC_NOTIFICATION_ACKNOWLEDGED", {

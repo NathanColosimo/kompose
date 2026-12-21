@@ -22,14 +22,14 @@ Task dates and times are separate database fields in
 `packages/db/src/schema/task.ts`:
 
 ```ts
-dueDate: date("due_date", { mode: "string" }),     // "2025-12-15"
-startDate: date("start_date", { mode: "string" }), // "2025-12-15"
-startTime: time("start_time"),                    // "09:30:00"
+dueDate: plainDate("due_date"),
+startDate: plainDate("start_date"),
+startTime: plainTime("start_time"),
 ```
 
 A task is scheduled on the calendar only when both `startDate` and `startTime`
-are present. Combine the decoded values with the user's timezone when an instant
-or calendar position is needed:
+are present. Combine them with the user's timezone when an instant or calendar
+position is needed:
 
 ```ts
 const start = task.startDate.toZonedDateTime({
@@ -39,35 +39,39 @@ const start = task.startDate.toZonedDateTime({
 const end = start.add({ minutes: task.durationMinutes });
 ```
 
-The task contract in `packages/api/src/routers/task/contract.ts` uses Zod codecs
-from `packages/api/src/lib/temporal-codecs.ts`:
+## Text only at the edges
 
-- `plainDateCodec`: `YYYY-MM-DD` ↔ `Temporal.PlainDate`
-- `plainTimeCodec`: time string ↔ `Temporal.PlainTime`
-- `instantCodec`: timestamp string ↔ `Temporal.Instant` for `createdAt`, `updatedAt` and `completedAt`
+Code holds Temporal values from the database to the screen. A date is text
+only in Postgres, on the wire, and where a provider hands it over. In between,
+compare and count with Temporal (`PlainDate.compare`, `.add`, `.until`).
 
-`useTasks` (`packages/state/src/hooks/use-tasks.ts`) encodes mutation inputs
-and decodes responses, so callers pass Temporal values for task scheduling,
-never UTC timestamps.
-
-## Parse once, at the edge
-
-A date is parsed where it enters and written as a string only where it leaves.
-In between, compare and count with Temporal (`PlainDate.compare`, `.add`,
-`.until`), never with `<` on strings.
-
-- **oRPC input:** the `days` contract reads its dates with `plainDateCodec`, so
-  handlers get `PlainDate`s while clients still send strings.
-- **Database:** Drizzle's `date` columns have no Temporal mode. Parse a row's
-  date right after the query (`parseSyncedFrom` in `routers/days/history.ts`),
-  and call `.toString()` in the `where` or `values` of a write.
+- **Database:** `packages/db/src/schema/temporal.ts` has a column type for
+  each kind (`plainDate`, `plainTime`, `instant`, `instantTz`). A query returns
+  Temporal values, and takes them in `values`, `set` and filters such as `eq`,
+  `between` and a relational `where`. A raw `sql` fragment doesn't know the
+  column, so a Temporal value in one throws: write its text there. A custom
+  column has no `.defaultNow()`; ``.default(sql`now()`)`` makes the same SQL.
+  Better Auth's tables keep JS `Date`s.
+- **oRPC:** `rpcSerializer` (`packages/api/src/rpc-serializer.ts`) marks each
+  Temporal value in a request or response, and the other side turns it back.
+  The route's handler and both apps' links are all given it.
+- **Text still has to be read.** The schemas in `temporal.ts`
+  (`plainDateSchema`, `plainTimeSchema`, `instantSchema`) take a Temporal value
+  or its ISO text. An agent sends text over MCP, and so does an app build older
+  than the server: an open tab, or a phone that hasn't taken the update. That
+  build gets ISO text back too, which its own codecs read. A new build never
+  meets an old server (the release order in [ci-cd.md](./ci-cd.md#releases-releaseyml)).
+- **Query cache:** TanStack keeps the object a refetch didn't change, but takes
+  every Temporal value as changed. Both apps set `keepUnchanged`
+  (`packages/state/src/keep-unchanged.ts`) in its place, so a row with a date
+  in it is kept too.
+- **Widgets:** the snapshot the Swift widget reads stays plain JSON text.
 - **Providers:** WHOOP's schema turns its timestamps into `Instant`s, and its
   client writes the request window back out. Cronometer's `readDay` takes a
   `PlainDate` and writes the day in Cronometer's own form.
 
-A date that only passes through, such as a `days.list` row going from the
-database to the apps, stays a string. A `Map` keyed by day uses the date's
-string, because each `PlainDate` is a different object.
+A `Map` keyed by day uses the date's string, because each `PlainDate` is a
+different object.
 
 ## Helpers
 
@@ -106,8 +110,8 @@ can shift the day. Use `dateToDateString` or `pickerDateToTemporal`.
 Task `startTime` is a time-only field; combine it with `startDate` as shown
 above instead of passing it to this timestamp parser.
 
-`instantCodec` treats database creation/update timestamps without an offset as
-UTC. That differs from the web timestamp helper's local-time interpretation.
+An `instant` column reads its database timestamp, which has no offset, as UTC.
+That differs from the web timestamp helper's local-time interpretation.
 
 For Google Calendar, send a timestamp with an offset or `Z`; timed event
 payloads also carry `timeZone` to preserve recurrence behavior. Calendar drag

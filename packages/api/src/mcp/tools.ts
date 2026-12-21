@@ -1,6 +1,7 @@
-import { mcp } from "@orpc/mcp";
+import { McpRegistrar, mcp } from "@orpc/mcp";
 import type { AnyProcedure } from "@orpc/server";
 import { DecoratedProcedure } from "@orpc/server";
+import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import { tagRouter } from "../routers/tag/router";
 import { taskRouter } from "../routers/task/router";
 
@@ -21,7 +22,7 @@ function tool<T extends AnyProcedure>(
   return new DecoratedProcedure(procedure["~orpc"]).meta(mcp.tool(meta));
 }
 
-export const mcpRouter = {
+const mcpRouter = {
   createTask: tool(taskRouter.create, {
     annotations: {
       destructiveHint: false,
@@ -76,3 +77,9 @@ export const mcpRouter = {
     title: "Update task",
   }),
 };
+
+// The default converter can't describe a Temporal field, and leaves a tool
+// that has one with no schema at all.
+export const mcpRegistrar = new McpRegistrar(mcpRouter, {
+  converters: [new ZodToJsonSchemaConverter()],
+});

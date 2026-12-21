@@ -83,7 +83,11 @@ export async function syncAppleHealth(
           readFrom?.toString() ?? null,
           today.toString()
         );
-        return sums.map(({ date, value }) => ({ date, metric, value }));
+        return sums.map(({ date, value }) => ({
+          date: Temporal.PlainDate.from(date),
+          metric,
+          value,
+        }));
       })
     )
   ).flat();
@@ -93,17 +97,17 @@ export async function syncAppleHealth(
   // is sent when every quantity is empty, and `days.write` leaves a metric
   // alone when it gets no number for it.
   const firstDate = metrics
-    .map(({ date }) => Temporal.PlainDate.from(date))
+    .map(({ date }) => date)
     .sort(Temporal.PlainDate.compare)[0];
   if (firstDate === undefined) {
     return NOTHING_TO_READ;
   }
   // One write, so a history is stored in full or not at all.
   await orpc.days.write({
-    endDate: today.toString(),
+    endDate: today,
     metrics,
     pluginId: "apple-health",
-    startDate: (readFrom ?? firstDate).toString(),
+    startDate: readFrom ?? firstDate,
   });
   return null;
 }

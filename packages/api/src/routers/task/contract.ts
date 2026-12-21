@@ -5,13 +5,10 @@ import {
   taskStatusEnum,
   taskUpdateSchema,
 } from "@kompose/db/schema/task";
+import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
+import type { Temporal } from "temporal-polyfill";
 import z from "zod";
-import {
-  instantCodec,
-  plainDateCodec,
-  plainTimeCodec,
-} from "../../lib/temporal-codecs";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
@@ -37,6 +34,8 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
   tags: tagsSchema,
 });
 
+export type TaskSelectDecoded = z.output<typeof taskSelectSchemaWithTags>;
+
 /** The checklist convention of `@kompose/state/checklist`, for agents. */
 const NOTES_FORMAT =
   'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line. The first blank or non-item line ends the checklist, and task lines after it are part of the notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.';
@@ -59,6 +58,8 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   userId: true,
 });
 
+export type ClientTaskInsertDecoded = z.output<typeof clientTaskInsertSchema>;
+
 // A task's ID, owner and creation time never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
@@ -68,13 +69,12 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     userId: true,
   })
   .extend({
-    updatedAt: z.iso
-      .datetime()
-      .describe(
-        "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
-      )
-      .optional(),
+    updatedAt: taskUpdateSchema.shape.updatedAt.describe(
+      "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
+    ),
   });
+
+export type TaskUpdateDecoded = z.output<typeof clientTaskUpdateSchema>;
 
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 
@@ -84,106 +84,37 @@ type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
  * else clears it. The server and the apps' optimistic updates both spread
  * this into the task.
  */
-export function completedAtChange<T>(
+export function completedAtChange(
   status: TaskStatus,
   nextStatus: TaskStatus | undefined,
-  now: T
-): { completedAt?: T | null } {
+  now: Temporal.Instant
+): { completedAt?: Temporal.Instant | null } {
   if (nextStatus === undefined || nextStatus === status) {
     return {};
   }
   return { completedAt: nextStatus === "done" ? now : null };
 }
 
-// ============================================================================
-// SELECT CODEC (for API responses - decodes strings to Temporal)
-// ============================================================================
-
-/**
- * Task select codec with Temporal types for date/time fields.
- * Used for output contracts - decodes string dates to Temporal objects.
- * Note: recurrence stays as-is (already typed correctly from schema)
- */
-export const taskSelectCodec = taskSelectSchemaWithTags.extend({
-  completedAt: instantCodec.nullable(),
-  createdAt: instantCodec,
-  dueDate: plainDateCodec.nullable(),
-  startDate: plainDateCodec.nullable(),
-  startTime: plainTimeCodec.nullable(),
-  updatedAt: instantCodec,
-  // seriesMasterId, recurrence, isException are already correctly typed from schema
-});
-
-/** Task type with Temporal date/time fields (decoded from API) */
-export type TaskSelectDecoded = z.output<typeof taskSelectCodec>;
-
-// ============================================================================
-// UPDATE CODEC (for client-side encoding)
-// ============================================================================
-
-/**
- * Task update codec with Temporal types.
- * Use on client to encode Temporal → strings before API call.
- * - z.input = string types (for API)
- * - z.output = Temporal types (for app use)
- * - schema.encode(temporalData) = converts to strings for API
- */
-export const taskUpdateCodec = clientTaskUpdateSchema.extend({
-  dueDate: plainDateCodec.nullable().optional(),
-  startDate: plainDateCodec.nullable().optional(),
-  startTime: plainTimeCodec.nullable().optional(),
-  updatedAt: instantCodec.optional(),
-});
-
-export type TaskUpdateDecoded = z.output<typeof taskUpdateCodec>;
-
-// ============================================================================
-// INSERT CODEC (for client-side encoding)
-// ============================================================================
-
-/**
- * Task insert codec with Temporal types. Omits userId (added server-side).
- * Use on client to encode Temporal → strings before API call.
- * - z.input = string types (for API)
- * - z.output = Temporal types (for app use)
- * - schema.encode(temporalData) = converts to strings for API
- */
-export const clientTaskInsertCodec = clientTaskInsertSchema.extend({
-  dueDate: plainDateCodec.nullable().optional(),
-  startDate: plainDateCodec.nullable().optional(),
-  startTime: plainTimeCodec.nullable().optional(),
-});
-
-export type ClientTaskInsertDecoded = z.output<typeof clientTaskInsertCodec>;
-
-// ============================================================================
-// API CONTRACTS (use base string schemas - no Temporal transformations)
-// ============================================================================
-
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
 
 export const listTasksParamsSchema = z.object({
-  completedAtMax: z.iso
-    .datetime({ offset: true })
+  completedAtMax: instantSchema
     .describe(
       "Latest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-13T23:59:59.999999-05:00 for through the end of Dec 13. Only done tasks have one."
     )
     .nullable()
     .optional(),
-  completedAtMin: z.iso
-    .datetime({ offset: true })
+  completedAtMin: instantSchema
     .describe(
       "Earliest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-07T00:00:00-05:00 for from the start of Dec 7. Only done tasks have one."
     )
     .nullable()
     .optional(),
-  dueDateMax: z.iso
-    .date()
+  dueDateMax: plainDateSchema
     .describe("Latest due date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
-  dueDateMin: z.iso
-    .date()
+  dueDateMin: plainDateSchema
     .describe("Earliest due date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
@@ -200,13 +131,11 @@ export const listTasksParamsSchema = z.object({
     .describe("Case-insensitive text to match in the title or description.")
     .nullable()
     .optional(),
-  startDateMax: z.iso
-    .date()
+  startDateMax: plainDateSchema
     .describe("Latest start date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
-  startDateMin: z.iso
-    .date()
+  startDateMin: plainDateSchema
     .describe("Earliest start date to include (YYYY-MM-DD).")
     .nullable()
     .optional(),
@@ -230,7 +159,6 @@ export const listTasksInputSchema = z
 
 const taskNotFound = { NOT_FOUND: { message: "Task not found." } };
 
-/** API returns string types - decode on client with taskSelectCodec */
 export const listTasks = oc
   .input(listTasksInputSchema)
   .output(z.array(taskSelectSchemaWithTags));

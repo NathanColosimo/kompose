@@ -2,7 +2,6 @@
 
 import { describe, expect, test } from "bun:test";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { taskUpdateCodec } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -108,9 +107,9 @@ describe("calendar drops", () => {
 
   test("only a resize changes the duration of following occurrences", () => {
     const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));
-    expect(moved && taskUpdateCodec.encode(moved.task)).toEqual({
-      startDate: "2026-11-11",
-      startTime: "10:00:00",
+    expect(moved?.task).toEqual({
+      startDate: Temporal.PlainDate.from("2026-11-11"),
+      startTime: Temporal.PlainTime.from("10:00"),
     });
 
     const resized = buildTaskResizeUpdate({

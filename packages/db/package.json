@@ -31,6 +31,7 @@
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "postgres": "^4.3.0",
+    "temporal-polyfill": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

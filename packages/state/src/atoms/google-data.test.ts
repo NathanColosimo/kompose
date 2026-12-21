@@ -5,6 +5,7 @@ import { createORPCClient } from "@orpc/client";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
+import { Temporal } from "temporal-polyfill";
 import { stateConfigAtom } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { setStorageAdapter } from "../storage";
@@ -25,7 +26,9 @@ import { visibleCalendarsAtom } from "./visible-calendars";
  * Two Google accounts and a WHOOP one, as `plugins.connections` returns them.
  * Calendar data is keyed by Google's ID, never the Better Auth row.
  */
-function connections(whoopSyncedAt: string | null): PluginConnection[] {
+function connections(
+  whoopSyncedAt: Temporal.Instant | null
+): PluginConnection[] {
   const google = ["personal", "work"].map(
     (providerAccountId): PluginConnection => ({
       email: `${providerAccountId}@example.com`,
@@ -167,7 +170,7 @@ test("a plugin sync that refetches connections leaves the calendar's accounts an
       { accountId: "work", email: "work@example.com", name: "" },
     ]);
 
-    const syncedAt = "2026-12-01T00:00:00.000Z";
+    const syncedAt = Temporal.Instant.from("2026-12-01T00:00:00.000Z");
     client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(syncedAt));
     await subscribersNotified();
     expect(store.get(pluginConnectionsQueryAtom).data?.[2]?.syncedAt).toBe(

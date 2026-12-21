@@ -31,13 +31,13 @@ export function canLinkAccount(
 }
 
 /** When a plugin the phone feeds last sent data, as Settings says it. */
-function lastDataReceived(syncedAt: string | null): string {
+function lastDataReceived(syncedAt: Temporal.Instant | null): string {
   if (syncedAt === null) {
     return "No data received yet.";
   }
   const timeZone = Temporal.Now.timeZoneId();
   const received = formatScheduledAt(
-    Temporal.Instant.from(syncedAt).toZonedDateTimeISO(timeZone),
+    syncedAt.toZonedDateTimeISO(timeZone),
     Temporal.Now.plainDateISO(timeZone)
   );
   return `Last data received ${received}.`;

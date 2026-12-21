@@ -3,6 +3,7 @@ import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
+import { Temporal } from "temporal-polyfill";
 
 // Exercise the real service against an in-memory database boundary.
 class MemoryDatabase extends Context.Service<MemoryDatabase, unknown>()(
@@ -20,8 +21,9 @@ const occurrence = (
   startDate: string,
   status: TaskSelect["status"]
 ): TaskSelect => ({
-  completedAt: status === "done" ? `${startDate}T18:00:00Z` : null,
-  createdAt: "2026-11-10T00:00:00Z",
+  completedAt:
+    status === "done" ? Temporal.Instant.from(`${startDate}T18:00:00Z`) : null,
+  createdAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),
   description: null,
   dueDate: null,
   durationMinutes: 30,
@@ -34,11 +36,11 @@ const occurrence = (
       ? { freq: "WEEKLY", byDay: ["TU", "WE", "TH"], count: 3, interval: 1 }
       : null,
   seriesMasterId: "first",
-  startDate,
-  startTime: "09:00:00",
+  startDate: Temporal.PlainDate.from(startDate),
+  startTime: Temporal.PlainTime.from("09:00"),
   status,
   title: "Before",
-  updatedAt: "2026-11-10T00:00:00Z",
+  updatedAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),
   userId: "user",
 });
 
@@ -63,7 +65,7 @@ async function saveFollowing(
           ? row.id === id
           : row.seriesMasterId === id &&
             row.startDate !== null &&
-            row.startDate >= String(date) &&
+            Temporal.PlainDate.compare(row.startDate, String(date)) >= 0 &&
             (isException === undefined || row.isException === isException))
     );
   };
@@ -149,7 +151,7 @@ async function saveFollowing(
 }
 
 const completedAt = (rows: TaskSelect[]) =>
-  rows.map((row) => row.completedAt?.slice(0, 10) ?? null);
+  rows.map((row) => row.completedAt?.toString().slice(0, 10) ?? null);
 const today = new Date().toISOString().slice(0, 10);
 
 test("Mark done with following edits changes only the selected occurrence's status", async () => {
@@ -161,7 +163,7 @@ test("Mark done with following edits changes only the selected occurrence's stat
 
 test("Mark done with a new pattern completes only the selected replacement", async () => {
   const rows = await saveFollowing({ freq: "DAILY", interval: 2, count: 3 });
-  expect(rows.map((row) => row.startDate)).toEqual([
+  expect(rows.map((row) => row.startDate?.toString())).toEqual([
     "2026-11-10",
     "2026-11-12",
     "2026-11-14",

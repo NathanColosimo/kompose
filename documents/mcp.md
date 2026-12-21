@@ -52,11 +52,11 @@ The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_
 - `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.
 - `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` is marked destructive so clients confirm first.
 
-Agents get the same task shape as the apps. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 34 KB.
+Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 40 KB.
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; the service converts them to UTC, which `task.completed_at` holds without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` (`with: { tags: true }`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
+`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` (`with: { tags: true }`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
 
 ## Transport
 

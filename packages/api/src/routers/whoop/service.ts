@@ -21,7 +21,7 @@ import type { LinkedAccount } from "../../lib/linked-account";
 import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import { makeDaySync, parseSyncedFrom } from "../days/history";
+import { makeDaySync } from "../days/history";
 
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
@@ -171,18 +171,18 @@ function toRows(connectionId: string, day: WhoopDay) {
     steps: day.cycle?.step_count,
     strain: day.cycle?.score?.strain,
   };
-  const shared = { connectionId, date: day.day.toString() };
+  const shared = { connectionId, date: day.day };
 
   return {
     activities: [
       ...day.sleeps.map((sleep) => ({
         ...shared,
         details: { asleepMinutes: asleepMinutes(sleep), nap: sleep.nap },
-        endAt: new Date(sleep.end.epochMilliseconds),
+        endAt: sleep.end,
         externalId: sleep.id,
         id: uuidv7(),
         kind: "sleep" as const,
-        startAt: new Date(sleep.start.epochMilliseconds),
+        startAt: sleep.start,
         title: null,
       })),
       ...day.workouts.map((workout) => ({
@@ -196,11 +196,11 @@ function toRows(connectionId: string, day: WhoopDay) {
           maxHeartRate: workout.score?.max_heart_rate ?? undefined,
           strain: workout.score?.strain ?? null,
         },
-        endAt: new Date(workout.end.epochMilliseconds),
+        endAt: workout.end,
         externalId: workout.id,
         id: uuidv7(),
         kind: "workout" as const,
-        startAt: new Date(workout.start.epochMilliseconds),
+        startAt: workout.start,
         title: workout.sport_name ? sportTitle(workout.sport_name) : null,
       })),
     ],
@@ -406,7 +406,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 providerId: WHOOP_PROVIDER,
                 userId,
               },
-              syncedFrom: parseSyncedFrom(syncedFrom),
+              syncedFrom,
             })
           );
         }
@@ -471,21 +471,13 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 .where(
                   and(
                     eq(dayMetricTable.connectionId, connection.id),
-                    between(
-                      dayMetricTable.date,
-                      startDate.toString(),
-                      endDate.toString()
-                    )
+                    between(dayMetricTable.date, startDate, endDate)
                   )
                 );
               yield* tx.delete(activityTable).where(
                 and(
                   eq(activityTable.connectionId, connection.id),
-                  between(
-                    activityTable.date,
-                    startDate.toString(),
-                    endDate.toString()
-                  ),
+                  between(activityTable.date, startDate, endDate),
                   notInArray(
                     activityTable.externalId,
                     activities.map(({ externalId }) => externalId)
@@ -577,7 +569,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
           )
           .pipe(Effect.orDie);
 
-        const storedDay = stored && Temporal.PlainDate.from(stored.date);
         const days = [
           ...(record
             ? [
@@ -587,7 +578,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 dateFromOffset(record.end, record.timezone_offset),
               ]
             : []),
-          ...(storedDay ? [storedDay.subtract({ days: 1 }), storedDay] : []),
+          ...(stored ? [stored.date.subtract({ days: 1 }), stored.date] : []),
         ].sort(Temporal.PlainDate.compare);
         const [start] = days;
         const end = days.at(-1);

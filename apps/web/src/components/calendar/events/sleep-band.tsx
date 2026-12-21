@@ -4,21 +4,16 @@ import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
 import { Moon } from "lucide-react";
 import { memo } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  isoStringToZonedDateTime,
-  minutesFromMidnight,
-} from "@/lib/temporal-utils";
+import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { PIXELS_PER_HOUR } from "../constants";
 
 interface SleepBandProps {
   /** Time asleep, for the label; null until the provider scores the sleep. */
   asleepMinutes: number | null;
   columnDate: Temporal.PlainDate;
-  /** ISO datetime string with offset for sleep end */
-  end: string;
+  end: Temporal.Instant;
   isNap: boolean;
-  /** ISO datetime string with offset for sleep start */
-  start: string;
+  start: Temporal.Instant;
   timeZone: string;
 }
 
@@ -31,8 +26,8 @@ export const SleepBand = memo(function SleepBandInner({
   isNap,
   timeZone,
 }: SleepBandProps) {
-  const sleepStart = isoStringToZonedDateTime(start, timeZone);
-  const sleepEnd = isoStringToZonedDateTime(end, timeZone);
+  const sleepStart = start.toZonedDateTimeISO(timeZone);
+  const sleepEnd = end.toZonedDateTimeISO(timeZone);
 
   const dayStart = columnDate.toZonedDateTime({
     plainTime: { hour: 0, minute: 0, second: 0 },

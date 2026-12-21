@@ -1,5 +1,4 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { tagSelectSchemaWithIcon } from "@kompose/api/routers/tag/contract";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
@@ -9,10 +8,7 @@ export const TAGS_QUERY_KEY = ["tags", "list"] as const;
 /** Tags query shared by the atom below and `useTags`. */
 export function tagsQueryOptions(orpc: AppRouterClient) {
   return {
-    queryFn: async () => {
-      const tags = await orpc.tags.list();
-      return tags.map((tag) => tagSelectSchemaWithIcon.parse(tag));
-    },
+    queryFn: () => orpc.tags.list(),
     queryKey: TAGS_QUERY_KEY,
     staleTime: 1000 * 60 * 5,
   };

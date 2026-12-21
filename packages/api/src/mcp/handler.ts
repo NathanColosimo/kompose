@@ -5,14 +5,11 @@ import { Database } from "@kompose/db";
 import { oauthConsent, user as userTable } from "@kompose/db/schema/auth";
 import type { McpRequestContext } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { McpRegistrar } from "@orpc/mcp";
 import type { User } from "better-auth";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { appRuntime } from "../runtime";
-import { mcpRouter } from "./tools";
-
-const registrar = new McpRegistrar(mcpRouter);
+import { mcpRegistrar } from "./tools";
 
 const mcpHandler = createMcpHandler(async (request: McpRequestContext) => {
   const server = new McpServer(
@@ -23,7 +20,7 @@ const mcpHandler = createMcpHandler(async (request: McpRequestContext) => {
     }
   );
   const user = request.authInfo?.extra?.user as User | undefined;
-  await registrar.register(server, {
+  await mcpRegistrar.register(server, {
     context: async () => ({
       "effect/context": await appRuntime.context(),
       user,
