@@ -42,7 +42,8 @@ export const instant = customType<{
 /**
  * A `timestamptz` column, read and written as a `Temporal.Instant`. The driver
  * hands it over as a `Date`: `@effect/sql-pg` fails on the
- * `timestamptz:string` codec.
+ * `timestamptz:string` codec. A row nested in another's JSON would arrive as
+ * text instead, and no relation nests one today.
  */
 export const instantTz = customType<{
   data: Temporal.Instant;
@@ -69,14 +70,14 @@ function temporalSchema<T>(
   // Its check must abort: after one that doesn't, an object's `refine` still
   // runs, and is handed the text.
   text: z.ZodType<string, string>,
-  format: "date" | "date-time" | "time"
+  format?: "date" | "date-time"
 ) {
   return z
     .preprocess(
       (value: T | string) => (value instanceof type ? String(value) : value),
       text.transform((value) => type.from(value))
     )
-    .meta({ format, type: "string" });
+    .meta({ type: "string", ...(format && { format }) });
 }
 
 export const plainDateSchema = temporalSchema(
@@ -85,10 +86,11 @@ export const plainDateSchema = temporalSchema(
   "date"
 );
 
+// No format: JSON Schema's `time` is a time with a UTC offset, which a time of
+// day doesn't have, and a strict client would refuse `08:00:00`.
 export const plainTimeSchema = temporalSchema(
   Temporal.PlainTime,
-  z.iso.time({ abort: true }),
-  "time"
+  z.iso.time({ abort: true })
 );
 
 export const instantSchema = temporalSchema(

@@ -32,12 +32,15 @@ export function keepUnchanged(old: unknown, next: unknown): unknown {
     }
     return same ? old : kept;
   }
-  return [Temporal.Instant, Temporal.PlainDate, Temporal.PlainTime].some(
-    (type) =>
-      old instanceof type &&
-      next instanceof type &&
-      String(old) === String(next)
-  )
+  return (old instanceof Temporal.Instant &&
+    next instanceof Temporal.Instant &&
+    old.equals(next)) ||
+    (old instanceof Temporal.PlainDate &&
+      next instanceof Temporal.PlainDate &&
+      old.equals(next)) ||
+    (old instanceof Temporal.PlainTime &&
+      next instanceof Temporal.PlainTime &&
+      old.equals(next))
     ? old
     : next;
 }

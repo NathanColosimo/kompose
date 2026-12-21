@@ -7,6 +7,7 @@ import {
 } from "@kompose/db/schema/task";
 import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
+import type { Temporal } from "temporal-polyfill";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 
@@ -83,11 +84,11 @@ type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
  * else clears it. The server and the apps' optimistic updates both spread
  * this into the task.
  */
-export function completedAtChange<T>(
+export function completedAtChange(
   status: TaskStatus,
   nextStatus: TaskStatus | undefined,
-  now: T
-): { completedAt?: T | null } {
+  now: Temporal.Instant
+): { completedAt?: Temporal.Instant | null } {
   if (nextStatus === undefined || nextStatus === status) {
     return {};
   }

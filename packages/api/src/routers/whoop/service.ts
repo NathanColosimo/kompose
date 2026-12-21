@@ -569,7 +569,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
           )
           .pipe(Effect.orDie);
 
-        const storedDay = stored && Temporal.PlainDate.from(stored.date);
         const days = [
           ...(record
             ? [
@@ -579,7 +578,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
                 dateFromOffset(record.end, record.timezone_offset),
               ]
             : []),
-          ...(storedDay ? [storedDay.subtract({ days: 1 }), storedDay] : []),
+          ...(stored ? [stored.date.subtract({ days: 1 }), stored.date] : []),
         ].sort(Temporal.PlainDate.compare);
         const [start] = days;
         const end = days.at(-1);

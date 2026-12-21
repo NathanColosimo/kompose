@@ -31,10 +31,11 @@ test("an agent is told which task fields are dates and times", async () => {
   );
 
   const text = (format: string) => ({ format, type: "string" });
-  expect(schemas.create_task.inputSchema.properties).toMatchObject({
-    dueDate: { anyOf: [text("date"), { type: "null" }] },
-    startTime: { anyOf: [text("time"), { type: "null" }] },
-  });
+  const { dueDate, startTime } = schemas.create_task.inputSchema.properties;
+  expect(dueDate).toMatchObject({ anyOf: [text("date"), { type: "null" }] });
+  // JSON Schema's `time` format would demand an offset.
+  expect(startTime.anyOf[0]).toMatchObject({ type: "string" });
+  expect(startTime.anyOf[0]).not.toHaveProperty("format");
   expect(schemas.get_task.outputSchema.properties).toMatchObject({
     completedAt: { anyOf: [text("date-time"), { type: "null" }] },
     createdAt: text("date-time"),

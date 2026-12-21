@@ -30,7 +30,6 @@ test("a changed row is new, and keeps the parts that didn't change", () => {
 
   const kept = keepUnchanged(old, next) as typeof old;
 
-  expect(kept).not.toBe(old);
   expect(kept[0]).toBe(unchanged);
   expect(kept[1]).not.toBe(old[1]);
   expect(kept[1]?.endAt).toBe(next[1]?.endAt);
@@ -45,7 +44,7 @@ test("a row that gained, lost or cleared a field is new", () => {
   expect(
     keepUnchanged(old, { id: "a", note: undefined, title: "Run" })
   ).not.toBe(old);
-  expect(keepUnchanged([old], [old, old])).toHaveLength(2);
+  expect(keepUnchanged([old, old], [old])).toHaveLength(1);
   expect(
     keepUnchanged({ at: Temporal.PlainDate.from("2026-12-04") }, { at: null })
   ).toEqual({ at: null });
