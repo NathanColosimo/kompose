@@ -1,8 +1,85 @@
-/* The site's stylesheet plus Fumadocs, so /docs loads one file. */
 @import "../../index.css";
+@import "../../fonts/dm-sans.css";
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 
+/* This root layout also owns the search dialog and mobile navigation. */
+:root {
+  --background: #fbf9f1;
+  --foreground: #102c4b;
+  --card: #fffdf7;
+  --muted: #f1efe6;
+  --muted-foreground: #4b6072;
+  --primary: #b44023;
+  --primary-foreground: #fffdf7;
+  --accent: #e4edf1;
+  --border: #d7dddc;
+  --font-sans: "DM Sans", sans-serif;
+  --card-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --ring: var(--primary);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+:root.dark {
+  --background: #0c1c2f;
+  --foreground: #f6f3e9;
+  --card: #142841;
+  --muted: #172d45;
+  --muted-foreground: #afc2d4;
+  --primary: #ff9977;
+  --primary-foreground: #102033;
+  --accent: #213e5c;
+  --border: #30465d;
+}
+
+body {
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+}
+
 #nd-docs-layout {
   --fd-layout-width: 100vw;
+}
+
+#nd-page :is(h1, h2, h3) {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+#nd-page h1 {
+  font-size: clamp(2.4rem, 4vw, 3.65rem);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+}
+
+#nd-page h2 {
+  margin-block: 1.5em 0.75em;
+  font-size: clamp(1.65rem, 2.4vw, 2.05rem);
+}
+
+#nd-page .prose p {
+  line-height: 1.7;
+}
+
+#nd-page .prose :is(p, li) a {
+  color: var(--primary);
+  text-underline-offset: 0.2em;
+}
+
+#nd-page .prose :is(p, li) a:hover {
+  text-decoration-thickness: 2px;
+  opacity: 1;
 }
