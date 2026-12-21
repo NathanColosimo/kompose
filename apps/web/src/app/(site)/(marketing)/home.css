@@ -1,0 +1,189 @@
+.marketing {
+  .capture {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: clamp(10px, 1.2vw, 17px);
+  }
+  .capture img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .command,
+  .training,
+  .editors,
+  .ios,
+  .mobile-head {
+    display: grid;
+    align-items: center;
+  }
+  .command {
+    grid-template-columns: 0.82fr 1.18fr;
+    gap: 7%;
+  }
+  .editors {
+    grid-template-columns: 44fr 51fr;
+    column-gap: 7%;
+    align-items: stretch;
+  }
+  .editors > div {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    align-items: start;
+  }
+  .editors p {
+    max-width: 40ch;
+    margin-bottom: 38px;
+  }
+  .editors h2 {
+    max-width: 15ch;
+  }
+  .mobile-head {
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 7%;
+    margin-bottom: clamp(30px, 4vw, 62px);
+  }
+  .mobile h2 {
+    max-width: 12ch;
+  }
+  .mobile p {
+    max-width: 47ch;
+    margin-top: 0;
+  }
+  .ios {
+    grid-template-columns: 1fr 1fr 1.442fr;
+    gap: clamp(12px, 2vw, 32px);
+    align-items: start;
+  }
+  .ios .capture {
+    border-radius: clamp(16px, 2.2vw, 36px);
+  }
+  .training {
+    grid-template-columns: 1fr 1fr;
+    gap: 10%;
+  }
+  .training .capture {
+    grid-row: 1;
+    width: min(100%, 440px);
+    margin-inline: auto;
+  }
+  @supports (text-wrap: balance) {
+    .command h2,
+    .editors h2,
+    .training h2 {
+      text-wrap: balance;
+    }
+  }
+  .hero .capture {
+    width: min(100%, var(--content));
+    margin: clamp(95px, 8.75vw, 160px) auto 38px;
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--surface) 68%, transparent),
+      0 16px 42px #0001;
+  }
+  #features {
+    margin-top: clamp(55px, 6vw, 110px);
+    scroll-margin-top: 20px;
+  }
+  #features > section {
+    padding: clamp(70px, 7vw, 106px) 2%;
+    border-top: 1px solid var(--edge);
+  }
+  .source-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    align-items: center;
+  }
+  .source-row h2 {
+    font-size: 27px;
+    letter-spacing: -0.04em;
+  }
+  .source-row p {
+    max-width: none;
+    margin-top: 6px;
+    font-size: 16px;
+  }
+  .source-row a {
+    margin-left: auto;
+  }
+  .get-app {
+    padding: clamp(84px, 10vw, 154px) 5%;
+    text-align: center;
+    border-top: 1px solid var(--edge);
+  }
+  .get-app h2 {
+    max-width: none;
+    font-size: clamp(48px, 6vw, 87px);
+  }
+
+  .textlink {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 560;
+  }
+
+  @media (max-width: 720px) {
+    .command,
+    .editors,
+    .training,
+    .mobile-head {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .editors {
+      gap: 50px;
+    }
+    .editors > div {
+      display: block;
+      grid-row: auto;
+    }
+    .editors p {
+      margin-bottom: 28px;
+    }
+    .mobile h2 {
+      max-width: none;
+    }
+    .mobile-head {
+      gap: 18px;
+    }
+    .ios {
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .ios :where(.capture):last-child {
+      grid-column: 1 / -1;
+      width: min(100%, 410px);
+      margin-inline: auto;
+    }
+    .training .capture {
+      grid-row: auto;
+    }
+    .hero .capture {
+      margin-top: clamp(112px, 28vw, 157px);
+      margin-bottom: 15px;
+    }
+    #features > section {
+      padding: 50px 0;
+    }
+    .source-row {
+      gap: 16px;
+    }
+    .source-row > svg {
+      display: none;
+    }
+    .source-row .textlink {
+      margin: 0;
+    }
+    .source-row h2 {
+      font-size: 28px;
+    }
+  }
+}

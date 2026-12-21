@@ -21,6 +21,70 @@ const platforms = [
   { id: "ios", name: "iPhone", details: "iOS · App Store", icon: Smartphone },
 ] as const;
 
+interface Installer {
+  details: string;
+  label: string;
+  url: string;
+}
+
+function useInstaller(links: DownloadLinks): Installer | null {
+  const [platform, setPlatform] = useState<Platform | null>(null);
+  useMountEffect(() =>
+    setPlatform(detectPlatform(navigator.userAgent, navigator.maxTouchPoints))
+  );
+  const selected = platforms.find(({ id }) => id === platform);
+  const url = platform && links[platform];
+  if (!(selected && url)) {
+    return null;
+  }
+  return {
+    url,
+    label:
+      selected.id === "ios"
+        ? "Get the iPhone app"
+        : `Download for ${selected.name}`,
+    details: selected.details,
+  };
+}
+
+function InstallerLink({ installer }: { installer: Installer }) {
+  return (
+    <a className="btn" href={installer.url}>
+      <Download size={18} />
+      <span>
+        {installer.label}
+        <small>{installer.details}</small>
+      </span>
+    </a>
+  );
+}
+
+export function DownloadActions({ links }: { links: DownloadLinks }) {
+  const installer = useInstaller(links);
+  return (
+    <div className="actions">
+      {installer ? (
+        <>
+          <InstallerLink installer={installer} />
+          <Link href="/download">
+            All platforms <ArrowUpRight size={15} />
+          </Link>
+        </>
+      ) : (
+        <>
+          <Link className="btn" href="/download">
+            <Download size={18} />
+            Download Kompose
+          </Link>
+          <Link href="/login">
+            Open web app <ArrowUpRight size={15} />
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Installers({
   links,
   releasesUrl,
@@ -32,31 +96,14 @@ export function Installers({
   desktopUnavailable: boolean;
   storeUnavailable: boolean;
 }) {
-  const [platform, setPlatform] = useState<Platform | null>(null);
-  useMountEffect(() =>
-    setPlatform(detectPlatform(navigator.userAgent, navigator.maxTouchPoints))
-  );
-  const selected = platforms.find(({ id }) => id === platform);
-  const url = platform && links[platform];
+  const installer = useInstaller(links);
   return (
     <>
-      <section className="download-hero">
-        <div className="wrap">
+      <section className="hero">
+        <div className="hero-copy">
           <h1>Download Kompose</h1>
-          {selected && url ? (
-            <>
-              <a className="btn" href={url}>
-                {selected.id === "ios"
-                  ? "View on the App Store"
-                  : `Download for ${selected.name}`}
-                {selected.id === "ios" ? (
-                  <ArrowUpRight size={18} />
-                ) : (
-                  <Download size={18} />
-                )}
-              </a>
-              <p>{selected.details}</p>
-            </>
+          {installer ? (
+            <InstallerLink installer={installer} />
           ) : (
             <Link className="btn" href="/login">
               Open the web app <ArrowUpRight size={18} />

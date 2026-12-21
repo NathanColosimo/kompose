@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { DownloadLinks } from "./platform";
+import { repo, repositoryUrl } from "./platform";
 
-const repo = "NathanColosimo/kompose";
-const releasesUrl = `https://github.com/${repo}/releases`;
+const releasesUrl = `${repositoryUrl}/releases`;
 const appId = 6_758_686_785;
 
 const releaseSchema = z.object({

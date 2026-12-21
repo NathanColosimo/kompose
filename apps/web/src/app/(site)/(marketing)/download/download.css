@@ -1,26 +1,13 @@
-.download {
-  display: flex;
-  flex-direction: column;
-  min-height: 100svh;
-  .download-hero {
-    display: grid;
-    align-items: center;
-    min-height: clamp(460px, 59svh, 730px);
-    padding: 120px 0 50px;
-    background: #a4d5e4 url(../_home/summit-wide.webp) 50% 16% / cover;
+.marketing .download {
+  .hero {
+    padding-bottom: calc(12vw + 35px);
   }
   h1 {
-    max-width: 10ch;
-    font-size: clamp(62px, 6.8vw, 110px);
-    line-height: 0.97;
+    max-width: 12ch;
+    margin: auto;
   }
   .btn {
-    margin-top: 32px;
-  }
-  .download-hero p {
-    margin-top: 10px;
-    font-size: 14px;
-    font-weight: 500;
+    margin: 32px auto 0;
   }
   .platforms {
     display: grid;
@@ -33,16 +20,16 @@
   }
   .platforms p {
     margin-top: 16px;
-    color: var(--muted);
+    color: var(--sub);
   }
   .platforms a {
     font-weight: 550;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: underline;
     text-underline-offset: 4px;
   }
   .platforms a:where(:hover) {
-    color: #aa381c;
+    opacity: 0.8;
   }
   li {
     display: grid;
@@ -50,10 +37,10 @@
     gap: 18px;
     align-items: center;
     min-height: 86px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--edge);
   }
   li:first-child {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--edge);
   }
   h3 {
     font-size: 19px;
@@ -66,7 +53,7 @@
   }
   li span {
     font-size: 14px;
-    color: var(--muted);
+    color: var(--sub);
   }
   .platforms li a,
   .platforms .releases {
@@ -80,33 +67,19 @@
     margin-top: 16px;
     font-size: 15px;
   }
-  footer {
-    padding-bottom: 28px;
-    margin-top: auto;
-  }
+
   @media (max-width: 850px) {
     .platforms {
       grid-template-columns: 1fr;
       gap: 28px;
     }
-    .download-hero {
-      background-position: 65% 25%;
-    }
     .platforms p {
       margin-top: 10px;
     }
   }
-  @media (max-width: 640px) {
-    .download-hero {
-      align-content: start;
-      align-items: start;
-      min-height: max(550px, 75svh);
-      padding-top: 100px;
-      background-image: url(../_home/summit-tall.webp);
-      background-position: center 53%;
-    }
-    h1 {
-      font-size: clamp(52px, 13vw, 72px);
+  @media (max-width: 720px) {
+    .hero {
+      padding-bottom: calc(65px + 22vw);
     }
     .btn {
       margin-top: 22px;

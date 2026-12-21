@@ -1,3 +1,6 @@
+export const repo = "NathanColosimo/kompose";
+export const repositoryUrl = `https://github.com/${repo}`;
+
 export type Platform = "mac" | "windows" | "linux" | "ios";
 export type DownloadLinks = Partial<Record<Platform, string>>;
 
