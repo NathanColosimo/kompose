@@ -41,3 +41,14 @@ publish:
   owner: NathanColosimo
   repo: kompose
   releaseType: draft
+win:
+  icon: build/icons/icon.png
+  target: nsis
+linux:
+  icon: build/icons/icon.png
+  category: Office
+  executableName: kompose
+  target: AppImage
+appImage:
+  # Avoid unconditionally disabling the sandbox in the desktop entry.
+  executableArgs: []

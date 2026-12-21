@@ -33,7 +33,7 @@ import {
   shell,
 } from "electron";
 import type { AppUpdater } from "electron-updater";
-import { calendarLinkDate } from "./calendar-link";
+import { calendarLinkDate, calendarLinkFromArgs } from "./calendar-link";
 
 /**
  * Add macOS keychain CAs to Node TLS so the token exchange trusts the same
@@ -287,6 +287,10 @@ function createMainWindow() {
   window.on("closed", () => {
     selectionListenerReady = false;
     mainWindow = null;
+    // The hidden shortcut window would otherwise keep the process alive.
+    if (!(isMac || quitting)) {
+      app.quit();
+    }
   });
   window.webContents.on(
     "did-start-navigation",
@@ -510,6 +514,23 @@ app.on("open-url", (event, url) => {
   }
 });
 
+// Windows and Linux deliver both cold and warm protocol links in argv.
+// Better Auth already owns the single-instance lock and the sign-in scheme.
+if (process.platform === "win32" && app.isPackaged) {
+  // NSIS doesn't register electron-builder's protocols on installation.
+  app.setAsDefaultProtocolClient("kompose");
+}
+if (!isMac) {
+  const openCalendar = (args: string[]) => {
+    const date = calendarLinkFromArgs(args);
+    if (date) {
+      openSelection(date);
+    }
+  };
+  openCalendar(process.argv);
+  app.on("second-instance", (_event, args) => openCalendar(args));
+}
+
 function registerBridge() {
   handle("showMainWindow", () => {
     hideCommandBar();
@@ -635,8 +656,3 @@ app.on("before-quit", () => {
   quitting = true;
 });
 app.on("will-quit", () => globalShortcut.unregisterAll());
-app.on("window-all-closed", () => {
-  if (!isMac) {
-    app.quit();
-  }
-});

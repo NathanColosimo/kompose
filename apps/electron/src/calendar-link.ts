@@ -19,3 +19,13 @@ export function calendarLinkDate(raw: string) {
     ? (linkedDay(url.searchParams.getAll("date"))?.toString() ?? null)
     : null;
 }
+
+export function calendarLinkFromArgs(args: string[]) {
+  for (const arg of args) {
+    const date = calendarLinkDate(arg);
+    if (date) {
+      return date;
+    }
+  }
+  return null;
+}
