@@ -1,0 +1,178 @@
+@import "../../../fonts/dm-sans.css";
+
+.daylight {
+  --ink: #102c4b;
+  --bg: #fbf9f1;
+  --accent: #cf4124;
+  --line: color-mix(in srgb, var(--ink) 17%, transparent);
+  --muted: color-mix(in srgb, var(--ink) 75%, var(--bg));
+  font:
+    400 16px / 1.5 "DM Sans",
+    sans-serif;
+  color: var(--ink);
+  letter-spacing: normal;
+  color-scheme: light;
+  background: var(--bg);
+
+  .wrap {
+    width: min(89%, 1280px);
+    margin: auto;
+  }
+
+  :is(h1, h2) {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
+    @supports (text-wrap: balance) {
+      text-wrap: balance;
+    }
+  }
+
+  button {
+    cursor: pointer;
+  }
+  :is(a, button, input):focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  .nav {
+    position: absolute;
+    z-index: 2;
+    width: 100%;
+  }
+
+  .nav .wrap,
+  .nav nav,
+  .nav a,
+  .btn,
+  .legal,
+  .legal a {
+    display: flex;
+    align-items: center;
+  }
+
+  .nav .wrap {
+    justify-content: space-between;
+    min-height: 88px;
+  }
+
+  .nav nav {
+    gap: clamp(18px, 2.5vw, 32px);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .nav a,
+  .legal a {
+    gap: 4px;
+    min-height: 44px;
+  }
+  .legal a:hover,
+  .nav nav a:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+  .nav nav a:last-child {
+    padding: 0 17px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 40px;
+  }
+
+  .brand {
+    font: 650 25px / 1.18 var(--font-serif);
+    letter-spacing: -0.055em;
+  }
+
+  .brand img {
+    margin-right: 4px;
+    border-radius: 23%;
+  }
+  .skip-link {
+    position: fixed;
+    top: 8px;
+    z-index: 5;
+    padding: 12px;
+    background: white;
+  }
+  .skip-link:not(:focus) {
+    pointer-events: none;
+    clip-path: inset(50%);
+  }
+
+  .btn {
+    gap: 16px;
+    width: fit-content;
+    min-height: 50px;
+    padding: 0 25px;
+    font-weight: 550;
+    color: var(--bg);
+    letter-spacing: -0.02em;
+    background: var(--ink);
+    border-radius: 40px;
+  }
+  .btn:focus-visible {
+    outline-color: var(--ink);
+  }
+  .btn:hover {
+    filter: brightness(1.17);
+  }
+
+  .legal {
+    gap: 24px;
+    padding-top: 20px;
+    font-size: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .legal span {
+    margin-right: auto;
+  }
+
+  @media (max-width: 780px) {
+    .nav .section-link {
+      display: none;
+    }
+    .nav .wrap {
+      min-height: 68px;
+    }
+    .nav nav {
+      gap: 14px;
+      font-size: 14px;
+    }
+    .brand {
+      font-size: 21px;
+    }
+    .brand img {
+      width: 30px;
+      height: 30px;
+    }
+    .nav nav svg {
+      display: none;
+    }
+    .nav nav a:last-child {
+      min-height: 36px;
+      padding-inline: 12px;
+    }
+    .legal {
+      flex-wrap: wrap;
+      gap: 4px 16px;
+    }
+    .legal span {
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 370px) {
+    .nav nav {
+      gap: 10px;
+      font-size: 13px;
+    }
+    .nav nav a:last-child {
+      padding: 0;
+      background: none;
+      border: none;
+    }
+  }
+}
