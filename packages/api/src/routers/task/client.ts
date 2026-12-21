@@ -409,11 +409,7 @@ interface DueDateScaleBase {
 }
 
 interface DateScaleContext {
-  baseDueDate: Temporal.PlainDate | null;
-  baseStartDate: Temporal.PlainDate | null;
-  dueDateChanged: boolean;
   dueDateScaleBase: DueDateScaleBase | null;
-  nextDueDate: Temporal.PlainDate | null;
   nextStartDate: Temporal.PlainDate | null;
   shouldClearDueDate: boolean;
   startDateChanged: boolean;
@@ -421,9 +417,7 @@ interface DateScaleContext {
 }
 
 interface TimeScaleContext {
-  baseStartTime: Temporal.PlainTime | null;
   nextStartTime: Temporal.PlainTime | null;
-  startTimeChanged: boolean;
   startTimeDelta: Temporal.Duration | null;
   startTimeMode: "none" | "clear" | "set" | "shift";
 }
@@ -476,11 +470,7 @@ function getDateScaleContext(
   }
 
   return {
-    baseDueDate,
-    baseStartDate,
-    dueDateChanged,
     dueDateScaleBase,
-    nextDueDate,
     nextStartDate,
     shouldClearDueDate,
     startDateChanged,
@@ -515,19 +505,12 @@ function getTimeScaleContext(
     });
   }
 
-  return {
-    baseStartTime,
-    nextStartTime,
-    startTimeChanged,
-    startTimeDelta,
-    startTimeMode,
-  };
+  return { nextStartTime, startTimeDelta, startTimeMode };
 }
 
 interface SeriesOccurrenceUpdateParams {
   baseUpdate: TaskUpdate;
   dateContext: DateScaleContext;
-  inputStartTime: Temporal.PlainTime | null | undefined;
   seriesTask: TaskSelect;
   timeContext: TimeScaleContext;
 }
@@ -570,11 +553,8 @@ function buildSeriesOccurrenceUpdate(
   // Scale start times across the series when requested.
   if (params.timeContext.startTimeMode === "clear") {
     update.startTime = null;
-  } else if (
-    params.timeContext.startTimeMode === "set" &&
-    params.inputStartTime
-  ) {
-    update.startTime = params.inputStartTime;
+  } else if (params.timeContext.startTimeMode === "set") {
+    update.startTime = params.timeContext.nextStartTime;
   } else if (
     params.timeContext.startTimeMode === "shift" &&
     params.timeContext.startTimeDelta &&
@@ -721,7 +701,6 @@ const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
       const update = buildSeriesOccurrenceUpdate({
         baseUpdate,
         dateContext,
-        inputStartTime: input.startTime,
         seriesTask,
         timeContext,
       });

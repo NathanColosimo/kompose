@@ -7,11 +7,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import {
-  createInsertSchema,
-  createSelectSchema,
-  createUpdateSchema,
-} from "drizzle-orm/zod";
+import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { Temporal } from "temporal-polyfill";
 import type { infer as ZodInfer } from "zod";
 import { user } from "./auth";
@@ -59,23 +55,20 @@ export const taskTagTable = pgTable(
   ]
 );
 
-const temporalColumns = {
+export const tagSelectSchema = createSelectSchema(tagTable, {
   createdAt: () => instantSchema,
   updatedAt: () => instantSchema,
-};
-
-export const tagSelectSchema = createSelectSchema(tagTable, temporalColumns);
+});
 // Drizzle types an overridden column as required on an insert, though both
 // of these have a default.
 export const tagInsertSchema = createInsertSchema(tagTable, {
   createdAt: instantSchema.optional(),
   updatedAt: instantSchema.optional(),
 }).omit({ id: true });
-export const tagUpdateSchema = createUpdateSchema(tagTable, temporalColumns);
 
 export type TagSelect = ZodInfer<typeof tagSelectSchema>;
 export type TagInsert = ZodInfer<typeof tagInsertSchema>;
-export type TagUpdate = ZodInfer<typeof tagUpdateSchema>;
 
 export type TagInsertRow = typeof tagTable.$inferInsert;
+export type TagUpdate = Partial<TagInsertRow>;
 export type TaskTagInsert = typeof taskTagTable.$inferInsert;
