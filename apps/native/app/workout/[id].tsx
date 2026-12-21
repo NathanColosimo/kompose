@@ -7,7 +7,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { ScrollView, View } from "react-native";
-import { Temporal } from "temporal-polyfill";
 import { FormSection } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
@@ -68,8 +67,7 @@ export default function WorkoutScreen() {
   const source = pluginName(workout.pluginId);
   const sourceNote = `From ${source}. Edit workouts in the ${source} app.`;
   const zones = heartRateZones(workout.details);
-  const start = Temporal.Instant.from(workout.startAt);
-  const end = Temporal.Instant.from(workout.endAt);
+  const { endAt: end, startAt: start } = workout;
   const minutes = Math.round(start.until(end).total("minutes"));
 
   return (

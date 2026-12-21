@@ -2,7 +2,6 @@ import { pluginIds } from "@kompose/plugins";
 import type { DayMetric } from "@kompose/plugins/metrics";
 import { priorityMetric, readingNames } from "@kompose/plugins/metrics";
 import {
-  date,
   doublePrecision,
   pgTable,
   primaryKey,
@@ -12,6 +11,7 @@ import {
 import { createSelectSchema } from "drizzle-orm/zod";
 import { user } from "./auth";
 import { connectionTable } from "./connection";
+import { plainDate, plainDateSchema } from "./temporal";
 
 /**
  * The numbers a plugin can report about a day. Kompose owns the names, and
@@ -42,7 +42,7 @@ export const dayMetricTable = pgTable(
       .notNull()
       .references(() => connectionTable.id, { onDelete: "cascade" }),
     /** The day the number is about, as the provider assigns it. */
-    date: date("date", { mode: "string" }).notNull(),
+    date: plainDate("date").notNull(),
     /** Text, not a Postgres enum, so a new metric needs no migration. */
     metric: text("metric", { enum: dayMetrics }).notNull(),
     value: doublePrecision("value").notNull(),
@@ -52,7 +52,9 @@ export const dayMetricTable = pgTable(
   ]
 );
 
-export const dayMetricSelectSchema = createSelectSchema(dayMetricTable);
+export const dayMetricSelectSchema = createSelectSchema(dayMetricTable, {
+  date: () => plainDateSchema,
+});
 
 /** Preferences survive unlinking. Only the readings belong to a connection. */
 export const metricPriorityTable = pgTable(

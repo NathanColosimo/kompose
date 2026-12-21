@@ -24,11 +24,11 @@ const now = Temporal.ZonedDateTime.from(
 const context = { now, timeZone, today };
 const tag: TaskSelectDecoded["tags"][number] = {
   color: null,
-  createdAt: now.toInstant().toString(),
+  createdAt: now.toInstant(),
   icon: "Tag",
   id: "tag",
   name: "Test tag",
-  updatedAt: now.toInstant().toString(),
+  updatedAt: now.toInstant(),
   userId: "user",
 };
 

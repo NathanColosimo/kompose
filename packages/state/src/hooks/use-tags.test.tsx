@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
+import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { stateConfigAtom } from "../config";
@@ -18,11 +19,11 @@ afterAll(() => {
 
 const home: TagSelect = {
   color: null,
-  createdAt: "2026-01-01",
+  createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
   icon: "Tag",
   id: uuidv7(),
   name: "Home",
-  updatedAt: "2026-01-01",
+  updatedAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
   userId: "test",
 };
 const work = { ...home, id: uuidv7(), name: "Work" };

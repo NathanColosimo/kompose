@@ -163,10 +163,6 @@ function addSegments<
   }
 }
 
-function zoned(instant: string, timeZone: string) {
-  return Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone);
-}
-
 function eventSource(
   event: GoogleEventWithSource,
   calendar: CalendarWithSource["calendar"] | undefined
@@ -311,10 +307,10 @@ export function workoutSegmentsByDay(
   for (const workout of workouts) {
     const item = {
       details: workout.details,
-      end: zoned(workout.endAt, timeZone),
+      end: workout.endAt.toZonedDateTimeISO(timeZone),
       id: workout.id,
       pluginId: workout.pluginId,
-      start: zoned(workout.startAt, timeZone),
+      start: workout.startAt.toZonedDateTimeISO(timeZone),
       title: workout.title,
     };
     addSegments(byDay, item, timeZone);
@@ -330,10 +326,10 @@ export function sleepSegmentsByDay(
   for (const sleep of sleeps) {
     const item = {
       asleepMinutes: sleep.details.asleepMinutes,
-      end: zoned(sleep.endAt, timeZone),
+      end: sleep.endAt.toZonedDateTimeISO(timeZone),
       id: sleep.id,
       isNap: sleep.details.nap,
-      start: zoned(sleep.startAt, timeZone),
+      start: sleep.startAt.toZonedDateTimeISO(timeZone),
     };
     addSegments(byDay, item, timeZone);
   }

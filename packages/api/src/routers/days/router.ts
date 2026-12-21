@@ -10,6 +10,7 @@ import { pluginIds } from "@kompose/plugins";
 import { nutritionTargets, priorityMetric } from "@kompose/plugins/metrics";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { Array as Arr, Effect } from "effect";
+import { Temporal } from "temporal-polyfill";
 import { authed } from "../..";
 import { pluginServers } from "../../plugin-servers";
 import { publishToUser } from "../../realtime/sync";
@@ -55,11 +56,7 @@ export const daysRouter = {
           .where(
             and(
               eq(connectionTable.userId, userId),
-              between(
-                dayMetricTable.date,
-                startDate.toString(),
-                endDate.toString()
-              )
+              between(dayMetricTable.date, startDate, endDate)
             )
           )
           .orderBy(dayMetricTable.date),
@@ -76,11 +73,7 @@ export const daysRouter = {
           .where(
             and(
               eq(connectionTable.userId, userId),
-              between(
-                activityTable.date,
-                startDate.toString(),
-                endDate.toString()
-              )
+              between(activityTable.date, startDate, endDate)
             )
           )
           .orderBy(activityTable.startAt),
@@ -107,14 +100,9 @@ export const daysRouter = {
 
     return {
       activities: activities.map(({ activity, pluginId }) => {
-        const { connectionId, externalId, endAt, startAt, ...rest } =
+        const { connectionId, externalId, ...rest } =
           activitySelectSchema.parse(activity);
-        return {
-          ...rest,
-          endAt: endAt.toISOString(),
-          pluginId,
-          startAt: startAt.toISOString(),
-        };
+        return { ...rest, pluginId };
       }),
       metrics: metricRows.filter(
         (row) =>
@@ -134,7 +122,7 @@ export const daysRouter = {
         Effect.gen(function* () {
           const [connection] = yield* tx
             .update(connectionTable)
-            .set({ syncedAt: new Date().toISOString() })
+            .set({ syncedAt: Temporal.Now.instant() })
             .where(
               and(
                 eq(connectionTable.userId, userId),
@@ -159,11 +147,7 @@ export const daysRouter = {
             .where(
               and(
                 eq(dayMetricTable.connectionId, connection.id),
-                between(
-                  dayMetricTable.date,
-                  startDate.toString(),
-                  endDate.toString()
-                ),
+                between(dayMetricTable.date, startDate, endDate),
                 inArray(dayMetricTable.metric, [
                   ...new Set(metrics.map(({ metric }) => metric)),
                 ])
@@ -177,7 +161,6 @@ export const daysRouter = {
                 rows.map((metric) => ({
                   ...metric,
                   connectionId: connection.id,
-                  date: metric.date.toString(),
                 }))
               ),
             { discard: true }

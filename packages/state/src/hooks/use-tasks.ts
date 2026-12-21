@@ -7,12 +7,7 @@ import type {
   TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import {
-  clientTaskInsertCodec,
-  completedAtChange,
-  taskSelectCodec,
-  taskUpdateCodec,
-} from "@kompose/api/routers/task/contract";
+import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
   keepPreviousData,
   useMutation,
@@ -46,11 +41,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   });
 
   const createTask = useMutation({
-    mutationFn: async (task: ClientTaskInsertDecoded) => {
-      const encoded = clientTaskInsertCodec.encode(task);
-      const results = await orpc.tasks.create(encoded);
-      return results.map((t) => taskSelectCodec.parse(t));
-    },
+    mutationFn: (task: ClientTaskInsertDecoded) => orpc.tasks.create(task),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {
@@ -124,23 +115,11 @@ export function useTasks(options: UseTasksOptions = {}) {
     // checklist ticks landing out of order would drop the first.
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
-    mutationFn: async ({
-      id,
-      task,
-      scope,
-    }: {
+    mutationFn: (input: {
       id: string;
       task: TaskUpdateDecoded;
       scope: UpdateScope;
-    }) => {
-      const encoded = taskUpdateCodec.encode(task);
-      const results = await orpc.tasks.update({
-        id,
-        scope,
-        task: encoded,
-      });
-      return results.map((t) => taskSelectCodec.parse(t));
-    },
+    }) => orpc.tasks.update(input),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {

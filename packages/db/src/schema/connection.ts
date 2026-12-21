@@ -1,17 +1,17 @@
 import { pluginIds } from "@kompose/plugins";
-import { isNull } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import {
-  date,
   index,
   pgEnum,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { createSelectSchema } from "drizzle-orm/zod";
+import { Temporal } from "temporal-polyfill";
 import { account, user } from "./auth";
+import { instant, instantSchema, plainDate, plainDateSchema } from "./temporal";
 
 /** `needs-reauth`: the provider rejected our refresh token; Settings shows Reconnect. */
 export const connectionStatusEnum = pgEnum("connection_status", [
@@ -31,9 +31,7 @@ export const connectionTable = pgTable(
     accountId: text("account_id")
       .unique()
       .references(() => account.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { mode: "string" })
-      .notNull()
-      .defaultNow(),
+    createdAt: instant("created_at").notNull().default(sql`now()`),
     /**
      * What a plugin that signs in with a password signs in with, encrypted
      * with Better Auth's key. Null for every other plugin. Never sent to a
@@ -51,19 +49,19 @@ export const connectionTable = pgTable(
     /** Text, not a Postgres enum, so a new plugin needs no migration. */
     pluginId: text("plugin_id", { enum: pluginIds }).notNull(),
     /** When the profile was last written; null until it is first fetched. */
-    profileUpdatedAt: timestamp("profile_updated_at", { mode: "string" }),
+    profileUpdatedAt: instant("profile_updated_at"),
     status: connectionStatusEnum("status").notNull().default("active"),
     /**
      * When the plugin last fetched the connection's recent data, for a plugin
      * that stores data (see "Data tables" in documents/plugins.md).
      */
-    syncedAt: timestamp("synced_at", { mode: "string" }),
+    syncedAt: instant("synced_at"),
     /** The day the stored history starts; null before the first sync. */
-    syncedFrom: date("synced_from", { mode: "string" }),
-    updatedAt: timestamp("updated_at", { mode: "string" })
+    syncedFrom: plainDate("synced_from"),
+    updatedAt: instant("updated_at")
       .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date().toISOString()),
+      .default(sql`now()`)
+      .$onUpdate(() => Temporal.Now.instant()),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -76,4 +74,10 @@ export const connectionTable = pgTable(
   ]
 );
 
-export const connectionSelectSchema = createSelectSchema(connectionTable);
+export const connectionSelectSchema = createSelectSchema(connectionTable, {
+  createdAt: () => instantSchema,
+  profileUpdatedAt: () => instantSchema,
+  syncedAt: () => instantSchema,
+  syncedFrom: () => plainDateSchema,
+  updatedAt: () => instantSchema,
+});

@@ -1,11 +1,16 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { Layer, ManagedRuntime } from "effect";
+import { Temporal } from "temporal-polyfill";
+import type z from "zod";
 import type {
   ClientTaskInsertDecoded,
-  TaskListParams,
+  listTasksParamsSchema,
   TaskSelectDecoded,
   TaskUpdateDecoded,
 } from "./contract";
+
+/** As a caller sends them: an agent gives a date or time as text. */
+type ListParams = z.input<typeof listTasksParamsSchema>;
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
@@ -14,7 +19,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     id: string,
     task: TaskUpdateDecoded
   ) => Promise<TaskSelectDecoded>;
-  let list: (params: TaskListParams) => Promise<string[]>;
+  let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
   let cleanUp: () => Promise<void>;
@@ -35,8 +40,6 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     const { taskTable } = await import("@kompose/db/schema/task");
     const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
-    const { clientTaskInsertCodec, taskSelectCodec, taskUpdateCodec } =
-      await import("./contract");
     const { TaskService } = await import("./client");
     const { taskRouter } = await import("./router");
     const runtime = ManagedRuntime.make(
@@ -61,20 +64,22 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     } as import("../../context").Context;
 
     create = async (task) => {
-      const [created] = await call(
-        taskRouter.create,
-        clientTaskInsertCodec.encode(task),
-        { context }
-      );
-      return taskSelectCodec.parse(created);
+      const [created] = await call(taskRouter.create, task, { context });
+      if (!created) {
+        throw new Error("Creating a task should return it");
+      }
+      return created;
     };
     update = async (taskId, task) => {
       const [updated] = await call(
         taskRouter.update,
-        { id: taskId, scope: "this", task: taskUpdateCodec.encode(task) },
+        { id: taskId, scope: "this", task },
         { context }
       );
-      return taskSelectCodec.parse(updated);
+      if (!updated) {
+        throw new Error("Updating a task should return it");
+      }
+      return updated;
     };
     list = async (params) =>
       (await call(taskRouter.list, { params }, { context })).map(
@@ -83,7 +88,10 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     completeAt = async (taskId, completedAt) => {
       await db
         .update(taskTable)
-        .set({ completedAt, status: "done" })
+        .set({
+          completedAt: Temporal.Instant.from(completedAt),
+          status: "done",
+        })
         .where(eq(taskTable.id, taskId));
     };
     cleanUp = async () => {
@@ -142,7 +150,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     await at("filter: Dec 6", "2026-12-07T04:59:00Z");
     await at("filter: Dec 7", "2026-12-07T05:00:00Z");
     await at("filter: Dec 8", "2026-12-08T17:00:00Z");
-    const titles = async (params: TaskListParams) =>
+    const titles = async (params: ListParams) =>
       (await list({ ...params, query: "filter:" })).sort();
 
     expect(

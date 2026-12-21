@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { call } from "@orpc/server";
+import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../user-fixture.test";
 import type { SourcePriority } from "./contract";
 
@@ -18,8 +19,8 @@ mock.module("@kompose/whoop/client", () => ({
   },
 }));
 
-const date = "2026-11-05";
-const tomorrow = "2026-11-06";
+const date = Temporal.PlainDate.from("2026-11-05");
+const tomorrow = date.add({ days: 1 });
 const phone = "apple-health";
 const diary = "cronometer";
 const reading = (
@@ -54,7 +55,10 @@ async function reader(rows: ReturnType<typeof reading>[]) {
     [phone]: crypto.randomUUID(),
     [diary]: crypto.randomUUID(),
   };
-  const common = { userId: id, syncedFrom: "2026-01-01" };
+  const common = {
+    syncedFrom: Temporal.PlainDate.from("2026-01-01"),
+    userId: id,
+  };
   await db.insert(connectionTable).values([
     { ...common, id: connections.whoop, pluginId: "whoop", accountId: id },
     { ...common, id: connections[phone], pluginId: phone },
@@ -75,7 +79,8 @@ async function reader(rows: ReturnType<typeof reading>[]) {
     metrics: async () =>
       (await list()).metrics.sort(
         (a, b) =>
-          a.date.localeCompare(b.date) || a.metric.localeCompare(b.metric)
+          Temporal.PlainDate.compare(a.date, b.date) ||
+          a.metric.localeCompare(b.metric)
       ),
     priorities: () => call(daysRouter.sourcePriorities, undefined, { context }),
     save: (metrics: SourcePriority["metric"][], sources: PluginId[] | null) =>
@@ -93,18 +98,16 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
     const other = await reader([reading("whoop", "strain", 15)]);
     const workout = {
       date,
-      endAt: "2026-11-05T18:00:00.000Z",
+      endAt: Temporal.Instant.from("2026-11-05T18:00:00Z"),
       kind: "workout",
-      startAt: "2026-11-05T17:00:00.000Z",
+      startAt: Temporal.Instant.from("2026-11-05T17:00:00Z"),
       title: "running",
     } as const;
     const id = crypto.randomUUID();
     const activity = {
       ...workout,
       details: { strain: 8.2 },
-      endAt: new Date(workout.endAt),
       externalId: "workout",
-      startAt: new Date(workout.startAt),
     };
     await owner.db.insert(activityTable).values([
       { ...activity, connectionId: owner.whoop, id },

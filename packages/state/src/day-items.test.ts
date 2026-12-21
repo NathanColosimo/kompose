@@ -130,13 +130,13 @@ test("a timed task keeps its duration, a dated task without a time is all day, a
 
 test("a night's sleep is on both of its days, and a nap on one", () => {
   const sleep = (id: string, startAt: string, endAt: string, nap: boolean) => ({
-    date: "2026-12-02",
+    date: Temporal.PlainDate.from("2026-12-02"),
     details: { asleepMinutes: null, nap },
-    endAt,
+    endAt: Temporal.Instant.from(endAt),
     id,
     kind: "sleep" as const,
     pluginId: "whoop" as const,
-    startAt,
+    startAt: Temporal.Instant.from(startAt),
     title: null,
   });
   const byDay = sleepSegmentsByDay(

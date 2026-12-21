@@ -53,7 +53,7 @@ test("a task with a date but no time has a colored checkbox and no all-day label
 });
 
 test("the checkbox uses the tag color when available", () => {
-  const now = Temporal.Now.instant().toString();
+  const now = Temporal.Now.instant();
   const html = renderTask([
     {
       id: "tag",

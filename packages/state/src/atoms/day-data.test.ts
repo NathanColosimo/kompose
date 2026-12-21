@@ -35,17 +35,18 @@ function connection(
   };
 }
 
-function dayData(date: string, recovery = 80): DayData {
+function dayData(day: string, recovery = 80): DayData {
+  const date = Temporal.PlainDate.from(day);
   return {
     activities: [
       {
         date,
         details: { strain: 8.2 },
-        endAt: `${date}T18:00:00.000Z`,
+        endAt: Temporal.Instant.from(`${day}T18:00:00.000Z`),
         id: crypto.randomUUID(),
         kind: "workout",
         pluginId: "whoop",
-        startAt: `${date}T17:00:00.000Z`,
+        startAt: Temporal.Instant.from(`${day}T17:00:00.000Z`),
         title: "running",
       },
     ],
@@ -154,8 +155,8 @@ describe("day data atoms", () => {
   test("shows a day's numbers and workouts, and clears them when the plugin is unlinked", async () => {
     const { queryClient, store } = harness;
     expect(harness.request(0).input).toEqual({
-      endDate: "2026-12-07",
-      startDate: "2026-10-25",
+      endDate: Temporal.PlainDate.from("2026-12-07"),
+      startDate: Temporal.PlainDate.from("2026-10-25"),
     });
     harness.request(0).resolve(dayData("2026-11-06"));
     await waitForAtom(store, dayMetricsByDayAtom, (map) =>

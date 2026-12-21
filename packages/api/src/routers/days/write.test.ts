@@ -41,7 +41,9 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
         daysRouter.list,
         { endDate: "2026-11-30", startDate: "2026-11-01" },
         { context }
-      ).then(({ metrics }) => metrics);
+      ).then(({ metrics }) =>
+        metrics.map((metric) => ({ ...metric, date: metric.date.toString() }))
+      );
     const write = (
       context: typeof owner.context,
       range: { endDate: string; startDate: string },
@@ -131,7 +133,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
     ]);
     expect(published).toContain(JSON.stringify({ payload: {}, type: "days" }));
     const [written] = await call(pluginsRouter.connections, undefined, owner);
-    expect(Date.parse(written?.syncedAt ?? "")).toBeGreaterThan(
+    expect(written?.syncedAt?.epochMilliseconds).toBeGreaterThan(
       now.getTime() - 60_000
     );
 

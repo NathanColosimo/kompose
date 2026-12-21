@@ -15,13 +15,13 @@ const pluginConnectionSchema = connectionSelectSchema
     id: true,
     pluginId: true,
     status: true,
+    syncedAt: true,
   })
   .extend({
     email: z.string(),
     image: z.string().nullable(),
     name: z.string(),
     providerAccountId: z.string().nullable(),
-    syncedAt: z.iso.datetime().nullable(),
   });
 
 export const pluginsContract = {

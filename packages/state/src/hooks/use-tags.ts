@@ -3,7 +3,6 @@ import type {
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
-import { tagSelectSchemaWithIcon } from "@kompose/api/routers/tag/contract";
 import {
   keepPreviousData,
   useMutation,
@@ -49,10 +48,7 @@ export function useTags() {
   }
 
   const createTag = useMutation({
-    mutationFn: async (input: CreateTagInput) => {
-      const tag = await orpc.tags.create(input);
-      return tagSelectSchemaWithIcon.parse(tag);
-    },
+    mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
     onError: (err) => notifyError?.(err),
     onSuccess: addTag,
   });
@@ -79,10 +75,7 @@ export function useTags() {
   });
 
   const updateTag = useMutation({
-    mutationFn: async (input: UpdateTagInput) => {
-      const tag = await orpc.tags.update(input);
-      return tagSelectSchemaWithIcon.parse(tag);
-    },
+    mutationFn: (input: UpdateTagInput) => orpc.tags.update(input),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(input.id);

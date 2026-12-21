@@ -15,11 +15,11 @@ const today = now.toPlainDate();
 function makeTag(overrides: Partial<TagSelect>): TagSelect {
   return {
     color: null,
-    createdAt: "2026-11-01 00:00:00",
+    createdAt: Temporal.Instant.from("2026-11-01T00:00:00Z"),
     icon: "Tag",
     id: "tag",
     name: "Tag",
-    updatedAt: "2026-11-01 00:00:00",
+    updatedAt: Temporal.Instant.from("2026-11-01T00:00:00Z"),
     userId: "user",
     ...overrides,
   };

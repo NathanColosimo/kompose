@@ -41,10 +41,6 @@ function stripSystemManagedTaskFields<
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
-/** The column holds UTC without an offset, so compare in UTC. */
-const utcFilter = (instant: string | null | undefined) =>
-  instant ? Temporal.Instant.from(instant).toString() : EmptyFilter;
-
 /**
  * The user's tasks with their tags, newest first. Params left unset don't
  * filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
@@ -59,8 +55,8 @@ const dbSelect = (userId: string, params: TaskListParams) =>
         orderBy: { createdAt: "desc", id: "asc" },
         where: {
           completedAt: {
-            gte: utcFilter(params.completedAtMin),
-            lte: utcFilter(params.completedAtMax),
+            gte: params.completedAtMin ?? EmptyFilter,
+            lte: params.completedAtMax ?? EmptyFilter,
           },
           dueDate: {
             gte: params.dueDateMin ?? EmptyFilter,
@@ -98,7 +94,7 @@ const dbSelectById = (userId: string, taskId: string) =>
 const dbSelectBySeriesFrom = (
   userId: string,
   seriesMasterId: string,
-  fromDate: string
+  fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -167,7 +163,7 @@ const dbDelete = (userId: string, taskId: string) =>
 const dbDeleteBySeriesFrom = (
   userId: string,
   seriesMasterId: string,
-  fromDate: string
+  fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -186,7 +182,7 @@ const dbDeleteBySeriesFrom = (
 const dbDeleteNonExceptionsBySeriesFrom = (
   userId: string,
   seriesMasterId: string,
-  fromDate: string
+  fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -296,7 +292,7 @@ function getDueDateForOccurrence(params: {
   baseStartDate: Temporal.PlainDate;
   baseDueDate: Temporal.PlainDate | null;
   occurrenceDate: Temporal.PlainDate;
-}): string | null {
+}): Temporal.PlainDate | null {
   // If the series has no due date, keep it unset for all occurrences.
   if (!params.baseDueDate) {
     return null;
@@ -307,7 +303,7 @@ function getDueDateForOccurrence(params: {
     largestUnit: "days",
   });
 
-  return params.occurrenceDate.add(offset).toString();
+  return params.occurrenceDate.add(offset);
 }
 
 /**
@@ -401,19 +397,11 @@ function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
   ) as TaskUpdate;
 }
 
-/** Parse a date string into Temporal.PlainDate (or null). */
-function parsePlainDate(
-  value: string | null | undefined
-): Temporal.PlainDate | null {
-  return value ? Temporal.PlainDate.from(value) : null;
-}
-
-/** Parse a time string into Temporal.PlainTime (or null). */
-function parsePlainTime(
-  value: string | null | undefined
-): Temporal.PlainTime | null {
-  return value ? Temporal.PlainTime.from(value) : null;
-}
+/** Whether two dates or times are the same. `===` would compare the objects. */
+const isSame = <T extends { equals: (other: T) => boolean }>(
+  a: T | null,
+  b: T | null
+) => (a && b ? a.equals(b) : a === b);
 
 interface DueDateScaleBase {
   baseDueDate: Temporal.PlainDate | null;
@@ -446,20 +434,16 @@ function getDateScaleContext(
   input: TaskUpdate
 ): DateScaleContext {
   // Base values from the edited occurrence.
-  const baseStartDate = parsePlainDate(task.startDate);
-  const baseDueDate = parsePlainDate(task.dueDate);
+  const baseStartDate = task.startDate;
+  const baseDueDate = task.dueDate;
 
-  // Presence flags distinguish "not provided" from "explicit null".
-  const hasStartDate = input.startDate !== undefined;
-  const hasDueDate = input.dueDate !== undefined;
+  // A field left out keeps the occurrence's value; null clears it.
+  const nextStartDate =
+    input.startDate === undefined ? baseStartDate : input.startDate;
+  const nextDueDate = input.dueDate === undefined ? baseDueDate : input.dueDate;
 
-  const startDateChanged = hasStartDate && input.startDate !== task.startDate;
-  const dueDateChanged = hasDueDate && input.dueDate !== task.dueDate;
-
-  const nextStartDate = hasStartDate
-    ? parsePlainDate(input.startDate)
-    : baseStartDate;
-  const nextDueDate = hasDueDate ? parsePlainDate(input.dueDate) : baseDueDate;
+  const startDateChanged = !isSame(nextStartDate, baseStartDate);
+  const dueDateChanged = !isSame(nextDueDate, baseDueDate);
 
   // Compute a shift delta when the start date changes.
   let startDateDelta: Temporal.Duration | null = null;
@@ -509,12 +493,10 @@ function getTimeScaleContext(
   task: TaskSelect,
   input: TaskUpdate
 ): TimeScaleContext {
-  const baseStartTime = parsePlainTime(task.startTime);
-  const hasStartTime = input.startTime !== undefined;
-  const startTimeChanged = hasStartTime && input.startTime !== task.startTime;
-  const nextStartTime = hasStartTime
-    ? parsePlainTime(input.startTime)
-    : baseStartTime;
+  const baseStartTime = task.startTime;
+  const nextStartTime =
+    input.startTime === undefined ? baseStartTime : input.startTime;
+  const startTimeChanged = !isSame(nextStartTime, baseStartTime);
 
   // Decide how to apply the time change across the series.
   let startTimeMode: "none" | "clear" | "set" | "shift" = "none";
@@ -545,7 +527,7 @@ function getTimeScaleContext(
 interface SeriesOccurrenceUpdateParams {
   baseUpdate: TaskUpdate;
   dateContext: DateScaleContext;
-  inputStartTime: string | null | undefined;
+  inputStartTime: Temporal.PlainTime | null | undefined;
   seriesTask: TaskSelect;
   timeContext: TimeScaleContext;
 }
@@ -558,9 +540,7 @@ function buildSeriesOccurrenceUpdate(
   const update: TaskUpdate = { ...params.baseUpdate };
 
   // Track the effective start date for this occurrence (post-shift).
-  let effectiveStartDate = params.seriesTask.startDate
-    ? Temporal.PlainDate.from(params.seriesTask.startDate)
-    : null;
+  let effectiveStartDate = params.seriesTask.startDate;
 
   if (params.dateContext.startDateChanged) {
     if (!params.dateContext.nextStartDate) {
@@ -568,10 +548,10 @@ function buildSeriesOccurrenceUpdate(
       effectiveStartDate = null;
     } else if (params.dateContext.startDateDelta && effectiveStartDate) {
       const shifted = effectiveStartDate.add(params.dateContext.startDateDelta);
-      update.startDate = shifted.toString();
+      update.startDate = shifted;
       effectiveStartDate = shifted;
     } else {
-      update.startDate = params.dateContext.nextStartDate.toString();
+      update.startDate = params.dateContext.nextStartDate;
       effectiveStartDate = params.dateContext.nextStartDate;
     }
   }
@@ -600,9 +580,9 @@ function buildSeriesOccurrenceUpdate(
     params.timeContext.startTimeDelta &&
     params.seriesTask.startTime
   ) {
-    update.startTime = Temporal.PlainTime.from(params.seriesTask.startTime)
-      .add(params.timeContext.startTimeDelta)
-      .toString();
+    update.startTime = params.seriesTask.startTime.add(
+      params.timeContext.startTimeDelta
+    );
   }
 
   return update;
@@ -613,14 +593,10 @@ function buildRecurringTaskRows(
   userId: string,
   input: TaskInsert,
   recurrence: TaskRecurrence,
-  startDate: string
+  startDate: Temporal.PlainDate
 ): TaskInsertRow[] {
   const masterId = uuidv7();
-  const parsedStartDate = Temporal.PlainDate.from(startDate);
-  const parsedDueDate = input.dueDate
-    ? Temporal.PlainDate.from(input.dueDate)
-    : null;
-  const occurrenceDates = generateOccurrences(recurrence, parsedStartDate);
+  const occurrenceDates = generateOccurrences(recurrence, startDate);
 
   return occurrenceDates.map((date, index) => {
     const id = index === 0 ? masterId : uuidv7();
@@ -628,15 +604,15 @@ function buildRecurringTaskRows(
       ...input,
       // Keep the due date offset aligned with each occurrence's start date.
       dueDate: getDueDateForOccurrence({
-        baseDueDate: parsedDueDate,
-        baseStartDate: parsedStartDate,
+        baseDueDate: input.dueDate ?? null,
+        baseStartDate: startDate,
         occurrenceDate: date,
       }),
       id,
       isException: false,
       recurrence: index === 0 ? recurrence : null,
       seriesMasterId: masterId,
-      startDate: date.toString(),
+      startDate: date,
       userId,
     };
   });
@@ -656,7 +632,7 @@ function buildOccurrenceRowsFromTask(params: {
   userId: string;
 }): TaskInsertRow[] {
   const { input, task } = params;
-  const baseDueDate = parsePlainDate(input.dueDate ?? task.dueDate);
+  const baseDueDate = input.dueDate ?? task.dueDate;
 
   return params.occurrenceDates.map((date) => ({
     description: input.description ?? task.description,
@@ -671,7 +647,7 @@ function buildOccurrenceRowsFromTask(params: {
     links: input.links ?? task.links,
     recurrence: null,
     seriesMasterId: params.seriesMasterId,
-    startDate: date.toString(),
+    startDate: date,
     startTime: input.startTime ?? task.startTime,
     status: "todo",
     title: input.title ?? task.title,
@@ -682,7 +658,7 @@ function buildOccurrenceRowsFromTask(params: {
 /** A series occurrence with a start date, which "following" edits need. */
 type DatedSeriesTask = TaskSelect & {
   seriesMasterId: string;
-  startDate: string;
+  startDate: Temporal.PlainDate;
 };
 
 function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
@@ -708,12 +684,11 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
 
   // The first new occurrence is the new series master.
   const seriesMasterId = uuidv7();
-  const seriesStartDate = Temporal.PlainDate.from(task.startDate);
   const taskRows = buildOccurrenceRowsFromTask({
     input,
-    occurrenceDates: generateOccurrences(input.recurrence, seriesStartDate),
+    occurrenceDates: generateOccurrences(input.recurrence, task.startDate),
     seriesMasterId,
-    seriesStartDate,
+    seriesStartDate: task.startDate,
     task,
     userId,
   }).map((row, index) =>
@@ -771,8 +746,8 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
   task: TaskSelect,
   input: TaskUpdateInput
 ) {
-  const startDate = input.startDate ?? task.startDate;
-  if (!startDate) {
+  const seriesStartDate = input.startDate ?? task.startDate;
+  if (!seriesStartDate) {
     return yield* Effect.fail(
       new InvalidTaskError({
         message: "Task must have startDate to convert",
@@ -788,7 +763,6 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
   }
 
   // Generate occurrence dates (first one is the existing task's date)
-  const seriesStartDate = Temporal.PlainDate.from(startDate);
   const occurrenceDates = generateOccurrences(
     input.recurrence,
     seriesStartDate
@@ -888,7 +862,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const { tagIds, ...unsafeTaskInput } = input;
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
-        completedAt: input.status === "done" ? new Date().toISOString() : null,
+        completedAt: input.status === "done" ? Temporal.Now.instant() : null,
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
 
@@ -952,11 +926,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const { createdAt: _createdAt, tagIds, ...rest } = input;
       const dbInput = {
         ...rest,
-        ...completedAtChange(
-          task.status,
-          rest.status,
-          new Date().toISOString()
-        ),
+        ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
       };
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);

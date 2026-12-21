@@ -1,4 +1,5 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
+import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Better Auth is the real one, on
@@ -113,7 +114,7 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.disconnect", () => {
     await db.insert(dayMetricTable).values(
       [whoop, phone].map((connection) => ({
         connectionId: connection.id,
-        date: "2026-11-28",
+        date: Temporal.PlainDate.from("2026-11-28"),
         metric: "steps" as const,
         value: 9000,
       }))

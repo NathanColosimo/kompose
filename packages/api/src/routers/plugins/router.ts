@@ -6,6 +6,7 @@ import { waitUntil } from "@vercel/functions";
 import { APIError } from "better-auth/api";
 import { and, asc, eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { authed } from "../..";
 import { publishToUser } from "../../realtime/sync";
@@ -41,7 +42,7 @@ const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
           email: profile.email ?? null,
           image: profile.image ?? null,
           name: profile.name ?? null,
-          profileUpdatedAt: new Date().toISOString(),
+          profileUpdatedAt: Temporal.Now.instant(),
         })
         .where(thisConnection)
         .returning()
@@ -114,7 +115,7 @@ export const pluginsRouter = {
         ({ profileUpdatedAt, status }) =>
           status === "active" &&
           profileUpdatedAt !== null &&
-          Date.parse(profileUpdatedAt) < staleBefore
+          profileUpdatedAt.epochMilliseconds < staleBefore
       );
     if (stale.length > 0) {
       // Answer with the stored profiles and refresh after the reply. Two
@@ -156,11 +157,7 @@ export const pluginsRouter = {
         pluginId,
         providerAccountId,
         status,
-        // Stored as UTC without a zone, which a client would read as local.
-        syncedAt:
-          syncedAt === null
-            ? null
-            : new Date(`${syncedAt.replace(" ", "T")}Z`).toISOString(),
+        syncedAt,
       })
     );
   }),

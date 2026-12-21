@@ -157,7 +157,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         .select()
         .from(connectionTable)
         .where(eq(connectionTable.id, connectionId));
-      return connection?.syncedFrom;
+      return connection?.syncedFrom?.toString();
     };
     const lists = ["cycles", "recoveries", "sleeps", "workouts"];
     const fetchWhoop = (input: Parameters<typeof fetch>[0]) => {
@@ -188,7 +188,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       // The first read stores 90 days of history.
       const first = await readDay();
       const activity = {
-        date: day,
+        date: Temporal.PlainDate.from(day),
         id: expect.any(String),
         pluginId: "whoop" as const,
         title: null,
@@ -197,17 +197,17 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         {
           ...activity,
           details: { asleepMinutes: 7 * 60, nap: false },
-          endAt: `${day}T06:00:00.000Z`,
+          endAt: Temporal.Instant.from(`${day}T06:00:00.000Z`),
           kind: "sleep",
-          startAt: `${dayBefore}T22:00:00.000Z`,
+          startAt: Temporal.Instant.from(`${dayBefore}T22:00:00.000Z`),
         },
         {
           ...activity,
           // WHOOP hasn't scored the nap.
           details: { asleepMinutes: null, nap: true },
-          endAt: `${day}T14:30:00.000Z`,
+          endAt: Temporal.Instant.from(`${day}T14:30:00.000Z`),
           kind: "sleep",
-          startAt: `${day}T14:00:00.000Z`,
+          startAt: Temporal.Instant.from(`${day}T14:00:00.000Z`),
         },
         {
           ...activity,
@@ -220,9 +220,9 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
             maxHeartRate: 171,
             strain: 8.2,
           },
-          endAt: `${day}T18:00:00.000Z`,
+          endAt: Temporal.Instant.from(`${day}T18:00:00.000Z`),
           kind: "workout",
-          startAt: `${day}T17:00:00.000Z`,
+          startAt: Temporal.Instant.from(`${day}T17:00:00.000Z`),
           // WHOOP's "weightlifting_msk", as its own app names it.
           title: "Weightlifting",
         },

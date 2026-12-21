@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
+import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { createTestUser } from "../user-fixture.test";
 
@@ -67,7 +68,7 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
     const { context, db, id: userId } = await createTestUser();
     await db.insert(taskTable).values({
       id: uuidv7(),
-      startDate: start.toISOString().slice(0, 10),
+      startDate: Temporal.PlainDate.from(start.toISOString().slice(0, 10)),
       title: "Write report",
       userId,
     });

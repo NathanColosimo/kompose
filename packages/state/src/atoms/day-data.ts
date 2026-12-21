@@ -49,14 +49,10 @@ export const hasDayDataAtom = atom((get) =>
  */
 const dayDataWindowAtom = atom((get) => {
   const currentDate = get(currentDateAtom);
-  const startDate = currentDate
-    .with({ day: 1 })
-    .subtract({ days: 7 })
-    .toString();
+  const startDate = currentDate.with({ day: 1 }).subtract({ days: 7 });
   const endDate = currentDate
     .with({ day: currentDate.daysInMonth })
-    .add({ days: 7 })
-    .toString();
+    .add({ days: 7 });
   return { endDate, startDate };
 });
 
@@ -70,7 +66,11 @@ const dayDataQueryAtom = atomWithQuery<DayData>((get) => {
     // The last month stays on screen while the next loads.
     placeholderData: keepPreviousData,
     queryFn: () => orpc.days.list({ endDate, startDate }),
-    queryKey: [...DAY_DATA_QUERY_KEY, startDate, endDate] as const,
+    queryKey: [
+      ...DAY_DATA_QUERY_KEY,
+      startDate.toString(),
+      endDate.toString(),
+    ] as const,
     staleTime: 10 * 60 * 1000,
   };
 });
@@ -93,9 +93,10 @@ export const dayMetricsByDayAtom = atom((get) => {
   }
   const byDay = new Map<string, DayMetrics>();
   for (const { date, metric, value } of data.metrics) {
-    const day = byDay.get(date) ?? {};
+    const dayKey = date.toString();
+    const day = byDay.get(dayKey) ?? {};
     day[metric] = value;
-    byDay.set(date, day);
+    byDay.set(dayKey, day);
   }
   return byDay;
 });
