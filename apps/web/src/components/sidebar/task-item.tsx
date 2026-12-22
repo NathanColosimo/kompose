@@ -28,6 +28,7 @@ import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
 import { TaskEditPopover } from "../task-form/task-edit-popover";
@@ -45,12 +46,15 @@ export const TaskItem = memo(function TaskItemInner({
 }: TaskItemProps) {
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
+  const isPhone = useAtomValue(isPhoneAtom);
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
       task,
       type: "task",
     },
+    // A phone's list covers the calendar: a drop would land on it unseen.
+    disabled: isPhone,
     id: `task-${task.id}`,
   });
 
@@ -126,8 +130,10 @@ export const TaskItem = memo(function TaskItemInner({
         <TaskEditPopover surface="sidebar" task={task}>
           <button
             // dnd-kit's drag instructions (set on DndContext).
-            aria-describedby={attributes["aria-describedby"]}
-            className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
+            aria-describedby={
+              isPhone ? undefined : attributes["aria-describedby"]
+            }
+            className="focus-visible:after:ring-ring/60 phone:cursor-pointer flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
             ref={editorButtonRef}
             type="button"
           >
