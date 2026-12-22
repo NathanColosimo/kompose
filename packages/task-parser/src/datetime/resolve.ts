@@ -288,6 +288,16 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   return { end: endTime, time: startTime };
 }
 
+/** Whether there are many of a day ("friday", "the 5th") and not just one. */
+export function comesAround({ type }: DaySpec) {
+  return (
+    type === "endOfDay" ||
+    type === "monthDay" ||
+    type === "period" ||
+    type === "weekday"
+  );
+}
+
 function toRecurrence(
   repeat: RepeatSpec,
   date: Temporal.PlainDate,
@@ -298,12 +308,21 @@ function toRecurrence(
   }
   const count =
     repeat.count ?? (repeat.span ? countIn(repeat, date, repeat.span) : null);
-  const until = repeat.until && resolveDay(repeat.until, today)?.toString();
+  let until = repeat.until && resolveDay(repeat.until, today);
+  // "from monday until friday" typed on a Tuesday ends after that Monday.
+  if (
+    repeat.until &&
+    until &&
+    before(until, date) &&
+    comesAround(repeat.until)
+  ) {
+    until = resolveDay(repeat.until, date);
+  }
   const end: { count?: number; until?: string } = {};
   if (count !== null) {
     end.count = count;
   } else if (until) {
-    end.until = until;
+    end.until = until.toString();
   }
   const { freq, interval } = repeat;
   if (freq === "WEEKLY") {

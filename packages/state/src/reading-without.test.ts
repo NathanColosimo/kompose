@@ -135,4 +135,8 @@ test("on a given day, a time with no day of its own lands on it", () => {
   expect(call.startTime?.toString()).toBe("09:00:00");
   const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
+  const due = (marked: string) => onDay(marked).dueDate?.toString();
+  expect(due("[T:Send report] by [U:5pm]")).toBe("2026-12-07");
+  expect(due("[T:Send report] by [U:friday]")).toBe("2026-12-11");
+  expect(due("[T:Send report] in [M:2 hours] by [U:5pm]")).toBe("2026-12-02");
 });
