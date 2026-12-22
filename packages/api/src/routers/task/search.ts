@@ -82,6 +82,10 @@ export function matchingTasks(snapshot: TaskSnapshot, params: TaskListParams) {
   return result;
 }
 
+function searchLimit(params: TaskListParams) {
+  return params.limit ?? 500;
+}
+
 export function searchSnapshot(snapshot: TaskSnapshot, params: TaskListParams) {
   return matchingTasks(snapshot, params)
     .sort(
@@ -89,16 +93,15 @@ export function searchSnapshot(snapshot: TaskSnapshot, params: TaskListParams) {
         Temporal.Instant.compare(b.createdAt, a.createdAt) ||
         a.id.localeCompare(b.id)
     )
-    .slice(0, params.limit ?? 500);
+    .slice(0, searchLimit(params));
 }
 
 function firstSearchDay(
   template: TaskSnapshot["series"][number]["template"],
   params: TaskListParams,
-  dated: boolean
+  preferToday: boolean
 ) {
-  // An untimed task without a deadline never carries forward into Today.
-  if (!(dated || template.startTime || template.dueDate)) {
+  if (preferToday) {
     return params.today ?? Temporal.Now.plainDateISO("UTC");
   }
   const from = params.startDateMin ?? template.startDate;
@@ -145,16 +148,17 @@ export function uneditedTasks(
   const { startDateMin, startDateMax, dueDateMin, dueDateMax } = params;
   const result: TaskSelectDecoded[] = [];
   const dated = startDateMin || startDateMax || dueDateMin || dueDateMax;
-  const limit = params.limit ?? 500;
   const offset = template.dueDate && template.startDate.until(template.dueDate);
   if (!offset && (dueDateMin || dueDateMax)) {
     return result;
   }
-  const from = firstSearchDay(template, params, !!dated);
+  // An untimed task without a deadline never carries forward into Today.
+  const preferToday = !(dated || template.startTime || template.dueDate);
+  const from = firstSearchDay(template, params, preferToday);
   const replaced = new Set(exceptions.map((e) => e.originalDate.toString()));
   const rule = taskRule(template);
   let slot = rule.next(from.toZonedDateTime("UTC"), true);
-  let left = dated ? limit : 1;
+  let left = dated ? searchLimit(params) : 1;
   while (slot) {
     const day = slot.toPlainDate();
     if (
@@ -171,11 +175,9 @@ export function uneditedTasks(
     }
     slot = left ? rule.next(slot) : null;
   }
-  if (!(dated || result.length || template.startTime || template.dueDate)) {
+  if (preferToday && !result.length) {
     const last = previousUneditedTask({ template, exceptions }, from);
-    if (last) {
-      result.push(last);
-    }
+    return last ? [last] : [];
   }
   return result;
 }
