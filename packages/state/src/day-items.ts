@@ -97,7 +97,11 @@ export interface ItemsByDay {
   workouts: ByDay<PositionedWorkout>;
 }
 
-export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+export function eventKey({
+  accountId,
+  calendarId,
+  event,
+}: GoogleEventWithSource) {
   return `${accountId}-${calendarId}-${event.id}`;
 }
 
