@@ -121,10 +121,13 @@ export const CreationPreview = memo(function CreationPreviewComponent({
       aria-hidden
       className={cn(
         "pointer-events-none absolute right-0 z-10 mx-0.5 overflow-hidden rounded-md transition-all",
-        isBeside ? "left-1/2" : "left-0",
         type === "hover"
           ? "border-primary/30 bg-primary/5 border"
-          : "border-primary/50 bg-primary/15 border-2"
+          : "border-primary/50 bg-primary/15 border-2",
+        // Its tint made solid, or a long name would run on under it.
+        isBeside
+          ? "left-1/2 bg-[color-mix(in_srgb,var(--primary)_15%,var(--background))]"
+          : "left-0"
       )}
       ref={previewRef}
       style={{
