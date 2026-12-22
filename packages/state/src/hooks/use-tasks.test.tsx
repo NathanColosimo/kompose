@@ -3,6 +3,7 @@ import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { createORPCClient } from "@orpc/client";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
@@ -14,6 +15,7 @@ import { act, create } from "react-test-renderer";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { FailedSave, StateConfig } from "../config";
 import { stateConfigAtom } from "../config";
+import { UNSAVED_CHANGES } from "../unsaved-changes";
 import { useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -24,12 +26,14 @@ afterAll(() => {
 let renderer: ReactTestRenderer | undefined;
 afterEach(async () => {
   await act(() => renderer?.unmount());
+  onlineManager.setOnline(true);
 });
 
 let createTask: ReturnType<typeof useTaskMutations>["createTask"];
+let parseLink: ReturnType<typeof useTaskMutations>["parseLink"];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
 function Row() {
-  ({ createTask, updateTask } = useTaskMutations());
+  ({ createTask, parseLink, updateTask } = useTaskMutations());
   return null;
 }
 
@@ -77,6 +81,19 @@ test("adds that fail together leave the list as it was", async () => {
     ]);
   });
   expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual([]);
+});
+
+test("offline, a new task is unsaved and a link that waits to be looked up isn't", async () => {
+  const client = await renderRow(() => Promise.resolve([]));
+  onlineManager.setOnline(false);
+  await act(() => {
+    createTask.mutate({ title: "Call mom" });
+    parseLink.mutate("https://example.com");
+  });
+  expect(client.isMutating(UNSAVED_CHANGES)).toBe(1);
+
+  await act(() => onlineManager.setOnline(true));
+  expect(client.isMutating(UNSAVED_CHANGES)).toBe(0);
 });
 
 describe("an add during the first load", () => {

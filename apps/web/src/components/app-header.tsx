@@ -7,6 +7,7 @@ import type {
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -63,10 +64,14 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { hasUnsavedChanges } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
 import { TagStylePickerPopover } from "./tags/tag-style-picker";
+
+const UNSAVED =
+  "Some changes aren't saved yet. Try again once they're saved or discarded.";
 
 export function AppHeader({ user }: { user: User }) {
   return (
@@ -136,9 +141,14 @@ function SearchButton() {
 
 function UserMenu({ user }: { user: User }) {
   const { push } = useRouter();
+  const queryClient = useQueryClient();
   const { theme, setTheme } = useTheme();
 
   const handleLogout = async () => {
+    if (hasUnsavedChanges(queryClient)) {
+      toast.error(UNSAVED);
+      return;
+    }
     try {
       const { error } = await authClient.signOut();
       if (error) {
@@ -506,6 +516,7 @@ function CreateTagRow({
 
 /** Shown once the desktop app has downloaded an update. */
 function UpdatePromptButton() {
+  const queryClient = useQueryClient();
   const [readyVersion, setReadyVersion] = useState<string | null>(null);
   useMountEffect(() => {
     if (!isDesktopRuntime()) {
@@ -556,7 +567,16 @@ function UpdatePromptButton() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Later</AlertDialogCancel>
-          <AlertDialogAction onClick={() => desktopBridge().installUpdate()}>
+          <AlertDialogAction
+            onClick={() => {
+              // On Windows the installer closes the app without asking.
+              if (hasUnsavedChanges(queryClient)) {
+                toast.error(UNSAVED);
+              } else {
+                desktopBridge().installUpdate();
+              }
+            }}
+          >
             Restart now
           </AlertDialogAction>
         </AlertDialogFooter>

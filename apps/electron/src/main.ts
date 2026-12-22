@@ -19,12 +19,14 @@ import { createAuthClient } from "better-auth/client";
 import Conf from "conf";
 import type {
   BrowserWindowConstructorOptions,
+  MessageBoxSyncOptions,
   Point,
   Rectangle,
 } from "electron";
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -201,6 +203,16 @@ app.on("web-contents-created", (_event, contents) => {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
+  // The page objects to closing, reloading or quitting while it holds a
+  // change that isn't saved. Without an answer, nothing would happen.
+  contents.on("will-prevent-unload", (event) => {
+    if (asksToLeave()) {
+      event.preventDefault();
+    } else {
+      quitting = false;
+      showMain();
+    }
+  });
   contents.on(
     "did-fail-load",
     (_loadEvent, code, description, url, isMainFrame) => {
@@ -211,6 +223,23 @@ app.on("web-contents-created", (_event, contents) => {
     }
   );
 });
+
+function asksToLeave() {
+  const question: MessageBoxSyncOptions = {
+    buttons: ["Stay", "Leave"],
+    cancelId: 0,
+    defaultId: 0,
+    detail: "If you leave now, they're lost.",
+    message: "Some changes aren't saved yet.",
+    noLink: true,
+    type: "warning",
+  };
+  // On macOS a question attached to a hidden window doesn't show.
+  const answer = mainWindow?.isVisible()
+    ? dialog.showMessageBoxSync(mainWindow, question)
+    : dialog.showMessageBoxSync(question);
+  return answer === 1;
+}
 
 function offlinePage(retryURL: string, reason: string) {
   const html = `<!doctype html><meta charset="utf-8"><title>Kompose</title>
@@ -310,8 +339,10 @@ function createMainWindow() {
     }
     window.show();
   });
+  let closedByQuit = false;
   // macOS keeps the app running when its window closes.
   window.on("close", (event) => {
+    closedByQuit = quitting;
     settings.set("mainWindow", {
       bounds: window.getNormalBounds(),
       maximized: window.isMaximized(),
@@ -324,8 +355,11 @@ function createMainWindow() {
   window.on("closed", () => {
     selectionListenerReady = false;
     mainWindow = null;
-    // The hidden shortcut window would otherwise keep the process alive.
-    if (!(isMac || quitting)) {
+    if (closedByQuit && !quitting) {
+      // The popup had something unsaved, and the answer was to stay.
+      showMain();
+    } else if (!(isMac || quitting)) {
+      // The hidden shortcut window would otherwise keep the process alive.
       app.quit();
     }
   });

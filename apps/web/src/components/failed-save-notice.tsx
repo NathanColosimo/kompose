@@ -28,7 +28,10 @@ export function FailedSaveNotice({
     onClose();
   };
   return (
-    <div className="bg-popover text-popover-foreground flex w-full flex-col gap-3 rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]">
+    <div
+      className="bg-popover text-popover-foreground flex w-full flex-col gap-3 rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]"
+      data-unsaved
+    >
       <div className="flex max-h-40 flex-col gap-1 overflow-y-auto wrap-anywhere">
         <p className="font-medium">{failed.title}</p>
         <p className="text-muted-foreground">

@@ -14,12 +14,14 @@ import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { useAskBeforeLeaving } from "@/lib/unsaved-changes";
 import { usePreloadTaskParser } from "@/lib/use-magic-task";
 
 /** The native window owns sizing, so render the surface without a dialog shell. */
 export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
+  useAskBeforeLeaving();
   // The window stays loaded while hidden; keeping the tasks loaded with it
   // lets Search show results as it opens, instead of a short loading line
   // that shrinks the window before the results grow it.

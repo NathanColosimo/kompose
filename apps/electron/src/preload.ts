@@ -23,6 +23,7 @@ function subscribe<T>(
 }
 
 const desktop: DesktopBridge = {
+  asksBeforeLeaving: true,
   dismissCommandBar: () => invoke("dismissCommandBar"),
   getReadyUpdate: () => invoke("getReadyUpdate"),
   getShortcut: () => invoke("getShortcut"),
