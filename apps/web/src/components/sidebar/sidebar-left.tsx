@@ -9,6 +9,7 @@ import {
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -259,7 +260,7 @@ function renderUpcomingContent(
     emptyHint: "Use + above to add a task for tomorrow.",
     emptyMessage: "Nothing planned or due after today.",
     sections: days.map(({ date, tasks }) => ({
-      label: formatDateSidebarTitle(date, today),
+      label: formatDayLabel(date, today),
       tasks,
     })),
   });
