@@ -89,7 +89,7 @@ function BarPlace({
   inset,
   style,
 }: {
-  /** Something carried is over the row. */
+  /** Something else is carried over the row. */
   behindHeld: boolean;
   children: ReactElement;
   count: number;
@@ -291,7 +291,7 @@ export function AllDayRow({
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();
-  const isOverRow = useAtomValue(carriedOverRowAtom);
+  const overRow = useAtomValue(carriedOverRowAtom);
   const subtaskFacts = useAtomValue(subtaskFactsAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
@@ -340,7 +340,7 @@ export function AllDayRow({
         };
         return (
           <BarPlace
-            behindHeld={isOverRow}
+            behindHeld={overRow !== null && overRow !== id}
             count={count}
             days={bar.days}
             dayWidth={dayWidth}
