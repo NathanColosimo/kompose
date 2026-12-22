@@ -23,7 +23,7 @@ import { Found } from "./command-bar-found";
 interface CommandBarRootProps {
   /** The row that creates a task from what is typed. */
   children: ReactNode;
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   onNavigate: (view: CommandBarView, search?: string) => void;
   search: string;
   selectionMode: "desktop-popup" | "local";

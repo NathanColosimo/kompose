@@ -73,7 +73,7 @@ export function Found({
 }: {
   children: ReactNode;
   hasCalendar: boolean;
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   onShowEvents: () => void;
   onShowTasks: () => void;
   search: string;
@@ -122,7 +122,7 @@ function FoundEvents({
   query,
 }: {
   children: ReactNode;
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   onShowAll: () => void;
   query: string;
 }) {

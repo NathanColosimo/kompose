@@ -92,7 +92,7 @@ export function EventResult({
   today,
 }: {
   /** Gives the search field its focus back. */
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   row: EventRow;
   search: string;
   /** To say the event's day, where no heading does. */
@@ -119,7 +119,7 @@ export function EventResult({
         onOpenChange={(next) => {
           setOpen(next);
           if (!next) {
-            onEditorClosed();
+            onEditorClosed(row.key);
           }
         }}
         open={open}
@@ -144,7 +144,7 @@ export function CommandBarSearchEvents({
   onEditorClosed,
   search,
 }: {
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   search: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);

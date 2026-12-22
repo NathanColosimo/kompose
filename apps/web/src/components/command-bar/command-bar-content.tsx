@@ -7,9 +7,6 @@ import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
 
-/** A highlight on no row. An empty one makes cmdk pick the first. */
-const NOTHING = "nothing";
-
 export type CommandBarView =
   "root" | "search-tasks" | "search-events" | "create-task";
 
@@ -28,37 +25,23 @@ export function CommandBarContent({
   const [view, setView] = useState<CommandBarView>("root");
   const [search, setSearch] = useState("");
 
-  // Cleared for each page, so its first row is highlighted as it appears.
-  const [selected, setSelected] = useState("");
-
-  // From when an event's editor closes until the next letter.
-  const [isBack, setIsBack] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const handleSelected = (value: string) => {
-    // A rename can take the highlighted event off the list. cmdk then goes to
-    // the first row, and the next Enter could make a task of the text.
-    const isGone =
-      isBack &&
-      !listRef.current?.querySelector(`[data-value="${CSS.escape(selected)}"]`);
-    setSelected(isGone ? NOTHING : value);
-    setIsBack(isBack && !isGone);
-  };
-
   const inputRef = useRef<HTMLInputElement>(null);
+  // The event whose editor has just closed, until the next key.
+  const editedRef = useRef<string | null>(null);
   const navigateToView = useCallback(
     (targetView: CommandBarView, text = "") => {
       setView(targetView);
       setSearch(text);
-      setSelected("");
-      // Choosing a view with the mouse moves focus to the item; typing then
-      // has to land in the search field, not on the page's shortcuts.
-      inputRef.current?.focus();
     },
     []
   );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      const item = e.currentTarget.querySelector<HTMLElement>(
+        '[cmdk-item][aria-selected="true"]'
+      );
+      const value = item?.dataset.value;
       if (e.key === "Escape") {
         e.preventDefault();
         if (view === "root") {
@@ -66,17 +49,21 @@ export function CommandBarContent({
         } else {
           navigateToView("root");
         }
-      } else if (e.key === "Tab" && selected.startsWith("tag:")) {
-        const item = e.currentTarget.querySelector<HTMLElement>(
-          '[cmdk-item][aria-selected="true"]'
-        );
-        if (item) {
-          e.preventDefault();
-          item.click();
-        }
+      } else if (e.key === "Tab" && value?.startsWith("tag:")) {
+        e.preventDefault();
+        item?.click();
+      } else if (
+        e.key === "Enter" &&
+        editedRef.current &&
+        editedRef.current !== value
+      ) {
+        // The edit took the event off the list and the highlight went to the
+        // first row, which could make a task of the text.
+        e.preventDefault();
       }
+      editedRef.current = null;
     },
-    [navigateToView, onRequestClose, selected, view]
+    [navigateToView, onRequestClose, view]
   );
 
   const handleCreated = useCallback(() => setSearch(""), []);
@@ -90,8 +77,8 @@ export function CommandBarContent({
     placeholder = "Add a task…";
   }
 
-  const onEditorClosed = () => {
-    setIsBack(true);
+  const onEditorClosed = (key: string) => {
+    editedRef.current = key;
     inputRef.current?.focus();
   };
   const createTask = (
@@ -105,19 +92,17 @@ export function CommandBarContent({
   return (
     <Command
       className={className}
+      // A new list for each page, so its first row is highlighted and the
+      // search field has the focus, also after a click.
+      key={view}
       label={placeholder}
       onKeyDown={handleKeyDown}
-      onValueChange={handleSelected}
       shouldFilter={false}
       size="lg"
-      value={selected}
     >
       <CommandInput
         autoFocus
-        onValueChange={(text) => {
-          setSearch(text);
-          setIsBack(false);
-        }}
+        onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}
         value={search}
@@ -125,7 +110,6 @@ export function CommandBarContent({
       <CommandList
         // Rows above the pinned one that creates a task stop clear of it.
         className="[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36"
-        ref={listRef}
       >
         {view === "root" && (
           <CommandBarRoot
