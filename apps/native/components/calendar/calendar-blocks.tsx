@@ -1141,7 +1141,7 @@ function useBlockDrag(
     latestDrag.current = drag;
   });
   const holdHandle = () => {
-    session.listen({
+    carried.listen({
       onDrop: (next, canceled) => {
         const dropped = canceled || next.lengthen === 0 ? null : next;
         setResized(dropped);

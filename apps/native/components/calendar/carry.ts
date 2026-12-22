@@ -7,7 +7,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import type { BlockChange, CarriedFrom } from "./block-drag";
 import { isOtherArea, isUnchanged, unmoved } from "./block-drag";
-import type { Grab } from "./drag-session";
+import type { DragListener, Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
 
 /** How long a press on a block waits before it picks the block up to drag. */
@@ -75,6 +75,7 @@ export function useCarryGesture({
   const [carried, setCarried] = useState(false);
   // Whether the layer draws this block, which takes it out when it goes.
   const isMine = useRef(false);
+  const endDrag = useRef<() => void>(undefined);
   const rowDay = useRef(0);
   // The drop is told to the latest `onEnd`: a repeating event's series
   // loads while it is carried, and the drop's question needs it.
@@ -87,9 +88,14 @@ export function useCarryGesture({
       if (isMine.current) {
         store.set(carriedAtom, null);
       }
+      endDrag.current?.();
     },
     [store]
   );
+  /** For a drag of this block, by its body or a handle. */
+  const listen = (listener: DragListener) => {
+    endDrag.current = session.listen(listener);
+  };
   const putDown = () => {
     isMine.current = false;
     setCarried(false);
@@ -124,7 +130,7 @@ export function useCarryGesture({
     }
     rowDay.current = taken.rowDay;
     impactHaptic("Medium");
-    session.listen({ onDrop: drop, onStep: step });
+    listen({ onDrop: drop, onStep: step });
     isMine.current = true;
     setCarried(true);
     store.set(carriedAtom, {
@@ -172,5 +178,5 @@ export function useCarryGesture({
       session.move("body", { x: event.absoluteX, y: event.absoluteY });
     },
   });
-  return { carried, pan };
+  return { carried, listen, pan };
 }
