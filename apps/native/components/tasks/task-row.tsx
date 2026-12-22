@@ -530,7 +530,9 @@ export const TaskRow = React.memo(function TaskRowInner({
           />
         </View>
         <View
-          className="bg-border"
+          // Android rounds a row and the line in it to whole pixels apart, so
+          // on every other row the line fell just outside and was cut off.
+          className="bg-border android:bottom-px"
           style={{ height: StyleSheet.hairlineWidth, marginLeft: size.inset }}
         />
         {selected === null ? null : (

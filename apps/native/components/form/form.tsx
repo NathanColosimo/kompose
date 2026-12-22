@@ -40,6 +40,7 @@ import {
   useIsInInspector,
 } from "@/lib/layout";
 import { cn } from "@/lib/utils";
+import { whenWindowFocused } from "@/lib/window-focus";
 
 /**
  * Call before a state change that opens or closes part of a form. Nothing
@@ -322,7 +323,7 @@ export function FormTextArea({
     // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionStart", () => {
       unsubscribe();
-      field.current?.focus();
+      whenWindowFocused(() => field.current?.focus());
     });
     return unsubscribe;
   }, [focusOnOpen, navigation]);

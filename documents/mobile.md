@@ -296,9 +296,9 @@ it; its tests hold the cases.
     block of the group;
   - lanes kept for the blocks that covered the most time: they left short
     blocks as a "+N" alone in an empty half hour.
-- **"+N" opens a native menu** (`MoreMenu` in `more-blocks.tsx`). A list
-  the app drew opened 100 to 220 ms sooner, and was dropped for the code it
-  took: the tap is rare.
+- **"+N" opens a native menu** (`more-menu.tsx`). A list the app drew opened
+  100 to 220 ms sooner, and was dropped for the code it took: the tap is
+  rare.
 - Not built: carrying an all-day bar in the lane it would land in. Lanes
   are laid out again when the item is saved, so a preview would lay the
   whole row out on every step of a drag.
