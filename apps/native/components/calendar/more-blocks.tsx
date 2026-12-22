@@ -168,9 +168,9 @@ export function MoreBlocks({
             className="bg-background h-full rounded-md p-px"
             style={{ minWidth: badge }}
           >
-            <View className="h-full items-center justify-center rounded-[5px] bg-red-700 px-[3px]">
+            <View className="bg-foreground h-full items-center justify-center rounded-[5px] px-[3px]">
               <Text
-                className="font-sans-medium text-[11px] leading-[13px] text-white"
+                className="font-sans-medium text-background text-[11px] leading-[13px]"
                 maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
                 numberOfLines={1}
               >
