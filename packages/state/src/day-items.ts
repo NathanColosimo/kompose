@@ -338,7 +338,8 @@ export function sleepSegmentsByDay(
 
 /**
  * The order a list shows them in: all-day events, tasks with no time, then
- * the rest by when their part of the day starts, a shorter one first.
+ * the rest by when their part of the day starts, a shorter one first. Events
+ * at the same time go by key: a save can change the order Google lists them in.
  */
 export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
   const typed = <Type extends DayItem["type"], Item>(
@@ -357,7 +358,10 @@ export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
     ...timed.sort(
       (a, b) =>
         compare(a.item.segmentStart, b.item.segmentStart) ||
-        compare(a.item.segmentEnd, b.item.segmentEnd)
+        compare(a.item.segmentEnd, b.item.segmentEnd) ||
+        (a.type === "event" && b.type === "event"
+          ? eventKey(a.item.source).localeCompare(eventKey(b.item.source))
+          : 0)
     ),
   ];
 }
