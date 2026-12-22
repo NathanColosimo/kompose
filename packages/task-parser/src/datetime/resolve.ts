@@ -300,7 +300,7 @@ export function comesAround(day: DaySpec) {
     case "period":
       return day.unit !== "namedMonth" && day.offset === 0;
     case "weekday":
-      return day.weeks === undefined;
+      return day.weeks === undefined && !day.after;
     default:
       return false;
   }
@@ -318,12 +318,7 @@ function toRecurrence(
     repeat.count ?? (repeat.span ? countIn(repeat, date, repeat.span) : null);
   let until = repeat.until && resolveDay(repeat.until, today);
   // "from monday until friday" typed on a Tuesday ends after that Monday.
-  if (
-    repeat.until &&
-    until &&
-    before(until, date) &&
-    comesAround(repeat.until)
-  ) {
+  if (repeat.until && until && before(until, date)) {
     until = resolveDay(repeat.until, date);
   }
   const end: { count?: number; until?: string } = {};

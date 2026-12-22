@@ -47,6 +47,9 @@ const LEADING_TIME_PATTERN = new RegExp(
   "iu"
 );
 const ONE_TIME_PATTERN = new RegExp(`^${ONE_TIME}$`, "iu");
+/** Before an event's last day. After other words ("register by") it's a deadline. */
+const LAST_DAY_CUE_PATTERN =
+  /(?:\b(?:until|till?|to|through|thru|(?:end|finish)(?:e?s|ing)?(?:\s+on)?)|[-–—]>?)\s*$/iu;
 const DASH_BEFORE = /[-–—]\s*$/u;
 const RANGE_GAP_PATTERN = /^\s*(?:-|–|to)\s*$/iu;
 const TRAILING_HOUR_PATTERN = /(?<=^|\s)\d{1,2}(?::[0-5]\d)?$/u;
@@ -308,6 +311,13 @@ function withUntil(
     ) {
       spans = spans.with(-1, { ...last, label: "S" });
     }
+    // An event has no deadline: its words stay in the title.
+    spans = spans.map((span) =>
+      span.label === "U" &&
+      !LAST_DAY_CUE_PATTERN.test(text.slice(0, span.start))
+        ? { ...span, label: "T" }
+        : span
+    );
     return { spans, until };
   }
   const dues = spans.filter(({ label }) => label === "U");

@@ -245,9 +245,6 @@ function endOf(
     : start.add(slot);
 }
 
-/** Before a deadline. Before the last day it's "until", "to" or a dash. */
-const DEADLINE_CUE = /\b(?:by|before|due)\s*$/iu;
-
 /**
  * `initial` with the day, time, length and repeat read from its title, and
  * the title without them. A reading that leaves no title isn't one, and `title` is null: "Lunch"
@@ -279,11 +276,7 @@ export function readEventTitle<Draft extends EventTimes>(
 
   const recurrence = rule ? [rule] : initial.recurrence;
   if (read.allDay) {
-    const isDeadline = read.spans.some(
-      ({ label, start: at }) =>
-        label === "U" && DEADLINE_CUE.test(read.text.slice(0, at))
-    );
-    const last = isDeadline ? startDate : (read.dueDate ?? startDate);
+    const last = read.dueDate ?? startDate;
     return {
       draft: {
         ...initial,

@@ -227,15 +227,17 @@ describe("disputed deadlines and recurrence", () => {
     ],
     ["[T:write essay] [S:monday], due [U:tomorrow]", "2026-10-24"],
     ["[T:talk] [S:jan 20] by [U:the 5th of next month]", "2026-11-05"],
-    ["[T:talk] [S:jan 20], slides due [U:end of next week]", "2026-11-01"],
+    ["[T:talk] [S:jan 20] by [U:the friday after next]", "2026-11-06"],
     ["[T:kickoff] [S:jan 4] by [U:end of december]", "2026-12-31"],
-  ])("a deadline that fits many days is after the start: %s", (marked, due) => {
+  ])("a deadline beside a start: %s", (marked, due) => {
     expect(fields(marked).dueDate).toBe(due);
   });
 
-  test("a repeat ends after it starts", () => {
-    const { recurrence } = fields("[T:gym] [R:every day from mon until fri]");
-    expect(recurrence?.until).toBe("2026-10-30");
+  test.each([
+    ["[T:gym] [R:every day from mon until fri]", "2026-10-30"],
+    ["[T:run] [R:every day from jan 1 until dec 31]", "2027-12-31"],
+  ])("a repeat ends after it starts: %s", (marked, until) => {
+    expect(fields(marked).recurrence?.until).toBe(until);
   });
 
   test("a split elapsed range keeps its shared date", () => {
