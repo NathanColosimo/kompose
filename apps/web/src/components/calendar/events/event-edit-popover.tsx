@@ -129,7 +129,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
-import { useDiscardQuestion } from "@/hooks/use-discard-question";
+import { openEditor, useDiscardQuestion } from "@/hooks/use-discard-question";
 import {
   formatPlainDate,
   formatTimeString,
@@ -860,7 +860,9 @@ export function EventEditPopover({
 
   const restoreTriggerFocus = useCallback((e: Event) => {
     e.preventDefault();
-    trigger.current?.focus();
+    if (!openEditor()) {
+      trigger.current?.focus();
+    }
   }, []);
 
   const handleDelete = useCallback(() => {
