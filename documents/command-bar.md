@@ -14,6 +14,10 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 Picking Search tasks or Create task with the mouse keeps typing in the
 search field, so the page's shortcuts (such as **c**) don't take the keys.
 
+Closed with nothing picked, by Esc or a click elsewhere, the bar opens with
+the same text for the next ten minutes, selected so that typing replaces it.
+After a pick or an added task it opens empty.
+
 ## Typing on the First Page
 
 - **The bar is first of all for adding things.** Above the row that creates
