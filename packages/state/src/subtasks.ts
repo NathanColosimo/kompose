@@ -137,14 +137,20 @@ export function questionBeforeUpdate(
     const {
       dueDate: _dueDate,
       startDate: _startDate,
-      startTime: _startTime,
+      startTime,
       ...rest
     } = update.task;
+    // A new time goes with the day it was picked for.
+    const sameDay = String(startDate) === String(task.startDate);
     return {
       flag: "moveSubtasksInside",
       message: `The new dates leave these outside them: ${outside.map(({ title }) => title).join(", ")}.`,
       rest: isEditor
-        ? { ...update, moveSubtasksInside: false, task: rest }
+        ? {
+            ...update,
+            moveSubtasksInside: false,
+            task: sameDay ? { ...rest, startTime } : rest,
+          }
         : null,
       title: "Move subtasks inside the new dates?",
       update,
