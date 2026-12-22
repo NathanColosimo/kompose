@@ -1,3 +1,4 @@
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
@@ -5,6 +6,7 @@ import { atomFamily } from "jotai-family";
 import { Temporal } from "temporal-polyfill";
 import { subtasksOf } from "../subtasks";
 import { nowZonedDateTimeAtom } from "./current-date";
+import { tagsQueryAtom } from "./tags";
 import { tasksQueryAtom } from "./tasks";
 
 export const tasksByIdAtom = atom(
@@ -71,4 +73,33 @@ export const listedNowAtom = selectAtom(
   })),
   ({ isKept, now }, before?: Temporal.ZonedDateTime) =>
     (isKept && before) || now
+);
+
+/** The day the lists go by, which stands still with `listedNowAtom`. */
+export const listedTodayAtom = selectAtom(
+  listedNowAtom,
+  (now) => now.toPlainDate(),
+  (previous, next) => previous.equals(next)
+);
+
+/**
+ * The tags that have a list. One that's been deleted keeps it while a row is
+ * kept: the list would close, and an open editor with it.
+ */
+export const listedTagsAtom = selectAtom<
+  { isKept: boolean; tags: TagSelect[] | undefined },
+  TagSelect[] | undefined
+>(
+  atom((get) => ({
+    isKept: get(keptRowsAtom).size > 0,
+    tags: get(tagsQueryAtom).data,
+  })),
+  ({ isKept, tags }, before) => {
+    const deleted = isKept
+      ? before?.filter(({ id }) => tags?.every((tag) => tag.id !== id))
+      : [];
+    return tags && deleted?.length
+      ? [...tags, ...deleted].sort((a, b) => a.name.localeCompare(b.name))
+      : tags;
+  }
 );

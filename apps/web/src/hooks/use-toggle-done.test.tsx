@@ -2,10 +2,13 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import {
+  listedTagsAtom,
   listedTasksAtom,
   taskAtomFamily,
 } from "@kompose/state/atoms/kept-rows";
+import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { useTags } from "@kompose/state/hooks/use-tags";
 import { StateProvider } from "@kompose/state/state-provider";
 import type { TaskUpdateVariables } from "@kompose/state/subtasks";
 import { createORPCClient } from "@orpc/client";
@@ -41,8 +44,10 @@ afterEach(() => {
 
 const beforeTheTick = Temporal.Instant.from("2026-01-05T09:00:00Z");
 let toggleDone: ReturnType<typeof useToggleDone>;
+let deleteTag: ReturnType<typeof useTags>["deleteTag"];
 function Row() {
   toggleDone = useToggleDone();
+  ({ deleteTag } = useTags());
   return null;
 }
 
@@ -56,6 +61,11 @@ async function openList() {
   const saved: TaskUpdateVariables["task"][] = [];
   const orpc = createORPCClient<AppRouterClient>({
     call: (path, input) => {
+      if (path[0] === "tags") {
+        return Promise.resolve(
+          path[1] === "list" ? [{ id: "home", name: "Home" }] : null
+        );
+      }
       if (path.at(-1) === "update") {
         const { id, task } = input as TaskUpdateVariables;
         saved.push(task);
@@ -139,4 +149,19 @@ test("a tick taken back gives the task its old time, so it keeps its place", asy
     { status: "done" },
     { status: "todo", updatedAt: beforeTheTick },
   ]);
+});
+
+test("a tag deleted here goes at once, even right after a tick", async () => {
+  const { press, store } = await openList();
+  store.sub(listedTagsAtom, () => undefined);
+  await store.get(tagsQueryAtom).refetch();
+  jest.advanceTimersByTime(0);
+  await press("milk");
+  expect(store.get(listedTagsAtom)).toHaveLength(1);
+  // The tags' own popover is open now, and would hold the rows.
+  isEditorOpen = true;
+  await deleteTag.mutateAsync("home");
+  isEditorOpen = false;
+  jest.advanceTimersByTime(0);
+  expect(store.get(listedTagsAtom)).toHaveLength(0);
 });

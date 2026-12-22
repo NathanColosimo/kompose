@@ -9,6 +9,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { keptRowsAtom } from "../atoms/kept-rows";
 import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
@@ -20,6 +22,7 @@ function byName(a: TagSelect, b: TagSelect) {
 export function useTags() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
+  const setKeptRows = useSetAtom(keptRowsAtom);
 
   const tagsQuery = useQuery({
     ...tagsQueryOptions(orpc),
@@ -61,6 +64,9 @@ export function useTags() {
       queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
         old?.filter((tag) => tag.id !== id)
       );
+      // A kept row keeps a deleted tag's list. That's for one deleted
+      // elsewhere: here it goes at once.
+      setKeptRows(new Map());
       return previous;
     },
     onError: (err, _id, previous) => {

@@ -6,7 +6,11 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { listedTasksAtom } from "@kompose/state/atoms/kept-rows";
+import {
+  listedTagsAtom,
+  listedTasksAtom,
+  listedTodayAtom,
+} from "@kompose/state/atoms/kept-rows";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -434,6 +438,8 @@ export function SidebarLeft() {
     doneTasks,
   } = useTaskSections({ targetDate: currentDate });
   const upcomingTasks = useAtomValue(listedTasksAtom);
+  const listedToday = useAtomValue(listedTodayAtom);
+  const tags = useAtomValue(listedTagsAtom);
   const restartWait = useSetAtom(restartWaitAtom);
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
@@ -448,7 +454,7 @@ export function SidebarLeft() {
       item.id === "today" ? { ...item, title: dateTitle } : item
     );
     const tagItems =
-      tagsQuery.data?.map((tag) => ({
+      tags?.map((tag) => ({
         icon: <TagGlyph tag={tag} />,
         id: `tag-${tag.id}`,
         tagId: tag.id,
@@ -457,7 +463,7 @@ export function SidebarLeft() {
       })) ?? [];
 
     return [...baseItems, ...tagItems];
-  }, [dateTitle, tagsQuery.data]);
+  }, [dateTitle, tags]);
 
   const activeItem = useMemo(() => {
     if (activeViewSelection.type === "base") {
@@ -475,15 +481,15 @@ export function SidebarLeft() {
   useEffect(() => {
     if (
       activeViewSelection.type !== "tag" ||
-      tagsQuery.data === undefined ||
-      tagsQuery.data.some((tag) => tag.id === activeViewSelection.tagId)
+      tags === undefined ||
+      tags.some((tag) => tag.id === activeViewSelection.tagId)
     ) {
       return;
     }
 
     // Reset stale persisted tags back to Inbox once the tag list has loaded.
     setActiveViewSelection(defaultSidebarLeftViewSelection);
-  }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
+  }, [activeViewSelection, setActiveViewSelection, tags]);
 
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
@@ -522,7 +528,7 @@ export function SidebarLeft() {
         tagDoneTasks,
         tagOverdueTasks,
         tagTodoTasks,
-        today,
+        today: listedToday,
         unplannedTasks,
         upcomingTasks,
       }),
@@ -539,7 +545,7 @@ export function SidebarLeft() {
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,
-      today,
+      listedToday,
       unplannedTasks,
       upcomingTasks,
     ]
