@@ -269,7 +269,7 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap relative flex items-center justify-end gap-2 rounded-md px-1",
+        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap phone:justify-end relative flex items-center gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
