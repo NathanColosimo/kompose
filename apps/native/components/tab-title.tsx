@@ -23,11 +23,14 @@ const SIDEBAR_BUTTON_WIDTH = 60;
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
 const TITLE_LETTER_WIDTH = 11;
+/** In less, "Upcoming" would be under about 10 pt. */
+const MIN_TITLE_WIDTH = 45;
 
 /**
  * Whether a bar has room for `leadingCount` items before its title, and
  * how wide the title may be. Where they don't fit, the title and the bar's
  * own buttons come first; iOS would otherwise fold them all into a menu.
+ * Without `showsTitle` the title has no room either, and the screen draws it.
  */
 export function useTitleFit({
   buttons = 3,
@@ -43,7 +46,9 @@ export function useTitleFit({
   const { fontScale } = useWindowDimensions();
   const windowButtonsWidth = useWindowButtonsWidth();
   const pane = useWorkspacePane();
-  const sidebarButton = useSidebarButton();
+  // Counted before it is drawn (`buttonsSettled`), so the title keeps its place.
+  const hasSidebarButton =
+    pane?.role === "main" || (pane?.role === "sidebar" && pane.sidebarOver);
   const isAtWindowButtons =
     !pane || (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown));
   const largeButtonWidth = pane
@@ -52,7 +57,7 @@ export function useTitleFit({
   const baseWidth =
     BAR_MARGINS_WIDTH +
     buttons * (fontScale > 1 ? largeButtonWidth : BUTTON_WIDTH) +
-    (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0) +
+    (hasSidebarButton ? SIDEBAR_BUTTON_WIDTH : 0) +
     (isAtWindowButtons ? windowButtonsWidth : 0);
   const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
   const showsLeading =
@@ -60,6 +65,7 @@ export function useTitleFit({
     width - baseWidth - leadingWidth >= title.length * TITLE_LETTER_WIDTH;
   return {
     showsLeading,
+    showsTitle: width - baseWidth >= MIN_TITLE_WIDTH,
     titleWidth: width - baseWidth - (showsLeading ? leadingWidth : 0),
   };
 }
@@ -85,7 +91,7 @@ export function TabTitle({
 }) {
   const pane = useWorkspacePane();
   const sidebarButton = useSidebarButton();
-  const { showsLeading, titleWidth } = useTitleFit({
+  const { showsLeading, showsTitle, titleWidth } = useTitleFit({
     buttons,
     leadingCount: leading?.length ?? 0,
     title: children,
@@ -105,7 +111,7 @@ export function TabTitle({
             button is drawn here, before the title. */}
         {sidebarButton}
         {settled && showsLeading ? leading : null}
-        {settled ? (
+        {settled && showsTitle ? (
           <Stack.Toolbar.View hidesSharedBackground>
             <Text
               accessibilityRole="header"

@@ -29,8 +29,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
-import { FormChip } from "@/components/form/form";
-import { TabTitle } from "@/components/tab-title";
+import { FormChip, MAX_TITLE_TEXT_SCALE } from "@/components/form/form";
+import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
@@ -660,6 +660,9 @@ export default function TasksScreen() {
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
   const inSidebar = pane?.role === "sidebar";
+  // The sidebar's rail names no list, so its title does.
+  const title = inSidebar ? listName(list, tags) : "Tasks";
+  const { showsTitle } = useTitleFit({ leadingCount: 0, title });
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
@@ -903,6 +906,15 @@ export default function TasksScreen() {
         scrollEnabled={!isDragging}
         scrollEventThrottle={100}
       >
+        {search || showsTitle ? null : (
+          <Text
+            accessibilityRole="header"
+            className="font-sans-medium px-4 pt-3 pb-1 text-xl"
+            maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
+          >
+            {title}
+          </Text>
+        )}
         {search || inSidebar ? null : (
           <ListChips
             list={list}
@@ -987,8 +999,7 @@ export default function TasksScreen() {
         onToggleAll={shownIds.length === 0 ? null : selectAllShown}
         selectedCount={selected ? selectedTasks.length : null}
         tags={tags}
-        // The sidebar's rail names no list, so its title does.
-        title={inSidebar ? listName(list, tags) : "Tasks"}
+        title={title}
       />
       {selected ? (
         <SelectionBar
