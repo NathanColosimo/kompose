@@ -1,6 +1,6 @@
 # CI/CD
 
-Two GitHub Actions workflows run everything; nothing ships from a laptop.
+Two GitHub Actions entry points run everything; nothing ships from a laptop.
 
 - `.github/workflows/ci.yml` runs on pull requests and pushes to `main`.
 - `.github/workflows/release.yml` runs on pushes to `main` and ships what
@@ -37,8 +37,8 @@ push to main
          → drizzle-kit migrate → vercel promote (traffic switches here)
          ├─ mobile (if changed): same fingerprint → Linux runner: eas update (OTA)
          │                       new fingerprint → macOS runner: eas build --local → altool upload
-         └─ desktop (if the shell changed): macOS runner: build, sign, notarize,
-                                            verify, GitHub release (Latest)
+         └─ desktop (if the shell changed): Windows and Linux installers
+                         → macOS signing and verification → one GitHub release
 ```
 
 - Mobile and desktop wait for web. If web or the migration fails, they don't
@@ -135,17 +135,20 @@ last *successful* release, not the previous commit.
 - **Desktop version**: the next patch after the latest GitHub release
   (`semver --increment patch`), injected with `-c.extraMetadata.version`. No
   version-bump commits.
-- **Desktop publishing**: `electron-builder --publish always` uploads every
-  artifact electron-updater needs to a draft release. After Gatekeeper accepts
-  the app, `gh release edit --draft=false --latest` publishes it on the
-  released commit.
+- **Desktop publishing**: the caller holds the release slot across the whole
+  reusable workflow so all platforms build the same version. The Windows and
+  Linux jobs have read-only repository access. The macOS job collects their
+  installers and update manifests, signs and notarizes the Mac build, and
+  publishes the combined draft only after Gatekeeper accepts it.
 
 ### Retrying
 
 Rerun the failed jobs, or run the workflow from the Actions tab
 (`workflow_dispatch`). Targets that already shipped are skipped because their
 markers moved. A desktop run that fails after uploading leaves a draft release;
-the rerun reuses it under the same version.
+the rerun reuses it under the same version. If another run published that
+version in the meantime, rerun **all** jobs so the desktop version and
+fingerprint checks run again.
 
 Rerunning an old run can't put a target back on older code: its jobs skip any
 target whose tag is on a newer commit. To roll back, merge a revert. It is a

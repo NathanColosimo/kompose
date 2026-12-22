@@ -42,8 +42,12 @@ also sees an update downloaded before it mounted.
 Desktop releases are only needed for main-process or preload changes; UI changes
 ship with the web deploy.
 
-Releases ship as **Kompose** (`com.nathancolosimo.kompose`), Apple Silicon
-(arm64) only.
+Releases ship as **Kompose** (`com.nathancolosimo.kompose`), for Apple
+Silicon (DMG), x64 Windows (NSIS) and x86-64 Linux (AppImage). Only the Mac
+build is signed. On Linux integrate the AppImage into the desktop (for
+example, with AppImageLauncher) so the browser can hand sign-in back to
+Kompose through its registered URL scheme. Running the file by itself
+doesn't install the scheme handlers.
 
 See [ci-cd.md](./ci-cd.md) for release fingerprints, versioning, signing,
 notarization, publishing, and retries.

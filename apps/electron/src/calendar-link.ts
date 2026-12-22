@@ -19,3 +19,7 @@ export function calendarLinkDate(raw: string) {
     ? (linkedDay(url.searchParams.getAll("date"))?.toString() ?? null)
     : null;
 }
+
+export function calendarLinkFromArgs(args: string[]) {
+  return args.values().map(calendarLinkDate).find(Boolean) ?? null;
+}
