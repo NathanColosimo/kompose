@@ -51,6 +51,10 @@ const TRAILING_JOINER_PATTERN =
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
 const HASH_PATTERN = /^[#@]/u;
+/** What a tag taken out of a text leaves at its ends: "#home - christmas". */
+const LOOSE_ENDS_PATTERN = /^[\s,;:|/–—-]+|[\s,;:|/–—-]+$/gu;
+/** A letter, a number or a symbol, such as an emoji. */
+const WORD_PATTERN = /[\p{L}\p{N}\p{S}]/u;
 const CORRECTION_PATTERN =
   /\b(?:actually|make (?:it|that)|no (?:wait|sorry)|instead|i mean|scratch that|change (?:it|that) to)\b/iu;
 const WHEN_JOINER_PATTERN = new RegExp(
@@ -666,10 +670,10 @@ function scheduleAnchor(
 }
 
 /**
- * With no title words, a tag's own words are the title ("Errands tomorrow"),
- * or else the whole text is ("Christmas"), and then it holds the note's words
- * too. A link alone leaves the title empty, for its page to give, and so does
- * "#home".
+ * With no title words, the note's are the title beside a tag ("Work: the
+ * client is unhappy"), or else the tag's own ("Errands tomorrow"). Otherwise
+ * the whole text is ("Christmas"), note and all. A link alone leaves the title
+ * empty, for its page to give, and so does "#home".
  */
 function titleAndNote(
   { links, prose }: ReturnType<typeof collectFields>,
@@ -682,15 +686,22 @@ function titleAndNote(
     return { description, title: sentence(title) };
   }
   const tags = spans.filter(({ label }) => label === "G");
-  const named = tags.find((tag) => !HASH_PATTERN.test(tag.text));
-  if (named) {
-    return { description, title: sentence(named.text) };
+  let words = text.trim();
+  if (tags.length > 0) {
+    words =
+      description ??
+      tags.find((tag) => !HASH_PATTERN.test(tag.text))?.text ??
+      tags
+        .reduce(
+          (left, tag) => left.replace(tag.text, "").replace("  ", " "),
+          text
+        )
+        .replace(LOOSE_ENDS_PATTERN, "");
   }
-  const rest = tags.reduce(
-    (left, tag) => left.replace(tag.text, "").replace("  ", " "),
-    text
-  );
-  return { description: null, title: sentence(cleanField(rest)) };
+  return {
+    description: null,
+    title: WORD_PATTERN.test(words) ? sentence(words) : "",
+  };
 }
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
