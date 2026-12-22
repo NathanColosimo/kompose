@@ -140,12 +140,12 @@ describe("ownPresses", () => {
   const child = {};
   const inEditor = {};
   const row = { contains: (other: unknown) => other === child };
-  const pressesReaching = (target: object, ctrlKey = false) => {
+  const pressesReaching = (target: object, press: object = {}) => {
     const reached: unknown[] = [];
     const listeners = ownPresses({
       onPointerDown: (event: unknown) => reached.push(event),
     });
-    listeners?.onPointerDown?.({ ctrlKey, currentTarget: row, target });
+    listeners?.onPointerDown?.({ currentTarget: row, target, ...press });
     return reached.length;
   };
 
@@ -158,6 +158,11 @@ describe("ownPresses", () => {
   });
 
   test("drops a Control-click, which opens the task's menu on a Mac", () => {
-    expect(pressesReaching(child, true)).toBe(0);
+    expect(pressesReaching(child, { ctrlKey: true })).toBe(0);
+  });
+
+  test("drops a finger, which scrolls, and keeps a pen", () => {
+    expect(pressesReaching(child, { pointerType: "touch" })).toBe(0);
+    expect(pressesReaching(child, { pointerType: "pen" })).toBe(1);
   });
 });

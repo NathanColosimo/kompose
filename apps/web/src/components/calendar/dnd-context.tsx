@@ -195,7 +195,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   const shownSlotRef = useRef<DropSlot | null>(null);
   // Drop target the preview was last computed for; skips unchanged moves.
   const lastDropTargetKeyRef = useRef<string | null>(null);
-  /** Stops the drag's edge scrolling (startEdgeScroll). */
+  /** Stops the drag's edge scrolling (startEdgeScroll). Set only while dragging. */
   const stopEdgeScrollRef = useRef<(() => void) | null>(null);
   const setDropSlot = useSetAtom(dropSlotAtom);
   const setMovingItemKey = useSetAtom(movingItemKeyAtom);
@@ -693,6 +693,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   // within a column is read from the collisions on every move.
   const handleDragMove = useCallback(
     (event: DragMoveEvent) => {
+      // dnd-kit reports a move from an effect, so the last one can come
+      // after a cancel, and its preview would stay on the grid.
+      if (!stopEdgeScrollRef.current) {
+        return;
+      }
       const data = event.active.data.current as DragData | undefined;
       const slot = getDropSlot(event.collisions);
 

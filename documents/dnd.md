@@ -43,7 +43,9 @@ The slot under a drag is worked out from geometry in
   press inside the editor would otherwise start dragging the task.
   Control-click doesn't drag either: on a Mac it's a right-click with the
   primary button, and it opens the task's menu. dnd-kit already ignores
-  the other buttons.
+  the other buttons. Nor does a finger: the browser takes a drag over as a
+  scroll once it has begun, so each scroll that started on a block lifted it
+  first. A hold opens the block's menu.
 - A move within a row or within the hours keeps the duration. As on iPad,
   dropping into the hours makes a one-hour event. Dropping into the row
   keeps every date the event touches, with an exclusive end.
