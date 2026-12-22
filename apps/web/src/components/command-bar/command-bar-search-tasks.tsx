@@ -266,7 +266,7 @@ export function useTaskSearch({
   return { done, isLoading, row, tasks, todo };
 }
 
-/** Every row is drawn again on each key. With 290, some keys took 200 ms. */
+/** Every row is drawn again on each key. With 290, some took 160 ms. */
 const MAX_ROWS = 50;
 
 export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
