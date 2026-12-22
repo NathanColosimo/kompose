@@ -23,6 +23,8 @@ interface CheckboxProps
   disabled?: boolean;
   className?: string;
   hitSlop?: Insets;
+  /** It only shows, and takes no taps. */
+  inert?: boolean;
   style?: ViewStyle;
   onCheckedChange: (checked: boolean) => void;
   size?: number;
@@ -39,6 +41,7 @@ export function Checkbox({
   disabled = false,
   className,
   hitSlop,
+  inert = false,
   style,
   onCheckedChange,
   size = BORDER_RADIUS,
@@ -63,7 +66,7 @@ export function Checkbox({
   }
 
   const tap = useTapGesture({
-    enabled: !disabled,
+    enabled: !(disabled || inert),
     hitSlop,
     onActivate: () => {
       "worklet";

@@ -522,6 +522,8 @@ export const TaskRow = React.memo(function TaskRowInner({
           checked={selected ?? isDone}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
+          // Android's gestures don't stop at the cover selecting lays over it.
+          inert={selected !== null}
           onCheckedChange={toggleDone}
           size={size.circle}
           style={{ left: 16, position: "absolute", top: size.circleTop }}
