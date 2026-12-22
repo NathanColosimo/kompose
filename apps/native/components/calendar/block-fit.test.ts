@@ -3,14 +3,12 @@
 import { expect, test } from "bun:test";
 import {
   breakAtSoftHyphen,
-  cutTitle,
   fitBlockRest,
+  fitTitle,
   hyphenate,
-  isStub,
   lineBottoms,
   minBlockHeight,
   wholeLinesHeight,
-  wholeWordsThatFit,
 } from "./block-fit";
 
 /** A title's soft hyphens shown as "-". */
@@ -87,51 +85,39 @@ test("text with less room than its lines shows the whole lines that fit", () => 
   expect(wholeLinesHeight(6, bottoms)).toBe(14);
 });
 
-test("a title that fits its lines with every word whole is drawn as it is", () => {
-  expect(wholeWordsThatFit(["Lunch ", "with ", "Sam"], 4)).toBeNull();
-  expect(wholeWordsThatFit(["Follow-", "up call"], 2)).toBeNull();
+/** What the calendar draws of a title: the lines, or the text to try next. */
+const fit = (lines: string[], maxLines: number) =>
+  fitTitle(lines.join(""), lines, maxLines);
+
+test("a title with more lines than it may take is cut on the last one", () => {
+  expect(fit(["Lunch ", "with ", "Sam"], 4)).toBe(3);
+  expect(fit(["Design ", "review — ", "mobile ", "nav and more"], 3)).toBe(3);
+  // The last line may end inside a word: "Team offsi…".
+  expect(fit(["Team ", "offsi", "te plan"], 2)).toBe(2);
 });
 
-test("a title with more lines than it may take keeps the words on those lines", () => {
-  expect(
-    wholeWordsThatFit(["Design ", "review — ", "mobile ", "nav and more"], 3)
-  ).toBe(4);
-});
-
-test("a title is cut before a word too long for a line", () => {
-  expect(
-    wholeWordsThatFit(["Design ", "review — ", "mobile ", "navigat", "ion"], 5)
-  ).toBe(4);
-  // The last line it may take ends inside the word.
-  expect(wholeWordsThatFit(["Team ", "offsi", "te plan"], 2)).toBe(1);
-});
-
-test("a later word split across visible lines gets a chance to hyphenate", () => {
+test("a word split before the last line breaks at a syllable instead", () => {
   const lines = ["Organize ", "bookmark", "s"];
-  expect(wholeWordsThatFit(lines, 4, "Organize bookmarks")).toBe("hyphenate");
-  expect(wholeWordsThatFit(lines, 2, "Organize bookmarks")).toBe(1);
-  expect(wholeWordsThatFit(["Buy ", "XY", "Z"], 3, "Buy XYZ")).toBe(1);
+  expect(fit(lines, 4)).toBe(hyphenate("Organize bookmarks"));
+  expect(fit(lines, 2)).toBe(2);
 });
 
-test("no word fits when the first is too long for a line", () => {
-  expect(wholeWordsThatFit(["Dent", "ist"], 3)).toBe(0);
+test("a title ends at a split word that has no syllable to break at", () => {
+  expect(fit(["Buy ", "XY", "Z ", "today"], 4)).toBe(2);
 });
 
-test("a word broken at a soft hyphen is whole", () => {
-  expect(
-    wholeWordsThatFit(["Quar\u00AD", "terly ", "plan\u00AD", "ning"], 4)
-  ).toBeNull();
+test("a title with under six letters of its first word is not drawn", () => {
+  expect(fit(["Ro", "admap review"], 1)).toBe(0);
+  expect(fit(["Stand", "up"], 3)).toBe(0);
+  expect(fit(["Standu", "p"], 1)).toBe(1);
+  // A short first word that is whole says enough.
+  expect(fit(["Call ", "mom"], 1)).toBe(1);
 });
 
-test("a word broken at a soft hyphen onto the line out of sight is cut", () => {
-  expect(
-    wholeWordsThatFit(["Quar\u00AD", "terly ", "plan\u00AD", "ning"], 3)
-  ).toBe(1);
-});
-
-test("a word broken at a set break is whole", () => {
-  expect(wholeWordsThatFit(["plan-\u200B", "ning"], 2)).toBeNull();
-  expect(wholeWordsThatFit(["Deep plan-\u200B", "ning"], 1)).toBe(1);
+test("a word broken at a hyphen is not split", () => {
+  expect(fit(["Follow-", "up call"], 2)).toBe(2);
+  expect(fit(["Quar\u00AD", "terly ", "plan\u00AD", "ning"], 4)).toBe(4);
+  expect(fit(["plan-\u200B", "ning"], 2)).toBe(2);
 });
 
 test("a word iOS breaks past a soft hyphen breaks at the hyphen instead", () => {
@@ -154,13 +140,6 @@ test("a title iOS broke only at soft hyphens and spaces needs no break set", () 
   expect(breakAtSoftHyphen("Standup", ["Stan", "dup"])).toBeNull();
 });
 
-test("a first word with too few letters on its line is a stub", () => {
-  expect(isStub("Ro")).toBe(true);
-  expect(isStub("Stand")).toBe(true);
-  expect(isStub("Standu")).toBe(false);
-  expect(isStub("Re\u00ADfa")).toBe(true);
-});
-
 test("long words break between syllables", () => {
   expect(shown("Quarterly planning")).toBe("Quar-ter-ly plan-ning");
   expect(shown("Refactor calendar grid")).toBe("Refac-tor cal-en-dar grid");
@@ -179,15 +158,4 @@ test("short words and names stay whole", () => {
   expect(shown("Lunch with Sam")).toBe("Lunch with Sam");
   expect(shown("Flight to SFO (UA 512)")).toBe("Flight to SFO (UA 512)");
   expect(shown("1:1 with Priya")).toBe("1:1 with Priya");
-});
-
-test("an ellipsis alone on a line doesn't fit", () => {
-  expect(wholeWordsThatFit(["Lunch ", "with", "…"], 3)).toBe(1);
-});
-
-test("a cut title ends after a word, not a dash", () => {
-  const words = ["Design", "review", "—", "mobile", "navigation"];
-  expect(cutTitle(words, 4)).toBe("Design review — mobile…");
-  expect(cutTitle(words, 3)).toBe("Design review…");
-  expect(cutTitle(words, 0)).toBe("Design…");
 });

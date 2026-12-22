@@ -40,18 +40,14 @@ import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import { changedTimes } from "./block-drag";
 import {
-  breakAtSoftHyphen,
-  cutTitle,
   fitBlockRest,
+  fitTitle,
   hyphenate,
-  isStub,
   lineBottoms,
   NARROW_BLOCK_PT,
   SLIM_BLOCK_PT,
   TIME_PT,
-  titleWords,
   wholeLinesHeight,
-  wholeWordsThatFit,
 } from "./block-fit";
 import type { BlockMenuSpec } from "./block-menu";
 import type { Carry } from "./carry";
@@ -107,8 +103,11 @@ function shownMinutes(
   return { drawn, text: uncovered < timed ? uncovered : drawn };
 }
 
-/** Blocks shorter than this show only their title, on one line. */
-const TITLE_ONLY_MINUTES = 45;
+/**
+ * Blocks shorter than this have no room for a time under a title of the
+ * usual size, and their text is centred, with no vertical padding.
+ */
+const SHORT_MINUTES = 45;
 /** Blocks at least this long also list their details. */
 const DETAILS_MINUTES = 60;
 /**
@@ -125,9 +124,6 @@ const BLOCK_CHROME_PT = 13;
 function minutesFor(atDefault: number, linesPt: number, scale: number) {
   return Math.max(atDefault, linesPt * scale + BLOCK_CHROME_PT);
 }
-
-/** Blocks shorter than this center one line with no vertical padding. */
-const COMPACT_MINUTES = 30;
 
 /** `scale` already holds the system text size, so these texts turn the system's scaling off. */
 function blockType(size: number, line: number, scale: number) {
@@ -247,7 +243,7 @@ function textRoom(
   minutes: number,
   height: number
 ): number | undefined {
-  if (textMinutes >= COMPACT_MINUTES) {
+  if (textMinutes >= SHORT_MINUTES) {
     return;
   }
   if (textMinutes < minutes) {
@@ -308,18 +304,21 @@ function titleLines(
   return Math.max(1, Math.floor(lines));
 }
 
-/** A narrow block's 10pt keeps short words ("Lunch", "Dentist") whole on a line. */
-function titleType(
-  tight: boolean,
-  { narrow, slim }: { narrow: boolean; slim: boolean }
-) {
-  if (slim) {
-    return { line: 11, narrow, size: 9 };
-  }
+/** Two lines of the usual size on this fill a 30-minute block. */
+const SHORT_LINE_PT = 12.5;
+
+/**
+ * From the block's shape, never its title: blocks of one shape are set
+ * alike, and a day has two sizes, not one for each title.
+ */
+function titleType(tight: boolean, narrow: boolean) {
   if (narrow) {
-    return { line: 12, narrow, size: 10 };
+    return { line: tight ? 10 : 11, narrow, size: 9 };
   }
-  return { line: tight ? 12 : 14, narrow, size: 11 };
+  // A 15-minute block has 10pt inside its frame.
+  return tight
+    ? { line: 10, narrow, size: 10 }
+    : { line: 14, narrow, size: 11 };
 }
 
 /**
@@ -329,26 +328,65 @@ function titleType(
 const CAPPED_TITLE_BLOCK_PT = 60;
 const CAPPED_TITLE_LINES = 4;
 
-/** `BlockTitle` with no word that fits before an ellipsis: iOS cuts it. */
-const CUT_BY_IOS = 0;
-/** `BlockTitle` whose first word is too long for a line: cut on one line. */
-const FIRST_WORD_TOO_LONG = -1;
-/** `BlockTitle` with too little of its first word on a line to be read: none. */
-const NOT_DRAWN = -2;
-
-function titleLinesLaidOut(kept: number, maxLines: number) {
-  if (kept === FIRST_WORD_TOO_LONG) {
-    return 1;
+/** The title's type and lines, from the block's shape and the text size. */
+function titleRoom({
+  minutes,
+  room,
+  textScale,
+  tight,
+  width,
+  widths,
+}: Pick<BlockTextProps, "minutes" | "room" | "width"> & {
+  textScale: number;
+  tight: boolean;
+  widths: ReturnType<typeof blockWidths>;
+}) {
+  const { clockTime, narrow, slim, wide } = widths;
+  const type = titleType(tight, narrow);
+  const calendarScale = Math.min(
+    textScale * (wide ? WIDE_TYPE_SCALE : 1),
+    // Larger, a phone's week had no room for a readable part of most titles.
+    slim ? 1 : MAX_CALENDAR_TEXT_SCALE
+  );
+  // A block whose height bounds its text grows it only as far as its room,
+  // so a line is never clipped or covered.
+  const scale =
+    room === undefined
+      ? calendarScale
+      : Math.min(calendarScale, Math.max(1, room / type.line));
+  if (narrow || minutes >= minutesFor(SHORT_MINUTES, 14 + 13, scale)) {
+    return {
+      isOneLine: false,
+      isShort: false,
+      maxTitleLines: Math.min(
+        titleLines(minutes, type, scale),
+        width < CAPPED_TITLE_BLOCK_PT
+          ? CAPPED_TITLE_LINES
+          : Number.POSITIVE_INFINITY
+      ),
+      scale,
+      type,
+    };
   }
-  return kept === CUT_BY_IOS ? maxLines : maxLines + 1;
+  // Where a time can't fit beside the title, a short block takes a second
+  // line for the rest of the title, or for the time.
+  const lines = Math.floor(
+    (room ?? minutes - BLOCK_CHROME_PT) / (SHORT_LINE_PT * scale)
+  );
+  const isOneLine = !clockTime || lines < 2;
+  return {
+    isOneLine,
+    isShort: true,
+    maxTitleLines: isOneLine ? 1 : lines,
+    scale,
+    type: isOneLine ? type : { ...type, line: SHORT_LINE_PT },
+  };
 }
 
-/** Where a title's fit ended, with the lines it took. */
+/** What a title is laid out as, and on how many lines, once that is known. */
 interface TitleFit {
-  broken: string | null;
-  hyphenated: boolean;
-  kept: number;
   lines: number;
+  text: string;
 }
 
 /**
@@ -371,7 +409,7 @@ function rememberTitleFit(fitKey: string | undefined, fit: TitleFit) {
   titleFits.set(fitKey, fit);
 }
 
-/** Keeps a title's words whole; how and why is in documents/mobile.md, "Blocks". */
+/** Breaks long words at a syllable; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
   fitKey,
   maxLines,
@@ -393,20 +431,14 @@ function BlockTitle({
   title: string;
   type: ReturnType<typeof titleType>;
 }) {
-  // Narrow blocks allow hyphenation from the start.
   const fitted = keptTitleFit(fitKey);
-  const [hyphenated, setHyphenated] = useState(
-    fitted?.hyphenated ?? type.narrow
+  // Narrow blocks may break a word from the start.
+  const [text, setText] = useState(
+    fitted?.text ?? (type.narrow && maxLines > 1 ? hyphenate(title) : title)
   );
-  // With the breaks set in it so far (`breakAtSoftHyphen`).
-  const [broken, setBroken] = useState(fitted?.broken ?? null);
-  const text = broken ?? (hyphenated ? hyphenate(title) : title);
-  const words = titleWords(text);
-  // How many of its words are drawn whole, or how iOS cuts it.
-  const [kept, setKept] = useState(fitted?.kept ?? words.length);
-  const unbrokenTitle =
-    !hyphenated && kept === words.length ? title : undefined;
-  if (kept === NOT_DRAWN) {
+  // Until they are known it is laid out on one more, out of sight.
+  const [lines, setLines] = useState(fitted?.lines ?? null);
+  if (lines === 0) {
     return null;
   }
   return (
@@ -419,42 +451,26 @@ function BlockTitle({
       <Text
         allowFontScaling={false}
         className={`font-sans-medium text-foreground ${struck ? "line-through" : ""}`}
-        numberOfLines={titleLinesLaidOut(kept, maxLines)}
+        numberOfLines={lines ?? maxLines + 1}
         onTextLayout={(event) => {
-          const lines = event.nativeEvent.lines.map((line) => line.text);
-          const withBreak =
-            kept === words.length ? breakAtSoftHyphen(text, lines) : null;
-          if (withBreak !== null) {
-            setBroken(withBreak);
+          if (lines !== null) {
             return;
           }
-          const fit =
-            kept > 0 ? wholeWordsThatFit(lines, maxLines, unbrokenTitle) : null;
-          if (fit === null) {
-            const taken = Math.min(lines.length, maxLines);
-            rememberTitleFit(fitKey, {
-              broken,
-              hyphenated,
-              kept,
-              lines: taken,
-            });
-            onLines?.(taken);
+          const laidOut = event.nativeEvent.lines.map((line) => line.text);
+          const fit = fitTitle(text, laidOut, maxLines);
+          if (typeof fit === "string") {
+            setText(fit);
             return;
           }
-          if (fit === "hyphenate") {
-            setHyphenated(true);
-            return;
+          rememberTitleFit(fitKey, { lines: fit, text });
+          onLines?.(fit);
+          if (fit < laidOut.length) {
+            setLines(fit);
           }
-          if (fit === 0 && kept === words.length) {
-            setKept(isStub(lines[0] ?? "") ? NOT_DRAWN : FIRST_WORD_TOO_LONG);
-            return;
-          }
-          // The ellipsis can push the last word kept off its line.
-          setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
         }}
         style={blockType(type.size, type.line, scale)}
       >
-        {kept <= 0 || kept === words.length ? text : cutTitle(words, kept)}
+        {text}
       </Text>
     </View>
   );
@@ -651,42 +667,26 @@ function BlockText({
   width,
 }: BlockTextProps) {
   const widths = blockWidths(width);
-  const { clockTime, narrow, wide } = widths;
+  const { clockTime, narrow } = widths;
   // Secondary text at AA contrast on every Google color in both themes.
   const { isDarkColorScheme } = useColorScheme();
   const meta = isDarkColorScheme ? "text-foreground/70" : "text-foreground/80";
-  const calendarScale = Math.min(
-    useCalendarTextScale() * (wide ? WIDE_TYPE_SCALE : 1),
-    MAX_CALENDAR_TEXT_SCALE
-  );
-  // A block whose height bounds it to one line grows that line only as far
-  // as its room, so the line is never clipped or covered.
-  const type = titleType(tight, widths);
-  const { line } = type;
-  const scale =
-    room === undefined
-      ? calendarScale
-      : Math.min(calendarScale, Math.max(1, room / line));
-  // Short blocks keep one line, unless narrow: then the title takes the
-  // lines (titleLines) and the time is left out.
-  const isShort =
-    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
-  const maxTitleLines = isShort
-    ? 1
-    : Math.min(
-        titleLines(minutes, type, scale),
-        width < CAPPED_TITLE_BLOCK_PT
-          ? CAPPED_TITLE_LINES
-          : Number.POSITIVE_INFINITY
-      );
+  const { isOneLine, isShort, maxTitleLines, scale, type } = titleRoom({
+    minutes,
+    room,
+    textScale: useCalendarTextScale(),
+    tight,
+    width,
+    widths,
+  });
   const fitKey = [
     title,
     maxTitleLines,
     width,
     sides,
     scale,
-    tight,
-    isShort,
+    type.size,
+    isOneLine,
   ].join("\n");
   const keptKey = carried ? undefined : fitKey;
   // Until the title is laid out, assume it takes its lines up to three,
@@ -698,14 +698,19 @@ function BlockText({
   const titlePt = titleCount * 14;
   // Under the title's lines: the time line, then a detail line (13pt and a
   // 2pt gap), where there is room for each.
-  const fitsRest =
-    !(isShort || narrow) &&
-    minutes >= minutesFor(TITLE_ONLY_MINUTES, titlePt + 13, scale);
+  const fitsRest = isShort
+    ? titleCount < maxTitleLines
+    : !narrow && minutes >= minutesFor(SHORT_MINUTES, titlePt + 13, scale);
   const showsDetails =
     minutes >= minutesFor(DETAILS_MINUTES, titlePt + 13 + 15, scale);
   // Beside the title they share its line, so nothing sits lower and is cut
   // off by a thin block's edge.
-  const inline = inlineDetails(details, meta, scale, isShort ? line : 13);
+  const inline = inlineDetails(
+    details,
+    meta,
+    scale,
+    isShort ? type.line : TIME_PT
+  );
   const rest = fitBlockRest({
     detailCount: showsDetails ? details.length : 0,
     // What's left under the title and time (minutes are points).
@@ -718,32 +723,32 @@ function BlockText({
         ...rest,
         hasTime: fitsRest,
         scale,
-        titleLinePt: line,
+        titleLinePt: type.line,
         titleLines: titleCount,
       })}
     >
       {/* Short blocks keep one line: the time and details wrap onto a
           hidden second line when they don't fit beside the whole title. */}
       <View
-        className={`flex-row items-center gap-x-1 ${isShort ? "flex-wrap overflow-hidden" : ""}`}
-        style={isShort ? { height: line * scale } : undefined}
+        className={`flex-row items-center gap-x-1 ${isOneLine ? "flex-wrap overflow-hidden" : ""}`}
+        style={isOneLine ? { height: type.line * scale } : undefined}
       >
         <BlockTitle
           fitKey={keptKey}
           // The words that fit are found again for another title or room.
           key={fitKey}
           maxLines={maxTitleLines}
-          oneLine={isShort}
+          oneLine={isOneLine}
           onLines={maxTitleLines > 1 ? setTitleLineCount : undefined}
           scale={scale}
           struck={struck}
           title={title}
           type={type}
         />
-        {isShort ? (
+        {isOneLine ? (
           <BlockTimeRow
             key={`${start.epochMilliseconds}\n${width}\n${scale}`}
-            line={line}
+            line={type.line}
             meta={meta}
             scale={scale}
             start={start}
@@ -758,6 +763,7 @@ function BlockText({
           end={end}
           // Which form fits is found again for another time or room.
           key={`${start.epochMilliseconds}\n${end.epochMilliseconds}\n${width}\n${scale}`}
+          line={isShort ? type.line : TIME_PT}
           meta={meta}
           scale={scale}
           start={start}
@@ -800,7 +806,8 @@ function WholeLines({
       {children}
     </ClippedLines>
   ) : (
-    <View className="min-w-0 flex-1">{children}</View>
+    // As tall as its text, for a short block to centre.
+    <View className="min-w-0 shrink">{children}</View>
   );
 }
 
@@ -1265,7 +1272,7 @@ export function EventCard({
   return (
     <LiftedCard lifted={lifted} pointerEvents="none">
       <Surface
-        compact={textMinutes < COMPACT_MINUTES}
+        compact={textMinutes < SHORT_MINUTES}
         covered={textMinutes < drawn}
         cutTop={cutTop}
         surface={surface}
@@ -1429,7 +1436,7 @@ export function TaskCard({
   ...fit
 }: TaskCardProps) {
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
-  const compact = textMinutes < COMPACT_MINUTES;
+  const compact = textMinutes < SHORT_MINUTES;
   const isCovered = textMinutes < drawn;
   const tight = isTight(textMinutes);
   const surface = useEventSurface(color);
@@ -1469,23 +1476,21 @@ export function TaskCard({
             className={`min-w-0 flex-1 ${compact ? "" : "h-full"}`}
             pointerEvents="none"
           >
-            <View className="min-w-0 flex-1">
-              <BlockText
-                carried={carried}
-                // A checklist is counted in `details`; its Markdown isn't text.
-                description={description && readChecklist(description).notes}
-                details={details}
-                end={end}
-                minutes={textMinutes}
-                room={textRoom(textMinutes, drawn, height)}
-                sides={color ? "task, bar" : "task"}
-                start={start}
-                struck={done}
-                tight={tight}
-                title={title}
-                width={width}
-              />
-            </View>
+            <BlockText
+              carried={carried}
+              // A checklist is counted in `details`; its Markdown isn't text.
+              description={description && readChecklist(description).notes}
+              details={details}
+              end={end}
+              minutes={textMinutes}
+              room={textRoom(textMinutes, drawn, height)}
+              sides={color ? "task, bar" : "task"}
+              start={start}
+              struck={done}
+              tight={tight}
+              title={title}
+              width={width}
+            />
           </View>
         </PinnedText>
       </View>
@@ -1791,7 +1796,9 @@ export function AllDayTaskBlock({
         >
           {title}
           {note && !widths.slim ? (
-            <Text className="text-muted-foreground">{` · ${note}`}</Text>
+            <Text className="text-muted-foreground text-[10px] leading-[13px]">
+              {` · ${note}`}
+            </Text>
           ) : null}
         </Text>
       </Pressable>
