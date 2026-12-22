@@ -15,7 +15,7 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
@@ -61,6 +61,8 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
+  /** The day whose "+N more" is open: an edit in it can leave none to count. */
+  const [openDay, setOpenDay] = useState<string | null>(null);
 
   return (
     <div className="border-border bg-background/80 relative border-t">
@@ -103,16 +105,18 @@ export function AllDayRow({
         ))}
         {days.map((day, slot) => {
           const count = hidden[slot] ?? 0;
-          return count > 0 ? (
+          const key = day.toString();
+          return count > 0 || openDay === key ? (
             <div
-              className="min-w-0 pl-px"
-              key={`${day.toString()}-more`}
+              className={cn("min-w-0 pl-px", count === 0 && "invisible")}
+              key={`${key}-more`}
               style={{ gridColumn: slot + 1, gridRow: MAX_ALL_DAY_LANES + 1 }}
             >
               <AllDayOverflow
                 count={count}
                 day={day}
-                items={byDay.get(day.toString()) ?? []}
+                items={byDay.get(key) ?? []}
+                onOpenChange={(open) => setOpenDay(open ? key : null)}
                 timeZone={timeZone}
               />
             </div>
@@ -151,16 +155,18 @@ function AllDayOverflow({
   count,
   day,
   items,
+  onOpenChange,
   timeZone,
 }: {
   /** How many of the day's items have no bar. */
   count: number;
   day: Temporal.PlainDate;
   items: AllDayItem[];
+  onOpenChange: (open: boolean) => void;
   timeZone: string;
 }) {
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"

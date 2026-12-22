@@ -58,6 +58,7 @@ import {
   draggedRange,
   googleDropScopes,
 } from "./dnd/drop-handlers";
+import { RepeatDragMove } from "./dnd/drop-target-change";
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import { MINUTES_STEP } from "./dnd/helpers";
 import type { Landing } from "./dnd/moving-item";
@@ -455,6 +456,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         onDragStart={handleDragStart}
         sensors={sensors}
       >
+        <RepeatDragMove onDragMove={handleDragMove} />
         {children}
 
         <DragChip />
