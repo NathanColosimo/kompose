@@ -19,11 +19,8 @@ import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import type { DatedSeriesTask, TaskInsertRow, TaskUpdateInput } from "./series";
 import {
   buildOccurrenceRowsFromTask,
-  buildSeriesOccurrenceUpdate,
-  buildSeriesUpdateBase,
-  getDateScaleContext,
+  followingUpdater,
   getDueDateForOccurrence,
-  getTimeScaleContext,
   isDatedSeriesTask,
   isSameRecurrence,
 } from "./series";
@@ -371,22 +368,11 @@ const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
       task.startDate
     );
 
-    // Build a base update object (exclude per-occurrence date/time fields).
-    const baseUpdate = buildSeriesUpdateBase(input);
-
-    // Compute date/time scaling rules based on the edited occurrence.
-    const dateContext = getDateScaleContext(task, input);
-    const timeContext = getTimeScaleContext(task, input);
-
+    const updateFor = followingUpdater(task, input);
     const updatedTasks: TaskSelect[] = [];
 
     for (const seriesTask of seriesTasks) {
-      const update = buildSeriesOccurrenceUpdate({
-        baseUpdate,
-        dateContext,
-        seriesTask,
-        timeContext,
-      });
+      const update = updateFor(seriesTask);
 
       // Avoid issuing a no-op update.
       if (Object.keys(update).length === 0) {
@@ -497,12 +483,8 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 
   // Completion belongs to the selected occurrence, even when its edits
   // apply to the series.
-  const { completedAt, status, ...seriesInput } = input;
-  const updatedTasks = yield* updateSeriesWithScaledDates(
-    userId,
-    task,
-    seriesInput
-  );
+  const updatedTasks = yield* updateSeriesWithScaledDates(userId, task, input);
+  const { completedAt, status } = input;
   if (status !== undefined && status !== task.status) {
     yield* dbUpdate(userId, task.id, { completedAt, status });
   }

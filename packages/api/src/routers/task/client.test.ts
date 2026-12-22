@@ -11,6 +11,8 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import type { TaskChanges, UpdateScope } from "./contract";
+import { completedAtChange } from "./contract";
+import { editFollowing, isDatedSeriesTask } from "./series";
 
 // Exercise the real service against an in-memory database boundary.
 class MemoryDatabase extends Context.Service<MemoryDatabase, unknown>()(
@@ -520,6 +522,60 @@ test("A cleared pattern takes a task sent back whole out of its series", async (
   });
   expect(first).toMatchObject({ recurrence: null, seriesMasterId: null });
 });
+
+const november = (day: number) => new Temporal.PlainDate(2026, 11, day);
+test.each<{ changes: TaskChanges; id?: string; what: string }>([
+  { changes: { description: "Notes", title: "After" }, what: "words" },
+  { changes: { status: "done", title: "After" }, what: "a tick with words" },
+  { changes: { startDate: november(14) }, what: "a later day" },
+  {
+    changes: { dueDate: november(16), startDate: november(9) },
+    what: "both dates",
+  },
+  { changes: { dueDate: null, startTime: null }, what: "cleared fields" },
+  {
+    changes: { startTime: Temporal.PlainTime.from("08:15") },
+    what: "an earlier time",
+  },
+  { changes: { recurrence: null, title: "Once" }, what: "no repeat" },
+  {
+    changes: { recurrence: null, status: "done" },
+    id: "first",
+    what: "no repeat on the first day",
+  },
+  {
+    changes: {
+      recurrence: occurrence("first", "2026-11-10", "todo").recurrence,
+      title: "After",
+    },
+    what: "the repeat it has",
+  },
+])(
+  "The apps show $what for this and following as the server saves it",
+  async ({ changes, id = "second" }) => {
+    const before = ["first", "second", "third", "fourth"].map((day, index) => ({
+      ...occurrence(day, `2026-11-1${index}`, index === 3 ? "done" : "todo"),
+      dueDate: november(12 + index),
+      isException: index === 3,
+    }));
+    const task = before.find((day) => day.id === id);
+    if (!(task && isDatedSeriesTask(task))) {
+      throw new Error("Not a day of the series");
+    }
+    const edit = {
+      ...changes,
+      ...completedAtChange(task.status, changes.status, Temporal.Now.instant()),
+    };
+    const plain = (rows: TaskSelect[]) =>
+      rows.map((row) =>
+        JSON.stringify({ ...row, completedAt: !!row.completedAt })
+      );
+    const saved = await saveEdit(before, id, changes);
+    expect(plain(editFollowing(before, task, edit, {}))).toEqual(
+      plain(saved.map(({ tags: _tags, ...row }) => row))
+    );
+  }
+);
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
   const rows = await saveFollowing(undefined, "todo");

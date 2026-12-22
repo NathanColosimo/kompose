@@ -41,7 +41,6 @@ import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   resolveTaskRecurrenceForEditor,
-  taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -550,15 +549,9 @@ function TaskEditForm({
         tagIds: values.tagIds,
         title: values.title.trim(),
       };
-      const hasNewRepeat =
-        scope === "following" &&
-        !taskRecurrenceEquals(fields.recurrence, resolvedRecurrence);
-      if (isDeleted || hasNewRepeat) {
-        // It's made anew, and its old row would stay next to the new one.
-        dropRows(task.id);
-      }
       if (isDeleted) {
         const id = uuidv7();
+        dropRows(task.id);
         createTask.mutate({
           ...fields,
           id,
@@ -592,7 +585,6 @@ function TaskEditForm({
       onClose,
       parent?.id,
       reorderSubtasks,
-      resolvedRecurrence,
       subtasks,
       task,
       updateTaskOrAsk,
