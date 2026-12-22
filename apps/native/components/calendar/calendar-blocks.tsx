@@ -395,14 +395,7 @@ interface TitleFit {
  */
 const titleFits = new Map<string, TitleFit>();
 
-function keptTitleFit(fitKey: string | undefined) {
-  return fitKey === undefined ? undefined : titleFits.get(fitKey);
-}
-
-function rememberTitleFit(fitKey: string | undefined, fit: TitleFit) {
-  if (fitKey === undefined) {
-    return;
-  }
+function rememberTitleFit(fitKey: string, fit: TitleFit) {
   if (titleFits.size >= 2000) {
     titleFits.clear();
   }
@@ -411,6 +404,7 @@ function rememberTitleFit(fitKey: string | undefined, fit: TitleFit) {
 
 /** Breaks long words at a syllable; how and why is in documents/mobile.md, "Blocks". */
 function BlockTitle({
+  carried,
   fitKey,
   maxLines,
   oneLine,
@@ -420,8 +414,9 @@ function BlockTitle({
   title,
   type,
 }: {
+  carried: boolean;
   /** The title and everything its fit depends on, to keep the fit under. */
-  fitKey?: string;
+  fitKey: string;
   maxLines: number;
   oneLine: boolean;
   /** The lines the title takes, for fitting what goes under it. */
@@ -431,7 +426,7 @@ function BlockTitle({
   title: string;
   type: ReturnType<typeof titleType>;
 }) {
-  const fitted = keptTitleFit(fitKey);
+  const fitted = titleFits.get(fitKey);
   // Narrow blocks may break a word from the start.
   const [text, setText] = useState(
     fitted?.text ?? (type.narrow && maxLines > 1 ? hyphenate(title) : title)
@@ -462,7 +457,9 @@ function BlockTitle({
             setText(fit);
             return;
           }
-          rememberTitleFit(fitKey, { lines: fit, text });
+          if (!carried) {
+            rememberTitleFit(fitKey, { lines: fit, text });
+          }
           onLines?.(fit);
           if (fit < laidOut.length) {
             setLines(fit);
@@ -688,13 +685,16 @@ function BlockText({
     type.size,
     isOneLine,
   ].join("\n");
-  const keptKey = carried ? undefined : fitKey;
   // Until the title is laid out, assume it takes its lines up to three,
   // which few titles pass, so the time under it rarely shows a frame late.
   const [titleLineCount, setTitleLineCount] = useState(
-    () => keptTitleFit(keptKey)?.lines ?? Math.min(maxTitleLines, 3)
+    Math.min(maxTitleLines, 3)
   );
-  const titleCount = Math.min(titleLineCount, maxTitleLines);
+  // A title with a kept fit isn't laid out again, so it never says its lines.
+  const titleCount = Math.min(
+    titleFits.get(fitKey)?.lines ?? titleLineCount,
+    maxTitleLines
+  );
   const titlePt = titleCount * 14;
   // Under the title's lines: the time line, then a detail line (13pt and a
   // 2pt gap), where there is room for each.
@@ -734,7 +734,8 @@ function BlockText({
         style={isOneLine ? { height: type.line * scale } : undefined}
       >
         <BlockTitle
-          fitKey={keptKey}
+          carried={carried}
+          fitKey={fitKey}
           // The words that fit are found again for another title or room.
           key={fitKey}
           maxLines={maxTitleLines}
