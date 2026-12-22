@@ -103,9 +103,11 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md transition-all",
+        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md",
+        // A slot being drawn keeps up with the pointer, and its form opens
+        // beside where it ends.
         type === "hover"
-          ? "border-primary/30 bg-primary/5 border"
+          ? "border-primary/30 bg-primary/5 border transition-all"
           : "border-primary/50 bg-primary/15 border-2"
       )}
       ref={previewRef}
