@@ -304,6 +304,24 @@ test("a failed add of an event changed since asks once, and opens with the chang
   expect(created.map(({ event: { id } }) => id)).toEqual([added.id, added.id]);
 });
 
+test("Keep editing after a second refusal still has what was changed", async () => {
+  const { added, saveIn, store } = failToAddEvent();
+  pages = [];
+  const opened = Promise.withResolvers<void>();
+  push.mockImplementationOnce(() => opened.resolve());
+  const answers = ["Try again", "Keep editing"];
+  alert.mockImplementation((_title, _message, buttons) => {
+    const answer = answers.shift();
+    setTimeout(() => buttons?.find(({ text }) => text === answer)?.onPress?.());
+  });
+  saveIn(<EditEvent opened={added} />);
+  await opened.promise;
+  expect(store.get(failedSaveAtom)).toMatchObject({
+    failedId: added.id,
+    initialDraft: { summary: "Short standup" },
+  });
+});
+
 test("Keep editing opens a page when the event's own is only built, for a press", async () => {
   const { answered, itsPage } = failToAddEvent();
   pages = [otherPage];

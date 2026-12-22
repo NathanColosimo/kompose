@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
-import { getGoogleEventWindowsQueryKey } from "./google-calendar-query-keys";
+import { GOOGLE_EVENTS_QUERY_KEY } from "./google-calendar-query-keys";
 import type {
   CreateGoogleEventVariables,
   UpdateGoogleEventInput,
@@ -81,11 +81,8 @@ function isNeverCreated(queryClient: QueryClient, eventId: string | undefined) {
     create?.state.status === "error" &&
     // Listed, Google made it, and only the answer was lost.
     !queryClient
-      .getQueriesData<Event[]>({
-        queryKey: getGoogleEventWindowsQueryKey(
-          create.state.variables as CreateGoogleEventVariables
-        ),
-      })
+      // In any calendar: it can have been moved since.
+      .getQueriesData<Event[]>({ queryKey: GOOGLE_EVENTS_QUERY_KEY })
       .some(([, events]) => events?.some(({ id }) => id === eventId))
   );
 }

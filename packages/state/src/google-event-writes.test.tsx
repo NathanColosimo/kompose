@@ -306,3 +306,18 @@ test("an event Google made whose answer was lost is one event, however it's chan
   expect(calls.slice(1)).toEqual(["create Brunch", "update Dinner", "delete"]);
   expect(shown).toEqual(["Brunch", "Dinner", ""]);
 });
+
+test("an event whose answer was lost isn't added again once it's in another calendar", async () => {
+  const { answer, calls } = await render();
+  await make();
+  await answer("lost");
+  await moveHome();
+  await settle(() =>
+    mutations.updateEvent.mutate({
+      ...home,
+      event: { ...lunch, summary: "Brunch" },
+      eventId: lunch.id,
+    })
+  );
+  expect(calls).toEqual(["create Lunch", "move", "update Brunch"]);
+});

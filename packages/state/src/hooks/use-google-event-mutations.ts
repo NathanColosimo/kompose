@@ -212,11 +212,7 @@ export function createGoogleEventMutationOptions(
       editCachedEvents(
         queryClient,
         getGoogleEventWindowsQueryKey(variables),
-        (events) => [
-          // Listed when it's sent again after only the answer was lost.
-          ...events.filter((event) => event.id !== variables.event.id),
-          variables.event,
-        ]
+        (events) => [...events, variables.event]
       );
     },
     onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
@@ -362,9 +358,17 @@ export function deleteGoogleEventMutationOptions(
       const failed = await afterEarlierWrites(queryClient, variables).catch(
         (error: Error) => error
       );
-      return await orpc.googleCal.events.delete(input).catch((error) => {
-        throw failed ?? error;
-      });
+      try {
+        return await orpc.googleCal.events.delete(input);
+      } catch (error) {
+        if (failed) {
+          // Google refusing it is news only if it did make the event.
+          await orpc.googleCal.events.get(input).catch(() => {
+            throw failed;
+          });
+        }
+        throw error;
+      }
     },
     onMutate: async (variables: DeleteEventInput & HeldSave) => {
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);

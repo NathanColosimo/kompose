@@ -631,6 +631,8 @@ export function makeGoogleCalendarService(
                   writeEventUpdate({
                     calendarId,
                     event: {
+                      // Invited on Google's own page since.
+                      attendees: made.attendees,
                       ...buildThisOccurrenceUpdatePayload(event, made),
                       status: "confirmed",
                     },

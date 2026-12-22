@@ -98,11 +98,14 @@ test("a create whose answer was lost changes the event Google made then, and bri
     summary: "Dentist",
   };
   const newest = { ...made, summary: "Dentist, with Ana" };
+  // Invited on Google's own page since.
+  const attendees = [{ email: "ana@example.com" }];
   spyOn(Events.prototype, "create").mockRejectedValueOnce(
     new ConflictError(409, {}, "Already exists", new Headers())
   );
   spyOn(Events.prototype, "retrieve").mockResolvedValueOnce({
     ...made,
+    attendees,
     guestsCanModify: true,
     status: "cancelled",
   });
@@ -116,6 +119,7 @@ test("a create whose answer was lost changes the event Google made then, and bri
   ).toMatchObject(newest);
   expect(update).toHaveBeenLastCalledWith(made.id, {
     ...newest,
+    attendees,
     calendarId: "primary",
     guestsCanModify: true,
     status: "confirmed",

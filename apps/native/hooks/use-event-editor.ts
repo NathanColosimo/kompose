@@ -235,6 +235,7 @@ export function useAskFailedEvent() {
     newest: CreateGoogleEventVariables,
     isChanged: boolean,
     typed?:
+      | false
       | null
       | ({ edits: EventEdits; initialDraft: EventDraft } & Pick<
           TitleReading,
@@ -250,7 +251,7 @@ export function useAskFailedEvent() {
       onRetry: () => createEvent.mutate(newest),
       title: eventTitle(newest.event),
       typed: () =>
-        typed && !isChanged
+        typed
           ? { ...typed, failedId, kind: "event" }
           : {
               edits: {},
@@ -557,23 +558,26 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
+        const sent = {
+          // All of a lost one's repeat is new to Google.
+          ...payloadOf({ ...event, mode: "create" }, title),
+          id: failedId ?? sourceEvent?.id ?? newGoogleEventId(),
+        };
         let isTakenBack = false;
         const created = createEvent
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: {
-              // All of a lost one's repeat is new to Google.
-              ...payloadOf({ ...event, mode: "create" }, title),
-              id: failedId ?? sourceEvent?.id ?? newGoogleEventId(),
-            },
+            event: sent,
             onFail: (error, newest, isChanged) => {
               if (!isTakenBack) {
-                const typed = reading && {
-                  edits,
-                  initialDraft,
-                  without: reading.without,
-                };
+                // Try again sends what was changed since, and can fail too.
+                const typed = reading &&
+                  newest.event === sent && {
+                    edits,
+                    initialDraft,
+                    without: reading.without,
+                  };
                 askFailedEvent(error, newest, isChanged, typed);
               }
             },
