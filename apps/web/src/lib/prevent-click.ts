@@ -15,3 +15,15 @@ export function preventClick() {
     );
   }
 }
+
+/**
+ * For what closes as a finger lands outside it, a menu or a select: the tap's
+ * click would press what was under it.
+ */
+export function preventClickOutside({
+  detail: { originalEvent },
+}: CustomEvent<{ originalEvent: PointerEvent }>) {
+  if (originalEvent.pointerType === "touch") {
+    preventClick();
+  }
+}
