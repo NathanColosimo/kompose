@@ -115,7 +115,7 @@ export function DragChip() {
     >
       <div
         className={cn(
-          "bg-popover text-popover-foreground ring-foreground/10 absolute top-0 left-0 max-w-60 -translate-full rounded px-2 py-1 text-xs shadow-lg ring-1",
+          "bg-popover text-popover-foreground ring-foreground/10 absolute top-0 left-0 max-w-72 -translate-full rounded px-2 py-1 text-xs shadow-lg ring-1",
           landing?.type === "hours" ? "data-touch:visible" : ""
         )}
         ref={followPointer}
