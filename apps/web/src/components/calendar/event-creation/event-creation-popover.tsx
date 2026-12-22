@@ -3,22 +3,21 @@
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
@@ -77,7 +76,7 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const { block, content } = useEditorPlace(true, () => state.previewElement);
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -228,24 +227,17 @@ function CreationChooser({
 
   return (
     <Popover open>
-      <PopoverTrigger asChild>
-        <span
-          style={{
-            height: state.previewElement?.getBoundingClientRect().height ?? 20,
-            left: state.previewElement?.getBoundingClientRect().right ?? 0,
-            pointerEvents: "none",
-            position: "fixed",
-            top: state.previewElement?.getBoundingClientRect().top ?? 0,
-            width: "1px",
-          }}
-        />
-      </PopoverTrigger>
+      {/* Where its slot was, so the hours can scroll under a draft. */}
+      <PopoverAnchor
+        virtualRef={{
+          current: block && { getBoundingClientRect: () => block },
+        }}
+      />
       <PopoverContent
-        align="start"
+        {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-105 max-w-[calc(100vw-16px)] overflow-y-auto p-4"
-        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
         data-editor=""
         onEscapeKeyDown={(e) => {
           e.preventDefault();
@@ -260,9 +252,8 @@ function CreationChooser({
           focusFirstField();
         }}
         ref={contentRef}
-        // A phone has no room beside the slot, and Radix only slides a side
-        // placement up or down, so the chooser opens below it instead.
-        side={isNarrow ? "bottom" : "right"}
+        // A smaller window leaves the slot's old place outside it.
+        sticky="always"
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
