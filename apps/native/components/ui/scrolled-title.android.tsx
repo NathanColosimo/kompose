@@ -12,7 +12,8 @@ export function ScrolledTitle({
 }: ComponentProps<typeof Ios.ScrolledTitle>) {
   const [isShown, setShown] = useState(false);
   useAnimatedReaction(
-    () => offset.get() >= titleBottom,
+    // 0 until the page's own title has been measured.
+    () => titleBottom > 0 && offset.get() >= titleBottom,
     (isPast, wasPast) => {
       if (isPast !== wasPast) {
         scheduleOnRN(setShown, isPast);
