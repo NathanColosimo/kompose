@@ -132,6 +132,13 @@ describe("readEventTitle", () => {
     }
   });
 
+  test("reads an evening hour that says nothing in a task", () => {
+    expect(reading("[T:Dinner with Sam] at [S:8 or so]")).toMatchObject({
+      start: "2026-12-02 20:00:00",
+      title: "Dinner with Sam",
+    });
+  });
+
   test("reads nothing from a title that would be empty", () => {
     expect(reading("[S:Lunch]")).toEqual({
       allDay: false,

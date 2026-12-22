@@ -110,7 +110,8 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), tags: chosen, text };
+  // The model's own spans: an event reads more from them than a task ("8 or so").
+  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

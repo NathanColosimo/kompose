@@ -520,6 +520,18 @@ test.each([
   expect([result.title, result.description]).toEqual([title, note]);
 });
 
+test.each([
+  ["[T:Call mom] [S:5] for [M:a while]", "Call mom for a while", "17:00:00"],
+  ["[T:Gym] [M:45] [S:Toni]", "Gym Toni", 45],
+])(
+  "a number beside them stays a time or a length: %s",
+  (marked, title, read) => {
+    const result = fields(marked);
+    expect(result.title).toBe(title);
+    expect(result.startTime?.toString() ?? result.durationMinutes).toBe(read);
+  }
+);
+
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
   expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
