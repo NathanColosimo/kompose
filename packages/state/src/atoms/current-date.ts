@@ -75,7 +75,7 @@ export const eventWindowsAtom = atom((get) => {
   );
 });
 
-/** Internal refresh signal; components read todayPlainDateAtom or nowZonedDateTimeAtom. See useTodayTick. */
+/** Internal refresh signal; components read todayPlainDateAtom or nowZonedDateTimeAtom. See refreshTodayAtom. */
 export const todayTickAtom = atom(0);
 
 const todayPlainDateTickAtom = atom((get) => {
@@ -90,6 +90,25 @@ export const todayPlainDateAtom = selectAtom(
   (date) => date,
   (previous, next) => previous.equals(next)
 );
+
+// The day that was today when the calendar was last on today. Past midnight
+// it stays behind while the calendar does, so one watched into the new day
+// still counts as left on today.
+const followedDayAtom = atom(todayPlainDate());
+
+/** With `mayMove`, a calendar left on today goes to the new today. */
+export const refreshTodayAtom = atom(null, (get, set, mayMove: boolean) => {
+  set(todayTickAtom, (tick) => tick + 1);
+  const today = get(todayPlainDateAtom);
+  const shown = get(currentDateAtom);
+  if (shown.equals(get(followedDayAtom))) {
+    if (!mayMove || shown.equals(today)) {
+      return;
+    }
+    set(currentDateAtom, today);
+  }
+  set(followedDayAtom, today);
+});
 
 export const nowZonedDateTimeAtom = atom((get) => {
   get(todayTickAtom);

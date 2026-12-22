@@ -120,6 +120,11 @@ on window focus or visibility (`use-today-tick.ts`, mounted in
 `StateProvider`). Read them, not `Temporal.Now`, for anything that must
 change at midnight or as time passes (overdue, the now line).
 
+A calendar left on today goes to the new today on that tick, not when iOS
+calls the app active: iOS runs an overdue tick before that, so the first frame
+the app draws is right. A tick that comes far too late is how the phone knows
+that nobody was looking.
+
 ## Realtime
 
 `use-realtime-sync.ts` is the shared SSE hook. The first connection needs no

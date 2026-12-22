@@ -12,6 +12,11 @@ import type { StorageAdapter } from "./storage";
 import { setStorageAdapter } from "./storage";
 
 interface StateProviderProps {
+  /**
+   * Whether a calendar left on today may go to the new today now, never in
+   * front of somebody. Without it: once the app was suspended.
+   */
+  canMoveCalendar?: (wasSuspended: boolean) => boolean;
   children: ReactNode;
   config: StateConfig;
   storage: StorageAdapter;
@@ -21,6 +26,7 @@ interface StateProviderProps {
 
 /** Shared state hydrator for both web and native apps. */
 export function StateProvider({
+  canMoveCalendar,
   children,
   config,
   storage,
@@ -36,7 +42,7 @@ export function StateProvider({
   useHydrateAtoms([[stateConfigAtom, config]]);
   useHydrateAtoms([[queryClientAtom, queryClient]]);
 
-  useTodayTick(subscribeToResume);
+  useTodayTick(subscribeToResume, canMoveCalendar);
 
   return <>{children}</>;
 }

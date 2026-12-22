@@ -23,6 +23,7 @@ import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
+import { hasOpenEditor } from "@/lib/utils";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
@@ -134,13 +135,7 @@ export default function DashboardLayout({
     });
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
-      // Protect drafts and confirmations. Ordinary popovers (like the
-      // date picker) also have role="dialog", but are safe to leave.
-      if (
-        !document.querySelector(
-          '[data-editor], [data-slot="dialog-content"], [role="alertdialog"]'
-        )
-      ) {
+      if (!hasOpenEditor()) {
         push(`/dashboard?date=${date}`);
       }
     });
