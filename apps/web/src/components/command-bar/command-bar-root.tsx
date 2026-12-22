@@ -9,6 +9,7 @@ import {
   PlusCircleIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useState } from "react";
 import {
   CommandGroup,
   CommandItem,
@@ -49,6 +50,13 @@ export function CommandBarRoot({
   // The desktop popup is a separate window from the calendar: it has no
   // event editor to open or create in.
   const hasCalendar = selectionMode === "local";
+
+  // The search starts with the first letter, so the bar opens as fast without
+  // it. It stays when creating a task clears the text: the save isn't done.
+  const [hasTyped, setHasTyped] = useState(false);
+  if (search && !hasTyped) {
+    setHasTyped(true);
+  }
 
   const actions: Action[] = [
     {
@@ -110,23 +118,25 @@ export function CommandBarRoot({
           ))}
         </CommandGroup>
       )}
-      <FoundTasks
-        onShowAll={() => onNavigate("search-tasks", search)}
-        search={search}
-        selectionMode={selectionMode}
-      >
-        {hasCalendar ? (
-          <FoundEvents
-            onEditorClosed={onEditorClosed}
-            onShowAll={() => onNavigate("search-events", search)}
-            search={search}
-          >
-            {children}
-          </FoundEvents>
-        ) : (
-          children
-        )}
-      </FoundTasks>
+      {hasTyped && (
+        <FoundTasks
+          onShowAll={() => onNavigate("search-tasks", search)}
+          search={search}
+          selectionMode={selectionMode}
+        >
+          {hasCalendar ? (
+            <FoundEvents
+              onEditorClosed={onEditorClosed}
+              onShowAll={() => onNavigate("search-events", search)}
+              search={search}
+            >
+              {children}
+            </FoundEvents>
+          ) : (
+            children
+          )}
+        </FoundTasks>
+      )}
     </>
   );
 }
