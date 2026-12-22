@@ -20,6 +20,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -43,6 +44,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
+import { OpenMark } from "@/components/open-mark";
 import { TabTitle } from "@/components/tab-title";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -181,6 +183,7 @@ function ItemRow({
   accessibilityLabel,
   color,
   details,
+  item,
   mark,
   onPress,
   search = "",
@@ -192,6 +195,8 @@ function ItemRow({
   /** The bar's colour; none for a row with a `mark`. */
   color?: string;
   details: BlockDetail[];
+  /** What it is in `OpenItemContext`. */
+  item: string;
   mark?: ReactNode;
   onPress: () => void;
   /** The search the row was found by, whose words are tinted in it. */
@@ -205,6 +210,10 @@ function ItemRow({
   const held = useHeldPress();
   return (
     <View className="bg-background">
+      <OpenMark
+        className="bg-sidebar-accent inset-x-1.5 inset-y-px rounded-xl"
+        item={item}
+      />
       <Pressable
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
@@ -308,6 +317,7 @@ export function EventRow({
       }
       color={background}
       details={details}
+      item={eventKey(source)}
       onPress={() => onOpen(source)}
       search={search}
       struck={eventReply(source.event) === "declined"}
@@ -353,6 +363,7 @@ export function TaskRow({
               .join(", ")
       }
       details={details}
+      item={task.id}
       // Over the row, not inside it, so the row and the circle are
       // each one thing to VoiceOver.
       mark={
@@ -421,6 +432,7 @@ export function DayItemRow({
         )}
         color={isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light}
         details={details}
+        item={row.item.id}
         onPress={() => onOpenWorkout(row.item)}
         times={segmentTimes(row.item)}
         title={title}

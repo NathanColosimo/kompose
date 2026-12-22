@@ -30,6 +30,7 @@ import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSw
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import { OpenMark } from "@/components/open-mark";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import {
   FullSwipe,
@@ -469,6 +470,10 @@ export const TaskRow = React.memo(function TaskRowInner({
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
       <View className={selected ? "bg-secondary" : surface}>
+        <OpenMark
+          className="bg-sidebar-accent inset-x-1.5 inset-y-0.5 rounded-xl"
+          item={task.id}
+        />
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
             <Pressable

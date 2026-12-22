@@ -13,6 +13,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
+import { eventKey } from "@kompose/state/day-items";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
@@ -58,6 +59,11 @@ import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
+
+/** The page of the event in `eventEditorDraftAtom`. `OpenMark` reads the id. */
+export function eventPage(source: Parameters<typeof eventKey>[0]) {
+  return { params: { id: eventKey(source) }, pathname: "/event" as const };
+}
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
   return `${accountId}::${calendarId}`;

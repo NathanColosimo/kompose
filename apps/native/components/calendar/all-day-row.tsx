@@ -21,6 +21,7 @@ import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
+import { OpenMark } from "@/components/open-mark";
 import { Text } from "@/components/ui/text";
 import { formatLongDay } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, ALL_DAY_MORE_PT, allDayBarTop } from "./all-day-bars";
@@ -87,6 +88,7 @@ function BarPlace({
   hidden,
   hourHeight,
   inset,
+  item,
   style,
 }: {
   /** Something carried is over the row. */
@@ -115,6 +117,8 @@ function BarPlace({
   hourHeight: number;
   /** How far in from its first day's left edge it starts. */
   inset: number;
+  /** What it is in `OpenItemContext`. */
+  item: string;
   style: { height: number; left: number; top: number; width: number };
 }) {
   // Its size in the hours, as a block of its own day.
@@ -177,6 +181,10 @@ function BarPlace({
         ]}
       >
         <CardMenu menu={menu}>{children}</CardMenu>
+        <OpenMark
+          className="border-foreground inset-0 rounded-[5px] border-2"
+          item={item}
+        />
       </Animated.View>
     </GestureDetector>
   );
@@ -367,6 +375,7 @@ export function AllDayRow({
             hidden={!inView.has(bar.slot)}
             hourHeight={hourHeight}
             inset={left}
+            item={id}
             // A new place once its days are saved, so a dropped bar doesn't
             // keep the drag's shift.
             key={`${id}-${bar.slot}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
