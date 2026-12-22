@@ -17,7 +17,10 @@ export function startEdgeScroll(
   canDropAllDay: boolean
 ): () => void {
   // The hours grid's scroller (days-view.tsx); none in the agenda or month.
-  const scroller = document.querySelector<HTMLElement>("[data-hours-scroller]");
+  const scroller = document.querySelector<HTMLElement>(
+    // Not of the days a phone keeps to either side.
+    ":not([inert]) > [data-hours-scroller]"
+  );
   if (!scroller) {
     return () => undefined;
   }

@@ -115,6 +115,7 @@ export function AllDayRow({
                 <AllDayTaskChip task={row.item.task} />
               ) : (
                 <AllDayEventChip
+                  barId={`bar-${allDayKey(bar.item)}-${days[0]}`}
                   continuesAfter={bar.continuesAfter}
                   continuesBefore={bar.continuesBefore}
                   row={row}
@@ -279,11 +280,14 @@ function AllDayTaskChip({ task }: { task: Task }) {
 }
 
 function AllDayEventChip({
+  barId,
   continuesAfter,
   continuesBefore,
   row,
   timeZone,
 }: {
+  /** Its own on each page: on a phone two can show the same event. */
+  barId: string;
   /** The event goes on past the last day shown: its right end is open. */
   continuesAfter: boolean;
   /** The event started before the first day shown: its left end is open. */
@@ -313,7 +317,7 @@ function AllDayEventChip({
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
-    id: `bar-${key}`,
+    id: barId,
     disabled: readOnlyReason !== null,
     data: {
       type: "google-event",

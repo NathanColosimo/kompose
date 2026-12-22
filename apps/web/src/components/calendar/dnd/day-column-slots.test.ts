@@ -39,7 +39,8 @@ const TARGETS = [
 function drop(
   data: object,
   dragged: ClientRect,
-  pointer: { x: number; y: number }
+  pointer: { x: number; y: number },
+  outOfView?: string
 ) {
   const collisions = calendarCollisionDetection({
     active: { data: { current: data } },
@@ -47,6 +48,7 @@ function drop(
     droppableContainers: TARGETS.map((target) => ({
       data: { current: target.data },
       id: target.id,
+      node: { current: { closest: () => target.id === outOfView } },
     })),
     droppableRects: new Map(TARGETS.map((target) => [target.id, target.rect])),
     pointerCoordinates: pointer,
@@ -111,6 +113,13 @@ test("only what the pointer is over, or a column beside it, is a target", () => 
   // The hour labels are the first day's; the icon rail is nothing.
   expect(drop(block, card, { x: 340, y: 600 })).toBe("2026-11-09T11:00");
   expect(drop(block, card, { x: 20, y: 600 })).toBeUndefined();
+});
+
+test("a day out of view, beside a phone's day, takes no drop", () => {
+  const pointer = { x: 520, y: 600 };
+  const card = rect(500, 580, 192, 42);
+  expect(drop(block, card, pointer)).toBe("2026-11-09T11:00");
+  expect(drop(block, card, pointer, "2026-11-09")).toBe("2026-11-10T11:00");
 });
 
 test("the list takes a task from the calendar, and the all-day row anything", () => {

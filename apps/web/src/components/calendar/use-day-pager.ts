@@ -1,0 +1,76 @@
+import { currentDateAtom } from "@kompose/state/atoms/current-date";
+import { useAtomValue, useSetAtom } from "jotai";
+import type { UIEvent } from "react";
+import {
+  useDeferredValue,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { Temporal } from "temporal-polyfill";
+import { isPhoneAtom } from "@/state/sidebar";
+
+/** Pages drawn to either side: two, so a second quick swipe finds its page. */
+const PAGES_AROUND = 2;
+/** The first page's place in the strip: further back than anyone swipes. */
+const FIRST_SLOT = 500;
+
+/**
+ * On a phone the days are pages of a strip that the browser scrolls and snaps.
+ * A page keeps its place in it, so turning one never sets the scroll, which
+ * would stop the finger's. A date picked elsewhere takes the place in view.
+ */
+export function useDayPager(days: Temporal.PlainDate[]) {
+  const isPhone = useAtomValue(isPhoneAtom);
+  const setDate = useSetAtom(currentDateAtom);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState(FIRST_SLOT);
+  // Pages are added and dropped around the one the strip last came to rest on.
+  const [restSlot, setRestSlot] = useState(FIRST_SLOT);
+  const drawsAround = useDeferredValue(isPhone, false);
+  const around = drawsAround ? PAGES_AROUND : 0;
+  const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
+    const pageSlot = (drawsAround ? restSlot : slot) - around + index;
+    const offset = (pageSlot - slot) * days.length;
+    return {
+      days: offset ? days.map((day) => day.add({ days: offset })) : days,
+      slot: pageSlot,
+    };
+  });
+
+  const placeStrip = useEffectEvent(() => {
+    const strip = stripRef.current;
+    if (strip) {
+      // Not clientWidth: rounded, it's off by a page after some hundred.
+      strip.scrollLeft = slot * strip.getBoundingClientRect().width;
+    }
+  });
+  useLayoutEffect(() => {
+    if (isPhone) {
+      placeStrip();
+    }
+  }, [isPhone]);
+
+  const onSwipe = ({ currentTarget: strip }: UIEvent<HTMLDivElement>) => {
+    const { left, width } = strip.getBoundingClientRect();
+    const offsets = Array.from(strip.children, (child) =>
+      Math.abs(child.getBoundingClientRect().left - left)
+    );
+    const index = offsets.findIndex((offset) => offset < width / 2);
+    const page = pages[index];
+    // None as the phone is turned: the scroll is still the old width's.
+    if (!page?.days[0]) {
+      return;
+    }
+    if (page.slot !== slot) {
+      setSlot(page.slot);
+      setDate(page.days[0]);
+    }
+    if (offsets[index] < 1) {
+      setRestSlot(page.slot);
+    }
+  };
+
+  return { isAtRest: slot === restSlot, onSwipe, pages, slot, stripRef };
+}

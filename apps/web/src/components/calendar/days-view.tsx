@@ -1,36 +1,24 @@
 "use client";
 
-import { allDayRowLabel } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
   timezoneAtom,
-  todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import {
-  dayMetricsByDayAtom,
-  hasDayDataAtom,
-  sleepsAtom,
-} from "@kompose/state/atoms/day-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import {
   CREATE_EVENT_REQUEST_TTL_MS,
-  chooseDayCountAtom,
   createEventRequestedAtom,
-  openDayFromWeekAtom,
-  openedFromWeekAtom,
   scrollToNowRequestedAtom,
   visibleDaysAtom,
-  WEEK_DAYS,
 } from "@/state/calendar-navigation";
 import { isPhoneAtom } from "@/state/sidebar";
-import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
-import { CreationPreview } from "./event-creation/creation-preview";
+import { DaysPage } from "./days-page";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
@@ -39,14 +27,9 @@ import {
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { columnsForDay } from "./event-position";
-import { SleepBand } from "./events/sleep-band";
 import { keyboardCreateStart } from "./keyboard-create-start";
-import { DayColumn } from "./time-grid/day-column";
-import { DayHeader } from "./time-grid/day-header";
-import { GridEditContext } from "./time-grid/grid-edit";
-import { TimeGutter } from "./time-grid/time-gutter";
-import { TimedBlocks } from "./time-grid/timed-blocks";
 import { useDayItems } from "./use-day-items";
+import { useDayPager } from "./use-day-pager";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -55,8 +38,6 @@ const DEFAULT_SCROLL_HOUR = 7;
  * that the all-day row covers once it has loaded its two lanes and "+N more".
  */
 const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
-/** The all-day row's key among the pinned days. */
-const ALL_DAY_ROW = "all-day";
 /**
  * Where the hours are scrolled to, and where their scroller started on the
  * page then. Kept for when Settings or another view closes.
@@ -76,16 +57,6 @@ function scrollHours(grid: HTMLElement, top: number) {
   lastScroll = { gridTop: topOnPage(grid), top: grid.scrollTop };
 }
 
-/** A short name for the zone on `day`, such as "EST" or "GMT+1". */
-function timeZoneLabel(timeZone: string, day: Temporal.PlainDate): string {
-  const noon = day.toZonedDateTime({ plainTime: "12:00", timeZone });
-  return (
-    new Intl.DateTimeFormat(undefined, { timeZone, timeZoneName: "short" })
-      .formatToParts(noon.epochMilliseconds)
-      .find((part) => part.type === "timeZoneName")?.value ?? ""
-  );
-}
-
 export function DaysView() {
   const eventCreation = useEventCreationState();
   return (
@@ -97,8 +68,6 @@ export function DaysView() {
 
 const DaysViewInner = memo(function DaysViewInnerComponent() {
   const days = useAtomValue(visibleDaysAtom);
-  const today = useAtomValue(todayPlainDateAtom);
-  const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
@@ -115,6 +84,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }[]
   >([]);
   const visibleDays = pins[0]?.days ?? days;
+  const { isAtRest, onSwipe, pages, slot, stripRef } = useDayPager(visibleDays);
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
   // Event creation context for click-and-drag
@@ -208,6 +178,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     visibleDays,
   ]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a swipe hands both refs to the next page
   useLayoutEffect(() => {
     const grid = scrollRef.current;
     const header = headerRef.current;
@@ -231,160 +202,79 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     observer.observe(header);
     observer.observe(grid);
     return () => observer.disconnect();
-  }, []);
+  }, [slot]);
 
   const windows = useAtomValue(eventWindowsAtom);
-  const { items } = useDayItems(windows, visibleDays);
+  const { items } = useDayItems(
+    windows,
+    pages.flatMap((page) => page.days)
+  );
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
     setPins((current) => [...current, layout]);
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
-  const pinnedRow = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items;
-  const firstDay = visibleDays[0];
-  const zoneLabel = useMemo(
-    () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
-    [timeZone, firstDay]
-  );
-  // Kept while a plugin that records day data is linked, so the grid doesn't
-  // move when paging to days without data.
-  const showStatsRow = useAtomValue(hasDayDataAtom);
 
-  const sleeps = useAtomValue(sleepsAtom);
-
-  // Each day column width as percentage of the parent container
-  const dayColumnWidth = `${100 / visibleDays.length}%`;
-  const isWeek = visibleDays.length === WEEK_DAYS;
-  const openDayFromWeek = useSetAtom(openDayFromWeekAtom);
-  const chooseDayCount = useSetAtom(chooseDayCountAtom);
-  const backToWeek =
-    useAtomValue(openedFromWeekAtom) && visibleDays.length === 1
-      ? () => chooseDayCount(WEEK_DAYS)
-      : undefined;
+  /** Brings the days waiting to either side level with the hours in view. */
+  function alignPages() {
+    const hours = scrollRef.current;
+    // Not in mid-swipe, where the days just left would jump.
+    if (!(hours && isAtRest)) {
+      return;
+    }
+    const { top } = hours.getBoundingClientRect();
+    for (const other of stripRef.current?.querySelectorAll(
+      "[data-hours-scroller]"
+    ) ?? []) {
+      if (other !== hours) {
+        other.scrollTop =
+          hours.scrollTop + other.getBoundingClientRect().top - top;
+      }
+    }
+  }
+  useLayoutEffect(alignPages);
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Header row */}
-      <div className="bg-background sticky top-0 z-10 flex shrink-0 border-b">
-        {/* Above the hour labels: the time zone, and a label for the
-            all-day row. */}
-        <div className="text-muted-foreground phone:w-12 flex w-16 shrink-0 flex-col border-r text-[10px]">
-          <span
-            className={cn(
-              "flex shrink-0 items-center justify-end pr-2",
-              showStatsRow ? "h-[3.75rem]" : "h-12"
-            )}
-            title={timeZone}
-          >
-            {zoneLabel}
-          </span>
-          {/* The all-day row always shows, so paging doesn't move the grid. */}
-          <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
-            {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
-          </span>
-        </div>
-        <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
-          <div className="flex">
-            {visibleDays.map((day) => {
-              const dayKey = day.toString();
-              return (
-                <DayHeader
-                  date={day}
-                  key={dayKey}
-                  metrics={metricsByDay.get(dayKey)}
-                  onBackToWeek={backToWeek}
-                  onOpenDay={isWeek ? openDayFromWeek : undefined}
-                  showStatsRow={showStatsRow}
-                  width={dayColumnWidth}
-                />
-              );
-            })}
-          </div>
-
-          <GridEditContext
-            value={() => pinLayout(ALL_DAY_ROW, pinnedRow ?? items)}
-          >
-            <AllDayRow
-              days={visibleDays}
-              items={items}
-              pinned={pinnedRow}
-              timeZone={timeZone}
-            />
-          </GridEditContext>
-        </div>
-      </div>
-
-      {/* Scrollable hours: their labels, then the day columns */}
+    <>
+      {/* On a phone a sideways swipe goes to the next days. */}
       <div
-        className={cn(
-          "min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden",
-          roomForSheet
-        )}
-        // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
-        data-hours-scroller=""
-        onScroll={({ currentTarget: grid }) => {
-          // Not where a taller grid cut it before `measure` has run.
-          if (topOnPage(grid) === lastScroll.gridTop) {
-            lastScroll.top = grid.scrollTop;
-          }
-        }}
-        ref={scrollRef}
+        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full"
+        onScroll={onSwipe}
+        ref={stripRef}
       >
-        {/* A drag over the hour labels keeps its cursor. */}
-        <div className="flex w-full has-[.cursor-grabbing]:cursor-grabbing">
-          <TimeGutter
-            className="border-r"
-            showsNow={visibleDays.some((day) => day.equals(today))}
-          />
-          <div className="flex min-w-0 flex-1">
-            {visibleDays.map((day) => {
-              const dayKey = day.toString();
-              const pinned = pins.find((pin) => pin.day === dayKey)?.items;
-              return (
-                <DayColumn
-                  date={day}
-                  key={dayKey}
-                  onSlotDragMove={actions.onSlotDragMove}
-                  onSlotHover={actions.onSlotHover}
-                  onSlotLeave={actions.onSlotLeave}
-                  onSlotMouseDown={actions.onSlotMouseDown}
-                  onSlotMouseUp={actions.onSlotMouseUp}
-                  overlay={<CreationPreview columnDate={day} />}
-                  timeZone={timeZone}
-                  width={dayColumnWidth}
-                >
-                  {sleeps.map((sleep) => (
-                    <SleepBand
-                      asleepMinutes={sleep.details.asleepMinutes}
-                      columnDate={day}
-                      end={sleep.endAt}
-                      isNap={sleep.details.nap}
-                      key={sleep.id}
-                      start={sleep.startAt}
-                      timeZone={timeZone}
-                    />
-                  ))}
-                  <GridEditContext
-                    value={() => pinLayout(dayKey, pinned ?? items)}
-                  >
-                    <TimedBlocks
-                      day={dayKey}
-                      items={items}
-                      maxColumns={columns}
-                      pinned={pinned}
-                    />
-                  </GridEditContext>
-                </DayColumn>
-              );
-            })}
-          </div>
-        </div>
+        {pages.map((page) => {
+          const inView = page.slot === slot;
+          return (
+            <DaysPage
+              columns={columns}
+              days={page.days}
+              headerRef={inView ? headerRef : undefined}
+              hoursClassName={inView ? roomForSheet : undefined}
+              hoursRef={inView ? scrollRef : undefined}
+              inView={inView}
+              items={items}
+              key={page.slot}
+              left={`${page.slot * 100}%`}
+              onHoursScroll={({ currentTarget: grid }) => {
+                // Not where a taller grid cut it before `measure` has run.
+                if (topOnPage(grid) === lastScroll.gridTop) {
+                  lastScroll.top = grid.scrollTop;
+                }
+                alignPages();
+              }}
+              pinLayout={pinLayout}
+              pinnedItems={(day) =>
+                inView ? pins.find((pin) => pin.day === day)?.items : undefined
+              }
+            />
+          );
+        })}
       </div>
 
       {/* Event creation popover - shows after click-and-drag */}
       <EventCreationPopover />
-    </div>
+    </>
   );
 });
 

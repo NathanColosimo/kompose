@@ -338,6 +338,32 @@
   }
 }
 
+/* On a phone the hour labels stay put as the days slide: each page of days
+   (days-page.tsx) moves its own back by as much as it has moved, and clips
+   them at its edge. No script could keep up with a finger. Where the browser
+   has no view-timeline, they slide with their page. */
+.hour-labels {
+  @variant phone {
+    @supports (view-timeline: --days-page inline) {
+      position: relative;
+      z-index: 1;
+      background: var(--background);
+      /* In a swipe they can lag by a pixel, with the days in the gap. */
+      box-shadow: -1px 0 var(--background);
+      animation: hour-labels-stay linear both;
+      animation-timeline: --days-page;
+    }
+  }
+}
+@keyframes hour-labels-stay {
+  from {
+    transform: translateX(-100cqw);
+  }
+  to {
+    transform: translateX(100cqw);
+  }
+}
+
 /* What a sheet leaves in sight is dimmed, and a tap on it closes the sheet.
    Radix waits for the click, which Safari on iPhone sends for a tap on plain
    page only under a pointer cursor. It hangs on the sheet's own wrapper: a
