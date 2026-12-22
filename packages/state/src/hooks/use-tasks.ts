@@ -249,13 +249,19 @@ export function useTaskMutations() {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
     changeUndoStep(step.id, () => []);
-    const kept = step.changed.find(
-      ({ after }) => !updates.some(({ id }) => id === after.id)
+    // By ID: a step can have two changes of one task.
+    const kept = new Map(
+      step.changed
+        .filter(({ after }) => !updates.some(({ id }) => id === after.id))
+        .map(({ after }) => [after.id, after.title])
     );
-    if (kept) {
+    if (kept.size > 0) {
+      const [title] = kept.values();
       notifyError?.(
         new Error(
-          `“${kept.after.title}” has changed since, so it stays as it is.`
+          kept.size === 1
+            ? `“${title}” has changed since, so it stays as it is.`
+            : `“${title}” and ${kept.size - 1} more have changed since, so they stay as they are.`
         )
       );
     }

@@ -353,6 +353,27 @@ test("one of several that isn't saved leaves the step", async () => {
   expect(errors).toEqual(["offline"]);
 });
 
+test("one of several that fails after something else was done leaves that the next to be undone", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () =>
+    sent.at(-1)?.id === "trip" ? saved.promise : Promise.resolve([]);
+  await settle(() => changeThree({ tagIds: ["home"] }));
+  await settle(() =>
+    update({
+      id: "taxes",
+      offersUndo: true,
+      scope: "this",
+      task: { status: "done" },
+    })
+  );
+  await settle(() => saved.reject(new Error("offline")));
+  expect(notice?.message).toBe("Completed “Taxes”");
+  await settle(undoLast);
+  expect(list()?.at(-1)?.tags).toHaveLength(1);
+  await settle(undoLast);
+  expect(list()).toEqual(picked);
+});
+
 test("a task moved again elsewhere stays there", async () => {
   await settle(() => move(day("2026-12-20")));
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
@@ -360,7 +381,9 @@ test("a task moved again elsewhere stays there", async () => {
   );
   await settle(undoLast);
   expect(sent).toHaveLength(1);
-  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+  expect(errors).toEqual([
+    "“Trip” and 2 more have changed since, so they stay as they are.",
+  ]);
 });
 
 test("the notice says where a task went, and why an overdue one is still in Today", () => {
