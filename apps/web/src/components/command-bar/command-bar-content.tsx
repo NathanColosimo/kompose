@@ -66,10 +66,7 @@ export function CommandBarContent({
         } else {
           navigateToView("root");
         }
-      } else if (
-        e.key === "Tab" &&
-        (view === "create-task" || selected.startsWith("tag:"))
-      ) {
+      } else if (e.key === "Tab" && selected.startsWith("tag:")) {
         const item = e.currentTarget.querySelector<HTMLElement>(
           '[cmdk-item][aria-selected="true"]'
         );
@@ -125,7 +122,11 @@ export function CommandBarContent({
         ref={inputRef}
         value={search}
       />
-      <CommandList ref={listRef}>
+      <CommandList
+        // Rows above the pinned one that creates a task stop clear of it.
+        className="[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36"
+        ref={listRef}
+      >
         {view === "root" && (
           <CommandBarRoot
             onEditorClosed={onEditorClosed}

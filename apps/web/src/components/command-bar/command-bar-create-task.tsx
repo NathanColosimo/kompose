@@ -268,7 +268,10 @@ export function CommandBarCreateTask({
       )}
 
       {isValid && (
-        <CommandGroup heading="Create task">
+        <CommandGroup
+          className="bg-popover sticky bottom-0 z-10 not-first:border-t"
+          heading="Create task"
+        >
           <CommandItem onSelect={handleCreate} value={createItemValue}>
             <PlusCircleIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
