@@ -375,8 +375,9 @@ export function TaskRow({
             }
             checked={isDone}
             color={color}
-            // 26 by 34pt. The slop makes the target 44pt.
-            hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
+            // 26 by 34pt. The slop makes the target 44pt wide, and as tall
+            // as a row of one line.
+            hitSlop={{ bottom: 2, left: 9, right: 9, top: 2 }}
             onCheckedChange={() => onToggleTask(task)}
           />
         </View>

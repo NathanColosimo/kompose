@@ -22,6 +22,7 @@ interface CheckboxProps
   color?: string;
   disabled?: boolean;
   className?: string;
+  /** Past the top of its row, it would take taps from the row above. */
   hitSlop?: Insets;
   /** It only shows, and takes no taps. */
   inert?: boolean;
