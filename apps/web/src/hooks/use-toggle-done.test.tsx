@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { renderToString } from "react-dom/server";
 import { Temporal } from "temporal-polyfill";
+import { sidebarLeftViewSelectionAtom } from "@/state/sidebar";
 import {
   keepRowsAtom,
   restartWaitAtom,
@@ -129,6 +130,16 @@ test("ticked rows stay until the list is left alone, then leave together", async
   await wait(200);
   await wait(40);
   expect(listed()).toEqual(["done", "done", "done"]);
+});
+
+test("another list opened right after has each task as it is now", async () => {
+  const { listed, press, store } = await openList();
+  await press("milk");
+  // The one that's open.
+  store.set(sidebarLeftViewSelectionAtom, { id: "inbox", type: "base" });
+  expect(listed()).toEqual(["todo", "todo", "todo"]);
+  store.set(sidebarLeftViewSelectionAtom, { id: "upcoming", type: "base" });
+  expect(listed()).toEqual(["done", "todo", "todo"]);
 });
 
 test("a tick taken back gives the task its old time, so it keeps its place", async () => {

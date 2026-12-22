@@ -1,3 +1,4 @@
+import { keptRowsAtom } from "@kompose/state/atoms/kept-rows";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
@@ -159,13 +160,27 @@ export const sidebarLeftOpenAtom = atom(
   }
 );
 
-export const sidebarLeftViewSelectionAtom =
-  atomWithStorage<SidebarLeftViewSelection>(
-    "sidebar-left-view-selection",
-    defaultSidebarLeftViewSelection,
-    undefined,
-    { getOnInit: false }
-  );
+const savedViewSelectionAtom = atomWithStorage<SidebarLeftViewSelection>(
+  "sidebar-left-view-selection",
+  defaultSidebarLeftViewSelection,
+  undefined,
+  { getOnInit: false }
+);
+
+const listOf = (view: SidebarLeftViewSelection) =>
+  view.type === "tag" ? view.tagId : view.id;
+
+export const sidebarLeftViewSelectionAtom = atom(
+  (get) => get(savedViewSelectionAtom),
+  (get, set, view: SidebarLeftViewSelection) => {
+    // Rows are kept so nothing moves in the list that's open. Another one
+    // would have an edited task where it was before.
+    if (listOf(view) !== listOf(get(savedViewSelectionAtom))) {
+      set(keptRowsAtom, new Map());
+    }
+    set(savedViewSelectionAtom, view);
+  }
+);
 
 // The right sidebar has no content yet, so it starts closed.
 export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(
