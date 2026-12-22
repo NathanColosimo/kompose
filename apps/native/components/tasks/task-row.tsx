@@ -514,20 +514,21 @@ export const TaskRow = React.memo(function TaskRowInner({
         </Link>
         {/* Over the row, not inside it, so the row and the circle are each
             one thing to VoiceOver. The row's left padding is its space. */}
-        <Checkbox
-          accessibilityElementsHidden={selected !== null}
-          accessibilityLabel={`Done: ${task.title}`}
-          asks={selected === null && asksFirst}
-          // While selecting, the circle is the selection mark.
-          checked={selected ?? isDone}
-          // 26 by 34pt. The slop makes the target 44pt.
-          hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
-          // Android's gestures don't stop at the cover selecting lays over it.
-          inert={selected !== null}
-          onCheckedChange={toggleDone}
-          size={size.circle}
-          style={{ left: 16, position: "absolute", top: size.circleTop }}
-        />
+        <View style={{ left: 16, position: "absolute", top: size.circleTop }}>
+          <Checkbox
+            accessibilityElementsHidden={selected !== null}
+            accessibilityLabel={`Done: ${task.title}`}
+            asks={selected === null && asksFirst}
+            // While selecting, the circle is the selection mark.
+            checked={selected ?? isDone}
+            // 26 by 34pt. The slop makes the target 44pt.
+            hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
+            // Android's gestures don't stop at the cover selecting lays over it.
+            inert={selected !== null}
+            onCheckedChange={toggleDone}
+            size={size.circle}
+          />
+        </View>
         <View
           className="bg-border"
           style={{ height: StyleSheet.hairlineWidth, marginLeft: size.inset }}
