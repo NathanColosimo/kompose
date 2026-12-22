@@ -141,7 +141,7 @@ import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
-import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
+import { UNDO_NOTICE_ROOM, UndoNotice } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { sidebarTrayAtom } from "@/components/workspace/sidebar-tray";
@@ -819,6 +819,7 @@ export default function CalendarTab() {
     (task: Task) =>
       updateTaskOrAsk({
         id: task.id,
+        offersUndo: true,
         scope: "this",
         task: { status: task.status === "done" ? "todo" : "done" },
       }),
@@ -857,6 +858,7 @@ export default function CalendarTab() {
       const { task } = item;
       const update = {
         id: task.id,
+        offersUndo: true,
         scope: "this" as const,
         task: taskDropFields(item, change, timeZone),
       };
@@ -1525,6 +1527,7 @@ export default function CalendarTab() {
         timedEvents={timedEventsByDay}
         today={today}
       />
+      <UndoNotice />
       {/* Last, over the Today button too. */}
       {defaultCalendar ? (
         <EventComposer

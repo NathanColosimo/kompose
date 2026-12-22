@@ -113,6 +113,7 @@ function ScheduleTask({
     const placeWith = (scope: UpdateScope) => {
       updateTaskOrAsk({
         id: task.id,
+        offersUndo: true,
         scope,
         task: { startDate: day, startTime: time },
       });

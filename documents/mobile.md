@@ -200,6 +200,13 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   also run on the rows a list builds after it is shown.
 - A tick is written after a beat of 100 ms (`useTaskTicks`). At 300 ms the
   list answered a third of a second after the check.
+- What an action did, with Undo (`documents/state.md`), is said by one notice
+  (`undoNotice` in `components/ui/undo-notice.tsx`): above the tab bar on
+  every screen that has one, and once over the calendar in the workspace.
+  The lists keep its room at their end all the time, as a list scrolled to
+  its end moved when the room went. iOS's own undo gestures (a shake, three
+  fingers) need an `UndoManager`, which nothing in the app gives JS; an iPad
+  keyboard's ⌘Z works.
 - The done circle (`components/ui/checkbox.tsx`) is a gesture-handler tap,
   not a `Pressable`: a `Pressable` stays pressed for React Native's 130 ms
   minimum, and a quick tap's check was drawn faint for three frames.

@@ -1,8 +1,9 @@
-import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import type { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
@@ -55,7 +56,7 @@ export function useBlockMenus({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onToggleTask: (task: Task) => void;
-  removeTask: (variables: { id: string; scope: DeleteScope }) => void;
+  removeTask: ReturnType<typeof useTaskMutations>["deleteTask"]["mutate"];
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
   setLifted: (
     lifted: { day: string; event: GoogleEventSource | null; id: string } | null
@@ -94,7 +95,7 @@ export function useBlockMenus({
               ...DELETE,
               run: () =>
                 askDeleteTask(task, (scope) =>
-                  removeTask({ id: task.id, scope })
+                  removeTask({ id: task.id, offersUndo: true, scope })
                 ),
             },
           ],
