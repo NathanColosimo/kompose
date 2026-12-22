@@ -87,7 +87,7 @@ export const UNIT_WORDS: Readonly<Record<string, Unit>> = Object.fromEntries(
 export const UNIT_WORD_PATTERN = Object.keys(UNIT_WORDS).join("|");
 
 const SHORTHANDS = {
-  afternoon: "aft arvo aftn",
+  afternoon: "aft aftern arvo aftn",
   before: "b4",
   birthday: "bday",
   day: "dya dayy",
@@ -103,7 +103,8 @@ const SHORTHANDS = {
   friday: "frii",
   lunch: "lunchtime",
   mondays: "mons",
-  morning: "mornin morn mrng",
+  midnight: "midn midni",
+  morning: "mornin morn morni mrng",
   mornings: "morns",
   "mother day": "mothersday",
   "new year": "newyears newyear",
@@ -114,18 +115,17 @@ const SHORTHANDS = {
   oclock: "o'clock",
   other: "othr",
   patrick: "paddy paddys",
-  september: "sept",
   through: "thru",
-  thursday: "thur thurs thr",
+  thursday: "thr",
   today: "2day tdy",
   tomorrow:
-    "2mrw 2mro 2mrow 2moro 2morow 2morro 2morrow tmr tmrrw tmrw tmw tmro tmrow tmoro tomo tomorow tomoz tom",
-  tonight: "2nite 2night 2nyt tonite tnite",
-  tuesday: "tues",
+    "2mrw 2mro 2mrow 2moro 2morow 2morro 2morrow tmr tmrrw tmrw tmw tmro tmrow tmoro tomorow tomoz",
+  tonight: "2nite 2night 2nyt tonig tonite tnite",
   until: "til till untill",
   valentine: "vday",
   wednesday: "weds",
-  weekend: "wknd wkend",
+  weekday: "weekd",
+  weekend: "weeke wknd wkend",
   weekends: "wkends wknds",
   weekly: "wkly",
   yearly: "annually",
@@ -133,8 +133,14 @@ const SHORTHANDS = {
 
 /** Shorthand and common misspellings, to their canonical word(s). */
 export const ALIASES: Record<string, string> = {
+  // From the third letter on, so a date stays read while its word is typed.
   ...Object.fromEntries(
-    [...MONTHS, ...WEEKDAYS].map((name) => [name.slice(0, 3), name])
+    [...MONTHS, ...WEEKDAYS, "tomorrow"].flatMap((name) =>
+      Array.from({ length: name.length - 3 }, (_, index) => [
+        name.slice(0, index + 3),
+        name,
+      ])
+    )
   ),
   ...Object.fromEntries(
     UNIT_ENTRIES.flatMap(([unit, { aliases }]) =>

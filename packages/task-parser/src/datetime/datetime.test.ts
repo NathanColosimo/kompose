@@ -30,6 +30,14 @@ type Case = [
 const casesAt = (reference: Temporal.ZonedDateTime, cases: Case[]): Case[] =>
   cases.map(([text, date, time, end]) => [text, date, time, end, reference]);
 
+test("a day or month still being typed reads as the whole word", () => {
+  for (const name of ["tomorrow", "wednesday", "saturday", "january"]) {
+    for (let length = 3; length < name.length; length += 1) {
+      expect(read(name.slice(0, length))).toEqual(read(name));
+    }
+  }
+});
+
 describe("resolveWhen", () => {
   const cases: Case[] = [
     // Days and times
