@@ -81,11 +81,16 @@ export function subtaskWhen(
 
 /**
  * What an update waits on. The app asks it, and sends `update` with `flag`
- * set to the answer, or nothing on Cancel.
+ * set to the answer, or `rest` on Cancel.
  */
 export interface TaskQuestion {
   flag: "completeOpenSubtasks" | "moveSubtasksInside";
   message: string;
+  /**
+   * What Cancel still saves: the words of an editor, which has closed by
+   * now, without the change it refuses. Null when no words would be lost.
+   */
+  rest: UpdateTaskInput | null;
   title: string;
   update: UpdateTaskInput;
 }
@@ -106,15 +111,19 @@ export function questionBeforeUpdate(
   if (!task) {
     return null;
   }
+  // Only an editor saves a title: of a tick or a move, Cancel leaves nothing.
+  const isEditor = update.task.title !== undefined;
   const open = subtasks.filter((subtask) => subtask.status !== "done").length;
   if (
     update.task.status === "done" &&
     update.completeOpenSubtasks === undefined &&
     open > 0
   ) {
+    const { status: _status, ...rest } = update.task;
     return {
       flag: "completeOpenSubtasks",
       message: "Otherwise only this task is marked done.",
+      rest: isEditor ? { ...update, task: rest } : null,
       title: `Also finish ${open} open ${open === 1 ? "subtask" : "subtasks"}?`,
       update,
     };
@@ -125,9 +134,18 @@ export function questionBeforeUpdate(
     (subtask) => !isSubtaskInsideParent(subtask, next)
   );
   if (update.moveSubtasksInside === undefined && outside.length > 0) {
+    const {
+      dueDate: _dueDate,
+      startDate: _startDate,
+      startTime: _startTime,
+      ...rest
+    } = update.task;
     return {
       flag: "moveSubtasksInside",
       message: `The new dates leave these outside them: ${outside.map(({ title }) => title).join(", ")}.`,
+      rest: isEditor
+        ? { ...update, moveSubtasksInside: false, task: rest }
+        : null,
       title: "Move subtasks inside the new dates?",
       update,
     };
