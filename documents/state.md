@@ -145,7 +145,8 @@ notes (`checklist.ts`), with no dates or status of their own.
   new dates that leave subtasks outside are refused unless the update sends
   `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update
   that leaves the parent done finishes its open subtasks. The apps ask the
-  user first, from the cached tasks. A subtask's status never changes its
+  user first, from the cached tasks. Saying no still saves what was typed in
+  an editor, which has closed by then. A subtask's status never changes its
   parent's.
 - **Order:** `subtaskPosition`, then `createdAt`. A new subtask keeps the
   default 0 and `tasks.reorderSubtasks` writes positions below zero, so
