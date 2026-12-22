@@ -32,7 +32,10 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
@@ -447,6 +450,9 @@ export function useEventEditor({
       return;
     }
     if (draft.mode === "create") {
+      // The same on each try: Google may have made it, and only the answer
+      // was lost.
+      const id = newGoogleEventId();
       const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
@@ -456,7 +462,7 @@ export function useEventEditor({
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
+            event: { ...payloadOf(event, title), id },
             failureMessage: null,
           })
           .catch((error) => {
