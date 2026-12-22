@@ -2,6 +2,7 @@ import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
+  recurrenceFromOccurrence,
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
 } from "./recurrence-utils";
@@ -720,9 +721,17 @@ export function makeGoogleCalendarService(
       }
 
       const originalRecurrence = [...master.recurrence];
+      const remaining = recurrenceFromOccurrence(
+        originalRecurrence,
+        master.start,
+        occurrenceStart
+      );
+      // A rule changed in this edit already says how long the new series is.
       const recurrence = event.recurrence?.length
-        ? event.recurrence
-        : master.recurrence;
+        ? event.recurrence.map(
+            (line) => remaining[originalRecurrence.indexOf(line)] ?? line
+          )
+        : remaining;
 
       const truncatedRecurrence = truncateRecurrenceForFollowing(
         master.recurrence,
@@ -1021,7 +1030,11 @@ export function makeGoogleCalendarService(
       const newSeriesPayload = sanitizeEventPayload({
         ...master,
         ...currentEvent,
-        recurrence: master.recurrence,
+        recurrence: recurrenceFromOccurrence(
+          originalRecurrence,
+          master.start,
+          occurrenceStart
+        ),
       });
 
       const restoreMasterRecurrence = Effect.tryPromise({

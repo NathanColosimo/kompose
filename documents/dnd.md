@@ -88,8 +88,8 @@ The slot under a drag is worked out from geometry in
 - **A recurring event's occurrence asks for the scope first,** in the
   shared scope dialog (`eventSaveDisabledScopes`). Updates to the master
   keep its date and all-day setting. This includes This and following
-  on the first occurrence. Later splits copy the rule verbatim, so drops
-  can split only a single uncounted RRULE that includes the new start.
+  on the first occurrence. Later splits copy the rule and shorten only its
+  COUNT, so drops can split only a single RRULE that includes the new start.
   With an UNTIL, a split must also keep the date and all-day setting.
   Recurring tasks ask this-or-following in the same dialog.
 - The series loads from the moment an occurrence's drag starts, so the

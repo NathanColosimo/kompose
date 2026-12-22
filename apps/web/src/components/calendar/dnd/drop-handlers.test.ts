@@ -269,7 +269,7 @@ test("moving within Sunday in LA can cross midnight for a New York series", () =
   expect(scopes("2026-12-14T00:00:00-05:00")).toEqual({});
 });
 
-test("a split must not restart COUNT or keep a timed UNTIL on an all-day event", () => {
+test("a split must not keep a timed UNTIL on an all-day event", () => {
   const at = (day: number) => ({ dateTime: `2026-12-${day}T09:00:00Z` });
   const event = {
     id: "third",
@@ -299,12 +299,12 @@ test("a split must not restart COUNT or keep a timed UNTIL on an all-day event",
       },
       "UTC"
     ).disabled;
-  for (const end of ["COUNT=4", "UNTIL=20261214T090000Z"]) {
-    expect(scopes(end, allDay)).toEqual({ all: true, following: true });
-  }
+  const timed = "UNTIL=20261214T090000Z";
+  expect(scopes(timed, allDay)).toEqual({ all: true, following: true });
+  expect(scopes("COUNT=4", allDay)).toEqual({ all: true, following: false });
   const later = { ...event, start: { dateTime: "2026-12-13T09:30:00Z" } };
-  expect(scopes("COUNT=4", later)).toEqual({ following: true });
-  expect(scopes("UNTIL=20261214T090000Z", later)).toEqual({});
+  expect(scopes("COUNT=4", later)).toEqual({});
+  expect(scopes(timed, later)).toEqual({});
 });
 
 test("a split needs one rule that includes the dropped day", () => {
