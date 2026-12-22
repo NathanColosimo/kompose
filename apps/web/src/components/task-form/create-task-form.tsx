@@ -1,6 +1,6 @@
 "use client";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { TaskCreateForm } from "./task-edit-popover";
 
 export function CreateTaskForm({
@@ -23,8 +24,15 @@ export function CreateTaskForm({
   defaultStartDate: Temporal.PlainDate | null;
 }) {
   const [open, setOpen] = useState(false);
+  const { leave, question } = useDiscardQuestion();
+  const hasChangesRef = useRef<(() => boolean) | null>(null);
   return (
-    <Dialog onOpenChange={setOpen} open={open}>
+    <Dialog
+      onOpenChange={(nextOpen) =>
+        leave(!nextOpen && hasChangesRef.current?.(), () => setOpen(nextOpen))
+      }
+      open={open}
+    >
       <DialogTrigger asChild>
         <Button className="size-8" size="icon" variant="ghost">
           <Plus className="size-4" />
@@ -37,6 +45,7 @@ export function CreateTaskForm({
         </DialogHeader>
         {open && (
           <TaskCreateForm
+            hasChangesRef={hasChangesRef}
             initialValues={{
               startDate: defaultStartDate,
               // An Inbox task has no dates, as on the phone: due tomorrow,
@@ -50,6 +59,7 @@ export function CreateTaskForm({
             onCreated={() => setOpen(false)}
           />
         )}
+        {question}
       </DialogContent>
     </Dialog>
   );

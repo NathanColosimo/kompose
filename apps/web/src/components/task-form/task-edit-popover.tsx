@@ -35,7 +35,9 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
+  haveTaskTagIdsChanged,
   resolveTaskRecurrenceForEditor,
+  taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
@@ -51,7 +53,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
-import type { ReactElement, ReactNode, RefObject } from "react";
+import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 import {
   useCallback,
   useEffect,
@@ -90,6 +92,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -212,6 +215,15 @@ export function TaskEditPopover({
     setOverId(null);
     setIsAddingSubtask(false);
   }, []);
+  const { isAsking, leave, question } = useDiscardQuestion();
+  // Each form on show or underneath says whether it has unsaved changes.
+  const taskChangedRef = useRef<(() => boolean) | null>(null);
+  const overChangedRef = useRef<(() => boolean) | null>(null);
+  const subtaskChangedRef = useRef<(() => boolean) | null>(null);
+  const leaveSubtask = () =>
+    leave(subtaskChangedRef.current?.(), () => setIsAddingSubtask(false));
+  const leaveOver = (id: string) =>
+    leave(overChangedRef.current?.(), () => showTask(id));
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   // Radix types the trigger as a button; the child here can be any element.
@@ -268,16 +280,21 @@ export function TaskEditPopover({
           e.preventDefault();
           // Back to the form underneath, if any.
           if (isAddingSubtask) {
-            setIsAddingSubtask(false);
+            leaveSubtask();
           } else if (over) {
-            setOverId(null);
+            leaveOver(task.id);
           } else {
-            handleCancel();
+            leave(taskChangedRef.current?.(), handleCancel);
           }
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
-          handleCancel();
+          leave(
+            [taskChangedRef, overChangedRef, subtaskChangedRef].some((ref) =>
+              ref.current?.()
+            ),
+            handleCancel
+          );
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
@@ -287,33 +304,33 @@ export function TaskEditPopover({
       >
         <TaskEditForm
           editorRef={contentRef}
+          hasChangesRef={taskChangedRef}
           hidden={over !== undefined || isAddingSubtask}
           key={task.id}
           onAddSubtask={() => setIsAddingSubtask(true)}
           onClose={handleCancel}
           onShowTask={showTask}
-          open={open && !over && !isAddingSubtask}
+          open={open && !over && !isAddingSubtask && !isAsking}
           task={task}
         />
         {over ? (
           <TaskEditForm
             editorRef={contentRef}
+            hasChangesRef={overChangedRef}
             hidden={isAddingSubtask}
             key={over.id}
             onAddSubtask={() => setIsAddingSubtask(true)}
             onClose={() => setOverId(null)}
-            onShowTask={showTask}
-            open={open && !isAddingSubtask}
+            onShowTask={leaveOver}
+            open={open && !isAddingSubtask && !isAsking}
             task={over}
           />
         ) : null}
         {isAddingSubtask ? (
           <>
-            <SubtaskParentLink
-              onOpen={() => setIsAddingSubtask(false)}
-              parent={shown}
-            />
+            <SubtaskParentLink onOpen={leaveSubtask} parent={shown} />
             <TaskCreateForm
+              hasChangesRef={subtaskChangedRef}
               // Starts today, or on the nearest day inside the parent's dates.
               initialValues={moveSubtaskInsideParent(
                 { dueDate: null, startDate: today },
@@ -324,6 +341,7 @@ export function TaskEditPopover({
             />
           </>
         ) : null}
+        {question}
       </PopoverContent>
     </Popover>
   );
@@ -401,6 +419,7 @@ function TaskDoneButton({
 /** Edits a task: Save, Mark done and Delete, with the scope question for a series. */
 function TaskEditForm({
   editorRef,
+  hasChangesRef,
   hidden,
   task: initialTask,
   onAddSubtask,
@@ -409,6 +428,7 @@ function TaskEditForm({
   open,
 }: {
   task: Task;
+  hasChangesRef: Ref<() => boolean>;
   /** Another form is shown over it. */
   hidden: boolean;
   /** Show the form for a new subtask of this task. */
@@ -508,6 +528,22 @@ function TaskEditForm({
   } = form;
 
   useSyncedSchedule(task, setValue);
+
+  // Against the task as it is now, not as it opened: a move or a tick made
+  // here is already saved, and an edit put back is no change.
+  useImperativeHandle(hasChangesRef, () => () => {
+    const values = getValues();
+    return (
+      isDirty &&
+      (haveTaskCoreFieldsChanged({ next: values, previous: task }) ||
+        JSON.stringify(values.links) !== JSON.stringify(task.links) ||
+        !taskRecurrenceEquals(resolvedRecurrence, values.recurrence) ||
+        haveTaskTagIdsChanged(
+          task.tags.map((tag) => tag.id),
+          values.tagIds
+        ))
+    );
+  });
 
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
@@ -791,12 +827,14 @@ function TaskEditForm({
 
 export function TaskCreateForm({
   createInteropRef,
+  hasChangesRef,
   initialValues,
   submitRef,
   onCreated,
   parent,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
+  hasChangesRef: Ref<() => boolean>;
   initialValues: Partial<TaskFormValues>;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
@@ -883,6 +921,13 @@ export function TaskCreateForm({
     [submit]
   );
   useImperativeHandle(submitRef, () => submit);
+  // Against the props: the Event tab hands its words over as `initial`.
+  useImperativeHandle(
+    hasChangesRef,
+    () => () =>
+      JSON.stringify({ ...initial, ...edits }) !==
+      JSON.stringify(buildTaskCreateValues(initialValues))
+  );
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
       setInitial(
