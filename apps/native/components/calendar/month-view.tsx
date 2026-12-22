@@ -217,6 +217,7 @@ function EventDot({ source }: { source: GoogleEventSource }) {
 function DayNumber({
   count,
   day,
+  hasFailed,
   isOutside,
   isSelected,
   isToday,
@@ -224,11 +225,13 @@ function DayNumber({
 }: {
   count: number;
   day: Temporal.PlainDate;
+  hasFailed: boolean;
   isOutside: boolean;
   isSelected: boolean;
   isToday: boolean;
   scale: number;
 }) {
+  const emptyText = hasFailed ? "not loaded" : "nothing planned";
   return (
     <View
       className={`flex-1 ${isOutside ? "opacity-40" : ""}`}
@@ -241,7 +244,7 @@ function DayNumber({
         accessibilityLabel={[
           isToday ? "Today" : null,
           formatLongDay(day),
-          count === 0 ? "nothing planned" : plural(count, "item"),
+          count === 0 ? emptyText : plural(count, "item"),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -274,6 +277,7 @@ function daysWide(days: number) {
  * follows a finger on the list without a layout.
  */
 const WeekRow = memo(function WeekRowInner({
+  hasDayFailed,
   index,
   items,
   lines,
@@ -285,6 +289,7 @@ const WeekRow = memo(function WeekRowInner({
   todayKey,
   weekKey,
 }: {
+  hasDayFailed: (day: Temporal.PlainDate) => boolean;
   index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
@@ -326,6 +331,7 @@ const WeekRow = memo(function WeekRowInner({
         <DayNumber
           count={days[column]?.count ?? 0}
           day={day}
+          hasFailed={hasDayFailed(day)}
           isOutside={day.month !== month.month}
           isSelected={day.toString() === selectedKey}
           isToday={day.toString() === todayKey}
@@ -449,6 +455,7 @@ const MonthPage = memo(function MonthPageInner({
 });
 
 export function MonthView({
+  hasDayFailed,
   hasFailed,
   items,
   onCreate,
@@ -460,7 +467,9 @@ export function MonthView({
   tasks,
   today,
 }: {
-  /** Something couldn't load, so a day with nothing on it may not be free. */
+  /** Whether a day with nothing on it may only look free. */
+  hasDayFailed: (day: Temporal.PlainDate) => boolean;
+  /** Something in the grid couldn't load. */
   hasFailed: boolean;
   items: ItemsByDay;
   onCreate: (day: Temporal.PlainDate) => void;
@@ -816,6 +825,7 @@ export function MonthView({
                     }}
                   >
                     <MonthPage
+                      hasDayFailed={hasDayFailed}
                       items={items}
                       lines={lines}
                       monthKey={page}
@@ -855,6 +865,7 @@ export function MonthView({
             bottomInset={tabBarHeight}
             day={date}
             dragDown={dragDown}
+            hasDayFailed={hasDayFailed(date)}
             hasFailed={hasFailed}
             onClose={closeList}
             onCreate={onCreate}

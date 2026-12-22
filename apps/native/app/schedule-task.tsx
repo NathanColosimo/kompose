@@ -138,7 +138,7 @@ function ScheduleTask({
     </View>
   );
   if (hasFailedToLoad(tasksQuery)) {
-    empty = <LoadFailed what="tasks" />;
+    empty = <LoadFailed tasks />;
   } else if (query) {
     empty = (
       <NoResults

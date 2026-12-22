@@ -101,10 +101,7 @@ import {
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
-import {
-  CalendarLoadFailed,
-  useFailedParts,
-} from "@/components/calendar/calendar-load-failed";
+import { CalendarLoadFailed } from "@/components/calendar/calendar-load-failed";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -160,6 +157,8 @@ import {
   eventEditorDraftAtom,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
+import type { CalendarView } from "@/hooks/use-failed-days";
+import { useFailedDays } from "@/hooks/use-failed-days";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -354,8 +353,6 @@ type TabsNavigation = NavigationProp<
   object,
   { tabPress: { data: unknown } }
 >;
-
-type CalendarView = "days" | "agenda" | "month";
 
 /**
  * The view shown, by name ("Week", "3 days"), and what ‹ and › turn it by
@@ -851,11 +848,14 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
-  const failed = useFailedParts({
-    count: shownCount,
+  const tasksFailed = hasFailedToLoad(tasksQuery);
+  const { eventsFailed, hasDayFailed, hasFailed } = useFailedDays({
+    count: pager.count,
     failedMonths,
-    first: firstShown,
-    isAgenda,
+    first: pager.date,
+    picked: currentDate,
+    tasksFailed,
+    view,
   });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   const askTaskQuestion = useSetAtom(taskQuestionAtom);
@@ -1278,7 +1278,7 @@ export default function CalendarTab() {
       {isAgenda ? (
         <Agenda
           earlier={agendaDays.earlier}
-          hasFailed={failed !== ""}
+          hasFailed={hasFailed}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
@@ -1493,7 +1493,8 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
-          hasFailed={failed !== ""}
+          hasDayFailed={hasDayFailed}
+          hasFailed={hasFailed}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>
@@ -1520,12 +1521,16 @@ export default function CalendarTab() {
         // the bar has Today.
         way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
-      <CalendarLoadFailed trayHeight={trayHeight} what={failed} />
+      <CalendarLoadFailed
+        events={eventsFailed}
+        tasks={tasksFailed}
+        trayHeight={trayHeight}
+      />
       <DragSessionContext value={dragSession}>
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
-          hasFailed={hasFailedToLoad(tasksQuery)}
+          hasFailed={tasksFailed}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

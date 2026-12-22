@@ -172,15 +172,16 @@ export const googleCalendarsFailedAtom = atom(
       ))
 );
 
-/** Whether a Google account loads nothing until it is reconnected in Settings. */
-export const googleNeedsReconnectAtom = atom((get) =>
-  Boolean(
-    get(pluginConnectionsQueryAtom).data?.some(
-      ({ pluginId, status }) =>
-        pluginId === "google-calendar" && status === "needs-reauth"
-    )
-  )
-);
+/** Whether no Google account loads anything until one is reconnected in Settings. */
+export const googleNeedsReconnectAtom = atom((get) => {
+  const accounts = (get(pluginConnectionsQueryAtom).data ?? []).filter(
+    ({ pluginId }) => pluginId === "google-calendar"
+  );
+  return (
+    accounts.length > 0 &&
+    accounts.every(({ status }) => status === "needs-reauth")
+  );
+});
 
 export const calendarSelectionAtom = atom(
   (get) => {

@@ -55,7 +55,7 @@ const FIRST_CHIPS = 12;
 const MORE_CHIPS = 30;
 /** The tray's gap to the tab bar under it, and to the screen's sides. */
 const TRAY_MARGIN_PT = 8;
-const MAX_TRAY_TEXT_SCALE = 1.3;
+export const MAX_TRAY_TEXT_SCALE = 1.3;
 /** While a chip's task is over the hours, the chip is its faint place. */
 const CARRIED_AWAY_OPACITY = 0.35;
 /** The tray while an event is carried, which it doesn't take. */

@@ -165,22 +165,37 @@ test("the calendars failed to load once a request fails and none are listed", as
   }
 });
 
-test("an account that lost access asks to be reconnected, not tried again", async () => {
+test("Google asks to be reconnected only when every account lost access", async () => {
   const { client, store } = createHarness([]);
-  client.setQueryData(
-    PLUGIN_CONNECTIONS_QUERY_KEY,
-    connections(null)
-      .slice(0, 1)
-      .map((connection) => ({ ...connection, status: "needs-reauth" }))
-  );
   const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
+  const lose = (...lost: string[]) => {
+    client.setQueryData(
+      PLUGIN_CONNECTIONS_QUERY_KEY,
+      connections(null).map((connection) =>
+        lost.includes(connection.providerAccountId ?? "")
+          ? { ...connection, status: "needs-reauth" }
+          : connection
+      )
+    );
+    return subscribersNotified();
+  };
   try {
+    await lose("personal");
     await client.cancelQueries();
-    await client.prefetchQuery({
-      queryFn: () => Promise.reject(new Error("no access")),
-      queryKey: getGoogleCalendarsQueryKey("personal"),
-    });
+    await Promise.all(
+      ["personal", "work"].map((account) =>
+        client.prefetchQuery({
+          queryFn: () => Promise.reject(new Error("no answer")),
+          queryKey: getGoogleCalendarsQueryKey(account),
+        })
+      )
+    );
     await subscribersNotified();
+    // Trying again can still bring back the other account's.
+    expect(store.get(calendarSelectionAtom).emptyText).toBe(
+      "Couldn't load your calendars"
+    );
+    await lose("personal", "work");
     expect(store.get(calendarSelectionAtom).emptyText).toBe(
       "Reconnect Google in Settings"
     );

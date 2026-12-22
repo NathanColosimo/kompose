@@ -164,7 +164,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
             {tag.name}
           </Text>
         </View>
-        {hasFailed ? <LoadFailed what="tasks" /> : null}
+        {hasFailed ? <LoadFailed tasks /> : null}
         {empty && !hasFailed ? (
           <Text className="text-muted-foreground px-8 pt-16 text-center">
             {empty}

@@ -10,13 +10,16 @@ import { cn } from "@/lib/utils";
 /** In place of a list with nothing to show because it couldn't load. */
 export function LoadFailed({
   className,
+  events = false,
   maxTextScale,
-  what,
+  tasks = false,
 }: {
   className?: string;
+  /** The events are among what couldn't load. */
+  events?: boolean;
   maxTextScale?: number;
-  /** "tasks" or "events". */
-  what: string;
+  /** The tasks are. */
+  tasks?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -25,7 +28,7 @@ export function LoadFailed({
   });
   // Trying again can bring back tasks, but not the events of such an account.
   const needsReconnect = useAtomValue(googleNeedsReconnectAtom);
-  const reconnects = needsReconnect && what === "events";
+  const reconnects = needsReconnect && !tasks;
   let action = retry.isPending ? "Trying again…" : "Try again";
   if (reconnects) {
     action = "Open Settings";
@@ -45,7 +48,7 @@ export function LoadFailed({
       >
         {reconnects
           ? "Reconnect Google in Settings."
-          : `Couldn't load your ${what}.`}
+          : `Couldn't load your ${[events && "events", tasks && "tasks"].filter(Boolean).join(" and ")}.`}
       </Text>
       <Text
         className="font-sans-medium pt-1"

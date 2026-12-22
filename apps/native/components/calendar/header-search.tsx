@@ -119,7 +119,7 @@ function EventSearchResults({
     empty = hint("Searching…");
   } else if (query) {
     empty = calendarsFailed ? (
-      <LoadFailed what="events" />
+      <LoadFailed events />
     ) : (
       <NoResults message={`No events match “${query}”`} />
     );

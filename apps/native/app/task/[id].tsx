@@ -24,7 +24,7 @@ export default function EditTaskScreen() {
   const task = found ?? lastSeen;
 
   if (!task && hasFailedToLoad(tasksQuery)) {
-    return <LoadFailed className="flex-1 justify-center pt-0" what="tasks" />;
+    return <LoadFailed className="flex-1 justify-center pt-0" tasks />;
   }
   if (!task) {
     return (

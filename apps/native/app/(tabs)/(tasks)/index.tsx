@@ -418,7 +418,7 @@ function useListItems(list: string, search: string) {
     );
   }
   if (hasFailedToLoad(tasksQuery)) {
-    empty = <LoadFailed what="tasks" />;
+    empty = <LoadFailed tasks />;
   } else if (tasksQuery.isLoading) {
     empty = <EmptyMessage>Loading tasks…</EmptyMessage>;
   }

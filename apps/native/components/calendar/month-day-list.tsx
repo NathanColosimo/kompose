@@ -22,6 +22,7 @@ export function MonthDayList({
   bottomInset,
   day,
   dragDown,
+  hasDayFailed,
   hasFailed,
   onClose,
   onCreate,
@@ -40,7 +41,8 @@ export function MonthDayList({
   bottomInset: number;
   day: Temporal.PlainDate;
   dragDown: PanGesture;
-  /** Something couldn't load, so a day with nothing on it may not be free. */
+  hasDayFailed: boolean;
+  /** Something in the month's grid couldn't load. */
   hasFailed: boolean;
   onClose: () => void;
   onCreate: (day: Temporal.PlainDate) => void;
@@ -59,7 +61,7 @@ export function MonthDayList({
 }) {
   const daysAway = today.until(day).days;
   const spoken = formatLongDay(day);
-  const emptyText = hasFailed ? "Not loaded" : "Nothing planned";
+  const emptyText = hasDayFailed ? "Not loaded" : "Nothing planned";
   const itemRow = (row: DayItem) => (
     <DayItemRow
       key={itemKey(row)}
