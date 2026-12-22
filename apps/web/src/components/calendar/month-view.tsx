@@ -98,15 +98,15 @@ export function MonthView() {
     if (!weeksElement) {
       return;
     }
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        setWeekHeight(entry.contentRect.height / MONTH_WEEKS);
-        // The weekday names' height changes with it, and so the weeks'.
-        setRem(
-          Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-        );
-      }
-    });
+    const measure = () => {
+      setWeekHeight(weeksElement.getBoundingClientRect().height / MONTH_WEEKS);
+      const { fontSize } = getComputedStyle(document.documentElement);
+      setRem(Number.parseFloat(fontSize));
+    };
+    // Before the first paint, or its bars would come after it.
+    measure();
+    // Larger text makes the weekday names taller, and so the weeks lower.
+    const observer = new ResizeObserver(measure);
     observer.observe(weeksElement);
     return () => observer.disconnect();
   }, []);
