@@ -109,6 +109,9 @@ export function Checkbox({
           disabled && "opacity-50",
           className
         )}
+        // The gesture's room to miss, claimed from what is under it too: on
+        // Android a tap there also reached the row, which opened its page.
+        hitSlop={hitSlop}
         // VoiceOver's double tap, which the gesture never sees.
         onAccessibilityTap={
           disabled ? undefined : () => onCheckedChange(!checked)
