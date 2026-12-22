@@ -113,7 +113,11 @@ export function RecurrenceEditor({
           <span className="truncate">{displayText}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[320px] space-y-4 p-4">
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-80 space-y-4 overflow-y-auto p-4"
+        collisionPadding={8}
+      >
         <RecurrenceForm
           onChange={onChange}
           onClose={() => setOpen(false)}
@@ -162,7 +166,7 @@ function RecurrenceForm({
           }
           value={freq}
         >
-          <SelectTrigger className="h-8 w-[120px] text-xs" id={frequencyId}>
+          <SelectTrigger className="h-8 w-30 text-xs" id={frequencyId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -202,7 +206,7 @@ function RecurrenceForm({
       {freq === "WEEKLY" && (
         <div className="space-y-2">
           <span className="text-muted-foreground text-xs">On days</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {TASK_RECURRENCE_DAYS.map((day) => {
               const active = byDay.includes(day.value);
               return (

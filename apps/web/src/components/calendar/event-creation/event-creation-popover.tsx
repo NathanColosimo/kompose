@@ -237,7 +237,7 @@ function CreationChooser({
         {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
         data-editor=""
         onEscapeKeyDown={(e) => {
           e.preventDefault();
@@ -266,7 +266,10 @@ function CreationChooser({
             {/* Wraps the buttons under the choices on a phone. */}
             <div className="flex flex-wrap items-center gap-2">
               {/* A click focuses its tab, after the panel's own focus. */}
-              <TabsList onClick={focusFirstField}>
+              <TabsList
+                className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
+                onClick={focusFirstField}
+              >
                 <TabsTrigger value="event">Event</TabsTrigger>
                 <TabsTrigger value="task">Task</TabsTrigger>
                 <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
