@@ -1,5 +1,4 @@
 import { formatDayLabel, moveEventStart } from "@kompose/state/temporal-utils";
-import { Switch } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import type {
   EventDraft,
@@ -17,7 +16,7 @@ import {
   FormRow,
 } from "@/components/form/form";
 import { FormTimePicker } from "@/components/form/wheels";
-import { useColor } from "@/hooks/use-color";
+import { Switch } from "@/components/ui/switch";
 import { formatPlainTime } from "@/lib/time-format";
 
 export function EventTimeRows({
@@ -33,8 +32,6 @@ export function EventTimeRows({
   togglePicker: (picker: EventPicker) => void;
   updateDraft: (updater: (current: EventDraft) => EventDraft) => void;
 }) {
-  const textColor = useColor("text");
-  const backgroundColor = useColor("background");
   const startTime = draft.allDay ? null : draft.startTime;
   const endTime = draft.allDay ? null : draft.endTime;
 
@@ -71,8 +68,6 @@ export function EventTimeRows({
                 startTime: current.startTime ?? DEFAULT_START_TIME,
               }));
             }}
-            thumbColor={draft.allDay ? backgroundColor : undefined}
-            trackColor={{ true: textColor }}
             value={draft.allDay}
           />
         }

@@ -1,6 +1,6 @@
 import { Picker } from "@expo/ui/community/picker";
 import { DateTimePicker, Host } from "@expo/ui/jetpack-compose";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
@@ -22,26 +22,23 @@ export const FormTimePicker: typeof Ios.FormTimePicker = ({
   value,
 }) => {
   const { colorScheme } = useColorScheme();
-  const shown = useRef(value);
+  const [shown, setShown] = useState(value);
   const [drawnFrom, setDrawnFrom] = useState(() => plainTimeToDate(value));
-  useLayoutEffect(() => {
-    if (!value.equals(shown.current)) {
-      shown.current = value;
-      setDrawnFrom((last) => {
-        const next = plainTimeToDate(value);
-        next.setMilliseconds((last.getMilliseconds() + 1) % 1000);
-        return next;
-      });
-    }
-  }, [value]);
+  // The page has another time than the clock, as when it moved a pick.
+  if (!value.equals(shown)) {
+    const next = plainTimeToDate(value);
+    next.setMilliseconds((drawnFrom.getMilliseconds() + 1) % 1000);
+    setShown(value);
+    setDrawnFrom(next);
+  }
 
   function reported(date: Date) {
     const time = dateToPlainTime(date);
     if (
       date.getMilliseconds() === drawnFrom.getMilliseconds() &&
-      !time.equals(shown.current)
+      !time.equals(shown)
     ) {
-      shown.current = time;
+      setShown(time);
       onChange(time);
     }
   }
