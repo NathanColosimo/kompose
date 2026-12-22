@@ -110,7 +110,7 @@ function DashboardCalendarToolbar() {
           <>
             <Button
               aria-label={`Previous ${unit}`}
-              className="text-muted-foreground phone:w-10"
+              className="text-muted-foreground phone:-ml-2 phone:w-10"
               onClick={() => turnPage(-1)}
               size="icon-lg"
               variant="ghost"
@@ -261,7 +261,7 @@ function DatePopover() {
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
-          className="min-w-0 shrink gap-1.5 px-2 text-base font-medium"
+          className="phone:gap-1 phone:px-1 min-w-0 shrink gap-1.5 px-2 text-base font-medium"
           size="lg"
           variant="ghost"
         >
