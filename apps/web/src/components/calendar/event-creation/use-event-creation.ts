@@ -22,6 +22,7 @@ import { Temporal } from "temporal-polyfill";
 import { isSameDay } from "@/lib/temporal-utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
+import type { NewItemSlot, ShowSlot } from "./create-form-shared";
 
 export const DEFAULT_EVENT_DURATION_MINUTES = 30;
 
@@ -54,6 +55,8 @@ interface EventCreationActions {
   onSlotMouseDown: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotMouseUp: () => void;
   setPreviewElement: (element: HTMLDivElement | null) => void;
+  /** For the form on show; see `useSlotFromForm`. */
+  showSlot: ShowSlot;
 }
 
 interface EventCreationContextValue {
@@ -65,6 +68,8 @@ interface EventCreationContextValue {
     start: Temporal.ZonedDateTime;
     end: Temporal.ZonedDateTime;
   } | null;
+  /** Where the open form would save its item. */
+  slot: NewItemSlot | null;
   state: EventCreationState;
 }
 
@@ -101,6 +106,7 @@ export function useEventCreationState(): EventCreationContextValue {
   const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
 
   const [state, setState] = useState<EventCreationState>(initialState);
+  const [formSlot, showSlot] = useState<NewItemSlot | null>();
 
   const defaultCalendar = useMemo(() => {
     // New events go to a calendar the user can write to: the primary one if
@@ -353,6 +359,7 @@ export function useEventCreationState(): EventCreationContextValue {
       onSlotMouseDown,
       onSlotMouseUp,
       setPreviewElement,
+      showSlot,
     }),
     [
       onSlotHover,
@@ -409,8 +416,9 @@ export function useEventCreationState(): EventCreationContextValue {
       actions,
       eventUnavailableReason,
       popoverTimes,
+      slot: formSlot === undefined ? popoverTimes : formSlot,
       state: resolvedState,
     }),
-    [resolvedState, actions, eventUnavailableReason, popoverTimes]
+    [resolvedState, actions, eventUnavailableReason, formSlot, popoverTimes]
   );
 }

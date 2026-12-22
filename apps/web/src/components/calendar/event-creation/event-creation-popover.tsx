@@ -311,6 +311,11 @@ function CreationChooser({
                   onDelete={() => undefined}
                   onSave={handleSave}
                   open
+                  showSlot={
+                    shownMode === "event" && !isPicking
+                      ? actions.showSlot
+                      : undefined
+                  }
                   start={startDate}
                 />
               ) : (
@@ -328,6 +333,11 @@ function CreationChooser({
               <TaskCreateForm
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
+                showSlot={
+                  shownMode === "task" && !isPicking
+                    ? actions.showSlot
+                    : undefined
+                }
                 submitRef={taskSubmitRef}
               />
             </TabsContent>

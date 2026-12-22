@@ -5,7 +5,7 @@ import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
-import { eventKey } from "@kompose/state/day-items";
+import { daySegment, eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -22,6 +22,7 @@ import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
+import { useEventCreation } from "./event-creation/use-event-creation";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
@@ -116,11 +117,16 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
     id: `all-day-${date}`,
     data: { type: "all-day" },
   });
+  const { slot } = useEventCreation();
+  const isInSlot =
+    slot?.allDay &&
+    daySegment(slot.start, slot.end, date, slot.start.timeZoneId) !== null;
   return (
     <div
       className={cn(
         "border-border flex-1 border-r last:border-r-0",
-        isOver && "bg-primary/15 ring-primary/60 ring-2 ring-inset"
+        (isOver || isInSlot) &&
+          "bg-primary/15 ring-primary/60 ring-2 ring-inset"
       )}
       ref={setNodeRef}
     />

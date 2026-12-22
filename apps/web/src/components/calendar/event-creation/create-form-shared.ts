@@ -1,3 +1,9 @@
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { useAtomValue } from "jotai";
+import { useLayoutEffect } from "react";
+import type { Temporal } from "temporal-polyfill";
+import { isoStringToZonedDateTime } from "@/lib/temporal-utils";
+
 export interface CalendarCreateSharedFields {
   description: string;
   durationMinutes: number;
@@ -11,4 +17,45 @@ export interface CalendarCreateFormInterop {
   getSharedFields: () => CalendarCreateSharedFields;
   /** Waits for the reading of the typed title in progress, if any (the event form). */
   settle?: () => Promise<void>;
+}
+
+/** Where the calendar draws a new item. All day, it's from midnight to midnight. */
+export interface NewItemSlot {
+  allDay?: boolean;
+  end: Temporal.ZonedDateTime;
+  start: Temporal.ZonedDateTime;
+}
+
+/** Null when the item has no place in the calendar; undefined when no form says. */
+export type ShowSlot = (slot: NewItemSlot | null | undefined) => void;
+
+/** As Google has it: a day for an item that is all day, or an ISO time. */
+interface FormTime {
+  date?: string;
+  dateTime?: string;
+}
+
+/** Keeps a new item's slot where its form would save it. */
+export function useSlotFromForm(
+  showSlot: ShowSlot | undefined,
+  formStart: FormTime | undefined,
+  formEnd: FormTime | undefined
+) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const allDay = formStart?.date !== undefined;
+  const start = formStart?.date ?? formStart?.dateTime;
+  const end = formEnd?.date ?? formEnd?.dateTime;
+  // Before the page is drawn, so the slot and the form's times change together.
+  useLayoutEffect(() => {
+    showSlot?.(
+      start && end
+        ? {
+            allDay,
+            end: isoStringToZonedDateTime(end, timeZone),
+            start: isoStringToZonedDateTime(start, timeZone),
+          }
+        : null
+    );
+    return () => showSlot?.(undefined);
+  }, [allDay, end, showSlot, start, timeZone]);
 }
