@@ -178,7 +178,7 @@ export function MonthView() {
           month: "long",
           year: "numeric",
         })}
-        className="phone:flex-none phone-sideways:w-1/2 flex min-h-0 flex-1 flex-col"
+        className="phone:flex-initial phone-sideways:w-1/2 flex min-h-0 flex-1 flex-col"
       >
         <thead className="block">
           <tr className="grid grid-cols-7 border-b">
@@ -313,7 +313,7 @@ function WeekRow({
     </div>
   );
   return (
-    <tr className="phone:h-12 phone:flex-none phone-sideways:h-auto phone-sideways:flex-1 relative grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0">
+    <tr className="phone:h-12 phone:flex-initial phone-sideways:h-auto phone-sideways:flex-1 relative grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0">
       {week.map((day, column) => {
         const isSelected = day.equals(selected);
         const isToday = day.equals(today);
@@ -509,7 +509,7 @@ function DayList({
   return (
     <section
       aria-label={longDay(day)}
-      className="phone:h-auto phone:min-h-0 phone:min-w-0 phone:flex-1 phone-sideways:border-t-0 phone-sideways:border-l flex h-2/5 shrink-0 flex-col border-t"
+      className="phone:h-auto phone:min-h-1/3 phone:min-w-0 phone:flex-1 phone-sideways:border-t-0 phone-sideways:border-l flex h-2/5 shrink-0 flex-col border-t"
     >
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
