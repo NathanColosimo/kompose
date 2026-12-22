@@ -122,7 +122,10 @@ const MonthPage = React.memo(function MonthPageInner({
                 {({ pressed }) => (
                   <View
                     className={cn(
-                      "items-center justify-center rounded-full",
+                      "items-center justify-center",
+                      // With the fill, not before it: Android builds the view
+                      // once it draws something, from what changed then alone.
+                      (isChosen || isToday || pressed) && "rounded-full",
                       isChosen && "bg-foreground",
                       isToday &&
                         !isChosen &&
@@ -192,7 +195,8 @@ function MonthChoices({
             {({ pressed }) => (
               <View
                 className={cn(
-                  "h-10 w-[104px] items-center justify-center rounded-full",
+                  "h-10 w-[104px] items-center justify-center",
+                  (isShown || isThisMonth || pressed) && "rounded-full",
                   isShown && "bg-foreground",
                   isThisMonth && !isShown && "border-foreground border-[1.5px]",
                   pressed && !isShown && VALUE_FILL,
