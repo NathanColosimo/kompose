@@ -19,19 +19,26 @@ const { useKeptState } = await import("./use-kept-state");
 
 let title: string;
 let setTitle: Dispatch<SetStateAction<string>>;
+let rows: { id: number }[];
 function Page() {
-  [title, setTitle] = useKeptState("title", "Saved");
+  const { params } = state.routes[state.index];
+  const given = params && "title" in params ? String(params.title) : "Saved";
+  [title, setTitle] = useKeptState("title", given);
+  [rows] = useKeptState("rows", () => [{ id: Math.random() }]);
   return null;
 }
 
 let root: { render: (tree: ReactNode) => void; unmount: () => void };
 /** Draws the top page, as a page of its own in each layout. */
 function draw() {
-  const { key, params } = state.routes[state.index];
+  const { key, name, params } = state.routes[state.index];
   return act(() =>
     root.render(
       <Provider store={store}>
-        <Page key={JSON.stringify([layout, key, params])} />
+        <Page
+          // The new-task page starts again when its params change.
+          key={JSON.stringify([layout, key, name === "task/new" && params])}
+        />
       </Provider>
     )
   );
@@ -62,7 +69,7 @@ beforeEach(async () => {
     index: 0,
     key: "navigator:root",
     routeKeySeq: 1,
-    routeNames: ["(tabs)", "task/[id]"],
+    routeNames: ["(tabs)", "task/[id]", "task/new"],
     routes: [{ key: "(tabs):0", name: "(tabs)" }],
     stale: false,
     type: "stack",
@@ -95,18 +102,49 @@ test("a page closed as the window changes shape opens empty again", async () => 
   expect(title).toBe("Saved");
 });
 
-test("another task in the page's place starts from its own", async () => {
-  // A link reuses the open page's route, key and all.
-  const { key } = state.routes[state.index];
-  go({ type: "NAVIGATE", payload: task("2") });
-  expect(state.routes[state.index].key).toBe(key);
+test("what a page started with stays, as its rows' keys must", async () => {
+  const started = rows;
+  layout = "phone";
   await draw();
-  expect(title).toBe("Saved");
+  expect(rows).toBe(started);
+});
+
+test("a tab that takes its link's params away keeps what was typed", async () => {
+  state = {
+    ...state,
+    index: 0,
+    routes: [{ ...state.routes[0], params: { compose: "1" } }],
+  };
+  await draw();
+  await act(() => setTitle("Typed after a widget's link"));
+  go({ type: "SET_PARAMS", payload: { params: { compose: undefined } } });
+  await draw();
+  layout = "phone";
+  await draw();
+  expect(title).toBe("Typed after a widget's link");
+});
+
+test("a page built ahead starts from the params it is pushed with", async () => {
+  go({ type: "PRELOAD", payload: { name: "task/new" } });
+  const ahead = state.routes[state.index + 1];
+  const open = state;
+  state = { ...state, index: state.index + 1 };
+  await draw();
+  state = open;
+  go({
+    type: "PUSH",
+    payload: { name: "task/new", params: { title: "From the card" } },
+  });
+  expect(state.routes[state.index].key).toBe(ahead.key);
+  await draw();
+  expect(title).toBe("From the card");
 });
 
 test("the next person signed in starts from their own", async () => {
+  const theirs = rows;
   store = createStore();
   layout = "phone";
   await draw();
   expect(title).toBe("Saved");
+  expect(rows).not.toBe(theirs);
 });

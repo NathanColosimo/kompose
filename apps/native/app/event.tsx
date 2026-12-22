@@ -1,6 +1,5 @@
 import { Redirect, useLocalSearchParams, useRoute } from "expo-router";
 import { useAtomValue } from "jotai";
-import { useEffect } from "react";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import {
   EventEditor,
@@ -23,11 +22,9 @@ export default function EventScreen() {
   const [own, setOwn] = useKeptState<EventDraft | null>("event", null);
   const draft = own && !isSameEvent(latest, own) ? own : latest;
   const isOpen = !useRoute().isPreloaded;
-  useEffect(() => {
-    if (isOpen) {
-      setOwn(draft);
-    }
-  }, [draft, isOpen, setOwn]);
+  if (isOpen && draft !== own) {
+    setOwn(draft);
+  }
   if (!draft) {
     return <Redirect href="/calendar" />;
   }

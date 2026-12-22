@@ -1,52 +1,37 @@
 import { useRoute } from "expo-router";
 import type { PrimitiveAtom } from "jotai";
-import { atom, useAtom, useStore } from "jotai";
-import type {
-  ComponentProps,
-  Dispatch,
-  RefObject,
-  SetStateAction,
-} from "react";
+import { atom, useAtom, useAtomValue, useStore } from "jotai";
+import type { ComponentProps, RefObject } from "react";
 import { useState } from "react";
 import type { TextInput, TextInputInstance } from "react-native";
 
-/** The values are in the store, so they go when the person signs out. */
-const kept = new Map<string, PrimitiveAtom<unknown>>();
+/** In the store, so it goes when the person signs out. */
+const keptAtom = atom(() => new Map<string, PrimitiveAtom<unknown>>());
 
 /**
- * State of the page that a window crossing 700 pt doesn't take away. The
- * page is then built again in the other layout (`useIsWorkspace`), and only
- * the router's state goes with it, so this goes by the route's key. The
- * router never gives a closed page's key to another, so a page opened again
- * starts empty, with nothing to clear as it closes. A link can point an open
- * page at another task, so its `id` counts too.
+ * `useState` that a window crossing 700 pt doesn't take away. The page is
+ * then built again in the other layout (`useIsWorkspace`), and only the
+ * router's state goes with it, so this goes by the route's key. The router
+ * never gives a closed page's key to another, so a page opened again starts
+ * empty, with nothing to clear as it closes. A page built ahead can be
+ * pushed with other params (`prefetchPage`), so they count too.
  */
-function useKeptAtom<T>(name: string) {
+function useKeptAtom<T>(name: string, initial: T | (() => T)) {
   const { key, params } = useRoute();
-  const [own] = useState(() => {
-    const id = params && "id" in params ? params.id : "";
-    const place = `${key} ${id} ${name}`;
-    const found = kept.get(place) ?? atom<unknown>(undefined);
-    kept.set(place, found);
-    return found;
-  });
-  return own as PrimitiveAtom<T | undefined>;
+  const kept = useAtomValue(keptAtom);
+  const place = JSON.stringify([key, params, name]);
+  const [own] = useState(
+    () =>
+      kept.get(place) ??
+      atom<unknown>(initial instanceof Function ? initial() : initial)
+  );
+  // Each time, as a tab takes its link's params away once it has read them.
+  kept.set(place, own);
+  return own as PrimitiveAtom<T>;
 }
 
-/** `useState`, kept when the window changes shape (`useKeptAtom`). */
-export function useKeptState<T>(
-  name: string,
-  initial: T | (() => T)
-): [T, Dispatch<SetStateAction<T>>] {
-  const [value, setValue] = useAtom(useKeptAtom<T>(name));
-  const [first] = useState(initial);
-  return [
-    value === undefined ? first : value,
-    (next) =>
-      setValue((current = first) =>
-        next instanceof Function ? next(current) : next
-      ),
-  ];
+export function useKeptState<T>(name: string, initial: T | (() => T)) {
+  return useAtom(useKeptAtom(name, initial));
 }
 
 type FieldProps = ComponentProps<typeof TextInput>;
@@ -61,8 +46,9 @@ export function useKeptCaret(
   { onBlur, onFocus }: Pick<FieldProps, "onBlur" | "onFocus">
 ) {
   const store = useStore();
-  const caret = useKeptAtom<{ end: number; start: number } | null>(
-    `caret ${name}`
+  const caret = useKeptAtom<{ end: number; start: number } | null | undefined>(
+    `caret ${name}`,
+    undefined
   );
   const [back] = useState(() => store.get(caret));
   return {

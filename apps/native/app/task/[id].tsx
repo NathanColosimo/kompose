@@ -1,11 +1,10 @@
-import type { Task } from "@kompose/api/routers/task/contract";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
-import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
@@ -15,7 +14,7 @@ export default function EditTaskScreen() {
   const found = tasks.find((candidate) => candidate.id === id);
   // The task as last seen: a delete takes it out of the list while the
   // page is still sliding away, and the editor stays on screen until then.
-  const [lastSeen, setLastSeen] = React.useState<Task | undefined>(found);
+  const [lastSeen, setLastSeen] = useKeptState("task", found);
   if (found && found !== lastSeen) {
     setLastSeen(found);
   }
