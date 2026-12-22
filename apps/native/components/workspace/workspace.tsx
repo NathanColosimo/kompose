@@ -155,6 +155,11 @@ export function useWorkspacePane() {
   return use(WorkspacePaneContext);
 }
 
+/** Whether a column's bar has the sidebar's button, drawn yet or not. */
+export function hasSidebarButton({ role, sidebarOver }: WorkspacePane) {
+  return role === "main" || (role === "sidebar" && sidebarOver);
+}
+
 function Pane({
   children,
   height,
@@ -197,12 +202,7 @@ function Pane({
  */
 export function useSidebarButton() {
   const pane = useWorkspacePane();
-  if (
-    !(
-      pane?.buttonsSettled &&
-      (pane.role === "main" || (pane.role === "sidebar" && pane.sidebarOver))
-    )
-  ) {
+  if (!(pane?.buttonsSettled && hasSidebarButton(pane))) {
     return null;
   }
   return (

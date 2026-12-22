@@ -15,6 +15,7 @@ import {
 } from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
@@ -641,11 +642,18 @@ export default function TasksScreen() {
   const swap = useSharedValue<string | null>(null);
   // A tag deleted while its list is open leaves the inbox on screen.
   const list = lists.includes(picked) ? picked : "inbox";
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
+  const headerHeight = useHeaderHeight();
   const committedList = React.useRef(list);
   React.useLayoutEffect(() => {
     if (committedList.current !== list) {
       committedList.current = list;
       swap.set(null);
+      // The rail stays in reach as a list scrolls: the next one opened as far
+      // down, with its name out of sight.
+      if (inSidebar) {
+        scrollRef.current?.scrollTo({ animated: false, y: -headerHeight });
+      }
     }
   });
   const [grown, setGrown] = React.useState({ list, rows: 0 });
@@ -896,6 +904,7 @@ export default function TasksScreen() {
           }
         }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        ref={scrollRef}
         refreshControl={
           <RefreshControl
             onRefresh={handleRefresh}

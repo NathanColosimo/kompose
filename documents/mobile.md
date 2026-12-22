@@ -43,7 +43,7 @@ and their composers have
   folded + and Search into a second ⋯. Page titles stop at 2
   (`MAX_TITLE_TEXT_SCALE`), the composer at 1.6 (`MAX_TIGHT_TEXT_SCALE`).
   Where the bar leaves a title too little room to be read, `ListTitle` draws
-  it as the list's first line, as iOS does with its large titles.
+  it as the list's first line.
 - **A native bar button has an action or a menu, not both,** so the
   calendar's + has no long-press menu.
 

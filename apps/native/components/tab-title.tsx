@@ -4,6 +4,7 @@ import { useWindowDimensions } from "react-native";
 import { MAX_TITLE_TEXT_SCALE } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import {
+  hasSidebarButton,
   useSidebarButton,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
@@ -24,8 +25,8 @@ const SIDEBAR_BUTTON_WIDTH = 60;
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
 const TITLE_LETTER_WIDTH = 11;
-/** In less, "Upcoming" would be under about 10 pt. */
-const MIN_TITLE_WIDTH = 45;
+/** In less, "Upcoming" would be under about 12 pt, a tag's long name far less. */
+const MIN_TITLE_WIDTH = 60;
 
 /**
  * Whether a bar has room for `leadingCount` items before its title, and
@@ -47,18 +48,17 @@ export function useTitleFit({
   const { fontScale } = useWindowDimensions();
   const windowButtonsWidth = useWindowButtonsWidth();
   const pane = useWorkspacePane();
-  // Counted before it is drawn (`buttonsSettled`), so the title keeps its place.
-  const hasSidebarButton =
-    pane?.role === "main" || (pane?.role === "sidebar" && pane.sidebarOver);
   const isAtWindowButtons =
-    !pane || (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown));
+    !pane ||
+    (pane.role !== "card" && pane.sidebarOver) ||
+    (pane.role === "main" && !pane.sidebarShown);
   const largeButtonWidth = pane
     ? LARGE_TEXT_PANE_BUTTON_WIDTH
     : LARGE_TEXT_BUTTON_WIDTH;
   const baseWidth =
     BAR_MARGINS_WIDTH +
     buttons * (fontScale > 1 ? largeButtonWidth : BUTTON_WIDTH) +
-    (hasSidebarButton ? SIDEBAR_BUTTON_WIDTH : 0) +
+    (pane && hasSidebarButton(pane) ? SIDEBAR_BUTTON_WIDTH : 0) +
     (isAtWindowButtons ? windowButtonsWidth : 0);
   const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
   const showsLeading =
