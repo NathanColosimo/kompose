@@ -130,6 +130,16 @@ test("an item whose subtask fails is never taken off the saved checklist", async
   expect(writes.map(([method]) => method)).not.toContain("update");
 });
 
+test("two neighbours whose subtasks fail come back in order", async () => {
+  const { created } = await move("Book the ferry");
+  editor.makeSubtask?.({ done: false, text: "Pack" }, "");
+  await settled();
+  created.reject(new Error("fetch failed: offline"));
+  await settled();
+  expect(editor.draft.description).toBe(trip.description ?? "");
+  expect(editor.hasChanges).toBe(false);
+});
+
 test("an item never saved stays an unsaved change until its subtask is in", async () => {
   const description = `${trip.description}\n- [ ] Buy tape`;
   const { created } = await move("Buy tape", { description });
