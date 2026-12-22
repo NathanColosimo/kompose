@@ -45,6 +45,8 @@ import { cn } from "@/lib/utils";
 const CIRCLE = 22;
 /** How wide the handle at an item's trailing edge is to a finger. */
 const HANDLE = 44;
+/** Android draws a line of text 3 points higher in its field than iOS. */
+const TEXT = "flex-1 py-[11px] android:pt-3.5 android:pb-2";
 const HELD_ROW = { opacity: 0 };
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -245,7 +247,7 @@ export function TaskChecklist({
           size={CIRCLE}
           style={{ paddingBottom: 7, paddingTop: 15 }}
         />
-        <View className="flex-1 py-[11px]">
+        <View className={TEXT}>
           <FormTextArea
             accessibilityLabel="Checklist item"
             className={cn("font-sans text-[17px]", row.done && "line-through")}
@@ -339,7 +341,7 @@ export function TaskChecklist({
         >
           <Icon as={Plus} className="text-muted-foreground" size={18} />
         </View>
-        <View className="flex-1 py-[11px]">
+        <View className={TEXT}>
           <FormTextArea
             accessibilityLabel="Add checklist item"
             className="font-sans text-[17px]"
