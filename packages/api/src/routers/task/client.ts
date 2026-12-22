@@ -632,57 +632,6 @@ function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
   return Boolean(task.seriesMasterId && task.startDate);
 }
 
-/** Replace this and later non-exception occurrences with a new recurrence pattern. */
-const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
-  userId: string,
-  task: DatedSeriesTask,
-  input: TaskUpdateInput,
-  recurrence: TaskRecurrence
-) {
-  // The first new occurrence is the new series master.
-  const seriesMasterId = uuidv7();
-  const seriesStartDate = input.startDate ?? task.startDate;
-  const dates = generateOccurrences(recurrence, seriesStartDate);
-  const taskRows = buildOccurrenceRowsFromTask({
-    input,
-    // A pattern can end before its first day. Then the task is all that's left.
-    occurrenceDates: dates.length > 0 ? dates : [seriesStartDate],
-    seriesMasterId,
-    seriesStartDate,
-    task,
-    userId,
-  }).map((row, index) =>
-    index === 0 ? { ...row, id: seriesMasterId, recurrence } : row
-  );
-
-  yield* dbDeleteNonExceptionsBySeriesFrom(
-    userId,
-    task.seriesMasterId,
-    task.startDate
-  );
-  return yield* dbInsert(taskRows);
-});
-
-/** Make this occurrence a single task, and delete later non-exception ones. */
-const endSeries = Effect.fn("endSeries")(function* (
-  userId: string,
-  task: DatedSeriesTask,
-  input: TaskUpdateInput
-) {
-  // First out of its series, so that it isn't deleted with the later ones.
-  const updated = yield* dbUpdate(userId, task.id, {
-    ...input,
-    recurrence: null,
-    seriesMasterId: null,
-  });
-  yield* dbDeleteNonExceptionsBySeriesFrom(
-    userId,
-    task.seriesMasterId,
-    task.startDate
-  );
-  return updated;
-});
-
 /** Update a recurring series by scaling date/time offsets across occurrences. */
 const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
   function* (userId: string, task: DatedSeriesTask, input: TaskUpdateInput) {
@@ -745,36 +694,46 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
     );
   }
 
-  // Generate occurrence dates (first one is the existing task's date)
-  const occurrenceDates = generateOccurrences(
-    input.recurrence,
-    seriesStartDate
-  );
-
-  // Update the existing task to be the master
-  const updatedMaster = yield* dbUpdate(userId, task.id, {
-    ...input,
-    isException: false,
-    seriesMasterId: task.id,
-  });
-
-  // If only one occurrence (the master), we're done
-  if (occurrenceDates.length <= 1) {
-    return updatedMaster;
-  }
-
-  // Build additional occurrence rows (skip first since that's the master)
-  const additionalRows = buildOccurrenceRowsFromTask({
+  const [first, ...later] = buildOccurrenceRowsFromTask({
     input,
-    occurrenceDates: occurrenceDates.slice(1),
+    occurrenceDates: generateOccurrences(input.recurrence, seriesStartDate),
     seriesMasterId: task.id,
     seriesStartDate,
     task,
     userId,
   });
 
-  const insertedOccurrences = yield* dbInsert(additionalRows);
-  return [...updatedMaster, ...insertedOccurrences];
+  // The task becomes the series master, on the pattern's first day.
+  const updatedMaster = yield* dbUpdate(userId, task.id, {
+    ...input,
+    ...(first && { dueDate: first.dueDate, startDate: first.startDate }),
+    isException: false,
+    seriesMasterId: task.id,
+  });
+  return later.length > 0
+    ? [...updatedMaster, ...(yield* dbInsert(later))]
+    : updatedMaster;
+});
+
+/**
+ * Give this occurrence a new pattern, or none, in place of its series' later
+ * occurrences. Exceptions among those stay.
+ */
+const changeRepeat = Effect.fn("changeRepeat")(function* (
+  userId: string,
+  task: DatedSeriesTask,
+  input: TaskUpdateInput
+) {
+  // First out of its series, so that it isn't deleted with the later ones.
+  yield* dbUpdate(userId, task.id, { seriesMasterId: null });
+  yield* dbDeleteNonExceptionsBySeriesFrom(
+    userId,
+    task.seriesMasterId,
+    task.startDate
+  );
+  return input.recurrence
+    ? yield* convertToRecurring(userId, task, input)
+    : yield* dbUpdate(userId, task.id, input);
 });
 
 /** Handle scope=following update for recurring task */
@@ -789,41 +748,35 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
     return yield* dbUpdate(userId, task.id, { ...input, isException: true });
   }
 
-  // Completion belongs to the selected occurrence, even when its edits
-  // apply to the series. A regenerated first row replaces that occurrence.
-  const { completedAt, recurrence, status, ...seriesInput } = input;
-  let updatedTasks: TaskSelect[];
-  if (!recurrenceChanged) {
-    updatedTasks = yield* updateSeriesWithScaledDates(
-      userId,
-      task,
-      seriesInput
-    );
-  } else if (recurrence) {
-    updatedTasks = yield* regenerateOccurrences(
-      userId,
-      task,
-      seriesInput,
-      recurrence
-    );
-  } else {
-    updatedTasks = yield* endSeries(userId, task, seriesInput);
+  if (recurrenceChanged) {
+    return yield* changeRepeat(userId, task, input);
   }
-  const selected =
-    updatedTasks.find((row) => row.id === task.id) ??
-    (task.isException ? task : updatedTasks[0]);
-  const selectedStatus = status ?? task.status;
-  if (selected && selected.status !== selectedStatus) {
-    yield* dbUpdate(userId, selected.id, {
-      completedAt: completedAt === undefined ? task.completedAt : completedAt,
-      status: selectedStatus,
-    });
-    if (!updatedTasks.some((row) => row.id === selected.id)) {
-      updatedTasks.push(selected);
-    }
+
+  // Completion belongs to the selected occurrence, even when its edits
+  // apply to the series.
+  const { completedAt, status, ...seriesInput } = input;
+  const updatedTasks = yield* updateSeriesWithScaledDates(
+    userId,
+    task,
+    seriesInput
+  );
+  if (status !== undefined && status !== task.status) {
+    yield* dbUpdate(userId, task.id, { completedAt, status });
   }
   return updatedTasks;
 });
+
+/**
+ * Saves all of an effect's writes or none, so that a second try starts from
+ * how things were. Queries made inside a transaction's effect join it.
+ */
+const inTransaction = <A, E, R>(save: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db
+      .transaction(() => save)
+      .pipe(Effect.catchTag("SqlError", Effect.die));
+  });
 
 // ============================================================================
 // Subtasks (documents/state.md, "Subtasks")
@@ -1037,15 +990,6 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
-
-      // Regenerating a series replaces its rows. When the edit doesn't set
-      // tags, read this task's tags now so the new rows can keep them.
-      const carriedTagIds =
-        normalizedTagIds === undefined && recurrenceChanged
-          ? ((yield* dbSelectByIdsWithTags(userId, [taskId]))[0]?.tags.map(
-              (tag) => tag.id
-            ) ?? [])
-          : [];
       const changedSubtaskIds = yield* applySubtaskRules(
         userId,
         { ...task, ...dbInput, id: taskId },
@@ -1073,9 +1017,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         updatedTasks = [task];
       }
 
-      const tagIdsToSet =
-        normalizedTagIds ??
-        (carriedTagIds.length > 0 ? carriedTagIds : undefined);
+      let tagIdsToSet = normalizedTagIds;
+      const hasNewDays =
+        dbInput.recurrence && (recurrenceChanged || !task.seriesMasterId);
+      if (tagIdsToSet === undefined && hasNewDays) {
+        const [tagged] = yield* dbSelectByIdsWithTags(userId, [taskId]);
+        tagIdsToSet = tagged?.tags.map((tag) => tag.id);
+      }
       if (tagIdsToSet !== undefined) {
         yield* replaceTaskTagsForTasks(
           updatedTasks.map((updated) => updated.id),
@@ -1087,7 +1035,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         ...updatedTasks.map((updatedTask) => updatedTask.id),
         ...changedSubtaskIds,
       ]);
-    });
+    }, inTransaction);
 
     const deleteTask = Effect.fn("TaskService.deleteTask")(function* (
       userId: string,

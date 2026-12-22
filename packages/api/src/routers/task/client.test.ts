@@ -5,7 +5,8 @@ import {
   taskSelectSchema,
   taskUpdateSchema,
 } from "@kompose/db/schema/task";
-import type { SQL } from "drizzle-orm";
+import type { SQL, Table } from "drizzle-orm";
+import { getTableName } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
@@ -68,6 +69,14 @@ async function saveFollowing(
 ) {
   let rows = before;
   stored = () => rows;
+  let taskTags = [{ tagId: "home", taskId: "first" }];
+  const withTags = (row: TaskSelect) => ({
+    ...row,
+    tags: taskTags
+      .filter(({ taskId }) => taskId === row.id)
+      .map(({ tagId }) => ({ id: tagId })),
+  });
+  const isTags = (table: Table) => getTableName(table) === "task_tag";
   const matching = (condition: SQL) => {
     const [id, userId, date, isException] = new PgDialect().sqlToQuery(
       condition
@@ -106,22 +115,30 @@ async function saveFollowing(
         }),
       }),
     }),
-    delete: () => ({
+    delete: (table: Table) => ({
       where: (condition: SQL) =>
         Effect.sync(() => {
+          if (isTags(table)) {
+            const { params } = new PgDialect().sqlToQuery(condition);
+            taskTags = taskTags.filter(
+              ({ taskId }) => !params.includes(taskId)
+            );
+            return;
+          }
           const ids = new Set(matching(condition).map((row) => row.id));
           rows = rows.filter((row) => !ids.has(row.id));
         }),
     }),
-    insert: () => ({
-      values: (input: TaskSelect[]) => ({
+    insert: (table: Table) => ({
+      values: (input: never[]) => ({
         returning: () =>
           Effect.sync(() => {
-            rows.push(...input);
+            (isTags(table) ? taskTags : rows).push(...input);
             return input;
           }),
       }),
     }),
+    transaction: (save: () => Effect.Effect<unknown>) => save(),
     query: {
       taskTable: {
         findMany: ({
@@ -136,7 +153,7 @@ async function saveFollowing(
                 (row) =>
                   where.id?.in.includes(row.id) && row.userId === where.userId
               )
-              .map((row) => ({ ...row, tags: [] }))
+              .map(withTags)
           ),
       },
     },
@@ -153,7 +170,8 @@ async function saveFollowing(
           ...(status === "unchanged" ? {} : { status }),
           title: "After",
         },
-        "following",
+        // As the apps send it.
+        before[0]?.seriesMasterId ? "following" : "this",
         {}
       );
     }).pipe(
@@ -164,9 +182,16 @@ async function saveFollowing(
       )
     )
   );
-  return rows;
+  return rows.map(withTags);
 }
 
+const lines = (rows: Awaited<ReturnType<typeof saveFollowing>>) =>
+  rows
+    .map(
+      ({ startDate, status, tags, title }) =>
+        `${startDate} ${title} ${status} ${tags.map(({ id }) => id)}`
+    )
+    .sort();
 const completedAt = (rows: TaskSelect[]) =>
   rows.map((row) => row.completedAt?.toString().slice(0, 10) ?? null);
 const today = new Date().toISOString().slice(0, 10);
@@ -198,17 +223,32 @@ test("A new pattern keeps when the selected occurrence was done", async () => {
   expect(completedAt(rows)).toEqual(["2026-11-10", null, null]);
 });
 
+test("A new pattern keeps the selected occurrence's row, also when it was ticked on its own", async () => {
+  const rows = await saveFollowing(
+    { freq: "DAILY", interval: 2, count: 3 },
+    "unchanged",
+    ["first", "second", "third"].map((id, index) => ({
+      ...occurrence(id, `2026-11-1${index}`, id === "second" ? "todo" : "done"),
+      isException: id !== "second",
+    }))
+  );
+  expect(lines(rows)).toEqual([
+    "2026-11-10 After done home",
+    "2026-11-12 After todo home",
+    // Ticked on its own, so it stays.
+    "2026-11-12 Before done ",
+    "2026-11-14 After todo home",
+  ]);
+  expect(rows[0]?.id).toBe("first");
+});
+
 test("A new pattern that ends before it starts keeps the selected occurrence", async () => {
   const rows = await saveFollowing({
     freq: "DAILY",
     interval: 1,
     until: "2026-11-01",
   });
-  expect(
-    rows.map(
-      ({ startDate, status, title }) => `${startDate} ${title} ${status}`
-    )
-  ).toEqual(["2026-11-10 After done"]);
+  expect(lines(rows)).toEqual(["2026-11-10 After done home"]);
 });
 
 test.each<{
@@ -278,6 +318,31 @@ test("An end date that can't be read is refused, but a stored one can still be l
       recurrence: { ...unreadable, until: "2026-12-31T23:59:59" },
     }).success
   ).toBe(true);
+});
+
+test("A single task given a pattern moves to its first day, and its days get its tags", async () => {
+  // A Tuesday.
+  const single = {
+    ...occurrence("first", "2026-11-10", "todo"),
+    dueDate: Temporal.PlainDate.from("2026-11-11"),
+    recurrence: null,
+    seriesMasterId: null,
+  };
+  const rows = await saveFollowing(
+    { freq: "WEEKLY", byDay: ["WE", "FR"], count: 3, interval: 1 },
+    "todo",
+    [single]
+  );
+  expect(lines(rows)).toEqual([
+    "2026-11-11 After todo home",
+    "2026-11-13 After todo home",
+    "2026-11-18 After todo home",
+  ]);
+  expect(rows.map((row) => row.dueDate?.toString())).toEqual([
+    "2026-11-12",
+    "2026-11-14",
+    "2026-11-19",
+  ]);
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
