@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import { PIXELS_PER_HOUR } from "../constants";
 import { DayItemRow } from "../day-item-row";
 import type { TimedRow } from "../event-position";
@@ -181,13 +182,11 @@ function MoreBlocks({
       </div>
       <PopoverContent
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
+        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
         onOpenAutoFocus={() => {
           if (requested) {
             // The task editor scrolls its portaled row, outside the hours grid.
-            trigger.current?.scrollIntoView({
-              block: "center",
-              inline: "nearest",
-            });
+            bringIntoView(trigger.current);
             setOpen(true);
           }
         }}

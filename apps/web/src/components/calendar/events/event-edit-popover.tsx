@@ -127,6 +127,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
+import { returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
   formatTimeString,
@@ -853,10 +854,10 @@ export function EventEditPopover({
     holdForSave(save);
   }, [holdForSave, pendingSave, saveEdits, saveScope]);
 
-  const restoreTriggerFocus = useCallback((e: Event) => {
-    e.preventDefault();
-    trigger.current?.focus();
-  }, []);
+  const restoreTriggerFocus = useCallback(
+    (e: Event) => returnFocus(e, trigger.current),
+    []
+  );
 
   const handleDelete = useCallback(() => {
     if (savingRef.current) {
@@ -1025,6 +1026,7 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
+          onCloseAutoFocus={restoreTriggerFocus}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             handleCancel();
