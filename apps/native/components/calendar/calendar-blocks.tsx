@@ -23,6 +23,7 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
+  useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
@@ -1566,15 +1567,22 @@ export function TimeTag({
   /** Points from midnight. An all-day bar always has its tag below. */
   top?: number;
 }) {
-  const { tagTop } = useGridDrag();
-  const style = useAnimatedStyle(() => ({ top: tagTop(top, blockHeight) }));
+  const { tagRoom, tagTop } = useGridDrag();
+  const width = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({
+    left: Math.min(0, tagRoom.get() - width.get()),
+    top: tagTop(top, blockHeight),
+  }));
   return (
     <Animated.View
-      className="absolute left-0 items-start"
+      className="absolute items-start"
       pointerEvents="none"
       style={[{ width: DRAG_TIME_TAG_WIDTH_PT }, style]}
     >
-      <View className="bg-foreground rounded px-1">
+      <View
+        className="bg-foreground rounded px-1"
+        onLayout={({ nativeEvent }) => width.set(nativeEvent.layout.width)}
+      >
         <Text
           className="text-background text-[11px]"
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
