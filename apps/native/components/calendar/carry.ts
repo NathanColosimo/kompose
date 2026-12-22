@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { atom, useStore } from "jotai";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +22,7 @@ export interface Carry {
   hours: { height: number; minHeight?: number; width: number };
   /** A task's id or an event's key. */
   id: string;
-  what: { source: GoogleEventSource } | { task: TaskSelectDecoded };
+  what: { source: GoogleEventSource } | { task: Task };
 }
 
 export interface Carried extends Carry {

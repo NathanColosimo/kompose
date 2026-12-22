@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { tagColors } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { stateConfigAtom } from "@kompose/state/config";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -9,10 +9,10 @@ import { Temporal } from "temporal-polyfill";
 import { orpc } from "@/utils/orpc";
 import { DayItemRow } from "./day-item-row";
 
-function renderTask(tags: TaskSelectDecoded["tags"]) {
+function renderTask(tags: Task["tags"]) {
   const date = Temporal.PlainDate.from("2026-12-13");
   const now = Temporal.Now.instant();
-  const task: TaskSelectDecoded = {
+  const task: Task = {
     completedAt: null,
     createdAt: now,
     description: null,

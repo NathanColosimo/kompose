@@ -1,5 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import {
@@ -71,7 +71,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   };
 
   const sections: {
-    tasks: TaskSelectDecoded[];
+    tasks: Task[];
     title: string;
     tone?: "overdue";
   }[] = [

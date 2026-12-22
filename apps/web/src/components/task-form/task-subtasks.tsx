@@ -14,7 +14,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import {
   timezoneAtom,
   todayPlainDateAtom,
@@ -39,9 +39,9 @@ export function TaskSubtasks({
   /** Open the form for a new subtask. */
   onAdd: () => void;
   onOpen: (taskId: string) => void;
-  parent: TaskSelectDecoded;
+  parent: Task;
   /** In their order (`subtasksOf`). */
-  subtasks: TaskSelectDecoded[];
+  subtasks: Task[];
 }) {
   const { reorderSubtasks } = useTaskMutations();
   // Its own context, as the checklist's, so a row's drag never reaches the
@@ -109,13 +109,7 @@ export function TaskSubtasks({
   );
 }
 
-function SubtaskRow({
-  onOpen,
-  task,
-}: {
-  onOpen: () => void;
-  task: TaskSelectDecoded;
-}) {
+function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
   const { updateTask } = useTaskMutations();
   const {
     isDragging,
@@ -204,7 +198,7 @@ export function SubtaskParentLink({
   parent,
 }: {
   onOpen: (taskId: string) => void;
-  parent: TaskSelectDecoded;
+  parent: Task;
 }) {
   return (
     <button

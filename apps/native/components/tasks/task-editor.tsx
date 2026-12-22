@@ -1,5 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
@@ -340,7 +340,7 @@ export function TaskEditor({
   task,
 }: {
   initialDraft: TaskDraft;
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   return (
     <TaskForm
@@ -403,7 +403,7 @@ function TaskForm({
   opensTyping: boolean;
   parentTaskId: string | null;
   reading: TitleReading | null;
-  task: TaskSelectDecoded | null;
+  task: Task | null;
 }) {
   const timeZone = getSystemTimeZone();
   const today = Temporal.Now.plainDateISO(timeZone);

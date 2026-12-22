@@ -1,6 +1,6 @@
 import type {
   LinkMeta,
-  TaskSelectDecoded,
+  Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { ChecklistItem } from "@kompose/state/checklist";
@@ -40,7 +40,7 @@ export function newTaskDraft(
   };
 }
 
-export function draftFromTask(task: TaskSelectDecoded): TaskDraft {
+export function draftFromTask(task: Task): TaskDraft {
   return {
     description: task.description ?? "",
     dueDate: task.dueDate,
@@ -69,7 +69,7 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   };
 }
 
-function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
+function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
     next: draft,
     previous: task,
@@ -139,12 +139,12 @@ export function useTaskEditor({
    */
   onCreate?: (
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
-    created: Promise<TaskSelectDecoded[]>
+    created: Promise<Task[]>
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
   parentTaskId?: string | null;
   reading: TitleReading | null;
-  task: TaskSelectDecoded | null;
+  task: Task | null;
 }) {
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
@@ -202,7 +202,7 @@ export function useTaskEditor({
       JSON.stringify(initialDraft);
 
   function commitUpdate(
-    target: TaskSelectDecoded,
+    target: Task,
     nextDraft: TaskDraft,
     scope: UpdateScope
   ) {
@@ -221,7 +221,7 @@ export function useTaskEditor({
     onClose();
   }
 
-  function saveOver(target: TaskSelectDecoded, nextDraft: TaskDraft) {
+  function saveOver(target: Task, nextDraft: TaskDraft) {
     const { decision } = scopeDecisionFor(nextDraft, target);
     if (decision.action !== "prompt") {
       commitUpdate(target, nextDraft, decision.scope);

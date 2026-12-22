@@ -1,6 +1,6 @@
 "use client";
 
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { readChecklist } from "@kompose/state/checklist";
@@ -147,7 +147,7 @@ function TaskItem({
 }: {
   /** Its time that day; none for a task with a day and no time. */
   segment: TaskSegment | null;
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const { updateTaskOrAsk } = useTaskMutations();

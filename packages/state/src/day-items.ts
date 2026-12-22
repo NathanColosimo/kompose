@@ -1,5 +1,5 @@
 import type { Activity } from "@kompose/api/routers/days/contract";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { googleEventSpan } from "@kompose/google-cal/event-span";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
@@ -39,7 +39,7 @@ export interface PositionedGoogleEvent extends DaySegment {
 export interface TaskSegment extends DaySegment {
   end: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
-  task: TaskSelectDecoded;
+  task: Task;
 }
 
 export interface AllDayGoogleEvent {
@@ -50,7 +50,7 @@ export interface AllDayGoogleEvent {
 /** A task with a day and no time, which the all-day row shows that day. */
 export interface AllDayTask {
   date: Temporal.PlainDate;
-  task: TaskSelectDecoded;
+  task: Task;
 }
 
 export type AllDayItem = AllDayGoogleEvent | AllDayTask;
@@ -265,13 +265,13 @@ export function googleEventsByDay(
   return { allDay, timed };
 }
 
-export function taskMinutes(task: TaskSelectDecoded): number {
+export function taskMinutes(task: Task): number {
   return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
 }
 
 /** The open ones first. */
 export function tasksByDay(
-  tasks: TaskSelectDecoded[],
+  tasks: Task[],
   timeZone: string
 ): { allDay: ByDay<AllDayTask>; timed: ByDay<TaskSegment> } {
   const byDay: ByDay<TaskSegment> = new Map();

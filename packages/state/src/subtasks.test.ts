@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import {
   outsideParent,
@@ -11,7 +11,7 @@ import {
 const day = (date: string) => Temporal.PlainDate.from(date);
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 
-function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
+function makeTask(overrides: Partial<Task>): Task {
   return {
     completedAt: null,
     createdAt: created,

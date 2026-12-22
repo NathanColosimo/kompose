@@ -1,21 +1,18 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 
-type DatedTask = Pick<
-  TaskSelectDecoded,
-  "dueDate" | "startDate" | "startTime" | "status"
->;
+type DatedTask = Pick<Task, "dueDate" | "startDate" | "startTime" | "status">;
 
 /**
  * Unfinished tasks that start, or with no start are due, after `today`,
  * by day. In a day, tasks with no time come first (those that start, then
  * those due), as Today lists them, then the rest by time.
  */
-export function upcomingDays<Task extends DatedTask>(
-  tasks: readonly Task[],
+export function upcomingDays<T extends DatedTask>(
+  tasks: readonly T[],
   today: Temporal.PlainDate
-): { date: Temporal.PlainDate; tasks: Task[] }[] {
-  const upcoming: { date: Temporal.PlainDate; task: Task }[] = [];
+): { date: Temporal.PlainDate; tasks: T[] }[] {
+  const upcoming: { date: Temporal.PlainDate; task: T }[] = [];
   for (const task of tasks) {
     const date = task.startDate ?? task.dueDate;
     if (
@@ -38,7 +35,7 @@ export function upcomingDays<Task extends DatedTask>(
       )
   );
 
-  const days: { date: Temporal.PlainDate; tasks: Task[] }[] = [];
+  const days: { date: Temporal.PlainDate; tasks: T[] }[] = [];
   for (const { date, task } of upcoming) {
     const last = days.at(-1);
     if (last?.date.equals(date)) {

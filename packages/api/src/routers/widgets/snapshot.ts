@@ -14,7 +14,7 @@ import type {
 import { Temporal } from "temporal-polyfill";
 import { tagSwatch, taskTagSwatch } from "../tag/colors";
 import type { TagSelect } from "../tag/contract";
-import type { TaskSelectDecoded } from "../task/contract";
+import type { Task } from "../task/contract";
 import {
   deriveTaskPresentation,
   TODAY_SECTION_ORDER,
@@ -49,7 +49,7 @@ export function snapshotWindow(now: Temporal.ZonedDateTime): {
   };
 }
 
-const taskStart = (task: TaskSelectDecoded, timeZone: string) =>
+const taskStart = (task: Task, timeZone: string) =>
   task.startDate && task.startTime
     ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
     : null;
@@ -106,10 +106,7 @@ function eventItems(
 }
 
 /** The tasks the same way: today's open ones with no time, and timed ones. */
-function taskItems(
-  tasks: TaskSelectDecoded[],
-  now: Temporal.ZonedDateTime
-): CalendarItems {
+function taskItems(tasks: Task[], now: Temporal.ZonedDateTime): CalendarItems {
   const window = snapshotWindow(now);
   const items: CalendarItems = { allDay: [], blocks: [] };
   for (const task of tasks) {
@@ -153,7 +150,7 @@ export function buildWidgetSnapshot({
   calendars: SnapshotCalendar[];
   now: Temporal.ZonedDateTime;
   tags: TagSelect[];
-  tasks: TaskSelectDecoded[];
+  tasks: Task[];
 }): WidgetSnapshot {
   const timeZone = now.timeZoneId;
   const today = now.toPlainDate();

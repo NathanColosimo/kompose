@@ -2,7 +2,7 @@
 
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type {
-  ClientTaskInsertDecoded,
+  CreateTaskInput,
   LinkMeta,
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
@@ -89,7 +89,7 @@ function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
 export function buildTaskDataFromParsed(
   parsed: TaskDraft,
   linkMetaMap: Record<string, LinkMeta>
-): ClientTaskInsertDecoded {
+): CreateTaskInput {
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
   const links = parsed.links.map(
     (url): LinkMeta =>

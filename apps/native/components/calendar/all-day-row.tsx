@@ -1,5 +1,5 @@
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AllDayLayout } from "@kompose/state/all-day-bars";
@@ -198,7 +198,7 @@ function MoreAllDay({
   isShort: boolean;
   items: AllDayItem[];
   onOpen: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   style: ComponentProps<typeof MoreMenu>["style"];
 }) {
   const hasTasks = items.some((item) => "task" in item);
@@ -286,8 +286,8 @@ export function AllDayRow({
     putBack: () => void
   ) => void;
   onOpen: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
+  onToggleTask: (task: Task) => void;
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();

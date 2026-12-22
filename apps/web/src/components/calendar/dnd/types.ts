@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { Temporal } from "temporal-polyfill";
 
@@ -20,7 +20,7 @@ export interface PreviewRect {
 export type DragData =
   | {
       type: "task";
-      task: TaskSelectDecoded;
+      task: Task;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
        * except on a continuation after midnight or a covered start.
@@ -29,7 +29,7 @@ export type DragData =
     }
   | {
       type: "task-resize";
-      task: TaskSelectDecoded;
+      task: Task;
       direction: DragDirection;
     }
   | {

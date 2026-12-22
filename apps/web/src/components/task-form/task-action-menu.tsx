@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  TaskSelectDecoded,
-  TaskUpdateDecoded,
-} from "@kompose/api/routers/task/contract";
+import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
@@ -44,7 +41,7 @@ export function TaskActionMenu({
   /** The button that opens the task's editor, for Open and for focus. */
   editorButtonRef: RefObject<HTMLButtonElement | null>;
   surface: "calendar" | "sidebar";
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
@@ -55,7 +52,7 @@ export function TaskActionMenu({
   const canMove =
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
-  const update = (fields: TaskUpdateDecoded) =>
+  const update = (fields: TaskChanges) =>
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
 
   return (

@@ -1,7 +1,4 @@
-import type {
-  DeleteScope,
-  TaskSelectDecoded,
-} from "@kompose/api/routers/task/contract";
+import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
@@ -27,7 +24,7 @@ export interface BlockMenuSpec {
  * edge to drag), Resize lifts it there with its handles.
  */
 export type BlockMenuOf = (
-  what: { source: GoogleEventSource } | { task: TaskSelectDecoded },
+  what: { source: GoogleEventSource } | { task: Task },
   resize?: { day: string; id: string }
 ) => BlockMenuSpec;
 
@@ -56,8 +53,8 @@ export function useBlockMenus({
   setLifted,
 }: {
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
+  onToggleTask: (task: Task) => void;
   removeTask: (variables: { id: string; scope: DeleteScope }) => void;
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
   setLifted: (

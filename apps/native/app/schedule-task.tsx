@@ -1,7 +1,4 @@
-import type {
-  TaskSelectDecoded,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import {
   useTaskMutations,
@@ -36,7 +33,7 @@ const SLOT_LINE_PT = 32;
 
 type Row =
   | { count: number; heading: string; key: string; type: "heading" }
-  | { key: string; task: TaskSelectDecoded; type: "task" };
+  | { key: string; task: Task; type: "task" };
 
 function TaskChoice({
   isPastDue,
@@ -45,7 +42,7 @@ function TaskChoice({
 }: {
   isPastDue: boolean;
   onPress: () => void;
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   const held = useHeldPress();
   return (
@@ -93,7 +90,7 @@ function ScheduleTask({
   const query = text.trim();
 
   const offered = slotTasks(tasks, today);
-  const section = (heading: string, of: TaskSelectDecoded[]): Row[] =>
+  const section = (heading: string, of: Task[]): Row[] =>
     of.length > 0
       ? [
           { count: of.length, heading, key: heading, type: "heading" },
@@ -111,7 +108,7 @@ function ScheduleTask({
         ...section("Later", offered.later),
       ];
 
-  const place = (task: TaskSelectDecoded) => {
+  const place = (task: Task) => {
     selectionHaptic();
     const placeWith = (scope: UpdateScope) => {
       updateTaskOrAsk({

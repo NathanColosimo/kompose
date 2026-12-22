@@ -8,7 +8,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { taskMinutes } from "@kompose/state/day-items";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
@@ -105,7 +105,7 @@ export const DROP_HINTS = {
 } as const;
 
 function chipDate(
-  task: TaskSelectDecoded,
+  task: Task,
   today: Temporal.PlainDate
 ): { isLate: boolean; label: string } | null {
   if (task.dueDate) {
@@ -132,7 +132,7 @@ export interface TrayGrid {
   hourHeight: number;
   /** A drop on the grid: `item` with its day, the first in view when taken. */
   onDrop: (
-    item: { date: Temporal.PlainDate; task: TaskSelectDecoded },
+    item: { date: Temporal.PlainDate; task: Task },
     change: BlockChange,
     putBack: () => void
   ) => void;
@@ -176,7 +176,7 @@ export function TrayCarry({
   grid: TrayGrid;
   /** A sidebar row held without a grid, or put back where it was taken. */
   onMenu?: () => void;
-  task: TaskSelectDecoded;
+  task: Task;
   width?: number;
 }) {
   const scale = useCalendarTextScale();
@@ -269,8 +269,8 @@ function TrayChip({
   today,
 }: {
   grid: TrayGrid;
-  onOpen: (task: TaskSelectDecoded) => void;
-  task: TaskSelectDecoded;
+  onOpen: (task: Task) => void;
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   const color = taskTagSwatch(task.tags);
@@ -334,8 +334,8 @@ function TrayCard({
   dragging: boolean;
   grid: TrayGrid;
   height: SharedValue<number>;
-  onOpen: (task: TaskSelectDecoded) => void;
-  tasks: TaskSelectDecoded[];
+  onOpen: (task: Task) => void;
+  tasks: Task[];
   today: Temporal.PlainDate;
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
@@ -491,7 +491,7 @@ export function TaskTray({
   /** Off in the views that have no grid; it stays open for when it is back. */
   isShown: boolean;
   /** Every task loaded. */
-  tasks: TaskSelectDecoded[] | undefined;
+  tasks: Task[] | undefined;
 }) {
   const [isOpen, setOpen] = useState(false);
   let card: ReactNode = null;

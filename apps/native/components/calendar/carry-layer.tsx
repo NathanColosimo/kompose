@@ -1,5 +1,5 @@
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
@@ -149,7 +149,7 @@ function CarriedTask({
 }: {
   carried: Carried;
   hourHeight: number;
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   const color = taskTagSwatch(task.tags);
   const done = task.status === "done";

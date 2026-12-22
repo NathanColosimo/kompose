@@ -1,19 +1,19 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 
 type SlotTask = Pick<
-  TaskSelectDecoded,
+  Task,
   "dueDate" | "id" | "startDate" | "startTime" | "status" | "updatedAt"
 >;
 
 /** The tasks still to do that have no start time, in the order they are offered. */
-export interface SlotTasks<Task> {
+export interface SlotTasks<T> {
   /** Dated or due today or before, the longest waiting first. */
-  due: Task[];
+  due: T[];
   /** With no start date and nothing due yet, in the order the Inbox lists them. */
-  inbox: Task[];
+  inbox: T[];
   /** Dated after today, the soonest first. */
-  later: Task[];
+  later: T[];
 }
 
 /** The day a task is wanted by: its date, or its due date when that is sooner. */
@@ -27,12 +27,12 @@ function wantedBy(task: SlotTask): Temporal.PlainDate | null {
   return startDate ?? dueDate;
 }
 
-export function slotTasks<Task extends SlotTask>(
-  tasks: readonly Task[],
+export function slotTasks<T extends SlotTask>(
+  tasks: readonly T[],
   today: Temporal.PlainDate
-): SlotTasks<Task> {
-  const offered: SlotTasks<Task> = { due: [], inbox: [], later: [] };
-  const dated: { day: Temporal.PlainDate; task: Task }[] = [];
+): SlotTasks<T> {
+  const offered: SlotTasks<T> = { due: [], inbox: [], later: [] };
+  const dated: { day: Temporal.PlainDate; task: T }[] = [];
   for (const task of tasks) {
     if (task.status === "done" || task.startTime !== null) {
       continue;

@@ -1,18 +1,17 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { readChecklist } from "./checklist";
 import { fold, lineWith } from "./match-parts";
 
-type SearchableTask = Pick<
-  TaskSelectDecoded,
-  "description" | "status" | "title"
-> & { tags: readonly { name: string }[] };
+type SearchableTask = Pick<Task, "description" | "status" | "title"> & {
+  tags: readonly { name: string }[];
+};
 
-export function searchTasks<Task extends SearchableTask>(
-  tasks: readonly Task[],
+export function searchTasks<T extends SearchableTask>(
+  tasks: readonly T[],
   text: string
-): { done: Task[]; todo: Task[] } {
+): { done: T[]; todo: T[] } {
   const wanted = fold(text.trim());
-  const found: { done: Task[]; todo: Task[] } = { done: [], todo: [] };
+  const found: { done: T[]; todo: T[] } = { done: [], todo: [] };
   if (!wanted) {
     return found;
   }

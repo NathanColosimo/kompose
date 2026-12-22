@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
@@ -12,15 +12,15 @@ import {
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
-  doneTasks: TaskSelectDecoded[];
-  inboxTasks: TaskSelectDecoded[];
-  overdueTasks: TaskSelectDecoded[];
-  plannedTasks: TaskSelectDecoded[];
-  unplannedTasks: TaskSelectDecoded[];
+  doneTasks: Task[];
+  inboxTasks: Task[];
+  overdueTasks: Task[];
+  plannedTasks: Task[];
+  unplannedTasks: Task[];
 }
 
 export function getTaskSections(
-  tasks: readonly TaskSelectDecoded[],
+  tasks: readonly Task[],
   context: TaskPresentationContext
 ): TaskSections {
   const sections: TaskSections = {

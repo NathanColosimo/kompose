@@ -1,7 +1,4 @@
-import type {
-  TaskSelectDecoded,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
@@ -28,7 +25,7 @@ export interface TaskDropUpdate {
 
 /** A drop back where the task already was changes nothing, so it returns null. */
 export function buildTaskMoveUpdate(
-  task: TaskSelectDecoded,
+  task: Task,
   targetDateTime: Temporal.ZonedDateTime
 ): TaskDropUpdate | null {
   if (
@@ -54,7 +51,7 @@ export function buildTaskMoveUpdate(
  * move it to the top of the Inbox.
  */
 export function buildTaskUnscheduleUpdate(
-  task: TaskSelectDecoded,
+  task: Task,
   startDate: Temporal.PlainDate | null
 ) {
   const sameDay =
@@ -82,7 +79,7 @@ export function buildTaskResizeUpdate({
   direction,
   timeZone,
 }: {
-  task: TaskSelectDecoded;
+  task: Task;
   targetDateTime: Temporal.ZonedDateTime;
   direction: DragDirection;
   timeZone: string;

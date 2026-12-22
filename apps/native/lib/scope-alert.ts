@@ -1,6 +1,6 @@
 import type {
   DeleteScope,
-  TaskSelectDecoded,
+  Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
@@ -89,11 +89,11 @@ export function useAskDeleteTask() {
   const queryClient = useQueryClient();
   return React.useCallback(
     (
-      task: Pick<TaskSelectDecoded, "id" | "seriesMasterId">,
+      task: Pick<Task, "id" | "seriesMasterId">,
       onDelete: (scope: DeleteScope) => void
     ) => {
       const hasSubtasks = queryClient
-        .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+        .getQueryData<Task[]>(TASKS_QUERY_KEY)
         ?.some((other) => other.parentTaskId === task.id);
       askDeleteTask(task, hasSubtasks ?? false, onDelete);
     },
@@ -102,7 +102,7 @@ export function useAskDeleteTask() {
 }
 
 function askDeleteTask(
-  task: Pick<TaskSelectDecoded, "seriesMasterId">,
+  task: Pick<Task, "seriesMasterId">,
   hasSubtasks: boolean,
   onDelete: (scope: DeleteScope) => void
 ) {
