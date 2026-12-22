@@ -310,6 +310,9 @@ export function AllDayRow({
         const right = bar.continuesAfter ? 0 : inset.right;
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
+        // An event's own date is its first day, which can be a page back.
+        const firstDay =
+          days.find((day) => day.slot === bar.slot)?.date ?? item.date;
         const id = allDayKey(item);
         const what =
           "task" in item ? { task: item.task } : { source: item.source };
@@ -331,7 +334,7 @@ export function AllDayRow({
             return;
           }
           // As of the day the finger took it by, which a time is given on.
-          const date = item.date.add({ days: rowDay });
+          const date = firstDay.add({ days: rowDay });
           if ("task" in item) {
             onDragTask({ ...item, date }, change, putBack);
           } else {
@@ -348,7 +351,7 @@ export function AllDayRow({
               canMove
                 ? {
                     carry: {
-                      from: { day: item.date, length: minutes },
+                      from: { day: firstDay, length: minutes },
                       id,
                       what,
                     },
@@ -357,7 +360,7 @@ export function AllDayRow({
                     onEnd,
                     onHold: () =>
                       onBarHeld(
-                        item.date,
+                        firstDay,
                         id,
                         "source" in item ? item.source : undefined
                       ),
@@ -368,8 +371,9 @@ export function AllDayRow({
             hourHeight={hourHeight}
             inset={left}
             // A new place once its days are saved, so a dropped bar doesn't
-            // keep the drag's shift.
-            key={`${id}-${bar.slot}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
+            // keep the drag's shift. Not by slot: a jump changes that, and
+            // would take a held bar from under the finger.
+            key={`${id}-${firstDay}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
             style={{
               height: ALL_DAY_BAR_PT * scale,
               left: bar.slot * dayWidth + left,
