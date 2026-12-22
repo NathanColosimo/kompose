@@ -140,6 +140,16 @@ test("text the title has brings nothing more, wherever else it is", () => {
   expect(foundBy({}, "summit")).toEqual({ notes: null, place: null });
 });
 
+test("words in different texts bring the line with what the title lacks", () => {
+  expect(foundBy(summit, "broadway strategy")).toEqual({
+    notes: null,
+    place: "Grand Ballroom C, 1535 Broadway",
+  });
+  expect(foundBy(summit, "laptop summit").notes).toBe(
+    "…shared folder. Bring a laptop. Lunch is on the 7th floor."
+  );
+});
+
 /** The rows before anything is typed, at 1 PM on `today`. */
 const coming = (events: object[]) =>
   asText(
@@ -209,7 +219,26 @@ test("a repeating event is found once, at its next time", () => {
   ]);
   const searched = rowsOf([swim, gym("2026-12-01"), gym("2026-12-03")]);
   expect(asText(eventsFound([...next, ...searched], "TOWEL"))).toEqual([
-    "gym-2026-12-03",
     "swim",
+    "gym-2026-12-03",
+  ]);
+});
+
+test("events are found by the rule for tasks: every word, the best match first", () => {
+  const listed = rowsOf(
+    [
+      { description: "Café plans", id: "notes", summary: "Trip" },
+      { id: "inside", summary: "Floorplans of the cafe" },
+      { id: "title", summary: "Plan the café" },
+      { id: "one word", summary: "Plan" },
+    ].map((event) => ({
+      ...allDay(event.id, "2026-12-04", "2026-12-05"),
+      ...event,
+    }))
+  );
+  expect(asText(eventsFound(listed, "cafe plan"))).toEqual([
+    "title",
+    "inside",
+    "notes",
   ]);
 });

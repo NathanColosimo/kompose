@@ -293,10 +293,7 @@ function TaskDetails({
 /** The notes line a search matched, when the title has no match itself. */
 function MatchedNotes({ search, task }: { search: string; task: Task }) {
   const size = useRowSize();
-  if (!search || matchedNotes(task.title, search)) {
-    return null;
-  }
-  const notes = matchedNotes(task.description, search);
+  const notes = matchedNotes(task, search);
   return notes ? (
     <Text
       className={cn("text-muted-foreground", size.detail)}

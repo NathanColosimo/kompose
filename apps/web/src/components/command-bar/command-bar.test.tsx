@@ -7,25 +7,20 @@ test("the closed command bar leaves no title or description on the dashboard", (
   expect(renderToStaticMarkup(<CommandBar />)).toBe("");
 });
 
-test("only a title match that was there when typing began goes above the row that creates a task", () => {
-  const found = (key: string, title: string) => ({ key, title });
+test("only a title with the text as typed that was there when typing began goes above the row that creates a task", () => {
   const { above, below } = aroundCreate(
-    [
-      found("notes", "Dentist"),
-      found("title", "Renew the insurance"),
-      found("late notes", "Budget call"),
-      found("late title", "Insurance review"),
-    ],
-    "insurance",
+    ["title", "words apart", "late", "notes"].map((key) => ({ key })),
+    "call mom",
     new Map([
-      ["notes", "Dentist"],
-      ["title", "Renew the insurance"],
+      ["title", "Call Mom about the trip"],
+      ["words apart", "Mom: call the doctor"],
+      ["notes", "Birthday"],
     ])
   );
-  expect(above.map(({ key }) => key)).toEqual(["title"]);
-  expect(below.map(({ key }) => key)).toEqual([
-    "notes",
-    "late title",
-    "late notes",
+  expect(above).toEqual([{ key: "title" }]);
+  expect(below).toEqual([
+    { key: "words apart" },
+    { key: "notes" },
+    { key: "late" },
   ]);
 });

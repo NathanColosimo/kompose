@@ -1,10 +1,10 @@
 "use client";
 
+import { fold } from "@kompose/api/lib/text-search";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { EventRow } from "@kompose/state/event-search";
 import { eventsFound } from "@kompose/state/event-search";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
-import { fold } from "@kompose/state/match-parts";
 import { useAtomValue } from "jotai";
 import { SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -22,28 +22,25 @@ const LETTERS_ASKED = 3;
 interface FoundRow {
   key: string;
   render: () => ReactNode;
-  title: string;
 }
 
 /**
- * Above the row that creates a task goes only what had the text in its title
- * when typing began, by the titles in `there`. So a word that is in some
- * event's notes still makes a task, and nothing that loads or changes takes
- * that row's place. Below it, too, what was there comes first, then titles.
+ * Above the row that creates a task goes only what had the text as typed in
+ * its title when typing began, by the titles in `there`. So "call mom" still
+ * makes a task when a title has the two words apart, and nothing that loads
+ * or changes takes that row's place. Below it, too, what was there comes
+ * first. The rest keeps its order, the best match first.
  */
-export function aroundCreate<T extends Pick<FoundRow, "key" | "title">>(
+export function aroundCreate<T extends Pick<FoundRow, "key">>(
   rows: T[],
   query: string,
   there: ReadonlyMap<string, string>
 ) {
   const wanted = fold(query);
-  const hasText = (title = "") => fold(title).includes(wanted);
-  const above = rows.filter((row) => hasText(there.get(row.key)));
-  const below = new Set([
-    ...rows.filter((row) => there.has(row.key)),
-    ...rows.filter((row) => hasText(row.title)),
-    ...rows,
-  ]);
+  const above = rows.filter(({ key }) =>
+    fold(there.get(key) ?? "").includes(wanted)
+  );
+  const below = new Set([...rows.filter(({ key }) => there.has(key)), ...rows]);
   for (const row of above) {
     below.delete(row);
   }
@@ -126,7 +123,6 @@ export function Found({
     rows: [...todo, ...done].map((task) => ({
       key: task.id,
       render: () => row(task),
-      title: task.title,
     })),
     there,
   });
@@ -192,7 +188,6 @@ function FoundEvents({
           today={today}
         />
       ),
-      title: titleOf(row),
     })),
     there,
   });

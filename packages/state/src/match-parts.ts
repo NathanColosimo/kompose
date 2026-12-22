@@ -1,19 +1,17 @@
+import { fold, searchWords } from "@kompose/api/lib/text-search";
+
 export interface TextPart {
   isMatch: boolean;
   text: string;
 }
 
-const COMBINING_MARKS = /[̀-ͯ]/gu;
-
-/** Lower case and without accents, so "Café" and "cafe" are the same text. */
-export function fold(text: string): string {
-  return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
-}
-
-/** The parts join back into `text`. */
+/**
+ * Marks `search` where the text has it as typed, else each of its words.
+ * The parts join back into `text`.
+ */
 export function matchParts(text: string, search: string): TextPart[] {
-  const wanted = fold(search.trim());
-  if (!wanted) {
+  const typed = fold(search.trim());
+  if (!typed) {
     return [{ isMatch: false, text }];
   }
   // Folding can drop a character (an accent written on its own) or add one,
@@ -29,18 +27,25 @@ export function matchParts(text: string, search: string): TextPart[] {
   }
   from.push(text.length);
 
+  const wanted = folded.includes(typed) ? [typed] : searchWords(search);
+  const nextMatch = (start: number) =>
+    wanted
+      .map((word) => ({ at: folded.indexOf(word, start), word }))
+      .filter(({ at }) => at !== -1)
+      .sort((a, b) => a.at - b.at || b.word.length - a.word.length)[0];
+
   const parts: TextPart[] = [];
   let end = 0;
-  let at = folded.indexOf(wanted);
-  while (at !== -1) {
-    const start = from[at] ?? text.length;
-    const next = from[at + wanted.length] ?? text.length;
+  let match = nextMatch(0);
+  while (match) {
+    const start = from[match.at] ?? text.length;
+    const next = from[match.at + match.word.length] ?? text.length;
     if (start > end) {
       parts.push({ isMatch: false, text: text.slice(end, start) });
     }
     parts.push({ isMatch: true, text: text.slice(start, next) });
     end = next;
-    at = folded.indexOf(wanted, at + wanted.length);
+    match = nextMatch(match.at + match.word.length);
   }
   if (end < text.length || parts.length === 0) {
     parts.push({ isMatch: false, text: text.slice(end) });

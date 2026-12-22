@@ -215,8 +215,7 @@ closes the field without telling the app.
 - "Schedule a task" does use the native field: on a page with no tab bar,
   iOS puts it at the foot of the screen.
 - Event search asks the server (`events.list` with a `query`), one request
-  per shown calendar. Google looks for the typed text as a whole, so two
-  words find only events with those two words together.
+  per shown calendar.
 - Its window is whole months, 12 before this month to 12 after, the same
   all month, so the server's cached copy answers every search after the
   first.

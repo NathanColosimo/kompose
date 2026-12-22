@@ -70,7 +70,7 @@ export const listEventsParamsSchema = z.object({
   query: z
     .string()
     .trim()
-    .describe("Text filter for title, description, or location.")
+    .describe("Words that must all be in the title, description or location.")
     .nullable()
     .optional(),
   timeMax: z.iso

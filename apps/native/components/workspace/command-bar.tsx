@@ -1,3 +1,4 @@
+import { missingWords } from "@kompose/api/lib/text-search";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
@@ -5,7 +6,6 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { fold } from "@kompose/state/match-parts";
 import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -130,7 +130,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
         title: "Create event",
         trailing: "C",
       },
-    ].filter(({ title }) => fold(title).includes(fold(query)));
+    ].filter(({ title }) => !missingWords([title], query));
     none = "No commands found.";
   } else {
     // A repeating task is on the calendar, as on the web.

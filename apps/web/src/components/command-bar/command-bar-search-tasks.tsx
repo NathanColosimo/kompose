@@ -1,5 +1,6 @@
 "use client";
 
+import { missingWords } from "@kompose/api/lib/text-search";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
@@ -11,7 +12,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { fold, matchParts } from "@kompose/state/match-parts";
+import { lineWith, matchParts } from "@kompose/state/match-parts";
 import {
   matchedNotes,
   oncePerSeries,
@@ -134,13 +135,9 @@ function TaskSearchResult({
   task: Task;
   today: Temporal.PlainDate;
 }) {
-  const wanted = fold(search.trim());
-  const tag =
-    wanted && task.tags.find((each) => fold(each.name).includes(wanted));
-  const notes =
-    wanted &&
-    !fold(task.title).includes(wanted) &&
-    matchedNotes(task.description, search);
+  const missing = missingWords([task.title], search);
+  const tag = task.tags.find((each) => lineWith(each.name, missing || search));
+  const notes = matchedNotes(task, search);
   const progress = checklistProgress(task.description);
   const StatusIcon = getStatusIcon(task.status);
   const handleSelect = useCallback(() => {

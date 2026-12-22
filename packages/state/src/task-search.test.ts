@@ -51,9 +51,49 @@ test("ignores case, accents and spaces around the text", () => {
   expect(titles("Zoe").done).toEqual(["Café with Zoë"]);
 });
 
-test("matches part of a word, and the whole text rather than each word", () => {
+test("finds a tag as it's typed, and an apostrophe of either kind", () => {
+  expect(titles("#health")).toEqual(titles("health"));
+  const kims = [task("Kim’s gift"), task("Kims")];
+  expect(searchTasks(kims, "kim's").todo).toEqual(kims.slice(0, 1));
+});
+
+test("each word can be anywhere: any order, part of a word, title, notes or tag", () => {
   expect(titles("pass").todo).toEqual(["Renew passport"]);
-  expect(titles("passport renew").todo).toEqual([]);
+  expect(titles("passport renew").todo).toEqual(["Renew passport"]);
+  expect(titles("renew photos").todo).toEqual(["Renew passport"]);
+  expect(titles("health mom").todo).toEqual(["Call mom"]);
+  expect(titles("renew mom").todo).toEqual([]);
+});
+
+test("the best match is first: in the title, then at the start of a word", () => {
+  const found = (text: string) =>
+    searchTasks(
+      [
+        task("Pay rent", { description: "Under the sink" }),
+        task("Pay rent again", { description: "Deposit: same account" }),
+        task("Order paper"),
+        task("(Deep) clean"),
+        task("Clean the oven, deep"),
+        task("Deep clean"),
+        task("Moment of silence"),
+        task("Mom: call the doctor"),
+      ],
+      text
+    ).todo.map(({ title }) => title);
+  expect(found("de")).toEqual([
+    "(Deep) clean",
+    "Clean the oven, deep",
+    "Deep clean",
+    "Order paper",
+    "Pay rent again",
+    "Pay rent",
+  ]);
+  expect(found("deep clean")).toEqual([
+    "(Deep) clean",
+    "Deep clean",
+    "Clean the oven, deep",
+  ]);
+  expect(found("mom")).toEqual(["Mom: call the doctor", "Moment of silence"]);
 });
 
 test("blank text and text nothing contains find nothing", () => {
@@ -61,12 +101,15 @@ test("blank text and text nothing contains find nothing", () => {
   expect(titles("zebra")).toEqual({ done: [], todo: [] });
 });
 
+const notesOf = (description: string | null, search: string, title = "") =>
+  matchedNotes({ description, title }, search);
+
 test("shows the notes from a few words before what matched", () => {
-  expect(matchedNotes("Ask about the late checkout", "late")).toBe(
+  expect(notesOf("Ask about the late checkout", "late")).toBe(
     "Ask about the late checkout"
   );
   expect(
-    matchedNotes(
+    notesOf(
       "The landlord said the deposit comes back within a month of the keys.",
       "month"
     )
@@ -75,17 +118,16 @@ test("shows the notes from a few words before what matched", () => {
 
 test("shows the notes as one line, with checklist items as their text", () => {
   expect(
-    matchedNotes(
-      "- [x] Renew passport\n- [ ] Book flights\n\nIn March.",
-      "book"
-    )
+    notesOf("- [x] Renew passport\n- [ ] Book flights\n\nIn March.", "book")
   ).toBe("Renew passport Book flights In March.");
 });
 
-test("notes that don't hold the text show nothing", () => {
-  expect(matchedNotes("In March.", "april")).toBeNull();
-  expect(matchedNotes(null, "april")).toBeNull();
-  expect(matchedNotes("In March.", " ")).toBeNull();
+test("shows the notes only for what the title lacks", () => {
+  expect(notesOf("In March.", "april")).toBeNull();
+  expect(notesOf(null, "april")).toBeNull();
+  expect(notesOf("In March.", " ")).toBeNull();
+  expect(notesOf("In March.", "march", "The March trip")).toBeNull();
+  expect(notesOf("In March.", "march trip", "The trip")).toBe("In March.");
 });
 
 test("a repeating task is listed once, at its next open time", () => {

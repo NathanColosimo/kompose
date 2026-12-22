@@ -17,11 +17,11 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 ## Typing on the First Page
 
 - **The bar is first of all for adding things.** Above the row that creates
-  a task go only the actions and what has the text in its title: open tasks
-  and the coming two weeks' events. A match in notes, a place or a tag goes
-  below it, so "insurance" and Enter makes a task when some event's notes
-  mention insurance. Done tasks go below too: typing one again is for making
-  it again.
+  a task go only the actions and what has the text, as typed, in its title:
+  open tasks and the coming two weeks' events. A match in notes, a place or a
+  tag, or of the words apart, goes below it, so "insurance" and Enter makes a
+  task when some event's notes mention insurance. Done tasks go below too:
+  typing one again is for making it again.
 - **Nothing that loads while you type goes above that row,** so what Enter
   does never depends on the server. The coming events are the calendar's own
   queries, one per month, and near the end of a month the calendar may not
@@ -38,6 +38,10 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ## Search Tasks Behavior
 
+- Tasks and events, here and on the phone, are found by one rule
+  (`packages/api/src/lib/text-search.ts`, so the server has it too): every
+  word, in any order, in the title, notes, place or tags. Typos aren't
+  guessed at.
 - An empty search shows open tasks. Typing also finds completed tasks. A repeating task is listed once, at its next open time, so it cannot fill the results.
 - Each result shows where it opens: the calendar (with its date), Today (or
   Tomorrow, Yesterday, a date), or Inbox.
