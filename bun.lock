@@ -382,7 +382,7 @@
     "electron",
   ],
   "patchedDependencies": {
-    "cmdk@1.1.1": "patches/cmdk@1.1.1.patch",
+    "cmdk@1.1.1": "apps/web/patches/cmdk@1.1.1.patch",
   },
   "overrides": {
     "@effect/sql-pg": "4.2.1",
