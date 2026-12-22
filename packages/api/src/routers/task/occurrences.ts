@@ -42,7 +42,7 @@ function pattern({ recurrence, startDate }: Schedule) {
 
 // UTC midnight carries a calendar date through the rule engine. Task times
 // belong to the viewer's zone and are applied only after expansion.
-function taskRule({ recurrence, startDate }: Schedule) {
+export function taskRule({ recurrence, startDate }: Schedule) {
   return new RRuleTemporal({
     ...pattern({ recurrence, startDate }),
     temporal: Temporal,
