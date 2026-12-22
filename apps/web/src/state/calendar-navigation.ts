@@ -1,6 +1,7 @@
 import { linkedDay } from "@kompose/desktop/calendar-link";
 import {
   currentDateAtom,
+  nowRequestedAtom,
   todayPlainDateAtom,
   todayTickAtom,
   visibleDaysCountAtom,
@@ -166,10 +167,16 @@ export const titleDaysAtom = atom((get) => {
 });
 
 /**
- * One-shot request, consumed by the calendar grid once rendered. It holds no
- * time, so a request consumed later still scrolls to the actual current time.
+ * `nowRequestedAtom`, which waits in a hidden tab for the tick on its return.
+ * Carried out as the day changes there, it would leave the hours at midnight.
  */
-export const scrollToNowRequestedAtom = atom(false);
+export const scrollToNowRequestedAtom = atom(
+  (get) => {
+    get(todayTickAtom);
+    return get(nowRequestedAtom) && document.visibilityState === "visible";
+  },
+  (_get, set, requested: boolean) => set(nowRequestedAtom, requested)
+);
 
 /**
  * One-shot request to open the new-event popover from the keyboard ("c") or

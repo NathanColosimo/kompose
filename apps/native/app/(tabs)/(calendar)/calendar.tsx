@@ -4,6 +4,7 @@ import {
   currentDateAtom,
   mobileHourHeightAtom,
   monthWindows,
+  nowRequestedAtom,
   timezoneAtom,
   todayPlainDateAtom,
   visibleDaysCountAtom,
@@ -135,7 +136,7 @@ import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import type { TrayGrid } from "@/components/calendar/task-tray";
 import { TaskTray } from "@/components/calendar/task-tray";
-import { TimeGrid } from "@/components/calendar/time-grid";
+import { furthestScrollTop, TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
@@ -888,6 +889,7 @@ export default function CalendarTab() {
   const firstScrollTop =
     DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX;
   const scrollOffsetRef = useRef(firstScrollTop);
+  const [gridOffset, setGridOffset] = useState(firstScrollTop);
   const gridScrollTop = useSharedValue(firstScrollTop);
   const dragSession = useDragSession({
     active: dragging,
@@ -899,11 +901,37 @@ export default function CalendarTab() {
     trayHeight,
     viewportHeight: gridViewportHeight,
   });
+  /**
+   * Now goes to the middle of the hours in view: with a glide, or in the frame
+   * of the day set with it, which a scroll command could miss by one.
+   */
+  const scrollToNow = (glides: boolean) => {
+    if (dragging || lifted) {
+      return;
+    }
+    const now = Temporal.Now.plainTimeISO(timeZone)
+      .since("00:00")
+      .total("hours");
+    const height = gridViewportHeight.get();
+    const middle = now * hourHeight - (height - tabBarHeight) / 2;
+    const end = furthestScrollTop(hourHeight, height, tabBarHeight);
+    const y = Math.min(Math.max(middle, 0), end);
+    if (glides) {
+      scrollRef.current?.scrollTo({ animated: true, y });
+    } else {
+      // The offset last set does nothing again; this differs by under a pixel.
+      setGridOffset(y + now / 1000);
+    }
+  };
   // What a task carried out of the tray, or the workspace's sidebar, needs
   // of the grid. Kept while its fields are, as the sidebar's rows read it.
   const firstDay = useRef(pager.date);
   useLayoutEffect(() => {
     firstDay.current = pager.date;
+    if (store.get(nowRequestedAtom)) {
+      store.set(nowRequestedAtom, false);
+      scrollToNow(false);
+    }
   });
   const trayGrid = useMemo<TrayGrid>(
     () => ({
@@ -935,6 +963,7 @@ export default function CalendarTab() {
   const [zooms, setZooms] = useState(0);
   const zoomTo = (height: number, scrollTop: number) => {
     scrollOffsetRef.current = scrollTop;
+    setGridOffset(scrollTop);
     setHourHeight(height);
     setZooms((count) => count + 1);
   };
@@ -1096,9 +1125,11 @@ export default function CalendarTab() {
     } else if (view === "days" && Math.abs(days) === pager.count) {
       // The page beside this one is already drawn: slide to it.
       pager.page(days > 0 ? 1 : -1);
+      scrollToNow(true);
     } else {
       selectionHaptic();
       setCurrentDate(today);
+      scrollToNow(days === 0);
     }
   };
 
@@ -1367,8 +1398,8 @@ export default function CalendarTab() {
 
             <TimeGrid
               hourHeight={hourHeight}
-              initialScrollTop={() => scrollOffsetRef.current}
               key={zooms}
+              offset={gridOffset}
               onScroll={handleScroll}
               onZoom={zoomTo}
               refreshControl={refreshControl()}

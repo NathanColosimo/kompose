@@ -1,8 +1,10 @@
 /// <reference types="bun" />
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   currentDateAtom,
+  nowRequestedAtom,
+  refreshTodayAtom,
   todayPlainDateAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
@@ -17,6 +19,7 @@ import {
   openDayFromMonthAtom,
   openDayFromWeekAtom,
   openedFromWeekAtom,
+  scrollToNowRequestedAtom,
   showAgendaAtom,
   showMonthAtom,
   titleDaysAtom,
@@ -35,6 +38,8 @@ function storeShowing(count: number, viewportWidth: number) {
   store.set(visibleDaysCountAtom, count);
   return store;
 }
+
+afterEach(() => Reflect.deleteProperty(globalThis, "document"));
 
 describe("calendar navigation", () => {
   test("a page turns by the days shown when the window has room for fewer than chosen", () => {
@@ -150,6 +155,17 @@ describe("calendar navigation", () => {
     expect(store.get(titleDaysAtom).map(String)).toEqual([picked.toString()]);
     store.set(goToTodayAtom);
     expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+  });
+
+  test("a hidden tab goes to now when it's shown, not as the day changes", () => {
+    const tab = { visibilityState: "hidden" };
+    Reflect.set(globalThis, "document", tab);
+    const store = createStore();
+    store.set(nowRequestedAtom, true);
+    expect(store.get(scrollToNowRequestedAtom)).toBe(false);
+    tab.visibilityState = "visible";
+    store.set(refreshTodayAtom, false);
+    expect(store.get(scrollToNowRequestedAtom)).toBe(true);
   });
 
   test("the month turns by months, opening on the 1st, and opens a day alone", () => {

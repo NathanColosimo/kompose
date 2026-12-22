@@ -95,15 +95,26 @@ export const todayPlainDateAtom = selectAtom(
 // it, so one watched past midnight counts as left on today.
 const followedDayAtom = atom(todayPlainDate());
 
-/** With `mayMove`, a calendar left on today goes to the new today. */
+/**
+ * One-shot request to bring the hours to now, carried out by the calendar. It
+ * holds no time, so one carried out late still goes to the actual now.
+ */
+export const nowRequestedAtom = atom(false);
+
+/** With `mayMove`, a calendar left on today goes to the new today, at now. */
 export const refreshTodayAtom = atom(null, (get, set, mayMove: boolean) => {
   set(todayTickAtom, (tick) => tick + 1);
   const today = get(todayPlainDateAtom);
-  if (get(currentDateAtom).equals(get(followedDayAtom))) {
+  const followedDay = get(followedDayAtom);
+  if (today.equals(followedDay)) {
+    return;
+  }
+  if (get(currentDateAtom).equals(followedDay)) {
     if (!mayMove) {
       return;
     }
     set(currentDateAtom, today);
+    set(nowRequestedAtom, true);
   }
   set(followedDayAtom, today);
 });
