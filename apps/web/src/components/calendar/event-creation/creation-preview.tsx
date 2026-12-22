@@ -1,8 +1,9 @@
 "use client";
 
+import type { ItemsByDay } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { memo, useEffect, useMemo, useRef } from "react";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
@@ -13,10 +14,12 @@ import {
 
 interface CreationPreviewProps {
   columnDate: Temporal.PlainDate;
+  items: ItemsByDay;
 }
 
 export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate,
+  items,
 }: CreationPreviewProps) {
   const { state, actions, popoverTimes } = useEventCreation();
   const { isCreating, hoverDateTime, startDateTime, endDateTime } = state;
@@ -98,12 +101,27 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   const top = (startMinutes / 60) * PIXELS_PER_HOUR;
   // Keep short previews aligned to a 15-minute slot height (20px).
   const height = Math.max((durationMinutes / 60) * PIXELS_PER_HOUR, 20);
+  // With the form open it takes the right half beside what's already there,
+  // whose name and time it would cover. Not while it's still dragged.
+  const day = columnDate.toString();
+  const isBeside =
+    isPopoverPreview &&
+    [items.timed, items.tasks, items.workouts].some((byDay) =>
+      byDay
+        .get(day)
+        ?.some(
+          ({ segmentEnd, segmentStart }) =>
+            Temporal.ZonedDateTime.compare(segmentStart, end) < 0 &&
+            Temporal.ZonedDateTime.compare(segmentEnd, start) > 0
+        )
+    );
 
   return (
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md transition-all",
+        "pointer-events-none absolute right-0 z-10 mx-0.5 overflow-hidden rounded-md transition-all",
+        isBeside ? "left-1/2" : "left-0",
         type === "hover"
           ? "border-primary/30 bg-primary/5 border"
           : "border-primary/50 bg-primary/15 border-2"
@@ -116,7 +134,12 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     >
       {/* What a drag will create, as it grows: "1:00 – 2:30 PM". */}
       {type === "creating" ? (
-        <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
+        <span
+          className={cn(
+            "text-foreground/80 block px-1.5 text-[11px] leading-[18px] tabular-nums",
+            !isBeside && "truncate"
+          )}
+        >
           {formatTimeRange(start, end)}
         </span>
       ) : null}
