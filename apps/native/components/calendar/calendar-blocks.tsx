@@ -37,7 +37,7 @@ import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes } from "./block-drag";
+import { changedTimes, unmoved } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -1087,8 +1087,8 @@ export interface BlockDrag {
 }
 
 /**
- * What a handle has changed (`resized`) is kept after a drop until the save
- * redraws the block.
+ * What a handle has changed (`resized`) is kept from the touch until it is
+ * put back or the save redraws the block.
  */
 function useBlockDrag(
   drag: BlockDrag | undefined,
@@ -1154,6 +1154,7 @@ function useBlockDrag(
         setResized(next);
       },
     });
+    setResized(unmoved(taken));
     drag?.onHold();
   };
   const lifted = drag?.lifted ?? false;
@@ -1199,14 +1200,12 @@ function useBlockDrag(
     pan: carried.pan,
     placement: { ...placement, height },
     style: [
-      // The session's place for it while a handle is dragged, and from the
-      // drop until its save draws it there.
       drag && (lifted || resized)
-        ? [
-            { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX },
-            session.style,
-          ]
+        ? { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX }
         : null,
+      // Not while it is only lifted: the session follows the block held
+      // next, and this one would take that one's height.
+      resized ? session.style : null,
       // The carry layer draws it meanwhile.
       carried.carried ? { opacity: 0 } : null,
     ],
