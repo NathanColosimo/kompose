@@ -59,7 +59,7 @@ const EMPTY_DRAFT: Draft = { edits: {}, without: new Set() };
 /** What the notice after an Add says, and what Undo and a tap on it need. */
 interface Added {
   calendar: CalendarIdentifier;
-  created: Promise<GoogleEvent | null>;
+  created: GoogleEvent;
   detail: string;
   message: string;
 }
@@ -173,29 +173,21 @@ export function EventComposer({
   function undo(event: Added) {
     added.hide();
     isAdded.current = false;
-    event.created.then((created) => {
-      if (created) {
-        deleteEvent.mutate({
-          ...event.calendar,
-          eventId: created.id,
-          failureMessage: DELETE_FAILED,
-          // A repeating event goes with every time it would have come.
-          scope: created.recurrence?.length ? "all" : "this",
-        });
-      }
+    deleteEvent.mutate({
+      ...event.calendar,
+      eventId: event.created.id,
+      failureMessage: DELETE_FAILED,
+      // A repeating event goes with every time it would have come.
+      scope: event.created.recurrence?.length ? "all" : "this",
     });
   }
 
   function openAdded(event: Added) {
     added.hide();
-    event.created.then((created) => {
-      if (created) {
-        setEventEditorDraft(
-          draftFromEvent({ ...event.calendar, event: created }, timeZone)
-        );
-        router.push("/event");
-      }
-    });
+    setEventEditorDraft(
+      draftFromEvent({ ...event.calendar, event: event.created }, timeZone)
+    );
+    router.push("/event");
   }
 
   function expandedPage() {
