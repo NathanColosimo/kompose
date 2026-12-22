@@ -1,5 +1,5 @@
 import { bestFirst, missingWords } from "@kompose/api/lib/text-search";
-import { plainNotes } from "@kompose/google-cal/event-notes";
+import { plainNotes, searchedTexts } from "@kompose/google-cal/event-notes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -47,10 +47,9 @@ export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
     (row): row is EventRow => row.type !== "day" && row.type !== "earlier"
   );
   const found = new Set<string>();
-  return bestFirst(events, query, ({ item }) => {
-    const { event } = item.source;
-    return [event.summary, event.location, plainNotes(event)];
-  }).filter(({ item }) => {
+  return bestFirst(events, query, ({ item }) =>
+    searchedTexts(item.source.event)
+  ).filter(({ item }) => {
     const { calendarId, event } = item.source;
     const key = `${calendarId}-${event.recurringEventId ?? event.id}`;
     return !found.has(key) && found.add(key);

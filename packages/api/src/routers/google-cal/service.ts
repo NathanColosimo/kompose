@@ -1,5 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
-import { plainNotes } from "@kompose/google-cal/event-notes";
+import { searchedTexts } from "@kompose/google-cal/event-notes";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { Effect } from "effect";
@@ -231,13 +231,7 @@ export const listEvents = Effect.fnUntraced(function* (
     cache.events(link, input.calendarId, timeMin, timeMax)
   );
   return query
-    ? events.filter(
-        (event) =>
-          !missingWords(
-            [event.summary, event.location, plainNotes(event)],
-            query
-          )
-      )
+    ? events.filter((event) => !missingWords(searchedTexts(event), query))
     : events;
 });
 

@@ -20,8 +20,8 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
   a task go only the actions and what has the text, as typed, in its title:
   open tasks and the coming two weeks' events. A match in notes, a place or a
   tag, or of the words apart, goes below it, so "insurance" and Enter makes a
-  task when some event's notes mention insurance. Done tasks go below too: typing one again is for making
-  it again.
+  task when some event's notes mention insurance. Done tasks go below too:
+  typing one again is for making it again.
 - **Nothing that loads while you type goes above that row,** so what Enter
   does never depends on the server. The coming events are the calendar's own
   queries, one per month, and near the end of a month the calendar may not
