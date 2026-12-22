@@ -57,8 +57,11 @@ export function eventWithRecurrenceEnd<
 export function eventChanges(
   shown: EventFields,
   edited: EventFields,
-  isSeries: boolean
+  saved:
+    | Pick<GoogleEvent, "recurrence" | "recurringEventId" | "start">
+    | undefined
 ): EventChanges {
+  const isSeries = saved?.recurringEventId || saved?.recurrence?.length;
   const written = ({ end, start, ...fields }: EventFields) => ({
     ...fields,
     colorId: fields.colorId || null,
@@ -70,8 +73,12 @@ export function eventChanges(
   });
   const before: Record<string, unknown> = {
     ...written(shown),
-    // A new repeat needs the zone in the event's time.
-    ...(edited.recurrence && !isSeries ? { times: null } : {}),
+    // A new repeat needs a zone, which a single event's time can lack.
+    ...(edited.recurrence &&
+    !isSeries &&
+    edited.start.timeZone !== saved?.start.timeZone
+      ? { times: null }
+      : {}),
   };
   const { times, ...changes } = Object.fromEntries(
     Object.entries(written(eventWithRecurrenceEnd(edited))).filter(
