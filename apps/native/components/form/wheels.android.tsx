@@ -9,7 +9,8 @@ import type * as Ios from "./wheels";
 /**
  * Material's clock face, not its time fields (`variant="input"`): built while
  * its drawer is closed, a field took the focus of the page that opened. It
- * has no earliest time; a page won't save an end before its start.
+ * has no earliest time: an event's end picked before its start is moved up to
+ * it by the page.
  *
  * Compose draws the clock again, back at the hours, for each new
  * `initialDate`, and reports the time it draws as if it were picked. So a pick
