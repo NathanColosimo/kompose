@@ -3,6 +3,7 @@ import type {
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
   asWritten,
@@ -22,6 +23,7 @@ import {
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
@@ -154,6 +156,7 @@ export function useTaskEditor({
   reading: TitleReading | null;
   task: Task | null;
 }) {
+  const queryClient = useQueryClient();
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTaskOrAsk } = useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
@@ -173,6 +176,15 @@ export function useTaskEditor({
         description: change(current.description),
       })),
     description: draft.description,
+    onSaved: () => {
+      const held = queryClient
+        .getQueryData<Task[]>(TASKS_QUERY_KEY)
+        ?.find((other) => other.id === task?.id);
+      setEdits((current) => {
+        const { description, ...others } = current;
+        return description === (held?.description ?? "") ? others : current;
+      });
+    },
     onSubtaskFailed: Alert.alert,
     task: saved,
   });
@@ -209,8 +221,11 @@ export function useTaskEditor({
           until: next.startDate.toString(),
         };
       }
-      // Only what this change touched becomes the user's own.
-      return { ...current, ...changedFields(shown, next) };
+      // A field set back to what's saved follows the saved task again. On a new
+      // task, one set back to its reading is still the user's own.
+      return task
+        ? changedFields(untouched, next)
+        : { ...current, ...changedFields(shown, next) };
     });
   }
 

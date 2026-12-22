@@ -4,7 +4,10 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { withoutItem } from "@kompose/state/checklist";
 import { stateConfigAtom } from "@kompose/state/config";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -55,8 +58,10 @@ let editor: ReturnType<typeof useTaskEditor>;
 /** Whether ✓ was lit, in each drawing. */
 let lit: boolean[];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
-function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
+function Editor({ edits }: { edits: TaskEdits }) {
   ({ updateTask } = useTaskMutations());
+  const { data = [] } = useTasksQuery();
+  const task = data.find(({ id }) => id === "trip") ?? trip;
   editor = useTaskEditor({
     editsState: useState(edits),
     initialDraft: draftFromTask(task),
@@ -106,13 +111,24 @@ async function open(opened = trip, edits: TaskEdits = {}) {
   createRoot({ addEventListener: mock(), nodeType: 9 }).render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <Editor edits={edits} task={opened} />
+        <Editor edits={edits} />
       </QueryClientProvider>
     </Provider>
   );
   await settled();
-  return { created, writes };
+  /** What an agent or another device writes. */
+  const change = async (task: Partial<Task>) => {
+    server = { ...server, ...task };
+    await client.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+    await settled();
+  };
+  return { change, created, writes };
 }
+
+const tick = (text: string) =>
+  editor.arrangeChecklist(
+    editor.draft.description.replace(`[ ] ${text}`, `[x] ${text}`)
+  );
 
 /** Makes an item a subtask. */
 async function move(text: string) {
@@ -205,4 +221,63 @@ test("a tick that couldn't be saved leaves ✓ to save it", async () => {
   isOffline = false;
   expect(editor.draft.description).toContain("[x] Pack");
   expect(editor.hasChanges).toBe(true);
+});
+
+test.each([
+  {
+    edit: async () => tick("Pack"),
+    what: "a tick",
+  },
+  {
+    edit: async ({ created }: Awaited<ReturnType<typeof open>>) => {
+      await move("Pack");
+      created.resolve([]);
+    },
+    what: "a new subtask",
+  },
+  {
+    edit: async () => {
+      editor.updateDraft((current) => ({ ...current, title: "Trip to" }));
+      await settled();
+      editor.updateDraft((current) => ({ ...current, title: trip.title }));
+    },
+    what: "a title typed and set back",
+  },
+])("the page follows the task after $what", async ({ edit }) => {
+  const opened = await open();
+  await edit(opened);
+  await settled();
+  const written = {
+    description: "- [ ] Book the ferry\n- [ ] Passports\n\nFrom an agent",
+    title: "Trip to Oslo",
+  };
+  await opened.change(written);
+  expect(editor.draft).toMatchObject(written);
+  expect(editor.hasChanges).toBe(false);
+});
+
+test("words typed while a tick is on its way stay to be saved", async () => {
+  const { change } = await open();
+  tick("Pack");
+  const typed = "- [ ] Book the ferry\n- [x] Pack\n\nTwo cabins";
+  editor.updateDraft((current) => ({ ...current, description: typed }));
+  await settled();
+  await change({ title: "Trip to Oslo" });
+  expect(editor.draft.description).toBe(typed);
+  expect(editor.hasChanges).toBe(true);
+});
+
+test("saving a new title keeps the item another device added after a tick", async () => {
+  const { change, writes } = await open();
+  tick("Pack");
+  editor.updateDraft((current) => ({ ...current, title: "Trip to Oslo" }));
+  await settled();
+  const description = "- [ ] Book the ferry\n- [x] Pack\n- [ ] Passports";
+  await change({ description });
+  editor.save();
+  await settled();
+  expect(writes.at(-1)).toMatchObject([
+    "update",
+    { task: { description, title: "Trip to Oslo" } },
+  ]);
 });
