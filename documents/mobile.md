@@ -398,18 +398,20 @@ network (`hooks/use-magic-task.ts`).
   shared with the web, which compiles it to WebAssembly
   (`scripts/build-kernel.ts`). Hermes has no WebAssembly, so a local Expo
   module (`modules/task-parser-kernel`) compiles the same file into the app:
-  its `ios/kernel.c` includes it, and `fingerprint.config.js` lists it so a
-  change ships in a new binary. The same math in TypeScript took 240 to 650
-  ms a parse in Hermes; in C it runs on every change with no debounce.
+  its `kernel.c` for each platform includes it, and `fingerprint.config.js`
+  lists it so a change ships in a new binary. The same math in TypeScript
+  took 240 to 650 ms a parse in Hermes; in C it runs on every change with no
+  debounce.
 - **Every build gives the same results bit for bit.** Only the int8 dot
   product differs by target (WebAssembly's relaxed or plain SIMD, NEON's
-  `sdot` on A13 and later, NEON int16 products before that), and it sums
-  integers exactly. The float steps are the same code, with fused
-  multiply-adds off.
+  `sdot` on chips that have it, from the A13 on, NEON int16 products on the
+  others), and it sums integers exactly. The float steps are the same code,
+  with fused multiply-adds off.
 - **The weights** (`packages/task-parser/task-parser.bin`, 14 MB, Git LFS)
   are a Metro asset. Run `git lfs pull` before a local build, or Metro
   bundles the pointer file and `useMagicTask` reports `off`. It reports
-  `off` too in a development build made before the module existed.
+  `off` too in a development build made before the module existed, and on a
+  32-bit Android phone.
 
 ## Production releases
 

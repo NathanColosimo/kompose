@@ -1,0 +1,30 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.nathancolosimo.kompose'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "com.nathancolosimo.kompose.taskparser"
+  ndkVersion rootProject.ext.ndkVersion
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    ndk {
+      // kernel.c needs 64-bit NEON, or the stand-in for it in cpp/x86_64. On a
+      // 32-bit phone the parser reports `off`.
+      abiFilters 'arm64-v8a', 'x86_64'
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
+  }
+}
