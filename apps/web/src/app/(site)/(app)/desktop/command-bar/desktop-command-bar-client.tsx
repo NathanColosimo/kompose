@@ -65,7 +65,10 @@ export default function DesktopCommandBarClient() {
       focusManager.setFocused(true);
       setOpen(true);
     };
-    const handleBlur = () => focusManager.setFocused(false);
+    const handleBlur = () => {
+      focusManager.setFocused(false);
+      setOpen(false);
+    };
     // The main window's choice of calendars, which is read only once.
     const handleStorage = ({ key, newValue }: StorageEvent) => {
       if (key === "visible-calendars" && newValue) {
@@ -87,9 +90,10 @@ export default function DesktopCommandBarClient() {
   });
 
   // Dismiss the command bar through the main process so the previous app is reactivated
-  // before the window hides, avoiding a flicker of the main Kompose window.
+  // before the window hides, avoiding a flicker of the main Kompose window. A window
+  // that has lost the focus is hidden already, and the app that took it should keep it.
   useEffect(() => {
-    if (!isDesktopRuntime() || open) {
+    if (!isDesktopRuntime() || open || !document.hasFocus()) {
       return;
     }
     desktopBridge()
