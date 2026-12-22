@@ -26,20 +26,30 @@ import { Temporal } from "temporal-polyfill";
 import { selectLocalTask } from "@/components/command-bar/command-bar-search-tasks";
 import { Button } from "@/components/ui/button";
 
-/** Enough for the new item to be drawn once its list has it. */
-const DRAW_MS = 100;
+/**
+ * How long a new item gets to be drawn once its list has it. In frames, as a
+ * busy phone takes longer for each.
+ */
+const DRAW_FRAMES = 10;
 /** Less of an item than this isn't a line of its title. */
 const LINE_PX = 12;
 
 /** Whether the item's block, bar or row (`data-item`) can be seen. */
-function isInSight(key: string): Promise<boolean> {
+async function isInSight(
+  key: string,
+  framesLeft = DRAW_FRAMES
+): Promise<boolean> {
   // The days of a repeating event have keys that go on after its own.
   const drawn = [
     ...document.querySelectorAll(`[data-item^="${CSS.escape(key)}"]`),
     // The calendar behind a phone's task list is inert.
   ].filter((element) => !element.closest("[inert]"));
   if (drawn.length === 0) {
-    return Promise.resolve(false);
+    if (framesLeft === 0) {
+      return false;
+    }
+    await new Promise(requestAnimationFrame);
+    return isInSight(key, framesLeft - 1);
   }
   return new Promise((resolve) => {
     // Its size leaves out what the scrollers around an item cut off.
@@ -93,7 +103,6 @@ export function useSayWhereItWent() {
           .map((query) => query.promise)
     );
     await Promise.allSettled(refetches);
-    await new Promise((resolve) => setTimeout(resolve, DRAW_MS));
     if (await isInSight(itemKey)) {
       return;
     }
