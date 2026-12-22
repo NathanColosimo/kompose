@@ -6,7 +6,7 @@ import {
 import { weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { PixelRatio, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -21,7 +21,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
-import { usePaneSize } from "@/lib/layout";
+import { SLIDE_MS, usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
@@ -88,6 +88,17 @@ export function useDayPager({
     Math.floor(((width - TIME_GUTTER_WIDTH_PT) / count) * PixelRatio.get()) /
     PixelRatio.get();
 
+  // The sidebar and the inspector slide as they change the calendar's width.
+  // The pages out of view wait for the end of it: drawn again with the page
+  // in view they held the slide up by 110 ms, and right after it they
+  // stopped the slide halfway for 150.
+  const [stillWidth, setStillWidth] = useState(width);
+  useEffect(() => {
+    const timer = setTimeout(() => setStillWidth(width), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [width]);
+  const isStill = stillWidth === width;
+
   const [savedStrip, setStrip] = useState<DayStrip>(() => ({
     center: date,
     count,
@@ -101,10 +112,11 @@ export function useDayPager({
   }
   // A strip that comes back on screen draws its page in view first, as a
   // first draw does: its neighbours are no longer there to be kept.
-  const settled = useDeferredValue<DayStrip | null>(
-    drawn === "around" ? strip : null,
+  const deferred = useDeferredValue<DayStrip | null>(
+    drawn === "around" && isStill ? strip : null,
     null
   );
+  const settled = isStill ? deferred : null;
   const today = useAtomValue(todayPlainDateAtom);
   const todayPage = useMemo(
     () => (week ? weekOf(today) : today),
@@ -181,7 +193,8 @@ export function useDayPager({
 
   const gesture = usePanGesture({
     activeOffsetX: [-PAGE_ACTIVATION_PT, PAGE_ACTIVATION_PT],
-    enabled,
+    // Not onto a page that isn't drawn yet.
+    enabled: enabled && settled !== null,
     failOffsetY: [-PAGE_VERTICAL_TOLERANCE_PT, PAGE_VERTICAL_TOLERANCE_PT],
     // Two fingers are a pinch, which zooms the grid.
     maxPointers: 1,
@@ -219,7 +232,14 @@ export function useDayPager({
     days,
     dayWidth,
     gesture,
-    page: (pages: 1 | -1) => scheduleOnUI(slide, pages, 0),
+    page: (pages: 1 | -1) => {
+      if (settled) {
+        scheduleOnUI(slide, pages, 0);
+      } else {
+        selectionHaptic();
+        setDate((current) => current.add({ days: pages * count }));
+      }
+    },
     /** The slot at the strip's left edge; between slots while it moves. */
     position,
     /** The slot the strip rests at, or is sliding to. */
