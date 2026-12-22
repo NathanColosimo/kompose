@@ -4,8 +4,8 @@ import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import { Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
+import { useBarWidth } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
-import { usePaneSize } from "@/lib/layout";
 
 /** Given less room beside the field, iOS folds it and Close into a ⋯ menu. */
 const BAR_ROOM_PT = 120;
@@ -28,7 +28,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onChangeText: (text: string) => void;
   onClose: () => void;
 }) {
-  const { width } = usePaneSize();
+  const width = useBarWidth();
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);

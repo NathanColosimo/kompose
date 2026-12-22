@@ -2,10 +2,10 @@ import { Stack } from "expo-router/stack";
 import type { ReactElement } from "react";
 import { Text } from "@/components/ui/text";
 import {
+  useBarWidth,
   useSidebarButton,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
-import { usePaneSize } from "@/lib/layout";
 
 // Room for the bar's margins and each button after the title. iOS folds the
 // buttons into a menu when a title leaves them less.
@@ -17,6 +17,11 @@ const SIDEBAR_BUTTON_WIDTH = 60;
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
 const TITLE_LETTER_WIDTH = 11;
+/**
+ * In a windowed iPad, a sidebar over the calendar has no room for a title
+ * and its buttons. A menu can hold the buttons; an unreadable title is lost.
+ */
+const MIN_TITLE_WIDTH = 48;
 
 /**
  * Whether a bar has room for `leadingCount` items before its title, and
@@ -33,7 +38,7 @@ export function useTitleFit({
   leadingCount: number;
   title: string;
 }) {
-  const { width } = usePaneSize();
+  const width = useBarWidth();
   const sidebarButton = useSidebarButton();
   const baseWidth =
     BAR_MARGINS_WIDTH +
@@ -45,7 +50,10 @@ export function useTitleFit({
     width - baseWidth - leadingWidth >= title.length * TITLE_LETTER_WIDTH;
   return {
     showsLeading,
-    titleWidth: width - baseWidth - (showsLeading ? leadingWidth : 0),
+    titleWidth: Math.max(
+      MIN_TITLE_WIDTH,
+      width - baseWidth - (showsLeading ? leadingWidth : 0)
+    ),
   };
 }
 
