@@ -38,7 +38,7 @@ export function PhoneBar() {
     >
       <Tab
         aria-current={showsTasks ? "page" : undefined}
-        onClick={() => (showsTasks ? scrollListToTop() : show(true))}
+        onClick={() => show(true)}
       >
         <ListTodo />
         Tasks
@@ -72,13 +72,6 @@ export function PhoneBar() {
       </div>
     </nav>
   );
-}
-
-function scrollListToTop() {
-  const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document
-    .querySelector("[data-task-list]")
-    ?.scrollTo({ behavior: isCalm ? "instant" : "smooth", top: 0 });
 }
 
 function Tab({ className, ...props }: ComponentProps<"button">) {
