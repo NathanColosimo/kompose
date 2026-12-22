@@ -10,9 +10,10 @@ import { getTableName } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import type { TaskChanges, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
-import { editFollowing, isDatedSeriesTask } from "./series";
+import { dayId, editFollowing } from "./series";
 
 // Exercise the real service against an in-memory database boundary.
 class MemoryDatabase extends Context.Service<MemoryDatabase, unknown>()(
@@ -76,16 +77,19 @@ const saveFollowing = (
     title: "After",
   });
 
+const NEW_DAYS_ID = "019b4000-0000-7000-8000-0123456789ab";
+
 /** The tasks after an edit to the one with `editedId`. */
 const saveEdit = (
   before: TaskSelect[],
   editedId: string,
   changes: TaskChanges,
   // As the apps send it.
-  scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this"
+  scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this",
+  newDaysId = NEW_DAYS_ID
 ) =>
   withTasks(before, (service) =>
-    service.updateTask("user", editedId, changes, scope, {})
+    service.updateTask("user", editedId, changes, scope, { newDaysId })
   );
 
 /** The tasks after `act`. The first one has a tag. */
@@ -110,9 +114,17 @@ async function withTasks(
   });
   const isTags = (table: Table) => getTableName(table) === "task_tag";
   const matching = (condition: SQL) => {
-    const [id, userId, date, isException] = new PgDialect().sqlToQuery(
-      condition
-    ).params;
+    const query = new PgDialect().sqlToQuery(condition);
+    const [id, userId, date, isException] = query.params;
+    if (query.sql.includes(" between ")) {
+      const [lowest, highest, series] = query.params.map(String);
+      return rows.filter(
+        (row) =>
+          row.id >= String(lowest) &&
+          row.id <= String(highest) &&
+          (series === undefined || row.seriesMasterId === series)
+      );
+    }
     return rows.filter(
       (row) =>
         row.userId === userId &&
@@ -129,7 +141,12 @@ async function withTasks(
       from: () => ({
         where: (condition: SQL) => {
           const selected = Effect.sync(() => matching(condition));
-          return Object.assign(selected, { orderBy: () => selected });
+          const same = () => selected;
+          return Object.assign(selected, {
+            for: same,
+            limit: same,
+            orderBy: same,
+          });
         },
       }),
     }),
@@ -165,7 +182,15 @@ async function withTasks(
       values: (input: never[]) => ({
         returning: () =>
           Effect.sync(() => {
-            (isTags(table) ? taskTags : rows).push(...input);
+            if (isTags(table)) {
+              taskTags.push(...input);
+            } else {
+              // A blank day stands in for the columns' defaults.
+              const blank = occurrence("", "2026-11-10", "todo");
+              rows = rows.concat(
+                input.map((row: Partial<TaskSelect>) => ({ ...blank, ...row }))
+              );
+            }
             return input;
           }),
       }),
@@ -184,13 +209,20 @@ async function withTasks(
           where,
         }: {
           // The lookup of a task's subtasks has no `id`, and finds none.
-          where: { id?: { in: string[] }; userId: string };
+          where: {
+            id?: { in: string[] };
+            OR: unknown;
+            userId: string;
+          };
         }) =>
           Effect.sync(() =>
             rows
               .filter(
                 (row) =>
-                  where.id?.in.includes(row.id) && row.userId === where.userId
+                  row.userId === where.userId &&
+                  (where.id?.in.includes(row.id) ||
+                    (Array.isArray(where.OR) &&
+                      [row.id, row.seriesMasterId].includes(where.OR[0].id)))
               )
               .map(withTags)
           ),
@@ -389,18 +421,7 @@ test.each<{
 );
 
 test("A single task given a pattern moves to its first day, and its days get its tags", async () => {
-  // A Tuesday.
-  const single = {
-    ...occurrence("first", "2026-11-10", "todo"),
-    dueDate: Temporal.PlainDate.from("2026-11-11"),
-    recurrence: null,
-    seriesMasterId: null,
-  };
-  const rows = await saveFollowing(
-    { freq: "WEEKLY", byDay: ["WE", "FR"], count: 3, interval: 1 },
-    "todo",
-    [single]
-  );
+  const rows = await saveFollowing(twiceAWeek, "todo", [single]);
   expect(lines(rows)).toEqual([
     "2026-11-11 After todo home",
     "2026-11-13 After todo home",
@@ -497,7 +518,13 @@ test.each<{
 ])(
   "A done task that leads a series $what",
   async ({ after, changes, scope }) => {
-    const rows = await saveEdit(await doneFirst(), "first", changes, scope);
+    const rows = await saveEdit(
+      await doneFirst(),
+      "first",
+      changes,
+      scope,
+      uuidv7()
+    );
     expect(days(rows)).toEqual(after);
   }
 );
@@ -524,7 +551,45 @@ test("A cleared pattern takes a task sent back whole out of its series", async (
 });
 
 const november = (day: number) => new Temporal.PlainDate(2026, 11, day);
-test.each<{ changes: TaskChanges; id?: string; what: string }>([
+/** Four days, the last ticked on its own. */
+const series = ["first", "second", "third", "fourth"].map((id, index) => ({
+  ...occurrence(id, `2026-11-1${index}`, index === 3 ? "done" : "todo"),
+  dueDate: november(12 + index),
+  isException: index === 3,
+}));
+/** A Tuesday. */
+const single = {
+  ...occurrence("first", "2026-11-10", "todo"),
+  dueDate: november(11),
+  recurrence: null,
+  seriesMasterId: null,
+};
+const twiceAWeek: TaskRecurrence = {
+  byDay: ["WE", "FR"],
+  count: 3,
+  freq: "WEEKLY",
+  interval: 1,
+};
+
+/** Without what only the database knows, in one order. */
+const plain = (rows: TaskSelect[]) =>
+  rows
+    .map((row) =>
+      JSON.stringify({
+        ...row,
+        completedAt: row.completedAt !== null,
+        createdAt: null,
+        updatedAt: null,
+      })
+    )
+    .sort();
+
+test.each<{
+  before?: TaskSelect[];
+  changes: TaskChanges;
+  id?: string;
+  what: string;
+}>([
   { changes: { description: "Notes", title: "After" }, what: "words" },
   { changes: { status: "done", title: "After" }, what: "a tick with words" },
   { changes: { startDate: november(14) }, what: "a later day" },
@@ -544,38 +609,131 @@ test.each<{ changes: TaskChanges; id?: string; what: string }>([
     what: "no repeat on the first day",
   },
   {
-    changes: {
-      recurrence: occurrence("first", "2026-11-10", "todo").recurrence,
-      title: "After",
-    },
+    changes: { recurrence: series[0]?.recurrence, title: "After" },
     what: "the repeat it has",
   },
+  {
+    changes: { dueDate: null, recurrence: twiceAWeek, title: "After" },
+    what: "another repeat",
+  },
+  {
+    changes: {
+      recurrence: twiceAWeek,
+      startDate: november(12),
+      status: "done",
+    },
+    id: "first",
+    what: "another repeat on the first day, moved and ticked",
+  },
+  {
+    changes: { recurrence: twiceAWeek },
+    id: "fourth",
+    what: "another repeat on a day ticked on its own",
+  },
+  {
+    changes: { recurrence: threeTimes("MO", "WE") },
+    id: "fourth",
+    what: "a repeat of other days on one ticked on its own",
+  },
+  {
+    changes: { recurrence: twiceAWeek, startDate: november(16) },
+    what: "another repeat from a later day",
+  },
+  {
+    before: [single],
+    changes: { description: null, recurrence: twiceAWeek },
+    id: "first",
+    what: "a first repeat",
+  },
 ])(
-  "The apps show $what for this and following as the server saves it",
-  async ({ changes, id = "second" }) => {
-    const before = ["first", "second", "third", "fourth"].map((day, index) => ({
-      ...occurrence(day, `2026-11-1${index}`, index === 3 ? "done" : "todo"),
-      dueDate: november(12 + index),
-      isException: index === 3,
+  "The apps show $what as the server saves it",
+  async ({ before = series, changes, id = "second" }) => {
+    const tasks = before.map((row) => ({
+      ...row,
+      tags: row.id === "first" ? [{ id: "home" }] : [],
     }));
-    const task = before.find((day) => day.id === id);
-    if (!(task && isDatedSeriesTask(task))) {
-      throw new Error("Not a day of the series");
+    const task = tasks.find((day) => day.id === id);
+    if (!task) {
+      throw new Error("No such task");
     }
-    const edit = {
-      ...changes,
-      ...completedAtChange(task.status, changes.status, Temporal.Now.instant()),
-    };
-    const plain = (rows: TaskSelect[]) =>
-      rows.map((row) =>
-        JSON.stringify({ ...row, completedAt: !!row.completedAt })
-      );
-    const saved = await saveEdit(before, id, changes);
-    expect(plain(editFollowing(before, task, edit, {}))).toEqual(
-      plain(saved.map(({ tags: _tags, ...row }) => row))
+    const now = Temporal.Now.instant();
+    const shown = editFollowing(
+      tasks,
+      task,
+      { ...changes, ...completedAtChange(task.status, changes.status, now) },
+      { newDaysId: NEW_DAYS_ID, now }
     );
+    expect(plain(shown)).toEqual(plain(await saveEdit(before, id, changes)));
   }
 );
+
+test.each<{
+  before: TaskSelect[];
+  id: string;
+  scope: UpdateScope;
+  what: string;
+}>([
+  { before: series, id: "second", scope: "following", what: "another repeat" },
+  { before: [single], id: "first", scope: "this", what: "a first repeat" },
+])("Sending $what again changes nothing", async ({ before, id, scope }) => {
+  // A Thursday, so the repeat's first day is the 13th.
+  const changes = { recurrence: twiceAWeek, startDate: november(12) };
+  const untagged = async (rows: TaskSelect[]) =>
+    (await saveEdit(rows, id, changes, scope)).map(
+      ({ tags: _tags, ...row }) => row
+    );
+  const once = await untagged(before);
+  expect(await untagged(once)).toEqual(once);
+
+  // Another device gives the last new day a repeat of its own in between.
+  const between = await saveEdit(
+    once,
+    dayId(NEW_DAYS_ID, november(20)),
+    { recurrence: { count: 2, freq: "DAILY", interval: 1 } },
+    "following",
+    "019b4000-0000-7000-8000-abcdefabcdef"
+  );
+  const changed = between
+    .map(({ tags: _tags, ...row }) => row)
+    // The database may come to any of the new days first.
+    .reverse();
+  expect(await untagged(changed)).toEqual(changed);
+});
+
+test("A task made with a repeat keeps its days from start to due", async () => {
+  const rows = await withTasks([], (service) =>
+    service.createTask("user", {
+      dueDate: single.dueDate,
+      recurrence: twiceAWeek,
+      startDate: single.startDate,
+      title: "New",
+      userId: "user",
+    })
+  );
+  expect(rows.map((row) => `${row.startDate} ${row.dueDate}`)).toEqual([
+    "2026-11-11 2026-11-12",
+    "2026-11-13 2026-11-14",
+    "2026-11-18 2026-11-19",
+  ]);
+});
+
+test("Days whose IDs are taken by another task get IDs of their own", async () => {
+  const other = {
+    ...occurrence(dayId(NEW_DAYS_ID, november(13)), "2026-11-13", "todo"),
+    seriesMasterId: null,
+    userId: "someone else",
+  };
+  const rows = await saveEdit([single, other], "first", {
+    recurrence: twiceAWeek,
+  });
+  expect(rows.map((row) => String(row.startDate))).toEqual([
+    "2026-11-11",
+    "2026-11-13",
+    "2026-11-13",
+    "2026-11-18",
+  ]);
+  expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+});
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
   const rows = await saveFollowing(undefined, "todo");

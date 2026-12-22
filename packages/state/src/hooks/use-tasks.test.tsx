@@ -34,8 +34,9 @@ let createTask: ReturnType<typeof useTaskMutations>["createTask"];
 let deleteTask: ReturnType<typeof useTaskMutations>["deleteTask"];
 let reorderSubtasks: ReturnType<typeof useTaskMutations>["reorderSubtasks"];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
+let updateTaskOrAsk: ReturnType<typeof useTaskMutations>["updateTaskOrAsk"];
 function Row() {
-  ({ createTask, deleteTask, reorderSubtasks, updateTask } =
+  ({ createTask, deleteTask, reorderSubtasks, updateTask, updateTaskOrAsk } =
     useTaskMutations());
   return null;
 }
@@ -410,7 +411,7 @@ test("two edits of a task that both fail leave it as it was, and can both be sen
   ).toEqual([false, false]);
 });
 
-test("a repeating task shows once saved, and goes once deleted, during another save", async () => {
+test("a repeating task shows each of its days at once, and goes once deleted, during another save", async () => {
   const made = Promise.withResolvers<unknown>();
   const { reads, shown } = await renderList(([, name]) =>
     name === "create" ? made.promise : new Promise(() => undefined)
@@ -420,10 +421,12 @@ test("a repeating task shows once saved, and goes once deleted, during another s
     edit("milk", { status: "done" });
     createTask.mutate({
       id: "water 22",
-      recurrence: { freq: "DAILY", interval: 1 },
+      recurrence: { count: 3, freq: "DAILY", interval: 1 },
+      startDate: Temporal.PlainDate.from("2026-12-22"),
       title: "water",
     });
   });
+  expect(shown()).toBe("water | water | water | milk done");
   const days = ["22", "23", "24"].map((day) =>
     makeTask(`water ${day}`, {
       seriesMasterId: "water 22",
@@ -442,7 +445,12 @@ test("a repeating task shows once saved, and goes once deleted, during another s
   expect(shown()).toBe("water 22 | water some day | milk done");
 });
 
-test.each<{ changes: TaskChanges; shows: string; what: string }>([
+test.each<{
+  changes: TaskChanges;
+  shows: string;
+  title?: string;
+  what: string;
+}>([
   {
     changes: { tagIds: ["home"], title: "ferns" },
     shows: "water 22 | ferns #Home | ferns #Home | milk",
@@ -453,9 +461,27 @@ test.each<{ changes: TaskChanges; shows: string; what: string }>([
     shows: "water 22 | water 23 | milk",
     what: "the one task that a cleared repeat leaves",
   },
+  {
+    changes: {
+      recurrence: { count: 3, freq: "WEEKLY", byDay: ["WE"], interval: 1 },
+      title: "ferns",
+    },
+    shows: "ferns | ferns | water 22 | ferns | milk",
+    what: "the days of a changed repeat",
+  },
+  {
+    changes: {
+      recurrence: { count: 2, freq: "DAILY", interval: 1 },
+      startDate: Temporal.PlainDate.from("2026-12-22"),
+      tagIds: ["home"],
+    },
+    shows: "milk #Home | water 22 | water 23 | water 24 | milk #Home",
+    title: "milk",
+    what: "the days of a first repeat",
+  },
 ])(
-  "an edit to this and following shows $what at once, until it's refused",
-  async ({ changes, shows }) => {
+  "an edit shows $what at once, until it's refused",
+  async ({ changes, shows, title: id = "water 23" }) => {
     const saved = Promise.withResolvers<unknown>();
     const { client, reads } = await renderList(() => saved.promise);
     client.setQueryData(TAGS_QUERY_KEY, [{ id: "home", name: "Home" }]);
@@ -479,7 +505,7 @@ test.each<{ changes: TaskChanges; shows: string; what: string }>([
         .join(" | ");
 
     await act(() => {
-      updateTask.mutate({ id: "water 23", scope: "following", task: changes });
+      updateTaskOrAsk({ id, scope: "following", task: changes });
     });
     expect(shown()).toBe(shows);
     await act(() => saved.reject(new Error("offline")));

@@ -25,6 +25,7 @@ import {
 import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
   TASK_CREATE_KEY,
@@ -177,10 +178,6 @@ export function useTaskMutations() {
       redo(context);
     },
     onMutate: (task: CreateTaskVariables) => {
-      if (task.recurrence) {
-        return changeList((tasks) => tasks);
-      }
-
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const optimisticTags =
@@ -210,11 +207,15 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
+      const added = editFollowing(
+        [optimisticTask],
+        optimisticTask,
+        { recurrence: task.recurrence },
+        { newDaysId: task.id, now }
+      );
       const change = changeList((tasks) =>
         // Sent again, it can be there already: only an answer was lost.
-        tasks.some(({ id }) => id === task.id)
-          ? tasks
-          : [optimisticTask, ...tasks]
+        tasks.some(({ id }) => id === task.id) ? tasks : [...added, ...tasks]
       );
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
@@ -274,6 +275,7 @@ export function useTaskMutations() {
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
+      newDaysId,
       task: { tagIds, ...fields },
       scope,
     }: TaskUpdateVariables) => {
@@ -288,22 +290,24 @@ export function useTaskMutations() {
           ...fields,
           ...completedAtChange(before.status, fields.status, now),
         };
-        const common = {
-          updatedAt: fields.updatedAt ?? now,
-          ...(tagIds && {
-            tags: tags.filter((tag) => tagIds.includes(tag.id)),
-          }),
-        };
-        if (scope === "following" && isDatedSeriesTask(before)) {
-          return editFollowing(old, before, edit, common);
+        const newTags = tagIds && tags.filter((tag) => tagIds.includes(tag.id));
+        const isFollowingEdit =
+          scope === "following" && isDatedSeriesTask(before);
+        if (isFollowingEdit || (fields.recurrence && !before.seriesMasterId)) {
+          return editFollowing(old, before, edit, {
+            newDaysId,
+            now,
+            tags: newTags,
+          });
         }
         const updated: Task = {
           ...before,
           ...edit,
-          ...common,
           // The server's rule. An edit to its series leaves such a day alone,
           // also one made before this save is answered.
           isException: before.isException || Object.keys(edit).length > 0,
+          tags: newTags ?? before.tags,
+          updatedAt: fields.updatedAt ?? now,
         };
         return old.map((t) => {
           if (t.id === id) {
@@ -335,7 +339,10 @@ export function useTaskMutations() {
    */
   const { mutate: sendUpdate } = updateTask;
   const updateTaskOrAsk = useCallback(
-    (update: TaskUpdateVariables) => {
+    (edited: TaskUpdateVariables) => {
+      const update = edited.task.recurrence
+        ? { ...edited, newDaysId: uuidv7() }
+        : edited;
       const question = questionBeforeUpdate(
         queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update

@@ -5,7 +5,7 @@ import type {
   taskTable,
 } from "@kompose/db/schema/task";
 import { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
+import { generateOccurrences } from "../../lib/recurrence";
 
 /**
  * What an edit to a repeating task and those after it does to each of them.
@@ -20,8 +20,8 @@ export type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
   tagIds?: string[];
 };
 
-/** Build task rows for a recurring series */
-export function getDueDateForOccurrence(params: {
+/** The due date of a day of a series: as far from its start as the first's. */
+function getDueDateForOccurrence(params: {
   baseStartDate: Temporal.PlainDate;
   baseDueDate: Temporal.PlainDate | null;
   occurrenceDate: Temporal.PlainDate;
@@ -249,63 +249,94 @@ function buildSeriesOccurrenceUpdate(
   return update;
 }
 
+/** All of a UUIDv7 but its last 32 bits, the only ones that never count up. */
+const dayIdStart = (newDaysId: string) => newDaysId.slice(0, 28);
+
 /**
- * Insert rows for occurrences of a series built from an edited task. Each
- * field takes the edit's value, else the task's. Due dates keep the edit's
- * start-to-due offset, or the task's when the edit leaves its due date alone.
- * A task that didn't repeat keeps the due date its editor shows, unless that's
- * before its first day.
+ * The ID of the day a new repeat makes on `date`: `newDaysId` with the date as
+ * its last digits. The app and the server both make it, so a day has its ID
+ * before the server answers.
  */
-export function buildOccurrenceRowsFromTask(params: {
-  input: TaskUpdateInput;
-  occurrenceDates: Temporal.PlainDate[];
-  seriesMasterId: string;
-  seriesStartDate: Temporal.PlainDate;
-  task: TaskSelect;
-  userId: string;
-}): TaskInsertRow[] {
-  const { input, task } = params;
-  // `??` would bring back what the edit cleared.
+export const dayId = (newDaysId: string, date: Temporal.PlainDate) =>
+  `${dayIdStart(newDaysId)}${date.toString().replaceAll("-", "")}`;
+
+/** The lowest and the highest ID that `dayId` can make from `newDaysId`. */
+export const dayIdRange = (newDaysId: string): [string, string] => [
+  dayIdStart(newDaysId).padEnd(36, "0"),
+  dayIdStart(newDaysId).padEnd(36, "f"),
+];
+
+/**
+ * What an edit that sets a repeat does: the change to `task`, which becomes
+ * the series master on the first day, and the days after it. Each field takes
+ * the edit's value, else the task's. Due dates keep the edit's start-to-due
+ * offset, or the task's when the edit leaves its due date alone. A task that
+ * didn't repeat keeps the due date its editor shows, unless that's before its
+ * first day. Null without a repeat or a start date.
+ */
+export function startSeries(
+  task: TaskInsertRow,
+  input: TaskUpdateInput,
+  newDaysId: string
+): { change: TaskUpdateInput; later: TaskInsertRow[] } | null {
+  // Defaults, as `??` would bring back what the edit cleared.
   const {
     description = task.description,
-    dueDate = task.dueDate,
+    dueDate = task.dueDate ?? null,
     durationMinutes = task.durationMinutes,
     links = task.links,
+    recurrence,
     startTime = task.startTime,
     title = task.title,
   } = input;
-
-  let baseStartDate = params.seriesStartDate;
-  const [firstDate = baseStartDate] = params.occurrenceDates;
+  const startDate = input.startDate ?? task.startDate;
+  if (!(recurrence && startDate)) {
+    return null;
+  }
+  const dates = generateOccurrences(recurrence, startDate);
+  // What's done stays on the day it was done, before the pattern's days. So
+  // does a task whose pattern has no day left.
+  const isDone = (input.status ?? task.status) === "done";
+  if (!dates[0] || (isDone && !dates[0].equals(startDate))) {
+    dates.unshift(startDate);
+  }
+  let baseStartDate = startDate;
+  const [firstDate = startDate] = dates;
   if (
-    !task.seriesMasterId &&
+    // It's undefined for a task being made, whose days keep the offset.
+    task.seriesMasterId === null &&
     dueDate &&
     Temporal.PlainDate.compare(dueDate, firstDate) >= 0
   ) {
     baseStartDate = firstDate;
-  } else if (task.startDate && isSame(dueDate, task.dueDate)) {
+  } else if (task.startDate && isSame(dueDate, task.dueDate ?? null)) {
     baseStartDate = task.startDate;
   }
-
-  return params.occurrenceDates.map((date) => ({
-    description,
+  const [first, ...later] = dates.map((date) => ({
     dueDate: getDueDateForOccurrence({
       baseDueDate: dueDate,
       baseStartDate,
       occurrenceDate: date,
     }),
-    durationMinutes,
-    id: uuidv7(),
-    isException: false,
-    links,
-    recurrence: null,
-    seriesMasterId: params.seriesMasterId,
     startDate: date,
-    startTime,
-    status: "todo",
-    title,
-    userId: params.userId,
   }));
+  return {
+    change: { ...input, ...first, isException: false, seriesMasterId: task.id },
+    later: later.map((day) => ({
+      ...day,
+      description,
+      durationMinutes,
+      id: dayId(newDaysId, day.startDate),
+      isException: false,
+      links,
+      recurrence: null,
+      seriesMasterId: task.id,
+      startTime,
+      status: "todo",
+      title,
+      userId: task.userId,
+    })),
+  };
 }
 
 /** A series occurrence with a start date, which "following" edits need. */
@@ -336,34 +367,61 @@ export function followingUpdater(
 }
 
 /** Whether "this and following" from `from` includes `task`. */
-export const isFollowing = (task: TaskSelect, from: DatedSeriesTask) =>
+export const isFollowing = (task: TaskSelect, from: TaskSelect) =>
   isDatedSeriesTask(task) &&
+  isDatedSeriesTask(from) &&
   task.seriesMasterId === from.seriesMasterId &&
   Temporal.PlainDate.compare(task.startDate, from.startDate) >= 0;
 
 /**
- * What an edit to `task` for "this and following" makes of a list with its
- * series, by the server's rules. Each task it changes gets `common` too. A new
- * pattern leaves the list as it is: the server makes those days.
+ * What an edit to `task` for "this and following", or one that gives a single
+ * task a repeat, makes of a list with its series, by the server's rules. A new
+ * repeat without a `newDaysId` leaves the list as it is.
  */
-export function editFollowing<T extends TaskSelect>(
+export function editFollowing<T extends TaskSelect & { tags: unknown }>(
   tasks: T[],
-  task: T & DatedSeriesTask,
+  task: T,
   input: TaskUpdateInput,
-  common: Partial<T>
+  {
+    newDaysId,
+    now,
+    tags,
+  }: { newDaysId?: string; now: Temporal.Instant; tags?: T["tags"] }
 ): T[] {
+  const common = { updatedAt: now, ...(tags !== undefined && { tags }) };
   const { recurrence } = input;
   const current =
     task.recurrence ??
     tasks.find(({ id }) => id === task.seriesMasterId)?.recurrence;
   if (recurrence !== undefined && !isSameRecurrence(recurrence, current)) {
-    if (recurrence) {
+    const series = newDaysId ? startSeries(task, input, newDaysId) : null;
+    if (recurrence && !series) {
       return tasks;
     }
-    const single = { ...task, ...input, ...common, seriesMasterId: null };
-    return tasks
-      .map((other) => (other.id === task.id ? single : other))
-      .filter((other) => other.isException || !isFollowing(other, task));
+    const change = series?.change ?? { ...input, seriesMasterId: null };
+    const days = (series?.later ?? []).map((day) => ({
+      ...task,
+      ...day,
+      ...common,
+      completedAt: null,
+      createdAt: now,
+    }));
+    return [
+      ...days,
+      ...tasks
+        .filter(
+          (other) =>
+            other.id === task.id ||
+            other.isException ||
+            !isFollowing(other, task)
+        )
+        .map((other) =>
+          other.id === task.id ? { ...task, ...change, ...common } : other
+        ),
+    ];
+  }
+  if (!isDatedSeriesTask(task)) {
+    return tasks;
   }
   const updateFor = followingUpdater(task, input);
   const { completedAt = task.completedAt, status = task.status } = input;

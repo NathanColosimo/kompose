@@ -100,6 +100,7 @@ export const taskRouter = {
       service.updateTask(context.user.id, input.id, task, input.scope, {
         completeOpenSubtasks: input.completeOpenSubtasks,
         moveSubtasksInside: input.moveSubtasksInside,
+        newDaysId: input.newDaysId,
       })
     ).pipe(
       Effect.catchTags({

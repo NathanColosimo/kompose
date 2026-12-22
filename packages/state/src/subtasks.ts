@@ -93,6 +93,8 @@ export interface TaskUpdateVariables {
   id: string;
   /** Move subtasks the task's new dates would leave outside them inside. */
   moveSubtasksInside?: boolean;
+  /** What the days of a new repeat get their IDs from; `updateTaskOrAsk` adds it. */
+  newDaysId?: string;
   scope: UpdateScope;
   task: TaskChanges;
 }
