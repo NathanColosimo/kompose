@@ -35,6 +35,9 @@ export const SLIDE_MS = 280;
 /** True in the workspace while a page is open in the inspector. */
 export const InspectorOpenContext = createContext(false);
 
+/** See `useInspectorOver`. */
+export const InspectorOverContext = createContext(0);
+
 /**
  * The calendar's bar height in the workspace, status bar included: an
  * inspector drawn over the calendar starts under it, as iPad's Pages opens
@@ -63,6 +66,12 @@ export const WorkspaceRoleContext = createContext<WorkspaceRole | null>(null);
 
 export function useWorkspaceRole() {
   return use(WorkspaceRoleContext);
+}
+
+/** For the calendar, how many points of its right side an open page lies over. */
+export function useInspectorOver() {
+  const over = use(InspectorOverContext);
+  return useWorkspaceRole() === "main" ? over : 0;
 }
 
 /**

@@ -19,10 +19,10 @@ import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
-import { useInspectorOver } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
+import { useInspectorOver } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 

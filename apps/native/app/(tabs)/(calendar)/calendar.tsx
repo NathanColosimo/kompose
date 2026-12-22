@@ -147,6 +147,7 @@ import { useShortcuts } from "@/components/workspace/shortcuts";
 import { sidebarTrayAtom } from "@/components/workspace/sidebar-tray";
 import {
   SidebarToggle,
+  useCalendarPush,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
@@ -703,6 +704,7 @@ export default function CalendarTab() {
   );
 
   const router = useRouter();
+  const openPage = useCalendarPush();
 
   // Taken before the first paint and then cleared, so the same link works twice.
   const { date: linkedDate } = useLocalSearchParams<{ date?: string }>();
@@ -740,13 +742,13 @@ export default function CalendarTab() {
           ? prepared.draft
           : draftFromEvent(source, timeZone)
       );
-      router.push(eventPage(source));
+      openPage(eventPage(source));
     },
-    [router, setEventEditorDraft, timeZone]
+    [openPage, setEventEditorDraft, timeZone]
   );
   const openWorkout = useCallback(
-    (workout: PositionedWorkout) => router.push(`/workout/${workout.id}`),
-    [router]
+    (workout: PositionedWorkout) => openPage(`/workout/${workout.id}`),
+    [openPage]
   );
 
   // Declared before the callbacks that clear it: React Compiler leaves out a
@@ -771,14 +773,14 @@ export default function CalendarTab() {
 
   const openCreateTaskAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/task/new", day, minutes)),
-    [router]
+      openPage(slotPage("/task/new", day, minutes)),
+    [openPage]
   );
 
   const openScheduleTaskAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/schedule-task", day, minutes)),
-    [router]
+      openPage(slotPage("/schedule-task", day, minutes)),
+    [openPage]
   );
 
   const openCreateChooserAt = useCallback(
@@ -1020,8 +1022,8 @@ export default function CalendarTab() {
     [setDragging]
   );
   const openTask = useCallback(
-    (task: Task) => router.push(`/task/${task.id}`),
-    [router]
+    (task: Task) => openPage(`/task/${task.id}`),
+    [openPage]
   );
   const blockMenus = useBlockMenus({
     onOpenEvent: openEvent,

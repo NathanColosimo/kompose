@@ -19,7 +19,7 @@ import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
 import { OpenItemContext } from "@/components/open-mark";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -28,13 +28,22 @@ import {
   calendarBarHeightAtom,
   InspectorFirstPageContext,
   InspectorOpenContext,
+  InspectorOverContext,
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
-import { isNarrowWindow, lifted, shiftFrom, sidebarWidth } from "./workspace";
+import {
+  afterDrawn,
+  lifted,
+  MakeWayContext,
+  SidebarContext,
+  shiftFrom,
+  sidebarWidth,
+  useSidebar,
+} from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
   getStateForAction(state, action, config) {
@@ -72,14 +81,6 @@ function InspectorContent(
   const { id: openItem = null } = (inspected.routes[inspected.index]?.params ??
     {}) as { id?: string };
   const width = sidebarWidth(window.width);
-  const over = isNarrowWindow(window.width);
-  const top = over ? barHeight : 0;
-  // A page opening is built off screen, with its shadow when it lies over
-  // the calendar, and slides in with the calendar making room once it is
-  // laid out. Built in the same drawing, its ~250 ms came between the
-  // calendar's move and the slides: the calendar showed a sidebar's width
-  // too far right, then jumped.
-  const offScreen = over ? width + SHADOW_PT : width;
   // The slide is the one it came in with: a new one, made as the window is
   // resized, would play again. A page already open as the window becomes
   // this wide is in its place from the start.
@@ -87,14 +88,30 @@ function InspectorContent(
   if (!page && slideIn) {
     setSlideIn(null);
   }
+  const isOpen = slideIn !== null;
+  const [drawnKey, setDrawnKey] = useState(page?.key);
+  const sidebar = useSidebar({
+    inspectorOpen: isOpen,
+    // A page in another's place moves the list once it is drawn too: built
+    // as the list slid away, it stopped the slide halfway.
+    pageKey: page && isOpen ? drawnKey : page?.key,
+    windowWidth: window.width,
+  });
+  const over = sidebar.pageOver;
+  const top = over ? barHeight : 0;
+  // A page opening is built off screen, with its shadow when it lies over
+  // the calendar, and slides in with the calendar making room once it is
+  // drawn. Built in the same drawing, its ~250 ms came between the
+  // calendar's move and the slides: the calendar showed a sidebar's width
+  // too far right, then jumped.
+  const offScreen = over ? width + SHADOW_PT : width;
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <InspectorOpenContext value={slideIn !== null}>
-        <OpenItemContext value={openItem}>
-          <NativeStack {...props} state={base} />
-        </OpenItemContext>
-      </InspectorOpenContext>
+      {/* Before the calendar here, though drawn over it: slides start in this
+          order. After it, the page started about 90 ms behind the calendar,
+          which left the window empty between them. The command bar needs the
+          same `zIndex` to stay over the page. */}
       {page ? (
         <Animated.View
           className="border-border bg-background"
@@ -105,13 +122,10 @@ function InspectorContent(
                   0: { transform: [{ translateX: 0 }] },
                   100: {
                     easing: EASE_IN_OUT,
-                    transform: [{ translateX: width }],
+                    transform: [{ translateX: offScreen }],
                   },
                 }).duration(SLIDE_MS)
               : undefined
-          }
-          onLayout={
-            slideIn ? undefined : () => setSlideIn(shiftFrom(offScreen))
           }
           style={[
             {
@@ -119,9 +133,14 @@ function InspectorContent(
               animationFillMode: "both",
               animationName: slideIn ?? undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
+              // As the list goes and the calendar slides over to its place.
+              transitionDuration: SLIDE_MS,
+              transitionProperty: "top",
+              transitionTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
               position: "absolute",
+              zIndex: 1,
               right: 0,
               top,
               // Where the slide starts, held after it ends (`both`), as
@@ -136,11 +155,32 @@ function InspectorContent(
               pushed: pushed, its first frames showed the calendar. */}
           <InspectorFirstPageContext key={page.key} value={page.key}>
             <PaneSizeContext value={{ height: window.height - top, width }}>
-              <NativeStack {...props} state={inspected} />
+              <View
+                className="flex-1"
+                onLayout={() =>
+                  afterDrawn(() => {
+                    setDrawnKey(page.key);
+                    setSlideIn((shown) => shown ?? shiftFrom(offScreen));
+                  })
+                }
+              >
+                <NativeStack {...props} state={inspected} />
+              </View>
             </PaneSizeContext>
           </InspectorFirstPageContext>
         </Animated.View>
       ) : null}
+      <SidebarContext value={sidebar}>
+        <InspectorOpenContext value={isOpen}>
+          <InspectorOverContext value={isOpen && over ? width : 0}>
+            <OpenItemContext value={openItem}>
+              <MakeWayContext value={sidebar.makeWay}>
+                <NativeStack {...props} state={base} />
+              </MakeWayContext>
+            </OpenItemContext>
+          </InspectorOverContext>
+        </InspectorOpenContext>
+      </SidebarContext>
       <CommandBar />
     </>
   );
@@ -154,8 +194,8 @@ const InspectorNavigator = createStandardRouterNavigator(
 
 /**
  * The root stack for the workspace: a page opens in the inspector, a column
- * at its right, beside the calendar, narrowing it, or over it in a narrow
- * window, so the calendar stays in view. Takes the same props as `Stack`.
+ * at its right, beside the calendar or over it (`useSidebar`), so the
+ * calendar stays in view. Takes the same props as `Stack`.
  */
 export function InspectorStack({
   children,

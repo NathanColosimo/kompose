@@ -170,7 +170,8 @@ function BarCard({ onClose }: { onClose: () => void }) {
   );
   const placeholder = view === "root" ? "Type a command…" : "Search tasks…";
   return (
-    <View style={StyleSheet.absoluteFill}>
+    // Over an open page, which has the same `zIndex` (`inspector.tsx`).
+    <View style={[StyleSheet.absoluteFill, { zIndex: 1 }]}>
       <Animated.View
         entering={FadeIn.duration(FADE_MS)}
         exiting={FadeOut.duration(FADE_MS)}

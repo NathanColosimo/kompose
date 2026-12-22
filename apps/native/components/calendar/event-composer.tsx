@@ -6,7 +6,6 @@ import {
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { CalendarClock, ChevronsUpDown, Repeat } from "lucide-react-native";
 import React from "react";
@@ -28,6 +27,7 @@ import {
 } from "@/components/composer";
 import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
+import { useCalendarPush } from "@/components/workspace/workspace";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
@@ -77,7 +77,7 @@ export function EventComposer({
   onAdded: (event: EventDraft) => void;
   ref: React.Ref<EventComposerHandle>;
 }) {
-  const router = useRouter();
+  const openPage = useCalendarPush();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
@@ -193,7 +193,7 @@ export function EventComposer({
       if (created) {
         const source = { ...event.calendar, event: created };
         setEventEditorDraft(draftFromEvent(source, timeZone));
-        router.push(eventPage(source));
+        openPage(eventPage(source));
       }
     });
   }
@@ -221,7 +221,7 @@ export function EventComposer({
       expanding.current ?? { ...initialDraft, calendar: draft.calendar }
     );
     expanding.current = null;
-    router.push(expandedPage());
+    openPage(expandedPage());
     composer.handOff(clear);
   }
 
