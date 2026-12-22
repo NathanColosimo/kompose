@@ -167,12 +167,17 @@ const savedViewSelectionAtom = atomWithStorage<SidebarLeftViewSelection>(
   { getOnInit: false }
 );
 
+const listOf = (view: SidebarLeftViewSelection) =>
+  view.type === "tag" ? view.tagId : view.id;
+
 export const sidebarLeftViewSelectionAtom = atom(
   (get) => get(savedViewSelectionAtom),
-  (_get, set, view: SidebarLeftViewSelection) => {
+  (get, set, view: SidebarLeftViewSelection) => {
     // Rows are kept so nothing moves in the list that's open. Another one
     // would have an edited task where it was before.
-    set(keptRowsAtom, new Map());
+    if (listOf(view) !== listOf(get(savedViewSelectionAtom))) {
+      set(keptRowsAtom, new Map());
+    }
     set(savedViewSelectionAtom, view);
   }
 );

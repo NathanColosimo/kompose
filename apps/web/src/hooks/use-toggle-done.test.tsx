@@ -135,6 +135,8 @@ test("ticked rows stay until the list is left alone, then leave together", async
 test("another list opened right after has each task as it is now", async () => {
   const { listed, press, store } = await openList();
   await press("milk");
+  // The one that's open.
+  store.set(sidebarLeftViewSelectionAtom, { id: "inbox", type: "base" });
   expect(listed()).toEqual(["todo", "todo", "todo"]);
   store.set(sidebarLeftViewSelectionAtom, { id: "upcoming", type: "base" });
   expect(listed()).toEqual(["done", "todo", "todo"]);

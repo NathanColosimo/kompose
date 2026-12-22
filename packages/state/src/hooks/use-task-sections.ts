@@ -5,7 +5,11 @@ import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
-import { listedNowAtom, listedTasksAtom } from "../atoms/kept-rows";
+import {
+  listedNowAtom,
+  listedTasksAtom,
+  tasksByIdAtom,
+} from "../atoms/kept-rows";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
@@ -16,9 +20,14 @@ interface TaskSections {
   unplannedTasks: Task[];
 }
 
+/**
+ * `tasks` has a kept row's task as it was, which keeps it in the list it was
+ * in. Another day's list goes by `current`, the tasks as they are.
+ */
 export function getTaskSections(
   tasks: readonly Task[],
-  context: TaskPresentationContext
+  context: TaskPresentationContext,
+  current?: ReadonlyMap<string, Task>
 ): TaskSections {
   const sections: TaskSections = {
     doneTasks: [],
@@ -28,13 +37,21 @@ export function getTaskSections(
     unplannedTasks: [],
   };
 
-  for (const task of tasks) {
+  const place = (task: Task) => {
     const { inbox, section } = deriveTaskPresentation(task, context);
     if (inbox) {
       sections.inboxTasks.push(task);
     }
     if (section !== null) {
       sections[`${section}Tasks`].push(task);
+    }
+    return inbox || section !== null;
+  };
+  for (const task of tasks) {
+    const isPlaced = place(task);
+    const changed = current?.get(task.id);
+    if (!isPlaced && changed && changed !== task) {
+      place(changed);
     }
   }
   sections.inboxTasks.sort((a, b) =>
@@ -53,6 +70,7 @@ interface UseTaskSectionsOptions {
 export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const tasksQuery = useTasksQuery();
   const tasks = useAtomValue(listedTasksAtom);
+  const tasksById = useAtomValue(tasksByIdAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const targetDate = options.targetDate ?? today;
@@ -61,13 +79,12 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     useMemo(
       () =>
-        getTaskSections(tasks, {
-          now: nowZdt,
-          targetDate,
-          timeZone,
-          today,
-        }),
-      [tasks, timeZone, targetDate, today, nowZdt]
+        getTaskSections(
+          tasks,
+          { now: nowZdt, targetDate, timeZone, today },
+          tasksById
+        ),
+      [tasks, tasksById, timeZone, targetDate, today, nowZdt]
     );
 
   return {

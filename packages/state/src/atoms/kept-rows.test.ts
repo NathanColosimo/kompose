@@ -12,6 +12,7 @@ import {
   listedNowAtom,
   listedTasksAtom,
   taskAtomFamily,
+  tasksByIdAtom,
 } from "./kept-rows";
 import { tasksQueryAtom } from "./tasks";
 
@@ -78,6 +79,34 @@ test("a kept task stays planned when it ends and when it's ticked elsewhere", as
 
   store.set(keptRowsAtom, new Map());
   expect(sections()).toEqual(["doneTasks"]);
+});
+
+test("a kept task moved to another day stays in this day's list, and is in that one's", async () => {
+  const milk: Partial<Task> = {
+    completedAt: null,
+    dueDate: null,
+    durationMinutes: 30,
+    id: "milk",
+    startDate: today,
+    startTime: null,
+    status: "todo",
+  };
+  const { load, store } = openStore([milk]);
+  await load();
+  const [task] = store.get(listedTasksAtom);
+  store.set(keptRowsAtom, new Map(task && [[task.id, task]]));
+  const tomorrow = today.add({ days: 1 });
+  milk.startDate = tomorrow;
+  await load();
+
+  const unplanned = (targetDate: Temporal.PlainDate) =>
+    getTaskSections(
+      store.get(listedTasksAtom),
+      { now: store.get(listedNowAtom), targetDate, timeZone: "UTC", today },
+      store.get(tasksByIdAtom)
+    ).unplannedTasks.map(({ id }) => id);
+  expect(unplanned(today)).toEqual(["milk"]);
+  expect(unplanned(tomorrow)).toEqual(["milk"]);
 });
 
 test("a kept task that's deleted elsewhere stays in its place, as it was last", async () => {
