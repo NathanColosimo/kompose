@@ -238,7 +238,7 @@ function AllDayEventChip({
           isDragging && PICKED_UP,
           moving && "opacity-0",
           !readOnlyReason && "cursor-grab",
-          "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",
+          "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium select-none",
           continuesBefore && "rounded-l-none",
           continuesAfter && "rounded-r-none"
         )}
