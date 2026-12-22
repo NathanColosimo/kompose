@@ -1,5 +1,6 @@
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import * as React from "react";
+import { preventClick } from "@/lib/prevent-click";
 import { cn } from "@/lib/utils";
 
 function ContextMenu({
@@ -91,6 +92,13 @@ function ContextMenuContent({
           className
         )}
         data-slot="context-menu-content"
+        // The menu closes as a finger lands, so its click would press what
+        // was under the menu.
+        onPointerDownOutside={({ detail: { originalEvent } }) => {
+          if (originalEvent.pointerType === "touch") {
+            preventClick();
+          }
+        }}
         {...props}
       />
     </ContextMenuPrimitive.Portal>

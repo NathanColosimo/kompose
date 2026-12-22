@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses, resizedRange } from "./helpers";
 
@@ -145,11 +145,14 @@ describe("ownPresses", () => {
   });
 
   test("drops a finger that could be scrolling, and keeps a pen", () => {
-    const touch = { pointerType: "touch", preventDefault: () => undefined };
+    const preventDefault = mock();
+    const touch = { pointerType: "touch", preventDefault };
     let touchAction = "auto";
     globalThis.getComputedStyle = () =>
       ({ touchAction }) as CSSStyleDeclaration;
     expect(pressesReaching(child, touch)).toBe(0);
+    // Or Radix would open the menu under the finger.
+    expect(preventDefault).toHaveBeenCalledTimes(1);
     // A handle: the browser can't scroll from it.
     touchAction = "none";
     expect(pressesReaching(child, touch)).toBe(1);

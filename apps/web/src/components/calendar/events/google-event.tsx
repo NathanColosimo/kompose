@@ -23,7 +23,12 @@ import { openOnEnterOrSpace } from "@/lib/keyboard";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { ownPresses } from "../dnd/helpers";
-import { googleItemKey, PICKED_UP, useIsItemMoving } from "../dnd/moving-item";
+import {
+  googleItemKey,
+  PICKED_UP,
+  useIsItemHeld,
+  useIsItemMoving,
+} from "../dnd/moving-item";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
@@ -71,9 +76,9 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   // event's two parts need their own.
   const dragId = `google-event-${accountId}-${calendarId}-${event.id}-${start.toPlainDate()}`;
 
-  const isMoving = useIsItemMoving(
-    googleItemKey(accountId, calendarId, event.id)
-  );
+  const itemKey = googleItemKey(accountId, calendarId, event.id);
+  const isMoving = useIsItemMoving(itemKey);
+  const isHeld = useIsItemHeld(itemKey);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "event" },
     data: {
@@ -108,6 +113,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         isDragging ? PICKED_UP : "",
         isMoving ? "opacity-0" : ""
       )}
+      data-held={isHeld || undefined}
       ref={setNodeRef}
       title={event.summary || "(No title)"}
       {...attributes}

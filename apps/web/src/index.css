@@ -2,14 +2,6 @@
 @import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
-/* Inside the block a finger held last: it keeps focus (dnd-context.tsx). */
-@custom-variant touched {
-  @media (pointer: coarse) {
-    .group:focus-within & {
-      @slot;
-    }
-  }
-}
 
 :root {
   --background: hsl(0 0% 99.2%);

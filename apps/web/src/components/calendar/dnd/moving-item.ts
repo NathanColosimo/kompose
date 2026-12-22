@@ -16,13 +16,34 @@ interface Drag {
   place?: string;
 }
 
-/** Classes for a block that was just picked up, before it moves. */
-export const PICKED_UP = "shadow-lg transition motion-safe:scale-[1.03]";
+/**
+ * Classes for a block that was just picked up, before it moves. Not `scale`:
+ * dnd-kit leaves out only a `transform` when it measures how far it moved.
+ */
+export const PICKED_UP =
+  "shadow-lg transition-[transform,box-shadow] motion-safe:[transform:scale(1.03)]";
 
 export const dragAtom = atom<Drag | null>(null);
 
 /** Changes only as a drag starts and ends. */
 export const draggedDataAtom = atom((get) => get(dragAtom)?.data);
+
+/**
+ * The item a finger held last (its key), which has its resize handles out
+ * until the next press elsewhere. Its blocks are marked `data-held`.
+ */
+export const heldAtom = atom<string | null>(null);
+heldAtom.onMount = (setHeld) => {
+  const letGo = ({ target }: PointerEvent) => {
+    const isOnItem = (target as Element).closest("[data-held]");
+    // With a menu open, a press only closes that.
+    if (!(isOnItem || document.querySelector("[role=menu]"))) {
+      setHeld(null);
+    }
+  };
+  document.addEventListener("pointerdown", letGo, true);
+  return () => document.removeEventListener("pointerdown", letGo, true);
+};
 
 export function taskItemKey(taskId: string) {
   return `task:${taskId}`;
@@ -36,7 +57,7 @@ export function googleItemKey(
   return `google:${accountId}:${calendarId}:${eventId}`;
 }
 
-function movingItemKey(data: DragData): string {
+export function draggedItemKey(data: DragData): string {
   return "task" in data
     ? taskItemKey(data.task.id)
     : googleItemKey(data.accountId, data.calendarId, data.event.id);
@@ -51,9 +72,14 @@ export function useIsItemMoving(key: string) {
     () =>
       atom((get) => {
         const drag = get(dragAtom);
-        return drag?.landing !== undefined && movingItemKey(drag.data) === key;
+        return drag?.landing !== undefined && draggedItemKey(drag.data) === key;
       }),
     [key]
   );
   return useAtomValue(isMovingAtom);
+}
+
+export function useIsItemHeld(key: string) {
+  const isHeldAtom = useMemo(() => atom((get) => get(heldAtom) === key), [key]);
+  return useAtomValue(isHeldAtom);
 }

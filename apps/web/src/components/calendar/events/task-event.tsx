@@ -25,7 +25,12 @@ import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
 import { ownPresses } from "../dnd/helpers";
-import { PICKED_UP, taskItemKey, useIsItemMoving } from "../dnd/moving-item";
+import {
+  PICKED_UP,
+  taskItemKey,
+  useIsItemHeld,
+  useIsItemMoving,
+} from "../dnd/moving-item";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 import { ResizeGrip } from "./resize-grip";
@@ -115,6 +120,7 @@ export const TaskEvent = memo(function TaskEventInner({
   // task's two parts need their own.
   const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
   const isMoving = useIsItemMoving(taskItemKey(task.id));
+  const isHeld = useIsItemHeld(taskItemKey(task.id));
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
@@ -173,6 +179,7 @@ export const TaskEvent = memo(function TaskEventInner({
           isDone ? "opacity-60" : "",
           isMoving ? "opacity-0" : ""
         )}
+        data-held={isHeld || undefined}
         ref={setNodeRef}
         title={task.title}
         {...ownPresses(listeners)}

@@ -52,6 +52,10 @@ export function ownPresses(
         nativeEvent.preventDefault();
       }
     },
+    // The browser took the touch for a pinch or a scroll. Chrome says so in
+    // the pointer events only, and a hold goes by the touch events.
+    onPointerCancel: ({ target }: PointerEvent) =>
+      target?.dispatchEvent(new Event("touchcancel")),
   };
 }
 

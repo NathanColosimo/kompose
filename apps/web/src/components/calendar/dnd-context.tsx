@@ -40,6 +40,7 @@ import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { openContextMenu } from "@/components/ui/context-menu";
+import { preventClick } from "@/lib/prevent-click";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   calendarCollisionDetection,
@@ -60,7 +61,12 @@ import {
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import { MINUTES_STEP } from "./dnd/helpers";
 import type { Landing } from "./dnd/moving-item";
-import { dragAtom, draggedDataAtom } from "./dnd/moving-item";
+import {
+  dragAtom,
+  draggedDataAtom,
+  draggedItemKey,
+  heldAtom,
+} from "./dnd/moving-item";
 import type { ActiveGoogleEventData, DragData, TimeRange } from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 
@@ -142,14 +148,10 @@ function isHold(press: Event) {
   return "touches" in press;
 }
 
-/**
- * The menu of an item held and let go where it was. The item takes focus,
- * and gets it back from the menu: its handles show then (ResizeGrip).
- */
+/** The menu of an item held and let go where it was. */
 function openHeldMenu(press: Event) {
   const at = getEventCoordinates(press);
   if (at && press.target instanceof Element) {
-    press.target.closest<HTMLElement>("button, [role=button]")?.focus();
     openContextMenu(press.target, at.x, at.y);
   }
 }
@@ -306,8 +308,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragStart = useCallback(
-    ({ active }: DragStartEvent) => {
+    ({ activatorEvent, active }: DragStartEvent) => {
       store.set(dragAtom, { data: active.data.current as DragData });
+      if (isHold(activatorEvent)) {
+        // It would open the editor under the menu. dnd-kit stops only one
+        // that comes within 50 ms.
+        preventClick();
+      }
     },
     [store]
   );
@@ -368,8 +375,12 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     ({ activatorEvent, active, over }: DragEndEvent) => {
       const drag = store.get(dragAtom);
       endDrag();
+      const held = isHold(activatorEvent);
+      if (drag && held) {
+        store.set(heldAtom, draggedItemKey(drag.data));
+      }
       if (drag?.place === undefined) {
-        if (isHold(activatorEvent)) {
+        if (held) {
           openHeldMenu(activatorEvent);
         }
         return;
@@ -429,8 +440,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   return (
     <>
       <DndContext
-        // Dragging is pointer-only (PointerSensor), so the default "press
-        // space to pick up" instructions would be wrong.
+        // No key picks an item up, so the default "press space to pick up"
+        // instructions would be wrong.
         accessibility={{
           screenReaderInstructions: {
             draggable: "Press Enter to open. Drag with a pointer to move.",

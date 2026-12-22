@@ -1,12 +1,14 @@
 import { useDraggable } from "@dnd-kit/core";
+import { useSetAtom } from "jotai";
 import { cn } from "@/lib/utils";
 import { ownPresses } from "../dnd/helpers";
+import { heldAtom } from "../dnd/moving-item";
 import type { DragData, DragDirection } from "../dnd/types";
 
 /**
  * A block's edge, which drags its start or end. A mouse gets it on hover. A
- * finger gets it on the block it held last (`touched:`, which is focus), with
- * more to hold outside the block. Times are keyboard editable in the editor.
+ * finger gets it on the block it held last, and only there: no scroll can
+ * start from it. Times are keyboard editable in the editor.
  */
 export function ResizeGrip({
   blockId,
@@ -18,10 +20,12 @@ export function ResizeGrip({
   /** Opens the block, if a click here doesn't reach what opens it. */
   onClick?: () => void;
 }) {
+  const setHeld = useSetAtom(heldAtom);
   const { listeners, setNodeRef } = useDraggable({
     data,
     id: `${blockId}-resize-${data.direction}`,
   });
+  const isStart = data.direction === "start";
   return (
     // biome-ignore lint/a11y: the block itself opens by keyboard
     <div
@@ -30,15 +34,29 @@ export function ResizeGrip({
         // A third of it is past the edge (`aim` in day-column-slots.ts).
         "absolute inset-x-0 flex h-3 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100",
         "after:bg-foreground/45 after:h-1 after:w-6 after:rounded-full",
-        "touched:touch-none touched:opacity-100 touched:before:absolute touched:before:inset-x-0 touched:before:h-7 touched:after:bg-foreground touched:after:h-1.5 touched:after:w-7",
-        data.direction === "start"
-          ? "touched:items-start -top-1 cursor-n-resize before:bottom-0"
-          : "touched:items-end -bottom-1 cursor-s-resize before:top-0"
+        "group-data-held:after:bg-foreground group-data-held:touch-none group-data-held:opacity-100 group-data-held:after:h-1.5 group-data-held:after:w-7",
+        isStart
+          ? "-top-1 cursor-n-resize group-data-held:items-start"
+          : "-bottom-1 cursor-s-resize group-data-held:items-end"
       )}
       onClick={onClick}
       ref={setNodeRef}
       // Not a hold (onTouchStart): near an edge that's still the block's.
       {...ownPresses(listeners && { onPointerDown: listeners.onPointerDown })}
-    />
+    >
+      {/* More for a finger to hold, past the edge. A tap here was meant for
+        what's under it, so it puts the handles away. */}
+      {/* biome-ignore lint/a11y: as above */}
+      <span
+        className={cn(
+          "absolute inset-x-0 hidden h-5 group-data-held:block",
+          isStart ? "bottom-2" : "top-2"
+        )}
+        onClick={(event) => {
+          event.stopPropagation();
+          setHeld(null);
+        }}
+      />
+    </div>
   );
 }

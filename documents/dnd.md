@@ -47,9 +47,11 @@ navigation and re-renders on every hovered-slot change.
 - **The menu opens when a held item is let go where it was,** as on iPad.
   Radix and Android both open it during the hold, under a finger that may be
   about to move, so `ownPresses` turns both off.
-- **The item held last has focus, and a finger gets its resize handles then.**
-  Always shown, they would swallow taps on short blocks and scrolls that
-  start on them.
+- **A finger gets resize handles only on the item it held last** (`heldAtom`),
+  until the next press elsewhere. No scroll can start from a handle, and one
+  reaches 20 px past its block, so on any other block it would swallow
+  scrolls, and taps on its neighbours. Focus can't stand in for the atom: a
+  block that was only tapped has it too, once its editor closes.
 - A move within a row or within the hours keeps the duration. As on iPad,
   dropping into the hours makes a one-hour event. Dropping into the row
   keeps every date the event touches, with an exclusive end.
