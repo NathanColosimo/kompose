@@ -13,12 +13,9 @@ import {
 import { TaskCreateForm } from "./task-edit-popover";
 
 export function CreateTaskForm({
-  defaultDueDate,
   defaultTagIds = [],
   defaultStartDate,
 }: {
-  /** Null for none; the day after the start when left out. */
-  defaultDueDate?: Temporal.PlainDate | null;
   defaultTagIds?: string[];
   defaultStartDate: Temporal.PlainDate | null;
 }) {
@@ -39,12 +36,6 @@ export function CreateTaskForm({
           <TaskCreateForm
             initialValues={{
               startDate: defaultStartDate,
-              // An Inbox task has no dates, as on the phone: due tomorrow,
-              // it would turn overdue and leave the Inbox.
-              dueDate:
-                defaultDueDate === undefined
-                  ? (defaultStartDate?.add({ days: 1 }) ?? null)
-                  : defaultDueDate,
               tagIds: defaultTagIds,
             }}
             onCreated={() => setOpen(false)}
