@@ -31,6 +31,10 @@ export function pinnedTextTop(
   textHeight: number
 ): number {
   "worklet";
+  // Its top is on screen: its text was fitted to what shows of it there.
+  if (visibleTop <= 0) {
+    return 0;
+  }
   for (const span of spans) {
     const top = Math.max(span.top, visibleTop);
     if (span.bottom - top >= textHeight) {
