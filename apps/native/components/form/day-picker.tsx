@@ -400,10 +400,10 @@ export function DayPicker({
             }
             contentOffset={frame?.start}
             horizontal
-            onContentSizeChange={() => {
-              // Android cuts the offset above to the content it had before.
-              scroll.current?.scrollTo({ animated: false, ...frame?.start });
-            }}
+            // Built again once its width is known. Android cuts the offset to
+            // the content already there; it holds it for a new scroll view,
+            // whose content needs a height by then, in a closed row too.
+            key={frame ? "months" : "month"}
             onLayout={({ nativeEvent: { layout } }) => {
               if (layout.width !== frame?.width) {
                 setFrame({
@@ -437,6 +437,7 @@ export function DayPicker({
             // A sideways scroller draws no vertical bar, but iOS reads one
             // out to VoiceOver ("Vertical scroll bar, 2,401 pages").
             showsVerticalScrollIndicator={false}
+            style={{ flexShrink: 0, height: GRID_PT }}
           >
             <View
               style={{
