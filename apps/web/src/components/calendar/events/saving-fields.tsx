@@ -8,11 +8,9 @@ import { useEffect, useRef } from "react";
  */
 export function SavingFields({
   children,
-  className,
   isSaving,
 }: {
   children: ReactNode;
-  className: string;
   isSaving: boolean;
 }) {
   const focused = useRef<HTMLElement>(null);
@@ -24,7 +22,7 @@ export function SavingFields({
   return (
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only notes which field has the focus
     <fieldset
-      className={className}
+      className="min-w-0"
       disabled={isSaving}
       onFocus={(event) => {
         focused.current = event.target;

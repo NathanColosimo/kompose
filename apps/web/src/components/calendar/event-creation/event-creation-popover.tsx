@@ -265,7 +265,7 @@ function CreationChooser({
         // placement up or down, so the chooser opens below it instead.
         side={isNarrow ? "bottom" : "right"}
       >
-        <SavingFields className="min-w-0" isSaving={isSaving}>
+        <SavingFields isSaving={isSaving}>
           <Tabs
             className="gap-3"
             onValueChange={handleModeChange}

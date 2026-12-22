@@ -1060,24 +1060,26 @@ export function EventEditPopover({
           // it shifts sideways to fit.
           side={narrowWindow ? "bottom" : side}
         >
-          <EventEditForm
-            accountId={accountId}
-            calendarId={calendarId}
-            closeSaveRequestRef={buildCloseSaveRequestRef}
-            dialogOver={dialogOver}
-            end={end}
-            event={event}
-            isSaving={isSaving}
-            key={event?.id ?? "create-event"}
-            mode={mode}
-            onCancel={handleCancel}
-            onDelete={handleDelete}
-            onSave={handleSave}
-            open={open}
-            readOnly={readOnly}
-            readOnlyReason={readOnlyReason}
-            start={start}
-          />
+          <SavingFields isSaving={isSaving}>
+            <EventEditForm
+              accountId={accountId}
+              calendarId={calendarId}
+              closeSaveRequestRef={buildCloseSaveRequestRef}
+              dialogOver={dialogOver}
+              end={end}
+              event={event}
+              isSaving={isSaving}
+              key={event?.id ?? "create-event"}
+              mode={mode}
+              onCancel={handleCancel}
+              onDelete={handleDelete}
+              onSave={handleSave}
+              open={open}
+              readOnly={readOnly}
+              readOnlyReason={readOnlyReason}
+              start={start}
+            />
+          </SavingFields>
         </PopoverContent>
       </Popover>
 
@@ -2653,7 +2655,7 @@ export function EventEditForm({
   }
 
   return (
-    <SavingFields className="min-w-0 space-y-3" isSaving={isSaving}>
+    <div className="space-y-3">
       {headerContent ? <div>{headerContent}</div> : null}
       <EventColorAndTitleRow
         calendarFallbackColor={calendarFallbackColor}
@@ -2868,6 +2870,6 @@ export function EventEditForm({
           saving={isSaving}
         />
       ) : null}
-    </SavingFields>
+    </div>
   );
 }
