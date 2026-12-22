@@ -1,6 +1,8 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { ORPCError } from "@orpc/server";
+import type { SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../user-fixture.test";
 import type { taskContract } from "./contract";
@@ -20,12 +22,15 @@ async function newUser() {
   }));
   const { call } = await import("@orpc/server");
   const { taskRouter } = await import("./router");
+  const { tagRouter } = await import("../tag/router");
   const { context } = await createTestUser();
 
   return {
     create: async (input: Input["create"]) =>
       (await call(taskRouter.create, input, { context }))[0] ??
       expect.unreachable(),
+    createTag: () =>
+      call(tagRouter.create, { icon: "Home", name: "Home" }, { context }),
     delete: (taskId: string) =>
       call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
     list: (params: NonNullable<Input["list"]>["params"]) =>
@@ -47,6 +52,42 @@ async function failure(promise: Promise<unknown>) {
     throw error;
   }
   return error;
+}
+
+/**
+ * What two saves end with when they're made while `change` is being saved. The
+ * second starts, and then `change` is done, once every save so far waits for a
+ * lock, or after a second.
+ */
+async function saveDuring(
+  change: SQL,
+  first: () => Promise<unknown>,
+  second: () => Promise<unknown>
+) {
+  const { db } = await import("@kompose/db/legacy");
+  const end = (save: () => Promise<unknown>) =>
+    save().then(
+      () => "saved",
+      (error: Error) => error.message
+    );
+  const ends = await db.transaction(async (tx) => {
+    const untilWaiting = (saves: number) =>
+      tx.execute(
+        sql.raw(`do $$ begin
+          for i in 1..100 loop
+            exit when (select count(*) from pg_locks where not granted) >= ${saves};
+            perform pg_sleep(0.01);
+          end loop;
+        end $$`)
+      );
+    await tx.execute(change);
+    const firstEnd = end(first);
+    await untilWaiting(1);
+    const secondEnd = end(second);
+    await untilWaiting(2);
+    return [firstEnd, secondEnd];
+  });
+  return Promise.all(ends);
 }
 
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>
@@ -213,6 +254,64 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(
       (await api.list({})).filter((task) => task.seriesMasterId !== null)
     ).toHaveLength(3);
+  });
+
+  test.each([
+    {
+      change: (id: string) => sql`delete from task where id = ${id}`,
+      message: "Parent task not found.",
+      name: "deleted",
+    },
+    {
+      change: (id: string) =>
+        sql`update task set series_master_id = id where id = ${id}`,
+      message: "Repeating tasks can't have subtasks or be one.",
+      name: "given a repeat",
+    },
+  ])(
+    "no subtask goes under a parent that is just being $name",
+    async ({ change, message }) => {
+      const api = await newUser();
+      const parent = await api.create(project);
+      const other = await api.create({ title: "Other" });
+      const ends = await saveDuring(
+        change(parent.id),
+        () => api.create({ parentTaskId: parent.id, title: "Draft" }),
+        () =>
+          api.update({
+            id: other.id,
+            scope: "this",
+            task: { parentTaskId: parent.id },
+          })
+      );
+      expect(ends).toEqual([message, message]);
+    }
+  );
+
+  test("a parent gets no repeat while a subtask is just being added", async () => {
+    const api = await newUser();
+    const parent = await api.create(project);
+    const tag = await api.createTag();
+    // The new subtask waits for its tag, and the repeat for the subtask.
+    const ends = await saveDuring(
+      sql`select from tag where id = ${tag.id} for update`,
+      () =>
+        api.create({
+          parentTaskId: parent.id,
+          tagIds: [tag.id],
+          title: "Draft",
+        }),
+      () =>
+        api.update({
+          id: parent.id,
+          scope: "this",
+          task: { recurrence: { count: 3, freq: "DAILY", interval: 1 } },
+        })
+    );
+    expect(ends).toEqual([
+      "saved",
+      "Repeating tasks can't have subtasks or be one.",
+    ]);
   });
 
   test("new dates that leave subtasks outside are refused, unless asked to move them", async () => {
