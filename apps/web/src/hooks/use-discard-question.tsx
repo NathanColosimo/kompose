@@ -35,6 +35,10 @@ const STILL_HERE = new Set<unknown>([
 export const openEditor = () =>
   document.querySelector<HTMLElement>('[data-editor][data-state="open"]');
 
+/** An event opened from the command bar's results, beside its row. */
+export const isEventOpenInCommandBar = () =>
+  document.querySelector('[cmdk-item][aria-expanded="true"]') !== null;
+
 const openEditorAtom = atom<{
   leaveFor: (then: () => void) => void;
 } | null>(null);
@@ -57,9 +61,8 @@ export const leaveEditorAtom = atom(null, (get, _set, then: () => void) => {
  * out of an editor (`data-editor`) that doesn't say it drops them. `close`
  * leaves the whole editor, as a click outside does. Put `question` inside
  * the editor: Radix then doesn't take a click in it for one outside.
- * `inCommandBar` is an editor opened from the bar's results.
  */
-export function useDiscardQuestion(close: Exit, inCommandBar = false) {
+export function useDiscardQuestion(close: Exit) {
   const [asked, setAsked] = useState<Exit | null>(null);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const fieldRef = useRef<HTMLElement | null>(null);
@@ -77,7 +80,7 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
     }
     // Cmd+K leaves by opening the command bar; the question comes first. An
     // editor in the bar would go with it, edits and all.
-    if (!inCommandBar) {
+    if (!isEventOpenInCommandBar()) {
       setCommandBarOpen(false);
     }
     setAsked(exit);

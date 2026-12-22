@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isEventOpenInCommandBar } from "@/hooks/use-discard-question";
 import { CommandBarContent } from "./command-bar-content";
 
 export function CommandBar() {
@@ -33,7 +34,7 @@ export function CommandBar() {
         onEscapeKeyDown={handleEscapeKeyDown}
         // An event open beside its row closes first, or asks to.
         onInteractOutside={(e) => {
-          if (document.querySelector('[cmdk-item][aria-expanded="true"]')) {
+          if (isEventOpenInCommandBar()) {
             e.preventDefault();
           }
         }}
