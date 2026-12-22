@@ -106,19 +106,23 @@ export default function DashboardLayout({
     if (!(isPhone && viewport)) {
       return;
     }
+    // How far someone pinched in, from 1. Safari's `scale` has its page zoom in
+    // it as well.
+    const getPinch = () =>
+      Math.max(document.documentElement.clientWidth / viewport.width, 1);
     // Safari also scrolls the page to show the field, which would lift the
     // sheet twice. (Pinched, the view is where someone moved it.)
     const holdPage = () => {
-      if (viewport.scale === 1 && document.querySelector(".phone-sheet")) {
+      if (getPinch() < 1.01 && document.querySelector(".phone-sheet")) {
         window.scrollTo(0, 0);
       }
     };
     const updateHeight = () => {
-      // Pinching shrinks the viewport too; its scale makes up for that.
-      const height = Math.round(viewport.height * viewport.scale);
+      // Pinching shrinks the viewport too.
+      const height = Math.round(viewport.height * getPinch());
       document.body.style.setProperty("--visible-height", `${height}px`);
       holdPage();
-      if (viewport.scale === 1) {
+      if (getPinch() < 1.01) {
         // The field typed in can end up under the keyboard or the buttons.
         document
           .querySelector(".phone-sheet :focus")
