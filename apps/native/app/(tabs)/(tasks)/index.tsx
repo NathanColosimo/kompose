@@ -678,8 +678,10 @@ export default function TasksScreen() {
   const moreRows = grown.list === list ? grown.rows : 0;
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
-  // The hidden lists are built one per idle callback, in two rounds:
-  // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
+  // The hidden lists are built one per timer, in two rounds: `FIRST_ROWS`
+  // each, then the rest of `KEPT_ROWS`. Idle callbacks run back to back in
+  // React Native, with no timer let in, and TanStack Query hands out answers
+  // in one: the calendar's events waited for every list.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
   const pane = useWorkspacePane();
@@ -694,10 +696,10 @@ export default function TasksScreen() {
     if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
       return;
     }
-    const idle = requestIdleCallback(() =>
+    const timer = setTimeout(() =>
       React.startTransition(() => setDrawnLists(drawnLists + 1))
     );
-    return () => cancelIdleCallback(idle);
+    return () => clearTimeout(timer);
   }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
   const [searchText, setSearchText] = useAtom(taskSearchAtom);
