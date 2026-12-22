@@ -688,9 +688,15 @@ app
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
     trustSystemCertificates();
-    // Settings says so when this fails.
-    globalShortcut.register(shortcut, toggleCommandBar);
     setUpAutoUpdates();
+    // Settings says so when the keys are taken.
+    try {
+      globalShortcut.register(shortcut, toggleCommandBar);
+    } catch {
+      // It throws at a saved value that names no keys.
+      shortcut = DESKTOP_DEFAULT_SHORTCUT;
+      globalShortcut.register(shortcut, toggleCommandBar);
+    }
   })
   .catch((error: unknown) => {
     console.error(error);
