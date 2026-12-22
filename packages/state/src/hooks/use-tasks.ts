@@ -225,7 +225,8 @@ export function useTaskMutations() {
 
       const added = editFollowing(
         [optimisticTask],
-        optimisticTask,
+        // Already of its series, as on the server.
+        { ...optimisticTask, seriesMasterId: task.id },
         { recurrence: task.recurrence },
         { newDaysId: task.id, now }
       );

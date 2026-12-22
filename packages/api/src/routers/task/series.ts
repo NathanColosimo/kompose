@@ -276,7 +276,8 @@ export const dayIdRange = (newDaysId: string): [string, string] => [
  * the edit's value, else the task's. Due dates keep the edit's start-to-due
  * offset, or the task's when the edit leaves its due date alone. A task that
  * didn't repeat keeps the due date its editor shows, unless that's before its
- * first day. Null without a repeat or a start date.
+ * first day. One being added with a repeat didn't exist without it, so it comes
+ * here with its series set. Null without a repeat or a start date.
  */
 export function startSeries(
   task: TaskInsertRow,
@@ -307,8 +308,7 @@ export function startSeries(
   let baseStartDate = startDate;
   const [firstDate = startDate] = dates;
   if (
-    // It's undefined for a task being made, whose days keep the offset.
-    task.seriesMasterId === null &&
+    !task.seriesMasterId &&
     dueDate &&
     Temporal.PlainDate.compare(dueDate, firstDate) >= 0
   ) {

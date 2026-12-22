@@ -652,7 +652,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const task: TaskInsertRow = { ...taskInput, userId };
       const { recurrence } = taskInput;
       const { change, later } = recurrence
-        ? yield* startSeriesWithFreeIds(task, { recurrence }, id)
+        ? yield* startSeriesWithFreeIds(
+            { ...task, seriesMasterId: id },
+            { recurrence },
+            id
+          )
         : { change: {}, later: [] };
       const rows = [{ ...task, ...change }, ...later];
 
