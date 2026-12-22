@@ -1,15 +1,14 @@
 "use client";
 
 import type {
-  ClientRect,
+  Collision,
   DragEndEvent,
   DragMoveEvent,
   DragStartEvent,
-  Modifier,
+  DroppableContainer,
 } from "@dnd-kit/core";
 import {
   DndContext,
-  DragOverlay,
   PointerSensor,
   useSensor,
   useSensors,
@@ -32,22 +31,19 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { formatEventWhen } from "@kompose/state/temporal-utils";
-import { useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useMemo, useReducer, useRef, useState } from "react";
+import { useAtomValue, useStore } from "jotai";
+import { useCallback, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
-import { minutesFromMidnight } from "@/lib/temporal-utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
-import { PIXELS_PER_HOUR } from "./constants";
-import type { DropSlot } from "./dnd/day-column-slots";
 import {
   calendarCollisionDetection,
-  dropSlotAtom,
   getDropSlot,
   slotDateTime,
 } from "./dnd/day-column-slots";
+import { DragChip } from "./dnd/drag-preview";
 import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
   buildAllDayUpdate,
@@ -56,39 +52,15 @@ import {
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
   buildTaskUnscheduleUpdate,
+  draggedRange,
   googleDropScopes,
-  movedEventEnd,
 } from "./dnd/drop-handlers";
 import { startEdgeScroll } from "./dnd/edge-scroll";
-import {
-  clipToDay,
-  durationInMinutes,
-  edgeDay,
-  MINUTES_STEP,
-  resizedRange,
-} from "./dnd/helpers";
-import { movingItemKey, movingItemKeyAtom } from "./dnd/moving-item";
-import type { ActiveGoogleEventData, DragData, PreviewRect } from "./dnd/types";
+import { MINUTES_STEP } from "./dnd/helpers";
+import type { Landing } from "./dnd/moving-item";
+import { dragAtom, draggedDataAtom } from "./dnd/moving-item";
+import type { ActiveGoogleEventData, DragData } from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
-import { GoogleCalendarEventPreview } from "./events/google-event";
-import { TaskEventPreview } from "./events/task-event";
-import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
-
-/** A bar may have been picked up several columns from its left edge. */
-const followPointer: Modifier = ({
-  activatorEvent,
-  activeNodeRect,
-  transform,
-}) => {
-  if (!(activatorEvent instanceof PointerEvent && activeNodeRect)) {
-    return transform;
-  }
-  return {
-    ...transform,
-    x: transform.x + activatorEvent.clientX - activeNodeRect.left + 8,
-    y: transform.y + activatorEvent.clientY - activeNodeRect.top + 8,
-  };
-};
 
 /** A recurring task's drop, waiting for its scope. */
 interface PendingTaskUpdate {
@@ -126,53 +98,39 @@ interface SidebarDropData {
   sidebarView?: SidebarLeftBaseViewId;
 }
 
-interface DragState {
-  activeGoogleEvent: ActiveGoogleEventData | null;
-  activeTask: Task | null;
-  isResizing: boolean;
-  previewRect: PreviewRect | null;
-}
-
-const initialDragState: DragState = {
-  activeGoogleEvent: null,
-  activeTask: null,
-  isResizing: false,
-  previewRect: null,
-};
-
-type DragAction =
-  | { type: "start-task"; resizing: boolean; task: Task }
-  | {
-      type: "start-google-event";
-      data: ActiveGoogleEventData;
-      resizing: boolean;
-    }
-  | { type: "set-preview"; rect: PreviewRect | null }
-  | { type: "reset" };
-
-function dragReducer(state: DragState, action: DragAction): DragState {
-  switch (action.type) {
-    case "start-task":
-      return {
-        ...initialDragState,
-        activeTask: action.task,
-        isResizing: action.resizing,
-      };
-    case "start-google-event":
-      return {
-        ...initialDragState,
-        activeGoogleEvent: action.data,
-        isResizing: action.resizing,
-      };
-    case "set-preview":
-      return state.previewRect === action.rect
-        ? state
-        : { ...state, previewRect: action.rect };
-    case "reset":
-      return initialDragState;
-    default:
-      return action satisfies never;
+/** Where the item goes if it's let go on the drop target it's over (Landing). */
+function landingOn(
+  data: DragData,
+  collisions: Collision[] | null,
+  press: Event
+): Landing | null | undefined {
+  const slot = getDropSlot(collisions);
+  if (slot) {
+    const start = slotDateTime(slot);
+    // An end edge takes in the slot it's on.
+    const target =
+      "direction" in data && data.direction === "end"
+        ? start.add({ minutes: MINUTES_STEP })
+        : start;
+    const range = draggedRange(data, target);
+    return range ? { type: "hours", target, ...range } : undefined;
   }
+  if ("direction" in data) {
+    return;
+  }
+  const target: DroppableContainer | undefined =
+    collisions?.[0]?.data?.droppableContainer;
+  const rect = target?.rect.current;
+  if (
+    target?.data.current?.type === "all-day" &&
+    rect &&
+    press instanceof PointerEvent
+  ) {
+    // Whole columns between the press and the pointer, even on a clipped bar.
+    const days = -Math.floor((press.clientX - rect.left) / rect.width);
+    return { type: "all-day", days };
+  }
+  return null;
 }
 
 interface CalendarDndProviderProps {
@@ -182,23 +140,11 @@ interface CalendarDndProviderProps {
 /** See documents/dnd.md for drop targets, previews, and mutation behavior. */
 export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   const timeZone = useAtomValue(timezoneAtom);
-  const [drag, dispatch] = useReducer(dragReducer, initialDragState);
-  const { activeTask, activeGoogleEvent, isResizing, previewRect } = drag;
-  const previewFrameRef = useRef<number | null>(null);
-  const pendingPreviewRef = useRef<{
-    rect: PreviewRect | null;
-    slot: DropSlot;
-  } | null>(null);
-  // The slot the drawn preview shows, which a drop saves: while the grid
-  // scrolls under the pointer, the drop's own collisions can be a frame
-  // ahead of what's drawn.
-  const shownSlotRef = useRef<DropSlot | null>(null);
-  // Drop target the preview was last computed for; skips unchanged moves.
-  const lastDropTargetKeyRef = useRef<string | null>(null);
+  const store = useStore();
+  const dragged = useAtomValue(draggedDataAtom);
+  const activeGoogleEvent = dragged && "event" in dragged ? dragged : null;
   /** Stops the drag's edge scrolling (startEdgeScroll). */
   const stopEdgeScrollRef = useRef<(() => void) | null>(null);
-  const setDropSlot = useSetAtom(dropSlotAtom);
-  const setMovingItemKey = useSetAtom(movingItemKeyAtom);
 
   // A recurring task's or event's move or resize waits for its scope, as
   // in the editors. Each stays after its dialog closes, so the dialog's
@@ -243,27 +189,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   const { updateTask, updateTaskOrAsk } = useTaskMutations();
   const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
 
-  const clearPreview = useCallback(() => {
-    pendingPreviewRef.current = null;
-    shownSlotRef.current = null;
-    dispatch({ rect: null, type: "set-preview" });
-    setDropSlot(null);
-  }, [setDropSlot]);
-
-  const resetDragState = useCallback(() => {
+  const endDrag = useCallback(() => {
     stopEdgeScrollRef.current?.();
     stopEdgeScrollRef.current = null;
-    dispatch({ type: "reset" });
-    setDropSlot(null);
-    setMovingItemKey(null);
-    lastDropTargetKeyRef.current = null;
-    pendingPreviewRef.current = null;
-    shownSlotRef.current = null;
-    if (previewFrameRef.current !== null) {
-      cancelAnimationFrame(previewFrameRef.current);
-      previewFrameRef.current = null;
-    }
-  }, [setDropSlot, setMovingItemKey]);
+    store.set(dragAtom, null);
+  }, [store]);
 
   const handleTaskMoveDrop = useCallback(
     (task: Task, startTime: Temporal.ZonedDateTime) => {
@@ -358,41 +288,17 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragStart = useCallback(
-    (event: DragStartEvent) => {
-      const { active } = event;
-      const data = active.data.current as DragData | undefined;
-      setMovingItemKey(data ? movingItemKey(data) : null);
-      if (event.activatorEvent instanceof PointerEvent) {
+    ({ active, activatorEvent }: DragStartEvent) => {
+      const data = active.data.current as DragData;
+      store.set(dragAtom, { data });
+      if (activatorEvent instanceof PointerEvent) {
         stopEdgeScrollRef.current = startEdgeScroll(
-          event.activatorEvent.clientY,
-          data?.type === "google-event"
+          activatorEvent.clientY,
+          data.type === "google-event"
         );
       }
-
-      if (
-        (data?.type === "task" || data?.type === "task-resize") &&
-        data.task
-      ) {
-        dispatch({
-          resizing: data.type === "task-resize",
-          task: data.task,
-          type: "start-task",
-        });
-        return;
-      }
-
-      if (
-        data?.type === "google-event" ||
-        data?.type === "google-event-resize"
-      ) {
-        dispatch({
-          data,
-          resizing: data.type === "google-event-resize",
-          type: "start-google-event",
-        });
-      }
     },
-    [setMovingItemKey]
+    [store]
   );
 
   const handleSidebarDrop = useCallback(
@@ -407,44 +313,28 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleSlotDrop = useCallback(
-    (data: DragData, targetDateTime: Temporal.ZonedDateTime) => {
-      const isResizeEnd =
-        (data.type === "task-resize" || data.type === "google-event-resize") &&
-        data.direction === "end";
-      const targetDateTimeAdjusted = isResizeEnd
-        ? targetDateTime.add({ minutes: MINUTES_STEP })
-        : targetDateTime;
-
+    (
+      data: DragData,
+      { start, target }: Extract<Landing, { type: "hours" }>
+    ) => {
       switch (data.type) {
         case "task":
-          handleTaskMoveDrop(
-            data.task,
-            targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
-          );
+          handleTaskMoveDrop(data.task, start);
           return;
         case "task-resize":
           handleTaskResizeDrop({
             direction: data.direction,
-            targetDateTime: targetDateTimeAdjusted,
+            targetDateTime: target,
             task: data.task,
           });
           return;
         case "google-event":
-          saveGoogleDrop(
-            data,
-            buildGoogleMoveUpdate(
-              data,
-              targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
-            )
-          );
+          saveGoogleDrop(data, buildGoogleMoveUpdate(data, start));
           return;
         case "google-event-resize":
           saveGoogleDrop(
             data,
-            buildGoogleResizeUpdate({
-              data,
-              targetDateTime: targetDateTimeAdjusted,
-            })
+            buildGoogleResizeUpdate({ data, targetDateTime: target })
           );
           return;
         default:
@@ -454,282 +344,38 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     [saveGoogleDrop, handleTaskMoveDrop, handleTaskResizeDrop]
   );
 
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      const slot = shownSlotRef.current;
-
-      resetDragState();
-
-      if (!over) {
-        return;
-      }
-
-      const overId = String(over.id);
-      const data = active.data.current as DragData | undefined;
-      if (!data) {
-        return;
-      }
-
-      const target = over.data.current;
-      if (
-        data.type === "google-event" &&
-        target?.type === "all-day" &&
-        event.activatorEvent instanceof PointerEvent
-      ) {
-        // Whole columns between the press and the drop, even on a clipped bar.
-        const days = -Math.floor(
-          (event.activatorEvent.clientX - over.rect.left) / over.rect.width
-        );
-        saveGoogleDrop(data, buildAllDayUpdate(data, days));
-        return;
-      }
-
-      if (overId === SIDEBAR_TASK_LIST_DROPPABLE_ID) {
-        const sidebarData = over.data?.current as SidebarDropData | undefined;
-        handleSidebarDrop(data, sidebarData);
-        return;
-      }
-
-      if (slot) {
-        handleSlotDrop(data, slotDateTime(slot));
-      }
-    },
-    [handleSidebarDrop, handleSlotDrop, resetDragState, saveGoogleDrop]
-  );
-
-  const handleDragCancel = useCallback(() => {
-    resetDragState();
-  }, [resetDragState]);
-
-  const buildPreviewRect = useCallback(
-    ({
-      columnRect,
-      day,
-      minimum = MINUTES_STEP,
-      range,
-    }: {
-      columnRect: ClientRect;
-      /** The target column's day; the preview shows the part on that day. */
-      day: Temporal.PlainDate;
-      minimum?: number;
-      range: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime };
-    }): PreviewRect => {
-      const { end, start } = clipToDay(range, day);
-      const startMinutes = minutesFromMidnight(start);
-      const duration = durationInMinutes(start, end, minimum);
-      // Ensure 15-minute blocks render at slot height (20px).
-      const height = Math.max((duration / 60) * PIXELS_PER_HOUR, 20);
-
-      return {
-        height,
-        left: columnRect.left,
-        top: columnRect.top + (startMinutes / 60) * PIXELS_PER_HOUR,
-        // As wide as the blocks, not over the column's free strip.
-        width: columnRect.width - COLUMN_FREE_STRIP,
-      };
-    },
-    []
-  );
-
-  const previewTaskMove = useCallback(
-    (
-      data: Extract<DragData, { type: "task" }>,
-      targetDateTime: Temporal.ZonedDateTime,
-      columnRect: ClientRect
-    ) => {
-      const start = targetDateTime.subtract({
-        minutes: data.grabOffsetMinutes ?? 0,
-      });
-      return buildPreviewRect({
-        columnRect,
-        day: targetDateTime.toPlainDate(),
-        range: {
-          end: start.add({ minutes: data.task.durationMinutes }),
-          start,
-        },
-      });
-    },
-    [buildPreviewRect]
-  );
-
-  const previewTaskResize = useCallback(
-    (
-      data: Extract<DragData, { type: "task-resize" }>,
-      targetDateTime: Temporal.ZonedDateTime,
-      columnRect: ClientRect
-    ): PreviewRect | null => {
-      if (!(data.task.startDate && data.task.startTime)) {
-        return null;
-      }
-      const start = data.task.startDate.toZonedDateTime({
-        plainTime: data.task.startTime,
-        timeZone,
-      });
-      const range = resizedRange({
-        direction: data.direction,
-        end: start.add({ minutes: data.task.durationMinutes }),
-        start,
-        target: targetDateTime,
-      });
-      return range
-        ? buildPreviewRect({
-            columnRect,
-            // The hovered column: an end at midnight is the day before's.
-            day: edgeDay(data.direction, range.start, range.end),
-            range,
-          })
-        : null;
-    },
-    [buildPreviewRect, timeZone]
-  );
-
-  const previewGoogleMove = useCallback(
-    (
-      data: Extract<DragData, { type: "google-event" }>,
-      targetDateTime: Temporal.ZonedDateTime,
-      columnRect: ClientRect
-    ) => {
-      const start = targetDateTime.subtract({
-        minutes: data.grabOffsetMinutes ?? 0,
-      });
-      return buildPreviewRect({
-        columnRect,
-        day: targetDateTime.toPlainDate(),
-        minimum: 1,
-        range: { end: movedEventEnd(data, start), start },
-      });
-    },
-    [buildPreviewRect]
-  );
-
-  const previewGoogleResize = useCallback(
-    (
-      data: Extract<DragData, { type: "google-event-resize" }>,
-      targetDateTime: Temporal.ZonedDateTime,
-      columnRect: ClientRect
-    ): PreviewRect | null => {
-      const range = resizedRange({
-        direction: data.direction,
-        end: data.end,
-        start: data.start,
-        target: targetDateTime,
-      });
-      return range
-        ? buildPreviewRect({
-            columnRect,
-            day: edgeDay(data.direction, range.start, range.end),
-            minimum: 1,
-            range,
-          })
-        : null;
-    },
-    [buildPreviewRect]
-  );
-
-  const computePreviewForDrag = useCallback(
-    (
-      data: DragData,
-      targetDateTime: Temporal.ZonedDateTime,
-      columnRect: ClientRect
-    ): PreviewRect | null => {
-      const isResizeEnd =
-        (data.type === "task-resize" || data.type === "google-event-resize") &&
-        data.direction === "end";
-      const effectiveTarget = isResizeEnd
-        ? targetDateTime.add({ minutes: MINUTES_STEP })
-        : targetDateTime;
-
-      switch (data.type) {
-        case "task":
-          return previewTaskMove(data, effectiveTarget, columnRect);
-        case "task-resize":
-          return previewTaskResize(data, effectiveTarget, columnRect);
-        case "google-event":
-          return previewGoogleMove(data, effectiveTarget, columnRect);
-        case "google-event-resize":
-          return previewGoogleResize(data, effectiveTarget, columnRect);
-        default:
-          return null;
-      }
-    },
-    [previewGoogleMove, previewGoogleResize, previewTaskMove, previewTaskResize]
-  );
-
-  const overlayContent = useMemo(() => {
-    if (activeTask && !isResizing) {
-      return (
-        <TaskEventPreview
-          key={`task-overlay-${activeTask.id}`}
-          task={activeTask}
-        />
-      );
-    }
-
-    if (!activeTask && activeGoogleEvent && !isResizing) {
-      if (activeGoogleEvent.event.start.date) {
-        return (
-          <div className="bg-popover text-popover-foreground w-40 truncate rounded px-2 py-1 text-xs shadow-lg">
-            {activeGoogleEvent.event.summary || "(No title)"}
-          </div>
-        );
-      }
-      return (
-        <GoogleCalendarEventPreview
-          accountId={activeGoogleEvent.accountId}
-          calendarId={activeGoogleEvent.calendarId}
-          end={activeGoogleEvent.end}
-          event={activeGoogleEvent.event}
-          key={`google-overlay-${activeGoogleEvent.event.id}`}
-          start={activeGoogleEvent.start}
-        />
-      );
-    }
-
-    return null;
-  }, [activeGoogleEvent, activeTask, isResizing]);
-
   // `onDragOver` fires only when the hovered column changes, so the slot
   // within a column is read from the collisions on every move.
   const handleDragMove = useCallback(
-    (event: DragMoveEvent) => {
-      const data = event.active.data.current as DragData | undefined;
-      const slot = getDropSlot(event.collisions);
-
-      // Only show a preview over calendar columns; the sidebar has none.
-      if (!(data && slot)) {
-        if (lastDropTargetKeyRef.current !== null) {
-          lastDropTargetKeyRef.current = null;
-          clearPreview();
-        }
-        return;
-      }
-
-      // The column rect moves when the grid scrolls mid-drag.
-      const { column, columnRect, index } = slot;
-      const targetKey = `${column.date}|${index}|${columnRect.top}|${columnRect.left}|${columnRect.width}`;
-      if (targetKey === lastDropTargetKeyRef.current) {
-        return;
-      }
-      lastDropTargetKeyRef.current = targetKey;
-      setDropSlot(slot);
-
-      pendingPreviewRef.current = {
-        rect: computePreviewForDrag(data, slotDateTime(slot), columnRect),
-        slot,
-      };
-
-      if (previewFrameRef.current === null) {
-        previewFrameRef.current = requestAnimationFrame(() => {
-          previewFrameRef.current = null;
-          const pending = pendingPreviewRef.current;
-          dispatch({ rect: pending?.rect ?? null, type: "set-preview" });
-          shownSlotRef.current = pending?.slot ?? null;
-          pendingPreviewRef.current = null;
-        });
+    ({ activatorEvent, collisions }: DragMoveEvent) => {
+      const drag = store.get(dragAtom);
+      const place = `${collisions?.[0]?.id} ${getDropSlot(collisions)?.index}`;
+      // dnd-kit can report a last move after the drag has ended.
+      if (drag && drag.place !== place) {
+        const landing = landingOn(drag.data, collisions, activatorEvent);
+        store.set(dragAtom, { data: drag.data, landing, place });
       }
     },
-    [clearPreview, computePreviewForDrag, setDropSlot]
+    [store]
+  );
+
+  const handleDragEnd = useCallback(
+    ({ over }: DragEndEvent) => {
+      const drag = store.get(dragAtom);
+      endDrag();
+      if (!drag) {
+        return;
+      }
+      const { data, landing } = drag;
+      if (landing?.type === "hours") {
+        handleSlotDrop(data, landing);
+      } else if (landing && data.type === "google-event") {
+        saveGoogleDrop(data, buildAllDayUpdate(data, landing.days));
+      } else if (over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID) {
+        handleSidebarDrop(data, over.data.current as SidebarDropData);
+      }
+    },
+    [endDrag, handleSidebarDrop, handleSlotDrop, saveGoogleDrop, store]
   );
 
   const confirmTaskScope = useCallback(() => {
@@ -779,7 +425,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         }}
         autoScroll={false}
         collisionDetection={calendarCollisionDetection}
-        onDragCancel={handleDragCancel}
+        onDragCancel={endDrag}
         onDragEnd={handleDragEnd}
         onDragMove={handleDragMove}
         onDragStart={handleDragStart}
@@ -787,29 +433,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       >
         {children}
 
-        {previewRect ? (
-          <div
-            aria-hidden
-            className="border-primary/70 bg-primary/10 pointer-events-none fixed z-30 rounded-md border-2"
-            style={{
-              height: previewRect.height,
-              left: previewRect.left,
-              top: previewRect.top,
-              width: previewRect.width,
-            }}
-          />
-        ) : null}
-
-        {overlayContent ? (
-          <DragOverlay
-            dropAnimation={null}
-            modifiers={
-              activeGoogleEvent?.event.start.date ? [followPointer] : undefined
-            }
-          >
-            {overlayContent}
-          </DragOverlay>
-        ) : null}
+        <DragChip />
       </DndContext>
 
       <RecurrenceScopeDialog

@@ -223,28 +223,49 @@ function timedUpdate(
   return googleUpdate(data, { start: at(start), end: at(end) });
 }
 
-/** Shift the whole span, even when only its middle is on screen. Google ends are exclusive. */
-export function buildAllDayUpdate(data: EventMove, days: number) {
-  if (data.event.start.date && days === 0) {
-    return null;
-  }
+/** Shift the whole span, even when only its middle is on screen. */
+export function allDayDates(data: EventMove, days: number) {
   const first = data.start.toPlainDate();
   const last = data.end.equals(data.start)
     ? first
     : edgeDay("end", data.start, data.end);
+  return { first: first.add({ days }), last: last.add({ days }) };
+}
+
+export function buildAllDayUpdate(data: EventMove, days: number) {
+  if (data.event.start.date && days === 0) {
+    return null;
+  }
+  const { first, last } = allDayDates(data, days);
+  // Google ends are exclusive.
   return googleUpdate(data, {
-    start: { date: first.add({ days }).toString() },
-    end: { date: last.add({ days: days + 1 }).toString() },
+    start: { date: first.toString() },
+    end: { date: last.add({ days: 1 }).toString() },
   });
 }
 
 /** As on iPad, a bar dropped into the hours gets one hour. */
-export function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
+function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
   return start.add({
     minutes: data.event.start.date
       ? 60
       : durationInMinutes(data.start, data.end, 0),
   });
+}
+
+/** The times a drag gives, or null for an edge on another day (resizedRange). */
+export function draggedRange(data: DragData, target: Temporal.ZonedDateTime) {
+  if ("direction" in data) {
+    return resizedRange({ ...data, target });
+  }
+  const start = target.subtract({ minutes: data.grabOffsetMinutes ?? 0 });
+  return {
+    end:
+      data.type === "task"
+        ? start.add({ minutes: data.task.durationMinutes })
+        : movedEventEnd(data, start),
+    start,
+  };
 }
 
 /** A drop back where the event already was changes nothing, so it returns null. */

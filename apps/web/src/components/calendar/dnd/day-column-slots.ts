@@ -1,6 +1,5 @@
 import type { ClientRect, Collision, CollisionDetection } from "@dnd-kit/core";
 import { pointerWithin } from "@dnd-kit/core";
-import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "./helpers";
@@ -13,14 +12,9 @@ const HOUR_LABELS_WIDTH = 64;
 /** The 15-minute slot a drag targets within a day column droppable. */
 export interface DropSlot {
   column: DayColumnDropData;
-  /** The column droppable's measured rect; dnd-kit keeps it scroll-adjusted. */
-  columnRect: ClientRect;
   /** 0 = midnight. */
   index: number;
 }
-
-/** The slot under the current calendar drag, for the column highlight. */
-export const dropSlotAtom = atom<DropSlot | null>(null);
 
 /** Where a drag points, for the slot it lands on. */
 function aim(
@@ -89,7 +83,6 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
     const index = Math.floor((y - rect.top) / SLOT_HEIGHT);
     const slot: DropSlot = {
       column: column.data.current as DayColumnDropData,
-      columnRect: rect,
       index: Math.min(Math.max(index, 0), SLOTS_PER_DAY - 1),
     };
     distance = away;

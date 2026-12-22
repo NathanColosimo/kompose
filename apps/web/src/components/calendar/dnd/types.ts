@@ -10,13 +10,6 @@ export interface DayColumnDropData {
   type: "day-column";
 }
 
-export interface PreviewRect {
-  height: number;
-  left: number;
-  top: number;
-  width: number;
-}
-
 export type DragData =
   | {
       type: "task";
@@ -31,6 +24,8 @@ export type DragData =
   | {
       type: "task-resize";
       task: Task;
+      start: Temporal.ZonedDateTime;
+      end: Temporal.ZonedDateTime;
       direction: DragDirection;
     }
   | {

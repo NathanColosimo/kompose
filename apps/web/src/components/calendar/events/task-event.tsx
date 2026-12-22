@@ -3,7 +3,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
@@ -25,7 +24,6 @@ import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
-import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
@@ -113,7 +111,7 @@ export const TaskEvent = memo(function TaskEventInner({
   // task's two parts need their own.
   const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
   const isMoving = useIsItemMoving(taskItemKey(task.id));
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
       // Moving an overnight task's second-day part shifts the whole task.
@@ -133,6 +131,8 @@ export const TaskEvent = memo(function TaskEventInner({
   } = useDraggable({
     data: {
       direction: "start",
+      end: taskEnd,
+      start: taskStart,
       task,
       type: "task-resize",
     },
@@ -146,6 +146,8 @@ export const TaskEvent = memo(function TaskEventInner({
   } = useDraggable({
     data: {
       direction: "end",
+      end: taskEnd,
+      start: taskStart,
       task,
       type: "task-resize",
     },
@@ -192,7 +194,7 @@ export const TaskEvent = memo(function TaskEventInner({
       <div
         className={cn(
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isDragging || isMoving ? "opacity-0" : "",
+          isMoving ? "opacity-0" : "",
           isDone ? "opacity-60" : ""
         )}
         ref={setNodeRef}
@@ -274,39 +276,51 @@ export const TaskEvent = memo(function TaskEventInner({
   );
 });
 
-export function TaskEventPreview({ task }: { task: Task }) {
-  const timeZone = useAtomValue(timezoneAtom);
+/** The dragged task (DragPreview), looking as its block does at rest. */
+export function TaskEventPreview({
+  end,
+  segmentEnd,
+  segmentStart,
+  start,
+  task,
+}: TaskSegment) {
+  const isDone = task.status === "done";
+  const checklist = readChecklist(task.description ?? "");
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
+  const isShort =
+    segmentEnd.since(segmentStart).total({ unit: "minutes" }) < 30;
   const surface = taskSurface(task);
-  const isShortTask = task.durationMinutes <= 15;
-  const shortTaskHeight = (15 / 60) * PIXELS_PER_HOUR;
-
-  const startZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
-
   return (
-    <div
-      className="w-48 cursor-grabbing rounded-md shadow-lg"
-      style={isShortTask ? { height: shortTaskHeight } : undefined}
-    >
+    <div className={cn("h-full pt-px", isDone ? "opacity-60" : "")}>
       <div
         className={cn(
-          "rounded-[5px] pr-1.5",
+          "@container flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
           surface.className,
-          isShortTask ? "h-full py-0" : "py-1"
+          isShort ? "items-center py-0" : "items-start py-1"
         )}
         style={surface.style}
       >
-        {startZdt ? (
+        <Checkbox
+          checked={isDone}
+          className={cn(
+            // Hidden sooner than at rest (5.5rem), so the time always fits.
+            "border-foreground/60 size-3.5 @max-[8rem]:hidden",
+            isShort ? "" : "mt-px"
+          )}
+          tabIndex={-1}
+        />
+        <div className="h-full min-w-0 flex-1">
           <BlockContent
-            end={startZdt.add({ minutes: task.durationMinutes })}
-            start={startZdt}
+            description={checklist.notes}
+            details={taskDetails(task, checklist.items, subtasks)}
+            end={segmentEnd}
+            shownEnd={end}
+            shownStart={start}
+            start={segmentStart}
+            struck={isDone}
             title={task.title}
           />
-        ) : (
-          <div className="truncate text-xs font-medium">{task.title}</div>
-        )}
+        </div>
       </div>
     </div>
   );

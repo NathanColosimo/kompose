@@ -109,7 +109,6 @@ export const TaskItem = memo(function TaskItemInner({
         className={cn(
           "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
         ref={setNodeRef}

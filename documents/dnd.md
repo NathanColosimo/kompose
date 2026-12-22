@@ -50,13 +50,18 @@ navigation and re-renders on every hovered-slot change.
 
 ## Preview
 
-- `handleDragMove` (dnd-kit's `onDragMove`) reads the slot from the top
-  collision and builds the preview (`computePreviewForDrag`). It skips
-  moves whose slot and column rect are unchanged. `onDragOver` isn't used:
-  it fires only when the hovered column changes.
-- The hovered slot is written to `dropSlotAtom`, and each column draws one
-  highlight that re-renders only when its own slot changes.
-- The preview follows the same snapping and clamping as the drop.
+- `dragAtom` (`dnd/moving-item.ts`) holds the drag and its `landing`: what a
+  drop right now would save. The preview draws it and the drop saves it, so
+  the two can't differ. It's set in `onDragMove`, since `onDragOver` fires
+  only when the hovered column changes.
+- **dnd-kit can report one more move after the drag has ended:** it does so
+  in an effect, which a cancel can overtake. A move with no drag in the atom
+  is ignored.
+- Over the hours the item is drawn in place of its block, as wide as the
+  column, so its time fits even when the block shares the day. While it's
+  dragged, a one-line block gives its time room before its title.
+- An edge over another day changes nothing, so the block goes back to its
+  own times.
 
 ## Scrolling at the grid's edges
 
@@ -69,12 +74,8 @@ navigation and re-renders on every hovered-slot change.
   scrollers above the hovered column, so a scroll re-runs collisions and
   fires `onDragMove`. Its droppable rects follow their scroller (its `Rect`
   adjusts by the scroll since it measured), while the dragged rect (the
-  overlay, or a resize handle's rect from the drag's start plus the
-  pointer's travel) stays under the pointer.
-- **A drop saves the slot the drawn preview shows,** not its own
-  collisions. The preview is drawn on the next frame, and while the grid
-  scrolls the drop's collisions can already be a slot further on: about
-  four in ten releases mid-scroll saved 15 minutes past the preview.
+  block's or handle's from the drag's start plus the pointer's travel) stays
+  under the pointer.
 
 ## Saving a drop
 
