@@ -18,7 +18,6 @@ function PopoverTrigger({
 function PopoverContent({
   className,
   align = "center",
-  onInteractOutside,
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
@@ -31,17 +30,6 @@ function PopoverContent({
           className
         )}
         data-slot="popover-content"
-        onInteractOutside={(event) => {
-          // Undo in a notice mustn't close an editor over its unsaved words.
-          if (
-            event.target instanceof Element &&
-            event.target.closest("[data-sonner-toaster]")
-          ) {
-            event.preventDefault();
-          } else {
-            onInteractOutside?.(event);
-          }
-        }}
         sideOffset={sideOffset}
         {...props}
       />

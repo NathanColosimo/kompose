@@ -153,7 +153,8 @@ before and after the update, so a new action needs no code of its own.
 - Of a Done saved with other edits, only the tick is undone, as the notice
   names only that.
 - Of "This and following" only a tick can be undone: the list doesn't show
-  the rest until the server answers.
+  the rest until the server answers. With another repeat not even that, as the
+  server makes the day again under a new ID.
 
 ## Subtasks
 

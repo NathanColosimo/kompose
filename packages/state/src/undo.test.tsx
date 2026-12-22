@@ -195,6 +195,21 @@ test("a Done saved for this and following days is undone for this one", async ()
   expect(list()?.[0]).toEqual(trip);
 });
 
+test("a Done saved with another repeat offers no Undo", async () => {
+  await settle(() =>
+    update({
+      id: "trip",
+      offersUndo: true,
+      scope: "following",
+      task: { recurrence: { freq: "DAILY", interval: 2 }, status: "done" },
+    })
+  );
+  expect(list()?.[0]?.status).toBe("done");
+  expect(notice).toBeNull();
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+});
+
 test("each undo takes back the one before it, and nothing is left after the first", async () => {
   await settle(() => move(day("2026-12-20")));
   await settle(() => move(null));

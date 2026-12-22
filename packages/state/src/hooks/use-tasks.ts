@@ -375,7 +375,8 @@ export function useTaskMutations() {
             : moved;
         });
       });
-      if (offersUndo) {
+      // With another repeat the server makes this day again, under a new ID.
+      if (offersUndo && (scope === "this" || task.recurrence === undefined)) {
         const changed = changedTasks(change.before ?? [], listedTasks());
         change.undoable = { changed, id: uuidv7() };
         changeUndoStep(change.undoable.id, () => changed);
