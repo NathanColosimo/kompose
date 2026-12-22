@@ -3,7 +3,8 @@
 import { useAtom } from "jotai";
 import { useState } from "react";
 import { Switch } from "@/components/ui/switch";
-import { areAlertsOnAtom, toldUpTo } from "@/state/alerts";
+import { isDesktopRuntime } from "@/lib/desktop";
+import { alertPermission, areAlertsOnAtom, toldUpTo } from "@/state/alerts";
 import { SettingsSection } from "./settings-section";
 
 const details = {
@@ -14,22 +15,28 @@ const details = {
   granted: "Only while Kompose is open in a tab.",
 };
 
+/** A Mac hides a closed window; elsewhere closing it quits. */
+const desktopDetail = () =>
+  navigator.userAgent.includes("Macintosh")
+    ? "Also with the window closed, until you quit Kompose."
+    : "Only while Kompose is open. Closing its window quits it.";
+
 export function AlertSettings() {
   const [isOn, setIsOn] = useAtom(areAlertsOnAtom);
   const [permission, setPermission] = useState<keyof typeof details>(
-    Notification.permission
+    () => alertPermission() ?? "denied"
   );
 
   const change = async (next: boolean) => {
-    if (next) {
+    if (next && !isDesktopRuntime()) {
       setPermission("asking");
       const answer = await Notification.requestPermission();
       setPermission(answer);
       if (answer !== "granted") {
         return;
       }
-      toldUpTo.save(Date.now());
     }
+    toldUpTo.save(Date.now());
     setIsOn(next);
   };
 
@@ -40,9 +47,13 @@ export function AlertSettings() {
     >
       <label className="flex items-center gap-3 px-4 py-3" htmlFor="alerts">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm">Alerts in this browser</span>
+          <span className="text-sm">
+            {isDesktopRuntime()
+              ? "Alerts on this computer"
+              : "Alerts in this browser"}
+          </span>
           <span className="text-muted-foreground text-xs">
-            {details[permission]}
+            {isDesktopRuntime() ? desktopDetail() : details[permission]}
           </span>
         </span>
         <Switch
