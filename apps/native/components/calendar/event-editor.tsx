@@ -56,8 +56,10 @@ function EventLocationRows({
   onChange: (location: string) => void;
 }) {
   const [isFocused, setIsFocused] = React.useState(false);
-  const places = useLocationSearch(location).data ?? [];
-  const shownPlaces = isFocused && location.trim().length >= 2 ? places : [];
+  // Not a saved or picked place: opening an event asks for no search.
+  const [typed, setTyped] = React.useState("");
+  const places = useLocationSearch(typed).data ?? [];
+  const shownPlaces = isFocused && typed.trim().length >= 2 ? places : [];
 
   return (
     <>
@@ -73,6 +75,7 @@ function EventLocationRows({
               if (shownPlaces.length === 0) {
                 animateFormLayout();
               }
+              setTyped(next);
               onChange(next);
             }}
             onFocus={() => setIsFocused(true)}
