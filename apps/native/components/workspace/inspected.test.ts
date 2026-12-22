@@ -45,7 +45,7 @@ describe("replaceInspected", () => {
     ],
     ["(tabs) tag/[id]", "(tabs) tag/[id] tag/[id]/tasks", null],
     ["(tabs) event", "(tabs) event event|task/[id]", "(tabs) event|task/[id]"],
-    ["(tabs) event", "(tabs) event failed-add", null],
+    ["(tabs) event", "(tabs) event failed-save", null],
     ["(tabs) event", "(tabs)", null],
     ["(tabs) event", "(tabs) event|task/[id]", null],
   ])("%s, then %s", (before, after, replaced) => {

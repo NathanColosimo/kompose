@@ -205,13 +205,16 @@ function EventColorRow({
 }
 
 export function EventEditor({
+  edits = {},
   initialDraft,
 }: {
+  /** What the page opens with already changed. */
+  edits?: EventEdits;
   initialDraft: EditEventDraft;
 }) {
   return (
     <EventForm
-      editsState={React.useState<EventEdits>({})}
+      editsState={React.useState(edits)}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}

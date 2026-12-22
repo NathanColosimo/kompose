@@ -218,15 +218,17 @@ export function useTaskMutations() {
         );
         return [...Object.keys(task), "tags"].map((key) => current?.[key]);
       };
-      const before = written(
-        context?.before ?? queryClient.getQueryData(TASKS_QUERY_KEY)
-      );
+      const tasksBefore =
+        context?.before ?? queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+      const before = written(tasksBefore);
+      const taskBefore = tasksBefore?.find((other) => other.id === id);
       notifyError?.(
         err,
         // Only an editor saves a title; a tick or a move holds no words.
         task.title === undefined
           ? undefined
           : {
+              edit: taskBefore && { before: taskBefore, task },
               hasChanged: (tasks) =>
                 keepUnchanged(before, written(tasks)) !== before,
               notes: task.description,

@@ -16,6 +16,7 @@ import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
+import { getGoogleEventWindowsQueryKey } from "@kompose/state/google-calendar-query-keys";
 import {
   calendarEventEditBlockReason,
   canWriteCalendar,
@@ -41,6 +42,7 @@ import {
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useQueryClient } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -54,7 +56,7 @@ import type {
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
-import { useAskFailedAdd } from "@/lib/failed-add";
+import { useAskFailedSave } from "@/lib/failed-save";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
@@ -201,7 +203,6 @@ function recurrenceToSend(
 
 // The page has closed by the time a write fails, so these say what didn't
 // happen rather than what's still in the editor.
-const SAVE_FAILED = "Couldn't save your changes to the event.";
 const MOVE_FAILED = "Couldn't move the event to the other calendar.";
 export const DELETE_FAILED = "Couldn't delete the event.";
 const SAVED_NOT_MOVED =
@@ -234,7 +235,8 @@ export function useEventEditor({
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
-  const askFailedAdd = useAskFailedAdd();
+  const askFailedSave = useAskFailedSave();
+  const queryClient = useQueryClient();
 
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
   const { draft: untouched, title: readTitle } = readEventTitle(
@@ -395,22 +397,47 @@ export function useEventEditor({
             }),
             recurrence: payload.recurrence,
           };
-    updateEvent
-      .mutateAsync({
-        accountId,
-        calendarId,
-        event: {
-          ...event,
-          end: withEditedTime(current.sourceEvent.end, payload.end),
-          start: withEditedTime(current.sourceEvent.start, payload.start),
-        },
-        eventId: current.eventId,
-        failureMessage: SAVE_FAILED,
-        recurrenceScope: scope,
-      })
-      .then(calendarMoved ? move : undefined)
-      // Each write reports its own failure.
-      .catch(() => null);
+    // Dragged, say, while the save was on its way.
+    const newest = () =>
+      queryClient
+        .getQueriesData<GoogleEvent[]>({
+          queryKey: getGoogleEventWindowsQueryKey(current.sourceCalendar),
+        })
+        .flatMap(([, events]) => events ?? [])
+        .find(({ id }) => id === current.eventId) ?? current.sourceEvent;
+    const send = () =>
+      updateEvent
+        .mutateAsync({
+          accountId,
+          calendarId,
+          event: {
+            ...event,
+            end: withEditedTime(current.sourceEvent.end, payload.end),
+            start: withEditedTime(current.sourceEvent.start, payload.start),
+          },
+          eventId: current.eventId,
+          failureMessage: null,
+          recurrenceScope: scope,
+        })
+        // A failed move says so itself.
+        .then(calendarMoved ? move : undefined, (error) =>
+          askFailedSave({
+            error,
+            hasChanged: () =>
+              JSON.stringify(newest()) !== JSON.stringify(current.sourceEvent),
+            onRetry: send,
+            title: savedTitle,
+            typed: () => ({
+              edits,
+              initialDraft: draftFromEvent(
+                { ...current.sourceCalendar, event: newest() },
+                appTimeZone
+              ),
+              kind: "event edit",
+            }),
+          })
+        );
+    send();
     onClose();
   }
 
@@ -463,16 +490,16 @@ export function useEventEditor({
             if (isTakenBack) {
               return null;
             }
-            askFailedAdd({
+            askFailedSave({
               error,
               onRetry: () => create(finalRead),
               title,
-              typed: {
+              typed: () => ({
                 edits,
                 initialDraft,
                 kind: "event",
                 without: reading?.without ?? new Set(),
-              },
+              }),
             });
             return null;
           });

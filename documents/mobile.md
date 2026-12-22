@@ -54,9 +54,9 @@ and their composers have
   that hasn't scrolled.
 - **Saves are optimistic.** ✓ closes the page at once, and a failed write
   rolls back and shows the app's error alert. Nothing holds a page open to
-  wait for a save. A task or event that can't be added asks instead
-  (`useAskFailedAdd`), and what was typed opens on a page of its own: the
-  composer can hold the next one by then.
+  wait for a save. One that held what was typed in a task or an event asks
+  instead (`useAskFailedSave`), and that opens on a page of its own: the
+  composer can hold the next one by then, and an open page another edit.
 - **Something small that only shows is a short sheet**
   (`useShortSheetScreenOptions`), a short choice is a native menu, and a
   question is a native `Alert` (`lib/scope-alert.ts`).

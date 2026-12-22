@@ -1,7 +1,5 @@
 import "../global.css";
 
-import type { StateConfig } from "@kompose/state/config";
-import { errorMessage } from "@kompose/state/errors";
 import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -10,7 +8,6 @@ import { StatusBar } from "expo-status-bar";
 import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -24,6 +21,7 @@ import { TaskQuestionAlerts } from "@/components/tasks/task-question-alerts";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { InspectorStack } from "@/components/workspace/inspector";
+import { useNotifyError } from "@/hooks/use-notify-error";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { useWidgetSync } from "@/hooks/use-widget-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
@@ -150,7 +148,7 @@ function RootLayoutContent({
             <Stack.Screen name="tag/[id]" options={pageOptions} />
             <Stack.Screen name="tag/[id]/tasks" options={pageOptions} />
             <Stack.Screen name="event" options={pageOptions} />
-            <Stack.Screen name="failed-add" options={pageOptions} />
+            <Stack.Screen name="failed-save" options={pageOptions} />
             <Stack.Screen
               name="schedule-task"
               options={{ ...pageOptions, headerTitle: "Schedule a task" }}
@@ -199,12 +197,17 @@ function RootLayoutContent({
   );
 }
 
-const stateConfig: StateConfig = {
-  notifyError: (error: Error) => {
-    Alert.alert(errorMessage(error));
-  },
-  orpc,
-};
+/** Inside the stores: a failed save opens again through one. */
+function AppState({ children }: { children: React.ReactNode }) {
+  return (
+    <StateProvider
+      config={{ notifyError: useNotifyError(), orpc }}
+      storage={storage}
+    >
+      {children}
+    </StateProvider>
+  );
+}
 
 function SessionProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = React.useState(createQueryClient);
@@ -212,9 +215,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <JotaiProvider>
-        <StateProvider config={stateConfig} storage={storage}>
-          {children}
-        </StateProvider>
+        <AppState>{children}</AppState>
       </JotaiProvider>
     </QueryClientProvider>
   );
