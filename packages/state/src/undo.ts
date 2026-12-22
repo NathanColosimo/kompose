@@ -1,5 +1,8 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
+import {
+  isSubtaskInsideParent,
+  moveSubtaskInsideParent,
+} from "@kompose/api/routers/task/subtasks";
 import type { Temporal } from "temporal-polyfill";
 import type { TaskUpdateVariables } from "./subtasks";
 import { changedFields } from "./task-edits";
@@ -197,8 +200,7 @@ export function describeAction(
  * changed. The task's last update counts as the one before it, so the Inbox
  * lists it where it was. A task that no longer has what the action gave it
  * stays as it is: another device can have changed it since. So does one whose
- * old dates no longer hold a subtask that was planned since. One it deleted is
- * for `tasks.restore`.
+ * old dates no longer hold a subtask that was planned since.
  */
 export function undoUpdates(
   step: UndoStep,
@@ -235,5 +237,24 @@ export function undoUpdates(
         undoes: { changed: [each], id: step.id },
       },
     ];
+  });
+}
+
+/**
+ * What a step deleted, for `tasks.restore`. A task is still there if its
+ * delete wasn't saved.
+ */
+export function undoDeletes(
+  step: UndoStep,
+  tasks: readonly Task[]
+): ChangedTask[] {
+  return step.changed.flatMap(({ after, before }) => {
+    if (after || tasks.some(({ id }) => id === before.id)) {
+      return [];
+    }
+    // Its parent can have other dates since, and has to hold it.
+    const parent = tasks.find(({ id }) => id === before.parentTaskId);
+    const dates = parent && moveSubtaskInsideParent(before, parent);
+    return [{ after, before: { ...before, ...dates } }];
   });
 }

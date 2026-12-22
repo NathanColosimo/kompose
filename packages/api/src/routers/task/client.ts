@@ -1115,7 +1115,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* dbDeleteBySeriesFrom(userId, task.seriesMasterId, task.startDate);
     });
 
-    /** Puts deleted tasks back as they were: all of them, or none. */
+    /**
+     * Puts deleted tasks back as they were: all that aren't there, or none.
+     * One is there when this is sent again after its answer was lost, or when
+     * its delete wasn't saved.
+     */
     const restoreTasks = Effect.fn("TaskService.restoreTasks")(function* (
       userId: string,
       tasks: readonly RestoredTask[]
@@ -1125,20 +1129,17 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         userId,
         tasks.map(({ id }) => id)
       );
-      if (there.length > 0) {
-        // Sent again, after its answer was lost.
-        return;
-      }
+      // A task before its subtasks.
+      const inOrder = tasks
+        .filter(({ id }) => !there.some((task) => task.id === id))
+        .sort(
+          (a, b) =>
+            Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
+        );
       const db = yield* Database;
       yield* db
         .transaction(() =>
           Effect.gen(function* () {
-            // A task before its subtasks.
-            const inOrder = tasks.toSorted(
-              (a, b) =>
-                Number(a.parentTaskId !== null) -
-                Number(b.parentTaskId !== null)
-            );
             for (const { tags, ...task } of inOrder) {
               if (task.parentTaskId) {
                 // Its parent can be gone since, or have other dates.

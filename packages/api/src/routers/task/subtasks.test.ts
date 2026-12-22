@@ -390,7 +390,10 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
 
     await api.restore(before);
     expect(await api.list({})).toEqual(before);
-    // Sent again, after its answer was lost.
+    // Sent again after its answer was lost, or one delete wasn't saved.
+    await api.restore(before);
+    await api.delete(before[0]?.id ?? expect.unreachable());
+    expect(await api.list({})).toEqual(before.slice(1));
     await api.restore(before);
     expect(await api.list({})).toEqual(before);
   });

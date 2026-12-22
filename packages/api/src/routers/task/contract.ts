@@ -226,13 +226,16 @@ const restoredTaskSchema = taskSelectSchema
     seriesMasterId: true,
     userId: true,
   })
-  .extend({ tags: z.array(z.object({ id: z.uuidv7() })) });
+  .extend({
+    id: z.uuidv7(),
+    tags: z.array(z.object({ id: z.uuidv7() })),
+  });
 
 export type RestoredTask = z.output<typeof restoredTaskSchema>;
 
 export const restoreTasks = oc
   .errors({ BAD_REQUEST: {} })
-  .input(z.object({ tasks: z.array(restoredTaskSchema) }))
+  .input(z.object({ tasks: z.array(restoredTaskSchema).max(1000) }))
   .output(z.null());
 
 export const getTask = oc

@@ -402,6 +402,36 @@ test("undo restores a deleted task with its subtasks, once it's deleted", async 
   expect(list()).toEqual([trip, pack, packed]);
 });
 
+test("a restore sent for a task that's still there never shows it twice", async () => {
+  const deleting = Promise.withResolvers<unknown>();
+  const restoring = Promise.withResolvers<unknown>();
+  answer = () => deleting.promise;
+  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+  await settle(undoLast);
+  answer = () => restoring.promise;
+  await settle(() => deleting.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  // Neither was saved, so nothing is left to undo.
+  await settle(() => restoring.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.undo).toBeUndefined();
+});
+
+test("a deleted subtask comes back inside its parent's new dates", async () => {
+  await settle(() => remove({ id: "pack", offersUndo: true, scope: "this" }));
+  await settle(() =>
+    update({
+      id: "trip",
+      scope: "this",
+      task: { startDate: day("2026-12-15") },
+    })
+  );
+  await settle(undoLast);
+  const back = { ...pack, startDate: day("2026-12-15") };
+  expect(sent.at(-1)).toMatchObject({ tasks: [back] });
+  expect(list()).toContainEqual(back);
+});
+
 test("a day of a series is deleted without an undo", async () => {
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, [
     { ...trip, seriesMasterId: "trip" },

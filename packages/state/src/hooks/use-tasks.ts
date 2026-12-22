@@ -37,7 +37,7 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 import type { UndoNotice, UndoStep } from "../undo";
-import { changedTasks, undoUpdates } from "../undo";
+import { changedTasks, undoDeletes, undoUpdates } from "../undo";
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -249,7 +249,7 @@ export function useTaskMutations() {
   /** Takes a step back, except for a task that has changed since. */
   const undo = (step: UndoNotice & UndoStep) => {
     const updates = undoUpdates(step, listedTasks());
-    const deleted = step.changed.filter(({ after }) => !after);
+    const deleted = undoDeletes(step, listedTasks());
     if (updates.length + deleted.length > 0) {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
@@ -511,15 +511,21 @@ export function useTaskMutations() {
     scope: IN_ORDER,
     mutationFn: ({ changed }: UndoStep) =>
       orpc.tasks.restore({ tasks: changed.map(({ before }) => before) }),
-    onError: (err, { changed, id }, context) => {
+    onError: (err, step, context) => {
       notifyError?.(err);
       redo(context);
-      changeUndoStep(id, (left) => [...left, ...changed]);
+      if (!isRefused(err)) {
+        const deleted = undoDeletes(step, listedTasks());
+        changeUndoStep(step.id, (left) => [...left, ...deleted]);
+      }
     },
-    onMutate: ({ changed }: UndoStep) =>
+    onMutate: (step: UndoStep) =>
       changeList((tasks) =>
         // In the order the server lists them.
-        [...tasks, ...changed.map(({ before }) => before)].sort(
+        [
+          ...tasks,
+          ...undoDeletes(step, tasks).map(({ before }) => before),
+        ].sort(
           (a, b) =>
             Temporal.Instant.compare(b.createdAt, a.createdAt) ||
             a.id.localeCompare(b.id)
