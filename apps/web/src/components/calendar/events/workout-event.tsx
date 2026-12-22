@@ -5,7 +5,7 @@ import type { PositionedWorkout } from "@kompose/state/day-items";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { memo } from "react";
 import { cn } from "@/lib/utils";
-import { BlockContent } from "./block-content";
+import { BEGAN_ABOVE, BlockContent } from "./block-content";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,
@@ -45,7 +45,7 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
           className={cn(
             "event-surface focus-visible:ring-ring/60 block h-full w-full cursor-pointer overflow-clip rounded-[5px] pr-1.5 pl-2 text-left outline-none focus-visible:ring-2",
             Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
-            clampedStart.equals(workoutStart) ? "" : "rounded-t-none border-t-0"
+            clampedStart.equals(workoutStart) ? "" : BEGAN_ABOVE
           )}
           style={WORKOUT_COLOR}
           type="button"

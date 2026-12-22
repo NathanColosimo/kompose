@@ -21,6 +21,13 @@ export function eventColor(color: string | null | undefined) {
  */
 const META = "text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
 
+/**
+ * For a block drawn from later than its start, since midnight or from where
+ * a column was free: it comes up from under what's above it.
+ */
+export const BEGAN_ABOVE =
+  "rounded-t-none [mask-image:linear-gradient(transparent,black_6px)]";
+
 export interface BlockDetail {
   icon: LucideIcon;
   label: string;
@@ -143,8 +150,7 @@ export function BlockContent({
   const minutes = Math.min(drawnMinutes, uncoveredMinutes ?? drawnMinutes);
   const isCovered = minutes < drawnMinutes;
   const from = shownStart ?? start;
-  // Drawn from later than its start: covered until here, or since midnight.
-  // The start alone would read as the hour the block stands at.
+  // The start alone would read as the hour such a block stands at.
   const since = from.equals(start) ? "" : "Since ";
   const titleClass = cn(
     "min-w-0 text-xs leading-4 font-medium",
@@ -244,7 +250,7 @@ export function BlockContent({
               META
             )}
           >
-            {since}
+            <span className="@max-[4rem]:hidden">{since}</span>
             {formatClockTime(from)}
           </span>
         ) : null}

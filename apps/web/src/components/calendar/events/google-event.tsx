@@ -25,7 +25,7 @@ import { ownPresses } from "../dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
-import { BlockContent, eventColor } from "./block-content";
+import { BEGAN_ABOVE, BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
 
 /** The meeting provider, or else the place, shown under an event's time. */
@@ -157,7 +157,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
           Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
           isEditable ? "" : "pr-5",
-          hasStartEdge ? "" : "rounded-t-none border-t-0"
+          hasStartEdge ? "" : BEGAN_ABOVE
         )}
         style={eventColorStyle}
       >
