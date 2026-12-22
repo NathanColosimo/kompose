@@ -18,6 +18,7 @@ import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
+import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
@@ -62,6 +63,29 @@ export function EventCreationPopover() {
       popoverTimes={popoverTimes}
     />
   );
+}
+
+/**
+ * On a phone the slot can be out of sight, or under the sheet: scroll it just
+ * above, as far as it takes. Under a sheet over all the hours, it's in sight
+ * once that closes.
+ */
+function showSlot(slot: HTMLElement | null, sheet: HTMLElement | null) {
+  const hours = slot?.closest("[data-hours-scroller]");
+  if (!(slot && hours && sheet)) {
+    return;
+  }
+  const covered =
+    hours.getBoundingClientRect().bottom -
+    (window.innerHeight - sheet.offsetHeight);
+  const hasRoomAbove = covered + slot.offsetHeight <= hours.clientHeight;
+  const lift = hasRoomAbove ? Math.max(covered, 0) : 0;
+  slot.style.scrollMarginBlock = `8px ${lift + 8}px`;
+  const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  slot.scrollIntoView({
+    behavior: isCalm ? "instant" : "smooth",
+    block: "nearest",
+  });
 }
 
 function CreationChooser({
@@ -216,31 +240,6 @@ function CreationChooser({
       // would jump the page.
       ?.focus({ preventScroll: true });
 
-  // On a phone the slot can be out of sight, or under the sheet: scroll it
-  // just above, as far as it takes. Under a sheet over all the hours, it's in
-  // sight once that closes.
-  const showSlot = () => {
-    const slot = state.previewElement;
-    const hours = slot?.closest("[data-hours-scroller]");
-    const sheet = contentRef.current;
-    if (!(isPhone && slot && hours && sheet)) {
-      return;
-    }
-    const covered =
-      hours.getBoundingClientRect().bottom -
-      (window.innerHeight - sheet.offsetHeight);
-    const hasRoomAbove = covered + slot.offsetHeight <= hours.clientHeight;
-    const lift = hasRoomAbove ? Math.max(covered, 0) : 0;
-    slot.style.scrollMarginBlock = `8px ${lift + 8}px`;
-    const isCalm = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    slot.scrollIntoView({
-      behavior: isCalm ? "instant" : "smooth",
-      block: "nearest",
-    });
-  };
-
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -283,7 +282,9 @@ function CreationChooser({
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusFirstField();
-          showSlot();
+          if (isPhone) {
+            showSlot(state.previewElement, contentRef.current);
+          }
         }}
         ref={contentRef}
         side="right"
@@ -294,7 +295,7 @@ function CreationChooser({
           <Tabs
             // On a phone every tab takes the height of the tallest: a sheet
             // stands on its bottom edge, so another height would move the tabs
-            // from under the finger, and the tap would miss them.
+            // from under the finger, and the click would miss them.
             className="phone:grid phone:grid-cols-1 phone:*:data-[slot=tabs-content]:col-start-1 phone:*:data-[slot=tabs-content]:row-start-2 gap-3"
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
@@ -316,16 +317,19 @@ function CreationChooser({
                 >
                   Cancel
                 </Button>
-                {isPicking ? null : (
-                  <Button
-                    disabled={eventBlocked}
-                    onClick={handleSave}
-                    size="sm"
-                    type="button"
-                  >
-                    {isSaving ? "Saving…" : "Save"}
-                  </Button>
-                )}
+                {/* On a phone it keeps its place while hidden, or Cancel and
+                    the tabs would move. */}
+                <Button
+                  className={cn(
+                    isPicking && "phone:invisible phone:inline-flex hidden"
+                  )}
+                  disabled={eventBlocked}
+                  onClick={handleSave}
+                  size="sm"
+                  type="button"
+                >
+                  {isSaving ? "Saving…" : "Save"}
+                </Button>
               </div>
             </div>
 
