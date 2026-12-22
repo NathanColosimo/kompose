@@ -33,7 +33,10 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
@@ -481,7 +484,7 @@ export function useEventEditor({
       return;
     }
     if (draft.mode === "create") {
-      const create = (finalRead: ParsedTask | null) => {
+      const create = (finalRead: ParsedTask | null, id: string) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
@@ -490,7 +493,7 @@ export function useEventEditor({
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
+            event: { ...payloadOf(event, title), id },
             failureMessage: null,
           })
           .catch((error) => {
@@ -499,7 +502,7 @@ export function useEventEditor({
             }
             askFailedSave({
               error,
-              onRetry: () => create(finalRead),
+              onRetry: () => create(finalRead, id),
               title,
               typed: () => ({
                 edits,
@@ -517,9 +520,11 @@ export function useEventEditor({
       onClose();
       if (reading && reading.parse.status !== "done") {
         // ✓ can beat the model's first load; wait for its reading of the title.
-        reading.resolve().then(create);
+        reading
+          .resolve()
+          .then((finalRead) => create(finalRead, newGoogleEventId()));
       } else {
-        create(reading?.parse.task ?? null);
+        create(reading?.parse.task ?? null, newGoogleEventId());
       }
       return;
     }

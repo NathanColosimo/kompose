@@ -195,6 +195,15 @@ export const CreateEventInputSchema = EventSchema.omit({
 
 export type CreateEvent = z.infer<typeof CreateEventInputSchema>;
 
+/** A new event can come with its ID, in the form Google takes. */
+export const NewEventInputSchema = CreateEventInputSchema.extend({
+  id: z
+    .string()
+    .regex(/^[0-9a-v]{5,1024}$/u)
+    .optional(),
+});
+export type NewEvent = z.infer<typeof NewEventInputSchema>;
+
 export const ColorsSchema = z.object({
   kind: z.string().optional(),
   updated: z.string().optional(),
