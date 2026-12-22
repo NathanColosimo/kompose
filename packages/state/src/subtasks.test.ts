@@ -186,6 +186,12 @@ test("Cancel keeps the words of an editor, without what it refuses", () => {
     scope: "this",
     task: words,
   });
+  const newTime = { startTime: Temporal.PlainTime.from("14:00") };
+  const sameDay = { ...dates, startDate: project.startDate, ...newTime };
+  expect(rest({ ...words, ...sameDay })?.task).toEqual({
+    ...words,
+    ...newTime,
+  });
   expect(rest({ ...words, status: "done" })).toEqual({
     id: "project",
     scope: "this",
