@@ -9,13 +9,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { TAG_WRITE_KEY, TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import {
+  byName,
+  TAG_WRITE_KEY,
+  TAGS_QUERY_KEY,
+  tagsQueryOptions,
+} from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
-
-function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
+import { refreshQueries } from "../refresh-queries";
 
 export function useTags() {
   const queryClient = useQueryClient();
@@ -49,7 +51,7 @@ export function useTags() {
 
   function reloadAfterLastSave() {
     if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
-      queryClient.invalidateQueries({ queryKey: TAGS_QUERY_KEY });
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
     }
   }
 

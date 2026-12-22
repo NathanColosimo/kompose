@@ -293,7 +293,8 @@ function TagRow({
   onDelete: (id: string) => Promise<unknown>;
 }) {
   const [editingName, setEditingName] = useState(false);
-  const [name, setName] = useState(tag.name);
+  // Null until something is typed: the name can change elsewhere meanwhile.
+  const [name, setName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeletePending, setIsDeletePending] = useState(false);
 
@@ -305,12 +306,11 @@ function TagRow({
   }, []);
 
   const saveName = () => {
-    const trimmed = name.trim();
+    const trimmed = name?.trim();
     if (trimmed && trimmed !== tag.name) {
       onUpdate({ id: tag.id, name: trimmed });
-    } else {
-      setName(tag.name);
     }
+    setName(null);
     setEditingName(false);
   };
 
@@ -320,7 +320,7 @@ function TagRow({
       saveName();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setName(tag.name);
+      setName(null);
       setEditingName(false);
     }
   };
@@ -385,15 +385,12 @@ function TagRow({
           onChange={(e) => setName(e.target.value)}
           onKeyDown={handleKeyDown}
           ref={inputCallbackRef}
-          value={name}
+          value={name ?? tag.name}
         />
       ) : (
         <button
           className="min-w-0 flex-1 cursor-text truncate px-1 text-left text-sm"
-          onClick={() => {
-            setName(tag.name);
-            setEditingName(true);
-          }}
+          onClick={() => setEditingName(true)}
           type="button"
         >
           {tag.name}

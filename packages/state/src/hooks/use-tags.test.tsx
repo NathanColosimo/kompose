@@ -8,7 +8,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { TAGS_QUERY_KEY } from "../atoms/tags";
+import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
 
@@ -124,4 +124,13 @@ test("a tag picked a second color keeps it when the first is saved and the list 
   expect(color()).toBe("sky");
   await act(() => saves[1]?.("sky"));
   expect(color()).toBe("sky");
+});
+
+test("a lowercase tag stays in its place when the database sorts capitals first", async () => {
+  const errands = { ...home, id: uuidv7(), name: "errands" };
+  const orpc = createORPCClient<AppRouterClient>({
+    call: () => Promise.resolve([home, work, errands]),
+  });
+  const list = await new QueryClient().query(tagsQueryOptions(orpc));
+  expect(list.map(({ name }) => name)).toEqual(["errands", "Home", "Work"]);
 });
