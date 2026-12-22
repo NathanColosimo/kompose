@@ -92,7 +92,11 @@ export function useDayPager({
   // The pages out of view wait for the end of it: drawn again with the page
   // in view they held the slide up by 110 ms, and right after it they
   // stopped the slide halfway for 150.
-  const [stillWidth, setStillWidth] = useState(width);
+  const [stillWidth, setStillWidth] = useState<number | null>(width);
+  // Forgotten at once: a second press within the slide brings the width back.
+  if (stillWidth !== null && stillWidth !== width) {
+    setStillWidth(null);
+  }
   useEffect(() => {
     const timer = setTimeout(() => setStillWidth(width), SLIDE_MS);
     return () => clearTimeout(timer);
