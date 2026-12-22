@@ -20,6 +20,7 @@ import {
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventWindowsQueryKey,
   invalidateGoogleEventQueries,
+  isMonthWithEvent,
 } from "../google-calendar-query-keys";
 import {
   parseGoogleEventRecurrenceRule,
@@ -103,9 +104,9 @@ function editCachedEvents(
   );
 }
 
-/** Each cached list of a calendar's events that has the event, with its copy. */
-interface CachedCopy {
-  event: Event;
+/** A cached list of a calendar's events, with the copy it had of one. */
+interface CachedCopy<T = Event> {
+  event: T;
   key: readonly unknown[];
 }
 
@@ -128,12 +129,43 @@ function cachedCopies(
     });
 }
 
-/** `events` with `next` for the event `written`, unless it's changed since. */
-function replaceUnchanged(events: Event[], written: Event, next: Event) {
+/**
+ * Shows the event as it is now, in each cached list that has it and each
+ * cached month it's in, and gives what those had. A write's months are read
+ * again one by one: an event moved to another month would be gone while only
+ * the one it left is in.
+ */
+function showEvent(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  event: Event
+): CachedCopy<Event | undefined>[] {
+  return queryClient
+    .getQueriesData<Event[]>({ queryKey })
+    .flatMap(([key, events]) => {
+      const old = events?.find((cached) => cached.id === event.id);
+      if (!(events && (old || isMonthWithEvent(key, event)))) {
+        return [];
+      }
+      queryClient.setQueryData<Event[]>(
+        key,
+        old
+          ? events.map((cached) => (cached === old ? event : cached))
+          : [...events, event]
+      );
+      return [{ event: old, key }];
+    });
+}
+
+/**
+ * `events` with `next` for the event `written`, or without it, unless it's
+ * changed since.
+ */
+function replaceUnchanged(events: Event[], written: Event, next?: Event) {
   // `replaceEqualDeep` keeps the cached copy when it's equal.
-  return events.map((event) =>
+  return events.flatMap((event) =>
     event.id === written.id && replaceEqualDeep(event, written) === event
-      ? next
+      ? (next ?? [])
       : event
   );
 }
@@ -261,19 +293,12 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
-      const previous = cachedCopies(queryClient, queryKey, variables.eventId);
-      editCachedEvents(queryClient, queryKey, (events) =>
-        events.map((event) =>
-          event.id === variables.eventId ? variables.event : event
-        )
-      );
-
-      return { previous };
+      return { previous: showEvent(queryClient, queryKey, variables.event) };
     },
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context: { previous: CachedCopy[] } | undefined
+      context: { previous: CachedCopy<Event | undefined>[] } | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
@@ -298,9 +323,7 @@ export function updateGoogleEventMutationOptions(
         return;
       }
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
-      editCachedEvents(queryClient, queryKey, (events) =>
-        events.map((event) => (event.id === saved.id ? saved : event))
-      );
+      showEvent(queryClient, queryKey, saved);
     },
     onSettled: (
       _data: unknown,

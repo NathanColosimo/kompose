@@ -276,6 +276,32 @@ test("a failed optimistic update puts each list's own copy back", async () => {
   expect(after).toEqual([standup]);
 });
 
+test("an event moved to another month is in both months until they're read again", async () => {
+  // The month it left can answer first, and it would be in neither.
+  const moved: Event = {
+    ...standup,
+    end: { dateTime: "2026-10-30T09:30:00-04:00" },
+    start: { dateTime: "2026-10-30T09:00:00-04:00" },
+  };
+  const move = (answer: () => Promise<unknown>, optimistic: boolean) =>
+    update({
+      answer,
+      before: (queryClient) => queryClient.setQueryData(october, []),
+      variables: { event: moved, optimistic },
+    });
+  const saved = () => Promise.resolve(moved);
+  const moves = await Promise.all([
+    move(saved, true),
+    move(saved, false),
+    move(failed, true),
+  ]);
+  expect(moves.map((lists) => [lists.after, lists.octoberAfter])).toEqual([
+    [[moved], [moved]],
+    [[moved], [moved]],
+    [[standup], []],
+  ]);
+});
+
 test("a failed optimistic update keeps a newer copy of the event", async () => {
   // Renamed on another device while the save was out: that copy stays.
   const renamed = { ...standup, summary: "Renamed elsewhere" };
