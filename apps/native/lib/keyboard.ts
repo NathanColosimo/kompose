@@ -11,3 +11,8 @@ export const keyboardHeight = ({ height }: KeyboardMetrics) => height;
 export function useKeyboardBelow() {
   return 0;
 }
+
+/** iOS blurs a field when its keyboard is put away. */
+export function useBlurWithKeyboard(_isFocused: boolean) {
+  // Nothing to do.
+}

@@ -59,6 +59,7 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
+import { useBlurWithKeyboard } from "@/lib/keyboard";
 import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -465,6 +466,8 @@ function TaskForm({
       setIsTitleFocused(focused);
     }
   }
+
+  useBlurWithKeyboard(isTitleFocused);
 
   const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
   function togglePicker(picker: OpenPicker) {
