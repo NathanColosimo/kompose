@@ -8,6 +8,7 @@ import { timezoneAtom } from "./atoms/current-date";
 import { undoLastAtom } from "./atoms/undo";
 import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
+import { getGoogleEventsByCalendarQueryKey } from "./google-calendar-query-keys";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
 import { useGoogleEvents } from "./hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "./hooks/use-move-google-event-mutation";
@@ -55,7 +56,7 @@ function Harness() {
 type Answer = "made" | "lost" | "refused";
 
 /** The calendars on a server that answers a create only when told to. */
-async function render() {
+async function render(prepare?: (client: QueryClient) => Promise<void>) {
   shown = [];
   const stored = new Map<string, Event & { calendarId: string }>();
   const calls: string[] = [];
@@ -105,6 +106,7 @@ async function render() {
         update: async (input: { event: Event; eventId: string }) => {
           calls.push(`update ${input.event.summary}`);
           if (isDown) {
+            await wait(5);
             throw new Error("Google is down");
           }
           // Of two sent together, the first lands last.
@@ -115,6 +117,7 @@ async function render() {
     },
   } as unknown as StateConfig["orpc"];
   const client = new QueryClient();
+  await prepare?.(client);
   const store = createStore();
   store.set(timezoneAtom, "America/New_York");
   store.set(stateConfigAtom, {
@@ -148,6 +151,7 @@ async function render() {
     setDown: (down: boolean) => {
       isDown = down;
     },
+    store,
     told,
     undo: () => settle(() => store.set(undoLastAtom)),
   };
@@ -328,7 +332,53 @@ test("undo puts back a dragged event's times and nothing else", async () => {
   await settle(() => client.invalidateQueries());
   await undo();
   expect(events).toMatchObject([at("17:00", "17:30")]);
-  expect(told).toEqual(["The event has changed since, so it stays as it is."]);
+  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+});
+
+test("an old copy in a closed search's list isn't what an undo goes by", async () => {
+  const { answer, client, save, told, undo } = await render(async (cache) => {
+    await cache.prefetchQuery({
+      queryFn: () => [{ ...lunch, ...at("10:00", "10:30") }],
+      queryKey: [
+        ...getGoogleEventsByCalendarQueryKey(calendar),
+        "search",
+        "lunch",
+      ],
+    });
+  });
+  await make();
+  await answer("made");
+  await drag(at("15:00", "15:30"));
+  await undo();
+  expect(events).toMatchObject([lunch]);
+
+  await drag(at("15:00", "15:30"));
+  save("lunch", { ...at("17:00", "17:30"), summary: "Lunch" });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(events).toMatchObject([at("17:00", "17:30")]);
+  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+});
+
+test("neither a drag nor its undo saved leaves nothing to undo", async () => {
+  const { answer, notice, setDown, store, told, undo } = await render();
+  await make();
+  await answer("made");
+  setDown(true);
+  await act(async () => {
+    mutations.saveEventDrag({
+      ...calendar,
+      event: { ...lunch, ...at("15:00", "15:30") },
+      eventId: lunch.id,
+    });
+    await wait(0);
+    store.set(undoLastAtom);
+  });
+  await settle(() => undefined);
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+  expect(events).toMatchObject([lunch]);
+  await undo();
+  expect(told).toEqual(["Google is down", "Google is down"]);
 });
 
 test("a drag that isn't saved can't be undone, and an undo that isn't can be tried again", async () => {

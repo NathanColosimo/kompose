@@ -93,16 +93,15 @@ export function useGoogleEventMutations() {
 
   /** Saves a move or a new length from a drag, and offers Undo for one event. */
   const saveEventDrag = (update: UpdateGoogleEventInput) => {
-    const cached = () =>
-      cachedCopies(
-        queryClient,
-        getGoogleEventsByCalendarQueryKey(update),
-        update.eventId
-      )[0]?.event;
+    const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
     const id = uuidv7();
+    let isSaved = true;
     const save = updateEvent.mutateAsync(update);
-    save.catch(() => store.set(withdrawUndoStepAtom, id));
+    save.catch(() => {
+      isSaved = false;
+      store.set(withdrawUndoStepAtom, id);
+    });
     if (before && (update.recurrenceScope ?? "this") === "this") {
       const step = {
         ...describeEventDrag(
@@ -119,10 +118,16 @@ export function useGoogleEventMutations() {
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({ ...update, event: { ...event, end, start } })
-              .catch(() => store.set(offerUndoStepAtom, step));
+              .catch(() => {
+                if (isSaved) {
+                  store.set(offerUndoStepAtom, step);
+                }
+              });
           } else {
             notifyError?.(
-              new Error("The event has changed since, so it stays as it is.")
+              new Error(
+                `“${update.event.summary || "(No title)"}” has changed since, so it stays as it is.`
+              )
             );
           }
           store.set(withdrawUndoStepAtom, id);
@@ -173,6 +178,26 @@ function cachedCopies(
         : undefined;
       return event ? [{ event, key }] : [];
     });
+}
+
+/**
+ * The event as it is now. A list that's off screen, like a closed search's,
+ * isn't read again when the calendar changes, so its copy can be old.
+ */
+function newestCachedEvent(
+  queryClient: QueryClient,
+  { eventId, ...calendar }: UpdateGoogleEventInput
+): Event | undefined {
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: getGoogleEventsByCalendarQueryKey(calendar) })
+    .sort(
+      (a, b) =>
+        Number(b.isActive()) - Number(a.isActive()) ||
+        b.state.dataUpdatedAt - a.state.dataUpdatedAt
+    )
+    .flatMap(({ state }) => (state.data as Event[] | undefined) ?? [])
+    .find(({ id }) => id === eventId);
 }
 
 /** `events` with `next` for the event `written`, unless it's changed since. */
