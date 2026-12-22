@@ -269,7 +269,7 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
+        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap relative flex items-center justify-end gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
@@ -288,7 +288,11 @@ function ChecklistRow({
       />
       <input
         aria-label="Checklist item"
-        className={cn(FIELD, row.done && "text-muted-foreground line-through")}
+        className={cn(
+          FIELD,
+          "phone:basis-24",
+          row.done && "text-muted-foreground line-through"
+        )}
         onBlur={onBlur}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {

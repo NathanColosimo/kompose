@@ -2831,7 +2831,11 @@ export function EventEditForm({
           )}
         />
       </div>
-      {watchedValues.allDay ? null : (
+      {watchedValues.allDay ? (
+        // A phone's sheet stands on the bottom edge: a row less would take
+        // "All day" from under the finger.
+        <div className="phone:block hidden h-11" />
+      ) : (
         <div className="grid grid-cols-2 gap-2">
           <TimePicker
             onChange={(v) => handleTimeChange("startTime", v)}

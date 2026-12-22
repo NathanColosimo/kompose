@@ -391,10 +391,14 @@
     & button:not([role="tab"]) {
       font-size: 0.875rem;
     }
-    & [role="tab"]::before {
-      position: absolute;
-      inset: -0.5rem 0;
-      content: "";
+    & [role="tab"] {
+      /* The three still fit beside each other with the page at 200%. */
+      padding-inline: min(0.625rem, 3vw);
+      &::before {
+        position: absolute;
+        inset: -0.5rem 0;
+        content: "";
+      }
     }
     &:first-child {
       inset-block: calc(var(--slid) - 1rem) auto;
