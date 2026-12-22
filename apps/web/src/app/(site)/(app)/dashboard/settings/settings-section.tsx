@@ -111,7 +111,14 @@ export function RemoveButton({
       <AlertDialogTrigger asChild>
         <Button
           className="hover:bg-destructive/10 hover:text-destructive"
-          disabled={disabled}
+          // Not while it's this row's: the focus comes back here from the
+          // question, and a disabled button can't take it.
+          disabled={disabled && !pendingLabel}
+          onClick={(event) => {
+            if (pendingLabel) {
+              event.preventDefault();
+            }
+          }}
           size="sm"
           type="button"
           variant="ghost"
