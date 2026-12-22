@@ -419,6 +419,21 @@ describe("English words in the shipped parser", () => {
     ["#home", "", "Home", null],
     ["Phantom task", "Phantom task", undefined, null],
     ["The printer is out of ink", "The printer is out of ink", undefined, null],
+    [
+      "The printer is out of ink - work",
+      "The printer is out of ink",
+      "Work",
+      null,
+    ],
+    [
+      "home tomorrow, the keys are under the mat",
+      "The keys are under the mat",
+      "Home",
+      "2026-10-24",
+    ],
+    ["#home, christmas", "Christmas", "Home", "2026-12-25"],
+    ["Tomorrow at", "Tomorrow at", undefined, "2026-10-24"],
+    ["#", "", undefined, null],
   ])("%s has no title words", (input, title, tag, date) => {
     const result = parse(input, { now, tags: TAGS });
     expect([
