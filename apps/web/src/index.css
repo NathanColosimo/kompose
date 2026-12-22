@@ -231,6 +231,15 @@
   }
 }
 
+/* iPhone Safari zooms into a field whose text is under 16px, and the page
+   stays zoomed. Unlayered, so it wins over a field's own text size. */
+@media (pointer: coarse) and ((width < 48rem) or (height < 30rem)) {
+  input,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
