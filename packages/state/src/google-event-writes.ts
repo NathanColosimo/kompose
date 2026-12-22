@@ -2,11 +2,17 @@ import type {
   DeleteEventInput,
   MoveEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import type { Event } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
+import { getGoogleEventWindowsQueryKey } from "./google-calendar-query-keys";
+import type { HeldSave } from "./held-save";
 import type {
   CreateGoogleEventVariables,
   UpdateGoogleEventInput,
+  UpdateGoogleEventVariables,
 } from "./hooks/use-google-event-mutations";
 
 /** The mutation key of every change to an event. */
@@ -19,8 +25,77 @@ export const GOOGLE_EVENT_CREATE_KEY = [
 type GoogleEventChange =
   DeleteEventInput | MoveEventInput | UpdateGoogleEventInput;
 
-/** A change that waited for a create that failed, which has told the user so. */
+/**
+ * A change that waited for a create that failed, with that failure as its
+ * cause. The create has told the user, unless it `isSuperseded`.
+ */
 export class NeverCreatedError extends Error {}
+
+/** Every write to an event, its create first. */
+const writesTo = (queryClient: QueryClient, eventId: string | undefined) =>
+  queryClient.getMutationCache().findAll({
+    mutationKey: GOOGLE_EVENT_WRITE_KEY,
+    predicate: ({ state }) => {
+      const write = state.variables as
+        | CreateGoogleEventVariables
+        | GoogleEventChange;
+      return ("eventId" in write ? write.eventId : write.event.id) === eventId;
+    },
+  });
+
+/** Whether an event couldn't be added. A change to it adds it again. */
+export function isNeverCreated(
+  queryClient: QueryClient,
+  eventId: string | undefined
+) {
+  const create = writesTo(queryClient, eventId)[0];
+  if (
+    create?.options.mutationKey !== GOOGLE_EVENT_CREATE_KEY ||
+    create.state.status !== "error"
+  ) {
+    return false;
+  }
+  // Google may have made it, and only the answer was lost.
+  const isListed = queryClient
+    .getQueriesData<Event[]>({
+      queryKey: getGoogleEventWindowsQueryKey(
+        create.state.variables as CreateGoogleEventVariables
+      ),
+    })
+    .some(([, events]) => events?.some(({ id }) => id === eventId));
+  return !isListed;
+}
+
+export function useIsNeverCreated(eventId: string | undefined) {
+  const queryClient = useQueryClient();
+  const get = () => isNeverCreated(queryClient, eventId);
+  return useSyncExternalStore(
+    (onChange) => queryClient.getMutationCache().subscribe(onChange),
+    get,
+    get
+  );
+}
+
+/**
+ * Whether a failure of `write` is no news: the event was deleted since, or
+ * saved again by an editor that says its own failures. That save holds all the
+ * words of this one.
+ */
+export function isSuperseded(
+  queryClient: QueryClient,
+  write: CreateGoogleEventVariables | UpdateGoogleEventVariables
+) {
+  const writes = writesTo(queryClient, write.event.id).map(
+    ({ state }) => state.variables as HeldSave
+  );
+  return writes
+    .slice(writes.indexOf(write) + 1)
+    .some(
+      (later) =>
+        later.failureMessage === null ||
+        !("event" in later || "destinationCalendarId" in later)
+    );
+}
 
 /** Whether a change to one of the calendar's events is being saved. */
 export function isSavingGoogleEvents(
@@ -47,17 +122,7 @@ export async function afterEarlierWrites(
   queryClient: QueryClient,
   change: GoogleEventChange
 ): Promise<void> {
-  const writes = queryClient.getMutationCache().findAll({
-    mutationKey: GOOGLE_EVENT_WRITE_KEY,
-    predicate: ({ state }) => {
-      const write = state.variables as
-        | CreateGoogleEventVariables
-        | GoogleEventChange;
-      return (
-        ("eventId" in write ? write.eventId : write.event.id) === change.eventId
-      );
-    },
-  });
+  const writes = writesTo(queryClient, change.eventId);
   const earlier = writes.slice(
     0,
     writes.findIndex(({ state }) => state.variables === change)
@@ -77,7 +142,8 @@ export async function afterEarlierWrites(
   const answers = await Promise.allSettled(
     earlier.map((write) => write.continue())
   );
-  if (create && answers[earlier.indexOf(create)]?.status === "rejected") {
-    throw new NeverCreatedError();
+  const answer = create && answers[earlier.indexOf(create)];
+  if (answer?.status === "rejected") {
+    throw new NeverCreatedError(undefined, { cause: answer.reason });
   }
 }

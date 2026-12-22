@@ -13,6 +13,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
+import { eventKey } from "@kompose/state/day-items";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
@@ -33,6 +34,12 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
+import {
+  isNeverCreated,
+  isSuperseded,
+  NeverCreatedError,
+  useIsNeverCreated,
+} from "@kompose/state/google-event-writes";
 import {
   newGoogleEventId,
   useGoogleEventMutations,
@@ -64,6 +71,11 @@ import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
+
+/** The page of the event in `eventEditorDraftAtom`. `askFailedSave` reads the id. */
+export function eventPage(source: Parameters<typeof eventKey>[0]) {
+  return { params: { id: eventKey(source) }, pathname: "/event" as const };
+}
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
   return `${accountId}::${calendarId}`;
@@ -407,31 +419,43 @@ export function useEventEditor({
         .getQueriesData<GoogleEvent[]>({ queryKey })
         .flatMap(([, events]) => events ?? [])
         .find(({ id }) => id === current.eventId);
-    const send = () =>
+    const send = () => {
+      const update = {
+        accountId,
+        calendarId,
+        event: {
+          ...event,
+          end: withEditedTime(current.sourceEvent.end, payload.end),
+          start: withEditedTime(current.sourceEvent.start, payload.start),
+        },
+        eventId: current.eventId,
+        failureMessage: null,
+        recurrenceScope: scope,
+      };
       updateEvent
-        .mutateAsync({
-          accountId,
-          calendarId,
-          event: {
-            ...event,
-            end: withEditedTime(current.sourceEvent.end, payload.end),
-            start: withEditedTime(current.sourceEvent.start, payload.start),
-          },
-          eventId: current.eventId,
-          failureMessage: null,
-          recurrenceScope: scope,
-        })
+        .mutateAsync(update)
         // A failed move says so itself.
-        .then(calendarMoved ? move : undefined, (error) =>
+        .then(calendarMoved ? move : undefined, (error) => {
+          const isUnsent = error instanceof NeverCreatedError;
+          if (isUnsent && isSuperseded(queryClient, update)) {
+            return;
+          }
+          const isNew = isNeverCreated(queryClient, current.eventId);
           askFailedSave({
-            error,
-            hasChanged: async () => {
-              await readAgain(queryClient, queryKey);
-              // Gone counts too: this save can have split its series.
-              return (
-                JSON.stringify(newest()) !== JSON.stringify(current.sourceEvent)
-              );
-            },
+            error: isUnsent ? (error.cause as Error) : error,
+            hasChanged: isNew
+              ? undefined
+              : async () => {
+                  await readAgain(queryClient, queryKey);
+                  // Gone counts too: this save can have split its series.
+                  return (
+                    JSON.stringify(newest()) !==
+                    JSON.stringify(current.sourceEvent)
+                  );
+                },
+            id: isNew
+              ? eventPage({ ...current.sourceCalendar, event }).params.id
+              : undefined,
             onRetry: send,
             title: savedTitle,
             typed: () => ({
@@ -445,8 +469,9 @@ export function useEventEditor({
               ),
               kind: "event edit",
             }),
-          })
-        );
+          });
+        });
+    };
     send();
     onClose();
   }
@@ -476,7 +501,12 @@ export function useEventEditor({
     );
   }
 
-  const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  // Its page stays open when it couldn't be added, and ✓ adds it again.
+  const isLost = useIsNeverCreated(
+    initialDraft.mode === "edit" ? initialDraft.eventId : undefined
+  );
+  const hasChanges =
+    isLost || JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
 
   function save() {
@@ -489,30 +519,30 @@ export function useEventEditor({
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
         let isTakenBack = false;
-        const created = createEvent
-          .mutateAsync({
-            accountId: event.calendar.accountId,
-            calendarId: event.calendar.calendarId,
-            event: { ...payloadOf(event, title), id },
-            failureMessage: null,
-          })
-          .catch((error) => {
-            if (isTakenBack) {
-              return null;
-            }
-            askFailedSave({
-              error,
-              onRetry: () => create(finalRead, id),
-              title,
-              typed: () => ({
-                edits,
-                initialDraft,
-                kind: "event",
-                without: reading?.without ?? new Set(),
-              }),
-            });
+        const add = {
+          accountId: event.calendar.accountId,
+          calendarId: event.calendar.calendarId,
+          event: { ...payloadOf(event, title), id },
+          failureMessage: null,
+        };
+        const created = createEvent.mutateAsync(add).catch((error) => {
+          if (isTakenBack || isSuperseded(queryClient, add)) {
             return null;
+          }
+          askFailedSave({
+            error,
+            id: eventPage(add).params.id,
+            onRetry: () => create(finalRead, id),
+            title,
+            typed: () => ({
+              edits,
+              initialDraft,
+              kind: "event",
+              without: reading?.without ?? new Set(),
+            }),
           });
+          return null;
+        });
         onCreate?.(event, title, created, () => {
           isTakenBack = true;
         });

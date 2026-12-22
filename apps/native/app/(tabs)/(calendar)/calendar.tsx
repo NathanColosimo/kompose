@@ -153,6 +153,7 @@ import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
+  eventPage,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -726,7 +727,7 @@ export default function CalendarTab() {
       const draft = draftFromEvent(source, timeZone);
       preparedEvent.current = { draft, source };
       setEventEditorDraft(draft);
-      prefetchPage("/event");
+      prefetchPage(eventPage(source));
     },
     [setEventEditorDraft, timeZone]
   );
@@ -739,7 +740,7 @@ export default function CalendarTab() {
           ? prepared.draft
           : draftFromEvent(source, timeZone)
       );
-      router.push("/event");
+      router.push(eventPage(source));
     },
     [router, setEventEditorDraft, timeZone]
   );

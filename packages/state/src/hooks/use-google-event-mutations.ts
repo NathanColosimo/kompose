@@ -30,6 +30,7 @@ import {
   afterEarlierWrites,
   GOOGLE_EVENT_CREATE_KEY,
   GOOGLE_EVENT_WRITE_KEY,
+  isNeverCreated,
   NeverCreatedError,
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
@@ -174,6 +175,8 @@ export function createGoogleEventMutationOptions(
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
   return {
+    // A later change sends one that failed again, however late.
+    gcTime: Number.POSITIVE_INFINITY,
     mutationKey: GOOGLE_EVENT_CREATE_KEY,
     networkMode: HELD_WRITE_NETWORK_MODE,
     mutationFn: async ({
@@ -261,6 +264,15 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
+      if (isNeverCreated(queryClient, variables.eventId)) {
+        editCachedEvents(
+          queryClient,
+          getGoogleEventWindowsQueryKey(variables),
+          (events) => [...events, variables.event]
+        );
+        return { isAdded: true, previous: [] };
+      }
+
       const previous = cachedCopies(queryClient, queryKey, variables.eventId);
       editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) =>
@@ -273,12 +285,19 @@ export function updateGoogleEventMutationOptions(
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context: { previous: CachedCopy[] } | undefined
+      context: { isAdded?: boolean; previous: CachedCopy[] } | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
       }
       reportHeldSaveFailure(notifyError, err, variables);
+      if (context?.isAdded) {
+        editCachedEvents(
+          queryClient,
+          getGoogleEventWindowsQueryKey(variables),
+          (events) => events.filter(({ id }) => id !== variables.eventId)
+        );
+      }
       // Each list gets its own old copy back, and only where the edit
       // still shows: a newer copy a refetch brought stays.
       for (const { event: old, key } of context?.previous ?? []) {

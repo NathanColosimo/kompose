@@ -229,6 +229,17 @@ test("when the create fails, its changes aren't sent and only the create says so
   expect(titles).toEqual(["Brunch"]);
 });
 
+test("an event that couldn't be added shows at once when it's changed, until that fails too", async () => {
+  const { answer, told } = await render();
+  await make();
+  await answer("refused");
+  await rename("Brunch");
+  expect(titles).toEqual(["Brunch"]);
+  await answer("refused");
+  expect(titles).toEqual([]);
+  expect(told).toHaveLength(2);
+});
+
 test("a move to another calendar waits for the create", async () => {
   const { answer, calls } = await render();
   await make();

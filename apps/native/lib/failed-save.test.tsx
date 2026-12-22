@@ -1,6 +1,7 @@
 import { expect, mock, test, vi } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { stateConfigAtom } from "@kompose/state/config";
@@ -27,10 +28,12 @@ mock.module("react-native", () => ({
 }));
 const back = mock();
 const push = mock();
+let page: ReturnType<typeof eventPage> | undefined;
 mock.module("expo-router", () => ({
   router: { back, push },
   useNavigationContainerRef: () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
+    getCurrentRoute: () => page,
   }),
 }));
 let isSignedIn = true;
@@ -39,9 +42,8 @@ mock.module("@/lib/auth-client", () => ({
     $store: { atoms: { session: { get: () => ({ data: isSignedIn }) } } },
   },
 }));
-const { draftFromEvent, newEventDraft, useEventEditor } = await import(
-  "@/hooks/use-event-editor"
-);
+const { draftFromEvent, eventPage, newEventDraft, useEventEditor } =
+  await import("@/hooks/use-event-editor");
 const { useNotifyError } = await import("@/hooks/use-notify-error");
 const { draftFromTask, newTaskDraft, useTaskEditor } = await import(
   "@/hooks/use-task-editor"
@@ -152,10 +154,18 @@ const savedEvent = {
   summary: "Standup",
 };
 const eventEdits = { summary: "Short standup" };
-function EditEvent() {
-  ({ save } = useEventEditor({
-    editsState: useState<EventEdits>(eventEdits),
-    initialDraft: draftFromEvent({ ...calendar, event: savedEvent }, "UTC"),
+let hasChanges: boolean;
+let requestDelete: () => void;
+function EditEvent({
+  edits = eventEdits,
+  opened = savedEvent,
+}: {
+  edits?: EventEdits;
+  opened?: GoogleEvent;
+}) {
+  ({ hasChanges, requestDelete, save } = useEventEditor({
+    editsState: useState<EventEdits>(edits),
+    initialDraft: draftFromEvent({ ...calendar, event: opened }, "UTC"),
     onClose: () => undefined,
     reading: null,
   }));
@@ -163,11 +173,14 @@ function EditEvent() {
 }
 
 let save: () => void;
+let isOnline = false;
 /** Saves what an editor holds while every request fails. */
 function failToSave(editor: ReactElement) {
   const calls: (string | undefined)[] = [];
   const notifyError = mock<typeof notify>((...failed) => notify(...failed));
   const client = new QueryClient();
+  isOnline = false;
+  page = undefined;
   /** What the server answers a read with. */
   const server: { events: unknown; tasks: unknown } = {
     events: [savedEvent],
@@ -188,18 +201,23 @@ function failToSave(editor: ReactElement) {
         if (path.join(".") === "tasks.list") {
           return read("tasks");
         }
-        return Promise.reject(new Error("fetch failed: offline"));
+        return isOnline
+          ? Promise.resolve(savedEvent)
+          : Promise.reject(new Error("fetch failed: offline"));
       },
     }),
   });
   alert.mockReset();
-  render(
-    <Provider store={store}>
-      <QueryClientProvider client={client}>{editor}</QueryClientProvider>
-    </Provider>
-  );
-  save();
-  return { calls, client, notifyError, server, store };
+  const saveIn = (shown: ReactElement) => {
+    render(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>{shown}</QueryClientProvider>
+      </Provider>
+    );
+    save();
+  };
+  saveIn(editor);
+  return { calls, client, notifyError, saveIn, server, store };
 }
 
 test.each([
@@ -228,6 +246,62 @@ test.each([
     expect(back).toHaveBeenCalledTimes(1);
   }
 );
+
+/** Adds an event that fails, and presses Keep editing. */
+function failToAddEvent() {
+  const failed = failToSave(<NewEvent />);
+  const answered = Promise.withResolvers<void>();
+  alert.mockImplementation((_title, _message, buttons) => {
+    setTimeout(() => {
+      buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
+      answered.resolve();
+    });
+  });
+  push.mockClear();
+  const [added = savedEvent] = failed.client
+    .getMutationCache()
+    .getAll()
+    .map(({ state }) => (state.variables as { event: GoogleEvent }).event);
+  return { ...failed, added, answered: answered.promise };
+}
+
+test("a failed add of an event changed since asks once, and opens with the change", async () => {
+  const { added, answered, saveIn, store } = failToAddEvent();
+  saveIn(<EditEvent opened={added} />);
+  await answered;
+  expect(alert.mock.calls.map(([title]) => title)).toEqual([
+    "Couldn't save “Short standup”",
+  ]);
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(store.get(failedSaveAtom)).toMatchObject({
+    edits: eventEdits,
+    initialDraft: { eventId: added.id },
+  });
+});
+
+test("a failed add of an event deleted since isn't news", async () => {
+  const { added, saveIn } = failToAddEvent();
+  saveIn(<EditEvent edits={{}} opened={added} />);
+  alert.mockImplementationOnce((_title, _message, buttons) =>
+    buttons?.find(({ text }) => text === "Delete")?.onPress?.()
+  );
+  requestDelete();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(alert.mock.calls.map(([title]) => title)).toEqual(["Delete event?"]);
+});
+
+test("Keep editing stays on a new event's page that's open, and saving adds it", async () => {
+  const { added, answered, calls, saveIn } = failToAddEvent();
+  page = eventPage({ ...calendar, event: added });
+  await answered;
+  expect(push).not.toHaveBeenCalled();
+
+  isOnline = true;
+  saveIn(<EditEvent edits={{}} opened={added} />);
+  expect(hasChanges).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(calls).toEqual(["create", "create", "update"]);
+});
 
 test.each([
   { Editor: NewTask, kind: "task" },
