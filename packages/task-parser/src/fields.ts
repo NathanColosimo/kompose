@@ -240,6 +240,9 @@ function saysWhen(span: Span | undefined) {
   );
 }
 
+/** "#newtag", and not the "#1" of "#1 priority". */
+const HASHTAG = /^#\p{L}/u;
+
 /**
  * A number alone straight after the title's words is one of them ("Buy
  * stamps 3", "Order 30"), not a clock or a length. It takes a cue between
@@ -255,7 +258,8 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
     span?.label !== "R" &&
     BARE_NUMBER.test(span?.text.trim() ?? "") &&
     // A "#tag" kept in the title isn't one of its words.
-    (!previous || (previous.label === "T" && !previous.text.startsWith("#"))) &&
+    (!previous ||
+      (previous.label === "T" && !HASHTAG.test(previous.text))) &&
     ONLY_SPACE.test(text.slice(previous?.end ?? 0, span?.start)) &&
     !saysWhen(spans[index + 1])
   );
