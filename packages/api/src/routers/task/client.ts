@@ -116,7 +116,13 @@ const dbLockById = (userId: string, taskId: string) =>
       .pipe(Effect.orDie);
   });
 
-const dbSelectBySeriesFrom = (
+/**
+ * The days of a series from `fromDate` on, locked until the transaction ends.
+ * Every write to them locks them here first, in one order. Two devices that
+ * change the series from different days would otherwise each hold a day the
+ * other waits for, and one of them would fail.
+ */
+const dbLockSeriesFrom = (
   userId: string,
   seriesMasterId: string,
   fromDate: Temporal.PlainDate
@@ -133,7 +139,8 @@ const dbSelectBySeriesFrom = (
           gte(taskTable.startDate, fromDate)
         )
       )
-      .orderBy(asc(taskTable.startDate))
+      .orderBy(asc(taskTable.startDate), asc(taskTable.id))
+      .for("no key update")
       .pipe(Effect.orDie);
   });
 
@@ -229,6 +236,7 @@ const dbDeleteBySeriesFrom = (
   fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
+    yield* dbLockSeriesFrom(userId, seriesMasterId, fromDate);
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
@@ -248,6 +256,7 @@ const dbDeleteNonExceptionsBySeriesFrom = (
   fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
+    yield* dbLockSeriesFrom(userId, seriesMasterId, fromDate);
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
@@ -382,7 +391,7 @@ const changesSeriesRecurrence = (
 /** Update a recurring series by scaling date/time offsets across occurrences. */
 const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
   function* (userId: string, task: DatedSeriesTask, input: TaskUpdateInput) {
-    const seriesTasks = yield* dbSelectBySeriesFrom(
+    const seriesTasks = yield* dbLockSeriesFrom(
       userId,
       task.seriesMasterId,
       task.startDate
@@ -767,8 +776,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       yield* Effect.annotateCurrentSpan("scope", scope);
-      // Get the task to check if it's recurring
-      const [task] = yield* dbSelectById(userId, taskId);
+      // Locked, so that days a repeat change is just making are deleted too.
+      const [task] = yield* dbLockById(userId, taskId);
 
       // Task already deleted or doesn't exist
       if (!task) {
@@ -783,7 +792,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
 
       // scope=following: delete this task and all future tasks in series
       yield* dbDeleteBySeriesFrom(userId, task.seriesMasterId, task.startDate);
-    });
+    }, inTransaction);
 
     /** Puts the parent's subtasks in the order of `subtaskIds`. */
     const reorderSubtasks = Effect.fn("TaskService.reorderSubtasks")(function* (
