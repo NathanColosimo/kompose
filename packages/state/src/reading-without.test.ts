@@ -148,3 +148,13 @@ test("on a given day, a time with no day of its own lands on it", () => {
   expect(due("[T:Send report] by [U:friday]")).toBe("2026-12-11");
   expect(due("[T:Send report] in [M:2 hours] by [U:5pm]")).toBe("2026-12-02");
 });
+
+test("added today, a repeat at a time already past starts tomorrow", () => {
+  const read = readingWithout(
+    reading("[T:Water plants] [R:daily at 8am]"),
+    new Set(),
+    now,
+    now.toPlainDate()
+  );
+  expect(read.startDate).toEqual(now.toPlainDate().add({ days: 1 }));
+});

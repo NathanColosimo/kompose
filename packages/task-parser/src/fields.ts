@@ -674,13 +674,11 @@ function scheduleAnchor(
   now: Temporal.ZonedDateTime,
   selected?: Temporal.PlainDate
 ) {
-  if (!selected) {
+  if (!selected || selected.equals(now.toPlainDate())) {
     return now;
   }
   const { day, repeat, start, today } = startPieces.phrase;
-  const onSlot = hasStart
-    ? !(day || repeat || start || today || selected.equals(now.toPlainDate()))
-    : !!prose.R;
+  const onSlot = hasStart ? !(day || repeat || start || today) : !!prose.R;
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 

@@ -820,17 +820,15 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    // A subtask can't repeat, so "daily" stays in its title, and "at 3pm"
-    // is on its start day inside the parent's dates, not today.
     const read =
       parsed &&
-      (parent
-        ? taskReadingAfterEdits(
-            parsed,
-            { ...edits, recurrence: null },
-            edits.startDate ?? initial.startDate ?? undefined
-          )
-        : taskReadingAfterEdits(parsed, edits));
+      taskReadingAfterEdits(
+        parsed,
+        // A subtask can't repeat, so "daily" stays in its title.
+        parent ? { ...edits, recurrence: null } : edits,
+        // "At 3pm" is on the day the task was added on, not today.
+        edits.startDate ?? initial.startDate ?? undefined
+      );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
