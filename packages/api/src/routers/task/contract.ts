@@ -50,10 +50,12 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
   tagIds: tagIdsSchema.optional(),
 });
 
-// Only the server records when a task was done.
+// Only the server records when a task was done, and `tasks.reorderSubtasks`
+// places a subtask.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   completedAt: true,
   createdAt: true,
+  subtaskPosition: true,
   updatedAt: true,
   userId: true,
 });
@@ -66,6 +68,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     completedAt: true,
     createdAt: true,
     id: true,
+    subtaskPosition: true,
     userId: true,
   })
   .extend({
@@ -116,6 +119,11 @@ export const listTasksParamsSchema = z.object({
     .optional(),
   dueDateMin: plainDateSchema
     .describe("Earliest due date to include (YYYY-MM-DD).")
+    .nullable()
+    .optional(),
+  parentTaskId: z
+    .uuidv7()
+    .describe("Only subtasks of this task.")
     .nullable()
     .optional(),
   limit: z
@@ -172,7 +180,19 @@ export const updateTask = oc
   .errors({ BAD_REQUEST: {}, ...taskNotFound })
   .input(
     z.object({
+      completeOpenSubtasks: z
+        .boolean()
+        .describe(
+          "When the task ends up done, also mark its unfinished subtasks done. Without it, subtasks keep their status."
+        )
+        .optional(),
       id: z.uuidv7(),
+      moveSubtasksInside: z
+        .boolean()
+        .describe(
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates to the nearest day inside instead of refusing the update."
+        )
+        .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: updateScopeSchema,
       task: clientTaskUpdateSchema,
@@ -195,6 +215,17 @@ export const getTask = oc
   .input(z.object({ id: z.uuidv7() }))
   .output(taskSelectSchemaWithTags);
 
+export const reorderSubtasks = oc
+  .input(
+    z.object({
+      parentTaskId: z.uuidv7(),
+      subtaskIds: z
+        .array(z.uuidv7())
+        .describe("Every subtask of the parent, in the new order."),
+    })
+  )
+  .output(z.null());
+
 export const parseLink = oc
   .errors({
     UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
@@ -208,6 +239,7 @@ export const taskContract = {
   get: getTask,
   list: listTasks,
   parseLink,
+  reorderSubtasks,
   update: updateTask,
 };
 
