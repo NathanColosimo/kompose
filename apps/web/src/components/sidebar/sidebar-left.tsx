@@ -192,6 +192,8 @@ function renderSidebarLoadingContent() {
 }
 
 interface TaskSection {
+  /** The day the section is for: its rows don't repeat it. */
+  day?: Temporal.PlainDate;
   label: string;
   tasks: Task[];
   tone?: "overdue";
@@ -216,7 +218,7 @@ function renderTaskSections({
 
   return (
     <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
-      {visibleSections.map(({ label, tasks, tone }) => (
+      {visibleSections.map(({ day, label, tasks, tone }) => (
         <section aria-label={label} key={label}>
           <h3
             className={cn(
@@ -230,6 +232,7 @@ function renderTaskSections({
           {tasks.map((task) => (
             <TaskItem
               hiddenTagId={hiddenTagId}
+              isDayListed={day && task.startDate?.equals(day)}
               isOverdue={tone === "overdue"}
               key={task.id}
               task={task}
@@ -264,6 +267,7 @@ function renderUpcomingContent(
     emptyHint: "Use + above to add a task for tomorrow.",
     emptyMessage: "Nothing planned or due after today.",
     sections: days.map(({ date, tasks }) => ({
+      day: date,
       label: formatDateSidebarTitle(date, today),
       tasks,
     })),
@@ -271,12 +275,14 @@ function renderUpcomingContent(
 }
 
 function renderTodayContent({
+  currentDate,
   dateTitle,
   overdueTasks,
   plannedTasks,
   doneTasks,
   unplannedTasks,
 }: {
+  currentDate: Temporal.PlainDate;
   dateTitle: string;
   overdueTasks: Task[];
   plannedTasks: Task[];
@@ -287,7 +293,8 @@ function renderTodayContent({
     emptyMessage: formatDateSidebarEmptyMessage(dateTitle),
     sections: [
       { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
-      { label: "Unplanned", tasks: unplannedTasks },
+      // Today's also has those left from earlier days.
+      { day: currentDate, label: "Unplanned", tasks: unplannedTasks },
       { label: "Planned", tasks: plannedTasks },
       { label: "Done", tasks: doneTasks },
     ],
@@ -320,6 +327,7 @@ function renderTagContent({
 
 function getSidebarContent({
   activeItem,
+  currentDate,
   dateTitle,
   doneTasks,
   error,
@@ -335,6 +343,7 @@ function getSidebarContent({
   upcomingTasks,
 }: {
   activeItem: SidebarNavItem | null;
+  currentDate: Temporal.PlainDate;
   dateTitle: string;
   doneTasks: Task[];
   error: unknown;
@@ -379,6 +388,7 @@ function getSidebarContent({
       return renderInboxContent(inboxTasks);
     case "today":
       return renderTodayContent({
+        currentDate,
         dateTitle,
         doneTasks,
         overdueTasks,
@@ -509,6 +519,7 @@ export function SidebarLeft() {
     () =>
       getSidebarContent({
         activeItem,
+        currentDate,
         dateTitle,
         doneTasks,
         // A failed refresh keeps the tasks already loaded (the query's error
@@ -528,6 +539,7 @@ export function SidebarLeft() {
       }),
     [
       activeItem,
+      currentDate,
       dateTitle,
       doneTasks,
       inboxTasks,

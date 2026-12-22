@@ -11,6 +11,7 @@ import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
+  formatPlannedDay,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -36,13 +37,44 @@ import { Checkbox } from "../ui/checkbox";
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
+  /** Whether the list already says the day it's planned for. */
+  isDayListed?: boolean;
   /** Whether the list has it under Overdue, for its due date or its plan. */
   isOverdue?: boolean;
   task: Task;
 }
 
+/** When it's planned for: its day and time, or its day if that's news here. */
+function plannedText({
+  hiddenTagId,
+  isDayListed,
+  task: { dueDate, startDate, startTime, status, tags },
+  timeZone,
+  today,
+}: TaskItemProps & { timeZone: string; today: Temporal.PlainDate }) {
+  if (!startDate) {
+    return null;
+  }
+  if (startTime) {
+    return formatScheduledAt(
+      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
+      today
+    );
+  }
+  // A day alone on a finished task would read as the day it was finished.
+  if (isDayListed || status === "done") {
+    return null;
+  }
+  // The line has no room for two dates and a tag.
+  const hasTag = tags.some((tag) => tag.id !== hiddenTagId);
+  return dueDate && (hasTag || dueDate.equals(startDate))
+    ? null
+    : formatPlannedDay(startDate, today);
+}
+
 export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
+  isDayListed = false,
   isOverdue = false,
   task,
 }: TaskItemProps) {
@@ -85,10 +117,13 @@ export const TaskItem = memo(function TaskItemInner({
     });
   }
 
-  const scheduledZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
+  const planned = plannedText({
+    hiddenTagId,
+    isDayListed,
+    task,
+    timeZone,
+    today,
+  });
 
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
@@ -163,7 +198,7 @@ export const TaskItem = memo(function TaskItemInner({
                 {formatDuration(task.durationMinutes)}
               </span>
 
-              {scheduledZdt ? (
+              {planned ? (
                 <span
                   className={cn(
                     "flex items-center gap-1",
@@ -171,7 +206,7 @@ export const TaskItem = memo(function TaskItemInner({
                   )}
                 >
                   <CalendarClock className="size-3" />
-                  {formatScheduledAt(scheduledZdt, today)}
+                  {planned}
                 </span>
               ) : null}
 

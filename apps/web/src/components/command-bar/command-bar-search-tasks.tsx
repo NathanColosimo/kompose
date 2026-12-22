@@ -57,9 +57,11 @@ function getStatusIcon(status: "todo" | "in_progress" | "done") {
 
 function TaskLocationIndicator({
   destination,
+  task,
   today,
 }: {
   destination: TaskSearchDestination;
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   if (destination.kind === "calendar") {
@@ -75,9 +77,9 @@ function TaskLocationIndicator({
   }
 
   if (destination.kind === "sidebar" && destination.view === "today") {
-    const label = destination.date
-      ? formatSidebarDateLabel(destination.date, today)
-      : "Today";
+    // An overdue task opens in Today, whatever day it was planned for.
+    const date = task.status === "done" ? destination.date : task.startDate;
+    const label = date ? formatSidebarDateLabel(date, today) : "Today";
 
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
@@ -166,7 +168,11 @@ function TaskSearchResult({
           {progress.done}/{progress.total}
         </span>
       )}
-      <TaskLocationIndicator destination={destination} today={today} />
+      <TaskLocationIndicator
+        destination={destination}
+        task={task}
+        today={today}
+      />
     </CommandItem>
   );
 }
