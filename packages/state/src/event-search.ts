@@ -56,8 +56,8 @@ export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
   });
 }
 
-/** The events with `query` among a last search's and those in `rows`. */
-export function loadedMatches(
+/** The events with `query` among a search's and those in `rows`, each once. */
+export function matchesOf(
   events: GoogleEventWithSource[],
   rows: SearchRow[],
   query: string

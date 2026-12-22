@@ -8,7 +8,7 @@ import {
   comingRows,
   eventsFound,
   foundBy,
-  loadedMatches,
+  matchesOf,
   searchRows,
 } from "./event-search";
 
@@ -261,6 +261,6 @@ test("until the server answers, what is loaded is searched, each event once", ()
   ]);
   const loaded = rowsOf([event("both", "Gym with Sam"), event("late", "Gym")]);
   expect(
-    loadedMatches(lastAnswer, loaded, "gym").map(({ event: { id } }) => id)
+    matchesOf(lastAnswer, loaded, "gym").map(({ event: { id } }) => id)
   ).toEqual(["both", "answered", "late"]);
 });

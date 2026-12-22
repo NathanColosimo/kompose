@@ -27,6 +27,7 @@ export function CommandBarContent({
   const [search, setSearch] = useState("");
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // The event whose editor has just closed, until the next key.
   const editedRef = useRef<string | null>(null);
   const navigateToView = useCallback(
@@ -106,7 +107,12 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
-        onValueChange={setSearch}
+        onValueChange={(typed) => {
+          setSearch(typed);
+          // cmdk scrolls to the row that had the highlight, then gives it to
+          // the first one, which can be out of view.
+          requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }));
+        }}
         placeholder={placeholder}
         ref={inputRef}
         value={search}
@@ -118,6 +124,7 @@ export function CommandBarContent({
           // One height, since the server's events come after the device's.
           view === "search-events" && "min-h-80"
         )}
+        ref={listRef}
       >
         {view === "root" && (
           <CommandBarRoot

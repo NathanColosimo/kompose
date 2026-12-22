@@ -164,14 +164,14 @@ function FoundEvents({
   query: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { rows: coming } = useComingRows(today);
+  const { byDay, rows: coming } = useComingRows(today);
   const [there] = useState(
     () => new Map(eventsFound(coming, "").map((row) => [row.key, titleOf(row)]))
   );
   const { error, rows: searched } = useEventSearch(
     query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
     today,
-    coming,
+    byDay,
     { retry: false }
   );
   const events = foundGroups({

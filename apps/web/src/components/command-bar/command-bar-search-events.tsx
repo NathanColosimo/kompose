@@ -51,11 +51,15 @@ export function useComingRows(today: Temporal.PlainDate) {
     [timeZone, today]
   );
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
-  const rows = useMemo(() => {
-    const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
-    return comingRows({ allDay, now, timed, today });
-  }, [calendars, events, now, timeZone, today]);
-  return { isLoading, rows };
+  const byDay = useMemo(
+    () => googleEventsByDay(events, calendars, timeZone),
+    [calendars, events, timeZone]
+  );
+  const rows = useMemo(
+    () => comingRows({ ...byDay, now, today }),
+    [byDay, now, today]
+  );
+  return { byDay, isLoading, rows };
 }
 
 /** The rows of each day under its heading, and "Earlier" above the past days. */
@@ -167,8 +171,9 @@ export function CommandBarSearchEvents({
   const today = useAtomValue(todayPlainDateAtom);
   const query = search.trim();
   const coming = useComingRows(today);
-  const found = useEventSearch(query, today, coming.rows);
+  const found = useEventSearch(query, today, coming.byDay);
 
+  const error = query && found.error;
   const rows = query ? found.rows : coming.rows;
   const groups = useMemo(() => dayGroups(rows), [rows]);
 
@@ -183,12 +188,14 @@ export function CommandBarSearchEvents({
 
   return (
     <>
-      {query && found.error ? (
+      {error ? (
         <p className="text-destructive px-3.5 pt-2 text-xs">
-          Some calendars couldn’t be searched: {errorMessage(found.error)}
+          Some calendars couldn’t be searched: {errorMessage(error)}
         </p>
       ) : null}
-      {groups.length === 0 ? <CommandEmpty>{empty}</CommandEmpty> : null}
+      {groups.length === 0 && !error ? (
+        <CommandEmpty>{empty}</CommandEmpty>
+      ) : null}
       {groups.map((group) => (
         <CommandGroup
           heading={
@@ -213,6 +220,9 @@ export function CommandBarSearchEvents({
           ))}
         </CommandGroup>
       ))}
+      {groups.length > 0 && found.isSearching ? (
+        <p className="text-muted-foreground px-5.5 pb-3 text-xs">Searching…</p>
+      ) : null}
     </>
   );
 }

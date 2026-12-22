@@ -11,8 +11,8 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "../atoms/google-data";
 import { useStateConfig } from "../config";
-import type { SearchRow } from "../event-search";
-import { loadedMatches, searchRows } from "../event-search";
+import type { ItemsByDay } from "../day-items";
+import { comingRows, matchesOf, searchRows } from "../event-search";
 import { getGoogleEventsByCalendarQueryKey } from "../google-calendar-query-keys";
 import { startOfDayZoned } from "../temporal-utils";
 
@@ -34,14 +34,14 @@ function typingPause(signal: AbortSignal): Promise<void> {
 const NO_EVENTS: GoogleEventWithSource[] = [];
 
 /**
- * Until every calendar has answered, the matches are from the last answer and
- * from `loaded`, rows the device has anyway. The error is the caller's to
- * show, and `options` are each query's.
+ * The matches are from what the calendars answered, or the last answer while
+ * they haven't, and from the coming days in `loaded`, which the device has
+ * anyway. The error is the caller's to show, and `options` are each query's.
  */
 export function useEventSearch(
   query: string,
   today: Temporal.PlainDate,
-  loaded: SearchRow[],
+  { allDay, timed }: Pick<ItemsByDay, "allDay" | "timed">,
   options?: { retry: boolean }
 ) {
   const { orpc } = useStateConfig();
@@ -123,18 +123,27 @@ export function useEventSearch(
     setAnswered(events);
   }
 
+  // From the start of today, as what is over by now is in the answer too, and
+  // would push the rows below it down.
+  const loaded = useMemo(
+    () =>
+      comingRows({
+        allDay,
+        now: startOfDayZoned(today, timeZone),
+        timed,
+        today,
+      }),
+    [allDay, timeZone, timed, today]
+  );
   const rows = useMemo(
     () =>
       searchRows({
         calendars,
-        events:
-          query === "" || found.isAnswered
-            ? events
-            : loadedMatches(events, loaded, query),
+        events: query === "" ? events : matchesOf(events, loaded, query),
         timeZone,
         today,
       }),
-    [calendars, events, found.isAnswered, loaded, query, timeZone, today]
+    [calendars, events, loaded, query, timeZone, today]
   );
   return {
     error: found.error,

@@ -81,7 +81,10 @@ function EventSearchResults({
       }),
     [allDayEvents, timedEvents, timeZone, today]
   );
-  const search = useEventSearch(query, today, coming);
+  const search = useEventSearch(query, today, {
+    allDay: allDayEvents,
+    timed: timedEvents,
+  });
   const { error, isSearching, refetch } = search;
   const rows = query ? search.rows : coming;
 
