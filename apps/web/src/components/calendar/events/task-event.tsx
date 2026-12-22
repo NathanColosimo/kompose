@@ -253,7 +253,7 @@ export const TaskEvent = memo(function TaskEventInner({
         </div>
         {isFirstSegment ? (
           <div
-            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity not-any-pointer-fine:hidden group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
             ref={setStartHandleRef}
             {...startAttributes}
             {...ownPresses(startListeners)}
@@ -262,7 +262,7 @@ export const TaskEvent = memo(function TaskEventInner({
         ) : null}
         {isLastSegment ? (
           <div
-            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity not-any-pointer-fine:hidden group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
             ref={setEndHandleRef}
             {...endAttributes}
             {...ownPresses(endListeners)}
