@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useState } from "react";
+import { createContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -86,6 +86,10 @@ export function TimeGrid({
   useLayoutEffect(() => {
     scrollTop.set(contentOffset.y);
   }, [contentOffset, scrollTop]);
+  // The grid is first laid out taller, before the header has its height. On
+  // an upright iPad that is too tall for `contentOffset`, and iOS scrolls it
+  // back. That event can come before `scrollTop` listens or is set above.
+  const isPlaced = useRef(false);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
@@ -157,7 +161,13 @@ export function TimeGrid({
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
-          onScroll={onScroll}
+          onScroll={(event) => {
+            if (!isPlaced.current) {
+              isPlaced.current = true;
+              scrollTop.set(event.nativeEvent.contentOffset.y);
+            }
+            onScroll(event);
+          }}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}
