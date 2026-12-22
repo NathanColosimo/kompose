@@ -56,7 +56,7 @@ export function ListRowBody({
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block truncate",
+            "line-clamp-2",
             struck && "text-muted-foreground line-through"
           )}
         >
