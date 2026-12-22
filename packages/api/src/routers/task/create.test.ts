@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { sql } from "drizzle-orm";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { createTestUser } from "../user-fixture.test";
@@ -16,11 +17,14 @@ async function newUser() {
     },
   }));
   const { call } = await import("@orpc/server");
+  const { tagRouter } = await import("../tag/router");
   const { taskRouter } = await import("./router");
   const { context } = await createTestUser();
   return {
     create: (task: CreateTaskInput) =>
       call(taskRouter.create, task, { context }),
+    createTag: () =>
+      call(tagRouter.create, { icon: "Home", name: "home" }, { context }),
     list: () => call(taskRouter.list, undefined, { context }),
     markDone: (id: string) =>
       call(
@@ -58,6 +62,29 @@ describe.skipIf(!process.env.DATABASE_URL)("a create with its own ID", () => {
     const again = (await api.create(water)).map(({ id }) => id).sort();
     expect(again).toEqual(made);
     expect(await api.list()).toHaveLength(3);
+  });
+
+  // Sent again in between, it would return the task without its tags.
+  test("is there only once its tags are", async () => {
+    const api = await newUser();
+    const tag = await api.createTag();
+    const { db } = await import("@kompose/db/legacy");
+    const { create } = await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE task_tag IN SHARE MODE`);
+      const untilTagWaits = async (): Promise<void> => {
+        const [waiting] = await tx.execute(
+          sql`SELECT FROM pg_locks WHERE NOT granted AND relation = 'task_tag'::regclass`
+        );
+        if (!waiting) {
+          await untilTagWaits();
+        }
+      };
+      const creating = api.create({ tagIds: [tag.id], title: "Buy milk" });
+      await untilTagWaits();
+      expect(await api.list()).toEqual([]);
+      return { create: creating };
+    });
+    expect(await create).toMatchObject([{ tags: [{ id: tag.id }] }]);
   });
 
   test("never reads or changes another user's task", async () => {

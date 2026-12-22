@@ -967,44 +967,36 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         });
       }
 
-      // Non-recurring task: simple insert
-      if (!taskInput.recurrence) {
-        const tasks = yield* dbInsert([{ ...taskInput, userId }]);
-        if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([id], normalizedTagIds);
+      let rows: TaskInsertRow[] = [{ ...taskInput, userId }];
+      if (taskInput.recurrence) {
+        if (!taskInput.startDate) {
+          return yield* Effect.fail(
+            new InvalidTaskError({
+              message: "Recurring tasks require a startDate",
+            })
+          );
         }
-        return yield* dbSelectByIdsWithTags(
+        rows = buildRecurringTaskRows(
           userId,
-          tasks.map((task) => task.id)
+          taskInput,
+          taskInput.recurrence,
+          taskInput.startDate
         );
       }
 
-      // Recurring task: validate and generate occurrences
-      if (!taskInput.startDate) {
-        return yield* Effect.fail(
-          new InvalidTaskError({
-            message: "Recurring tasks require a startDate",
-          })
-        );
-      }
-
-      const taskRows = buildRecurringTaskRows(
-        userId,
-        taskInput,
-        taskInput.recurrence,
-        taskInput.startDate
-      );
-      const tasks = yield* dbInsert(taskRows);
-      if (normalizedTagIds) {
-        yield* insertTaskTagsForTasks(
-          tasks.map((task) => task.id),
-          normalizedTagIds
-        );
-      }
-      return yield* dbSelectByIdsWithTags(
-        userId,
-        tasks.map((task) => task.id)
-      );
+      const db = yield* Database;
+      const ids = rows.map((row) => row.id);
+      // Together, as a create sent again returns the tasks it finds. Queries
+      // made inside a transaction's effect join it.
+      yield* db
+        .transaction(() =>
+          Effect.andThen(
+            dbInsert(rows),
+            insertTaskTagsForTasks(ids, normalizedTagIds ?? [])
+          )
+        )
+        .pipe(Effect.orDie);
+      return yield* dbSelectByIdsWithTags(userId, ids);
     });
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
