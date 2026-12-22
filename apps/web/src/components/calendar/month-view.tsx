@@ -34,6 +34,7 @@ import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
+import { isPhoneAtom } from "@/state/sidebar";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
@@ -69,14 +70,18 @@ const longDay = (day: Temporal.PlainDate) =>
  * The selected date's month, in place of the hours grid: six weeks from
  * Sunday, each day's items as bars with "+N" for the rest. A click (or
  * Enter) on a day lists its items under the grid; on the day listed, it
- * opens that day. Arrow keys move the day, Escape closes the list.
+ * opens that day. Arrow keys move the day, Escape closes the list. A phone's
+ * days are too narrow to read a bar in: they have dots, and the list is always
+ * open.
  */
 export function MonthView() {
   const [selected, setSelected] = useAtom(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const openDay = useSetAtom(openDayFromMonthAtom);
-  const [isListOpen, setListOpen] = useState(false);
+  const isPhone = useAtomValue(isPhoneAtom);
+  const [isListWanted, setListWanted] = useState(false);
+  const isListOpen = isPhone || isListWanted;
 
   const monthKey = selected.toPlainYearMonth().toString();
   const weeks = useMemo(
@@ -106,7 +111,7 @@ export function MonthView() {
     return () => observer.disconnect();
   }, []);
   const lines =
-    weekHeight === null
+    isPhone || weekHeight === null
       ? 0
       : Math.floor((weekHeight - NUMBER_ROW_PX) / (BAR_PX + BAR_GAP_PX));
 
@@ -128,7 +133,7 @@ export function MonthView() {
       return;
     }
     setSelected(day);
-    setListOpen(true);
+    setListWanted(true);
   };
 
   // The calendar's own arrow keys (calendar-hotkeys.tsx) skip a key
@@ -155,14 +160,17 @@ export function MonthView() {
       return;
     }
     event.preventDefault();
-    setListOpen(false);
+    setListWanted(false);
     selectedButton.current?.focus();
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape from anywhere in the month, the grid or its list
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-    <div className="bg-background flex h-full flex-col" onKeyDown={closeList}>
+    <div
+      className="bg-background phone-sideways:flex-row flex h-full flex-col"
+      onKeyDown={closeList}
+    >
       {/* Laid out as a flex column of 7-column grids, not as a table. One
           day is a Tab stop; the arrow keys move between them. */}
       <table
@@ -170,7 +178,7 @@ export function MonthView() {
           month: "long",
           year: "numeric",
         })}
-        className="flex min-h-0 flex-1 flex-col"
+        className="phone:flex-initial phone-sideways:w-1/2 flex min-h-0 flex-1 flex-col"
       >
         <thead className="block">
           <tr className="grid grid-cols-7 border-b">
@@ -208,7 +216,7 @@ export function MonthView() {
           items={items}
           lastLoaded={lastDay}
           onClose={() => {
-            setListOpen(false);
+            setListWanted(false);
             selectedButton.current?.focus();
           }}
           onOpenDay={() => openDay(selected)}
@@ -271,7 +279,7 @@ function WeekRow({
         : days.map(({ dots }, column) => (
             <div
               className={cn(
-                "absolute flex justify-center gap-[3px]",
+                "phone:mt-1 absolute flex justify-center gap-[3px]",
                 week[column]?.month !== month.month && "opacity-40"
               )}
               key={week[column]?.toString()}
@@ -305,7 +313,7 @@ function WeekRow({
     </div>
   );
   return (
-    <tr className="relative grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0">
+    <tr className="phone:h-12 phone:flex-initial phone-sideways:h-auto phone-sideways:flex-1 relative grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0">
       {week.map((day, column) => {
         const isSelected = day.equals(selected);
         const isToday = day.equals(today);
@@ -501,7 +509,7 @@ function DayList({
   return (
     <section
       aria-label={longDay(day)}
-      className="flex h-2/5 shrink-0 flex-col border-t"
+      className="phone:h-auto phone:min-h-1/3 phone:min-w-0 phone:flex-1 phone-sideways:border-t-0 phone-sideways:border-l flex h-2/5 shrink-0 flex-col border-t"
     >
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
@@ -520,7 +528,7 @@ function DayList({
         <Button
           aria-keyshortcuts="Escape"
           aria-label="Close the day's list"
-          className="text-muted-foreground ml-auto"
+          className="text-muted-foreground phone:hidden ml-auto"
           onClick={onClose}
           size="icon"
           variant="ghost"
@@ -528,7 +536,11 @@ function DayList({
           <X />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      {/* Another day starts at its top. */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+        key={day.toString()}
+      >
         {rows.length > 0 ? (
           itemList(rows)
         ) : (
