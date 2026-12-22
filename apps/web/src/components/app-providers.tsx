@@ -9,7 +9,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
@@ -81,6 +81,20 @@ export default function AppProviders({
   );
   const showReactQueryDevtools =
     clientEnv.NEXT_PUBLIC_DEPLOYMENT_ENV !== "production" && !isCommandBarRoute;
+
+  // What a key opens is there at once (`opens` in index.css).
+  useEffect(() => {
+    const note = ({ type }: Event) => {
+      document.documentElement.dataset.lastInput =
+        type === "keydown" ? "key" : "pointer";
+    };
+    window.addEventListener("keydown", note, true);
+    window.addEventListener("pointerdown", note, true);
+    return () => {
+      window.removeEventListener("keydown", note, true);
+      window.removeEventListener("pointerdown", note, true);
+    };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

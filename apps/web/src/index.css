@@ -132,6 +132,8 @@
 }
 
 @theme inline {
+  /* Stronger than Tailwind's own, so motion is nearly done as it starts. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --color-background: var(--background);
@@ -231,12 +233,42 @@
   }
 }
 
+@keyframes opens {
+  from {
+    opacity: 0;
+    scale: var(--opens-from, 0.96);
+  }
+}
+
+/*
+ * A popover, menu or dialog fades in and grows out of what was pressed. It
+ * starts a frame in (-16ms), so the first frame already shows it. One that a
+ * key opened is there at once. None fades as it closes: Radix gives the focus
+ * back, and a menu's Delete asks its question, only when the fade has ended.
+ */
+@utility opens {
+  animation: opens 140ms var(--ease-out) -16ms;
+
+  /* Not `none`, or the next press would start it on a layer already open. */
+  :root[data-last-input="key"] & {
+    animation-duration: 0s !important;
+  }
+
+  /* Only the fade. The rule below would cut that too. */
+  @media (prefers-reduced-motion: reduce) {
+    --opens-from: 1;
+    animation-duration: 140ms !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    /* Any more, even 0.01ms, and every change on every element starts one: a
+       menu then spends its first frame off screen, where it was measured. */
+    transition-duration: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

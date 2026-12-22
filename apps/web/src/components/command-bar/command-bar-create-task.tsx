@@ -146,10 +146,10 @@ function startLabel(date: Temporal.PlainDate, time: Temporal.PlainTime | null) {
   return time ? `${day} · ${time.toLocaleString(undefined, TIME_FORMAT)}` : day;
 }
 
-/** Model-filled fields fade in, and dim while a newer request replaces them. */
+/** Model-filled fields dim while a newer request replaces them. */
 function smartFieldClassName(parse: MagicParse) {
   if (parse.status === "done") {
-    return "fade-in-0 animate-in transition-opacity duration-150";
+    return "transition-opacity duration-150";
   }
   if (parse.status === "reading" && parse.task) {
     return "opacity-50 transition-opacity duration-150";
