@@ -299,6 +299,13 @@ describe("what an event's title says that a task's doesn't", () => {
     expect(
       reading("[T:Practice] [S:tomorrow 4pm], slides due [U:Monday]").end
     ).toBe("2026-12-03 16:30:00");
+    expect(
+      reading("[T:Conference] [F:all day] [S:Friday], register by [U:Monday]")
+        .end
+    ).toBe("2026-12-04 null");
+    expect(
+      reading("[T:Conference] [F:all day] [S:Friday] - [U:Sunday]").end
+    ).toBe("2026-12-06 null");
   });
 
   test("keeps 1:1 in the title, not as one o'clock", () => {

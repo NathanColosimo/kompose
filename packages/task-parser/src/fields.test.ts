@@ -221,7 +221,14 @@ describe("disputed deadlines and recurrence", () => {
   test.each([
     ["[T:write essay] [S:monday], due [U:friday]", "2026-10-30"],
     ["[T:write essay] [S:monday] by [U:eod]", "2026-10-26"],
+    [
+      "[T:rent review] [S:jan 4] due [U:the last day of the month]",
+      "2027-01-31",
+    ],
     ["[T:write essay] [S:monday], due [U:tomorrow]", "2026-10-24"],
+    ["[T:talk] [S:jan 20] by [U:the 5th of next month]", "2026-11-05"],
+    ["[T:talk] [S:jan 20], slides due [U:end of next week]", "2026-11-01"],
+    ["[T:kickoff] [S:jan 4] by [U:end of december]", "2026-12-31"],
   ])("a deadline that fits many days is after the start: %s", (marked, due) => {
     expect(fields(marked).dueDate).toBe(due);
   });

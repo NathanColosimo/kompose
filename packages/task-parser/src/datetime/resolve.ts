@@ -288,14 +288,22 @@ function rangeOf(start: TimeSpec, end: TimeSpec, part: Phrase["part"]) {
   return { end: endTime, time: startTime };
 }
 
-/** Whether there are many of a day ("friday", "the 5th") and not just one. */
-export function comesAround({ type }: DaySpec) {
-  return (
-    type === "endOfDay" ||
-    type === "monthDay" ||
-    type === "period" ||
-    type === "weekday"
-  );
+/** Whether a day comes again ("friday", "the 5th"), unlike "friday next week". */
+export function comesAround(day: DaySpec) {
+  switch (day.type) {
+    case "endOfDay":
+      return true;
+    case "monthDay":
+      return day.months === null;
+    case "monthRule":
+      return "months" in day.month && day.month.months === 0;
+    case "period":
+      return day.unit !== "namedMonth" && day.offset === 0;
+    case "weekday":
+      return day.weeks === undefined;
+    default:
+      return false;
+  }
 }
 
 function toRecurrence(

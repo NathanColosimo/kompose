@@ -80,7 +80,12 @@ export function readingWithout(
   });
   // A part taken off takes off only its own. Read again, "9am" left by a repeat
   // would be the next 9 AM, maybe on another day than the repeat's first.
-  const fields = resolveFields({ defaultDay, now, spans, text });
+  const fields = resolveFields({
+    defaultDay: (keepsTime && read.startDate) || defaultDay,
+    now,
+    spans,
+    text,
+  });
   const start = without.has("start") ? fields : read;
   return {
     ...fields,

@@ -57,6 +57,14 @@ test("a repeat goes with its start", () => {
   expect(read.startDate).toBeNull();
 });
 
+test("a repeat taken off keeps its deadline after the start", () => {
+  const read = without(
+    "[T:Submit hours] [R:every monday] by [U:eod]",
+    "repeat"
+  );
+  expect(read.dueDate).toEqual(read.startDate);
+});
+
 test("a repeat taken off keeps its time", () => {
   const read = without("[T:Standup] [R:every weekday] [S:9am]", "repeat");
   expect(read.title).toBe("Standup every weekday");
