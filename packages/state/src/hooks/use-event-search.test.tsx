@@ -4,6 +4,7 @@ import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
+import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { timezoneAtom } from "../atoms/current-date";
@@ -51,15 +52,16 @@ test("a search shows what is loaded before the server answers", async () => {
   store.set(timezoneAtom, TIME_ZONE);
   store.set(visibleCalendarsAtom, [CALENDAR]);
 
-  const renderer = await act(() =>
-    create(
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
       <Provider store={store}>
         <QueryClientProvider client={client}>
           <Harness />
         </QueryClientProvider>
       </Provider>
-    )
-  );
+    );
+  });
 
   expect(search?.isSearching).toBe(true);
   // With what is over today, which the answer has above the rest of today.
@@ -68,5 +70,5 @@ test("a search shows what is loaded before the server answers", async () => {
       "item" in row ? [row.item.source.event.id] : []
     )
   ).toEqual(["over", "later"]);
-  await act(() => renderer.unmount());
+  await act(() => renderer?.unmount());
 });
