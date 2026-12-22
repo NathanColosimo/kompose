@@ -123,6 +123,10 @@ function EventItem({
   timeZone: string;
 }) {
   const { source } = row.item;
+  // An overnight event has a row on its second day too.
+  const startsHere =
+    row.type !== "event" ||
+    row.item.segmentStart.toPlainDate().equals(row.item.start.toPlainDate());
   const readOnlyReason = calendarEventEditBlockReason(
     source.event,
     source.accessRole
@@ -134,7 +138,7 @@ function EventItem({
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
-      requestKey={opensPick ? eventKey(source) : undefined}
+      requestKey={opensPick && startsHere ? eventKey(source) : undefined}
       {...editorTimes(row, timeZone)}
     >
       <button className={ROW_CLASS} type="button">
