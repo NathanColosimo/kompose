@@ -298,6 +298,7 @@ test("a failed add of an event changed since asks once, and opens with the chang
     initialDraft: { summary: "Short standup" },
   });
 
+  isOnline = true;
   saveIn(<EditEvent edits={{}} failedId={added.id} />);
   await new Promise((resolve) => setTimeout(resolve));
   expect(created.map(({ event: { id } }) => id)).toEqual([added.id, added.id]);
