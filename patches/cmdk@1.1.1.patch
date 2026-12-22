@@ -1,0 +1,20 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1,0 +2,16 @@
++// Kompose: cmdk's own `ke` (useScheduleLayoutEffect), but with a new Map
++// before the callbacks run. After a search it selects the first row in one
++// callback, which schedules two more: scroll to the selected row, and name it
++// to screen readers. cmdk ran those in the same pass, before React had drawn
++// the selection, so they found the row selected before it. This way they run
++// in the next pass. https://github.com/dip/cmdk/issues/413
++ke = () => {
++  const [pass, setPass] = t.useState();
++  const scheduled = L(() => new Map());
++  k(() => {
++    const callbacks = scheduled.current;
++    scheduled.current = new Map();
++    callbacks.forEach((callback) => callback());
++  }, [pass]);
++  return (id, callback) => { scheduled.current.set(id, callback); setPass({}); };
++};
