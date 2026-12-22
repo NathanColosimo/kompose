@@ -151,6 +151,7 @@ import {
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { useBack } from "@/hooks/use-back";
+import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -437,6 +438,7 @@ function CalendarButtons({
   const isWorkspaceMain = useWorkspaceRole() === "main";
   const calendarsMenu = useCalendarsMenu();
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
+  const menuColors = useBarMenuColors();
   // An array: the toolbar reads a menu's own children, not a fragment's.
   const views = [
     ...dayCounts(isWorkspaceMain).map((days) => (
@@ -475,7 +477,7 @@ function CalendarButtons({
     return null;
   }
   return (
-    <Stack.Toolbar placement="right">
+    <Stack.Toolbar placement="right" {...menuColors}>
       {hasViewButton ? (
         <Stack.Toolbar.Menu accessibilityLabel="View">
           <Stack.Toolbar.Label>

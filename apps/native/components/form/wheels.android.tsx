@@ -1,9 +1,13 @@
-import { Picker } from "@expo/ui/community/picker";
-import { DateTimePicker, Host } from "@expo/ui/jetpack-compose";
+import { DateTimePicker } from "@expo/ui/jetpack-compose";
+import { Check } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
-import { useColorScheme } from "@/lib/color-scheme-context";
+import { Pressable, ScrollView, View } from "react-native";
+import { VALUE_FILL } from "@/components/form/form";
+import { ComposeHost } from "@/components/ui/compose-host";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
+import { cn } from "@/lib/utils";
 import type * as Ios from "./wheels";
 
 /**
@@ -21,7 +25,6 @@ export const FormTimePicker: typeof Ios.FormTimePicker = ({
   onChange,
   value,
 }) => {
-  const { colorScheme } = useColorScheme();
   const [shown, setShown] = useState(value);
   const [drawnFrom, setDrawnFrom] = useState(() => plainTimeToDate(value));
   // The page has another time than the clock, as when it moved a pick.
@@ -45,32 +48,59 @@ export const FormTimePicker: typeof Ios.FormTimePicker = ({
 
   return (
     <View className="items-center">
-      <Host colorScheme={colorScheme} matchContents>
+      <ComposeHost matchContents>
         <DateTimePicker
           displayedComponents="hourAndMinute"
           initialDate={drawnFrom.toISOString()}
           onDateSelected={(date) => date && reported(date)}
         />
-      </Host>
+      </ComposeHost>
     </View>
   );
 };
 
-/** Android has no wheel: a field that opens a menu. */
+const ROW_PT = 44;
+const LIST_PT = ROW_PT * 5;
+
+/** Android has no wheel: a short list, open at the chosen row. */
 export const FormWheel: typeof Ios.FormWheel = ({
   onChange,
   options,
   value,
-}) => (
-  <View className="px-4 pb-3">
-    <Picker onValueChange={onChange} selectedValue={value}>
-      {options.map((option) => (
-        <Picker.Item
+}) => {
+  const chosen = options.findIndex((option) => option.value === value);
+  // The list goes to a value set elsewhere, and stays put for one picked in it.
+  const [shown, setShown] = useState({ at: chosen, value });
+  if (value !== shown.value) {
+    setShown({ at: chosen, value });
+  }
+  return (
+    <ScrollView
+      contentOffset={{ x: 0, y: Math.max(0, (shown.at - 2) * ROW_PT) }}
+      nestedScrollEnabled
+      // In a closed row it would shrink to nothing, and Android would cut the
+      // offset to that.
+      style={{ flexShrink: 0, height: LIST_PT }}
+    >
+      {options.map((option, index) => (
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: index === chosen }}
+          className={cn(
+            "mx-2 flex-row items-center justify-between rounded-xl px-3",
+            index === chosen ? VALUE_FILL : "active:opacity-60"
+          )}
           key={option.value}
-          label={option.label}
-          value={option.value}
-        />
+          onPress={() => {
+            setShown({ ...shown, value: option.value });
+            onChange(option.value);
+          }}
+          style={{ height: ROW_PT }}
+        >
+          <Text className="text-[17px]">{option.label}</Text>
+          {index === chosen ? <Icon as={Check} size={18} /> : null}
+        </Pressable>
       ))}
-    </Picker>
-  </View>
-);
+    </ScrollView>
+  );
+};

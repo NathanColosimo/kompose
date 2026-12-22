@@ -61,6 +61,7 @@ import {
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useBack } from "@/hooks/use-back";
+import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import { Alert } from "@/lib/alert";
 import { BAR_ICONS } from "@/lib/bar-icons";
@@ -535,6 +536,7 @@ function TasksHeader({
 }) {
   const router = useRouter();
   const buttonsSettled = useWorkspacePane()?.buttonsSettled !== false;
+  const menuColors = useBarMenuColors();
   if (isSearchOpen) {
     return (
       <SearchHeader
@@ -562,7 +564,7 @@ function TasksHeader({
   return (
     <>
       <TabTitle>{title}</TabTitle>
-      <Stack.Toolbar placement="right">
+      <Stack.Toolbar placement="right" {...menuColors}>
         <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
           <Stack.Toolbar.MenuAction icon={BAR_ICONS.select} onPress={onSelect}>
             Select

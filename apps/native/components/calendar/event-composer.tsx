@@ -26,7 +26,8 @@ import {
   ComposerChips,
   useComposer,
 } from "@/components/composer";
-import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
+import { ChoiceMenu } from "@/components/form/choice-menu";
+import { FormTitleReading } from "@/components/form/form";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 import {
   draftFromEvent,

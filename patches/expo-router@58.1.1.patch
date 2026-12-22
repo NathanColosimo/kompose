@@ -1,0 +1,61 @@
+diff --git a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
+index 751ee96650d9d5a4fba2d51a4a87e1d13d624052..55bc3977c1af7920592ee7c96264355632250c8f 100644
+--- a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
++++ b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
+@@ -41,7 +41,8 @@ const NativeToolbarButton = (props)=>{
+         colors: (0, _getIconButtonContainerColors.getIconButtonContainerColors)(toolbarColors.buttonContainerColor),
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Icon, {
+             source: props.source,
+-            tint: tintColor,
++            // Without a tint, the icon takes the button's own color, which fades when it is disabled.
++            tint: props.disabled ? undefined : tintColor,
+             size: 24,
+             contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
+         })
+diff --git a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
+index 88da15aa0e3a6086c42d24b1ad30e733a461ca51..913309ba33c0a3d7dae22ec6b61856fa2c2d7c17 100644
+--- a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
++++ b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
+@@ -38,6 +38,7 @@ function _react() {
+ const _expoui = require("../../../../optional-libraries/expo-ui");
+ const _primitives = require("../../../../primitives");
+ const _AnimatedItemContainer = require("../../../../toolbar/AnimatedItemContainer");
++const _useTheme = require("../../../../react-navigation/core/theming/useTheme");
+ const _useDeprecated = require("../../../../useDeprecated");
+ const _children = require("../../../../utils/children");
+ const _ToolbarItemBadge = require("../ToolbarItemBadge");
+@@ -239,7 +240,8 @@ const NativeToolbarMenu = (props)=>{
+         ],
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Icon, {
+             source: props.source,
+-            tint: sourceTint,
++            // Without a tint, the icon takes the button's own color, which fades when it is disabled.
++            tint: props.disabled ? undefined : sourceTint,
+             size: 24,
+             contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
+         })
+@@ -286,6 +288,7 @@ const NativeToolbarMenuAction = (props)=>{
+         props.unstable_keepPresented,
+         closeMenu
+     ]);
++    const { colors: theme } = (0, _useTheme.useTheme)();
+     const areChildrenString = typeof props.children === 'string';
+     const label = areChildrenString ? props.children : (0, _children.getFirstChildOfType)(props.children, _primitives.Label)?.props.children ?? '';
+     if (props.hidden) return null;
+@@ -306,12 +309,10 @@ const NativeToolbarMenuAction = (props)=>{
+             colors: {
+                 textColor: tintColor,
+                 leadingIconColor: tintColor,
+-                // A selected item keeps the Compose colors that match its selected container. Only the
+-                // destructive color must stay.
+-                ...props.destructive ? {
+-                    selectedTextColor: tintColor,
+-                    selectedLeadingIconColor: tintColor
+-                } : {},
++                // Compose's own selected colors come from the wallpaper.
++                selectedTextColor: tintColor,
++                selectedLeadingIconColor: tintColor,
++                selectedContainerColor: theme.border,
+                 // Compose gives an unselected or disabled item the default group color. Match the group
+                 // color instead.
+                 containerColor: backgroundColor,
