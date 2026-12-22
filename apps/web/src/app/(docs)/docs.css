@@ -1,5 +1,5 @@
 @import "../../index.css";
-@import "../../fonts/dm-sans.css";
+@import "@fontsource-variable/dm-sans";
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 
@@ -13,7 +13,7 @@
   --accent: #eaeaea;
   --border: #e3e3e3;
 
-  --font-sans: "DM Sans", sans-serif;
+  --font-sans: "DM Sans Variable", sans-serif;
   --primary: var(--foreground);
   --primary-foreground: var(--background);
   --card-foreground: var(--foreground);
