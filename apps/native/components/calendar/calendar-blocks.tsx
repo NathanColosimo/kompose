@@ -345,13 +345,16 @@ function titleType(
   tight: boolean,
   { narrow, slim }: { narrow: boolean; slim: boolean }
 ) {
+  // In a line tighter than the font, Android puts the text lower than iOS,
+  // where a tight block cuts it off.
+  const place = tight ? "android:-top-0.5" : "";
   if (slim) {
-    return { line: 11, narrow, size: 9 };
+    return { line: 11, narrow, place, size: 9 };
   }
   if (narrow) {
-    return { line: 12, narrow, size: 10 };
+    return { line: 12, narrow, place, size: 10 };
   }
-  return { line: tight ? 12 : 14, narrow, size: 11 };
+  return { line: tight ? 12 : 14, narrow, place, size: 11 };
 }
 
 /**
@@ -485,6 +488,9 @@ function BlockTitle({
           setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
         }}
         style={blockType(type.size, type.line, scale)}
+        // Fills each line, as iOS does and `breakAtSoftHyphen` expects.
+        // Left alone, Android evens the lines out by breaking words early.
+        textBreakStrategy="simple"
       >
         {kept <= 0 || kept === words.length ? text : cutTitle(words, kept)}
       </Text>
@@ -757,7 +763,7 @@ function BlockText({
       {/* Short blocks keep one line: the time and details wrap onto a
           hidden second line when they don't fit beside the whole title. */}
       <View
-        className={`flex-row items-center gap-x-1 ${isShort ? "flex-wrap overflow-hidden" : ""}`}
+        className={`flex-row items-center gap-x-1 ${isShort ? "flex-wrap overflow-hidden" : ""} ${type.place}`}
         style={isShort ? { height: line * scale } : undefined}
       >
         <BlockTitle

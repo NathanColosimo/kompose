@@ -85,8 +85,11 @@ const ENDS_BETWEEN_WORDS = /[\s\-‐–—/]$/u;
 const SET_BREAK = "-\u200B";
 /** A line that ends at a drawn hyphen: a soft hyphen, or a set break. */
 const ENDS_AT_HYPHEN = /(?:\u00AD|-\u200B)$/u;
-/** A line that ends inside a word, past a soft hyphen in it ("plan\u00ADn"). */
-const PAST_SOFT_HYPHEN = /\u00AD[^\s\u00AD]+$/u;
+/**
+ * A line that ends inside a word, past a soft hyphen in it ("plan\u00ADn"),
+ * and past no break set after that one.
+ */
+const PAST_SOFT_HYPHEN = /\u00AD[^\s\u00AD\u200B]+$/u;
 
 /**
  * `text` with a break set at the last soft hyphen before the point where
