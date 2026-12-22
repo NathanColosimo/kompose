@@ -176,24 +176,30 @@ test("one meeting that cleared a field can show its series' own", async () => {
   ).toEqual(meeting);
 });
 
-test("a save fails when Google keeps what it cleared", async () => {
-  const event = {
-    colorId: "5",
-    end: { date: "2026-12-15" },
-    id: "dentist",
-    start: { date: "2026-12-14" },
-  };
-  spyOn(Events.prototype, "patch").mockResolvedValueOnce(event);
-  const google = makeGoogleCalendarService("test-token");
+test.each([{ colorId: null }, { recurrence: null }])(
+  "a save fails when Google keeps what it cleared: %j",
+  async (changes) => {
+    const event = {
+      colorId: "5",
+      end: { date: "2026-12-15" },
+      id: "dentist",
+      recurrence: ["RRULE:FREQ=WEEKLY"],
+      start: { date: "2026-12-14" },
+    };
+    spyOn(Events.prototype, "patch").mockResolvedValueOnce(event);
+    const google = makeGoogleCalendarService("test-token");
 
-  const result = await Effect.runPromise(
-    google
-      .updateEvent("primary", "dentist", { colorId: null }, "this", event)
-      .pipe(Effect.catchTag("GoogleApiError", (error) => Effect.succeed(error)))
-  );
+    const result = await Effect.runPromise(
+      google
+        .updateEvent("primary", "dentist", changes, "this", event)
+        .pipe(
+          Effect.catchTag("GoogleApiError", (error) => Effect.succeed(error))
+        )
+    );
 
-  expect(result).toMatchObject({ _tag: "GoogleApiError" });
-});
+    expect(result).toMatchObject({ _tag: "GoogleApiError" });
+  }
+);
 
 describe("a weekly series from October, at eight in the evening", () => {
   const series = {

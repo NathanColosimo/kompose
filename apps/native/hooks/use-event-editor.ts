@@ -369,7 +369,7 @@ export function useEventEditor({
         destinationCalendarId: current.calendar.calendarId,
         eventId: saved?.id ?? current.eventId,
         failureMessage: saved ? SAVED_NOT_MOVED : MOVE_FAILED,
-        scope,
+        scope: changes.recurrence === null ? "this" : scope,
       });
     }
 

@@ -206,7 +206,7 @@ export const EventChangesSchema = EventSchema.pick({
     description: textChangeSchema,
     end: EventSchema.shape.end.optional(),
     location: textChangeSchema,
-    recurrence: EventSchema.shape.recurrence.nullable(),
+    recurrence: z.array(z.string()).min(1).nullable().optional(),
     start: EventSchema.shape.start.optional(),
     summary: textChangeSchema,
   })

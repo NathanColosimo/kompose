@@ -815,7 +815,7 @@ export function EventEditPopover({
           failureMessage: edits.hasDataEdits
             ? SAVED_NOT_MOVED_MESSAGE
             : SAVE_FAILURE_MESSAGE,
-          scope,
+          scope: edits.variables.changes.recurrence === null ? "this" : scope,
         });
       }
     },

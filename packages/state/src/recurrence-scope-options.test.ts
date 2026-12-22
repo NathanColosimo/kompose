@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { EventSaveChanges } from "./recurrence-scope-options";
 import {
   chosenScope,
+  eventSaveDescription,
   eventSaveDisabledScopes,
 } from "./recurrence-scope-options";
 
@@ -33,6 +34,16 @@ describe("event save scopes", () => {
     expect(
       eventSaveDisabledScopes({ ...unchanged, calendarMoved: true })
     ).toEqual({ following: true, this: true });
+  });
+  test("what's left of a series that ends can move alone", () => {
+    const ended = { ...unchanged, patternChanged: true, repeatRemoved: true };
+    const moved = { ...ended, calendarMoved: true };
+    expect(eventSaveDisabledScopes(moved)).toEqual({ this: true });
+    // Whatever else changed, it says which events go.
+    expect(eventSaveDescription(moved)).toBe(eventSaveDescription(ended));
+    expect(eventSaveDescription({ ...moved, dateMoved: true })).toContain(
+      "removes every later event"
+    );
   });
   test("waits for the series before saving", () => {
     expect(

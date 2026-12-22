@@ -69,7 +69,10 @@ export function eventSaveDisabledScopes(
   return {
     ...(changes.patternChanged ? { this: true } : {}),
     ...(changes.dateMoved ? { all: true } : {}),
-    ...(changes.calendarMoved ? { following: true, this: true } : {}),
+    // What's left of a series that ends is one event, which moves alone.
+    ...(changes.calendarMoved && !changes.repeatRemoved
+      ? { following: true, this: true }
+      : {}),
   };
 }
 
@@ -79,6 +82,13 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
       ? "Couldn't load the series. Try again."
       : "Loading the series…";
   }
+  if (changes.repeatRemoved) {
+    return `This and following removes every later event. Entire series ${
+      changes.dateMoved
+        ? "keeps the series' date, so it can't apply a move to another day"
+        : "removes every event but the first"
+    }.`;
+  }
   if (changes.calendarMoved) {
     return changes.dateMoved
       ? "A new calendar applies to the entire series, which keeps its date. Save the new day and the new calendar separately."
@@ -86,9 +96,6 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
   }
   if (changes.dateMoved) {
     return "Entire series keeps the series' date, so it can't apply a move to another day.";
-  }
-  if (changes.repeatRemoved) {
-    return "This and following keeps this event alone. Entire series keeps only its first event.";
   }
   if (changes.patternChanged) {
     return "A new repeat applies from this occurrence on, or to the entire series.";

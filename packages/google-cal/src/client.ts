@@ -836,6 +836,7 @@ export function makeGoogleCalendarService(
       return yield* moveSingleEvent(calendarId, eventId, destinationCalendarId);
     }
 
+    yield* requireRecurringEvent(currentEvent);
     if (scope === "all") {
       return yield* moveSingleEvent(
         calendarId,
