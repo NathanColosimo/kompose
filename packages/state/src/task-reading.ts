@@ -6,6 +6,8 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Temporal } from "temporal-polyfill";
 import { dedupeLinks, getLinkDurationMinutes } from "./link-meta-utils";
 
+const TRAILING_HASH_PATTERN = /\s#$/u;
+
 export interface TaskFormValues {
   description: string;
   dueDate: Temporal.PlainDate | null;
@@ -16,6 +18,14 @@ export interface TaskFormValues {
   startTime: Temporal.PlainTime | null;
   tagIds: string[];
   title: string;
+}
+
+/**
+ * A title to compare with the one typed. A capital letter alone isn't worth a
+ * "Saves as", and nor is a "#" that a tag is about to follow.
+ */
+export function titleKey(title: string) {
+  return title.trim().replace(TRAILING_HASH_PATTERN, "").toLowerCase();
 }
 
 export function resolvedTitle(

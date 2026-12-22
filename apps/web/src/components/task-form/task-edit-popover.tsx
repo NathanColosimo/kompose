@@ -31,7 +31,11 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  resolvedTitle,
+  titleKey,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -991,9 +995,7 @@ function TaskFields({
             className="text-muted-foreground h-5 truncate pt-1 text-xs"
             title={savedTitle}
           >
-            {/* A capital letter alone isn't worth a line, as on the phone. */}
-            {savedTitle &&
-            savedTitle.toLowerCase() !== values.title.trim().toLowerCase()
+            {savedTitle && titleKey(savedTitle) !== titleKey(values.title)
               ? `Saves as ${savedTitle}`
               : null}
           </p>
