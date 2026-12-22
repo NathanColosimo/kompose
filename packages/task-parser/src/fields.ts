@@ -50,6 +50,7 @@ const TRAILING_JOINER_PATTERN =
 
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
+const HASH_PATTERN = /^[#@]/u;
 const CORRECTION_PATTERN =
   /\b(?:actually|make (?:it|that)|no (?:wait|sorry)|instead|i mean|scratch that|change (?:it|that) to)\b/iu;
 const WHEN_JOINER_PATTERN = new RegExp(
@@ -665,12 +666,31 @@ function scheduleAnchor(
 }
 
 /**
- * "Christmas" or "Errands" alone is the title too, and still the day or the
- * tag. A link alone leaves the title empty: its page has one.
+ * With no title words, a tag's own words are the title ("Errands tomorrow"),
+ * or else the whole text is ("Christmas"), and then it holds the note's words
+ * too. A link alone leaves the title empty, for its page to give, and so does
+ * "#home".
  */
-function titleOf(prose: string, links: string[], text: string) {
-  const title = cleanField(prose).replace(LEADING_TO_PATTERN, "");
-  return sentence(title || (links.length === 0 ? text.trim() : ""));
+function titleAndNote(
+  { links, prose }: ReturnType<typeof collectFields>,
+  spans: Span[],
+  text: string
+) {
+  const description = sentence(cleanField(prose.D)) || null;
+  const title = cleanField(prose.T).replace(LEADING_TO_PATTERN, "");
+  if (title || links.length > 0) {
+    return { description, title: sentence(title) };
+  }
+  const tags = spans.filter(({ label }) => label === "G");
+  const named = tags.find((tag) => !HASH_PATTERN.test(tag.text));
+  if (named) {
+    return { description, title: sentence(named.text) };
+  }
+  const rest = tags.reduce(
+    (left, tag) => left.replace(tag.text, "").replace("  ", " "),
+    text
+  );
+  return { description: null, title: sentence(cleanField(rest)) };
 }
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
@@ -719,7 +739,6 @@ export function resolveFields({
 
   return {
     allDay: takesWholeDays(anchor),
-    description: sentence(cleanField(prose.D)) || null,
     dueDate: due?.date ?? anchor?.lastDay ?? null,
     durationMinutes:
       parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
@@ -727,7 +746,7 @@ export function resolveFields({
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,
     startTime: repeat?.time ?? start?.time ?? null,
-    title: titleOf(prose.T, links, text),
+    ...titleAndNote(fields, original, text),
   };
 }
 

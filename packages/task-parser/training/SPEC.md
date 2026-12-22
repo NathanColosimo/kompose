@@ -9,7 +9,7 @@ labels. Generators, verifiers and the test set all follow it.
 
 | Field | Source |
 | --- | --- |
-| title | `T` spans, joined with a space, first letter capitalized |
+| title | `T` spans, joined with a space, first letter capitalized. With none: a tag's words, else the whole text without its "#tag"s |
 | description | `D` spans, joined with a space, first letter capitalized |
 | startDate, startTime | `S` span, resolved by the date grammar (src/datetime) |
 | dueDate | `U` span, resolved by the date grammar |

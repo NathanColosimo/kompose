@@ -860,7 +860,8 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    return { values, title: resolvedTitle(values, read) };
+    const title = resolvedTitle(values, read) || text;
+    return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
   const datesError = parent
@@ -939,7 +940,8 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.spans.every((span) => span.label === "T")
+          magic.parse.task?.title.toLowerCase() ===
+            magic.parse.task?.text.toLowerCase()
             ? text
             : title
         }

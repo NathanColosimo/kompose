@@ -412,23 +412,21 @@ describe("English words in the shipped parser", () => {
   });
 
   test.each([
-    ["Errands", "Errands", null],
-    ["Bills", "Bills", null],
-    ["Side project", "Side project", null],
-    ["Christmas", undefined, "2026-12-25"],
-    ["Mother's Day", undefined, "2027-05-09"],
-    ["Weekend", undefined, "2026-10-24"],
-    ["Mar", undefined, "2027-03-01"],
-    ["Phantom task", undefined, null],
-    ["Not this one", undefined, null],
-  ])("%s alone is the title", (input, tag, date) => {
-    const tags = [...TAGS, { id: "Bills", name: "Bills" }];
-    const result = parse(input, { now, tags });
+    ["Errands", "Errands", "Errands", null],
+    ["Side project tomorrow", "Side project", "Side project", "2026-10-24"],
+    ["Christmas", "Christmas", undefined, "2026-12-25"],
+    ["Christmas #home", "Christmas", "Home", "2026-12-25"],
+    ["#home", "", "Home", null],
+    ["Phantom task", "Phantom task", undefined, null],
+    ["The printer is out of ink", "The printer is out of ink", undefined, null],
+  ])("%s has no title words", (input, title, tag, date) => {
+    const result = parse(input, { now, tags: TAGS });
     expect([
       result.title,
+      result.description,
       result.tags[0]?.name,
       result.startDate?.toString() ?? null,
-    ]).toEqual([input, tag, date]);
+    ]).toEqual([title, null, tag, date]);
   });
 
   test("a link alone leaves the title to its page", () => {
