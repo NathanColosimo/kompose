@@ -1,6 +1,7 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
@@ -19,6 +20,22 @@ import { useTaskMutations } from "./use-tasks";
 function asWritten(description: string) {
   const { items, notes } = readChecklist(description);
   return writeChecklist(items, notes);
+}
+
+/**
+ * A task's saved description, read anew. A live update stops a read and
+ * starts the next, so it waits for the last.
+ */
+async function readSaved(client: QueryClient, id: string): Promise<string> {
+  await client.refetchQueries(
+    { queryKey: TASKS_QUERY_KEY },
+    { cancelRefetch: false }
+  );
+  if (client.isFetching({ queryKey: TASKS_QUERY_KEY }) > 0) {
+    return readSaved(client, id);
+  }
+  const tasks = client.getQueryData<Task[]>(TASKS_QUERY_KEY);
+  return tasks?.find((each) => each.id === id)?.description ?? "";
 }
 
 /**
@@ -59,25 +76,12 @@ export function useTaskChecklist({
     saved
   );
 
-  /** A live update stops a read and starts the next, so it waits for the last. */
-  async function readSaved(id: string): Promise<string> {
-    await queryClient.refetchQueries(
-      { queryKey: TASKS_QUERY_KEY },
-      { cancelRefetch: false }
-    );
-    if (queryClient.isFetching({ queryKey: TASKS_QUERY_KEY }) > 0) {
-      return readSaved(id);
-    }
-    const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-    return tasks?.find((each) => each.id === id)?.description ?? "";
-  }
-
   /** One after the other: two reading one list would each keep the other's item. */
   const takeOffSaved = useMutation({
     mutationFn: async ({ id, item }: { id: string; item: ChecklistItem }) => {
       // As it is now: more can have been saved since, here or on another device,
       // or the form left.
-      const list = await readSaved(id);
+      const list = await readSaved(queryClient, id);
       const shorter = withoutItem(list, item);
       if (shorter !== list) {
         await updateTask.mutateAsync({
