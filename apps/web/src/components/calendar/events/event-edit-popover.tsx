@@ -1,5 +1,6 @@
 "use client";
 
+import { Autocomplete } from "@base-ui/react";
 import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import {
@@ -103,7 +104,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
-  Combobox,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
@@ -1722,7 +1722,6 @@ function EventLocationCombobox({
   isSearching,
   mapsUrl,
   locationPopoverOpen,
-  onInputValueChange,
   onOpenChange,
   onValueChange,
   onFocusInput,
@@ -1737,9 +1736,8 @@ function EventLocationCombobox({
   isSearching: boolean;
   mapsUrl: string | null;
   locationPopoverOpen: boolean;
-  onInputValueChange: (value: string) => void;
   onOpenChange: (open: boolean) => void;
-  onValueChange: (value: string | null) => void;
+  onValueChange: Autocomplete.Root.Props<string>["onValueChange"];
   onFocusInput: () => void;
 }) {
   const locationId = useId();
@@ -1751,12 +1749,12 @@ function EventLocationCombobox({
       >
         Location
       </Label>
-      <Combobox
-        inputValue={location}
-        onInputValueChange={onInputValueChange}
+      {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
+      <Autocomplete.Root
         onOpenChange={onOpenChange}
         onValueChange={onValueChange}
         open={locationPopoverOpen}
+        value={location}
       >
         <div className="flex items-center gap-2">
           <div className="flex-1">
@@ -1801,7 +1799,7 @@ function EventLocationCombobox({
             </ComboboxEmpty>
           </ComboboxList>
         </ComboboxContent>
-      </Combobox>
+      </Autocomplete.Root>
     </div>
   );
 }
@@ -2459,27 +2457,15 @@ export function EventEditForm({
     );
   };
 
-  const handleLocationInputChange = useCallback(
-    (value: string) => {
-      hasUserEditedRef.current = true;
-      setValue("location", value, { shouldDirty: true });
-      if (value.trim().length >= 2) {
-        setLocationOpen(true);
-      } else {
-        setLocationOpen(false);
-      }
-    },
-    [setValue]
-  );
-
-  const handleLocationValueChange = useCallback(
-    (value: string | null) => {
-      if (!value) {
+  const handleLocationChange = useCallback(
+    (value: string, { reason }: { reason: string }) => {
+      // Base UI empties the box on Escape. Here Escape leaves the editor.
+      if (reason === "escape-key") {
         return;
       }
       hasUserEditedRef.current = true;
       setValue("location", value, { shouldDirty: true });
-      setLocationOpen(false);
+      setLocationOpen(reason === "input-change" && value.trim().length >= 2);
     },
     [setValue]
   );
@@ -2849,9 +2835,8 @@ export function EventEditForm({
             setLocationOpen(true);
           }
         }}
-        onInputValueChange={handleLocationInputChange}
         onOpenChange={handleLocationOpenChange}
-        onValueChange={handleLocationValueChange}
+        onValueChange={handleLocationChange}
         suggestions={locationSuggestions}
       />
       {guests}
