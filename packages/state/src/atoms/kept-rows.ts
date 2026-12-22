@@ -2,18 +2,24 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { nowZonedDateTimeAtom } from "./current-date";
 import { tasksQueryAtom } from "./tasks";
 
-const tasksByIdAtom = atom(
+export const tasksByIdAtom = atom(
   (get) =>
     new Map(get(tasksQueryAtom).data?.map((task) => [task.id, task] as const))
 );
 
-/** A task as it is now, for a list's row to show. */
+/**
+ * A task as it is now, for a list's row to show. One that's been deleted is
+ * as it was last, for the row that stays while its editor is open.
+ */
 export const taskAtomFamily = atomFamily((taskId: string) =>
-  atom((get) => get(tasksByIdAtom).get(taskId))
+  selectAtom<Map<string, Task>, Task | undefined>(
+    tasksByIdAtom,
+    (tasks, before) => tasks.get(taskId) ?? before
+  )
 );
 
 /**
@@ -29,9 +35,19 @@ export const keptRowsAtom = atom<ReadonlyMap<string, Task>>(new Map());
 export const listedTasksAtom = atom((get) => {
   const tasks = get(tasksQueryAtom).data ?? [];
   const kept = get(keptRowsAtom);
-  return kept.size === 0
-    ? tasks
-    : tasks.map((task) => kept.get(task.id) ?? task);
+  if (kept.size === 0) {
+    return tasks;
+  }
+  const placed = tasks.map((task) => kept.get(task.id) ?? task);
+  const deleted = [...kept.values()].filter(
+    ({ id }) => !get(tasksByIdAtom).has(id)
+  );
+  return deleted.length === 0
+    ? placed
+    : // The order the server lists them in.
+      [...placed, ...deleted].sort((a, b) =>
+        Temporal.Instant.compare(b.createdAt, a.createdAt)
+      );
 });
 
 /**

@@ -7,7 +7,12 @@ import { Temporal } from "temporal-polyfill";
 import { stateConfigAtom } from "../config";
 import { getTaskSections } from "../hooks/use-task-sections";
 import { timezoneAtom, todayTickAtom } from "./current-date";
-import { keptRowsAtom, listedNowAtom, listedTasksAtom } from "./kept-rows";
+import {
+  keptRowsAtom,
+  listedNowAtom,
+  listedTasksAtom,
+  taskAtomFamily,
+} from "./kept-rows";
 import { tasksQueryAtom } from "./tasks";
 
 const today = Temporal.PlainDate.from("2026-11-06");
@@ -18,6 +23,24 @@ beforeAll(() => {
 afterAll(() => {
   jest.useRealTimers();
 });
+
+/** A store that lists `tasks` as they are at each `load`. */
+function openStore(tasks: Partial<Task>[]) {
+  const store = createStore();
+  store.set(timezoneAtom, "UTC");
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: () => Promise.resolve(tasks.map((task) => ({ ...task }))),
+    }),
+  });
+  store.sub(listedNowAtom, () => undefined);
+  store.sub(listedTasksAtom, () => undefined);
+  const load = async () => {
+    await store.get(tasksQueryAtom).refetch();
+    jest.advanceTimersByTime(0);
+  };
+  return { load, store };
+}
 
 // Its editor is part of its row, and would close with the words in it.
 test("a kept task stays planned when it ends and when it's ticked elsewhere", async () => {
@@ -30,19 +53,7 @@ test("a kept task stays planned when it ends and when it's ticked elsewhere", as
     startTime: Temporal.PlainTime.from("10:00"),
     status: "todo",
   };
-  const store = createStore();
-  store.set(timezoneAtom, "UTC");
-  store.set(stateConfigAtom, {
-    orpc: createORPCClient<AppRouterClient>({
-      call: () => Promise.resolve([{ ...dentist }]),
-    }),
-  });
-  store.sub(listedNowAtom, () => undefined);
-  store.sub(listedTasksAtom, () => undefined);
-  const load = async () => {
-    await store.get(tasksQueryAtom).refetch();
-    jest.advanceTimersByTime(0);
-  };
+  const { load, store } = openStore([dentist]);
   const sections = () =>
     Object.entries(
       getTaskSections(store.get(listedTasksAtom), {
@@ -67,4 +78,30 @@ test("a kept task stays planned when it ends and when it's ticked elsewhere", as
 
   store.set(keptRowsAtom, new Map());
   expect(sections()).toEqual(["doneTasks"]);
+});
+
+test("a kept task that's deleted elsewhere stays in its place, as it was last", async () => {
+  const createdAt = Temporal.Now.instant();
+  const tasks: Partial<Task>[] = ["new", "dentist", "old"].map((id, hours) => ({
+    createdAt: createdAt.subtract({ hours }),
+    id,
+    title: id,
+  }));
+  const { load, store } = openStore(tasks);
+  const listed = () => store.get(listedTasksAtom).map(({ id }) => id);
+  const row = taskAtomFamily("dentist");
+  store.sub(row, () => undefined);
+
+  await load();
+  const dentist = store.get(row);
+  store.set(keptRowsAtom, new Map(dentist && [["dentist", dentist]]));
+  tasks[1] = { ...tasks[1], title: "Dentist at 3" };
+  await load();
+  tasks.splice(1, 1);
+  await load();
+  expect(listed()).toEqual(["new", "dentist", "old"]);
+  expect(store.get(row)?.title).toBe("Dentist at 3");
+
+  store.set(keptRowsAtom, new Map());
+  expect(listed()).toEqual(["new", "old"]);
 });

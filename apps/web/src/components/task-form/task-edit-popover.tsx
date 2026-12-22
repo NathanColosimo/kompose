@@ -11,6 +11,7 @@ import type {
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { taskAtomFamily } from "@kompose/state/atoms/kept-rows";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -89,6 +90,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import {
+  dropRowsAtom,
   keepRowsAtom,
   restartWaitAtom,
   useToggleDone,
@@ -204,9 +206,7 @@ export function TaskEditPopover({
   const [isAddingSubtask, setIsAddingSubtask] = useState(false);
   // Every row and block has an editor, so a closed one reads no more of the
   // list than this: it would be drawn again whenever any task changed.
-  const { data: over } = useTasksQuery({
-    select: (tasks) => tasks.find((other) => other.id === overId),
-  });
+  const over = useAtomValue(taskAtomFamily(overId ?? ""));
   const today = useAtomValue(todayPlainDateAtom);
   const shown = over ?? task;
   const showTask = (id: string) => setOverId(id === task.id ? null : id);
@@ -338,9 +338,11 @@ function TaskEditorCloseActions({
   onCancel,
   onSave,
   saveBlocked,
+  saveLabel,
 }: {
   onCancel: () => void;
   onSave: () => void;
+  saveLabel: string;
   /** The form can't be saved as is; the form says why. */
   saveBlocked: boolean;
 }) {
@@ -350,7 +352,7 @@ function TaskEditorCloseActions({
         Cancel
       </Button>
       <Button disabled={saveBlocked} onClick={onSave} size="sm" type="button">
-        Save
+        {saveLabel}
       </Button>
     </div>
   );
@@ -408,6 +410,7 @@ function TaskEditForm({
   useKeepGridLayout();
   const keepRows = useSetAtom(keepRowsAtom);
   const restartWait = useSetAtom(restartWaitAtom);
+  const dropRows = useSetAtom(dropRowsAtom);
   useMountEffect(() => {
     keepRows(initialTask.id);
     return restartWait;
@@ -419,12 +422,10 @@ function TaskEditForm({
   const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
-  );
+  const current = tasksQuery.data?.find((item) => item.id === initialTask.id);
+  const task = current ?? initialTask;
+  // Not while it closes, when this editor may have deleted it.
+  const isDeleted = open && tasksQuery.data !== undefined && !current;
   const parent = tasksQuery.data?.find(
     (other) => other.id === task.parentTaskId
   );
@@ -482,14 +483,15 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled: open && !isDeleted && !showTagScopeDialog && !showDeleteConfirm,
     },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    [isDeleted, open, showDeleteConfirm, showTagScopeDialog]
   );
 
   const saved = useMemo(
-    () => buildTaskEditValues(task, resolvedRecurrence),
-    [resolvedRecurrence, task]
+    // Saved as new, an occurrence would start a second series.
+    () => buildTaskEditValues(task, isDeleted ? null : resolvedRecurrence),
+    [isDeleted, resolvedRecurrence, task]
   );
   const form = useForm<TaskFormValues>({ defaultValues: saved });
   const { control, setValue, handleSubmit, getValues } = form;
@@ -522,27 +524,39 @@ function TaskEditForm({
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
-      updateTaskOrAsk({
-        id: task.id,
-        scope,
-        task: {
-          // Trimmed as on the phone: notes typed like a checklist item lose
-          // the blank line that kept them notes, and become checklist items.
-          description: values.description.trim() || null,
-          dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
-          links: values.links,
-          recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
-          tagIds: values.tagIds,
-          title: values.title.trim(),
-          ...extra,
-        },
-      });
+      const fields = {
+        // Trimmed as on the phone: notes typed like a checklist item lose
+        // the blank line that kept them notes, and become checklist items.
+        description: values.description.trim() || null,
+        dueDate: values.dueDate,
+        durationMinutes: normalizedDuration,
+        links: values.links,
+        recurrence: values.recurrence,
+        startDate: values.startDate,
+        startTime: values.startTime,
+        tagIds: values.tagIds,
+        title: values.title.trim(),
+      };
+      if (isDeleted) {
+        dropRows(task.id);
+        createTask.mutate({
+          ...fields,
+          parentTaskId: parent?.id,
+        });
+      } else {
+        updateTaskOrAsk({ id: task.id, scope, task: { ...fields, ...extra } });
+      }
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [
+      createTask,
+      dropRows,
+      isDeleted,
+      onClose,
+      parent?.id,
+      task,
+      updateTaskOrAsk,
+    ]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -583,15 +597,15 @@ function TaskEditForm({
       if (saveBlocked) {
         return;
       }
-      const decision = scopeDecisionFor(values);
-      if (decision.action === "prompt") {
+      const decision = isDeleted ? null : scopeDecisionFor(values);
+      if (decision?.action === "prompt") {
         askScope(decision.defaultScope);
         return;
       }
 
-      commitUpdate(values, decision.scope);
+      commitUpdate(values, decision?.scope ?? "this");
     },
-    [askScope, commitUpdate, saveBlocked, scopeDecisionFor]
+    [askScope, commitUpdate, isDeleted, saveBlocked, scopeDecisionFor]
   );
 
   // Mark done saves unsaved edits with it, so they're never dropped: in one
@@ -637,7 +651,7 @@ function TaskEditForm({
   // A tick or a move saves at once on this occurrence, as the row's own
   // checkbox does. Over unsaved notes or items it waits for Save with them.
   const arrangeChecklist = (description: string) => {
-    if (getValues("description") === (task.description ?? "")) {
+    if (!isDeleted && getValues("description") === (task.description ?? "")) {
       updateTask.mutate({ id: task.id, scope: "this", task: { description } });
     }
     setValue("description", description, { shouldDirty: true });
@@ -669,7 +683,7 @@ function TaskEditForm({
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={
-          canHaveSubtasks
+          canHaveSubtasks && !isDeleted
             ? (item) =>
                 createTask.mutate({
                   id: uuidv7(),
@@ -682,12 +696,14 @@ function TaskEditForm({
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           canHaveSubtasks ? (
-            <TaskSubtasks
-              onAdd={onAddSubtask}
-              onOpen={onShowTask}
-              parent={task}
-              subtasks={subtasks}
-            />
+            <div className="inert:opacity-50" inert={isDeleted}>
+              <TaskSubtasks
+                onAdd={onAddSubtask}
+                onOpen={onShowTask}
+                parent={task}
+                subtasks={subtasks}
+              />
+            </div>
           ) : null
         }
         values={form.watch()}
@@ -696,55 +712,66 @@ function TaskEditForm({
       <Separator />
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
       <div className="flex flex-wrap items-center gap-2">
-        <AlertDialog
-          onOpenChange={setShowDeleteConfirm}
-          open={showDeleteConfirm}
-        >
-          {/* An icon, so Delete, Mark done, Cancel and Save fit one row
+        {isDeleted ? (
+          // In the space of the two buttons, so nothing moves under a hand
+          // that is typing.
+          <p className="text-destructive flex-1 text-xs" role="alert">
+            This task no longer exists
+          </p>
+        ) : (
+          <>
+            <AlertDialog
+              onOpenChange={setShowDeleteConfirm}
+              open={showDeleteConfirm}
+            >
+              {/* An icon, so Delete, Mark done, Cancel and Save fit one row
                 in the 360px editor. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <AlertDialogTrigger asChild>
-                <Button
-                  aria-label="Delete task"
-                  className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  size="icon-sm"
-                  type="button"
-                  variant="outline"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </AlertDialogTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-          </Tooltip>
-          <TaskDeleteQuestion
-            isRecurring={isRecurring}
-            // Opened with Backspace, focus goes back to the editor it came
-            // from. (Radix would send it to the trash icon, whose tooltip
-            // would then take the next Escape.) Opened from the icon, it
-            // returns to the icon, as a dialog should.
-            onCloseAutoFocus={(e) => {
-              if (!deleteFromKeyRef.current) {
-                return;
-              }
-              e.preventDefault();
-              deleteFromKeyRef.current = false;
-              editorRef.current?.focus();
-            }}
-            onDelete={confirmDelete}
-            taskId={task.id}
-          />
-        </AlertDialog>
-        <TaskDoneButton
-          disabled={saveBlocked}
-          isDone={task.status === "done"}
-          onClick={handleToggleDone}
-        />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      aria-label="Delete task"
+                      className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                      size="icon-sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </AlertDialogTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Delete</TooltipContent>
+              </Tooltip>
+              <TaskDeleteQuestion
+                isRecurring={isRecurring}
+                // Opened with Backspace, focus goes back to the editor it came
+                // from. (Radix would send it to the trash icon, whose tooltip
+                // would then take the next Escape.) Opened from the icon, it
+                // returns to the icon, as a dialog should.
+                onCloseAutoFocus={(e) => {
+                  if (!deleteFromKeyRef.current) {
+                    return;
+                  }
+                  e.preventDefault();
+                  deleteFromKeyRef.current = false;
+                  editorRef.current?.focus();
+                }}
+                onDelete={confirmDelete}
+                taskId={task.id}
+              />
+            </AlertDialog>
+            <TaskDoneButton
+              disabled={saveBlocked}
+              isDone={task.status === "done"}
+              onClick={handleToggleDone}
+            />
+          </>
+        )}
         <TaskEditorCloseActions
           onCancel={onClose}
           onSave={handleSaveClick}
           saveBlocked={saveBlocked}
+          saveLabel={isDeleted ? "Save as new task" : "Save"}
         />
       </div>
 

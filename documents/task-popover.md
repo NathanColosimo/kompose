@@ -38,7 +38,8 @@ and the task side of the calendar's create popover. It is
 - The editor is part of its row or block and is lost with it. While it is
   open, the lists keep the row where it was (`keepRowsAtom`) and the hours
   grid keeps its layout (`GridEditContext`). A new place that shows tasks
-  needs the same.
+  needs the same. This holds for a task deleted elsewhere too, so the words
+  typed can be saved as a new task.
 
 ## Repeating tasks
 
