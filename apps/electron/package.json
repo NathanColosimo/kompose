@@ -19,6 +19,7 @@
     "electron-updater": "^6.8.12"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "catalog:",
     "@kompose/config": "workspace:*",
     "@types/node": "catalog:",
     "electron": "45.8.2",

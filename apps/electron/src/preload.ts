@@ -23,16 +23,16 @@ function subscribe<T>(
 }
 
 const desktop: DesktopBridge = {
+  changeShortcut: (accelerator) => invoke("changeShortcut", accelerator),
   dismissCommandBar: () => invoke("dismissCommandBar"),
   getReadyUpdate: () => invoke("getReadyUpdate"),
-  getShortcut: () => invoke("getShortcut"),
   installUpdate: () => invoke("installUpdate"),
   onOpenCalendarDay: (callback) => subscribe("onOpenCalendarDay", callback),
   onOpenTask: (callback) => subscribe("onOpenTask", callback),
   onUpdateReady: (callback) => subscribe("onUpdateReady", callback),
   openTask: (selection) => invoke("openTask", selection),
+  readShortcut: () => invoke("readShortcut"),
   resizeCommandBar: (height) => invoke("resizeCommandBar", height),
-  setShortcut: (id) => invoke("setShortcut", id),
   setTaskListenerReady: (ready) => invoke("setTaskListenerReady", ready),
   showMainWindow: () => invoke("showMainWindow"),
 };

@@ -1,91 +1,133 @@
 "use client";
 
-import type { DesktopCommandBarShortcutPresetId } from "@kompose/desktop";
-import { desktopCommandBarShortcutPresets } from "@kompose/desktop";
+import { DESKTOP_DEFAULT_SHORTCUT } from "@kompose/desktop";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { detectPlatform } from "@/app/(site)/(marketing)/download/platform";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { desktopBridge } from "@/lib/desktop";
-import { cn } from "@/lib/utils";
+import { pressedShortcut, shortcutLabel } from "./desktop-shortcut";
 import { SettingsSection } from "./settings-section";
 
 const shortcutKey = ["desktop-shortcut"] as const;
 
 export function DesktopShortcutSettings() {
   const queryClient = useQueryClient();
-  const shortcut = useQuery({
-    queryKey: shortcutKey,
-    queryFn: async () => {
-      try {
-        return await desktopBridge().getShortcut();
-      } catch (cause) {
-        throw new Error("Could not load the command bar shortcut.", { cause });
-      }
-    },
+  const platform = detectPlatform(
+    navigator.userAgent,
+    navigator.maxTouchPoints
+  );
+  const label = (accelerator: string) => shortcutLabel(accelerator, platform);
+  // The modifiers held so far, while the next keys pressed are the new shortcut.
+  const [held, setHeld] = useState<string | null>(null);
+  const recording = held !== null;
+  const { data: shortcut } = useQuery({
     networkMode: "always",
-    refetchOnWindowFocus: false,
+    queryFn: () => desktopBridge().readShortcut(),
+    queryKey: shortcutKey,
     retry: false,
   });
-  const save = useMutation({
-    mutationFn: (presetId: DesktopCommandBarShortcutPresetId) =>
-      desktopBridge().setShortcut(presetId),
+  const change = useMutation({
+    mutationFn: (accelerator: string) =>
+      desktopBridge().changeShortcut(accelerator),
     networkMode: "always",
-    onSuccess: async (_, presetId) => {
-      // A retry from the global error toast may still be reading the old choice.
-      await queryClient.cancelQueries({ queryKey: shortcutKey });
-      queryClient.setQueryData(shortcutKey, presetId);
-      toast.success("Shortcut updated.");
-    },
-    onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to update desktop command bar shortcut."
-      );
+    onSuccess: (works, accelerator) => {
+      if (works) {
+        queryClient.setQueryData(shortcutKey, { accelerator, works });
+      }
     },
   });
-  const isBusy = shortcut.isFetching || save.isPending;
-  const selectedPresetId = save.isPending ? save.variables : shortcut.data;
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (!recording || event.key === "Tab") {
+      return;
+    }
+    // The page's and the app menu's shortcuts wait while one is chosen.
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      setHeld(null);
+      return;
+    }
+    const pressed = pressedShortcut(event, platform);
+    if (pressed.accelerator) {
+      setHeld(null);
+      change.mutate(pressed.accelerator);
+    } else {
+      setHeld(pressed.held);
+    }
+  };
+
+  let problem: string | null = null;
+  if (change.data === false) {
+    problem = `${label(change.variables)} is already used by your system or another app. Try other keys.`;
+  } else if (change.isError) {
+    problem =
+      "The shortcut couldn't be changed. Restart Kompose and try again.";
+  } else if (shortcut?.works === false) {
+    problem =
+      "This shortcut doesn't work now: your system or another app uses it. Choose other keys.";
+  }
 
   return (
     <SettingsSection
-      description="Opens the command bar from anywhere on your computer."
+      description={
+        recording
+          ? `Press the keys together, with ${platform === "mac" ? "⌘, ⌃ or ⌥" : `Ctrl, Alt or ${label("Super")}`}. Esc keeps the old ones.`
+          : "Opens the command bar from anywhere on your computer."
+      }
       title="Command bar shortcut"
     >
-      {/* Disabling the radios while busy drops focus and breaks arrow keys. */}
-      <fieldset
-        aria-busy={isBusy}
-        className="divide-y transition-opacity aria-busy:opacity-50"
-      >
-        <legend className="sr-only">Command bar shortcut</legend>
-        {desktopCommandBarShortcutPresets.map((preset) => {
-          const isSelected = preset.id === selectedPresetId;
-          return (
-            <label
-              className="hover:bg-muted/50 has-focus-visible:bg-muted/50 flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm transition-colors"
-              key={preset.id}
-            >
-              <input
-                checked={isSelected}
-                className="sr-only"
-                name="command-bar-shortcut"
-                onChange={() => {
-                  if (!isBusy) {
-                    save.mutate(preset.id);
-                  }
-                }}
-                type="radio"
-                value={preset.id}
-              />
-              <Check className={cn("size-4", isSelected ? "" : "invisible")} />
-              <span className="flex-1">{preset.label}</span>
-              <span className="text-muted-foreground font-mono text-xs">
-                {preset.accelerator}
+      <div className="flex flex-col gap-2 px-4 py-3">
+        <div className="flex h-7 items-center gap-2">
+          <div aria-live="polite" className="flex-1 text-sm">
+            {recording ? (
+              <span className="text-muted-foreground">
+                {held ? `${label(held)}…` : "Press the new keys…"}
               </span>
-            </label>
-          );
-        })}
-      </fieldset>
+            ) : (
+              shortcut && (
+                <Kbd className="text-foreground h-6 px-2 text-xs">
+                  {label(shortcut.accelerator)}
+                </Kbd>
+              )
+            )}
+          </div>
+          {shortcut &&
+          !recording &&
+          shortcut.accelerator !== DESKTOP_DEFAULT_SHORTCUT ? (
+            <Button
+              onClick={() => change.mutate(DESKTOP_DEFAULT_SHORTCUT)}
+              variant="ghost"
+            >
+              Use {label(DESKTOP_DEFAULT_SHORTCUT)}
+            </Button>
+          ) : null}
+          {/* One button for both, so it keeps the focus that hears the keys. */}
+          <Button
+            onBlur={() => setHeld(null)}
+            onClick={() => {
+              change.reset();
+              setHeld(recording ? null : "");
+            }}
+            onKeyDown={handleKeyDown}
+            onKeyUp={(event) => {
+              if (recording) {
+                setHeld(pressedShortcut(event, platform).held);
+              }
+            }}
+            variant="outline"
+          >
+            {recording ? "Cancel" : "Change"}
+          </Button>
+        </div>
+        {problem && !recording ? (
+          <p className="text-destructive text-sm" role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </div>
     </SettingsSection>
   );
 }
