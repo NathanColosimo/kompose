@@ -14,7 +14,11 @@ const providers = [
 
 type SocialProvider = (typeof providers)[number];
 
-export function SocialAuthButtons() {
+export function SocialAuthButtons({
+  isCheckingSession,
+}: {
+  isCheckingSession: boolean;
+}) {
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
   const lastUsed = providers.find(({ id }) => id === lastUsedMethod);
   const signIn = useMutation<void, unknown, SocialProvider>({
@@ -31,6 +35,9 @@ export function SocialAuthButtons() {
     },
   });
 
+  const isSigningIn =
+    signIn.isPending || (signIn.isSuccess && isCheckingSession);
+
   return (
     <View className="gap-4">
       {signIn.isError ? (
@@ -46,9 +53,9 @@ export function SocialAuthButtons() {
 
       {providers.map((provider) => (
         <Button
-          disabled={signIn.isPending}
+          disabled={isSigningIn}
           key={provider.id}
-          loading={signIn.isPending && signIn.variables.id === provider.id}
+          loading={isSigningIn && signIn.variables.id === provider.id}
           onPress={() => signIn.mutate(provider)}
           variant={provider.variant}
         >
