@@ -1,0 +1,106 @@
+import { afterEach, beforeEach, expect, test, vi } from "bun:test";
+import { errorMessage } from "./errors";
+import { heardFromServer, withTimeLimit } from "./time-limit";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const TASKS_URL = "https://example.com/api/rpc/tasks/list";
+const UNREACHABLE =
+  "Couldn't reach Kompose. Check your connection and try again.";
+
+/** Lets `seconds` pass, and what they set off happen. */
+async function pass(seconds: number) {
+  for (let i = 0; i < seconds; i += 1) {
+    vi.advanceTimersByTime(1000);
+    // biome-ignore lint/performance/noAwaitInLoops: one second after another.
+    await Promise.resolve();
+  }
+}
+
+/** Asks for the tasks, and keeps what came of it. */
+function ask(answer?: Response) {
+  const result = { failure: "", text: "" };
+  const fetch = withTimeLimit(
+    (_url, { signal }) =>
+      new Promise((resolve, reject) => {
+        signal?.addEventListener("abort", () =>
+          reject(new Error("fetch failed: canceled"))
+        );
+        if (answer) {
+          resolve(answer);
+        }
+      })
+  );
+  const done = fetch(TASKS_URL, {})
+    .then((response) => response.text())
+    .then(
+      (text) => {
+        result.text = text;
+      },
+      (error) => {
+        result.failure = errorMessage(error);
+      }
+    );
+  return { done, result };
+}
+
+test("a request fails as a lost connection once the server has gone silent", async () => {
+  const { done, result } = ask();
+  await pass(14);
+  expect(result.failure).toBe("");
+  await pass(1);
+  await done;
+  expect(result.failure).toBe(UNREACHABLE);
+});
+
+test("a slow save waits while the live stream speaks, for a minute at most", async () => {
+  const { done, result } = ask();
+  for (let i = 0; i < 5; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: one keepalive after another.
+    await pass(10);
+    heardFromServer();
+  }
+  await pass(9);
+  expect(result.failure).toBe("");
+  await pass(1);
+  await done;
+  expect(result.failure).toBe(UNREACHABLE);
+});
+
+test("a long answer on a slow line is read to its end", async () => {
+  let line: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      line = controller;
+    },
+  });
+  const { done, result } = ask(new Response(body));
+  const bytes = new TextEncoder().encode("Call the café");
+  for (const byte of bytes) {
+    // biome-ignore lint/performance/noAwaitInLoops: one piece after another.
+    await pass(10);
+    line?.enqueue(new Uint8Array([byte]));
+  }
+  line?.close();
+  await done;
+  expect(result).toEqual({ failure: "", text: "Call the café" });
+});
+
+test("a live stream that has opened has no limit here, and its caller can still stop it", async () => {
+  let signal: AbortSignal | null | undefined;
+  const fetch = withTimeLimit((_url, init) => {
+    signal = init.signal;
+    return Promise.resolve(
+      new Response(new ReadableStream(), {
+        headers: { "content-type": "text/event-stream" },
+      })
+    );
+  });
+  const caller = new AbortController();
+  await fetch(TASKS_URL, { signal: caller.signal });
+  await pass(90);
+  expect(signal?.aborted).toBe(false);
+  caller.abort();
+  expect(signal?.aborted).toBe(true);
+});
