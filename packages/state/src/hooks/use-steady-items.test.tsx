@@ -15,12 +15,14 @@ afterAll(() => {
 const monday = "2026-11-09";
 const tuesday = "2026-11-10";
 
-function itemsOf(...tasks: [title: string, day: string, time: string][]) {
+function itemsOf(
+  ...tasks: [title: string, day: string, time: string, minutes?: number][]
+) {
   const { allDay, timed } = tasksByDay(
     tasks.map(
-      ([title, day, time]) =>
+      ([title, day, time, durationMinutes = 30]) =>
         ({
-          durationMinutes: 30,
+          durationMinutes,
           id: title.toLowerCase().slice(0, 4),
           startDate: Temporal.PlainDate.from(day),
           startTime: Temporal.PlainTime.from(time),
@@ -82,5 +84,22 @@ test("while an editor is open, a row stays in its place and shows its item as it
   expect(rows()).toEqual(["Lunch with Ana", "Walk"]);
   await act(() => close?.());
   expect(rows()).toEqual(["Call", "Walk"]);
+  await act(() => renderer?.unmount());
+});
+
+test("an item over midnight that moved shows when it starts", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(<List items={itemsOf(["Lunch", monday, "12:00"])} />);
+  });
+  await act(() => {
+    list?.pin();
+  });
+  await act(() =>
+    renderer?.update(<List items={itemsOf(["Lunch", tuesday, "23:00", 120])} />)
+  );
+  const [lunch] = list ? dayItemsInOrder(monday, list.placed) : [];
+  const now = lunch && list?.latest(lunch, monday);
+  expect(now?.type === "task" && now.item.segmentStart.hour).toBe(23);
   await act(() => renderer?.unmount());
 });

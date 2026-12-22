@@ -5,14 +5,20 @@ import { itemKey } from "../agenda-rows";
 import type { DayItem, ItemsByDay } from "../day-items";
 import { dayItemsInOrder } from "../day-items";
 
-/** Each item under its day and, for one that has moved to another, on its own. */
+/**
+ * Each item under its day and, for one that has moved to another, on its own:
+ * its first day's part.
+ */
 function rowsByKey(items: ItemsByDay) {
   const rows = new Map<string, DayItem>();
   const days = Object.values(items).flatMap((byDay) => [...byDay.keys()]);
-  for (const day of new Set(days)) {
+  for (const day of [...new Set(days)].sort()) {
     for (const row of dayItemsInOrder(day, items)) {
-      rows.set(itemKey(row), row);
-      rows.set(`${day} ${itemKey(row)}`, row);
+      const key = itemKey(row);
+      rows.set(`${day} ${key}`, row);
+      if (!rows.has(key)) {
+        rows.set(key, row);
+      }
     }
   }
   return rows;
