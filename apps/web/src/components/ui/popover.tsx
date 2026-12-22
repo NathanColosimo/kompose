@@ -30,6 +30,13 @@ function PopoverContent({
           className
         )}
         data-slot="popover-content"
+        // It's gone only once its animation ends. If something else opened
+        // meanwhile and has the focus, taking that back would close it.
+        onCloseAutoFocus={(event) => {
+          if (document.activeElement !== document.body) {
+            event.preventDefault();
+          }
+        }}
         sideOffset={sideOffset}
         {...props}
       />
