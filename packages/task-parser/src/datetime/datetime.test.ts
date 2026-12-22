@@ -41,7 +41,6 @@ test.each([
   ["friday aftern", "oon"],
   ["friday eveni", "ng"],
   ["this weeke", "nd"],
-  ["next wee", "k"],
   ["every weekd", "ay"],
   ["every mont", "h"],
 ])("%s(%s) reads the same at every letter", (typed, rest) => {

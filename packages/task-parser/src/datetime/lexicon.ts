@@ -125,7 +125,6 @@ const SHORTHANDS = {
   until: "til till untill",
   valentine: "vday",
   wednesday: "weds",
-  week: "wee",
   weekday: "weekd",
   weekend: "weeke wknd wkend",
   weekends: "wkends wknds",
