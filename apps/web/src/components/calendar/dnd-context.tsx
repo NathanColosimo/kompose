@@ -361,8 +361,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       store.set(dragAtom, { data, landing, place });
       // Not at the drag's start, whose end can go unreported (dnd.md).
       const press = getEventCoordinates(activatorEvent);
-      if (press) {
-        stopEdgeScrollRef.current ??= startEdgeScroll(
+      // `??=` would keep the React Compiler from compiling the provider.
+      if (press && !stopEdgeScrollRef.current) {
+        stopEdgeScrollRef.current = startEdgeScroll(
           press.y,
           data.type === "google-event"
         );
