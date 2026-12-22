@@ -113,7 +113,13 @@ test("a following edit with new defaults cannot silently revert on day 53", () =
     completed(renamed),
     mixed,
     completed(mixed),
+    [
+      master,
+      ...rows.slice(1, -1),
+      ...completed([{ ...row(52), title: "Run" }]),
+    ],
     [master, row(2), ...retagged, row(52)],
+    [master, row(2), ...completed(retagged), row(52)],
   ]) {
     expect(auditTaskSeries(series, now)).toMatchObject([
       { review: ["uncertain defaults"] },
