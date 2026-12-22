@@ -3,11 +3,8 @@ import type {
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
-import type { ChecklistItem, TakenItem } from "@kompose/state/checklist";
-import { takenItem, withItem, withoutItem } from "@kompose/state/checklist";
-import { errorMessage } from "@kompose/state/errors";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
+import { useTaskChecklist } from "@kompose/state/hooks/use-task-checklist";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -22,9 +19,7 @@ import {
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
-import { useState } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { useAskFailedAdd } from "@/lib/failed-add";
@@ -156,31 +151,24 @@ export function useTaskEditor({
   reading: TitleReading | null;
   task: Task | null;
 }) {
-  const queryClient = useQueryClient();
   const tasksQuery = useTasksQuery();
-  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
-    useTaskMutations();
+  const { createTask, deleteTask, updateTaskOrAsk } = useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
   const askFailedAdd = useAskFailedAdd();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
   const draft = { ...untouched, ...edits };
-  const [movingItems, setMovingItems] = useState<
-    (TakenItem & { wasSaved: boolean })[]
-  >([]);
-  const saved = task?.description ?? "";
-  /**
-   * `description` as it is saved: an item becoming a subtask stays on the
-   * list until its subtask is in and, if it was saved, taken off the saved one.
-   */
-  const withMovingItems = (description: string) =>
-    movingItems
-      .filter(
-        ({ item, wasSaved }) =>
-          !wasSaved || withoutItem(saved, item.text) !== saved
-      )
-      .reduceRight(withItem, description);
+  const { arrangeChecklist, makeSubtask, withMovingItems } = useTaskChecklist({
+    changeDescription: (change) =>
+      updateDraft((current) => ({
+        ...current,
+        description: change(current.description),
+      })),
+    description: draft.description,
+    onSubtaskFailed: Alert.alert,
+    task,
+  });
   const written = {
     ...draft,
     description: withMovingItems(draft.description),
@@ -299,61 +287,6 @@ export function useTaskEditor({
     });
   };
 
-  /**
-   * A checklist item becomes a subtask with its text, and `description` is
-   * the list without it. Shown at once, but saved only once the subtask is
-   * in: until then the item's text is nowhere else.
-   */
-  async function makeSubtask(
-    { id }: Task,
-    item: ChecklistItem,
-    description: string
-  ) {
-    const moving = {
-      ...takenItem(written.description, item),
-      wasSaved: withoutItem(saved, item.text) !== saved,
-    };
-    setMovingItems((current) => [...current, moving]);
-    updateDraft((current) => ({ ...current, description }));
-    const error = await createTask
-      .mutateAsync({
-        failureMessage: null,
-        parentTaskId: id,
-        status: item.done ? "done" : "todo",
-        title: item.text,
-      })
-      .then(
-        () => null,
-        (reason: Error) => reason
-      );
-    if (error) {
-      updateDraft((current) => ({
-        ...current,
-        description: withItem(current.description, moving),
-      }));
-      Alert.alert(
-        `Couldn't make “${item.text}” a subtask`,
-        // One never saved is gone if the page was left without saving it.
-        errorMessage(error) +
-          (moving.wasSaved ? "\n\nIt's still on the checklist." : "")
-      );
-    } else {
-      // As it is now: more can have been saved since, or the page left.
-      const list =
-        queryClient
-          .getQueryData<Task[]>(TASKS_QUERY_KEY)
-          ?.find((each) => each.id === id)?.description ?? "";
-      const left = withoutItem(list, item.text);
-      if (left !== list) {
-        // A failure has shown its alert, and leaves ✓ to save it.
-        await updateTask
-          .mutateAsync({ id, scope: "this", task: { description: left } })
-          .catch(() => undefined);
-      }
-    }
-    setMovingItems((current) => current.filter((each) => each !== moving));
-  }
-
   function save() {
     if (!canSave) {
       return;
@@ -386,19 +319,6 @@ export function useTaskEditor({
     }
   }
 
-  // On a saved task a tick or a reorder saves at once, as the Done circle
-  // does. Over unsaved notes or items it waits for ✓ with them.
-  function arrangeChecklist(description: string) {
-    if (task && written.description === saved) {
-      updateTask.mutate({
-        id: task.id,
-        scope: "this",
-        task: { description: withMovingItems(description) },
-      });
-    }
-    updateDraft((current) => ({ ...current, description }));
-  }
-
   function requestDelete() {
     if (!task) {
       return;
@@ -416,10 +336,7 @@ export function useTaskEditor({
     canSave,
     draft,
     hasChanges,
-    makeSubtask: canNest
-      ? (item: ChecklistItem, description: string) =>
-          makeSubtask(task, item, description)
-      : undefined,
+    makeSubtask: canNest ? makeSubtask : undefined,
     parent,
     requestDelete,
     save,
