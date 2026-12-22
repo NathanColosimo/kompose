@@ -208,9 +208,9 @@
      might show it each time a finger starts a scroll on a button. */
   @media (hover: hover) and (pointer: fine) {
     :is(button:enabled, a[data-slot="button"]):active:not(
-        .event-surface,
-        [data-day-column] :not([data-slot="checkbox"])
-      ) {
+      .event-surface,
+      [data-day-column] :not([data-slot="checkbox"])
+    ) {
       opacity: 0.6;
     }
   }
