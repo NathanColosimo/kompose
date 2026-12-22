@@ -8,7 +8,7 @@ import {
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
 import { Check } from "lucide-react-native";
-import React from "react";
+import type React from "react";
 import {
   Keyboard,
   Pressable,
@@ -53,6 +53,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
@@ -344,7 +345,7 @@ export function TaskEditor({
 }) {
   return (
     <TaskForm
-      editsState={React.useState<TaskEdits>({})}
+      editsState={useKeptState<TaskEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       parentTaskId={task.parentTaskId}
@@ -369,7 +370,7 @@ export function NewTaskEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = useKeptState<TaskEdits>("edits", title ? { title } : {});
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
     day: (parentTaskId && initialDraft.startDate) || undefined,
@@ -459,7 +460,10 @@ function TaskForm({
 
   // While the title has the keyboard the tags are on the keyboard's row, and
   // the form has no Tags card.
-  const [isTitleFocused, setIsTitleFocused] = React.useState(opensTyping);
+  const [isTitleFocused, setIsTitleFocused] = useKeptState(
+    "typing",
+    opensTyping
+  );
   function setTitleFocus(focused: boolean) {
     if (focused !== isTitleFocused) {
       animateFormLayout();
@@ -467,7 +471,10 @@ function TaskForm({
     }
   }
 
-  const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
+  const [openPicker, setOpenPicker] = useKeptState<OpenPicker | null>(
+    "picker",
+    null
+  );
   function togglePicker(picker: OpenPicker) {
     Keyboard.dismiss();
     animateFormLayout();
@@ -502,6 +509,7 @@ function TaskForm({
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={opensTyping}
+                name="title"
                 onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
                   updateDraft((current) => ({ ...current, title }))

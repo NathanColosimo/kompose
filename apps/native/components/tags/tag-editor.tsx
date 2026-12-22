@@ -3,7 +3,6 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
-import React from "react";
 import { Alert, Pressable, View } from "react-native";
 import {
   EditorBar,
@@ -15,6 +14,7 @@ import {
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { TagColorPicker } from "./tag-color-picker";
 import { TagGlyph } from "./tag-glyph";
@@ -65,7 +65,8 @@ function TagTasksRow({ tagId }: { tagId: string }) {
 export function TagEditor({ tag }: { tag: TagSelect | null }) {
   const { createTag, deleteTag, updateTag } = useTags();
 
-  const [draft, setDraft] = React.useState<TagDraft>(
+  const [draft, setDraft] = useKeptState<TagDraft>(
+    "draft",
     tag ?? { color: null, icon: "Tag", name: "" }
   );
   const name = draft.name.trim();
@@ -115,6 +116,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
                 autoCorrect={false}
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={!tag}
+                name="name"
                 onChangeText={(next) =>
                   setDraft((current) => ({ ...current, name: next }))
                 }

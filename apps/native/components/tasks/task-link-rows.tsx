@@ -10,6 +10,7 @@ import {
 import { Image } from "expo-image";
 import { Link2, X } from "lucide-react-native";
 import React from "react";
+import type { TextInputInstance } from "react-native";
 import {
   ActivityIndicator,
   Linking,
@@ -21,6 +22,7 @@ import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { useKeptCaret, useKeptState } from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
 
@@ -102,7 +104,9 @@ export function TaskLinkRows({
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
   const { parseLink } = useTaskMutations();
-  const [input, setInput] = React.useState("");
+  const [input, setInput] = useKeptState("link", "");
+  const field = React.useRef<TextInputInstance>(null);
+  const caret = useKeptCaret("link", field, { onBlur: () => addLink(input) });
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
 
@@ -177,14 +181,15 @@ export function TaskLinkRows({
           autoCorrect={false}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
-          onBlur={() => addLink(input)}
           onChangeText={setInput}
           onSubmitEditing={() => addLink(input)}
           placeholder="Add a link"
           placeholderTextColor={placeholderColor}
+          ref={field}
           returnKeyType="done"
           style={{ color: textColor }}
           value={input}
+          {...caret.props}
         />
       </FormItem>
     </FormSection>

@@ -2,10 +2,24 @@ import { usePreventRemove, useRouter } from "expo-router";
 import { Alert } from "react-native";
 import { useIsInInspector } from "@/lib/layout";
 
+let isAsking = false;
+
+/**
+ * One question at a time: when React replays an update, the router reports the
+ * same way out twice, each time with a new action.
+ */
 export function askDiscard(discard: () => void) {
+  if (isAsking) {
+    return;
+  }
+  isAsking = true;
+  const answer = (then?: () => void) => () => {
+    isAsking = false;
+    then?.();
+  };
   Alert.alert("Discard changes?", undefined, [
-    { style: "cancel", text: "Keep editing" },
-    { onPress: discard, style: "destructive", text: "Discard" },
+    { onPress: answer(), style: "cancel", text: "Keep editing" },
+    { onPress: answer(discard), style: "destructive", text: "Discard" },
   ]);
 }
 

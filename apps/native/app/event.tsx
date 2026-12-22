@@ -1,13 +1,13 @@
-import { Redirect, useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams, useRoute } from "expo-router";
 import { useAtomValue } from "jotai";
-import { useState } from "react";
+import { useEffect } from "react";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import {
   EventEditor,
   NewEventEditor,
 } from "@/components/calendar/event-editor";
 import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
-import { useIsInInspector } from "@/lib/layout";
+import { useKeptState } from "@/hooks/use-kept-state";
 
 function isSameEvent(a: EventDraft | null, b: EventDraft | null) {
   return a?.mode === "edit" && b?.mode === "edit" && a.eventId === b.eventId;
@@ -16,14 +16,18 @@ function isSameEvent(a: EventDraft | null, b: EventDraft | null) {
 export default function EventScreen() {
   const latest = useAtomValue(eventEditorDraftAtom);
   const params = useLocalSearchParams<{ title?: string; without?: string }>();
-  // In the inspector the page keeps its event: another event's draft is set
-  // before that page takes this one's place, which "Discard changes?" may
+  // Built ahead of its press, the page shows whichever event is pressed.
+  // Once open it keeps its event: a press on another sets that one's draft
+  // before its page takes this one's place, which "Discard changes?" may
   // stop. Its own event's changes (an invitation answered) still come.
-  const [draft, setDraft] = useState(latest);
-  const followsLatest = !useIsInInspector() || isSameEvent(latest, draft);
-  if (followsLatest && latest !== draft) {
-    setDraft(latest);
-  }
+  const [own, setOwn] = useKeptState<EventDraft | null>("event", null);
+  const draft = own && !isSameEvent(latest, own) ? own : latest;
+  const isOpen = !useRoute().isPreloaded;
+  useEffect(() => {
+    if (isOpen) {
+      setOwn(draft);
+    }
+  }, [draft, isOpen, setOwn]);
   if (!draft) {
     return <Redirect href="/calendar" />;
   }

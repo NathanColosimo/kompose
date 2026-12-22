@@ -128,14 +128,14 @@ from its route params and clears them:
     open page opens it itself; then it stacks.
   - "Discard changes?" goes through `usePreventRemove`, in the inspector
     only: on a phone it would take over iOS's own Back, which slides back
-    without waiting for JavaScript. A dev build runs its callback twice
-    (React re-runs expo-router's reducer); a Release build asks once.
-  - An event's draft is a global atom set before the push, so an event page
-    in the inspector holds its own event. Otherwise another event's press
-    replaced it under "Discard changes?".
+    without waiting for JavaScript.
+  - An event's draft is a global atom set before the push, so an open event
+    page holds its own event. Otherwise another event's press replaced it
+    under "Discard changes?".
   - The root stack is a different navigator on each side of 700 pt, so an
-    open page is drawn afresh when the window crosses it, and its unsaved
-    changes are lost.
+    open page is built again when the window crosses it. What must survive
+    that is kept with `useKeptState`, and a field's keyboard and caret with
+    `useKeptCaret`; `useState` starts again.
   - A page built on press-in (`prefetchPage`) is built in the inspector only
     where it would stack; one that replaces is drawn in another place.
   - A form builds its pickers once the column has slid in: built during the
