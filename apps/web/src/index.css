@@ -203,6 +203,15 @@
     @apply bg-background text-foreground font-sans;
   }
 
+  /* A press shows before it's let go, as in the iPhone app. Not in the hours,
+     where it may be a drag. A touch screen has its own highlight, which a
+     scroll doesn't set off. */
+  @media (hover: hover) and (pointer: fine) {
+    button:enabled:active:not([data-day-column] *) {
+      opacity: 0.6;
+    }
+  }
+
   @supports (overscroll-behavior-y: none) {
     html:has([data-dashboard-layout]),
     body:has([data-dashboard-layout]) {
