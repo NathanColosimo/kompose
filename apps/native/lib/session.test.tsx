@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { googleAccountsDataAtom } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   defaultScheduler,
@@ -36,16 +39,16 @@ const rpc = mock((url: string) =>
 mock.module("expo/fetch", () => ({ fetch: rpc }));
 
 let client: QueryClient;
-let deleteTask: ReturnType<typeof useTasks>["deleteTask"];
+let deleteTask: ReturnType<typeof useTaskMutations>["deleteTask"];
 const renders: string[][] = [];
 function Stack() {
   client = useQueryClient();
-  const tasks = useTasks();
-  deleteTask = tasks.deleteTask;
+  const tasks = useTasksQuery();
+  ({ deleteTask } = useTaskMutations());
   const accounts = useAtomValue(googleAccountsDataAtom);
   renders.push([
     ...accounts.map((account) => account.accountId),
-    ...(tasks.tasksQuery.data?.map((task) => task.title) ?? []),
+    ...(tasks.data?.map((task) => task.title) ?? []),
   ]);
   return null;
 }

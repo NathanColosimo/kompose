@@ -4,7 +4,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
 import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
@@ -90,7 +90,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
   const placeholderColor = useColor("textMuted");
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const tasks = useTasks().tasksQuery.data ?? [];
+  const tasks = useTasksQuery().data ?? [];
   const [view, setView] = useState<"root" | "search-tasks">("root");
   const [text, setText] = useState("");
   const [highlighted, setHighlighted] = useState(0);

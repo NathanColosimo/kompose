@@ -2,7 +2,10 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
@@ -35,7 +38,8 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = getSystemTimeZone();
-  const { deleteTask, tasksQuery, updateTaskOrAsk } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   const { mutate: remove } = deleteTask;
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 

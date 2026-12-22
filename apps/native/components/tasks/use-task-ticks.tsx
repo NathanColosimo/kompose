@@ -1,5 +1,8 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import React from "react";
 import type { Temporal } from "temporal-polyfill";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
@@ -9,7 +12,8 @@ import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 const COMPLETE_BEAT_MS = 100;
 
 export function useTaskTicks() {
-  const { tasksQuery, updateTask, updateTaskOrAsk } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { updateTask, updateTaskOrAsk } = useTaskMutations();
   // A mutation is a new object on every render; its functions are not, and
   // the rows of a list are drawn again when what they call changes.
   const { mutate: update, mutateAsync: updateAndWait } = updateTask;

@@ -5,7 +5,7 @@ import type {
   TaskUpdateDecoded,
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
   Check,
@@ -47,7 +47,7 @@ export function TaskActionMenu({
   task: TaskSelectDecoded;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { deleteTask, updateTaskOrAsk } = useTasks();
+  const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 

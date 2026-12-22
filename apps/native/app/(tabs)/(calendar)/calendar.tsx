@@ -38,7 +38,11 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  taskQuestionAtom,
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { questionBeforeUpdate } from "@kompose/state/subtasks";
 import {
   nearestSlotMinutes,
@@ -630,12 +634,12 @@ export default function CalendarTab() {
   // Tasks: use the same query source as mutations to avoid stale editor state.
   // The mutation object is new on every render and `mutate` is not; the day
   // columns are redrawn when a handler they take changes.
+  const tasksQuery = useTasksQuery();
   const {
     deleteTask: { mutate: removeTask },
-    tasksQuery,
     updateTask: { mutate: mutateTask },
     updateTaskOrAsk,
-  } = useTasks();
+  } = useTaskMutations();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 

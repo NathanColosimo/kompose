@@ -1,6 +1,9 @@
 "use client";
 
-import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  taskQuestionAtom,
+  useTaskMutations,
+} from "@kompose/state/hooks/use-tasks";
 import { useAtom } from "jotai";
 import {
   AlertDialog,
@@ -20,7 +23,7 @@ import { Button } from "@/components/ui/button";
  */
 export function TaskQuestionDialog() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
-  const { updateTaskOrAsk } = useTasks();
+  const { updateTaskOrAsk } = useTaskMutations();
   if (!question) {
     return null;
   }

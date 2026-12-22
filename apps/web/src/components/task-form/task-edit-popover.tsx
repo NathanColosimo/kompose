@@ -14,7 +14,10 @@ import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -195,9 +198,12 @@ export function TaskEditPopover({
   // shown over the task's own form, which keeps its unsaved edits underneath.
   const [overId, setOverId] = useState<string | null>(null);
   const [isAddingSubtask, setIsAddingSubtask] = useState(false);
-  const { tasksQuery } = useTasks();
+  // Every row and block has an editor, so a closed one reads no more of the
+  // list than this: it would be drawn again whenever any task changed.
+  const { data: over } = useTasksQuery({
+    select: (tasks) => tasks.find((other) => other.id === overId),
+  });
   const today = useAtomValue(todayPlainDateAtom);
-  const over = tasksQuery.data?.find((other) => other.id === overId);
   const shown = over ?? task;
   const showTask = (id: string) => setOverId(id === task.id ? null : id);
 
@@ -416,8 +422,9 @@ function TaskEditForm({
 }) {
   useKeepGridLayout();
   const committed = useRef(false);
-  const { createTask, deleteTask, tasksQuery, updateTask, updateTaskOrAsk } =
-    useTasks();
+  const tasksQuery = useTasksQuery();
+  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
+    useTaskMutations();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = useMemo(
@@ -797,7 +804,7 @@ export function TaskCreateForm({
   parent?: TaskSelectDecoded;
 }) {
   const submitted = useRef(false);
-  const { createTask } = useTasks();
+  const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
     buildTaskCreateValues(initialValues)
@@ -960,7 +967,7 @@ function TaskFields({
   /** The task's subtasks, under its notes. */
   subtasks?: ReactNode;
 }) {
-  const { parseLink } = useTasks();
+  const { parseLink } = useTaskMutations();
   const setDescription = (next: string) => setField("description", next);
   const {
     description,

@@ -1,7 +1,7 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import type { ReadField } from "@kompose/state/reading-without";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
@@ -142,7 +142,7 @@ export function TaskComposer({
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const { tagsQuery } = useTags();
-  const { deleteTask } = useTasks();
+  const { deleteTask } = useTaskMutations();
   const composer = useComposer();
 
   const [linkedGiven, setLinkedGiven] = React.useState<NewTaskGiven | null>(

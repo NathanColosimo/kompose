@@ -5,7 +5,10 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
@@ -143,8 +146,9 @@ export function useTaskEditor({
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
-  const { createTask, deleteTask, tasksQuery, updateTask, updateTaskOrAsk } =
-    useTasks();
+  const tasksQuery = useTasksQuery();
+  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
+    useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
@@ -238,7 +242,7 @@ export function useTaskEditor({
       seriesMasterId: null,
       status: "todo",
     });
-    // A failed add has shown its alert (`useTasks`).
+    // A failed add has shown its alert (`useTaskMutations`).
     created.catch(() => undefined);
     onCreate?.(final, created);
   }

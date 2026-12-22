@@ -1,5 +1,8 @@
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
@@ -11,7 +14,8 @@ export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const { tasksQuery, updateTask } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { updateTask } = useTaskMutations();
   const tasks = (tasksQuery.data ?? []).filter((task) =>
     selected?.has(task.id)
   );

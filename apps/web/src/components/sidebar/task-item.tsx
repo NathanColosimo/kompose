@@ -8,7 +8,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
   formatScheduledAt,
@@ -54,7 +54,7 @@ export const TaskItem = memo(function TaskItemInner({
     id: `task-${task.id}`,
   });
 
-  const { updateTaskOrAsk } = useTasks();
+  const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
