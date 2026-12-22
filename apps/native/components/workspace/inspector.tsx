@@ -76,15 +76,17 @@ function InspectorContent(
   // calendar's move and the slides: the calendar showed a sidebar's width
   // too far right, then jumped.
   const offScreen = over ? width + SHADOW_PT : width;
-  const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
-  const [isLaidOut, setIsLaidOut] = useState(false);
-  if (!page && isLaidOut) {
-    setIsLaidOut(false);
+  // The slide is the one it came in with: a new one, made as the window is
+  // resized, would play again. A page already open as the window becomes
+  // this wide is in its place from the start.
+  const [slideIn, setSlideIn] = useState(page ? shiftFrom(0) : null);
+  if (!page && slideIn) {
+    setSlideIn(null);
   }
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <InspectorOpenContext value={isLaidOut}>
+      <InspectorOpenContext value={slideIn !== null}>
         <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
@@ -92,7 +94,7 @@ function InspectorContent(
           className="border-border bg-background"
           // Closed before it slid in, it was never seen.
           exiting={
-            isLaidOut
+            slideIn
               ? new Keyframe({
                   0: { transform: [{ translateX: 0 }] },
                   100: {
@@ -102,12 +104,14 @@ function InspectorContent(
                 }).duration(SLIDE_MS)
               : undefined
           }
-          onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
+          onLayout={
+            slideIn ? undefined : () => setSlideIn(shiftFrom(offScreen))
+          }
           style={[
             {
               animationDuration: SLIDE_MS,
               animationFillMode: "both",
-              animationName: isLaidOut ? slideIn : undefined,
+              animationName: slideIn ?? undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
