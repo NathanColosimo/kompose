@@ -5,9 +5,18 @@ import type {
   TaskSearchDestination,
 } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+  todayTickAtom,
+} from "./atoms/current-date";
+import { earlierTasksAtom, taskSelectorAtom } from "./atoms/tasks";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
+import { editSnapshot } from "./hooks/use-tasks";
+import { taskEditPatch, taskScopePrompt } from "./task-recurrence";
 import {
   createCommandBarTaskOpenRequest,
   deserializeCommandBarTaskOpenRequest,
@@ -42,10 +51,9 @@ function makeTask(
     dueDate: null,
     durationMinutes: 30,
     id: "task",
-    isException: false,
     links: [],
     recurrence: null,
-    seriesMasterId: null,
+    seriesId: null,
     startDate: null,
     startTime: null,
     status: "todo",
@@ -342,7 +350,7 @@ for (const row of matrix) {
 describe("recurring tasks", () => {
   for (const id of ["master", "occurrence"]) {
     test(`${id}: Inbox and tag views exclude the series; Today scopes untouched instances`, () => {
-      const recurring = { id, seriesMasterId: "master" };
+      const recurring = { id, seriesId: "master" };
       const cases = [
         { dueDate: null, expected: null, startDate: null },
         { dueDate: null, expected: null, startDate: past },
@@ -554,8 +562,8 @@ describe("section grouping and ordering", () => {
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),
       makeTask({ id: "other-tag", tags: [{ ...tag, id: "other" }] }),
-      makeTask({ id: "master", seriesMasterId: "master" }),
-      makeTask({ id: "occurrence", seriesMasterId: "master" }),
+      makeTask({ id: "master", seriesId: "master" }),
+      makeTask({ id: "occurrence", seriesId: "master" }),
     ];
     const input = Object.freeze([
       todayTimed,
@@ -626,4 +634,84 @@ test("overdue search navigation carries today's date through desktop serializati
     getTaskSections([task], { ...context, targetDate: restored.date })
       .overdueTasks
   ).toEqual([task]);
+});
+
+test("a following edit sends only changes and inherits the remaining count", () => {
+  const recurrence = {
+    freq: "WEEKLY",
+    byDay: ["WE", "MO"],
+    interval: 1,
+    count: 5,
+  } as const;
+  const task = makeTask({
+    seriesId: "series",
+    startDate: today,
+    recurrence: { ...recurrence, byDay: [...recurrence.byDay] },
+  });
+  const patch = taskEditPatch(task, {
+    title: "New title",
+    startDate: Temporal.PlainDate.from(today),
+    startTime: null,
+    tagIds: [tag.id],
+    durationMinutes: task.durationMinutes,
+    recurrence: { ...recurrence, byDay: ["MO", "WE"] },
+  });
+  expect(patch).toEqual({ title: "New title" });
+  expect(taskScopePrompt(task, patch)).toBe("this");
+  const repeat = taskEditPatch(task, {
+    recurrence: { freq: "DAILY", interval: 1, count: 5 },
+  });
+  expect(repeat).toEqual({ pattern: { freq: "DAILY", interval: 1 } });
+  expect(taskScopePrompt(task, repeat)).toBe("following");
+  expect(
+    taskEditPatch(task, {
+      recurrence: { ...recurrence, byDay: ["WE", "MO"], count: undefined },
+    })
+  ).toEqual({ end: null });
+  expect(taskEditPatch(task, { recurrence: null })).toEqual({ pattern: null });
+  expect(taskScopePrompt(task, { status: "done" })).toBeNull();
+});
+
+test("page older misses, reuse expansion on ticks and roll back optimistic edits by original date", () => {
+  const store = createStore();
+  const day = store.get(todayPlainDateAtom);
+  const id = "0193569a-5316-75d5-8220-dc489524d35c";
+  const startDate = day.subtract({ days: 120 });
+  const template = {
+    ...makeTask({ id, startTime: Temporal.PlainTime.from("09:00") }),
+    startDate,
+    recurrence: { freq: "DAILY", interval: 1, count: 121 } as const,
+  };
+  const original = { standalone: [], series: [{ template, exceptions: [] }] };
+  const select = store.get(taskSelectorAtom);
+  const initial = select(original);
+  expect(initial).toHaveLength(91);
+  store.set(todayTickAtom, 1);
+  expect(store.get(taskSelectorAtom)(original)).toBe(initial);
+  store.set(earlierTasksAtom);
+  const expanded = store.get(taskSelectorAtom);
+  const firstId = `${id}@${startDate}`;
+  expect(expanded(original)).toHaveLength(121);
+  const moved = editSnapshot(original, firstId, (t) => ({
+    ...t,
+    startDate: day,
+  }));
+  expect(expanded(moved).filter((t) => t.startDate?.equals(day))).toHaveLength(
+    2
+  );
+  expect(expanded(editSnapshot(moved, firstId, null))).toHaveLength(120);
+  expect(expanded(original).find((t) => t.id === firstId)?.startDate).toEqual(
+    startDate
+  );
+  store.set(currentDateAtom, day.add({ years: 3 }));
+  const annual = {
+    ...template,
+    startDate: day.add({ months: 9 }),
+    recurrence: { freq: "YEARLY", interval: 1 } as const,
+  };
+  const distant = store.get(taskSelectorAtom)({
+    standalone: [],
+    series: [{ template: annual, exceptions: [] }],
+  });
+  expect(distant[0]?.startDate).toEqual(annual.startDate);
 });

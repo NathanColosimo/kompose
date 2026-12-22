@@ -257,7 +257,7 @@ function TaskDetails({
           {`${checklist.done}/${checklist.total}`}
         </TaskDetail>
       ) : null}
-      {task.seriesMasterId ? (
+      {task.seriesId ? (
         <Icon
           accessibilityLabel="Repeats"
           as={Repeat}
@@ -349,7 +349,7 @@ export const TaskRow = React.memo(function TaskRowInner({
 
   // A repeating task's day belongs to its series, so it moves from the
   // editor, where the change can be scoped.
-  const canMove = !(isDone || task.seriesMasterId);
+  const canMove = !(isDone || task.seriesId);
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday

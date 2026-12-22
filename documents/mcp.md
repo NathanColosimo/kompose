@@ -48,15 +48,15 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 
 The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task` and `list_tags`.
 
-- `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
-- `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.
+- `search_tasks`' description tells agents to set `params.limit`, with a maximum and default of 500.
+- `create_task` returns the first occurrence and its `seriesId` for a repeating task. Pass the opaque occurrence ID to get, update or delete it. Search again after a split. Start and due date filters expand occurrences. Without them, search groups unedited occurrences and includes matching edits.
 - `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` is marked destructive so clients confirm first.
 
 Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 40 KB.
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` (`with: { tags: true }`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
+`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. Filtering precedes the limit. The apps load `tasks.snapshot` and expand the visible dates locally.
 
 ## Transport
 

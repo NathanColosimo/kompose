@@ -52,8 +52,7 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  const canMove =
-    surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
+  const canMove = surface === "sidebar" && !(isDone || task.seriesId !== null);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskUpdateDecoded) =>
     updateTask.mutate({ id: task.id, scope: "this", task: fields });
@@ -109,7 +108,7 @@ export function TaskActionMenu({
       </ContextMenu>
       <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
         <TaskDeleteQuestion
-          isRecurring={task.seriesMasterId !== null}
+          isRecurring={task.seriesId !== null}
           // Back to the task when it's still there (Cancel).
           onCloseAutoFocus={(event) => {
             event.preventDefault();

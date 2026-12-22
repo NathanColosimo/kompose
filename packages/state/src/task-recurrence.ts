@@ -1,5 +1,7 @@
 import type {
   TaskRecurrence,
+  TaskSelectDecoded,
+  TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
@@ -203,34 +205,6 @@ export function toggleTaskRecurrenceDay(
   return [...current, day];
 }
 
-interface TaskRecurrenceSource {
-  id: string;
-  recurrence: TaskRecurrence | null | undefined;
-  seriesMasterId: string | null;
-}
-
-/**
- * Resolve recurrence for editor contexts where recurring occurrences may omit
- * recurrence and only the series master stores it.
- */
-export function resolveTaskRecurrenceForEditor(
-  task: TaskRecurrenceSource,
-  tasks: TaskRecurrenceSource[]
-): TaskRecurrence | null {
-  if (task.recurrence) {
-    return task.recurrence;
-  }
-
-  if (!task.seriesMasterId) {
-    return null;
-  }
-
-  const seriesMaster = tasks.find(
-    (candidate) => candidate.id === task.seriesMasterId
-  );
-  return seriesMaster?.recurrence ?? null;
-}
-
 function normalizeRecurrenceForCompare(
   value: TaskRecurrence | null | undefined
 ): TaskRecurrence | null {
@@ -252,7 +226,7 @@ function normalizeRecurrenceForCompare(
   return normalized;
 }
 
-export function taskRecurrenceEquals(
+function taskRecurrenceEquals(
   a: TaskRecurrence | null | undefined,
   b: TaskRecurrence | null | undefined
 ): boolean {
@@ -262,10 +236,7 @@ export function taskRecurrenceEquals(
   );
 }
 
-export function haveTaskTagIdsChanged(
-  previous: string[],
-  next: string[]
-): boolean {
+function haveTaskTagIdsChanged(previous: string[], next: string[]): boolean {
   if (previous.length !== next.length) {
     return true;
   }
@@ -277,94 +248,63 @@ export function haveTaskTagIdsChanged(
   );
 }
 
-function normalizeText(value: string | null | undefined): string {
-  return value?.trim() ?? "";
+/** Null for a direct save. A schedule edit only offers following. */
+export function taskScopePrompt(
+  task: TaskSelectDecoded,
+  patch: TaskUpdateDecoded
+): UpdateScope | null {
+  if (!task.seriesId || Object.keys(patch).every((key) => key === "status")) {
+    return null;
+  }
+  return patch.pattern !== undefined || patch.end !== undefined
+    ? "following"
+    : "this";
 }
 
-function temporalChanged<T extends { equals: (other: T) => boolean }>(
-  previous: T | null,
-  next: T | null
-): boolean {
-  if (previous === null || next === null) {
-    return previous !== next;
-  }
-  return !previous.equals(next);
-}
-
-export interface TaskScopeComparableFields {
-  description: string | null | undefined;
-  dueDate: Temporal.PlainDate | null;
-  durationMinutes: number | null | undefined;
-  startDate: Temporal.PlainDate | null;
-  startTime: Temporal.PlainTime | null;
-  title: string | null | undefined;
-}
-
-export function haveTaskCoreFieldsChanged(params: {
-  previous: TaskScopeComparableFields;
-  next: TaskScopeComparableFields;
-}): boolean {
-  const previousTitle = normalizeText(params.previous.title);
-  const nextTitle = normalizeText(params.next.title);
-  if (previousTitle !== nextTitle) {
-    return true;
-  }
-
-  const previousDescription = normalizeText(params.previous.description);
-  const nextDescription = normalizeText(params.next.description);
-  if (previousDescription !== nextDescription) {
-    return true;
-  }
-
-  if (params.previous.durationMinutes !== params.next.durationMinutes) {
-    return true;
-  }
-
-  return (
-    temporalChanged(params.previous.startDate, params.next.startDate) ||
-    temporalChanged(params.previous.startTime, params.next.startTime) ||
-    temporalChanged(params.previous.dueDate, params.next.dueDate)
+// A following edit also touches saved occurrences with their own overrides.
+// Only fields the user actually changed should replace those values.
+export function taskEditPatch(
+  task: TaskSelectDecoded,
+  { recurrence, tagIds, ...fields }: TaskUpdateDecoded
+): TaskUpdateDecoded {
+  const patch: TaskUpdateDecoded = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !==
+        JSON.stringify(task[key as keyof TaskSelectDecoded])
+    )
   );
-}
-
-export type TaskUpdateScopeDecision =
-  | { action: "apply"; scope: UpdateScope }
-  | { action: "prompt"; defaultScope: UpdateScope };
-
-export function getTaskUpdateScopeDecision(params: {
-  isRecurring: boolean;
-  isSeriesMaster: boolean;
-  hasCoreFieldChanges: boolean;
-  previousRecurrence: TaskRecurrence | null | undefined;
-  nextRecurrence: TaskRecurrence | null | undefined;
-  previousTagIds: string[];
-  nextTagIds: string[];
-}): TaskUpdateScopeDecision {
-  if (!params.isRecurring) {
-    return { action: "apply", scope: "this" };
+  if (
+    tagIds &&
+    haveTaskTagIdsChanged(
+      task.tags.map((tag) => tag.id),
+      tagIds
+    )
+  ) {
+    patch.tagIds = tagIds;
   }
-
-  const recurrenceChanged = !taskRecurrenceEquals(
-    params.previousRecurrence,
-    params.nextRecurrence
-  );
-  const tagsChanged = haveTaskTagIdsChanged(
-    params.previousTagIds,
-    params.nextTagIds
-  );
-  const hasChanges =
-    params.hasCoreFieldChanges || recurrenceChanged || tagsChanged;
-
-  if (!hasChanges) {
-    return { action: "apply", scope: "this" };
+  if (
+    recurrence === undefined ||
+    taskRecurrenceEquals(task.recurrence, recurrence)
+  ) {
+    return patch;
   }
-
-  if (params.isSeriesMaster) {
-    return { action: "prompt", defaultScope: "this" };
+  if (!task.recurrence) {
+    return { ...patch, recurrence };
   }
-
-  return {
-    action: "prompt",
-    defaultScope: recurrenceChanged ? "following" : "this",
-  };
+  if (!recurrence) {
+    return { ...patch, pattern: null };
+  }
+  const { count, until, ...pattern } = recurrence;
+  const { count: oldCount, until: oldUntil, ...previous } = task.recurrence;
+  if (!taskRecurrenceEquals(previous, pattern)) {
+    patch.pattern = pattern;
+  }
+  if (count !== oldCount || until !== oldUntil) {
+    patch.end = until ? { until } : null;
+    if (count) {
+      patch.end = { count };
+    }
+  }
+  return patch;
 }

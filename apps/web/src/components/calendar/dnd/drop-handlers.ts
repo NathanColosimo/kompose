@@ -55,8 +55,9 @@ export function buildTaskMoveUpdate(
  */
 export function buildTaskUnscheduleUpdate(
   task: TaskSelectDecoded,
-  startDate: Temporal.PlainDate | null
+  target: Temporal.PlainDate | null
 ) {
+  const startDate = task.seriesId ? (target ?? task.startDate) : target;
   const sameDay =
     startDate === null
       ? task.startDate === null

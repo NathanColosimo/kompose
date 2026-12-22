@@ -157,7 +157,7 @@ export function TaskComposer({
   const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
   /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
-    created: Promise<{ id: string; seriesMasterId: string | null }[]>;
+    created: Promise<{ id: string; seriesId: string | null }[]>;
     label: string;
     list: string;
     title: string;
@@ -213,12 +213,11 @@ export function TaskComposer({
     added.created
       .then((tasks) => {
         // A task that repeats goes with every time it would have come.
-        const first =
-          tasks.find((task) => task.id === task.seriesMasterId) ?? tasks[0];
+        const [first] = tasks;
         if (first) {
           deleteTask.mutate({
             id: first.id,
-            scope: first.seriesMasterId ? "following" : "this",
+            scope: first.seriesId ? "following" : "this",
           });
         }
       })

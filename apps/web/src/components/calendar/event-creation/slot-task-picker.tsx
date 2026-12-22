@@ -11,6 +11,7 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { slotTasks } from "@kompose/state/slot-tasks";
+import { taskEditPatch } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -52,7 +53,7 @@ function TaskChoice({
             {formatDuration(task.durationMinutes)}
           </span>
           {/* A repeating task's occurrences share a title and length. */}
-          {task.seriesMasterId && task.startDate ? (
+          {task.seriesId && task.startDate ? (
             <span className="flex items-center gap-1">
               <Repeat className="size-3" />
               {formatPlainDate(task.startDate, {
@@ -112,14 +113,17 @@ export function SlotTaskPicker({
     updateTask.mutate({
       id: task.id,
       scope: placeScope,
-      task: { startDate: start.toPlainDate(), startTime: start.toPlainTime() },
+      task: taskEditPatch(task, {
+        startDate: start.toPlainDate(),
+        startTime: start.toPlainTime(),
+      }),
     });
     onPicked();
   };
   // A repeating task asks for its scope first, as its drag onto the
   // calendar does.
   const pick = (task: TaskSelectDecoded) => {
-    if (!task.seriesMasterId) {
+    if (!task.seriesId) {
       place(task, "this");
       return;
     }

@@ -1,6 +1,10 @@
 import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
-import type { TaskRecurrence, TaskSelectDecoded } from "./contract";
+import type {
+  TaskRecurrence,
+  TaskSelectDecoded,
+  TaskSnapshot,
+} from "./contract";
 import { localCompletionDate } from "./presentation";
 import { taskReference } from "./task-reference";
 
@@ -97,14 +101,48 @@ export function occurrenceAt<Time>(
   };
 }
 
-type Template = TaskSelectDecoded & Schedule;
+type Series = TaskSnapshot["series"][number];
+type Template = Series["template"];
 
-interface Series {
-  exceptions: {
-    originalDate: Temporal.PlainDate;
-    task: TaskSelectDecoded | null;
-  }[];
-  template: Template;
+export function generatedTask(
+  template: Template,
+  date: Temporal.PlainDate
+): TaskSelectDecoded {
+  const offset = template.dueDate && template.startDate.until(template.dueDate);
+  return {
+    ...template,
+    ...occurrenceAt(template, date, offset),
+    seriesId: template.id,
+    id: taskReference.encode({ seriesId: template.id, originalDate: date }),
+  };
+}
+
+export function taskById(snapshot: TaskSnapshot, id: string) {
+  const ref = taskReference.safeParse(id);
+  if (!ref.success) {
+    return;
+  }
+  if ("id" in ref.data) {
+    return snapshot.standalone.find((task) => task.id === id);
+  }
+  const { seriesId, originalDate } = ref.data;
+  const series = snapshot.series.find((item) => item.template.id === seriesId);
+  if (!series) {
+    return;
+  }
+  const saved = series.exceptions.find((row) =>
+    row.originalDate.equals(originalDate)
+  );
+  if (saved) {
+    return saved.task ?? undefined;
+  }
+  const slots = taskDates(series.template, {
+    from: originalDate,
+    to: originalDate.add({ days: 1 }),
+  });
+  return slots.length
+    ? generatedTask(series.template, originalDate)
+    : undefined;
 }
 
 interface Window extends DateRange {
@@ -165,25 +203,9 @@ export function expandTaskSeries(
   }
   const replaced = new Set(exceptions.map((e) => e.originalDate.toString()));
   const tasks: TaskSelectDecoded[] = [];
-  function include(
-    originalDate: Temporal.PlainDate,
-    task: TaskSelectDecoded,
-    isException: boolean
-  ) {
-    if (!overlaps(task, range)) {
-      return;
-    }
-    tasks.push({
-      ...task,
-      isException,
-      recurrence: template.recurrence,
-      seriesMasterId: template.id,
-      id: taskReference.encode({ seriesId: template.id, originalDate }),
-    });
-  }
-  for (const { originalDate, task } of exceptions) {
-    if (task) {
-      include(originalDate, task, true);
+  for (const { task } of exceptions) {
+    if (task && overlaps(task, range)) {
+      tasks.push(task);
     }
   }
   // A due date can be far from its start. Query the shifted window separately
@@ -209,11 +231,23 @@ export function expandTaskSeries(
       continue;
     }
     replaced.add(date.toString());
-    include(
-      date,
-      { ...template, ...occurrenceAt(template, date, offset) },
-      false
-    );
+    const task = generatedTask(template, date);
+    if (overlaps(task, range)) {
+      tasks.push(task);
+    }
   }
   return tasks.sort(compareStarts);
+}
+
+/** Windows can overlap, and one task can start and come due in different windows. */
+export function projectTasks(snapshot: TaskSnapshot, windows: Window[]) {
+  const tasks = new Map(snapshot.standalone.map((task) => [task.id, task]));
+  for (const series of snapshot.series) {
+    for (const window of windows) {
+      for (const task of expandTaskSeries(series, window)) {
+        tasks.set(task.id, task);
+      }
+    }
+  }
+  return [...tasks.values()];
 }

@@ -39,6 +39,7 @@ import {
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { taskEditPatch } from "@kompose/state/task-recurrence";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -850,13 +851,22 @@ export default function CalendarTab() {
       const update = {
         id: task.id,
         scope: "this" as const,
-        task: taskDropFields(item, change, timeZone),
+        task:
+          change.tray && task.seriesId
+            ? { startTime: null }
+            : taskDropFields(item, change, timeZone),
       };
       // Put back first: the answer may be Cancel. Unscheduling asks nothing
       // and changes only this one, as on the web.
-      if (task.seriesMasterId && !change.tray) {
+      if (task.seriesId && !change.tray) {
         putBack();
-        askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
+        askTaskSaveScope((scope) =>
+          mutateTask({
+            ...update,
+            task: taskEditPatch(task, update.task),
+            scope,
+          })
+        );
         return;
       }
       mutateTask(update, { onError: putBack });

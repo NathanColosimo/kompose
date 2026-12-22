@@ -6,6 +6,7 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { earlierTasksAtom } from "@kompose/state/atoms/tasks";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -388,6 +389,7 @@ function getSidebarContent({
 }
 
 export function SidebarLeft() {
+  const [hasEarlier, showEarlier] = useAtom(earlierTasksAtom);
   const [activeViewSelection, setActiveViewSelection] = useAtom(
     sidebarLeftViewSelectionAtom
   );
@@ -633,6 +635,17 @@ export function SidebarLeft() {
                 key={activeItem?.id ?? "inbox"}
               >
                 {content}
+                {hasEarlier &&
+                activeItem?.id === "today" &&
+                currentDate.equals(today) ? (
+                  <Button
+                    className="w-full"
+                    onClick={() => showEarlier()}
+                    variant="ghost"
+                  >
+                    Show earlier overdue tasks
+                  </Button>
+                ) : null}
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>

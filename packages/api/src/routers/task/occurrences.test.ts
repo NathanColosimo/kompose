@@ -71,8 +71,7 @@ const template = {
   createdAt: Temporal.Instant.from("2027-01-01T00:00Z"),
   updatedAt: Temporal.Instant.from("2027-01-01T00:00Z"),
   recurrence: { freq: "DAILY", interval: 1, count: 5 },
-  isException: false,
-  seriesMasterId: null,
+  seriesId: null,
 } satisfies import("./contract").TaskSelectDecoded;
 
 const february = {
@@ -84,6 +83,8 @@ const february = {
 test("a move keeps its original key, suppresses the old date and can share a day", () => {
   const moved = {
     ...template,
+    seriesId: template.id,
+    id: `${template.id}@2027-01-30`,
     startDate: date("2027-02-03"),
     dueDate: null,
     title: "Moved",
@@ -94,7 +95,11 @@ test("a move keeps its original key, suppresses the old date and can share a day
     { originalDate: date("2027-02-01"), task: null },
     {
       originalDate: date("2027-02-02"),
-      task: { ...moved, startDate: date("2027-03-01") },
+      task: {
+        ...moved,
+        id: `${template.id}@2027-02-02`,
+        startDate: date("2027-03-01"),
+      },
     },
   ];
   const tasks = expandTaskSeries({ template, exceptions }, february);
@@ -129,6 +134,8 @@ test("include work that is due, still running, or completed in the viewer's day"
           originalDate: date("2027-02-02"),
           task: {
             ...template,
+            seriesId: template.id,
+            id: `${template.id}@2027-02-02`,
             startDate: date("2027-03-01"),
             status: "done",
             completedAt: Temporal.Instant.from("2027-02-02T04:30Z"),

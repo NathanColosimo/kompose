@@ -105,8 +105,7 @@ export function deriveTaskPresentation(
   const targetDate = context.targetDate ?? today;
   const done = task.status === "done";
   const scheduled = task.startDate !== null && task.startTime !== null;
-  const inbox =
-    !done && task.seriesMasterId === null && task.startDate === null;
+  const inbox = !done && task.seriesId === null && task.startDate === null;
   const overdue = !done && isPastDue(task, context);
   const completedDate = localCompletionDate(task, timeZone);
   const isTargetToday = targetDate.equals(today);
@@ -120,7 +119,7 @@ export function deriveTaskPresentation(
     section = scheduled ? "planned" : "unplanned";
   } else if (
     isTargetToday &&
-    task.seriesMasterId === null &&
+    task.seriesId === null &&
     task.startDate !== null &&
     task.startTime === null &&
     Temporal.PlainDate.compare(task.startDate, today) < 0

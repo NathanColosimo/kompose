@@ -130,24 +130,24 @@ afterEach(async () => {
 
 test("after expiry the next account never sees old connections or a late task rollback", async () => {
   await renderAs("A");
+  const id = "0193569a-5316-75d5-8220-dc489524d35c";
+  const snapshot = { standalone: [{ id, title: "A task" }], series: [] };
   await act(() => {
     client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, [
       { pluginId: "google-calendar", providerAccountId: "A" },
     ]);
-    client.setQueryData(TASKS_QUERY_KEY, [{ id: "t", title: "A task" }]);
+    client.setQueryData(TASKS_QUERY_KEY, snapshot);
   });
   await renderAs("A");
   expect(renders.at(-1)).toEqual(["A", "A task"]);
 
-  await act(async () => deleteTask.mutate({ id: "t", scope: "this" }));
+  await act(async () => deleteTask.mutate({ id, scope: "this" }));
   expect(renders.at(-1)).toEqual(["A"]);
   const previous = client;
   rpc.mockClear();
   await renderAs(null);
   await act(async () => deletion.reject(new Error("offline")));
-  expect(previous.getQueryData(TASKS_QUERY_KEY)).toEqual([
-    { id: "t", title: "A task" },
-  ]);
+  expect(previous.getQueryData(TASKS_QUERY_KEY)).toEqual(snapshot);
   expect(rpc).not.toHaveBeenCalled();
 
   renders.length = 0;

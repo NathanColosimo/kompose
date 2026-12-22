@@ -100,7 +100,7 @@ describe("calendar drops", () => {
   const task = {
     durationMinutes: 30,
     id: "task",
-    seriesMasterId: "series",
+    seriesId: "series",
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
   } as TaskSelectDecoded;
@@ -150,7 +150,13 @@ describe("calendar drops", () => {
     expect(
       buildTaskUnscheduleUpdate(unplannedTask, start.toPlainDate())
     ).toBeNull();
-    expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
+    expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toEqual(
+      task.startDate
+    );
+    expect(
+      buildTaskUnscheduleUpdate({ ...task, seriesId: null }, null)?.task
+        .startDate
+    ).toBeNull();
   });
 });
 

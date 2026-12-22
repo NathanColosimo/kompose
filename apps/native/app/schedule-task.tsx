@@ -5,6 +5,7 @@ import type {
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
+import { taskEditPatch } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -116,12 +117,12 @@ function ScheduleTask({
       mutate({
         id: task.id,
         scope,
-        task: { startDate: day, startTime: time },
+        task: taskEditPatch(task, { startDate: day, startTime: time }),
       });
       router.back();
     };
     // A repeating task waits for its scope, as its drag on the calendar does.
-    if (task.seriesMasterId) {
+    if (task.seriesId) {
       askTaskSaveScope(placeWith);
       return;
     }

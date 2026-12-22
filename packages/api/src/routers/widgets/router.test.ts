@@ -90,6 +90,36 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
       { color: null, kind: "task", title: "Write report" },
     ]);
 
+    const { taskRouter } = await import("../task/router");
+    const yesterday = Temporal.Now.plainDateISO("UTC").subtract({ days: 1 });
+    const [first] = await call(
+      taskRouter.create,
+      {
+        title: "Stretch",
+        startDate: yesterday.toString(),
+        recurrence: { freq: "DAILY", interval: 1, count: 1 },
+      },
+      { context }
+    );
+    if (!first) {
+      throw new Error("Missing first occurrence");
+    }
+    const moved = { id: first.id, scope: "this" } as const;
+    await call(
+      taskRouter.update,
+      { ...moved, task: { startDate: yesterday.add({ days: 1 }).toString() } },
+      { context }
+    );
+    expect((await snapshot()).tasks.map((task) => task.id)).toContain(first.id);
+    await call(
+      taskRouter.update,
+      { ...moved, task: { status: "done" } },
+      { context }
+    );
+    expect(
+      (await snapshot()).tasks.find((task) => task.id === first.id)?.section
+    ).toBe("done");
+
     const linkAccount = (accountId: string, rowId: string) =>
       db.insert(account).values({
         accountId,
@@ -104,7 +134,7 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
 
     // Every calendar of the account that can be read; the tasks stay.
     const everything = await snapshot();
-    expect(everything.tasks).toHaveLength(1);
+    expect(everything.tasks).toHaveLength(2);
     expect(everything.blocks.map((block) => [block.id, block.color])).toEqual([
       ["google-ok:work:work-event", "#a8e6c6"],
       ["google-ok:home:home-event", null],
