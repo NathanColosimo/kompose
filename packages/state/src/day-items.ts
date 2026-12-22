@@ -234,10 +234,14 @@ function placeEvent(
 }
 
 export function googleEventsByDay(
-  events: GoogleEventWithSource[],
+  listed: GoogleEventWithSource[],
   calendars: CalendarWithSource[],
   timeZone: string
 ): { allDay: ByDay<AllDayGoogleEvent>; timed: ByDay<PositionedGoogleEvent> } {
+  // By key: a save can change the order Google lists them in.
+  const events = [...listed].sort((a, b) =>
+    eventKey(a) < eventKey(b) ? -1 : 1
+  );
   const calendarByKey = new Map(
     calendars.map(({ accountId, calendar }) => [
       `${accountId}:${calendar.id}`,
@@ -257,11 +261,7 @@ export function googleEventsByDay(
       }
     }
   };
-  // By key: a save can change the order Google lists them in.
-  const inOrder = [...events].sort((a, b) =>
-    eventKey(a) < eventKey(b) ? -1 : 1
-  );
-  for (const event of inOrder) {
+  for (const event of events) {
     const placed = placeEvent(
       event,
       calendarByKey.get(`${event.accountId}:${event.calendarId}`),
