@@ -92,6 +92,11 @@ export function withTimeLimit<Url>(
       stop();
       heardFromServer();
       const type = response.headers.get("content-type");
+      // From a network that puts its own page first. oRPC and Better Auth take
+      // it for an answer that worked, and the app would crash on what it says.
+      if (response.ok && type?.startsWith("text/html")) {
+        throw new TypeError("A web page came in place of an answer");
+      }
       isLiveStream = Boolean(type?.startsWith("text/event-stream"));
       if (!response.body || isLiveStream) {
         return response;

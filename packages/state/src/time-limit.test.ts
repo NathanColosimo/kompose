@@ -109,6 +109,13 @@ test("an answer that stops half way is given up", async () => {
   expect(isGivenUp()).toBe(true);
 });
 
+test("a web page in place of an answer fails like a lost connection", async () => {
+  const headers = { "content-type": "text/html; charset=utf-8" };
+  const { done, result } = ask(new Response("<html></html>", { headers }));
+  await done;
+  expect(result).toEqual({ failure: UNREACHABLE, text: "" });
+});
+
 test("a live stream that has opened has no limit here, and its caller can still stop it", async () => {
   let signal: AbortSignal | null | undefined;
   const fetch = withTimeLimit((_url, init) => {
