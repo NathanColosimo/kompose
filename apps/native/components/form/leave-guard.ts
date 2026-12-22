@@ -1,5 +1,6 @@
 import { usePreventRemove, useRouter } from "expo-router";
 import { Alert } from "react-native";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useIsInInspector } from "@/lib/layout";
 
 let isAsking = false;
@@ -24,23 +25,38 @@ export function askDiscard(discard: () => void) {
 }
 
 /**
+ * Whether an answer already let the page go. Kept, as turning the phone under
+ * a question builds the page again, with a guard that would ask once more.
+ */
+export function useIsLeaving() {
+  return useKeptState("leaving", false);
+}
+
+/**
  * In the inspector a page is also left by Esc, ⌘W, or another page opened
  * in its place, so its unsaved changes are guarded wherever it goes; it
  * returns the way out once they are saved or deleted. A phone keeps iOS's
  * own Back, which the guard would take over, and asks from its own Back
- * (`DiscardChangesBack`).
+ * (`LeaveButton`).
  */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
+  const [isLeaving, setIsLeaving] = useIsLeaving();
   const allow = usePreventRemove(
     useIsInInspector() && hasChanges,
-    ({ repeat }) =>
-      askDiscard(() => {
-        allow();
+    ({ repeat }) => {
+      if (isLeaving) {
         repeat();
-      })
+        return;
+      }
+      askDiscard(() => {
+        setIsLeaving(true);
+        repeat();
+      });
+    }
   );
   return () => {
+    setIsLeaving(true);
     allow();
     router.back();
   };
