@@ -541,7 +541,8 @@ export function SidebarLeft() {
 
   return (
     <Sidebar onToggle={toggleWidePanel} open={open} side="left">
-      <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
+      {/* Over the list, which starts 12px to the left as it unfolds. */}
+      <SidebarPanel className="relative z-10 w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent className="px-0">
