@@ -1089,20 +1089,14 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return;
       }
 
-      // Non-recurring or scope=this: delete single task
-      if (!task.seriesMasterId || scope === "this") {
+      // Nothing follows an occurrence with no date.
+      if (!(task.seriesMasterId && task.startDate) || scope === "this") {
         yield* dbDelete(userId, taskId);
         return;
       }
 
       // scope=following: delete this task and all future tasks in series
-      if (scope === "following" && task.startDate) {
-        yield* dbDeleteBySeriesFrom(
-          userId,
-          task.seriesMasterId,
-          task.startDate
-        );
-      }
+      yield* dbDeleteBySeriesFrom(userId, task.seriesMasterId, task.startDate);
     });
 
     /** Puts the parent's subtasks in the order of `subtaskIds`. */
