@@ -23,11 +23,11 @@ import { openOnEnterOrSpace } from "@/lib/keyboard";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { ownPresses } from "../dnd/helpers";
-import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
-import { GRIP_PROPS } from "../event-position";
+import { googleItemKey, PICKED_UP, useIsItemMoving } from "../dnd/moving-item";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
+import { ResizeGrip } from "./resize-grip";
 
 /** The meeting provider, or else the place, shown under an event's time. */
 function eventDetails(event: GoogleEvent): BlockDetail[] {
@@ -60,8 +60,13 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   );
   const editBlockedReason = calendarEventEditBlockReason(event, accessRole);
   const isEditable = editBlockedReason === null;
-  const hasStartEdge = start.equals(shownStart);
-  const hasEndEdge = end.equals(shownEnd);
+  const dragged = {
+    accountId,
+    calendarId,
+    end: shownEnd,
+    event,
+    start: shownStart,
+  };
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
   // event's two parts need their own.
   const dragId = `google-event-${accountId}-${calendarId}-${event.id}-${start.toPlainDate()}`;
@@ -69,55 +74,15 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   const isMoving = useIsItemMoving(
     googleItemKey(accountId, calendarId, event.id)
   );
-  const { attributes, listeners, setNodeRef } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "event" },
     data: {
-      accountId,
-      calendarId,
-      end: shownEnd,
-      event,
+      ...dragged,
       grabOffsetMinutes: start.since(shownStart).total({ unit: "minutes" }),
-      start: shownStart,
       type: "google-event",
     },
     disabled: !isEditable,
     id: dragId,
-  });
-
-  const {
-    attributes: startAttributes,
-    listeners: startListeners,
-    setNodeRef: setStartHandleRef,
-  } = useDraggable({
-    data: {
-      accountId,
-      calendarId,
-      direction: "start",
-      end: shownEnd,
-      event,
-      start: shownStart,
-      type: "google-event-resize",
-    },
-    disabled: !(isEditable && hasStartEdge),
-    id: `${dragId}-resize-start`,
-  });
-
-  const {
-    attributes: endAttributes,
-    listeners: endListeners,
-    setNodeRef: setEndHandleRef,
-  } = useDraggable({
-    data: {
-      accountId,
-      calendarId,
-      direction: "end",
-      end: shownEnd,
-      event,
-      start: shownStart,
-      type: "google-event-resize",
-    },
-    disabled: !(isEditable && hasEndEdge),
-    id: `${dragId}-resize-end`,
   });
 
   const normalizedPalette = useAtomValue(
@@ -137,9 +102,10 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     // biome-ignore lint/a11y/useSemanticElements: a button can't hold the lock tooltip (see openOnEnterOrSpace)
     <div
       className={cn(
-        "group pointer-events-auto relative rounded-md pt-px",
+        "group pointer-events-auto relative rounded-md pt-px select-none",
         "focus-visible:ring-ring/60 h-full focus-visible:ring-2 focus-visible:outline-none",
         isEditable ? "cursor-grab" : "cursor-default opacity-90",
+        isDragging ? PICKED_UP : "",
         isMoving ? "opacity-0" : ""
       )}
       ref={setNodeRef}
@@ -184,22 +150,16 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           </Tooltip>
         ) : null}
       </div>
-      {isEditable && hasStartEdge ? (
-        <div
-          className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-          ref={setStartHandleRef}
-          {...startAttributes}
-          {...ownPresses(startListeners)}
-          {...GRIP_PROPS}
+      {isEditable && start.equals(shownStart) ? (
+        <ResizeGrip
+          blockId={dragId}
+          data={{ ...dragged, direction: "start", type: "google-event-resize" }}
         />
       ) : null}
-      {isEditable && hasEndEdge ? (
-        <div
-          className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-          ref={setEndHandleRef}
-          {...endAttributes}
-          {...ownPresses(endListeners)}
-          {...GRIP_PROPS}
+      {isEditable && end.equals(shownEnd) ? (
+        <ResizeGrip
+          blockId={dragId}
+          data={{ ...dragged, direction: "end", type: "google-event-resize" }}
         />
       ) : null}
     </div>

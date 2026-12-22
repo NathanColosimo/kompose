@@ -10,9 +10,11 @@ import type {
 import {
   DndContext,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
+import { getEventCoordinates } from "@dnd-kit/utilities";
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import type {
   Event as GoogleEvent,
@@ -37,6 +39,7 @@ import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
+import { openContextMenu } from "@/components/ui/context-menu";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   calendarCollisionDetection,
@@ -120,16 +123,35 @@ function landingOn(
   const target: DroppableContainer | undefined =
     collisions?.[0]?.data?.droppableContainer;
   const rect = target?.rect.current;
-  if (
-    target?.data.current?.type === "all-day" &&
-    rect &&
-    press instanceof PointerEvent
-  ) {
+  const from = getEventCoordinates(press);
+  if (target?.data.current?.type === "all-day" && rect && from) {
     // Whole columns between the press and the pointer, even on a clipped bar.
-    const days = -Math.floor((press.clientX - rect.left) / rect.width);
-    return { type: "all-day", days };
+    return {
+      type: "all-day",
+      days: -Math.floor((from.x - rect.left) / rect.width),
+    };
   }
   return null;
+}
+
+/** A finger that has moved less than this is still holding, not dragging. */
+const HELD_STILL_PX = 8;
+
+/** Whether a drag began with a finger held on the item (TouchSensor). */
+function isHold(press: Event) {
+  return "touches" in press;
+}
+
+/**
+ * The menu of an item held and let go where it was. The item takes focus,
+ * and gets it back from the menu: its handles show then (ResizeGrip).
+ */
+function openHeldMenu(press: Event) {
+  const at = getEventCoordinates(press);
+  if (at && press.target instanceof Element) {
+    press.target.closest<HTMLElement>("button, [role=button]")?.focus();
+    openContextMenu(press.target, at.x, at.y);
+  }
 }
 
 interface CalendarDndProviderProps {
@@ -182,6 +204,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       activationConstraint: {
         distance: 8,
       },
+    }),
+    // A finger that moves sooner scrolls. As in the iPhone app (carry.ts).
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 400, tolerance: HELD_STILL_PX },
     })
   );
 
@@ -280,15 +306,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragStart = useCallback(
-    ({ active, activatorEvent }: DragStartEvent) => {
-      const data = active.data.current as DragData;
-      store.set(dragAtom, { data });
-      if (activatorEvent instanceof PointerEvent) {
-        stopEdgeScrollRef.current = startEdgeScroll(
-          activatorEvent.clientY,
-          data.type === "google-event"
-        );
-      }
+    ({ active }: DragStartEvent) => {
+      store.set(dragAtom, { data: active.data.current as DragData });
     },
     [store]
   );
@@ -316,22 +335,46 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   // `onDragOver` fires only when the hovered column changes, so the slot
   // within a column is read from the collisions on every move.
   const handleDragMove = useCallback(
-    ({ activatorEvent, collisions }: DragMoveEvent) => {
+    ({ activatorEvent, collisions, delta }: DragMoveEvent) => {
       const drag = store.get(dragAtom);
+      if (
+        drag?.place === undefined &&
+        isHold(activatorEvent) &&
+        Math.hypot(delta.x, delta.y) < HELD_STILL_PX
+      ) {
+        return;
+      }
       const place = `${collisions?.[0]?.id} ${getDropSlot(collisions)?.index}`;
       // dnd-kit can report a last move after the drag has ended.
-      if (drag && drag.place !== place) {
-        const landing = landingOn(drag.data, collisions, activatorEvent);
-        store.set(dragAtom, { data: drag.data, landing, place });
+      if (!drag || drag.place === place) {
+        return;
+      }
+      const { data } = drag;
+      const landing = landingOn(data, collisions, activatorEvent);
+      store.set(dragAtom, { data, landing, place });
+      // Not at the drag's start, whose end can go unreported (dnd.md).
+      const press = getEventCoordinates(activatorEvent);
+      if (press) {
+        stopEdgeScrollRef.current ??= startEdgeScroll(
+          press.y,
+          data.type === "google-event"
+        );
       }
     },
     [store]
   );
 
   const handleDragEnd = useCallback(
-    ({ active, over }: DragEndEvent) => {
-      const landing = store.get(dragAtom)?.landing;
+    ({ activatorEvent, active, over }: DragEndEvent) => {
+      const drag = store.get(dragAtom);
       endDrag();
+      if (drag?.place === undefined) {
+        if (isHold(activatorEvent)) {
+          openHeldMenu(activatorEvent);
+        }
+        return;
+      }
+      const { landing } = drag;
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
       if (landing?.type === "hours") {

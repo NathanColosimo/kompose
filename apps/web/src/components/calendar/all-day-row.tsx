@@ -20,7 +20,7 @@ import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
-import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
+import { googleItemKey, PICKED_UP, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
@@ -208,7 +208,7 @@ function AllDayEventChip({
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);
-  const { setNodeRef, listeners, attributes } = useDraggable({
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
     id: `bar-${key}`,
     disabled: readOnlyReason !== null,
     data: {
@@ -235,6 +235,7 @@ function AllDayEventChip({
         {...ownPresses(listeners)}
         aria-describedby={attributes["aria-describedby"]}
         className={cn(
+          isDragging && PICKED_UP,
           moving && "opacity-0",
           !readOnlyReason && "cursor-grab",
           "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",

@@ -16,6 +16,9 @@ interface Drag {
   place?: string;
 }
 
+/** Classes for a block that was just picked up, before it moves. */
+export const PICKED_UP = "shadow-lg transition motion-safe:scale-[1.03]";
+
 export const dragAtom = atom<Drag | null>(null);
 
 /** Changes only as a drag starts and ends. */

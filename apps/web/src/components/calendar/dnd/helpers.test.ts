@@ -144,8 +144,15 @@ describe("ownPresses", () => {
     expect(pressesReaching(child, { ctrlKey: true })).toBe(0);
   });
 
-  test("drops a finger, which scrolls, and keeps a pen", () => {
-    expect(pressesReaching(child, { pointerType: "touch" })).toBe(0);
+  test("drops a finger that could be scrolling, and keeps a pen", () => {
+    const touch = { pointerType: "touch", preventDefault: () => undefined };
+    let touchAction = "auto";
+    globalThis.getComputedStyle = () =>
+      ({ touchAction }) as CSSStyleDeclaration;
+    expect(pressesReaching(child, touch)).toBe(0);
+    // A handle: the browser can't scroll from it.
+    touchAction = "none";
+    expect(pressesReaching(child, touch)).toBe(1);
     expect(pressesReaching(child, { pointerType: "pen" })).toBe(1);
   });
 });

@@ -8,6 +8,18 @@ function ContextMenu({
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
 
+/** Opens the menu `target` is in, as a right click at that point does. */
+export function openContextMenu(target: Element, x: number, y: number) {
+  target.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+    })
+  );
+}
+
 /**
  * The Menu key and Shift+F10 open the menu at the focused control. Not
  * every browser sends them as a `contextmenu` event, and one that does may
@@ -28,14 +40,7 @@ function openFromKeyboard(event: React.KeyboardEvent<HTMLElement>) {
   }
   event.preventDefault();
   const { bottom, left } = event.target.getBoundingClientRect();
-  event.target.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: left,
-      clientY: bottom,
-    })
-  );
+  openContextMenu(event.target, left, bottom);
 }
 
 // Radix restores trigger focus on close. Open the next dialog at that
