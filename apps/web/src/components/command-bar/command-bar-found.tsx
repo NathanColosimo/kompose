@@ -1,6 +1,7 @@
 "use client";
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import type { EventRow } from "@kompose/state/event-search";
 import { eventsFound } from "@kompose/state/event-search";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { fold } from "@kompose/state/match-parts";
@@ -25,21 +26,24 @@ interface FoundRow {
 }
 
 /**
- * Above the row that creates a task goes only what has the text in its title
- * and was `there` when typing began. So a word that is in some event's notes
- * still makes a task, and nothing that loads takes that row's place. Below
- * it, too, what was there comes first, then titles.
+ * Above the row that creates a task goes only what had the text in its title
+ * when typing began, by the titles in `there`. So a word that is in some
+ * event's notes still makes a task, and nothing that loads or changes takes
+ * that row's place. Below it, too, what was there comes first, then titles.
  */
 export function aroundCreate<T extends Pick<FoundRow, "key" | "title">>(
   rows: T[],
   query: string,
-  there: ReadonlySet<string>
+  there: ReadonlyMap<string, string>
 ) {
   const wanted = fold(query);
-  const isThere = (row: T) => there.has(row.key);
-  const titled = rows.filter((row) => fold(row.title).includes(wanted));
-  const above = titled.filter(isThere);
-  const below = new Set([...rows.filter(isThere), ...titled, ...rows]);
+  const hasText = (title = "") => fold(title).includes(wanted);
+  const above = rows.filter((row) => hasText(there.get(row.key)));
+  const below = new Set([
+    ...rows.filter((row) => there.has(row.key)),
+    ...rows.filter((row) => hasText(row.title)),
+    ...rows,
+  ]);
   for (const row of above) {
     below.delete(row);
   }
@@ -58,7 +62,7 @@ function foundGroups({
   onShowAll: () => void;
   query: string;
   rows: FoundRow[];
-  there: ReadonlySet<string>;
+  there: ReadonlyMap<string, string>;
 }) {
   const { above, below } = aroundCreate(rows, query, there);
   const group = (title: string, found: FoundRow[]) =>
@@ -103,11 +107,16 @@ export function Found({
   selectionMode: "desktop-popup" | "local";
 }) {
   const { done, row, tasks, todo } = useTaskSearch({ search, selectionMode });
-  // A done task goes below: typing one again is for making it again.
+  // A done task goes below: typing one again is for making it again. So does
+  // one still being saved, whose ID changes once it is.
   const [there] = useState(
     () =>
-      new Set(
-        tasks?.flatMap((task) => (task.status === "done" ? [] : [task.id]))
+      new Map(
+        tasks
+          ?.filter(
+            ({ status, userId }) => status !== "done" && userId !== "optimistic"
+          )
+          .map((task) => [task.id, task.title])
       )
   );
   const groups = foundGroups({
@@ -145,6 +154,8 @@ export function Found({
   );
 }
 
+const titleOf = ({ item }: EventRow) => item.source.event.summary ?? "";
+
 function FoundEvents({
   children,
   onEditorClosed,
@@ -158,7 +169,9 @@ function FoundEvents({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { rows: coming } = useComingRows(today);
-  const [there] = useState(() => new Set(coming.map((row) => row.key)));
+  const [there] = useState(
+    () => new Map(eventsFound(coming, "").map((row) => [row.key, titleOf(row)]))
+  );
   const { error, rows: searched } = useEventSearch(
     query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
     today,
@@ -179,7 +192,7 @@ function FoundEvents({
           today={today}
         />
       ),
-      title: row.item.source.event.summary ?? "",
+      title: titleOf(row),
     })),
     there,
   });

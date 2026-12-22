@@ -17,7 +17,10 @@ test("only a title match that was there when typing began goes above the row tha
       found("late title", "Insurance review"),
     ],
     "insurance",
-    new Set(["notes", "title"])
+    new Map([
+      ["notes", "Dentist"],
+      ["title", "Renew the insurance"],
+    ])
   );
   expect(above.map(({ key }) => key)).toEqual(["title"]);
   expect(below.map(({ key }) => key)).toEqual([

@@ -35,15 +35,15 @@ const asText = (list: SearchRow[]) =>
     return row.type === "earlier" ? "Earlier" : row.item.source.event.id;
   });
 
-const rows = (events: object[]) =>
-  asText(
-    searchRows({
-      calendars: [],
-      events: sources(events),
-      timeZone: TIME_ZONE,
-      today,
-    })
-  );
+const rowsOf = (events: object[]) =>
+  searchRows({
+    calendars: [],
+    events: sources(events),
+    timeZone: TIME_ZONE,
+    today,
+  });
+
+const rows = (events: object[]) => asText(rowsOf(events));
 
 test("what is to come is listed soonest first, under the day it starts on", () => {
   expect(
@@ -181,6 +181,11 @@ test("notes are searched and shown without their HTML", () => {
     "Q&A with Sam <sam@example.com> Agenda"
   );
   expect(foundBy(event, "target").notes).toBeNull();
+  const listed = rowsOf([
+    { ...allDay("a", "2026-12-04", "2026-12-05"), ...event },
+  ]);
+  expect(eventsFound(listed, "agenda")).toHaveLength(1);
+  expect(eventsFound(listed, "target")).toEqual([]);
   // Plain notes can have an address in the same brackets.
   const plain = { description: "Ask Sam <sam@example.com>" };
   expect(foundBy(plain, "sam@").notes).toBe("Ask Sam <sam@example.com>");
@@ -197,13 +202,6 @@ test("a repeating event is found once, at its next time", () => {
     ...timed("swim", "2027-02-01T07:00", "2027-02-01T08:00"),
     summary: "Swim, with a towel",
   };
-  const rowsOf = (events: Parameters<typeof sources>[0]) =>
-    searchRows({
-      calendars: [],
-      events: sources(events),
-      timeZone: TIME_ZONE,
-      today,
-    });
   const next = rowsOf([
     gym("2026-12-03"),
     gym("2026-12-07"),

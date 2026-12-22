@@ -1,3 +1,4 @@
+import { plainNotes } from "@kompose/google-cal/event-notes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -23,24 +24,6 @@ export type SearchRow = {
 export type EventRow = Extract<SearchRow, FoundEvent>;
 
 const NO_ITEMS: ByDay<never> = new Map();
-
-/** Not "<sam@example.com>" or "<https://…>", which plain notes have. */
-const HTML_TAG_PATTERN = /<\/?[a-z][a-z\d]*(?:\s[^>]*)?\/?>/giu;
-const HTML_ENTITY_PATTERN = /&(?:#39|amp|gt|lt|nbsp|quot);/gu;
-const HTML_ENTITIES: Record<string, string> = {
-  "&#39;": "'",
-  "&amp;": "&",
-  "&gt;": ">",
-  "&lt;": "<",
-  "&nbsp;": " ",
-  "&quot;": '"',
-};
-
-/** Google keeps notes that have a link or a list as HTML. */
-const plainNotes = ({ description }: Pick<GoogleEvent, "description">) =>
-  description
-    ?.replace(HTML_TAG_PATTERN, " ")
-    .replace(HTML_ENTITY_PATTERN, (entity) => HTML_ENTITIES[entity] ?? entity);
 
 export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,

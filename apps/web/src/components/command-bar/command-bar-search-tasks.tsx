@@ -219,10 +219,7 @@ export function useTaskSearch({
   search,
   selectionMode = "local",
 }: CommandBarSearchTasksProps) {
-  const { data: tasks, isLoading } = useTasksQuery({
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-  });
+  const { data: tasks, isLoading } = useTasksQuery();
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
