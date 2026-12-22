@@ -37,22 +37,6 @@ function PopoverContent({
   );
 }
 
-/**
- * Takes the clicks around an open popover, so one that closes it does nothing
- * else. For one that is used as a menu; an editor lets them through.
- */
-function PopoverBackdrop() {
-  return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Close
-        aria-hidden
-        className="fixed inset-0 z-50 cursor-default"
-        tabIndex={-1}
-      />
-    </PopoverPrimitive.Portal>
-  );
-}
-
 function PopoverAnchor({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
@@ -95,7 +79,6 @@ function PopoverDescription({
 export {
   Popover,
   PopoverAnchor,
-  PopoverBackdrop,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,

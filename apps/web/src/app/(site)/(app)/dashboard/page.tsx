@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Popover,
-  PopoverBackdrop,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -226,7 +225,7 @@ function DatePopover() {
   );
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover modal onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
           className="min-w-0 shrink gap-1.5 px-2 text-base font-medium"
@@ -253,7 +252,6 @@ function DatePopover() {
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverBackdrop />
       <PopoverContent className="w-auto p-0">
         <Calendar
           captionLayout="dropdown"
