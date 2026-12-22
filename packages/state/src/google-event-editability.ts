@@ -1,6 +1,9 @@
 import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 
+/** Starts the id of an event that Google hasn't answered for yet. */
+export const OPTIMISTIC_EVENT_ID = "optimistic-";
+
 const READ_ONLY_ROLES = new Set(["freeBusyReader", "reader"]);
 
 export function canWriteCalendar(

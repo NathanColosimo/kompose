@@ -21,6 +21,7 @@ import {
   getGoogleEventWindowsQueryKey,
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
+import { OPTIMISTIC_EVENT_ID } from "../google-event-editability";
 import {
   parseGoogleEventRecurrenceRule,
   recurrenceEndDay,
@@ -170,7 +171,7 @@ export function createGoogleEventMutationOptions(
       });
 
       const queryKey = getGoogleEventWindowsQueryKey(variables);
-      const optimisticId = `optimistic-${uuidv7()}`;
+      const optimisticId = `${OPTIMISTIC_EVENT_ID}${uuidv7()}`;
       const optimisticEvent: Event = {
         id: optimisticId,
         ...variables.event,

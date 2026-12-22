@@ -10,7 +10,10 @@ import type {
   GoogleEventSource,
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
-import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import {
+  calendarEventEditBlockReason,
+  OPTIMISTIC_EVENT_ID,
+} from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";
@@ -60,6 +63,8 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   );
   const editBlockedReason = calendarEventEditBlockReason(event, accessRole);
   const isEditable = editBlockedReason === null;
+  // Not before Google's answer, which gives it the id a save needs.
+  const canDrag = isEditable && !event.id.startsWith(OPTIMISTIC_EVENT_ID);
   const dragged = {
     accountId,
     calendarId,
@@ -81,7 +86,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       grabOffsetMinutes: start.since(shownStart).total({ unit: "minutes" }),
       type: "google-event",
     },
-    disabled: !isEditable,
+    disabled: !canDrag,
     id: dragId,
   });
 
@@ -150,13 +155,13 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           </Tooltip>
         ) : null}
       </div>
-      {isEditable && start.equals(shownStart) ? (
+      {canDrag && start.equals(shownStart) ? (
         <ResizeGrip
           blockId={dragId}
           data={{ ...dragged, direction: "start", type: "google-event-resize" }}
         />
       ) : null}
-      {isEditable && end.equals(shownEnd) ? (
+      {canDrag && end.equals(shownEnd) ? (
         <ResizeGrip
           blockId={dragId}
           data={{ ...dragged, direction: "end", type: "google-event-resize" }}

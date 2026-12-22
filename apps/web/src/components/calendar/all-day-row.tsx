@@ -6,7 +6,10 @@ import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
 import { eventKey } from "@kompose/state/day-items";
-import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import {
+  calendarEventEditBlockReason,
+  OPTIMISTIC_EVENT_ID,
+} from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
@@ -210,7 +213,9 @@ function AllDayEventChip({
   const moving = useIsItemMoving(key);
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
     id: `bar-${key}`,
-    disabled: readOnlyReason !== null,
+    // As a timed event (google-event.tsx).
+    disabled:
+      readOnlyReason !== null || event.id.startsWith(OPTIMISTIC_EVENT_ID),
     data: {
       type: "google-event",
       accountId,
