@@ -33,7 +33,7 @@ export interface TaskPresentation {
  * The local day a done task was finished. Null for a task that isn't done
  * or has no completion time: it is in no day's Done.
  */
-function localCompletionDate(
+export function localCompletionDate(
   task: Pick<TaskSelectDecoded, "completedAt" | "status">,
   timeZone: string
 ): Temporal.PlainDate | null {
