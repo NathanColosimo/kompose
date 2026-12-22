@@ -4,7 +4,14 @@ import type { LucideIcon } from "lucide-react-native";
 import { CalendarClock, CalendarDays, Inbox } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import {
+  Dimensions,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
@@ -17,6 +24,8 @@ export const RAIL_WIDTH = 52;
 /** A rail item's size, and its label's height. */
 const ITEM_PT = 40;
 const LABEL_PT = 28;
+/** An iPad window's own buttons, over the rail's top, as high as the bar. */
+const WINDOW_BUTTONS_PT = 54;
 const LABEL_MAX_PT = 260;
 /** Lifts the label off the list it sits over. */
 const LABEL_SHADOW = "0 2px 8px rgba(0, 0, 0, 0.14)";
@@ -46,6 +55,12 @@ export function ListRail() {
   const [search, setSearch] = useAtom(taskSearchAtom);
   const tags = useTags().tagsQuery.data ?? [];
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const screen = Dimensions.get("screen");
+  const hasWindowButtons =
+    Platform.OS === "ios" &&
+    Platform.isPad &&
+    (window.width < screen.width || window.height < screen.height);
   // A tag deleted while its list is open leaves the inbox on screen.
   const open =
     BASE_LISTS.some((each) => each.id === picked) ||
@@ -88,7 +103,9 @@ export function ListRail() {
         accessibilityRole="tabbar"
         className="border-border border-r"
         contentContainerClassName="items-center gap-1 pb-4"
-        contentContainerStyle={{ paddingTop: insets.top + 6 }}
+        contentContainerStyle={{
+          paddingTop: insets.top + (hasWindowButtons ? WINDOW_BUTTONS_PT : 6),
+        }}
         onScroll={(event) => {
           scrolled.current = event.nativeEvent.contentOffset.y;
         }}
