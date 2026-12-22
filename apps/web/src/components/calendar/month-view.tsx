@@ -26,15 +26,25 @@ import {
 } from "@kompose/state/month-grid";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { openDayFromMonthAtom } from "@/state/calendar-navigation";
+import {
+  createEventRequestedAtom,
+  openDayFromMonthAtom,
+} from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
+import { EventCreationPopover } from "./event-creation/event-creation-popover";
+import { useCreateEventRequest } from "./event-creation/use-create-event-request";
+import {
+  EventCreationContext,
+  useEventCreation,
+  useEventCreationState,
+} from "./event-creation/use-event-creation";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
@@ -72,6 +82,15 @@ const longDay = (day: Temporal.PlainDate) =>
  * opens that day. Arrow keys move the day, Escape closes the list.
  */
 export function MonthView() {
+  const eventCreation = useEventCreationState();
+  return (
+    <EventCreationContext.Provider value={eventCreation}>
+      <MonthGrid />
+    </EventCreationContext.Provider>
+  );
+}
+
+function MonthGrid() {
   const [selected, setSelected] = useAtom(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -121,6 +140,11 @@ export function MonthView() {
       button.focus();
     }
   }, []);
+
+  const { actions } = useEventCreation();
+  useCreateEventRequest([selected], () => {
+    actions.setPreviewElement(selectedButton.current);
+  });
 
   const pick = (day: Temporal.PlainDate) => {
     if (isListOpen && day.equals(selected)) {
@@ -216,6 +240,7 @@ export function MonthView() {
           today={today}
         />
       ) : null}
+      <EventCreationPopover />
     </div>
   );
 }
@@ -482,6 +507,7 @@ function DayList({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
+  const requestCreateEvent = useSetAtom(createEventRequestedAtom);
   const rows = dayItemsInOrder(day.toString(), items);
   const planned =
     rows.length === 0
@@ -518,9 +544,18 @@ function DayList({
           <ChevronRight className="text-muted-foreground size-3.5" />
         </Button>
         <Button
+          aria-label="New event"
+          className="text-muted-foreground ml-auto"
+          onClick={() => requestCreateEvent(Date.now())}
+          size="icon"
+          variant="ghost"
+        >
+          <Plus />
+        </Button>
+        <Button
           aria-keyshortcuts="Escape"
           aria-label="Close the day's list"
-          className="text-muted-foreground ml-auto"
+          className="text-muted-foreground"
           onClick={onClose}
           size="icon"
           variant="ghost"

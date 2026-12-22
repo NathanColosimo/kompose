@@ -9,8 +9,8 @@ import {
 const CALENDAR_PATH = "/dashboard";
 
 /**
- * Open the new-event editor. The hours grid handles the request, so from
- * another page (Settings) this goes back to the calendar first, and from
+ * Open the new-event editor. The hours grid and Month handle the request, so
+ * from another page (Settings) this goes back to the calendar first, and from
  * the agenda to the days it left.
  */
 export function useRequestCreateEvent() {
@@ -19,7 +19,7 @@ export function useRequestCreateEvent() {
   const requestCreateEvent = useSetAtom(createEventRequestedAtom);
   const setCalendarView = useSetAtom(calendarViewAtom);
   return useCallback(() => {
-    setCalendarView("days");
+    setCalendarView((view) => (view === "agenda" ? "days" : view));
     requestCreateEvent(Date.now());
     if (pathname !== CALENDAR_PATH) {
       router.push(CALENDAR_PATH);
