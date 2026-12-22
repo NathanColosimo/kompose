@@ -29,7 +29,7 @@ import {
 import { columnsForDay } from "./event-position";
 import { keyboardCreateStart } from "./keyboard-create-start";
 import { useDayItems } from "./use-day-items";
-import { useDayPager } from "./use-day-pager";
+import { STRIP_CLASS, usePager } from "./use-pager";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -84,7 +84,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }[]
   >([]);
   const visibleDays = pins[0]?.days ?? days;
-  const { isAtRest, onSwipe, pages, slot, stripRef } = useDayPager(visibleDays);
+  const { isAtRest, onSwipe, pages, slot, stripRef } = usePager();
+  const daysAt = ({ offset }: { offset: number }) =>
+    offset
+      ? visibleDays.map((day) => day.add({ days: offset * visibleDays.length }))
+      : visibleDays;
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
   // Event creation context for click-and-drag
@@ -205,10 +209,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   }, [slot]);
 
   const windows = useAtomValue(eventWindowsAtom);
-  const { items } = useDayItems(
-    windows,
-    pages.flatMap((page) => page.days)
-  );
+  const { items } = useDayItems(windows, pages.flatMap(daysAt));
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
@@ -239,7 +240,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     <>
       {/* On a phone a sideways swipe goes to the next days. */}
       <div
-        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full"
+        className={cn(STRIP_CLASS, "h-full")}
         onScroll={onSwipe}
         ref={stripRef}
       >
@@ -248,7 +249,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           return (
             <DaysPage
               columns={columns}
-              days={page.days}
+              days={daysAt(page)}
               headerRef={inView ? headerRef : undefined}
               hoursClassName={inView ? roomForSheet : undefined}
               hoursRef={inView ? scrollRef : undefined}
