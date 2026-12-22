@@ -172,6 +172,16 @@ export const googleCalendarsFailedAtom = atom(
       ))
 );
 
+/** Whether a Google account loads nothing until it is reconnected in Settings. */
+export const googleNeedsReconnectAtom = atom((get) =>
+  Boolean(
+    get(pluginConnectionsQueryAtom).data?.some(
+      ({ pluginId, status }) =>
+        pluginId === "google-calendar" && status === "needs-reauth"
+    )
+  )
+);
+
 export const calendarSelectionAtom = atom(
   (get) => {
     // A failed list keeps its saved IDs for events. Count only checked rows.
@@ -187,7 +197,9 @@ export const calendarSelectionAtom = atom(
     const isLoading = get(googleCalendarsLoadingAtom);
     let emptyText = "Connect a Google calendar in Settings";
     if (get(googleCalendarsFailedAtom)) {
-      emptyText = "Couldn't load your calendars";
+      emptyText = get(googleNeedsReconnectAtom)
+        ? "Reconnect Google in Settings"
+        : "Couldn't load your calendars";
     } else if (isLoading) {
       emptyText = "Loading calendars…";
     }

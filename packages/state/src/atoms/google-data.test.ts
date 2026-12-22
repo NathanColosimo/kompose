@@ -14,6 +14,7 @@ import {
   googleAccountsDataAtom,
   googleAccountsLoadedAtom,
   googleCalendarsDataAtom,
+  googleCalendarsFailedAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "./google-data";
 import {
@@ -123,6 +124,66 @@ test("a failed calendar list keeps saved IDs while successful lists filter missi
     });
     store.set(calendarSelectionAtom, "all");
     expect(store.get(visibleCalendarsAtom)).toBeNull();
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("the calendars failed to load once a request fails and none are listed", async () => {
+  const { client, store } = createHarness([]);
+  const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
+  const settle = (queryKey: readonly unknown[], queryFn: () => unknown) =>
+    client.prefetchQuery({ queryFn, queryKey }).then(subscribersNotified);
+  const fail = () => Promise.reject(new Error("offline"));
+  const failed = () => store.get(googleCalendarsFailedAtom);
+  try {
+    expect(failed()).toBe(false);
+    await client.cancelQueries();
+    await settle(PLUGIN_CONNECTIONS_QUERY_KEY, fail);
+    expect(failed()).toBe(true);
+
+    client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+    await subscribersNotified();
+    expect(failed()).toBe(false);
+    await client.cancelQueries();
+    await settle(getGoogleCalendarsQueryKey("personal"), fail);
+    expect(failed()).toBe(true);
+    expect(store.get(calendarSelectionAtom).emptyText).toBe(
+      "Couldn't load your calendars"
+    );
+
+    // One account's calendars are enough to show a calendar.
+    client.setQueryData(getGoogleCalendarsQueryKey("work"), [
+      { accountId: "work", calendar: { id: "primary" } },
+    ]);
+    await subscribersNotified();
+    expect(failed()).toBe(false);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("an account that lost access asks to be reconnected, not tried again", async () => {
+  const { client, store } = createHarness([]);
+  client.setQueryData(
+    PLUGIN_CONNECTIONS_QUERY_KEY,
+    connections(null)
+      .slice(0, 1)
+      .map((connection) => ({ ...connection, status: "needs-reauth" }))
+  );
+  const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
+  try {
+    await client.cancelQueries();
+    await client.prefetchQuery({
+      queryFn: () => Promise.reject(new Error("no access")),
+      queryKey: getGoogleCalendarsQueryKey("personal"),
+    });
+    await subscribersNotified();
+    expect(store.get(calendarSelectionAtom).emptyText).toBe(
+      "Reconnect Google in Settings"
+    );
   } finally {
     unsubscribe();
     client.clear();

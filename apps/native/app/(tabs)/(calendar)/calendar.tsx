@@ -33,6 +33,7 @@ import {
   tasksByDay,
   workoutSegmentsByDay,
 } from "@kompose/state/day-items";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
@@ -661,8 +662,6 @@ export default function CalendarTab() {
     ),
   });
 
-  const failed = useFailedParts(failedMonths, isAgenda);
-
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
   const sleeps = useAtomValue(sleepsAtom);
@@ -852,6 +851,12 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
+  const failed = useFailedParts({
+    count: shownCount,
+    failedMonths,
+    first: firstShown,
+    isAgenda,
+  });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   const askTaskQuestion = useSetAtom(taskQuestionAtom);
   const dragTask = useCallback(
@@ -1520,7 +1525,7 @@ export default function CalendarTab() {
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
-          hasFailed={failed.includes("tasks")}
+          hasFailed={hasFailedToLoad(tasksQuery)}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

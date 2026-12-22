@@ -260,6 +260,12 @@ test("the first connection tries again only what failed to load", async () => {
     retry: false,
   });
   observer.subscribe(() => undefined);
+  const keepsFailing = mock(() => Promise.reject(new Error("offline")));
+  new QueryObserver(queryClient, {
+    queryKey: masterKey,
+    queryFn: keepsFailing,
+    retry: false,
+  }).subscribe(() => undefined);
   await act(() => Promise.resolve());
   expect(observer.getCurrentResult().isError).toBe(true);
 
@@ -268,6 +274,7 @@ test("the first connection tries again only what failed to load", async () => {
   expect(queryClient.getQueryData(windowKey)).toBe("events");
   await send();
   expect(queryFn).toHaveBeenCalledTimes(2);
+  expect(keepsFailing).toHaveBeenCalledTimes(2);
   expect(loaded.requests).toHaveLength(1);
 });
 

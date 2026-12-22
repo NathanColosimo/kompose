@@ -1,8 +1,4 @@
-import {
-  currentDateAtom,
-  monthWindows,
-  timezoneAtom,
-} from "@kompose/state/atoms/current-date";
+import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import {
   googleCalendarsFailedAtom,
   resolvedVisibleCalendarIdsAtom,
@@ -18,14 +14,25 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Temporal } from "temporal-polyfill";
 import { LoadFailed } from "@/components/ui/load-failed";
 
 /**
  * What the calendar couldn't load and has none of to show, as in "events and
  * tasks"; empty when that's nothing.
  */
-export function useFailedParts(failedMonths: string[], isAgenda: boolean) {
-  const date = useAtomValue(currentDateAtom);
+export function useFailedParts({
+  count,
+  failedMonths,
+  first,
+  isAgenda,
+}: {
+  /** The days on screen, from `first`. */
+  count: number;
+  failedMonths: string[];
+  first: Temporal.PlainDate;
+  isAgenda: boolean;
+}) {
   const timeZone = useAtomValue(timezoneAtom);
   const calendarsFailed = useAtomValue(googleCalendarsFailedAtom);
   // A saved choice of calendars loads their events without the list.
@@ -34,8 +41,8 @@ export function useFailedParts(failedMonths: string[], isAgenda: boolean) {
   // months beside the one they show, and one of those failing hides nothing.
   const eventsFailed = isAgenda
     ? failedMonths.length > 0
-    : monthWindows(date, date, timeZone).some(({ timeMin }) =>
-        failedMonths.includes(timeMin)
+    : monthWindows(first, first.add({ days: count - 1 }), timeZone).some(
+        ({ timeMin }) => failedMonths.includes(timeMin)
       );
   const tasksFailed = hasFailedToLoad(useTasksQuery());
   return [
@@ -70,6 +77,7 @@ export function CalendarLoadFailed({
     >
       <LoadFailed
         className="border-border bg-card rounded-2xl border px-5 py-3 shadow-lg shadow-black/20"
+        maxTextScale={1.3}
         what={what}
       />
     </Animated.View>

@@ -966,7 +966,7 @@ export default function TasksScreen() {
 
       {/* The last matches can still be scrolled under the bar as they leave. */}
       {Boolean(search) && items.length === 0 && (
-        <View className="absolute inset-0" pointerEvents="none">
+        <View className="absolute inset-0" pointerEvents="box-none">
           {empty}
         </View>
       )}

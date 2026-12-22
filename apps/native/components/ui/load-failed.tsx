@@ -1,5 +1,8 @@
+import { googleNeedsReconnectAtom } from "@kompose/state/atoms/google-data";
 import { retryFailedQueries } from "@kompose/state/failed-queries";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useAtomValue } from "jotai";
 import { Pressable } from "react-native";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -7,28 +10,48 @@ import { cn } from "@/lib/utils";
 /** In place of a list with nothing to show because it couldn't load. */
 export function LoadFailed({
   className,
+  maxTextScale,
   what,
 }: {
   className?: string;
+  maxTextScale?: number;
   /** "tasks" or "events". */
   what: string;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const retry = useMutation({
     mutationFn: () => retryFailedQueries(queryClient),
   });
+  // Trying again can bring back tasks, but not the events of such an account.
+  const needsReconnect = useAtomValue(googleNeedsReconnectAtom);
+  const reconnects = needsReconnect && what === "events";
+  let action = retry.isPending ? "Trying again…" : "Try again";
+  if (reconnects) {
+    action = "Open Settings";
+  }
   return (
     <Pressable
       accessibilityRole="button"
       className={cn("items-center px-8 pt-16 active:opacity-60", className)}
       disabled={retry.isPending}
-      onPress={() => retry.mutate()}
+      onPress={() =>
+        reconnects ? router.navigate("/settings") : retry.mutate()
+      }
     >
-      <Text className="text-muted-foreground text-center">
-        Couldn't load your {what}.
+      <Text
+        className="text-muted-foreground text-center"
+        maxFontSizeMultiplier={maxTextScale}
+      >
+        {reconnects
+          ? "Reconnect Google in Settings."
+          : `Couldn't load your ${what}.`}
       </Text>
-      <Text className="font-sans-medium pt-1">
-        {retry.isPending ? "Trying again…" : "Try again"}
+      <Text
+        className="font-sans-medium pt-1"
+        maxFontSizeMultiplier={maxTextScale}
+      >
+        {action}
       </Text>
     </Pressable>
   );
