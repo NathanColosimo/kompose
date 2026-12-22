@@ -21,7 +21,7 @@ import {
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
-import type { CalendarCreateFormInterop } from "./create-form-shared";
+import type { CalendarCreateFormInterop, ShowSlot } from "./create-form-shared";
 import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
 
@@ -155,6 +155,14 @@ function CreationChooser({
   const contentRef = useRef<HTMLDivElement>(null);
   const [isSaving, startSaving] = useTransition();
   const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
+
+  // While the save runs the event itself shows there, unless it repeats.
+  const isInCalendar =
+    !createEvent.isError && Boolean(createEvent.context?.optimisticId);
+  const showSlot = useCallback<ShowSlot>(
+    (slot) => actions.showSlot(slot && isInCalendar ? null : slot),
+    [actions, isInCalendar]
+  );
 
   const handleCancel = useCallback(() => {
     if (!isSaving) {
@@ -311,6 +319,9 @@ function CreationChooser({
                   onDelete={() => undefined}
                   onSave={handleSave}
                   open
+                  showSlot={
+                    shownMode === "event" && !isPicking ? showSlot : undefined
+                  }
                   start={startDate}
                 />
               ) : (
@@ -328,6 +339,11 @@ function CreationChooser({
               <TaskCreateForm
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
+                showSlot={
+                  shownMode === "task" && !isPicking
+                    ? actions.showSlot
+                    : undefined
+                }
                 submitRef={taskSubmitRef}
               />
             </TabsContent>

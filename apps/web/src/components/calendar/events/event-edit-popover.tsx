@@ -138,7 +138,9 @@ import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
+  ShowSlot,
 } from "../event-creation/create-form-shared";
+import { useSlotFromForm } from "../event-creation/create-form-shared";
 import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
@@ -2143,6 +2145,7 @@ export function EventEditForm({
   readOnlyReason,
   headerContent,
   createInteropRef,
+  showSlot,
 }: {
   event?: GoogleEvent;
   accountId: string;
@@ -2165,6 +2168,8 @@ export function EventEditForm({
   readOnlyReason?: string | null;
   headerContent?: ReactNode;
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
+  /** While this form creates an event and is on show. */
+  showSlot?: ShowSlot;
 }) {
   useKeepGridLayout();
   const isCreateMode = mode === "create";
@@ -2596,11 +2601,9 @@ export function EventEditForm({
     settle: settleTitle,
   }));
 
-  const repeatStart = buildTemporalPayload(
-    getValues(),
-    clampToStartIfNeeded
-  )?.startPayload;
-  const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
+  const range = buildTemporalPayload(getValues(), clampToStartIfNeeded);
+  const formStartDay = eventStartDay(range?.startPayload, seriesTimeZone);
+  useSlotFromForm(showSlot, range?.startPayload, range?.endPayload);
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);

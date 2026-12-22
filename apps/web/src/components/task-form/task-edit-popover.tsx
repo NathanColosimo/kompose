@@ -10,7 +10,10 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
-import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  timezoneAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -102,7 +105,9 @@ import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
+  ShowSlot,
 } from "../calendar/event-creation/create-form-shared";
+import { useSlotFromForm } from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
@@ -787,6 +792,7 @@ export function TaskCreateForm({
   submitRef,
   onCreated,
   parent,
+  showSlot,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
@@ -794,7 +800,10 @@ export function TaskCreateForm({
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
   parent?: Task;
+  /** While this form is on show in the calendar. */
+  showSlot?: ShowSlot;
 }) {
+  const timeZone = useAtomValue(timezoneAtom);
   const submitted = useRef(false);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
@@ -837,6 +846,18 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
+  const start = values.startTime
+    ? values.startDate?.toZonedDateTime({
+        plainTime: values.startTime,
+        timeZone,
+      })
+    : undefined;
+  const end = start?.add({ minutes: values.durationMinutes });
+  useSlotFromForm(
+    showSlot,
+    { dateTime: start?.toInstant().toString() },
+    { dateTime: end?.toInstant().toString() }
+  );
   const datesError = parent ? outsideParent(values, parent) : null;
   const blocked =
     Boolean(values.recurrence && !values.startDate) || datesError !== null;

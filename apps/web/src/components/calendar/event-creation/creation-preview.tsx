@@ -1,11 +1,16 @@
 "use client";
 
+import {
+  daySegment,
+  minutesFromMidnight,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
+import type { NewItemSlot } from "./create-form-shared";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
   useEventCreation,
@@ -18,61 +23,31 @@ interface CreationPreviewProps {
 export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate,
 }: CreationPreviewProps) {
-  const { state, actions, popoverTimes } = useEventCreation();
+  const { state, actions, slot } = useEventCreation();
   const { isCreating, hoverDateTime, startDateTime, endDateTime } = state;
   const previewRef = useRef<HTMLDivElement>(null);
 
-  const previewData = useMemo(() => {
-    if (isCreating && startDateTime && endDateTime) {
-      const startDate = startDateTime.toPlainDate();
-      if (!startDate.equals(columnDate)) {
-        return null;
-      }
-      return {
-        end: endDateTime,
-        start: startDateTime,
-        type: "creating" as const,
-      };
-    }
-
-    if (state.popover && popoverTimes) {
-      const startDate = popoverTimes.start.toPlainDate();
-      if (!startDate.equals(columnDate)) {
-        return null;
-      }
-      return {
-        end: popoverTimes.end,
-        start: popoverTimes.start,
-        type: "creating" as const,
-      };
-    }
-
-    if (hoverDateTime && !isCreating) {
-      const hoverDate = hoverDateTime.toPlainDate();
-      if (!hoverDate.equals(columnDate)) {
-        return null;
-      }
-      // The hover preview is what a click creates: from the hovered slot.
-      return {
-        end: hoverDateTime.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
-        start: hoverDateTime,
-        type: "hover" as const,
-      };
-    }
-
-    return null;
-  }, [
-    isCreating,
-    startDateTime,
-    endDateTime,
-    hoverDateTime,
-    columnDate,
-    state.popover,
-    popoverTimes,
-  ]);
+  let shown: NewItemSlot | null = null;
+  if (state.popover) {
+    shown = slot;
+  } else if (isCreating && startDateTime && endDateTime) {
+    shown = { end: endDateTime, start: startDateTime };
+  } else if (hoverDateTime) {
+    // What a click creates: from the hovered slot.
+    shown = {
+      end: hoverDateTime.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
+      start: hoverDateTime,
+    };
+  }
+  const segment =
+    shown && !shown.allDay
+      ? daySegment(shown.start, shown.end, columnDate, shown.start.timeZoneId)
+      : null;
+  const startsHere = segment?.segmentStart === shown?.start;
 
   // Register preview element when popover should be shown (for positioning)
-  const isPopoverPreview = previewData?.type === "creating" && state.popover;
+  const isPopoverPreview =
+    state.popover !== null && segment !== null && startsHere;
   useEffect(() => {
     if (isPopoverPreview && previewRef.current) {
       actions.setPreviewElement(previewRef.current);
@@ -85,19 +60,18 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     };
   }, [isPopoverPreview, actions]);
 
-  if (!previewData) {
+  if (!(shown && segment)) {
     return null;
   }
 
-  const { type, start, end } = previewData;
-
-  const startMinutes = minutesFromMidnight(start);
-  const durationMinutes = Math.round(
-    end.since(start).total({ unit: "minutes" })
-  );
+  const isHover = shown.start === hoverDateTime;
+  const startMinutes = minutesFromMidnight(segment.segmentStart);
   const top = (startMinutes / 60) * PIXELS_PER_HOUR;
   // Keep short previews aligned to a 15-minute slot height (20px).
-  const height = Math.max((durationMinutes / 60) * PIXELS_PER_HOUR, 20);
+  const height = Math.max(
+    ((segmentEndMinutes(segment) - startMinutes) / 60) * PIXELS_PER_HOUR,
+    20
+  );
 
   return (
     <div
@@ -106,7 +80,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
         "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md",
         // A slot being drawn keeps up with the pointer, and its form opens
         // beside where it ends.
-        type === "hover"
+        isHover
           ? "border-primary/30 bg-primary/5 border transition-all"
           : "border-primary/50 bg-primary/15 border-2"
       )}
@@ -116,10 +90,10 @@ export const CreationPreview = memo(function CreationPreviewComponent({
         top: `${top}px`,
       }}
     >
-      {/* What a drag will create, as it grows: "1:00 – 2:30 PM". */}
-      {type === "creating" ? (
+      {/* What will be created, as a drag or the form changes it. */}
+      {!isHover && startsHere ? (
         <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
-          {formatTimeRange(start, end)}
+          {formatTimeRange(shown.start, shown.end)}
         </span>
       ) : null}
     </div>
