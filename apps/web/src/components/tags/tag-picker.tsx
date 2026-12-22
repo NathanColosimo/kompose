@@ -2,94 +2,135 @@
 
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { Check } from "lucide-react";
-import { useMemo } from "react";
+import { fold } from "@kompose/state/match-parts";
+import { PlusIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
 import { TagGlyph } from "./tag-glyph";
 
 interface TagPickerProps {
-  id?: string;
   onChange: (next: string[]) => void;
   value: string[];
 }
 
-export function TagPicker({ id: triggerId, value, onChange }: TagPickerProps) {
-  const { tagsQuery } = useTags();
+export function TagPicker({ value, onChange }: TagPickerProps) {
+  const { createTag, tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
-  const selectedTagIds = useMemo(() => new Set(value), [value]);
+  const [search, setSearch] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const selectedTags = tags.filter((tag) => selectedTagIds.has(tag.id));
+  const name = search.trim();
+  const found = tags.filter((tag) => fold(tag.name).includes(fold(name)));
+  const isNew = name && !found.some((tag) => fold(tag.name) === fold(name));
 
-  const toggleTag = (tag: TagSelect) => {
-    if (selectedTagIds.has(tag.id)) {
-      onChange(value.filter((id) => id !== tag.id));
+  // In the order picked, so a new one doesn't move the others. One being made
+  // shows at once.
+  const picked = [
+    ...value.flatMap((id) => tags.find((tag) => tag.id === id) ?? []),
+    ...(createTag.isPending
+      ? [{ ...createTag.variables, color: null, id: "new" }]
+      : []),
+  ];
+
+  const toggleTag = ({ id }: TagSelect) => {
+    if (createTag.isPending) {
       return;
     }
-    onChange([...value, tag.id]);
+    onChange(
+      value.includes(id) ? value.filter((each) => each !== id) : [...value, id]
+    );
+    // The next tag's name replaces this one's.
+    inputRef.current?.select();
+  };
+
+  const handleCreate = () => {
+    if (createTag.isPending) {
+      return;
+    }
+    createTag.mutate(
+      { icon: "Tag", name },
+      { onSuccess: (tag) => onChange([...value, tag.id]) }
+    );
+    inputRef.current?.select();
   };
 
   return (
-    <div className="space-y-2">
-      {selectedTags.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {selectedTags.map((tag) => (
-            <Badge className="gap-1.5" key={tag.id} variant="secondary">
-              <TagGlyph className="size-3" tag={tag} />
-              {tag.name}
-            </Badge>
-          ))}
-        </div>
-      ) : (
-        <div className="text-muted-foreground text-xs leading-5">
-          No tags selected.
-        </div>
-      )}
-
-      <Popover>
+    // The button comes first, so the list under it stays put as tags join.
+    <div className="flex flex-wrap items-center gap-2">
+      <Popover onOpenChange={(open) => open && setSearch("")}>
         <PopoverTrigger asChild>
-          <Button id={triggerId} size="sm" type="button" variant="outline">
+          <Button size="sm" type="button" variant="outline">
             Add tags
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-60 p-2">
-          {tags.length === 0 ? (
-            <div className="text-muted-foreground p-2 text-xs">
-              Create a tag in the header to get started.
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {tags.map((tag) => {
-                const isSelected = selectedTagIds.has(tag.id);
+        <PopoverContent align="start" className="w-60 p-0">
+          <Command
+            label="Tags"
+            onKeyDown={(event) => {
+              // ⌘Enter saves the task, from here too: it doesn't also pick a
+              // tag, and it waits for one being made, which isn't on the task yet.
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                if (createTag.isPending) {
+                  event.stopPropagation();
+                }
+              }
+            }}
+            shouldFilter={false}
+          >
+            <CommandInput
+              onValueChange={setSearch}
+              placeholder="Find or make a tag…"
+              ref={inputRef}
+              value={search}
+            />
+            <CommandList className="p-1">
+              {found.map((tag) => {
+                const isPicked = value.includes(tag.id);
                 return (
-                  <button
-                    className={cn(
-                      "hover:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
-                      isSelected ? "bg-muted" : ""
-                    )}
+                  <CommandItem
+                    aria-checked={isPicked}
+                    data-checked={isPicked}
                     key={tag.id}
-                    onClick={() => toggleTag(tag)}
-                    type="button"
+                    onSelect={() => toggleTag(tag)}
+                    value={tag.id}
                   >
-                    <TagGlyph
-                      className="text-muted-foreground size-4"
-                      tag={tag}
-                    />
-                    <span className="flex-1 truncate">{tag.name}</span>
-                    {isSelected ? <Check className="size-4" /> : null}
-                  </button>
+                    <TagGlyph className="text-muted-foreground" tag={tag} />
+                    <span className="truncate">{tag.name}</span>
+                  </CommandItem>
                 );
               })}
-            </div>
-          )}
+              {isNew ? (
+                <CommandItem onSelect={handleCreate} value="create">
+                  <PlusIcon className="text-muted-foreground" />
+                  <span className="truncate">Create tag “{name}”</span>
+                </CommandItem>
+              ) : null}
+              <CommandEmpty>Type a name to make your first tag.</CommandEmpty>
+            </CommandList>
+          </Command>
         </PopoverContent>
       </Popover>
+
+      {picked.map((tag) => (
+        <Badge className="gap-1.5" key={tag.id} variant="secondary">
+          <TagGlyph className="size-3" tag={tag} />
+          {tag.name}
+        </Badge>
+      ))}
     </div>
   );
 }
