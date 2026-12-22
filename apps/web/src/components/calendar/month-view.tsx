@@ -5,7 +5,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { currentItems, itemKey } from "@kompose/state/agenda-rows";
+import { itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -20,6 +20,7 @@ import type {
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { useSteadyItems } from "@kompose/state/hooks/use-steady-items";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
   MONTH_WEEKS,
@@ -52,7 +53,7 @@ import type { EventListItem } from "./event-list-row";
 import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
-import { GridEditContext, useKeptLayout } from "./time-grid/grid-edit";
+import { GridEditContext } from "./time-grid/grid-edit";
 import { useDayItems } from "./use-day-items";
 
 /** The day number's row, above the bars. */
@@ -271,14 +272,19 @@ function WeekRow({
 }) {
   // An editor is lost with its bar, so the week stays as it was drawn while
   // one is open: more events may load and take the bar's place.
-  const { keep, kept } = useKeptLayout({ items, lines });
-  const drawn = kept ?? { items, lines };
+  const [kept, setKept] = useState<{ items: ItemsByDay; lines: number }[]>([]);
+  const drawn = kept[0] ?? { items, lines };
+  const keepBars = () => {
+    const layout = { ...drawn };
+    setKept((current) => [...current, layout]);
+    return () => setKept((current) => current.filter((it) => it !== layout));
+  };
   const { bars, days } = weekBars(
     week,
     drawn.items,
     drawn.lines,
     month,
-    kept && items
+    kept[0] && items
   );
   const lineTop = (line: number) =>
     NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
@@ -384,7 +390,7 @@ function WeekRow({
               </span>
             </button>
             {column === 0 ? (
-              <GridEditContext value={keep}>{decor}</GridEditContext>
+              <GridEditContext value={keepBars}>{decor}</GridEditContext>
             ) : null}
           </MonthDay>
         );
@@ -674,31 +680,22 @@ function DayList({
   today: Temporal.PlainDate;
 }) {
   const isDragging = useAtomValue(draggedDataAtom) !== undefined;
-  // An editor is lost with its row: an event moved elsewhere to another day
-  // keeps its row here until its editor closes.
-  const { keep, kept } = useKeptLayout(items);
-  const drawn = kept ?? items;
-  const live = kept && currentItems(items);
-  const rows = dayItemsInOrder(day.toString(), drawn);
+  const { latest, pin, placed } = useSteadyItems(items);
+  const rows = dayItemsInOrder(day.toString(), placed);
   const planned =
     rows.length === 0
-      ? nextPlannedDays(day, drawn, NEXT_DAYS).filter(
+      ? nextPlannedDays(day, placed, NEXT_DAYS).filter(
           (next) => Temporal.PlainDate.compare(next.day, lastLoaded) <= 0
         )
       : [];
-  const itemList = (date: Temporal.PlainDate, dayRows: DayItem[]) => (
-    <GridEditContext value={keep}>
-      <ul className="py-1">
-        {dayRows.map((row) => (
-          <li key={itemKey(row)}>
-            <DayItemRow
-              row={live?.(itemKey(row), date.toString()) ?? row}
-              timeZone={timeZone}
-            />
-          </li>
-        ))}
-      </ul>
-    </GridEditContext>
+  const itemList = (listed: Temporal.PlainDate, dayRows: DayItem[]) => (
+    <ul className="py-1">
+      {dayRows.map((row) => (
+        <li key={itemKey(row)}>
+          <DayItemRow row={latest(row, listed)} timeZone={timeZone} />
+        </li>
+      ))}
+    </ul>
   );
   return (
     <section
@@ -739,33 +736,35 @@ function DayList({
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
         key={day.toString()}
       >
-        {rows.length > 0 ? (
-          itemList(day, rows)
-        ) : (
-          <>
-            <p className="text-muted-foreground px-3 py-2 text-sm">
-              Nothing planned
-            </p>
-            {planned.length === 0 ? (
-              <p className="text-muted-foreground px-3 text-xs">
-                Nothing else planned through{" "}
-                {lastLoaded.toLocaleString(undefined, {
-                  day: "numeric",
-                  month: "short",
-                })}
+        <GridEditContext value={pin}>
+          {rows.length > 0 ? (
+            itemList(day, rows)
+          ) : (
+            <>
+              <p className="text-muted-foreground px-3 py-2 text-sm">
+                Nothing planned
               </p>
-            ) : (
-              planned.map((next) => (
-                <div key={next.day.toString()}>
-                  <h3 className="text-muted-foreground border-b px-3 pt-3 pb-1 text-xs font-medium">
-                    {formatDayLabel(next.day, today)}
-                  </h3>
-                  {itemList(next.day, next.rows)}
-                </div>
-              ))
-            )}
-          </>
-        )}
+              {planned.length === 0 ? (
+                <p className="text-muted-foreground px-3 text-xs">
+                  Nothing else planned through{" "}
+                  {lastLoaded.toLocaleString(undefined, {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </p>
+              ) : (
+                planned.map((next) => (
+                  <div key={next.day.toString()}>
+                    <h3 className="text-muted-foreground border-b px-3 pt-3 pb-1 text-xs font-medium">
+                      {formatDayLabel(next.day, today)}
+                    </h3>
+                    {itemList(next.day, next.rows)}
+                  </div>
+                ))
+              )}
+            </>
+          )}
+        </GridEditContext>
       </div>
     </section>
   );

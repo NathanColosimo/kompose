@@ -127,6 +127,10 @@ function landingOn(
   collisions: Collision[] | null,
   press: Event
 ): Landing | null | undefined {
+  // Empty once the item's block is gone: it moved elsewhere during the drag.
+  if (!("type" in data)) {
+    return null;
+  }
   const slot = getDropSlot(collisions);
   if (slot) {
     const start = slotDateTime(slot);
@@ -417,22 +421,20 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
-      // Empty once its block is gone: it moved elsewhere.
-      if (!("type" in data)) {
-        return;
-      }
       const landing = landingOn(data, collisions, activatorEvent);
-      if (landing && landing.type !== "all-day") {
+      if (!landing) {
+        if (
+          over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
+          data.type === "task"
+        ) {
+          handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
+        }
+      } else if (landing.type !== "all-day") {
         handleSlotDrop(data, landing);
-      } else if (landing && data.type === "task") {
+      } else if (data.type === "task") {
         handleTaskMoveDrop(data.task, landing.first);
-      } else if (landing && data.type === "google-event") {
+      } else if (data.type === "google-event") {
         saveGoogleDrop(data, buildAllDayUpdate(data, landing));
-      } else if (
-        over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
-        data.type === "task"
-      ) {
-        handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
       }
     },
     [
