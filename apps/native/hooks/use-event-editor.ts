@@ -369,7 +369,7 @@ export function useEventEditor({
         destinationCalendarId: current.calendar.calendarId,
         eventId: saved?.id ?? current.eventId,
         failureMessage: saved ? SAVED_NOT_MOVED : MOVE_FAILED,
-        scope,
+        scope: changes.recurrence === null ? "this" : scope,
       });
     }
 
@@ -400,6 +400,7 @@ export function useEventEditor({
       // The draft opened on the occurrence's own day (`draftFromEvent`).
       dateMoved: !initialDraft.startDate.equals(current.startDate),
       patternChanged: sentRecurrence !== undefined,
+      repeatRemoved: sentRecurrence?.length === 0,
       seriesRuleFailed: series.ruleFailed,
       seriesRuleLoaded: Boolean(
         current.sourceEvent.recurrence?.length || series.ruleReady

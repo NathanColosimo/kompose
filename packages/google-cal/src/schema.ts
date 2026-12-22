@@ -200,13 +200,13 @@ const textChangeSchema = z.string().nullable().optional();
 /** What a save changes in an event: null clears a field, one left out stays. */
 export const EventChangesSchema = EventSchema.pick({
   conferenceData: true,
-  recurrence: true,
 })
   .extend({
     colorId: textChangeSchema,
     description: textChangeSchema,
     end: EventSchema.shape.end.optional(),
     location: textChangeSchema,
+    recurrence: z.array(z.string()).min(1).nullable().optional(),
     start: EventSchema.shape.start.optional(),
     summary: textChangeSchema,
   })

@@ -88,9 +88,20 @@ function isCleared(changes: EventChanges, saved: Event) {
   return (
     (Boolean(saved.recurringEventId) ||
       texts.every((field) => changes[field] !== null || !saved[field])) &&
+    (changes.recurrence !== null || !saved.recurrence?.length) &&
     (!changes.start || !changes.start.date === !saved.start.date)
   );
 }
+
+/** For a series' event that becomes this one meeting, moved or renamed before. */
+const ownFields = (meeting: Event) => ({
+  colorId: meeting.colorId ?? null,
+  description: meeting.description ?? null,
+  end: meeting.end,
+  location: meeting.location ?? null,
+  start: meeting.start,
+  summary: meeting.summary ?? null,
+});
 
 // -- Service Definition --
 
@@ -564,13 +575,12 @@ export function makeGoogleCalendarService(
   /** A new time applies to the series' first event, which keeps its date. */
   const updateEventAll = (
     calendarId: string,
-    { end, recurrence, start, ...changes }: EventChanges,
+    { end, start, ...changes }: EventChanges,
     master: Event
   ) =>
     patchEvent(calendarId, master.id, {
       ...changes,
       ...(start && end ? startingOn({ end, start }, master.start) : {}),
-      ...(recurrence?.length ? { recurrence } : {}),
     });
 
   const updateEventFollowing = (
@@ -605,12 +615,13 @@ export function makeGoogleCalendarService(
 
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, changes, master);
+        return yield* changes.recurrence === null
+          ? patchEvent(calendarId, master.id, {
+              ...ownFields(currentEvent),
+              ...changes,
+            })
+          : updateEventAll(calendarId, changes, master);
       }
-
-      const recurrence = changes.recurrence?.length
-        ? changes.recurrence
-        : master.recurrence;
 
       const truncatedRecurrence = truncateRecurrenceForFollowing(
         master.recurrence,
@@ -624,14 +635,16 @@ export function makeGoogleCalendarService(
 
       const createRequest = createEventRequest(
         calendarId,
-        sanitizeEventPayload({
-          // The series' own time: this one's may have been moved.
-          ...withChanges(
-            { ...master, ...startingOn(master, seriesStart) },
+        sanitizeEventPayload(
+          withChanges(
+            changes.recurrence === null
+              ? // Alone from now on, so it stays as it is.
+                currentEvent
+              : // The series' own time: this one's may have been moved.
+                { ...master, ...startingOn(master, seriesStart) },
             changes
-          ),
-          recurrence,
-        })
+          )
+        )
       );
 
       const restoreMasterRecurrence = patchEvent(calendarId, master.id, {

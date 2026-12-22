@@ -50,6 +50,8 @@ export interface EventSaveChanges {
   calendarMoved: boolean;
   dateMoved: boolean;
   patternChanged: boolean;
+  /** The changed repeat is none. */
+  repeatRemoved?: boolean;
   seriesRuleFailed?: boolean;
   seriesRuleLoaded: boolean;
 }
@@ -67,7 +69,10 @@ export function eventSaveDisabledScopes(
   return {
     ...(changes.patternChanged ? { this: true } : {}),
     ...(changes.dateMoved ? { all: true } : {}),
-    ...(changes.calendarMoved ? { following: true, this: true } : {}),
+    // What's left of a series that ends is one event, which moves alone.
+    ...(changes.calendarMoved && !changes.repeatRemoved
+      ? { following: true, this: true }
+      : {}),
   };
 }
 
@@ -76,6 +81,13 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
     return changes.seriesRuleFailed
       ? "Couldn't load the series. Try again."
       : "Loading the series…";
+  }
+  if (changes.repeatRemoved) {
+    return `This and following removes every later event. Entire series ${
+      changes.dateMoved
+        ? "keeps the series' date, so it can't apply a move to another day"
+        : "removes every event but the first"
+    }.`;
   }
   if (changes.calendarMoved) {
     return changes.dateMoved
