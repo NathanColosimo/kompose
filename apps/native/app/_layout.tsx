@@ -29,6 +29,7 @@ import { useWidgetSync } from "@/hooks/use-widget-sync";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
+import { launchReadsAsked, startQueryClient } from "@/lib/launch-reads";
 import { useIsWorkspace } from "@/lib/layout";
 import { usePagePrefetch } from "@/lib/page-prefetch";
 import { pagePrefetchRouter } from "@/lib/page-preloads";
@@ -38,7 +39,7 @@ import {
 } from "@/lib/stack-options";
 import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
-import { createQueryClient, orpc } from "@/utils/orpc";
+import { orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
@@ -205,8 +206,14 @@ const stateConfig: StateConfig = {
   orpc,
 };
 
-function SessionProviders({ children }: { children: React.ReactNode }) {
-  const [queryClient] = React.useState(createQueryClient);
+function SessionProviders({
+  children,
+  userId,
+}: {
+  children: React.ReactNode;
+  userId: string | undefined;
+}) {
+  const [queryClient] = React.useState(() => startQueryClient(userId));
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -221,11 +228,13 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   React.use(appearanceReady);
+  React.use(launchReadsAsked);
   const session = authClient.useSession();
+  const userId = session.data?.user.id;
 
   return (
     <GestureHandlerRootView className="flex-1">
-      <SessionProviders key={session.data?.user.id}>
+      <SessionProviders key={userId} userId={userId}>
         <RootLayoutContent {...session} />
       </SessionProviders>
     </GestureHandlerRootView>

@@ -19,8 +19,19 @@ import type { Button as NativeButton } from "@/components/ui/button";
 
 let user: string | null;
 const browser = Promise.withResolvers<{ error: null }>();
+let readSession: (session: unknown) => void;
 mock.module("@/lib/auth-client", () => ({
   authClient: {
+    $store: {
+      atoms: {
+        session: {
+          listen: (listener: typeof readSession) => {
+            readSession = listener;
+            return mock();
+          },
+        },
+      },
+    },
     useSession: () => ({ data: user && { user: { id: user } } }),
     getCookie: () => "",
     getLastUsedLoginMethod: () => null,
@@ -129,6 +140,23 @@ afterEach(async () => {
   notifyManager.setScheduler(defaultScheduler);
   Reflect.deleteProperty(globalThis, "window");
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+test("asks before anything is drawn, and another account asks for itself", async () => {
+  const asked = () => rpc.mock.calls.map(([url]) => new URL(url).pathname);
+  readSession({ data: { user: { id: "A" } } });
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  expect(asked()).toEqual([
+    "/api/rpc/tasks/list",
+    "/api/rpc/tags/list",
+    "/api/rpc/plugins/connections",
+  ]);
+  rpc.mockClear();
+  await renderAs("B");
+  expect(asked()).toContain("/api/rpc/tasks/list");
+  expect(asked()).toContain("/api/rpc/plugins/connections");
 });
 
 test("after expiry the next account never sees old connections or a late task rollback", async () => {
