@@ -17,7 +17,6 @@ import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import type { TimeRange } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 
 export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -122,7 +121,7 @@ export function EventListRow({
 }
 
 /** The whole event's times, or its days if all day, not the drawn day's part. */
-export function eventRange(row: EventListItem, timeZone: string): TimeRange {
+export function eventRange(row: EventListItem, timeZone: string) {
   if (row.type === "event") {
     return { end: row.item.end, start: row.item.start };
   }
