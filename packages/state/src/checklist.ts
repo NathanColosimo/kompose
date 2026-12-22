@@ -74,6 +74,42 @@ export function checklistProgress(
   };
 }
 
+/** An item taken out of a checklist. */
+export interface TakenItem {
+  /** The text of the items over it, to put it back under. */
+  above: string[];
+  item: ChecklistItem;
+}
+
+function indexOfItem(items: ChecklistItem[], text: string) {
+  return items.findIndex((item) => item.text.trim() === text);
+}
+
+export function takenItem(description: string, item: ChecklistItem): TakenItem {
+  const { items } = readChecklist(description);
+  const above = items.slice(0, indexOfItem(items, item.text));
+  return { above: above.map(({ text }) => text), item };
+}
+
+/** Under the last of the items it was under, however the list has changed. */
+export function withItem(
+  description: string,
+  { above, item }: TakenItem
+): string {
+  const { items, notes } = readChecklist(description);
+  const index = items.findLastIndex(({ text }) => above.includes(text)) + 1;
+  return writeChecklist(items.toSpliced(index, 0, item), notes);
+}
+
+/** `description` itself if no item has this text. */
+export function withoutItem(description: string, text: string): string {
+  const { items, notes } = readChecklist(description);
+  const index = indexOfItem(items, text);
+  return index === -1
+    ? description
+    : writeChecklist(items.toSpliced(index, 1), notes);
+}
+
 export function withNotes(description: string, notes: string): string {
   return writeChecklist(readChecklist(description).items, notes);
 }
