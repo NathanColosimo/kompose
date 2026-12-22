@@ -44,6 +44,13 @@ export function startingOn(
 const moment = ({ date, dateTime }: EventTime) =>
   date ?? Date.parse(dateTime ?? "");
 
+export function isSameTime(
+  a: Pick<Event, "end" | "start">,
+  b: Pick<Event, "end" | "start">
+) {
+  return moment(a.start) === moment(b.start) && moment(a.end) === moment(b.end);
+}
+
 /**
  * The changes in a save from an app older than `EventChanges`. It sends one
  * event whole, without the fields that were cleared; and a series' changed
@@ -58,9 +65,6 @@ export function changesFromEvent(
   const text = (value: string | undefined) =>
     value === undefined ? leftOut : value || null;
   const { conferenceData, end, recurrence, start } = event;
-  const isSameTime =
-    moment(start) === moment(current.start) &&
-    moment(end) === moment(current.end);
   return {
     colorId: text(event.colorId),
     conferenceData,
@@ -68,6 +72,6 @@ export function changesFromEvent(
     location: text(event.location),
     recurrence,
     summary: text(event.summary),
-    ...(isSameTime ? {} : { end, start }),
+    ...(isSameTime(event, current) ? {} : { end, start }),
   };
 }

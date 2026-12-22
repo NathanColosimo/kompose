@@ -2,6 +2,8 @@ import type {
   DeleteEventInput,
   MoveEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import { isSameTime } from "@kompose/google-cal/event-changes";
+import type { Event } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
 import type {
@@ -36,6 +38,23 @@ export function isSavingGoogleEvents(
       },
     }) > 0
   );
+}
+
+/** Whether the event's time is one this app gave it, with a drag say. */
+export function isTimeSavedHere(queryClient: QueryClient, event: Event) {
+  return queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: GOOGLE_EVENT_WRITE_KEY })
+    .some(({ state }) => {
+      const write = state.variables as Partial<UpdateGoogleEventInput>;
+      const { end, start } = write.changes ?? {};
+      return (
+        write.eventId === event.id &&
+        start &&
+        end &&
+        isSameTime({ end, start }, event)
+      );
+    });
 }
 
 /**

@@ -7,7 +7,11 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import type { EventFormValues } from "./event-edit-utils";
-import { eventFormRange, moveEventFormStart } from "./event-edit-utils";
+import {
+  eventFormRange,
+  moveEventFormStart,
+  sameValue,
+} from "./event-edit-utils";
 
 /** The only fields a title reading can write to the form. */
 export const WHEN_FIELDS = [
@@ -23,17 +27,6 @@ export const WHEN_FIELDS = [
 
 export type WhenValues = Pick<EventFormValues, (typeof WHEN_FIELDS)[number]>;
 export type WhenEdits = Partial<WhenValues>;
-
-function sameValue(a: WhenValues[keyof WhenValues], b: typeof a) {
-  // A slot's date holds its time ("1:45 AM"), a picked one midnight.
-  if (a instanceof Date && b instanceof Date) {
-    return pickerDateToTemporal(a).equals(pickerDateToTemporal(b));
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.join("\n") === b.join("\n");
-  }
-  return a === b;
-}
 
 /** The fields that differ in `after`, with its values. */
 export function whenChanged(before: WhenValues, after: WhenValues): WhenEdits {
