@@ -22,15 +22,14 @@ navigation and re-renders on every hovered-slot change.
 `data.slot`; `getDropSlot(collisions)` reads it back.
 
 - **The pointer picks the day.** A block can be narrower than its column or
-  as wide as the task list, so its own middle can be a day away. A resize
-  goes by the edge being dragged.
-- **The nearest slot line to a moved block's top picks the time,** so a slip
-  of a few pixels changes nothing, whichever way it goes. A task from the
-  list and an all-day bar have no place in the hours yet: they land on the
-  slot under the pointer.
+  as wide as the task list, so its own middle can be a day away.
+- **The nearest slot line to a moved block's top, or to a dragged edge, picks
+  the time,** so a slip of a few pixels changes nothing, whichever way it
+  goes. A task from the list and an all-day bar have no place in the hours
+  yet: they land on the slot under the pointer.
 - Only an event move can land on the all-day row.
-- A task from the list dropped back on the list keeps its time. Only a block
-  from the calendar loses it there.
+- Only a task's block can land on the task list, where it loses its time. A
+  row dropped back on its own list, often a click that slipped, keeps it.
 
 ## Moving and resizing
 
@@ -48,7 +47,6 @@ navigation and re-renders on every hovered-slot change.
   (`resizedRange`): an end at midnight belongs to the day before, so an
   overnight item's end can be dragged on its second day. A target on
   another day is no resize.
-- An end handle snaps to the bottom of the hovered slot (one step added).
 
 ## Preview
 

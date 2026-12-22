@@ -397,12 +397,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleSidebarDrop = useCallback(
     (data: DragData, sidebarData?: SidebarDropData) => {
-      // A row put back on its own list, often a click that slipped, stays.
-      if (data.type !== "task" || data.grabOffsetMinutes === undefined) {
-        return;
+      if (data.type === "task") {
+        handleTaskUnschedule(data.task, sidebarData);
       }
-
-      handleTaskUnschedule(data.task, sidebarData);
     },
     [handleTaskUnschedule]
   );

@@ -24,6 +24,7 @@ const rect = (left: number, top: number, width: number, height: number) =>
 /** A list, the hour labels, then Monday and Tuesday scrolled to 5 AM (80px an hour). */
 const TARGETS = [
   { data: {}, id: "list", rect: rect(48, 88, 268, 812) },
+  { data: { type: "all-day" }, id: "all-day", rect: rect(380, 60, 300, 28) },
   ...["2026-11-09", "2026-11-10"].map((day, index) => ({
     data: {
       date: Temporal.PlainDate.from(day),
@@ -74,6 +75,27 @@ test("a small slip up or down keeps a block's time", () => {
   }
 });
 
+test("a dragged edge goes to the nearest slot line, up or down", () => {
+  // Monday's 11 AM line is at 580. A grip reaches 4px past its edge. An end
+  // takes in the slot it's on.
+  const slots = (direction: string, top: number) =>
+    [-12, -9, 9, 12].map((slip) =>
+      drop({ direction }, rect(382, top + slip, 146, 12), { x: 400, y: 580 })
+    );
+  expect(slots("start", 576)).toEqual([
+    "2026-11-09T10:45",
+    "2026-11-09T11:00",
+    "2026-11-09T11:00",
+    "2026-11-09T11:15",
+  ]);
+  expect(slots("end", 572)).toEqual([
+    "2026-11-09T10:30",
+    "2026-11-09T10:45",
+    "2026-11-09T10:45",
+    "2026-11-09T11:00",
+  ]);
+});
+
 test("a task from the list lands on the slot under the pointer", () => {
   expect(drop(row, rect(300, 570, 192, 26), { x: 540, y: 585 })).toBe(
     "2026-11-10T11:00"
@@ -86,4 +108,14 @@ test("only what the pointer is over, or a column beside it, is a target", () => 
   // The hour labels are the first day's; the icon rail is nothing.
   expect(drop(block, card, { x: 340, y: 600 })).toBe("2026-11-09T11:00");
   expect(drop(block, card, { x: 20, y: 600 })).toBeUndefined();
+});
+
+test("the list takes a task's block, and the all-day row an event", () => {
+  const card = rect(100, 580, 192, 42);
+  const event = { grabOffsetMinutes: 0, type: "google-event" };
+  expect(drop(row, card, { x: 200, y: 600 })).toBeUndefined();
+  expect(drop(event, card, { x: 200, y: 600 })).toBeUndefined();
+  expect(drop(event, card, { x: 500, y: 70 })).toBe("all-day");
+  // Over the day's name, not a time hidden behind it.
+  expect(drop(event, card, { x: 500, y: 40 })).toBeUndefined();
 });
