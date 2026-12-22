@@ -383,20 +383,33 @@ function MonthBar({ bar }: { bar: WeekBar }) {
     const swatch = taskMarkSwatch(task);
     const ink = tagInk(swatch);
     const isDone = task.status === "done";
+    // Outside the month its color fades as the others do, but not its title:
+    // struck and muted is faint enough.
+    const isFaded = isDone && bar.isOutside;
     return (
       <span
         className={cn(
           BAR_CLASS,
           "event-surface pl-1",
           ends,
-          // Struck and muted is faint enough outside the month.
           isDone && "text-muted-foreground line-through opacity-100"
         )}
-        style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
+        style={{
+          ...eventColor(
+            isFaded
+              ? `color-mix(in oklab, ${swatch} 70%, var(--background))`
+              : swatch
+          ),
+          ...openEnds(bar),
+          boxShadow: "none",
+        }}
       >
         <span
           aria-hidden
-          className="mr-1 inline-block size-2 rounded-[2px] border"
+          className={cn(
+            "mr-1 inline-block size-2 rounded-[2px] border",
+            isFaded && "opacity-70"
+          )}
           style={{
             backgroundColor: isDone ? ink : undefined,
             borderColor: ink,
