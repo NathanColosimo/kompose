@@ -93,7 +93,7 @@ function DashboardCalendarToolbar() {
   );
 
   return (
-    <header className="bg-background phone:px-2 @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
+    <header className="bg-background phone:px-2 phone:py-1.5 [&_:is(a,button)]:tap-row @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
       {/* Keeps the date title beside the arrows that change it when the toolbar
           wraps. On a phone the title shortens first, so the grid under it
           doesn't move as Today comes and goes. */}
@@ -136,12 +136,15 @@ function DashboardCalendarToolbar() {
             move the arrows. */}
         {showsToday ? null : (
           <Button
+            aria-label="Today"
             className="phone:inline-flex hidden"
             onClick={goToToday}
             size="lg"
             variant="outline"
           >
-            Today
+            {/* Under 375px the day alone, so "Dec – Jan" fits beside it. */}
+            <span className="@max-[359px]:hidden">Today</span>
+            <span className="hidden @max-[359px]:inline">{today.day}</span>
           </Button>
         )}
         <ViewMenu />

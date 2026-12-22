@@ -1,13 +1,14 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useAtom, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { CalendarDays, ListTodo, Plus, Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps } from "react";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { cn } from "@/lib/utils";
 import { goToTodayAtom } from "@/state/calendar-navigation";
 import { sidebarLeftNarrowOpenAtom } from "@/state/sidebar";
@@ -16,14 +17,15 @@ import { sidebarLeftNarrowOpenAtom } from "@/state/sidebar";
 export function PhoneBar() {
   const { push } = useRouter();
   const onDashboard = usePathname() === "/dashboard";
-  const [showsTasks, setShowsTasks] = useAtom(sidebarLeftNarrowOpenAtom);
+  const showsTasks = useShowsTaskList();
+  const setListOpen = useSetAtom(sidebarLeftNarrowOpenAtom);
   const showsCalendar = onDashboard && !showsTasks;
   const goToToday = useSetAtom(goToTodayAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const requestEvent = useRequestCreateEvent();
 
   const show = (tasks: boolean) => {
-    setShowsTasks(tasks);
+    setListOpen(tasks);
     if (!onDashboard) {
       push("/dashboard");
     }
@@ -76,7 +78,7 @@ function Tab({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       className={cn(
-        "text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:ring-ring phone-sideways:flex-none flex min-h-14 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset [&_svg]:size-5.5",
+        "text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:ring-ring phone-sideways:flex-none aria-[current=page]:[&_svg]:bg-accent flex min-h-14 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset [&_svg]:box-content [&_svg]:size-5.5 [&_svg]:rounded-full [&_svg]:px-3.5 [&_svg]:py-0.75",
         className
       )}
       type="button"

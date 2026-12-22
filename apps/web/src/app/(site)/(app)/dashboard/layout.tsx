@@ -1,13 +1,13 @@
 "use client";
 
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { usePathname, useRouter } from "next/navigation";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
+import { flushSync } from "react-dom";
 import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
@@ -20,17 +20,17 @@ import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
-import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
   isPhoneAtom,
+  phoneLayoutAtom,
   SIDEBAR_LEFT_WIDTH,
-  sidebarLeftNarrowOpenAtom,
 } from "@/state/sidebar";
 
 /** Its own component, so task and tag updates don't re-render the layout. */
@@ -71,7 +71,8 @@ export default function DashboardLayout({
   const sessionUser = session?.user;
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
-  const [isPhone, setIsPhone] = useAtom(isPhoneAtom);
+  const isPhone = useAtomValue(isPhoneAtom);
+  const setPhoneLayout = useSetAtom(phoneLayoutAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
@@ -81,36 +82,24 @@ export default function DashboardLayout({
   useLayoutEffect(() => {
     const updateWidth = () => {
       setViewportWidth(window.innerWidth);
-      const root = getComputedStyle(document.documentElement);
-      setIsPhone(root.getPropertyValue("--phone") !== "");
+      const layout = getComputedStyle(document.documentElement)
+        .getPropertyValue("--phone")
+        .trim();
+      setPhoneLayout(
+        layout === "upright" || layout === "sideways" ? layout : null
+      );
     };
 
-    updateWidth();
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, [setIsPhone, setViewportWidth]);
+    // Drawn within the event: React would otherwise wait a frame, in which a
+    // turned phone shows the days that fit before.
+    const handleResize = () => flushSync(updateWidth);
 
-  const [narrowOpen, setNarrowOpen] = useAtom(sidebarLeftNarrowOpenAtom);
-  // The calendar or page takes over from that list whenever it's asked for:
-  // on leaving the calendar (Settings shows), and on a request to create an
-  // event or open a task on the calendar, since their popovers anchor in it.
-  // Those requests come from the command bar, the "c" key and the desktop
-  // app. Arriving at the calendar keeps the list, which a request for an
-  // Inbox task may just have opened.
-  const pathname = usePathname();
-  const createEventRequestedAt = useAtomValue(createEventRequestedAtom);
-  const calendarTaskRequested =
-    useAtomValue(commandBarTaskOpenRequestAtom)?.target === "calendar";
-  useEffect(() => {
-    if (pathname !== "/dashboard") {
-      setNarrowOpen(false);
-    }
-  }, [pathname, setNarrowOpen]);
-  useEffect(() => {
-    if (createEventRequestedAt !== null || calendarTaskRequested) {
-      setNarrowOpen(false);
-    }
-  }, [calendarTaskRequested, createEventRequestedAt, setNarrowOpen]);
+    updateWidth();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [setPhoneLayout, setViewportWidth]);
+
+  const showsTaskList = useShowsTaskList();
 
   useEffect(() => {
     if (!(sessionUser && isDesktopRuntime())) {
@@ -193,7 +182,7 @@ export default function DashboardLayout({
           {/* Under a phone's task list the calendar keeps its scroll place. */}
           <SidebarInset
             className="phone:isolate min-w-0"
-            inert={isPhone && narrowOpen}
+            inert={isPhone && showsTaskList}
           >
             {children}
           </SidebarInset>

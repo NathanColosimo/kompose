@@ -5,6 +5,7 @@ import {
   calendarViewAtom,
   createEventRequestedAtom,
 } from "@/state/calendar-navigation";
+import { sidebarLeftNarrowOpenAtom } from "@/state/sidebar";
 
 const CALENDAR_PATH = "/dashboard";
 
@@ -18,11 +19,13 @@ export function useRequestCreateEvent() {
   const pathname = usePathname();
   const requestCreateEvent = useSetAtom(createEventRequestedAtom);
   const setCalendarView = useSetAtom(calendarViewAtom);
+  const setTaskListOpen = useSetAtom(sidebarLeftNarrowOpenAtom);
   return useCallback(() => {
     setCalendarView("days");
+    setTaskListOpen(false);
     requestCreateEvent(Date.now());
     if (pathname !== CALENDAR_PATH) {
       router.push(CALENDAR_PATH);
     }
-  }, [pathname, requestCreateEvent, router, setCalendarView]);
+  }, [pathname, requestCreateEvent, router, setCalendarView, setTaskListOpen]);
 }

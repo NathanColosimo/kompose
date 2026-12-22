@@ -30,6 +30,7 @@ import {
   SidebarMenuItem,
   SidebarPanel,
 } from "@/components/ui/sidebar";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
@@ -128,10 +129,17 @@ function formatDateSidebarEmptyMessage(dateTitle: string) {
   return `Nothing for ${normalizedTitle}.`;
 }
 
-const ADD_OR_DROP_HINT =
-  "Use + to add a task, or drag one here from the calendar.";
+const ADD_OR_DROP_HINT = (
+  <>
+    Use + to add a task
+    <span className="phone:hidden">, or drag one here from the calendar</span>.
+  </>
+);
 
-function renderEmptyMessage(message: string, hint = ADD_OR_DROP_HINT) {
+function renderEmptyMessage(
+  message: string,
+  hint: ReactNode = ADD_OR_DROP_HINT
+) {
   return (
     <div className="text-muted-foreground px-4 py-6 text-sm">
       <p>{message}</p>
@@ -360,8 +368,10 @@ export function SidebarLeft() {
   );
   const currentDate = useAtomValue(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const [open, setOpen] = useAtom(sidebarLeftOpenAtom);
+  const [panelOpen, setOpen] = useAtom(sidebarLeftOpenAtom);
   const isPhone = useAtomValue(isPhoneAtom);
+  const showsTaskList = useShowsTaskList();
+  const open = isPhone ? showsTaskList : panelOpen;
 
   // On a phone the list and the calendar are pages of the bottom bar, and
   // nothing here closes the list.

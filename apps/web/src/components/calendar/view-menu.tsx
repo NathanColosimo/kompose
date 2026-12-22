@@ -21,6 +21,7 @@ import {
   visibleDaysAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import { dashboardResponsiveLayoutAtom, isPhoneAtom } from "@/state/sidebar";
 
 const DAY_COUNTS = [1, 2, 3, 4, 5, 6, WEEK_DAYS];
 const AGENDA = "agenda";
@@ -35,7 +36,8 @@ function viewName(count: number) {
 
 /**
  * The toolbar's View menu. The button names the days shown, which a narrow
- * window can make fewer than the choice checked in the menu.
+ * window can make fewer than the choice checked in the menu. A phone, which
+ * can't be made wider, offers only what fits.
  */
 export function ViewMenu() {
   const view = useAtomValue(calendarViewAtom);
@@ -44,6 +46,11 @@ export function ViewMenu() {
   const showAgenda = useSetAtom(showAgendaAtom);
   const showMonth = useSetAtom(showMonthAtom);
   const shownCount = useAtomValue(visibleDaysAtom).length;
+  const isPhone = useAtomValue(isPhoneAtom);
+  const { maxDaysForCurrentLayout } = useAtomValue(
+    dashboardResponsiveLayoutAtom
+  );
+  const checkedCount = isPhone ? shownCount : chosenCount;
 
   return (
     <DropdownMenu>
@@ -68,9 +75,11 @@ export function ViewMenu() {
               chooseDayCount(Number(value));
             }
           }}
-          value={view === "days" ? String(chosenCount) : view}
+          value={view === "days" ? String(checkedCount) : view}
         >
-          {DAY_COUNTS.map((count) => (
+          {DAY_COUNTS.filter(
+            (count) => !isPhone || count <= maxDaysForCurrentLayout
+          ).map((count) => (
             <DropdownMenuRadioItem key={count} value={String(count)}>
               {viewName(count)}
               {/* The keys that pick it (calendar-hotkeys.tsx); 7 also picks the week. */}

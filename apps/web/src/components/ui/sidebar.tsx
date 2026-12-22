@@ -74,7 +74,7 @@ function Sidebar({
           className={cn(
             "bg-sidebar flex size-full",
             side === "left"
-              ? "min-w-[calc(var(--sidebar-width)-1px)] flex-row"
+              ? "phone:min-w-0 min-w-[calc(var(--sidebar-width)-1px)] flex-row"
               : "flex-col"
           )}
           data-sidebar="sidebar"

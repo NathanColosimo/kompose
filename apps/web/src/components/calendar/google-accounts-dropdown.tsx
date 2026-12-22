@@ -25,11 +25,8 @@ export function GoogleAccountsDropdown() {
   );
   const accountsLoaded = useAtomValue(googleAccountsLoadedAtom);
 
-  if (accounts.length === 0) {
-    // Only offer to connect once the account list has actually loaded empty.
-    if (!accountsLoaded) {
-      return null;
-    }
+  // Only offer to connect once the account list has actually loaded empty.
+  if (accounts.length === 0 && accountsLoaded) {
     return (
       <Button asChild size="lg" variant="outline">
         <Link href="/dashboard/settings">
@@ -44,12 +41,18 @@ export function GoogleAccountsDropdown() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button className="gap-1.5" size="lg" variant="ghost">
-          {/* A narrow toolbar (below @md) shows an icon, so the button
-              doesn't wrap it; the name stays for screen readers. */}
-          <CalendarRange aria-hidden className="size-4 @md:hidden" />
+          {/* A narrow toolbar (below @md) shows an icon, and a dot for hidden
+              calendars, so neither moves what's beside it; screen readers
+              still get the words. */}
+          <span className="relative @md:hidden">
+            <CalendarRange aria-hidden className="size-4" />
+            {allShown ? null : (
+              <span className="bg-foreground ring-background absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2" />
+            )}
+          </span>
           <span className="sr-only @md:not-sr-only">Calendars</span>
           {allShown ? null : (
-            <span className="text-muted-foreground tabular-nums">
+            <span className="text-muted-foreground sr-only tabular-nums @md:not-sr-only">
               {visibleCount}/{totalCount}
             </span>
           )}
@@ -57,6 +60,11 @@ export function GoogleAccountsDropdown() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
+        {accountsLoaded ? null : (
+          <p className="text-muted-foreground px-2 py-1.5 text-xs">
+            Loading calendars…
+          </p>
+        )}
         {accounts.map((account, accountIndex) => (
           <AccountCalendarsSection
             account={account}

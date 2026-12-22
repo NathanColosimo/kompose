@@ -97,7 +97,7 @@ function computeDashboardResponsiveLayout(args: {
   );
 
   const canDockRightSidebar =
-    maxDaysWithDockedRight >= MIN_DAYS_WHEN_RIGHT_DOCKED;
+    !args.isPhone && maxDaysWithDockedRight >= MIN_DAYS_WHEN_RIGHT_DOCKED;
   const isDockedRightSidebarActive =
     args.rightSidebarDockRequested && canDockRightSidebar;
   const maxDaysForCurrentLayout = Math.max(
@@ -134,16 +134,25 @@ const sidebarLeftPreferenceAtom = atomWithStorage<boolean>(
   { getOnInit: false }
 );
 
-/** Below this width an editor has no room beside what it edits (Tailwind's md). */
-const NARROW_VIEWPORT_PX = 768;
+/** Which phone layout the window gets, if any: index.css has the rule. */
+export const phoneLayoutAtom = atom<"upright" | "sideways" | null>(null);
 
-export const isNarrowViewportAtom = atom((get) => {
-  const width = get(dashboardViewportWidthAtom);
-  return width > 0 && width < NARROW_VIEWPORT_PX;
+export const isPhoneAtom = atom((get) => get(phoneLayoutAtom) !== null);
+
+/**
+ * Where an editor opens. An upright phone has no room beside what it edits,
+ * and one on its side has none below it, so there the editor slides over it.
+ */
+export const editorPlacementAtom = atom((get) => {
+  switch (get(phoneLayoutAtom)) {
+    case "upright":
+      return { side: "bottom" } as const;
+    case "sideways":
+      return { collisionStrategy: "shift" } as const;
+    default:
+      return null;
+  }
 });
-
-/** Whether the window gets the phone layout: index.css has the rule. */
-export const isPhoneAtom = atom(false);
 
 /** Whether the phone layout shows the task list instead of the calendar. */
 export const sidebarLeftNarrowOpenAtom = atom(false);

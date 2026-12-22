@@ -2,6 +2,7 @@ import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
+import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -16,8 +17,8 @@ import { useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
+import { editorPlacementAtom } from "@/state/sidebar";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
 import { BlockMenuTrigger } from "./block-menu-trigger";
@@ -66,12 +67,12 @@ export function WorkoutPopover({
 }) {
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const narrowWindow = useIsMobile();
+  const placement = useAtomValue(editorPlacementAtom);
   return (
     <Popover>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
       <PopoverContent
-        align={narrowWindow ? "center" : "start"}
+        align={placement?.side ? "center" : "start"}
         aria-labelledby={titleId}
         className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
         collisionPadding={8}
@@ -80,7 +81,8 @@ export function WorkoutPopover({
           event.preventDefault();
           trigger.current?.focus({ preventScroll: true });
         }}
-        side={narrowWindow ? "bottom" : "right"}
+        side="right"
+        {...placement}
       >
         <WorkoutDetails
           details={details}
