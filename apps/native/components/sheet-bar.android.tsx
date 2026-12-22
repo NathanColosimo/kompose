@@ -15,7 +15,7 @@ export const SheetBar: typeof Ios.SheetBar = ({
       accessibilityLabel={closeLabel}
       accessibilityRole="button"
       className="size-12 items-center justify-center active:opacity-60"
-      onPress={onClose}
+      onPress={() => onClose()}
     >
       <Icon as={X} size={22} />
     </Pressable>

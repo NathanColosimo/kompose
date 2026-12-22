@@ -19,7 +19,7 @@ export function SheetBar({
         <Stack.Toolbar.Button
           accessibilityLabel={closeLabel}
           icon={BAR_ICONS.close}
-          onPress={onClose}
+          onPress={() => onClose()}
         />
       </Stack.Toolbar>
     </>
