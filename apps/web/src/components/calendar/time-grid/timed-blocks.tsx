@@ -35,7 +35,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     const { visible, overflow } = layoutBlocks(
       rows,
       maxColumns,
-      pinned ? items.timed : undefined
+      pinned && items
     );
     // Tab through the day's appointments and counts in time order.
     return {
