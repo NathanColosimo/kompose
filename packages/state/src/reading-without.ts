@@ -79,7 +79,8 @@ export function readingWithout(
     };
   });
   // A part taken off takes off only its own. Read again, "9am" left by a repeat
-  // would be the next 9 AM, maybe on another day than the repeat's first.
+  // would be the next 9 AM, maybe on another day than the repeat's first. A
+  // deadline is read again, and counts from the start that stays.
   const fields = resolveFields({
     defaultDay: (keepsTime && read.startDate) || defaultDay,
     now,
