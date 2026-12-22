@@ -206,7 +206,7 @@ function RecurrenceForm({
       {freq === "WEEKLY" && (
         <div className="space-y-2">
           <span className="text-muted-foreground text-xs">On days</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {TASK_RECURRENCE_DAYS.map((day) => {
               const active = byDay.includes(day.value);
               return (
