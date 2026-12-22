@@ -17,10 +17,10 @@ const tags = [
   { id: "tag-work", name: "Work" },
 ];
 
-/** A reading from marked-up text; the tag classifier picks no tag itself. */
+/** A reading from marked-up text; no tag fits the classifier's limit. */
 function reading(marked: string) {
   const { spans, text } = parseMarkup(marked);
-  return parsedTask(text, now, spans, tags, [-9, -9, -9]);
+  return parsedTask(text, now, spans, tags, []);
 }
 const without = (marked: string, ...fields: string[]) => {
   const read = reading(marked);
@@ -86,6 +86,10 @@ test('a "#tag" that is none of the tags stays in the title', () => {
   expect(reading("[T:Call mom] [G:#side] [F:proj]").title).toBe(
     "Call mom #side proj"
   );
+  // A time, as after "Call mom" and a tag there is.
+  const timed = reading("[T:Call mom] [G:#newtag] [S:5]");
+  expect(timed.title).toBe("Call mom #newtag");
+  expect(timed.startTime?.toString()).toBe("17:00:00");
   const spaceless = reading("[T:Fix the logo] [G:#sideproject]");
   expect(spaceless.title).toBe("Fix the logo");
   expect(spaceless.tags.map((tag) => tag.id)).toEqual(["tag-side"]);

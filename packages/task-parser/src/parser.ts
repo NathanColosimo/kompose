@@ -95,17 +95,13 @@ export function parsedTask(
     .filter(({ label }) => label === "G")
     .map(({ text: name }) => tagKey(name));
   const chosen: ParsedTask["tags"] = [];
-  // Only tags that fit within the model's token limit have logits.
-  for (let i = 0; i < tagLogits.length; i += 1) {
-    const tag = tags[i];
-    if (!tag) {
-      break;
-    }
+  for (const [i, tag] of tags.entries()) {
     const key = named.length && tagKey(tag.name);
     const confidence =
       key && named.includes(key)
         ? 1
-        : 1 / (1 + Math.exp(-(tagLogits[i] ?? Number.NEGATIVE_INFINITY)));
+        : // A tag past the model's token limit has no logit.
+          1 / (1 + Math.exp(-(tagLogits[i] ?? Number.NEGATIVE_INFINITY)));
     if (confidence >= TAG_THRESHOLD) {
       chosen.push({ ...tag, confidence });
     }
