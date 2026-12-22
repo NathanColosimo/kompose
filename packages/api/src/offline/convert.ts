@@ -40,6 +40,7 @@ async function convert(tx: Transaction, rows: Task[], standalone: boolean) {
     ...fields,
     id,
     seriesMasterId: null,
+    isException: false,
     status: "todo",
     completedAt: null,
   });

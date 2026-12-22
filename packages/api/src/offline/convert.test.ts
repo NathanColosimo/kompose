@@ -34,6 +34,7 @@ test.skipIf(!process.env.DATABASE_URL)(
           id: seriesMasterId,
           recurrence: { freq: "DAILY", interval: 1, count: 3 },
           status: "done",
+          isException: true,
           completedAt,
         },
         { ...base, id: second, startDate: startDate.add({ days: 1 }) },
@@ -71,7 +72,7 @@ test.skipIf(!process.env.DATABASE_URL)(
       await apply([orphan, missingParent]);
       const rows = await read();
       const template = rows.find((row) => row.recurrence);
-      expect(template?.status).toBe("todo");
+      expect(template).toMatchObject({ status: "todo", isException: false });
       expect(rows.filter((row) => row.seriesId === template?.id)).toHaveLength(
         2
       );
