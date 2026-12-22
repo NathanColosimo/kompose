@@ -234,10 +234,7 @@ export function MonthView() {
             selectedButton.current?.focus();
           }}
           onOpenDay={() => openDay(selected)}
-          place={besideDay(
-            weeks.flat().findIndex((day) => day.equals(selected)),
-            weekHeight ?? 0
-          )}
+          place={besideDay(firstDay.until(selected).days, weekHeight ?? 0)}
           timeZone={timeZone}
           today={today}
         />
@@ -638,12 +635,13 @@ function EventDot({ source }: { source: GoogleEventSource }) {
 
 /**
  * Beside a day of the grid, on the side with more columns (three at least,
- * which the list fits in) and, along it, in the direction with more weeks.
+ * which the list fits in; the left when they are equal, which leaves the next
+ * day in reach) and, along it, in the direction with more weeks.
  */
 function besideDay(index: number, weekHeight: number) {
   const column = index % 7;
   const week = Math.floor(index / 7);
-  const isLeft = column > 3;
+  const isLeft = column >= 3;
   const isUp = week >= MONTH_WEEKS / 2;
   const weeks = isUp ? week + 1 : MONTH_WEEKS - week;
   return {
@@ -701,11 +699,13 @@ function DayList({
     <section
       aria-label={longDay(day)}
       className={cn(
-        "@2xl:bg-popover @2xl:animate-in @2xl:fade-in-0 flex h-2/5 shrink-0 flex-col border-t @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(20rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md",
+        "@2xl:bg-popover flex h-2/5 shrink-0 flex-col border-t outline-none @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(24rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md",
         // The days under it can take a dragged item.
         isDragging && "@2xl:invisible"
       )}
       style={place}
+      // A click between its rows puts the focus here, so Escape still closes it.
+      tabIndex={-1}
     >
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
