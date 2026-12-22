@@ -1,19 +1,24 @@
 import type { CreateTaskInput } from "@kompose/api/routers/task/contract";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
+  nowZonedDateTimeAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import type { FailedSave } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
+import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   formatDayLabel,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -84,13 +89,14 @@ export function FailedSaveNotice({
 
 /** What the command bar just added, and where to find it. */
 export function AddedNotice({
-  children,
   className,
+  onOpen,
+  savedId,
   task: { dueDate, recurrence, startDate, startTime, title },
 }: {
-  /** At its end. */
-  children?: ReactNode;
   className?: string;
+  onOpen: (request: CommandBarTaskOpenRequest) => void;
+  savedId: string | undefined;
   task: CreateTaskInput;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
@@ -127,7 +133,46 @@ export function AddedNotice({
           {dueDate && ` · Due ${formatDayLabel(dueDate, today)}`}
         </p>
       </div>
-      {children}
+      <OpenAddedTask id={savedId} onOpen={onOpen} />
     </div>
+  );
+}
+
+/**
+ * Goes to the task and opens its editor. There once the task is saved, until
+ * it's deleted.
+ */
+function OpenAddedTask({
+  id,
+  onOpen,
+}: {
+  id: string | undefined;
+  onOpen: (request: CommandBarTaskOpenRequest) => void;
+}) {
+  const task = useAtomValue(tasksQueryAtom).data?.find(
+    (each) => each.id === id
+  );
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+  const today = useAtomValue(todayPlainDateAtom);
+  const destination =
+    task && deriveTaskPresentation(task, { now, timeZone, today }).destination;
+  const canOpen = destination && destination.kind !== "unmapped";
+  return (
+    <Button
+      className="transition-opacity disabled:opacity-0"
+      disabled={!canOpen}
+      onClick={() => {
+        if (canOpen) {
+          onOpen(
+            createCommandBarTaskOpenRequest({ destination, taskId: task.id })
+          );
+        }
+      }}
+      size="sm"
+      variant="outline"
+    >
+      Open
+    </Button>
   );
 }

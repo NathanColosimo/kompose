@@ -3,6 +3,7 @@
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { serializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { focusManager } from "@tanstack/react-query";
 import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
@@ -93,19 +94,20 @@ export default function DesktopCommandBarClient() {
       });
   }, [open]);
 
-  // Loading/sign-in surfaces have no command input to handle Escape.
+  // The command bar handles Escape itself. A notice's buttons and the loading
+  // and sign-in surfaces are outside it.
   useEffect(() => {
-    if (!open || view === "content") {
+    if (!open) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         setOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, view, setOpen]);
+  }, [open, setOpen]);
 
   // Size the native window to the surface whenever it mounts or its content changes.
   const surfaceRef = useCallback((surface: HTMLDivElement | null) => {
@@ -184,7 +186,17 @@ export default function DesktopCommandBarClient() {
             className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
             key={added.addedAt}
           >
-            <AddedNotice task={added.task} />
+            <AddedNotice
+              onOpen={async (request) => {
+                await desktopBridge().openTask(
+                  serializeCommandBarTaskOpenRequest(request)
+                );
+                // It starts afresh the next time it's opened.
+                setOpen(false);
+              }}
+              savedId={added.savedId}
+              task={added.task}
+            />
           </div>
         )}
       </div>
