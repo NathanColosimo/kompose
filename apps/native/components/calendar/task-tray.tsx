@@ -421,7 +421,7 @@ function TrayCard({
           className="text-muted-foreground px-3 pb-3 text-[13px]"
           maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
         >
-          Every task still to do has a time.
+          No tasks without a time for these days.
         </Text>
       )}
       {/* A task over it: a drop here takes its day and time away. */}
@@ -503,11 +503,15 @@ export function TaskTray({
   tasks: Task[] | undefined;
 }) {
   const [isOpen, setOpen] = useState(false);
-  // Held through a drag: a page turned back under it could take the carried
-  // task out of the list, which would end the drag.
-  const [listedTo, setListedTo] = useState(lastDay);
-  if (!(props.dragging || listedTo.equals(lastDay))) {
-    setListedTo(lastDay);
+  // Held through a drag: a page turned back under it, or another device's
+  // change, could take the carried task out of the list, which would end the
+  // drag and leave the calendar held.
+  const [listed, setListed] = useState({ lastDay, tasks });
+  if (
+    !props.dragging &&
+    (listed.tasks !== tasks || !listed.lastDay.equals(lastDay))
+  ) {
+    setListed({ lastDay, tasks });
   }
   return (
     <>
@@ -517,7 +521,7 @@ export function TaskTray({
       {isShown && isOpen ? (
         <TrayCard
           {...props}
-          tasks={trayTasks(tasks ?? [], today, listedTo)}
+          tasks={trayTasks(listed.tasks ?? [], today, listed.lastDay)}
           today={today}
         />
       ) : null}

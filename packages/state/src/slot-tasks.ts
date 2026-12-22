@@ -59,9 +59,10 @@ export function slotTasks<T extends SlotTask>(
 }
 
 /**
- * The tasks the calendar's tray lists, given the last day in view. Of a
- * repeat's coming tasks it takes the next one, and it stops a week past that
- * day: a daily habit is loaded months ahead and filled the tray.
+ * The tasks the calendar's tray lists, given the last day in view. It takes
+ * one task of a repeat, the last up to today or else the next, and stops a
+ * week past that day: a daily habit is loaded months ahead and filled the
+ * tray.
  */
 export function trayTasks<T extends SlotTask & Pick<Task, "seriesMasterId">>(
   tasks: readonly T[],
@@ -70,7 +71,11 @@ export function trayTasks<T extends SlotTask & Pick<Task, "seriesMasterId">>(
 ): T[] {
   const { due, inbox, later } = slotTasks(tasks, today);
   const until = lastDay.add({ weeks: 1 });
-  const series = new Set(due.map(({ seriesMasterId }) => seriesMasterId));
+  const lastDue = new Map(due.map((task) => [task.seriesMasterId, task]));
+  const dueOnce = due.filter(
+    (task) => !task.seriesMasterId || lastDue.get(task.seriesMasterId) === task
+  );
+  const series = new Set(lastDue.keys());
   const next = later.filter(({ seriesMasterId, startDate }) => {
     if (seriesMasterId && series.has(seriesMasterId)) {
       return false;
@@ -78,5 +83,5 @@ export function trayTasks<T extends SlotTask & Pick<Task, "seriesMasterId">>(
     series.add(seriesMasterId);
     return startDate && Temporal.PlainDate.compare(startDate, until) <= 0;
   });
-  return [...due, ...inbox, ...next];
+  return [...dueOnce, ...inbox, ...next];
 }

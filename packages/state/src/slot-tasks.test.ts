@@ -81,9 +81,10 @@ test("the Inbox is in its own order, and later days soonest first", () => {
   expect(titles(offered.later)).toEqual(["tomorrow", "next week"]);
 });
 
-test("the tray takes the next of each repeat, a week past the last day shown", () => {
+test("the tray takes one task of each repeat, and a week past the last day shown", () => {
   const listed = trayTasks(
     [
+      task("water, missed", { series: "water", start: "2026-12-03" }),
       task("water, late", { series: "water", start: "2026-12-05" }),
       task("water, tomorrow", { series: "water", start: "2026-12-07" }),
       task("meditate, Tuesday", { series: "meditate", start: "2026-12-08" }),
