@@ -51,6 +51,8 @@ const TRAILING_JOINER_PATTERN =
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
 const HASH_PATTERN = /^[#@]/u;
+/** What follows a tag that is the heading of the task: ": the list". */
+const HEADED_PATTERN = /^\s*[:–—-].*[\p{L}\p{N}\p{S}]/su;
 /** What a tag taken out of a text leaves at its ends: "#home - christmas". */
 const LOOSE_ENDS_PATTERN = /^[\s,;:|/–—-]+|[\s,;:|/–—-]+$/gu;
 /** A letter, a number or a symbol, such as an emoji. */
@@ -671,9 +673,10 @@ function scheduleAnchor(
 
 /**
  * With no title words, the note's are the title beside a tag ("Work: the
- * client is unhappy"), or else the tag's own ("Errands tomorrow"). Otherwise
- * the whole text is ("Christmas"), note and all. A link alone leaves the title
- * empty, for its page to give, and so does "#home".
+ * client is unhappy"), then the filler a tag is the heading of ("Groceries:
+ * the list"), or else the tag's own ("Errands tomorrow"). Otherwise the whole
+ * text is ("Christmas"), note and all. A link alone leaves the title empty,
+ * for its page to give, and so does "#home".
  */
 function titleAndNote(
   { links, prose }: ReturnType<typeof collectFields>,
@@ -686,17 +689,25 @@ function titleAndNote(
     return { description, title: sentence(title) };
   }
   const tags = spans.filter(({ label }) => label === "G");
+  const named = tags.find((tag) => !HASH_PATTERN.test(tag.text));
   let words = text.trim();
-  if (tags.length > 0) {
-    words =
-      description ??
-      tags.find((tag) => !HASH_PATTERN.test(tag.text))?.text ??
-      tags
-        .reduce(
-          (left, tag) => left.replace(tag.text, "").replace("  ", " "),
-          text
-        )
-        .replace(LOOSE_ENDS_PATTERN, "");
+  if (tags.length > 0 && description) {
+    words = description;
+  } else if (named) {
+    const next = spans.find(
+      ({ label, start }) => start >= named.end && label !== "F"
+    );
+    const rest = cleanField(text.slice(named.end, next?.start));
+    words = HEADED_PATTERN.test(rest)
+      ? rest.replace(LOOSE_ENDS_PATTERN, "")
+      : named.text;
+  } else if (tags.length > 0) {
+    words = tags
+      .reduce(
+        (left, tag) => left.replace(tag.text, "").replace("  ", " "),
+        text
+      )
+      .replace(LOOSE_ENDS_PATTERN, "");
   }
   return {
     description: null,
