@@ -90,6 +90,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               }
             }}
             shouldFilter={false}
+            size="lg"
           >
             <CommandInput
               onValueChange={setSearch}
@@ -97,7 +98,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               ref={inputRef}
               value={search}
             />
-            <CommandList className="p-1">
+            <CommandList className="p-2">
               {found.map((tag) => {
                 const isPicked = value.includes(tag.id);
                 return (
