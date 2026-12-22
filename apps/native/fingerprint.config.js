@@ -25,11 +25,14 @@ module.exports = {
       type: "file",
     },
     { filePath: "targets", reasons: ["appleTargets"], type: "dir" },
-    ...Object.values(patchedDependencies).map((patch) => ({
-      filePath: `../../${patch}`,
-      reasons: ["patchedDependencies"],
-      type: "file",
-    })),
+    // A patch for a package only the web uses lives in apps/web/patches.
+    ...Object.values(patchedDependencies)
+      .filter((patch) => !patch.startsWith("apps/web/"))
+      .map((patch) => ({
+        filePath: `../../${patch}`,
+        reasons: ["patchedDependencies"],
+        type: "file",
+      })),
   ],
   sourceSkips: [
     "AutolinkingConfigPaths",
