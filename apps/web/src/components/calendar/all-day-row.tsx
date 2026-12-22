@@ -3,14 +3,15 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
-import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
+import { itemKey } from "@kompose/state/agenda-rows";
+import {
+  allDayLayout,
+  allDayRowItems,
+  MAX_ALL_DAY_LANES,
+} from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type {
-  AllDayGoogleEvent,
-  AllDayItem,
-  ByDay,
-} from "@kompose/state/day-items";
-import { allDayKey } from "@kompose/state/day-items";
+import type { AllDayItem, DayItem, ItemsByDay } from "@kompose/state/day-items";
+import { allDayKey, currentEvents, eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
@@ -35,6 +36,7 @@ import {
   useIsItemMoving,
 } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
+import type { EventListItem } from "./event-list-row";
 import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
@@ -49,13 +51,17 @@ import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
  */
 export function AllDayRow({
   days,
-  byDay,
+  items,
+  pinned,
   timeZone,
 }: {
   days: Temporal.PlainDate[];
-  byDay: ByDay<AllDayItem>;
+  items: ItemsByDay;
+  /** What the row was drawn from when an editor in it opened. */
+  pinned?: ItemsByDay;
   timeZone: string;
 }) {
+  const byDay = useMemo(() => allDayRowItems(pinned ?? items), [items, pinned]);
   const { bars, hidden } = useMemo(
     () =>
       allDayLayout({
@@ -66,6 +72,13 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
+  const live = pinned && currentEvents(items);
+  const rowOf = (
+    item: AllDayItem
+  ): Extract<DayItem, { type: "allDay" | "allDayTask" | "event" }> =>
+    "task" in item
+      ? { item, type: "allDayTask" }
+      : (live?.get(eventKey(item.source)) ?? { item, type: "allDay" });
   /** The day whose "+N more" is open: an edit in it can leave none to count. */
   const [openDay, setOpenDay] = useState<string | null>(null);
 
@@ -83,31 +96,34 @@ export function AllDayRow({
           gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
         }}
       >
-        {bars.map((bar) => (
-          <div
-            className="min-w-0"
-            key={`${allDayKey(bar.item)}-${bar.slot}`}
-            // Same edges as the timed blocks below (blockStyle),
-            // except where the event goes on past the days shown.
-            style={{
-              gridColumn: `${bar.slot + 1} / span ${bar.days}`,
-              gridRow: bar.lane + 1,
-              paddingLeft: bar.continuesBefore ? 0 : 1,
-              paddingRight: bar.continuesAfter ? 0 : COLUMN_FREE_STRIP + 1,
-            }}
-          >
-            {"task" in bar.item ? (
-              <AllDayTaskChip task={bar.item.task} />
-            ) : (
-              <AllDayEventChip
-                continuesAfter={bar.continuesAfter}
-                continuesBefore={bar.continuesBefore}
-                item={bar.item}
-                timeZone={timeZone}
-              />
-            )}
-          </div>
-        ))}
+        {bars.map((bar) => {
+          const row = rowOf(bar.item);
+          return (
+            <div
+              className="min-w-0"
+              key={`${allDayKey(bar.item)}-${bar.slot}`}
+              // Same edges as the timed blocks below (blockStyle),
+              // except where the event goes on past the days shown.
+              style={{
+                gridColumn: `${bar.slot + 1} / span ${bar.days}`,
+                gridRow: bar.lane + 1,
+                paddingLeft: bar.continuesBefore ? 0 : 1,
+                paddingRight: bar.continuesAfter ? 0 : COLUMN_FREE_STRIP + 1,
+              }}
+            >
+              {row.type === "allDayTask" ? (
+                <AllDayTaskChip task={row.item.task} />
+              ) : (
+                <AllDayEventChip
+                  continuesAfter={bar.continuesAfter}
+                  continuesBefore={bar.continuesBefore}
+                  row={row}
+                  timeZone={timeZone}
+                />
+              )}
+            </div>
+          );
+        })}
         {days.map((day, slot) => {
           const count = hidden[slot] ?? 0;
           const key = day.toString();
@@ -120,8 +136,8 @@ export function AllDayRow({
               <AllDayOverflow
                 count={count}
                 day={day}
-                items={byDay.get(key) ?? []}
                 onOpenChange={(open) => setOpenDay(open ? key : null)}
+                rows={(byDay.get(key) ?? []).map(rowOf)}
                 timeZone={timeZone}
               />
             </div>
@@ -159,15 +175,15 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
 function AllDayOverflow({
   count,
   day,
-  items,
   onOpenChange,
+  rows,
   timeZone,
 }: {
   /** How many of the day's items have no bar. */
   count: number;
   day: Temporal.PlainDate;
-  items: AllDayItem[];
   onOpenChange: (open: boolean) => void;
+  rows: DayItem[];
   timeZone: string;
 }) {
   return (
@@ -192,16 +208,8 @@ function AllDayOverflow({
             weekday: "long",
           })}
         </p>
-        {items.map((item) => (
-          <DayItemRow
-            key={allDayKey(item)}
-            row={
-              "task" in item
-                ? { type: "allDayTask", item }
-                : { type: "allDay", item }
-            }
-            timeZone={timeZone}
-          />
+        {rows.map((row) => (
+          <DayItemRow key={itemKey(row)} row={row} timeZone={timeZone} />
         ))}
       </PopoverContent>
     </Popover>
@@ -273,17 +281,17 @@ function AllDayTaskChip({ task }: { task: Task }) {
 function AllDayEventChip({
   continuesAfter,
   continuesBefore,
-  item,
+  row,
   timeZone,
 }: {
   /** The event goes on past the last day shown: its right end is open. */
   continuesAfter: boolean;
   /** The event started before the first day shown: its left end is open. */
   continuesBefore: boolean;
-  item: AllDayGoogleEvent;
+  row: EventListItem;
   timeZone: string;
 }) {
-  const { source } = item;
+  const { source } = row.item;
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
   );
@@ -300,7 +308,7 @@ function AllDayEventChip({
 
   // The whole event's dates, not the days drawn, so opening a multi-day
   // event can't save it shorter.
-  const { end, start } = eventRange({ type: "allDay", item }, timeZone);
+  const { end, start } = eventRange(row, timeZone);
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);

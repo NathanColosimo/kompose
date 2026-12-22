@@ -1,6 +1,6 @@
 "use client";
 
-import { allDayRowItems, allDayRowLabel } from "@kompose/state/all-day-bars";
+import { allDayRowLabel } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -225,8 +225,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     setPins((current) => [...current, layout]);
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
-  const rowItems = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items ?? items;
-  const allDayByDay = useMemo(() => allDayRowItems(rowItems), [rowItems]);
+  const pinnedRow = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items;
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -266,7 +265,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           </span>
           {/* The all-day row always shows, so paging doesn't move the grid. */}
           <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
-            {allDayRowLabel(visibleDays.map(String), rowItems)}
+            {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
@@ -287,10 +286,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             })}
           </div>
 
-          <GridEditContext value={() => pinLayout(ALL_DAY_ROW, rowItems)}>
+          <GridEditContext
+            value={() => pinLayout(ALL_DAY_ROW, pinnedRow ?? items)}
+          >
             <AllDayRow
-              byDay={allDayByDay}
               days={visibleDays}
+              items={items}
+              pinned={pinnedRow}
               timeZone={timeZone}
             />
           </GridEditContext>
