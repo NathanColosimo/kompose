@@ -55,8 +55,8 @@ The phone's event search (`packages/state/src/event-search.ts` and
   the grid: the event may be outside the days shown, in an all-day
   overflow, or a repeating occurrence elsewhere. The editor is rendered
   from the row, so its keys are stopped before the list's (which would
-  move the selection or pick a row). Closing it gives the search field
-  its focus back.
+  move the selection or pick a row), except those that save and delete.
+  Closing it gives the search field its focus back.
 - The desktop popup has no Search events: it has no editor to open, and
   sends only tasks to the main window.
 
