@@ -4,15 +4,14 @@ import type {
   CreateEventInput,
   DeleteEventInput,
 } from "@kompose/api/routers/google-cal/contract";
-import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
-import type { Event } from "@kompose/google-cal/schema";
+import { withChanges } from "@kompose/google-cal/event-changes";
+import type { Event, EventChanges } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   replaceEqualDeep,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
@@ -23,11 +22,6 @@ import {
   isMonthWithEvent,
 } from "../google-calendar-query-keys";
 import {
-  parseGoogleEventRecurrenceRule,
-  recurrenceEndDay,
-  recurrenceUntilValue,
-} from "../google-event-recurrence";
-import {
   afterEarlierWrites,
   GOOGLE_EVENT_CREATE_KEY,
   GOOGLE_EVENT_WRITE_KEY,
@@ -35,14 +29,12 @@ import {
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
+import { eventWithRecurrenceEnd } from "../series-edit";
 
-/**
- * Extended update input that includes the full Event for client-side sanitization.
- */
 export interface UpdateGoogleEventInput {
   accountId: string;
   calendarId: string;
-  event: Event;
+  changes: EventChanges;
   eventId: string;
   recurrenceScope?: "this" | "all" | "following";
 }
@@ -170,33 +162,6 @@ function replaceUnchanged(events: Event[], written: Event, next?: Event) {
   );
 }
 
-/** All-day toggles change UNTIL's date form along with the event's start. */
-function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
-  event: T
-): T {
-  if (!(event.recurrence && event.start)) {
-    return event;
-  }
-  const allDay = Boolean(event.start.date);
-  const timeZone = event.start.timeZone ?? Temporal.Now.timeZoneId();
-  return {
-    ...event,
-    recurrence: event.recurrence.map((rule) => {
-      const { end } = parseGoogleEventRecurrenceRule(rule);
-      if (end.type !== "until" || (end.date.length === 8) === allDay) {
-        return rule;
-      }
-      const day = recurrenceEndDay(end.date, timeZone);
-      return day
-        ? rule.replace(
-            `UNTIL=${end.date}`,
-            `UNTIL=${recurrenceUntilValue(day, allDay, timeZone)}`
-          )
-        : rule;
-    }),
-  };
-}
-
 /**
  * A create: a one-off event shows in the grid at once. Failures use the
  * app's error toast.
@@ -276,7 +241,7 @@ export function updateGoogleEventMutationOptions(
         accountId: variables.accountId,
         calendarId: variables.calendarId,
         eventId: variables.eventId,
-        event: eventWithRecurrenceEnd(sanitizeEventPayload(variables.event)),
+        changes: variables.changes,
         scope: variables.recurrenceScope ?? "this",
       });
     },
@@ -293,12 +258,19 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
-      return { previous: showEvent(queryClient, queryKey, variables.event) };
+      const [cached] = cachedCopies(queryClient, queryKey, variables.eventId);
+      if (!cached) {
+        return { previous: [] };
+      }
+      const shown = withChanges(cached.event, variables.changes);
+      return { previous: showEvent(queryClient, queryKey, shown), shown };
     },
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context: { previous: CachedCopy<Event | undefined>[] } | undefined
+      context:
+        | { previous: CachedCopy<Event | undefined>[]; shown?: Event }
+        | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
@@ -306,10 +278,11 @@ export function updateGoogleEventMutationOptions(
       reportHeldSaveFailure(notifyError, err, variables);
       // Each list gets its own old copy back, and only where the edit
       // still shows: a newer copy a refetch brought stays.
-      for (const { event: old, key } of context?.previous ?? []) {
+      const { previous = [], shown } = context ?? {};
+      for (const { event: old, key } of previous) {
         queryClient.setQueryData<Event[]>(
           key,
-          (events) => events && replaceUnchanged(events, variables.event, old)
+          (events) => events && shown && replaceUnchanged(events, shown, old)
         );
       }
     },

@@ -1,9 +1,5 @@
-import type {
-  Event as GoogleEvent,
-  RecurrenceScope,
-} from "@kompose/google-cal/schema";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
-import { seriesEditFields } from "@kompose/state/series-edit";
 import {
   formatAllDayWhen,
   formatEventWhen,
@@ -170,31 +166,6 @@ export function buildTemporalPayload(
   return {
     endPayload,
     startPayload,
-  };
-}
-
-/** An occurrence gets the full edit; a series gets only the changed details. */
-export function eventForScope({
-  edited,
-  occurrence,
-  scope,
-}: {
-  edited: GoogleEvent;
-  occurrence: GoogleEvent | undefined;
-  scope: RecurrenceScope;
-}): GoogleEvent {
-  if (scope === "this" || !occurrence?.recurringEventId) {
-    return edited;
-  }
-  return {
-    ...seriesEditFields({
-      edited: { ...edited, summary: edited.summary ?? "" },
-      occurrence,
-    }),
-    id: edited.id,
-    ...(edited.recurrence === undefined
-      ? {}
-      : { recurrence: edited.recurrence }),
   };
 }
 

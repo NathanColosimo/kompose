@@ -1,6 +1,7 @@
 "use client";
 
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { withChanges } from "@kompose/google-cal/event-changes";
 import {
   eventPeople,
   guestAnswer,
@@ -64,7 +65,10 @@ import {
   RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
-import { savedSeriesRecurrence } from "@kompose/state/series-edit";
+import {
+  eventChanges,
+  savedSeriesRecurrence,
+} from "@kompose/state/series-edit";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
@@ -148,7 +152,6 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
-  eventForScope,
   eventScopeSubject,
   eventStartDay,
   eventWhen,
@@ -795,12 +798,6 @@ export function EventEditPopover({
       if (edits.hasDataEdits) {
         await updateEvent.mutateAsync({
           ...edits.variables,
-          // Leave unchanged occurrence details out of series updates.
-          event: eventForScope({
-            edited: edits.variables.event,
-            occurrence: event,
-            scope,
-          }),
           failureMessage: SAVE_FAILURE_MESSAGE,
           optimistic: false,
           recurrenceScope: scope,
@@ -827,7 +824,7 @@ export function EventEditPopover({
   const pendingFacts =
     pendingSave && event
       ? saveFacts({
-          edited: pendingSave.variables.event,
+          edited: withChanges(event, pendingSave.variables.changes),
           event,
           timeZone,
         })
@@ -1186,38 +1183,20 @@ function buildEditPayload(
       s: Date | null,
       e: Date | null
     ) => { start: Date | null; end: Date | null };
-    conferenceData: GoogleEvent["conferenceData"] | null | undefined;
+    /** Asked for in the editor. */
+    conferenceData: GoogleEvent["conferenceData"] | null;
     calendarTimeZone?: string;
     event: GoogleEvent | undefined;
-    hasEdits: boolean;
     masterRecurrence: string[] | null | undefined;
     /** The user used the Repeat control. */
     recurrenceEdited: boolean;
+    /** The form with no edits. */
+    shown: EventFormValues;
     /** The zone the editor shows days in. */
     timeZone: string;
   }
 ): CloseSaveRequest {
   const calendarChanged = values.selectedCalendarId !== ctx.calendarId;
-  if (!(ctx.hasEdits || calendarChanged)) {
-    return { type: "none" };
-  }
-  const temporalPayload = buildTemporalPayload(
-    values,
-    ctx.clampToStartIfNeeded,
-    {
-      timeZone:
-        values.recurrence?.length ||
-        ctx.event?.recurringEventId ||
-        ctx.event?.recurrence?.length ||
-        ctx.masterRecurrence?.length
-          ? (ctx.calendarTimeZone ?? ctx.timeZone)
-          : undefined,
-    }
-  );
-  if (!temporalPayload) {
-    return { type: "none" };
-  }
-
   const isRecurring = Boolean(
     ctx.event?.recurringEventId ||
       ctx.event?.recurrence?.length ||
@@ -1235,34 +1214,54 @@ function buildEditPayload(
     defaultScope = patternChanged ? "following" : "this";
   }
 
-  const variables: UpdateGoogleEventInput = {
-    accountId: ctx.accountId,
-    calendarId: ctx.calendarId,
-    event: {
-      ...ctx.event,
-      colorId: values.colorId ?? undefined,
-      conferenceData: ctx.conferenceData ?? undefined,
-      description: values.description ?? "",
-      end: withEditedTime(ctx.event?.end, temporalPayload.endPayload),
-      id: ctx.event?.id ?? "",
-      location: values.location ?? "",
-      recurrence: patternChanged ? values.recurrence : undefined,
-      start: withEditedTime(ctx.event?.start, temporalPayload.startPayload),
-      summary: values.summary.trim(),
-    },
-    eventId: ctx.event?.id ?? "",
+  const fieldsOf = (form: EventFormValues) => {
+    const times = buildTemporalPayload(form, ctx.clampToStartIfNeeded, {
+      timeZone:
+        isRecurring || form.recurrence.length
+          ? (ctx.calendarTimeZone ?? ctx.timeZone)
+          : undefined,
+    });
+    return (
+      times && {
+        colorId: form.colorId,
+        description: form.description,
+        end: withEditedTime(ctx.event?.end, times.endPayload),
+        location: form.location,
+        start: withEditedTime(ctx.event?.start, times.startPayload),
+        summary: form.summary,
+      }
+    );
   };
+  const shown = fieldsOf(ctx.shown);
+  const edited = fieldsOf(values);
+  if (!(shown && edited)) {
+    return { type: "none" };
+  }
+  const changes = eventChanges(shown, {
+    ...edited,
+    conferenceData: ctx.conferenceData ?? undefined,
+    recurrence: patternChanged ? values.recurrence : undefined,
+  });
+  const hasDataEdits = Object.keys(changes).length > 0;
+  if (!(hasDataEdits || calendarChanged)) {
+    return { type: "none" };
+  }
 
   return {
     calendarChanged: calendarChanged
       ? { destinationCalendarId: values.selectedCalendarId }
       : undefined,
     defaultScope,
-    hasDataEdits: ctx.hasEdits,
+    hasDataEdits,
     isRecurring,
     patternChanged,
     type: "save",
-    variables,
+    variables: {
+      accountId: ctx.accountId,
+      calendarId: ctx.calendarId,
+      changes,
+      eventId: ctx.event?.id ?? "",
+    },
   };
 }
 
@@ -1844,19 +1843,11 @@ function savedSubject(
   moved: boolean,
   timeZone: string
 ): ScopeDialogSubject | undefined {
-  const edited = pendingSave?.variables.event;
-  if (!(edited && event)) {
+  const changes = pendingSave?.variables.changes;
+  if (!(changes?.start && event)) {
     return;
   }
-  const at = (time: GoogleEvent["start"] | undefined) =>
-    time?.dateTime ? Date.parse(time.dateTime) : time?.date;
-  if (
-    at(edited.start) === at(event.start) &&
-    at(edited.end) === at(event.end)
-  ) {
-    return;
-  }
-  return eventScopeSubject(edited, moved, timeZone);
+  return eventScopeSubject(withChanges(event, changes), moved, timeZone);
 }
 
 function EventGuests({
@@ -2201,8 +2192,6 @@ export function EventEditForm({
     { enabled: open && !isCreateMode && !readOnly && !dialogOver },
     [dialogOver, onDelete, open, isCreateMode, readOnly]
   );
-  // Closing the popover alone discards edits; the wrapper owns saves and dialogs.
-  const hasUserEditedRef = useRef(false);
   /** The user used the Repeat control; only then is the repeat saved. */
   const recurrenceEditedRef = useRef(false);
   // Days in the zone the app shows (and saves) times in.
@@ -2283,11 +2272,14 @@ export function EventEditForm({
     ]
   );
 
+  // The form keeps these; only its times and repeat follow the event.
+  const [opened] = useState(initialValues);
   const { control, setValue, getValues } = useForm<EventFormValues>({
     defaultValues: initialValues,
   });
   const {
-    edit: editTitleTimes,
+    /** A change to the times by hand, which the title then leaves alone. */
+    edit: editWhen,
     fromTaskTab: titleTimesFromTaskTab,
     rebase: rebaseTitleTimes,
     savedTitle,
@@ -2299,11 +2291,6 @@ export function EventEditForm({
     setValue,
     summary: useWatch({ control, name: "summary" }),
   });
-  /** A change to the times by hand, which the title then leaves alone. */
-  const editWhen = (change: () => void) => {
-    hasUserEditedRef.current = true;
-    editTitleTimes(change);
-  };
   // A move or resize while the editor is open updates its times, keeping
   // any other unsaved edits, so Save can't write the old times back.
   const scheduleKey = `${initialStartDate?.getTime()}|${initialEndDate?.getTime()}`;
@@ -2314,6 +2301,7 @@ export function EventEditForm({
     }
     lastScheduleKeyRef.current = scheduleKey;
     rebaseTitleTimes(initialValues);
+    setValue("allDay", initialValues.allDay);
     setValue("startDate", initialValues.startDate);
     setValue("startTime", initialValues.startTime);
     setValue("endDate", initialValues.endDate);
@@ -2468,7 +2456,6 @@ export function EventEditForm({
 
   const handleLocationInputChange = useCallback(
     (value: string) => {
-      hasUserEditedRef.current = true;
       setValue("location", value, { shouldDirty: true });
       if (value.trim().length >= 2) {
         setLocationOpen(true);
@@ -2484,7 +2471,6 @@ export function EventEditForm({
       if (!value) {
         return;
       }
-      hasUserEditedRef.current = true;
       setValue("location", value, { shouldDirty: true });
       setLocationOpen(false);
     },
@@ -2508,7 +2494,6 @@ export function EventEditForm({
     if (!canCreateMeeting) {
       return;
     }
-    hasUserEditedRef.current = true;
     const nextConference = buildGoogleMeetConferenceData();
     pendingConferenceRef.current = nextConference;
     setPendingConference(nextConference);
@@ -2539,11 +2524,17 @@ export function EventEditForm({
         calendarId,
         calendarTimeZone: calendar?.calendar.timeZone,
         clampToStartIfNeeded,
-        conferenceData: resolvedConference ?? event?.conferenceData,
+        conferenceData: resolvedConference,
         event,
-        hasEdits: hasUserEditedRef.current,
         masterRecurrence: masterQuery.data?.recurrence,
         recurrenceEdited: recurrenceEditedRef.current,
+        shown: {
+          ...initialValues,
+          colorId: opened.colorId,
+          description: opened.description,
+          location: opened.location,
+          summary: opened.summary,
+        },
         timeZone,
       });
     },
@@ -2553,9 +2544,11 @@ export function EventEditForm({
       calendarId,
       clampToStartIfNeeded,
       event,
+      initialValues,
       isCreateMode,
       calendar?.calendar.timeZone,
       masterQuery.data,
+      opened,
       pendingConference,
       savedTitle,
     ]
@@ -2581,7 +2574,6 @@ export function EventEditForm({
       );
 
       const shown = handedToTaskRef.current ?? getValues();
-      hasUserEditedRef.current = true;
       pendingConferenceRef.current = null;
       setPendingConference(null);
       setValue("summary", fields.title, { shouldDirty: true });
@@ -2664,11 +2656,9 @@ export function EventEditForm({
         colorEntries={colorEntries}
         isCreateMode={isCreateMode}
         onSelectColor={(colorKey) => {
-          hasUserEditedRef.current = true;
           setValue("colorId", colorKey, { shouldDirty: true });
         }}
         onSummaryChange={(value) => {
-          hasUserEditedRef.current = true;
           setValue("summary", value, { shouldDirty: true });
         }}
         selectedColorId={watchedValues.colorId}
@@ -2676,7 +2666,6 @@ export function EventEditForm({
       />
       <Textarea
         onChange={(e) => {
-          hasUserEditedRef.current = true;
           setValue("description", e.target.value, { shouldDirty: true });
         }}
         placeholder="Add details..."
