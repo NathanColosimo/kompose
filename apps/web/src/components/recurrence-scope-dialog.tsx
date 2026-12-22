@@ -96,9 +96,11 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
       <DialogContent
         className="sm:max-w-[420px]"
         onCloseAutoFocus={onCloseAutoFocus}
-        // Cmd+Enter confirms the choice, as it saves the editor behind.
+        // Enter on a choice confirms it, and so does Cmd+Enter anywhere, as
+        // it saves the editor behind.
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          const isOnChoice = (e.target as HTMLElement).role === "radio";
+          if (e.key === "Enter" && (isOnChoice || e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             if (!e.repeat) {
               confirm();
