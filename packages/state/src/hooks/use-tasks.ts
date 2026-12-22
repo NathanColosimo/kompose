@@ -24,6 +24,8 @@ import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import type { HeldSave } from "../held-save";
+import { reportHeldSaveFailure } from "../held-save";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 
@@ -69,14 +71,23 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   const createTask = useMutation({
-    mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
+    mutationFn: ({
+      failureMessage: _failureMessage,
+      ...task
+    }: CreateTaskInput & HeldSave) => orpc.tasks.create(task),
+    onError: (err, variables, context) => {
+      reportHeldSaveFailure(notifyError, err, variables);
       if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+        // Not that list put back: it can hold another add that failed since.
+        queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
+          old?.filter((task) => task.id !== context.optimisticId)
+        );
+      } else if (context?.optimisticId) {
+        // Added before the list ever loaded: there is no list to keep.
+        queryClient.resetQueries({ queryKey: TASKS_QUERY_KEY });
       }
     },
-    onMutate: async (task: CreateTaskInput) => {
+    onMutate: async (task: CreateTaskInput & HeldSave) => {
       if (task.recurrence) {
         return { optimisticId: undefined, previousTasks: undefined };
       }

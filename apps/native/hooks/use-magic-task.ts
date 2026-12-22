@@ -52,7 +52,7 @@ function useSettled(value: string, delay: number) {
 function readThrough(
   magic: ReturnType<typeof useMagicTask>,
   read: (task: ParsedTask) => ParsedTask
-): EventTitleReading {
+): Omit<EventTitleReading, "without"> {
   const { status, task } = magic.parse;
   return {
     parse: { status, task: task && read(task) },
@@ -94,6 +94,7 @@ export function useTitleReading({
     linkMeta: Object.fromEntries(
       linkQueries.flatMap(({ data, url }) => (data ? [[url, data]] : []))
     ),
+    without,
   };
 }
 
@@ -113,7 +114,10 @@ export function useEventTitleReading({
   const timeZone = useAtomValue(timezoneAtom);
   const text = title.trim();
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return readThrough(useMagicTask(text, [], isWanted), (task) =>
-    readingWithout(readOnDay(task, slot, now), without, now)
-  );
+  return {
+    ...readThrough(useMagicTask(text, [], isWanted), (task) =>
+      readingWithout(readOnDay(task, slot, now), without, now)
+    ),
+    without,
+  };
 }

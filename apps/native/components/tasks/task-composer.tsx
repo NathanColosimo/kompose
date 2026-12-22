@@ -193,6 +193,9 @@ export function TaskComposer({
     onCreate: (task, created) => {
       const notice = addedNotice(task, list, today);
       setAdded(notice && { ...notice, created, title, without });
+      created.catch(() =>
+        setAdded((shown) => (shown?.created === created ? null : shown))
+      );
     },
     reading,
     task: null,

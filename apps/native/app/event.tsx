@@ -32,8 +32,8 @@ export default function EventScreen() {
   // starts again from the other's draft.
   return draft.mode === "create" ? (
     <NewEventEditor
+      edits={params.title ? { summary: params.title } : {}}
       initialDraft={draft}
-      title={params.title}
       without={new Set(params.without?.split(","))}
     />
   ) : (

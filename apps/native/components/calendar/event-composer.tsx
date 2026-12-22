@@ -125,7 +125,7 @@ export function EventComposer({
       },
       onCreate: (event, title, created) => {
         const day = formatDayLabel(event.startDate, today);
-        added.show({
+        const next = {
           calendar: event.calendar,
           created,
           detail:
@@ -133,6 +133,12 @@ export function EventComposer({
               ? day
               : `${day} ${formatPlainTime(event.startTime)}`,
           message: `Added “${title}”`,
+        };
+        added.show(next);
+        created.then((made) => {
+          if (!made) {
+            added.hide(next);
+          }
         });
         onAdded(event);
       },
