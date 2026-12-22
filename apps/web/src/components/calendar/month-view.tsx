@@ -281,7 +281,8 @@ function WeekRow({
               key={week[column]?.toString()}
               style={{
                 left: daysWide(column),
-                top: `${NUMBER_ROW + BAR_GAP}rem`,
+                // Not past the week's end in a very low one.
+                top: `min(${NUMBER_ROW + BAR_GAP}rem, 100% - 8px)`,
                 width: daysWide(1),
               }}
             >
