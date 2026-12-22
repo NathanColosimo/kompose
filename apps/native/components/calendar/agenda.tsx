@@ -145,7 +145,7 @@ export function DayHeading({
       accessibilityRole="header"
       accessible
       // Stays at the top while its items scroll under it; the line marks its edge.
-      className="border-border bg-background flex-row items-baseline gap-1.5 px-4 pt-4 pb-1.5"
+      className="border-border bg-background flex-row flex-wrap items-baseline gap-1.5 px-4 pt-4 pb-1.5"
       style={{ borderBottomWidth: isEmpty ? 0 : StyleSheet.hairlineWidth }}
     >
       <Text

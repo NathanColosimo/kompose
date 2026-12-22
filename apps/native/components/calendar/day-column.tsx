@@ -676,7 +676,6 @@ function WeekDayHeader({
   isToday: boolean;
   onOpenDay: (day: Temporal.PlainDate) => void;
 }) {
-  const textScale = useCalendarTextScale();
   return (
     <Pressable
       accessibilityHint="Opens this day"
@@ -690,7 +689,8 @@ function WeekDayHeader({
       <Text
         className={`text-[12px] ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-        style={{ lineHeight: DAY_HEADER_DATE_PT * textScale }}
+        // React Native scales it with the text, as the number's circle is.
+        style={{ lineHeight: DAY_HEADER_DATE_PT }}
       >
         {day.toLocaleString(undefined, { weekday: "narrow" })}
       </Text>
