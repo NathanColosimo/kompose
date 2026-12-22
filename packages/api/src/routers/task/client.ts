@@ -117,10 +117,10 @@ const dbLockById = (userId: string, taskId: string) =>
   });
 
 /**
- * The days of a series from `fromDate` on, locked until the transaction ends.
- * Every write to them locks them here first, in one order. Two devices that
- * change the series from different days would otherwise each hold a day the
- * other waits for, and one of them would fail.
+ * The days of a series from `fromDate` on, locked until the transaction ends,
+ * always in one order. Two devices that change the series from different days
+ * would otherwise each hold a day the other waits for, and one of them would
+ * fail.
  */
 const dbLockSeriesFrom = (
   userId: string,
@@ -156,6 +156,26 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
         with: { tags: true },
       })
       .pipe(Effect.orDie);
+  });
+
+/**
+ * `dbLockById` for a save or delete. For "this and following" it locks the days
+ * first, in their order: another day on the task's own date can come before it.
+ * The task is read again after that, as it can have a new series by then.
+ */
+const dbLockForScope = (
+  userId: string,
+  taskId: string,
+  scope: DeleteScope | UpdateScope
+) =>
+  Effect.gen(function* () {
+    if (scope === "following") {
+      const [task] = yield* dbSelectById(userId, taskId);
+      if (task && isDatedSeriesTask(task)) {
+        yield* dbLockSeriesFrom(userId, task.seriesMasterId, task.startDate);
+      }
+    }
+    return yield* dbLockById(userId, taskId);
   });
 
 /** What a create with this ID made: the task, or every one of its series. */
@@ -236,7 +256,6 @@ const dbDeleteBySeriesFrom = (
   fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
-    yield* dbLockSeriesFrom(userId, seriesMasterId, fromDate);
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
@@ -256,7 +275,6 @@ const dbDeleteNonExceptionsBySeriesFrom = (
   fromDate: Temporal.PlainDate
 ) =>
   Effect.gen(function* () {
-    yield* dbLockSeriesFrom(userId, seriesMasterId, fromDate);
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
@@ -695,7 +713,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       yield* Effect.annotateCurrentSpan("scope", scope);
       // Get the task to check if it's recurring
-      const [task] = yield* dbLockById(userId, taskId);
+      const [task] = yield* dbLockForScope(userId, taskId, scope);
 
       if (!task) {
         return yield* Effect.fail(new TaskNotFoundError({ taskId }));
@@ -777,7 +795,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       yield* Effect.annotateCurrentSpan("scope", scope);
       // Locked, so that days a repeat change is just making are deleted too.
-      const [task] = yield* dbLockById(userId, taskId);
+      const [task] = yield* dbLockForScope(userId, taskId, scope);
 
       // Task already deleted or doesn't exist
       if (!task) {
