@@ -11,6 +11,7 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
 import { useTaskMutations } from "./use-tasks";
@@ -101,6 +102,7 @@ test.each(["create", "update"])(
     const call = mock().mockReturnValueOnce(made.promise).mockResolvedValue([]);
     const client = new QueryClient();
     client.setQueryData(TAGS_QUERY_KEY, [work]);
+    client.setQueryData(TASKS_QUERY_KEY, []);
     await render(client, call);
 
     await act(async () => {
