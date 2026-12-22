@@ -20,13 +20,14 @@
 /* Opened from an iPhone's Home Screen, the page runs under the line at the
    bottom of the screen, and `env(safe-area-inset-bottom)` says 0 there (iOS 27).
    An iPhone with a home button has no line, and is the only one with a shape
-   between the two ratios. */
+   between the two ratios: 375x647, say. The nearest is a folded iPhone Duo, whose
+   page is 382x678 beside iOS's strip for the clock. */
 @custom-variant home-screen {
   @supports (-webkit-touch-callout: none) {
     /* biome-ignore lint/suspicious/useBaseline: only an iPhone gets here, and its Safari has it */
     @media (display-mode: standalone) and (orientation: portrait) and (
         width < 48rem
-      ) and ((max-aspect-ratio: 9 / 17) or (min-aspect-ratio: 3 / 5)) {
+      ) and ((max-aspect-ratio: 4 / 7) or (min-aspect-ratio: 3 / 5)) {
       @slot;
     }
   }
