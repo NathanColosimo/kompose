@@ -1,8 +1,24 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 
+/** A save that failed after its editor closed, with what was typed in it. */
+export interface FailedSave {
+  /**
+   * For an edit: whether what it would write has changed since it failed.
+   * Sending it again would undo that.
+   */
+  hasChanged?: (tasks: Task[]) => boolean;
+  notes?: string | null;
+  /** "Couldn't save “Buy milk”" */
+  title: string;
+  /** Sends the same save again. */
+  tryAgain: () => void;
+}
+
 export interface StateConfig {
-  notifyError?: (error: Error) => void;
+  /** `failed` is set when the message has to keep words that were typed. */
+  notifyError?: (error: Error, failed?: FailedSave) => void;
   orpc: AppRouterClient;
 }
 
