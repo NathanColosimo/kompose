@@ -139,6 +139,28 @@ function useCalendarOffset(left: number, width: number) {
   };
 }
 
+/**
+ * Has iOS lay a view out once more after it slid: a hairline more or less at
+ * its foot. iOS works out what a Duo's strip or a window's own buttons cover,
+ * and so where a bar's buttons go, as it lays a view out. A slide only moves
+ * the view, and left them where they had been right on the way: under the
+ * clock, in the middle of a page, or under the window's buttons. Not a
+ * hairline at the side: a bar has to end at the window's edge for its buttons
+ * to go in the strip.
+ */
+export function useLayoutAfterSlide() {
+  const [foot, setFoot] = useState(0);
+  return {
+    foot,
+    // Told before the slide's last frame is drawn. Laid out at once, a bar was
+    // still 2 points short of the edge.
+    onSlideEnd: () =>
+      afterDrawn(() =>
+        setFoot((was) => (was === 0 ? StyleSheet.hairlineWidth : 0))
+      ),
+  };
+}
+
 interface WorkspacePane {
   /** False until the window has settled; see `useButtonsSettled`. */
   buttonsSettled: boolean;
@@ -178,28 +200,16 @@ function Pane({
   const insets = useSafeAreaInsets();
   const size = useMemo(() => ({ height, width }), [height, width]);
   const offset = useCalendarOffset(left ?? 0, width);
-  // iOS places a bar's buttons as it lays the bar out, and those of a pane
-  // sliding over to a Duo's right edge stayed at the top, under the clock.
-  // A hairline more width at the end of the slide has it place them again.
-  const [laidOutRight, setLaidOutRight] = useState(right);
-  useEffect(() => {
-    const timer = setTimeout(() => setLaidOutRight(right), SLIDE_MS);
-    return () => clearTimeout(timer);
-  }, [right]);
+  const { foot, onSlideEnd } = useLayoutAfterSlide();
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <SafeAreaInsetsContext value={{ ...insets, right }}>
             <Animated.View
+              onCSSAnimationEnd={onSlideEnd}
               style={[
-                {
-                  height,
-                  width:
-                    width +
-                    right -
-                    (laidOutRight < right ? StyleSheet.hairlineWidth : 0),
-                },
+                { height: height + foot, width: width + right },
                 left === undefined ? null : [{ position: "absolute" }, offset],
               ]}
             >

@@ -34,7 +34,13 @@ import {
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
-import { isNarrowWindow, lifted, shiftFrom, sidebarWidth } from "./workspace";
+import {
+  isNarrowWindow,
+  lifted,
+  shiftFrom,
+  sidebarWidth,
+  useLayoutAfterSlide,
+} from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
   getStateForAction(state, action, config) {
@@ -84,6 +90,7 @@ function InspectorContent(
   if (!page && isLaidOut) {
     setIsLaidOut(false);
   }
+  const { foot, onSlideEnd } = useLayoutAfterSlide();
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
@@ -105,6 +112,7 @@ function InspectorContent(
                 }).duration(SLIDE_MS)
               : undefined
           }
+          onCSSAnimationEnd={onSlideEnd}
           onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
           style={[
             {
@@ -113,7 +121,7 @@ function InspectorContent(
               animationName: isLaidOut ? slideIn : undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
-              bottom: 0,
+              bottom: -foot,
               position: "absolute",
               right: 0,
               top,
