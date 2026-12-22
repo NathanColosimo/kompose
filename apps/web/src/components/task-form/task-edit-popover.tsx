@@ -1256,7 +1256,7 @@ function LinkMetaPreview({
       {onRemove && (
         <button
           aria-label={`Remove ${meta.title ?? "link"}`}
-          className="text-muted-foreground hover:text-foreground pointer-coarse:opacity-100 shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
           onClick={onRemove}
           type="button"
         >

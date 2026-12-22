@@ -405,7 +405,7 @@ function TagRow({
       )}
 
       <Button
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive pointer-coarse:opacity-100 opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100"
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 pointer-coarse:opacity-100"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
         type="button"
