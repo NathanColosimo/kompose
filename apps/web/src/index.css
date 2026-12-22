@@ -282,7 +282,7 @@
        sheet instead, so it closes the picker and keeps the sheet. */
     &:has(
       [aria-haspopup][aria-expanded="true"],
-      [role="combobox"][aria-expanded="true"]
+      [role="combobox"][aria-expanded="true"]:not([cmdk-input])
     ) {
       cursor: pointer;
       &::before {

@@ -292,7 +292,10 @@ function CreationChooser({
             be saved. */}
         <fieldset className="min-w-0" disabled={isSaving}>
           <Tabs
-            className="gap-3"
+            // On a phone every tab takes the height of the tallest: a sheet
+            // stands on its bottom edge, so another height would move the tabs
+            // from under the finger, and the tap would miss them.
+            className="phone:grid phone:grid-cols-1 phone:*:data-[slot=tabs-content]:col-start-1 phone:*:data-[slot=tabs-content]:row-start-2 gap-3"
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
           >
@@ -328,7 +331,7 @@ function CreationChooser({
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
             <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block mt-0 data-[state=inactive]:hidden"
               forceMount
               value="event"
             >
@@ -354,7 +357,7 @@ function CreationChooser({
             </TabsContent>
 
             <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block mt-0 data-[state=inactive]:hidden"
               forceMount
               value="task"
             >
