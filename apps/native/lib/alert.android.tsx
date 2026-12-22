@@ -6,11 +6,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import { VALUE_FILL } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
+import { TextInput } from "@/components/ui/text-input";
 import { useColor } from "@/hooks/use-color";
 import { cn } from "@/lib/utils";
 import { whenWindowFocused } from "@/lib/window-focus";
@@ -86,7 +86,6 @@ function QuestionCard({
   question: Question;
 }) {
   const placeholderColor = useColor("textMuted");
-  const textColor = useColor("text");
   const loginField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
   // Only a window with the focus gets a keyboard, and nothing says when this
@@ -135,7 +134,6 @@ function QuestionCard({
                 autoCapitalize="none"
                 autoComplete="email"
                 className={cn(VALUE_FILL, FIELD)}
-                cursorColor={textColor}
                 keyboardType="email-address"
                 onChangeText={setLogin}
                 onSubmitEditing={() => passwordField.current?.focus()}
@@ -151,7 +149,6 @@ function QuestionCard({
               autoCapitalize="none"
               autoComplete="current-password"
               className={cn(VALUE_FILL, FIELD)}
-              cursorColor={textColor}
               onChangeText={setPassword}
               onSubmitEditing={() => send && answer(send)}
               placeholder="Password"
