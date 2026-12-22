@@ -17,7 +17,7 @@ function event(id: string, start: string, end: string, day = date) {
 test("the flight keeps its title and the badge takes no width from later meetings", () => {
   const events = googleEventsByDay(
     [
-      event("flight", "07:00", "14:00"),
+      event("0-flight", "07:00", "14:00"),
       ...["a", "b", "c", "d", "e"].map((id) => event(id, "09:00", "10:00")),
     ],
     [],
@@ -69,7 +69,7 @@ test("touching overflow targets share a button that fits above midnight", () => 
     [
       event("busy", "23:30", "23:59"),
       event("late", "23:30", "23:59"),
-      event("last", "23:55", "23:59"),
+      event("later", "23:55", "23:59"),
     ],
     [],
     "UTC"
