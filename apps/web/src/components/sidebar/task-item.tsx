@@ -2,11 +2,11 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import {
-  timezoneAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
-import { taskAtomFamily } from "@kompose/state/atoms/kept-rows";
+  listedTodayAtom,
+  taskAtomFamily,
+} from "@kompose/state/atoms/kept-rows";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import {
@@ -46,7 +46,8 @@ export const TaskItem = memo(function TaskItemInner({
 }: TaskItemProps) {
   const task = useAtomValue(taskAtomFamily(listed.id)) ?? listed;
   const timeZone = useAtomValue(timezoneAtom);
-  const today = useAtomValue(todayPlainDateAtom);
+  // A label that changes at midnight can wrap, and push an open editor down.
+  const today = useAtomValue(listedTodayAtom);
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {

@@ -10,9 +10,12 @@ import { timezoneAtom, todayTickAtom } from "./current-date";
 import {
   keptRowsAtom,
   listedNowAtom,
+  listedTagsAtom,
   listedTasksAtom,
+  listedTodayAtom,
   taskAtomFamily,
 } from "./kept-rows";
+import { tagsQueryAtom } from "./tags";
 import { tasksQueryAtom } from "./tasks";
 
 const today = Temporal.PlainDate.from("2026-11-06");
@@ -107,4 +110,41 @@ test("a kept task that's deleted elsewhere stays in its place, as it was last", 
 
   store.set(keptRowsAtom, new Map());
   expect(listed()).toEqual(["new", "a", "old"]);
+});
+
+test("while a row is kept, midnight and a deleted tag wait", async () => {
+  const tags = [
+    { id: "home", name: "Home" },
+    { id: "work", name: "Work" },
+  ];
+  const { store } = openStore(tags);
+  store.sub(listedTodayAtom, () => undefined);
+  store.sub(listedTagsAtom, () => undefined);
+  const load = async () => {
+    await store.get(tagsQueryAtom).refetch();
+    jest.advanceTimersByTime(0);
+  };
+  const listed = () => [
+    store.get(listedTodayAtom).toString(),
+    ...(store.get(listedTagsAtom) ?? []).map(({ name }) => name),
+  ];
+
+  jest.setSystemTime(new Date("2026-11-06T23:59:00Z"));
+  store.set(todayTickAtom, 1);
+  await load();
+  store.set(keptRowsAtom, new Map([["dentist", {} as Task]]));
+  jest.setSystemTime(new Date("2026-11-07T00:00:00Z"));
+  store.set(todayTickAtom, 2);
+  // Another device deletes Home, renames Work and adds Garden.
+  tags.splice(
+    0,
+    2,
+    { id: "garden", name: "Garden" },
+    { id: "work", name: "Office" }
+  );
+  await load();
+  expect(listed()).toEqual(["2026-11-06", "Garden", "Home", "Office"]);
+
+  store.set(keptRowsAtom, new Map());
+  expect(listed()).toEqual(["2026-11-07", "Garden", "Office"]);
 });
