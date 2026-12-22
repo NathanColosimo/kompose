@@ -1,6 +1,6 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
@@ -9,7 +9,6 @@ import { useAtomValue } from "jotai";
 import { ArrowUpRight, MapPin } from "lucide-react-native";
 import React from "react";
 import { Keyboard, Linking, Pressable, View } from "react-native";
-import { Temporal } from "temporal-polyfill";
 import type {
   CreateEventDraft,
   EditEventDraft,
@@ -259,7 +258,7 @@ function EventForm({
   opensTyping: boolean;
   reading: EventTitleReading | null;
 }) {
-  const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
+  const today = useAtomValue(todayPlainDateAtom);
 
   const {
     calendarMenu,

@@ -233,10 +233,11 @@ export function useEventEditor({
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
 
+  const read = reading?.parse.task ?? null;
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
   const { draft: untouched, title: readTitle } = readEventTitle(
     initialDraft,
-    reading?.parse.task ?? null,
+    read,
     appTimeZone
   );
   const draft = withEventEdits(untouched, edits);
@@ -244,7 +245,10 @@ export function useEventEditor({
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
     setEdits((current) => {
-      const shown = withEventEdits(untouched, current);
+      // Read again: with `untouched` this function, and so the whole form,
+      // would be a new one for every letter.
+      const start = readEventTitle(initialDraft, read, appTimeZone).draft;
+      const shown = withEventEdits(start, current);
       const changed = changedFields(shown, withEventEdits(updater(shown)));
       return shown.mode === "create"
         ? mergeEventEdits(current, changed)
@@ -337,7 +341,7 @@ export function useEventEditor({
     draft.mode === "edit" &&
     draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
-  function payloadOf(from: EventDraft, summary = from.summary.trim()) {
+  function payloadOf(from: EventDraft, summary?: string) {
     const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
     return {
       colorId: from.colorId ?? undefined,
@@ -347,7 +351,8 @@ export function useEventEditor({
       location: from.location.trim() || undefined,
       recurrence: recurrenceToSend(from, seriesRecurrence),
       start: times.start,
-      summary,
+      // As a default value it would keep React Compiler from taking the hook.
+      summary: summary ?? from.summary.trim(),
     };
   }
 
