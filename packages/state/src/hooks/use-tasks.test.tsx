@@ -131,6 +131,15 @@ test.each([
     sent: WORDS,
     title: "Couldn't add “Fix the door”",
   },
+  {
+    send: () =>
+      createTask.mutateAsync({
+        ...WORDS,
+        failureMessage: "Couldn't add “Fix the door friday”",
+      }),
+    sent: WORDS,
+    title: "Couldn't add “Fix the door friday”",
+  },
 ])(
   "a failure keeps the words and can be sent again: $title",
   async ({ send, sent, title }) => {
@@ -158,6 +167,44 @@ test.each([
     });
     failed?.tryAgain();
     expect(await again.promise).toEqual(sent);
+  }
+);
+
+test("an add with no message says nothing: its caller does", async () => {
+  const notifyError = mock();
+  await renderRow(() => Promise.reject(new Error("offline")), notifyError);
+  await act(async () => {
+    await createTask
+      .mutateAsync({ ...WORDS, failureMessage: null })
+      .catch(() => undefined);
+  });
+  expect(notifyError).not.toHaveBeenCalled();
+});
+
+test.each(["this", "following"] as const)(
+  "a failed edit of %s knows when what it would write has changed since",
+  async (scope) => {
+    const notifyError = mock(
+      (_error: Error, _failed?: FailedSave) => undefined
+    );
+    const client = await renderRow(
+      () => Promise.reject(new Error("offline")),
+      notifyError
+    );
+    // A new copy each time, as every reload of the list is.
+    const door = (changes: Partial<Task> = {}) =>
+      [
+        { ...WORDS, id: "door", tags: [{ id: "home" }], ...changes },
+      ] as unknown as Task[];
+    client.setQueryData(TASKS_QUERY_KEY, door());
+    await act(async () => {
+      await updateTask.mutateAsync({ ...SAVE, scope }).catch(() => undefined);
+    });
+    const hasChanged = notifyError.mock.lastCall?.[1]?.hasChanged;
+    expect(hasChanged?.(door({ status: "done" }))).toBe(false);
+    expect(hasChanged?.(door({ description: "It's at Sam's" }))).toBe(true);
+    expect(hasChanged?.(door({ tags: [] }))).toBe(true);
+    expect(hasChanged?.([])).toBe(true);
   }
 );
 

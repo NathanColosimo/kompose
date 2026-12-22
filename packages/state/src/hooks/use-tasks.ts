@@ -25,6 +25,7 @@ import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
+import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
@@ -41,6 +42,7 @@ interface SubtaskOrder {
 }
 
 interface UseTasksQueryOptions<T> {
+  enabled?: boolean;
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
   /**
@@ -170,21 +172,33 @@ export function useTaskMutations() {
     scope: { id: "task-update" },
     mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
     onError: (err, variables, context) => {
-      const { description, title } = variables.task;
-      notifyError?.(
-        err,
-        // Only an editor saves a title; a tick or a move holds no words.
-        title === undefined
-          ? undefined
-          : {
-              notes: description,
-              title: `Couldn't save “${title}”`,
-              tryAgain: () => updateTask.mutate(variables),
-            }
-      );
       if (context?.previousTasks) {
         queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
       }
+      const { id, task } = variables;
+      /** What the list holds of everything the edit would write. */
+      const written = (tasks: Task[] = []) => {
+        const current: Record<string, unknown> | undefined = tasks.find(
+          (other) => other.id === id
+        );
+        return [...Object.keys(task), "tags"].map((key) => current?.[key]);
+      };
+      const before = written(
+        context?.previousTasks ?? queryClient.getQueryData(TASKS_QUERY_KEY)
+      );
+      notifyError?.(
+        err,
+        // Only an editor saves a title; a tick or a move holds no words.
+        task.title === undefined
+          ? undefined
+          : {
+              hasChanged: (tasks) =>
+                keepUnchanged(before, written(tasks)) !== before,
+              notes: task.description,
+              title: `Couldn't save “${task.title}”`,
+              tryAgain: () => updateTask.mutate(variables),
+            }
+      );
     },
     onMutate: async ({
       completeOpenSubtasks,

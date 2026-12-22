@@ -81,10 +81,12 @@ export default function AppProviders({
                 failed={failed}
                 onClose={() => {
                   toast.dismiss(id);
-                  // Sonner hands focus back, but isn't in the desktop command bar.
-                  document
-                    .querySelector<HTMLInputElement>("[cmdk-input]")
-                    ?.focus();
+                  // Elsewhere Sonner hands it back.
+                  if (isCommandBarRoute) {
+                    document
+                      .querySelector<HTMLInputElement>("[cmdk-input]")
+                      ?.focus();
+                  }
                 }}
               />
             ),
@@ -121,7 +123,7 @@ export default function AppProviders({
         // Radix would take a press on a toast for one outside an open editor
         // and close it, and would ignore one while the command bar is open.
         <DismissableLayer.Branch className="pointer-events-auto">
-          {/* All of them, side by side: a hidden notice would hide its words. */}
+          {/* All of them, one under another: none may cover a notice's words. */}
           <Toaster expand visibleToasts={Number.POSITIVE_INFINITY} />
         </DismissableLayer.Branch>
       )}
