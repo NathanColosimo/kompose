@@ -209,10 +209,7 @@ export function TaskEditPopover({
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const side = useEditorSide(
-    open || matchesOpenRequest,
-    () => triggerRef.current
-  );
+  const { side } = useEditorSide(open, () => triggerRef.current);
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -259,6 +256,7 @@ export function TaskEditPopover({
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
+        collisionStrategy="shift"
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.

@@ -756,7 +756,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const side = useEditorSide(open, () => trigger.current);
+  const { side } = useEditorSide(open, () => trigger.current);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1020,6 +1020,7 @@ export function EventEditPopover({
           // running off screen.
           className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
           collisionPadding={8}
+          collisionStrategy="shift"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
