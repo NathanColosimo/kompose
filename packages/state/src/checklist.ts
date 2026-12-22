@@ -5,9 +5,10 @@ export interface ChecklistItem {
 
 /**
  * A Markdown task item: "- [ ] Book flights". The text after the box's one
- * space is kept as it is. A box with no text is not an item.
+ * space is kept as it is. A box with no text is not an item. Looks ahead for
+ * the text, as `.*\S.*` takes seconds on a long line that isn't one.
  */
-const ITEM_LINE = /^\s*[-*] \[(?<box>[ xX])\] (?<text>.*\S.*)$/u;
+const ITEM_LINE = /^\s*[-*] \[(?<box>[ xX])\] (?<text>(?=.*\S).+)$/u;
 const LINE_BREAK = /\r?\n/u;
 
 function readItem(line: string): ChecklistItem | null {
