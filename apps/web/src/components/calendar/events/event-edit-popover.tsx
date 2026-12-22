@@ -770,9 +770,9 @@ export function EventEditPopover({
           setOpen(false);
         } catch {
           // The mutation reports the failure; keep the editor and its draft.
-        } finally {
-          savingRef.current = false;
         }
+        // Not in a `finally`: React Compiler skips the component over it.
+        savingRef.current = false;
       });
     },
     [setOpen]
@@ -1811,14 +1811,14 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
     allDay: watched.allDay ?? false,
     colorId: watched.colorId,
     description: watched.description ?? "",
-    endDate: watched.endDate,
+    endDate: watched.endDate ?? null,
     endMoment: watched.endMoment,
     endTime: watched.endTime ?? "",
     location: watched.location ?? "",
     recurrence: watched.recurrence ?? [],
     selectedAccountId: watched.selectedAccountId ?? "",
     selectedCalendarId: watched.selectedCalendarId ?? "",
-    startDate: watched.startDate,
+    startDate: watched.startDate ?? null,
     startMoment: watched.startMoment,
     startTime: watched.startTime ?? "",
     summary: watched.summary ?? "",
@@ -2214,22 +2214,26 @@ export function EventEditForm({
   // All-day dates go to the pickers as local dates. (new Date("2026-11-12")
   // is UTC midnight, which is the day before west of UTC, and saving would
   // then move the event a day earlier.)
-  const initialStartDate = useMemo(() => {
-    if (event?.start?.date) {
-      return temporalToPickerDate(Temporal.PlainDate.from(event.start.date));
-    }
-    return start;
-  }, [event?.start?.date, start]);
+  const startDay = event?.start?.date;
+  const initialStartDate = useMemo(
+    () =>
+      startDay
+        ? temporalToPickerDate(Temporal.PlainDate.from(startDay))
+        : start,
+    [startDay, start]
+  );
 
-  const initialEndDate = useMemo(() => {
-    if (isAllDay && event?.end?.date) {
-      // Google all-day events use exclusive end date, subtract 1 day for display
-      return temporalToPickerDate(
-        Temporal.PlainDate.from(event.end.date).subtract({ days: 1 })
-      );
-    }
-    return end;
-  }, [end, event?.end?.date, isAllDay]);
+  const endDay = isAllDay ? event?.end?.date : undefined;
+  const initialEndDate = useMemo(
+    () =>
+      endDay
+        ? // Google all-day events use exclusive end date, subtract 1 day for display
+          temporalToPickerDate(
+            Temporal.PlainDate.from(endDay).subtract({ days: 1 })
+          )
+        : end,
+    [endDay, end]
+  );
 
   const recurrenceSource = useMemo(
     () =>
@@ -2355,9 +2359,7 @@ export function EventEditForm({
     () => extractMeetingLink(meetingSource),
     [meetingSource]
   );
-  const isConferencePending = Boolean(
-    (pendingConferenceRef.current ?? pendingConference)?.createRequest
-  );
+  const isConferencePending = Boolean(pendingConference?.createRequest);
   const canCreateMeeting = !(meetingLink || isConferencePending);
   const mapsUrl = locationQuery ? getMapsSearchUrl(locationQuery) : null;
   // Closed while a save runs: its suggestions render outside the fieldset.
@@ -2606,7 +2608,7 @@ export function EventEditForm({
   }));
 
   const repeatStart = buildTemporalPayload(
-    getValues(),
+    watchedValues,
     clampToStartIfNeeded
   )?.startPayload;
   const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
