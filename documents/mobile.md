@@ -370,10 +370,12 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   reads it.
 - **A tablet gets the phone's layout.** The iPad's workspace
   (`useIsWorkspace`) hasn't been built for Android.
-- **`patches/expo-router@58.1.1.patch`** gives the chosen row of a header
-  menu the app's colour, and fades a disabled header button. expo-router has
-  a prop for each of the menu's other colours, but leaves that one to the
-  phone's wallpaper, and it draws a disabled button as an enabled one.
+- **`apps/native/android-patches/expo-router@58.1.1.patch`** gives the chosen
+  row of a header menu the app's colour, and fades a disabled header button.
+  expo-router has a prop for each of the menu's other colours, but leaves
+  that one to the phone's wallpaper, and it draws a disabled button as an
+  enabled one. A patch only Android needs goes in that folder: one in
+  `patches/` costs the iPhone app a new App Store build.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
   to show the Undo notice, about as long as the notice stays.
 - **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after

@@ -106,7 +106,7 @@
   },
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
-    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch"
+    "expo-router@58.1.1": "apps/native/android-patches/expo-router@58.1.1.patch"
   },
   "trustedDependencies": [
     "electron"

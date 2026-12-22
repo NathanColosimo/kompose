@@ -383,7 +383,7 @@
     "electron",
   ],
   "patchedDependencies": {
-    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch",
+    "expo-router@58.1.1": "apps/native/android-patches/expo-router@58.1.1.patch",
   },
   "overrides": {
     "@effect/sql-pg": "4.2.1",
