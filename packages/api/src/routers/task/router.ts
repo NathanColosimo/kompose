@@ -38,12 +38,7 @@ function publishTasksEvent(userId: string) {
 export const taskRouter = {
   addBlock: os.addBlock.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
-      service.addTaskBlock(
-        context.user.id,
-        input.taskId,
-        input.block,
-        input.workedMinutes
-      )
+      service.writeBlocks(context.user.id, input)
     ).pipe(
       Effect.catchTags({
         InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
@@ -78,7 +73,7 @@ export const taskRouter = {
 
   deleteBlock: os.deleteBlock.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
-      service.deleteTaskBlock(context.user.id, input.taskId, input.blockId)
+      service.writeBlocks(context.user.id, input)
     ).pipe(
       Effect.catchTags({
         InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
@@ -125,7 +120,7 @@ export const taskRouter = {
 
   split: os.split.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
-      service.splitTask(context.user.id, input.taskId, input.blocks)
+      service.writeBlocks(context.user.id, input)
     ).pipe(
       Effect.catchTags({
         InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
@@ -157,7 +152,7 @@ export const taskRouter = {
 
   updateBlock: os.updateBlock.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
-      service.updateTaskBlock(context.user.id, input)
+      service.writeBlocks(context.user.id, input)
     ).pipe(
       Effect.catchTags({
         InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),

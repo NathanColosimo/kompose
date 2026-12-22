@@ -12,7 +12,7 @@ work done stays on the calendar when more time is added later. Rows live in
   its latest block once every block is confirmed (`mirroredBlock`). Today,
   overdue, search, the widgets and MCP read the task row and need no block
   code. The server rewrites the copy after every block write
-  (`mirrorNextBlock`); nothing else may write those columns, so `tasks.update`
+  (`mirroredSlot`). Nothing else may write those columns, so `tasks.update`
   refuses them, and a recurrence, on a task with blocks. The editors hide
   those fields and move blocks on the calendar instead.
 - **A task with no rows is an ordinary task.** Nothing was backfilled. A task
@@ -32,9 +32,10 @@ work done stays on the calendar when more time is added later. Rows live in
   `moveSubtasksInside` moves only those: a confirmed block is a record. The
   first split and the last delete switch a task between its start and its
   blocks, so every block write is checked against its parent and subtasks.
-- **Block writes aren't in a transaction**, like the rest of the task
-  service: one user's taps don't race. A write that failed between the block
-  and the copy is repaired by the next block write.
+- **Block writes aren't in a transaction.** A second client can change the
+  blocks between the subtask check and the write. Copy the schedule from
+  the blocks read back after writing. If the copy fails, the next block
+  write repairs it.
 
 ## Add time later
 

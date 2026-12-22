@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { Temporal } from "temporal-polyfill";
 import { createTestUser } from "../user-fixture.test";
 import type { taskContract } from "./contract";
+import { moveSubtaskInsideParent } from "./subtasks";
 
 type Input = InferContractRouterInputs<typeof taskContract>;
 
@@ -20,7 +21,7 @@ async function newUser() {
   }));
   const { call } = await import("@orpc/server");
   const { taskRouter } = await import("./router");
-  const { context } = await createTestUser();
+  const { context, db } = await createTestUser();
 
   return {
     addBlock: (input: Input["addBlock"]) =>
@@ -28,6 +29,7 @@ async function newUser() {
     create: async (input: Input["create"]) =>
       (await call(taskRouter.create, input, { context }))[0] ??
       expect.unreachable(),
+    db,
     delete: (taskId: string) =>
       call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
     deleteBlock: (input: Input["deleteBlock"]) =>
@@ -59,6 +61,34 @@ async function failure(promise: Promise<unknown>) {
 
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>
   tasks.find((task) => task.id === id) ?? expect.unreachable();
+
+test("moving open blocks onto one day changes which time and length the subtask shows", () => {
+  const day = Temporal.PlainDate.from("2026-12-17");
+  const block = (id: string, hour: number, durationMinutes: number) => ({
+    durationMinutes,
+    id,
+    startDate: day.add({ days: 1 }),
+    startTime: Temporal.PlainTime.from({ hour }),
+    workedMinutes: null,
+  });
+  const moved = moveSubtaskInsideParent(
+    {
+      blocks: [
+        { ...block("record", 8, 90), workedMinutes: 45 },
+        block("z", 15, 60),
+        { ...block("a", 9, 30), startDate: day.add({ days: 2 }) },
+        { ...block("B", 9, 20), startDate: day.add({ days: 3 }) },
+      ],
+      startDate: day.add({ days: 1 }),
+      dueDate: null,
+    },
+    { blocks: [], startDate: null, dueDate: day }
+  );
+  expect(moved.blocks.map(({ id }) => id)).toEqual(["B", "a", "z", "record"]);
+  expect(moved.startDate?.toString()).toBe("2026-12-17");
+  expect(moved.startTime?.toString()).toBe("09:00:00");
+  expect(moved.durationMinutes).toBe(20);
+});
 
 // Run with a migrated scratch DATABASE_URL.
 describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
@@ -116,7 +146,9 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     ];
     const [created] = await Promise.all(refused.map(failure));
     expect(created?.code).toBe("BAD_REQUEST");
-    expect(created?.message).toContain("2026-12-10 to 2026-12-20");
+    expect(created?.message).toContain(
+      "Outside English project 4 range: start Dec 10 - due Dec 20"
+    );
     expect(await api.list({ parentTaskId: parent.id })).toEqual([subtask]);
   });
 
@@ -232,6 +264,11 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       startDate: "2026-12-11",
       title: "Early",
     });
+    const late = await api.create({
+      dueDate: "2026-12-20",
+      parentTaskId: parent.id,
+      title: "Late",
+    });
     const inside = await api.create({
       parentTaskId: parent.id,
       startDate: "2026-12-16",
@@ -256,9 +293,13 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       task: dates,
     });
     expect(changed.map(({ id }) => id).sort()).toEqual(
-      [parent.id, early.id].sort()
+      [parent.id, early.id, late.id].sort()
     );
     const moved = byId(changed, early.id);
+    expect(moved.updatedAt.equals(byId(changed, late.id).updatedAt)).toBe(true);
+    expect(moved.updatedAt.equals(byId(changed, parent.id).updatedAt)).toBe(
+      true
+    );
     expect(moved.startDate?.toString()).toBe("2026-12-15");
     expect(moved.dueDate?.toString()).toBe("2026-12-15");
     expect(byId(await api.list({}), inside.id).startDate?.toString()).toBe(
@@ -401,7 +442,9 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     ];
     for (const error of await Promise.all(refused.map(failure))) {
       expect(error.code).toBe("BAD_REQUEST");
-      expect(error.message).toContain("2026-12-10 to 2026-12-20");
+      expect(error.message).toContain(
+        "Outside English project 4 range: start Dec 10 - due Dec 20"
+      );
     }
     const subtasks = await api.list({ parentTaskId: parent.id });
     expect(byId(subtasks, subtask.id).blocks).toEqual(blocks);
@@ -469,7 +512,9 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
 
     const error = await failure(api.deleteBlock(worked));
     expect(error.code).toBe("BAD_REQUEST");
-    expect(error.message).toContain("2026-12-13 to 2026-12-20");
+    expect(error.message).toContain(
+      "Outside English project 4 range: start Dec 13 - due Dec 20"
+    );
   });
 
   test("an overdue parent can't be split while a subtask is on its start day", async () => {
@@ -531,6 +576,92 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     // Both open blocks are on the 18th now, so the 9 AM one is next.
     expect(moved.durationMinutes).toBe(30);
     expect(moved.startTime?.toString()).toBe("09:00:00");
+  });
+
+  test("moving subtasks respects concurrent edits to their blocks", async () => {
+    const api = await newUser();
+    const { id } = await api.create(project);
+    const draft = await api.create({ parentTaskId: id, title: "Draft" });
+    const { blocks } = await api.split({
+      blocks: [
+        at("2026-12-15"),
+        { ...at("2026-12-16"), startTime: "10:00:00", durationMinutes: 30 },
+      ],
+      taskId: draft.id,
+    });
+    const createWithOneBlock = async (title: string) => {
+      const task = await api.create({ parentTaskId: id, title });
+      const added = await api.addBlock({
+        taskId: task.id,
+        block: at("2026-12-15"),
+      });
+      return {
+        taskId: task.id,
+        blockId: added.blocks[0]?.id ?? expect.unreachable(),
+      };
+    };
+    const outline = await createWithOneBlock("Outline");
+    const notes = await createWithOneBlock("Notes");
+    const slides = await api.create({
+      ...at("2026-12-15"),
+      parentTaskId: id,
+      title: "Slides",
+    });
+    const sibling = await api.create({
+      ...at("2026-12-16"),
+      parentTaskId: id,
+      title: "Review",
+    });
+
+    // Hold the first subtask the parent moves until the other client saves.
+    const pending = await api.db.$client.begin(async (sql) => {
+      await sql`select id from task where id = ${sibling.id} for update`;
+      const move = api.update({
+        id,
+        moveSubtasksInside: true,
+        scope: "this",
+        task: { dueDate: "2026-12-14" },
+      });
+      await expect
+        .poll(
+          () => sql`
+            select 1 from pg_locks
+            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
+        )
+        .not.toHaveLength(0);
+      await api.updateBlock({
+        block: { workedMinutes: 60 },
+        blockId: blocks[0]?.id ?? expect.unreachable(),
+        taskId: draft.id,
+      });
+      await api.deleteBlock(outline);
+      await api.updateBlock({ ...notes, block: { startDate: "2026-12-12" } });
+      await api.addBlock({ taskId: slides.id, block: at("2026-12-16") });
+      return { move };
+    });
+    const changed = await pending.move;
+    const saved = byId(changed, draft.id);
+    expect(saved.startDate?.toString()).toBe("2026-12-14");
+    expect(saved.startTime?.toString()).toBe("10:00:00");
+    expect(saved.durationMinutes).toBe(30);
+    expect(saved.blocks[1]?.startDate.toString()).toBe("2026-12-15");
+    expect(saved.blocks[1]?.workedMinutes).toBe(60);
+    expect(saved.updatedAt).toEqual(byId(changed, id).updatedAt);
+
+    const plain = byId(changed, outline.taskId);
+    expect(plain.blocks).toHaveLength(0);
+    expect(plain.startDate?.toString()).toBe("2026-12-14");
+
+    const moved = byId(changed, notes.taskId);
+    expect(moved.blocks[0]?.startDate.toString()).toBe("2026-12-12");
+    expect(moved.startDate?.toString()).toBe("2026-12-12");
+
+    const added = byId(changed, slides.id);
+    expect(added.startDate?.toString()).toBe("2026-12-14");
+    expect(added.blocks.map((block) => block.startDate.toString())).toEqual([
+      "2026-12-14",
+      "2026-12-14",
+    ]);
   });
 
   test("a parent that moves on to its next block doesn't leave its subtasks outside", async () => {

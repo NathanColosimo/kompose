@@ -1,7 +1,20 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { Layer, ManagedRuntime } from "effect";
-import type { Task } from "./contract";
+import { uuidv7 } from "uuidv7";
+import type { Task, UpdateTaskBlockInput } from "./contract";
+import { updateTaskBlockInput } from "./contract";
+
+test("a block and its reported work can each last up to 24 hours", () => {
+  const ids = { blockId: uuidv7(), taskId: uuidv7() };
+  const edit = (block: UpdateTaskBlockInput["block"]) =>
+    updateTaskBlockInput.parse({ ...ids, block });
+  expect(() =>
+    edit({ durationMinutes: 1440, workedMinutes: 1440 })
+  ).not.toThrow();
+  expect(() => edit({ durationMinutes: 1441 })).toThrow("24 hours");
+  expect(() => edit({ workedMinutes: 1441 })).toThrow("24 hours");
+});
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
 describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
@@ -102,6 +115,58 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
   const monday9 = at("2026-12-14", "09:00:00", 120);
   const tuesday9 = at("2026-12-15", "09:00:00", 120);
   const wednesday9 = at("2026-12-16", "09:00:00", 60);
+
+  test("Add time keeps the client IDs for both the original and new slot", async () => {
+    const task = await create({ ...monday9, title: "Prepare slides" });
+    const firstBlockId = uuidv7();
+    const id = uuidv7();
+    const added = await call(
+      router.addBlock,
+      {
+        taskId: task.id,
+        firstBlockId,
+        block: { ...tuesday9, id },
+      },
+      { context }
+    );
+    expect(added.blocks.map((block) => block.id)).toEqual([firstBlockId, id]);
+  });
+
+  test("a duplicate block ID refuses the entire addition, including the confirmation", async () => {
+    const task = await create({ ...monday9, title: "Draft" });
+    const id = uuidv7();
+    const before = await call(
+      router.addBlock,
+      { block: { ...tuesday9, id }, taskId: task.id },
+      { context }
+    );
+    await expect(
+      call(
+        router.addBlock,
+        { block: { ...wednesday9, id }, taskId: task.id, workedMinutes: 60 },
+        { context }
+      )
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "This block ID is already in use.",
+    });
+    expect(await call(router.get, { id: task.id }, { context })).toEqual(
+      before
+    );
+  });
+
+  test("adding time at the same minute keeps the original slot first", async () => {
+    const task = await create({ ...monday9, title: "Draft" });
+    const added = await call(
+      router.addBlock,
+      { block: { ...monday9, durationMinutes: 30 }, taskId: task.id },
+      { context }
+    );
+    expect(added.durationMinutes).toBe(120);
+    expect(added.blocks.map((block) => block.durationMinutes)).toEqual([
+      120, 30,
+    ]);
+  });
 
   test("adds time later, keeping the block already worked", async () => {
     const task = await create({ ...monday9, title: "Write report" });
@@ -244,6 +309,28 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     await expect(
       call(router.addBlock, { block: tuesday9, taskId: task.id }, { context })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  test("parallel deletes leave the task on the remaining block", async () => {
+    const task = await create({ title: "Draft" });
+    const { blocks } = await call(
+      router.split,
+      { blocks: [monday9, tuesday9, wednesday9], taskId: task.id },
+      { context }
+    );
+    await Promise.all(
+      blocks
+        .slice(0, 2)
+        .map(({ id }) =>
+          call(
+            router.deleteBlock,
+            { blockId: id, taskId: task.id },
+            { context }
+          )
+        )
+    );
+    const saved = await call(router.get, { id: task.id }, { context });
+    expect(slot(saved)).toEqual(["2026-12-16", "09:00:00", 60]);
   });
 
   test("deleting a block moves the task on, and the last one leaves it where it was", async () => {

@@ -13,6 +13,7 @@ import {
 } from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
 import type { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 
@@ -45,6 +46,7 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
 });
 
 export type Task = z.output<typeof taskSelectSchemaWithTags>;
+export type TaskBlock = z.output<typeof taskBlockSelectSchema>;
 
 /** The checklist convention of `@kompose/state/checklist`, for agents. */
 const NOTES_FORMAT =
@@ -247,24 +249,40 @@ export const reorderSubtasks = oc
   )
   .output(z.null());
 
+const minutesSchema = z
+  .int("Enter a valid whole number of minutes.")
+  .max(1440, "Enter no more than 24 hours (1,440 minutes).");
+
 const blockSlotSchema = z.object({
-  durationMinutes: z.int().min(1).describe("Length in minutes."),
+  durationMinutes: minutesSchema
+    .min(1, "Each block needs at least one minute.")
+    .describe("Length in minutes."),
   startDate: plainDateSchema.describe("Local date, YYYY-MM-DD."),
   startTime: plainTimeSchema.describe("Local start time, HH:mm:ss."),
 });
 
-/** A block's place on the calendar. */
-export type BlockSlot = z.output<typeof blockSlotSchema>;
-
-const workedMinutesSchema = z
-  .int()
+const workedMinutesSchema = minutesSchema
   .min(0)
   .describe("Minutes the user worked in the block; 0 means they didn't.");
 
 const taskBlockErrors = { BAD_REQUEST: {}, ...taskNotFound };
 
+/**
+ * In lower case, as stored: the service finds the block among the task's by
+ * comparing strings, where Postgres would match either case.
+ */
+const blockIdSchema = z.uuidv7().toLowerCase();
+
+// The apps allocate IDs before saving so a second edit can target a new block.
+const newBlockId = blockIdSchema.optional().transform((id) => id ?? uuidv7());
+const newBlockSchema = blockSlotSchema.extend({
+  id: newBlockId.describe(
+    "Leave out to let the server assign the new block's ID."
+  ),
+});
+
 export const splitTaskInput = z.object({
-  blocks: z.array(blockSlotSchema).min(2).max(50),
+  blocks: z.array(newBlockSchema).min(2).max(50),
   taskId: z.uuidv7(),
 });
 
@@ -274,7 +292,11 @@ const splitTask = oc
   .output(taskSelectSchemaWithTags);
 
 export const addTaskBlockInput = z.object({
-  block: blockSlotSchema,
+  // Allocate the original slot's ID first so it wins a tie on start time.
+  firstBlockId: newBlockId.describe(
+    "Leave out to let the server assign the original slot's ID."
+  ),
+  block: newBlockSchema,
   taskId: z.uuidv7(),
   workedMinutes: workedMinutesSchema
     .optional()
@@ -287,12 +309,6 @@ const addTaskBlock = oc
   .errors(taskBlockErrors)
   .input(addTaskBlockInput)
   .output(taskSelectSchemaWithTags);
-
-/**
- * In lower case, as stored: the service finds the block among the task's by
- * comparing strings, where Postgres would match either case.
- */
-const blockIdSchema = z.uuidv7().toLowerCase();
 
 export const updateTaskBlockInput = z.object({
   block: blockSlotSchema
@@ -318,9 +334,21 @@ const updateTaskBlock = oc
   .input(updateTaskBlockInput)
   .output(taskSelectSchemaWithTags);
 
+export const deleteTaskBlockInput = z.object({
+  blockId: blockIdSchema,
+  taskId: z.uuidv7(),
+});
+
+export type BlockWrite = z.output<
+  | typeof splitTaskInput
+  | typeof addTaskBlockInput
+  | typeof updateTaskBlockInput
+  | typeof deleteTaskBlockInput
+>;
+
 const deleteTaskBlock = oc
   .errors(taskBlockErrors)
-  .input(z.object({ blockId: blockIdSchema, taskId: z.uuidv7() }))
+  .input(deleteTaskBlockInput)
   .output(taskSelectSchemaWithTags);
 
 export const parseLink = oc
