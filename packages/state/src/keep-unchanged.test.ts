@@ -49,3 +49,49 @@ test("a row that gained, lost or cleared a field is new", () => {
     keepUnchanged({ at: Temporal.PlainDate.from("2026-12-04") }, { at: null })
   ).toEqual({ at: null });
 });
+
+const tasks = () => [
+  { id: "b", title: "Run" },
+  { id: "a", title: "Read" },
+];
+
+test("a row added at the front leaves the others as they were", () => {
+  const old = tasks();
+  const added = { id: "c", title: "Shop" };
+
+  const kept = keepUnchanged(old, [added, ...tasks()]) as typeof old;
+
+  expect(kept).toEqual([added, ...old]);
+  expect(kept[1]).toBe(old[0]);
+  expect(kept[2]).toBe(old[1]);
+});
+
+test("a row removed from the front leaves the others as they were", () => {
+  const old = tasks();
+
+  const kept = keepUnchanged(old, tasks().slice(1)) as typeof old;
+
+  expect(kept).toHaveLength(1);
+  expect(kept[0]).toBe(old[1]);
+});
+
+test("a reordered list is new, and holds the rows it had", () => {
+  const old = tasks();
+
+  const kept = keepUnchanged(old, tasks().reverse()) as typeof old;
+
+  expect(kept[0]).toBe(old[1]);
+  expect(kept[1]).toBe(old[0]);
+});
+
+test("rows without an id are compared by position", () => {
+  const old = [{ title: "Run" }, { title: "Read" }];
+
+  const kept = keepUnchanged(old, [
+    { title: "Run" },
+    { title: "Shop" },
+  ]) as typeof old;
+
+  expect(kept[0]).toBe(old[0]);
+  expect(kept[1]).toEqual({ title: "Shop" });
+});
