@@ -32,5 +32,13 @@ export const applyCommandBarTaskOpenRequestAtom = atom(
     }
 
     set(commandBarTaskOpenRequestAtom, request);
+    // What isn't there by then, maybe deleted, must not open by itself later.
+    setTimeout(
+      () =>
+        set(commandBarTaskOpenRequestAtom, (current) =>
+          current === request ? null : current
+        ),
+      10_000
+    );
   }
 );

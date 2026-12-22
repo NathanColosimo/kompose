@@ -114,6 +114,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -1039,6 +1040,7 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
+          onCloseAutoFocus={leaveFocusInPopover}
           onEscapeKeyDown={onLeave}
           // Clicks in the scope dialog over the editor land outside it.
           onInteractOutside={(e) => {

@@ -3,7 +3,7 @@ import {
   EVENT_CREATE_FAILURE_MESSAGE,
   SAVE_FAILURE_MESSAGE,
 } from "@kompose/state/held-save";
-import { useSetAtom, useStore } from "jotai";
+import { atom, useSetAtom, useStore } from "jotai";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -34,6 +34,23 @@ const STILL_HERE = new Set<unknown>([
 /** The open task or event editor, or form that creates one. */
 export const openEditor = () =>
   document.querySelector<HTMLElement>('[data-editor][data-state="open"]');
+
+const openEditorAtom = atom<{
+  leaveFor: (then: () => void) => void;
+} | null>(null);
+
+/**
+ * Closes the open editor, if there is one, and runs `then`. It asks first if
+ * it has changes, and Keep editing drops `then`.
+ */
+export const leaveEditorAtom = atom(null, (get, _set, then: () => void) => {
+  const editor = get(openEditorAtom);
+  if (editor) {
+    editor.leaveFor(then);
+  } else {
+    then();
+  }
+});
 
 /**
  * "Discard changes?", in the iPhone app's words (`askDiscard`), before a way
@@ -93,6 +110,7 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             // typed is a calendar shortcut.
             onCloseAutoFocus={(e) => {
               e.preventDefault();
+              // Another item's editor, if that's what this one was left for.
               const editor = openEditor();
               const field = fieldRef.current;
               // Not one that Discard is closing: an iPhone's keyboard would
@@ -150,8 +168,18 @@ function EditorGuard({
 }: {
   close: Exit;
   fieldRef: RefObject<HTMLElement | null>;
-  leave: () => void;
+  leave: (exit?: Exit) => void;
 }) {
+  const setOpenEditor = useSetAtom(openEditorAtom);
+  const leaveFor = useEffectEvent((then: () => void) =>
+    leave({
+      discard: () => {
+        close.discard();
+        then();
+      },
+      hasChanges: close.hasChanges,
+    })
+  );
   const stop = useEffectEvent((e: Event) => {
     const target = e.target as Element;
     // The second click of a double click on what opened the editor would close
@@ -205,6 +233,8 @@ function EditorGuard({
       }
     };
     document.addEventListener("focusin", onFocus);
+    const editor = { leaveFor: (then: () => void) => leaveFor(then) };
+    setOpenEditor(editor);
     // The calendar's empty slots act on "mousedown".
     const presses = ["pointerdown", "mousedown", "click"];
     for (const type of presses) {
@@ -219,7 +249,9 @@ function EditorGuard({
           element.removeEventListener(type, onPress, true);
         }
       }
+      // The next one may be open by now.
+      setOpenEditor((current) => (current === editor ? null : current));
     };
-  }, [fieldRef]);
+  }, [fieldRef, setOpenEditor]);
   return null;
 }

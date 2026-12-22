@@ -79,6 +79,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -290,7 +291,8 @@ export function TaskEditPopover({
           isAddingSubtask && "gap-3 overflow-y-auto p-4"
         )}
         collisionPadding={8}
-        data-editor=""
+        data-editor={shown.id}
+        onCloseAutoFocus={leaveFocusInPopover}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}
