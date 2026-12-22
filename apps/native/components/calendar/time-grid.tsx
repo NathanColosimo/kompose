@@ -157,7 +157,19 @@ export function TimeGrid({
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
-          onScroll={onScroll}
+          onScroll={(event) => {
+            onScroll(event);
+            // `useScrollOffset` misses a scroll made as the grid goes up: iOS
+            // scrolls back one first laid out too tall, as when an iPad turns
+            // while the app opens. `scrollTop` then kept the start, and drops
+            // landed hours late. This event always comes.
+            const start = contentOffset.y;
+            const { y } = event.nativeEvent.contentOffset;
+            scrollTop.modify((top) => {
+              "worklet";
+              return top === start ? y : top;
+            }, false);
+          }}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}
