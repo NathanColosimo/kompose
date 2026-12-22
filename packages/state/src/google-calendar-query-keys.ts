@@ -1,4 +1,7 @@
+import { googleEventSpan } from "@kompose/google-cal/event-span";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/query-core";
+import { Temporal } from "temporal-polyfill";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
 import { refreshQueries } from "./refresh-queries";
 
@@ -62,6 +65,23 @@ export function getGoogleEventsQueryKey(
     window.timeMin,
     window.timeMax,
   ] as const;
+}
+
+/** Whether the key is of a month that has the event. A search's isn't. */
+export function isMonthWithEvent(
+  [, , , kind, timeMin, timeMax]: readonly unknown[],
+  event: GoogleEvent
+): boolean {
+  const timeZone = Temporal.Now.timeZoneId();
+  const span = kind === "window" ? googleEventSpan(event, timeZone) : null;
+  const at = (time: Temporal.PlainDate | Temporal.ZonedDateTime) =>
+    (time instanceof Temporal.PlainDate ? time.toZonedDateTime(timeZone) : time)
+      .epochMilliseconds;
+  return (
+    span !== null &&
+    at(span.start) < Date.parse(String(timeMax)) &&
+    at(span.end) > Date.parse(String(timeMin))
+  );
 }
 
 export function getGoogleEventsByCalendarQueryKey(
