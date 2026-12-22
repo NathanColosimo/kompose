@@ -53,7 +53,6 @@ import {
   Loader2,
   Trash2,
   Undo2,
-  X,
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
@@ -72,11 +71,11 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import { DatePicker } from "@/components/date-picker";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
@@ -106,7 +105,6 @@ import {
 } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
-import { cn } from "@/lib/utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
@@ -1054,70 +1052,38 @@ function TaskFields({
 
       {/* Row 1: Start date, time, duration (calendar scheduling) */}
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !startDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarClock className="size-4 shrink-0" />
-              <span className="truncate">
-                {startDate
-                  ? `Start: ${formatPlainDate(startDate, {
-                      day: "numeric",
-                      month: "short",
-                    })}`
-                  : "Schedule"}
-              </span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) => {
-                const start = date ? pickerDateToTemporal(date) : null;
-                setField("startDate", start);
-                if (!start) {
-                  setField("startTime", null);
-                }
-                if (
-                  start &&
-                  recurrence?.until &&
-                  Temporal.PlainDate.compare(
-                    start,
-                    Temporal.PlainDate.from(recurrence.until)
-                  ) > 0
-                ) {
-                  setField("recurrence", {
-                    ...recurrence,
-                    until: start.toString(),
-                  });
-                }
-              }}
-              selected={startDate ? temporalToPickerDate(startDate) : undefined}
-            />
-            {startDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => {
-                    setField("startDate", null);
-                    setField("startTime", null);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          onClear={() => {
+            setField("startDate", null);
+            setField("startTime", null);
+          }}
+          onPick={(start) => {
+            setField("startDate", start);
+            if (
+              recurrence?.until &&
+              Temporal.PlainDate.compare(
+                start,
+                Temporal.PlainDate.from(recurrence.until)
+              ) > 0
+            ) {
+              setField("recurrence", {
+                ...recurrence,
+                until: start.toString(),
+              });
+            }
+          }}
+          value={startDate}
+        >
+          <CalendarClock className="size-4 shrink-0" />
+          <span className="truncate">
+            {startDate
+              ? `Start: ${formatPlainDate(startDate, {
+                  day: "numeric",
+                  month: "short",
+                })}`
+              : "Schedule"}
+          </span>
+        </DatePicker>
 
         <TimePicker
           onChange={(time) =>
@@ -1133,48 +1099,20 @@ function TaskFields({
 
       {/* Row 2: Due date and Recurrence */}
       <div className="grid grid-cols-2 gap-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !dueDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarCheck className="size-4 shrink-0" />
-              {dueDate
-                ? `Due: ${formatPlainDate(dueDate, {
-                    day: "numeric",
-                    month: "short",
-                  })}`
-                : "Due date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) =>
-                setField("dueDate", date ? pickerDateToTemporal(date) : null)
-              }
-              selected={dueDate ? temporalToPickerDate(dueDate) : undefined}
-            />
-            {dueDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => setField("dueDate", null)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          from={startDate}
+          onClear={() => setField("dueDate", null)}
+          onPick={(due) => setField("dueDate", due)}
+          value={dueDate}
+        >
+          <CalendarCheck className="size-4 shrink-0" />
+          {dueDate
+            ? `Due: ${formatPlainDate(dueDate, {
+                day: "numeric",
+                month: "short",
+              })}`
+            : "Due date"}
+        </DatePicker>
 
         {canRepeat ? (
           <RecurrenceEditor
