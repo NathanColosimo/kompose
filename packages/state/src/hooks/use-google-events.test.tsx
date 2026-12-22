@@ -2,7 +2,11 @@ import { afterAll, expect, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { createORPCClient } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
@@ -34,9 +38,10 @@ const allDay = (id: string, date: string): GoogleEvent => ({
   start: { date },
 });
 
-/** The events the harness last drew, and the months that failed. */
+/** The events the harness last drew, and the months without them. */
 let events: GoogleEventWithSource[] = [];
 let failedMonths: string[] = [];
+let loadingMonths: string[] = [];
 
 function Harness({
   calendars = [CALENDAR],
@@ -45,7 +50,7 @@ function Harness({
   calendars?: CalendarIdentifier[];
   windows: GoogleEventsWindow[];
 }) {
-  ({ events, failedMonths } = useGoogleEvents({
+  ({ events, failedMonths, loadingMonths } = useGoogleEvents({
     visibleCalendars: calendars,
     windows,
   }));
@@ -133,4 +138,43 @@ test("a month none of whose calendars loaded has failed, also while it is tried 
   expect(queryClient.isFetching()).toBe(3);
   expect(failedMonths).toEqual([DECEMBER.timeMin]);
   await act(() => renderer?.unmount());
+});
+
+test("a month never loaded is loading, or has failed if the browser is offline", async () => {
+  const store = createStore();
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: () => Promise.withResolvers().promise,
+    }),
+  });
+  const show = async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(getGoogleEventsQueryKey(CALENDAR, NOVEMBER), []);
+    let renderer: ReactTestRenderer | undefined;
+    await act(() => {
+      renderer = create(
+        <Provider store={store}>
+          <QueryClientProvider client={queryClient}>
+            <Harness windows={[NOVEMBER, DECEMBER]} />
+          </QueryClientProvider>
+        </Provider>
+      );
+    });
+    await act(() => renderer?.unmount());
+    return { failedMonths, loadingMonths };
+  };
+
+  expect(await show()).toEqual({
+    failedMonths: [],
+    loadingMonths: [DECEMBER.timeMin],
+  });
+  onlineManager.setOnline(false);
+  try {
+    expect(await show()).toEqual({
+      failedMonths: [DECEMBER.timeMin],
+      loadingMonths: [],
+    });
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });

@@ -4,7 +4,6 @@ import { clientEnv } from "@kompose/env/client";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
 import { retryFailedQueries } from "@kompose/state/failed-queries";
-import { GOOGLE_EVENTS_QUERY_KEY } from "@kompose/state/google-calendar-query-keys";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { withTimeLimit } from "@kompose/state/time-limit";
 import { createORPCClient } from "@orpc/client";
@@ -52,14 +51,13 @@ export function createAppQueryClient({
           }
           return;
         }
-        // The list and the calendar say what they couldn't load.
+        // The list says when it couldn't load. Without a connection every
+        // query fails, and the header says so.
         const isSaidInPlace =
-          query.state.data === undefined &&
-          [TASKS_QUERY_KEY, GOOGLE_EVENTS_QUERY_KEY].some((queryKey) =>
-            matchQuery({ queryKey }, query)
-          );
-        // Without a connection every query fails, and the header says so.
-        if (suppressToasts || error instanceof TypeError || isSaidInPlace) {
+          error instanceof TypeError ||
+          (matchQuery({ queryKey: TASKS_QUERY_KEY }, query) &&
+            query.state.data === undefined);
+        if (suppressToasts || isSaidInPlace) {
           return;
         }
         const message = errorMessage(error);
