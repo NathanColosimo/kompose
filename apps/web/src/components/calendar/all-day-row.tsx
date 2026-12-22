@@ -78,6 +78,7 @@ export function AllDayRow({
           bar.lane < MAX_ALL_DAY_LANES ? (
             <div
               className="min-w-0"
+              data-item={eventKey(bar.item.source)}
               key={`${eventKey(bar.item.source)}-${bar.slot}`}
               // Same edges as the timed blocks below (blockStyle),
               // except where the event goes on past the days shown.

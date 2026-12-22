@@ -91,6 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useSayWhereItWent } from "@/hooks/use-say-where-it-went";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -811,6 +812,7 @@ export function TaskCreateForm({
 }) {
   const submitted = useRef(false);
   const { createTask } = useTaskMutations();
+  const sayWhereItWent = useSayWhereItWent();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
     buildTaskCreateValues(initialValues)
@@ -863,12 +865,23 @@ export function TaskCreateForm({
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
       const final = resolveDraft(parsed);
-      createTask.mutate({
-        ...final.values,
-        description: final.values.description.trim() || null,
-        parentTaskId: parent?.id,
-        title: final.title,
-      });
+      createTask
+        .mutateAsync({
+          ...final.values,
+          description: final.values.description.trim() || null,
+          parentTaskId: parent?.id,
+          title: final.title,
+        })
+        .then(
+          ([task]) => {
+            // A subtask is listed in its parent's editor, which is open.
+            if (task && !parent) {
+              sayWhereItWent.task(task);
+            }
+          },
+          // The app's own notice says it.
+          () => undefined
+        );
     }
     if (magic.parse.status === "done") {
       create(magic.parse.task);

@@ -254,6 +254,7 @@ function WeekRow({
         ? bars.map((bar) => (
             <div
               className={cn("absolute", bar.isOutside && "opacity-40")}
+              data-item={bar.key}
               key={bar.key}
               style={{
                 height: BAR_PX,
@@ -492,7 +493,7 @@ function DayList({
   const itemList = (dayRows: DayItem[]) => (
     <ul className="py-1">
       {dayRows.map((row) => (
-        <li key={itemKey(row)}>
+        <li data-item={itemKey(row)} key={itemKey(row)}>
           <DayItemRow row={row} timeZone={timeZone} />
         </li>
       ))}

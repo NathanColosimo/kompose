@@ -14,6 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useSayWhereItWent } from "@/hooks/use-say-where-it-went";
 import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
@@ -77,6 +78,7 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
+  const sayWhereItWent = useSayWhereItWent();
   const isNarrow = useAtomValue(isNarrowViewportAtom);
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
@@ -196,15 +198,21 @@ function CreationChooser({
           ...request.payload,
           failureMessage: EVENT_CREATE_FAILURE_MESSAGE,
         })
-        .then(
-          () => true,
-          () => false
-        );
+        .catch(() => null);
       if (saved) {
         actions.closePopover();
+        sayWhereItWent.event(request.payload, saved);
       }
     });
-  }, [actions, createEvent, eventBlocked, isPicking, isSaving, shownMode]);
+  }, [
+    actions,
+    createEvent,
+    eventBlocked,
+    isPicking,
+    isSaving,
+    sayWhereItWent,
+    shownMode,
+  ]);
 
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
