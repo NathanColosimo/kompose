@@ -9,7 +9,6 @@ import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
   CalendarCheck,
@@ -17,8 +16,9 @@ import {
   ListChecks,
   ListTree,
 } from "lucide-react";
-import { memo, useCallback, useRef } from "react";
+import { memo, useRef } from "react";
 
+import { useToggleDone } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
@@ -152,21 +152,8 @@ export const TaskEvent = memo(function TaskEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const { updateTaskOrAsk } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-
-  const handleStatusToggle = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const newStatus = task.status === "done" ? "todo" : "done";
-      updateTaskOrAsk({
-        id: task.id,
-        scope: "this",
-        task: { status: newStatus },
-      });
-    },
-    [task.id, task.status, updateTaskOrAsk]
-  );
 
   const segmentDurationMinutes = Math.round(
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
@@ -219,7 +206,10 @@ export const TaskEvent = memo(function TaskEventInner({
               aria-label={`Done: ${task.title}`}
               checked={isDone}
               className="border-foreground/60 size-3.5 cursor-pointer"
-              onClick={handleStatusToggle}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleDone(task);
+              }}
             />
           </span>
           <TaskEditPopover

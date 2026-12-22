@@ -4,7 +4,7 @@ import {
   taskQuestionAtom,
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { keepRowsAtom } from "@/hooks/use-toggle-done";
 
 /**
  * Asks what an update to a task with subtasks waits on (`taskQuestionAtom`)
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button";
 export function TaskQuestionDialog() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
   const { updateTaskOrAsk } = useTaskMutations();
+  const keepRows = useSetAtom(keepRowsAtom);
   if (!question) {
     return null;
   }
@@ -31,6 +33,9 @@ export function TaskQuestionDialog() {
   // Through the same check, so finishing can go on to ask about the dates.
   const answer = (value: boolean) => {
     setQuestion(null);
+    if (question.update.task.status) {
+      keepRows(question.update.id);
+    }
     updateTaskOrAsk({ ...question.update, [question.flag]: value });
   };
 

@@ -24,6 +24,7 @@ import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useToggleDone } from "@/hooks/use-toggle-done";
 import { cn } from "@/lib/utils";
 
 /**
@@ -110,7 +111,7 @@ export function TaskSubtasks({
 }
 
 function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
-  const { updateTask } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const {
     isDragging,
     listeners,
@@ -145,13 +146,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
         aria-label={`Done: ${title}`}
         checked={isDone}
         className="rounded-full"
-        onCheckedChange={(checked) =>
-          updateTask.mutate({
-            id: task.id,
-            scope: "this",
-            task: { status: checked === true ? "done" : "todo" },
-          })
-        }
+        onCheckedChange={() => toggleDone(task)}
       />
       <button
         aria-label={`Open ${title}`}
