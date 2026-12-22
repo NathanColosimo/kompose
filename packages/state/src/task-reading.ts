@@ -31,7 +31,7 @@ export function resolvedTitle(
   if (title || !first) {
     return title || typed;
   }
-  return first.title ?? new URL(first.url).hostname;
+  return first.title || new URL(first.url).hostname;
 }
 
 /** The title stays as typed, so the field doesn't change under the cursor. */

@@ -132,6 +132,14 @@ test("a text read as only a tag is saved as typed", () => {
   expect(resolvedTitle(draft, read)).toBe("#work");
 });
 
+test("a link alone is named after its site when its page has no title", () => {
+  const link = { fetchedAt: "", url: "https://example.com/menu" };
+  const links = [{ ...link, provider: "unknown" as const, title: "" }];
+  expect(resolvedTitle({ ...slotTask, links, title: "" }, null)).toBe(
+    "example.com"
+  );
+});
+
 test("on a given day, a time with no day of its own lands on it", () => {
   const day = Temporal.PlainDate.from("2026-12-07");
   const onDay = (marked: string) =>
