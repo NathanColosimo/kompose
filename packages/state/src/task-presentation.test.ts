@@ -8,6 +8,7 @@ import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
+import { resolveTaskRecurrenceForEditor } from "./task-recurrence";
 import {
   createCommandBarTaskOpenRequest,
   deserializeCommandBarTaskOpenRequest,
@@ -378,6 +379,15 @@ describe("recurring tasks", () => {
     expect(
       destinationKey(deriveTaskPresentation(task, context).destination)
     ).toBe(inboxDestination);
+  });
+
+  test("the first of a series, taken off its day, shows no repeat to edit", () => {
+    const master = makeTask({
+      id: "master",
+      recurrence: { freq: "DAILY", interval: 1 },
+      seriesMasterId: "master",
+    });
+    expect(resolveTaskRecurrenceForEditor(master, [master])).toBeNull();
   });
 });
 

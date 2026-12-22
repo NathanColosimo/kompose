@@ -218,6 +218,7 @@ interface TaskRecurrenceSource {
   id: string;
   recurrence: TaskRecurrence | null | undefined;
   seriesMasterId: string | null;
+  startDate: Temporal.PlainDate | null;
 }
 
 /**
@@ -228,6 +229,11 @@ export function resolveTaskRecurrenceForEditor(
   task: TaskRecurrenceSource,
   tasks: TaskRecurrenceSource[]
 ): TaskRecurrence | null {
+  // Taken off its day it doesn't repeat, though it may hold the series' rule.
+  if (task.seriesMasterId && !task.startDate) {
+    return null;
+  }
+
   if (task.recurrence) {
     return task.recurrence;
   }

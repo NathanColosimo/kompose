@@ -516,10 +516,10 @@ function TaskEditForm({
   const datesError = parent
     ? outsideParent({ dueDate, startDate }, parent)
     : null;
-  // A repeat needs a day to start on. One of its tasks can be off its day.
+  const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
+  // Off its day, a task can still hold the rule of its whole series. It isn't
+  // shown and isn't saved, or this save would change every day.
   const isOffItsDay = task.seriesMasterId !== null && !isRecurring;
-  const saveBlocked =
-    Boolean(recurrence && !startDate && !isOffItsDay) || datesError !== null;
   // One level deep, and a repeating task has no subtasks.
   const canHaveSubtasks = !(
     task.parentTaskId ||
@@ -553,7 +553,7 @@ function TaskEditForm({
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
-          recurrence: values.recurrence,
+          ...(isOffItsDay ? null : { recurrence: values.recurrence }),
           startDate: values.startDate,
           startTime: values.startTime,
           tagIds: values.tagIds,
@@ -563,7 +563,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [isOffItsDay, onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -684,7 +684,7 @@ function TaskEditForm({
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
       <TaskFields
-        canRepeat={!task.parentTaskId && subtasks.length === 0}
+        canRepeat={!(task.parentTaskId || isOffItsDay) && subtasks.length === 0}
         datesError={datesError}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}

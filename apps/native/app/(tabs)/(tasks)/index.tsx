@@ -8,6 +8,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -848,7 +849,7 @@ export default function TasksScreen() {
     const count = selectedTasks.length;
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
-      selectedTasks.some((task) => task.seriesMasterId)
+      selectedTasks.some(isDayOfRepeat)
         ? "This can't be undone. A repeating task loses this occurrence only."
         : "This can't be undone.",
       [

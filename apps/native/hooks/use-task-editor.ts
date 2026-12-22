@@ -163,8 +163,13 @@ export function useTaskEditor({
   const canNest =
     task !== null &&
     !(task.parentTaskId || task.seriesMasterId || draft.recurrence);
+  // Off its day, a task can still hold the rule of its whole series. It isn't
+  // shown and isn't saved, or this save would change every day.
+  const isOffItsDay = Boolean(task?.seriesMasterId && !task.startDate);
   const canRepeat = !(
-    parent || tasks.some((other) => other.parentTaskId === task?.id)
+    parent ||
+    isOffItsDay ||
+    tasks.some((other) => other.parentTaskId === task?.id)
   );
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
@@ -194,10 +199,7 @@ export function useTaskEditor({
   const canSave = Boolean(
     savedTitle &&
       draft.durationMinutes > 0 &&
-      // A repeat needs a day to start on. One of its tasks can be off its day.
-      (!draft.recurrence ||
-        draft.startDate ||
-        (task?.seriesMasterId && !task.startDate)) &&
+      (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
   const hasChanges = task
@@ -213,13 +215,15 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
+    const { recurrence, ...fields } = writtenFields(nextDraft, null);
     // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
     updateTaskOrAsk({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...fields,
+        ...(isOffItsDay ? null : { recurrence }),
       },
     });
     onClose();
