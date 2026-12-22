@@ -49,29 +49,25 @@ export const THEME = {
   },
 };
 
-export const NAV_THEME: Record<"light" | "dark", typeof DefaultTheme> = {
-  dark: {
-    ...DarkTheme,
+function navigationTheme(mode: keyof typeof THEME) {
+  const base = mode === "dark" ? DarkTheme : DefaultTheme;
+  const { background, border, card, destructive, foreground, primary } =
+    THEME[mode];
+  return {
+    ...base,
     colors: {
-      ...DarkTheme.colors,
-      background: THEME.dark.background,
-      border: THEME.dark.border,
-      card: THEME.dark.card,
-      notification: THEME.dark.destructive,
-      primary: THEME.dark.primary,
-      text: THEME.dark.foreground,
+      ...base.colors,
+      background,
+      border,
+      card,
+      notification: destructive,
+      primary,
+      text: foreground,
     },
-  },
-  light: {
-    ...DefaultTheme,
-    colors: {
-      ...DefaultTheme.colors,
-      background: THEME.light.background,
-      border: THEME.light.border,
-      card: THEME.light.card,
-      notification: THEME.light.destructive,
-      primary: THEME.light.primary,
-      text: THEME.light.foreground,
-    },
-  },
+  };
+}
+
+export const NAV_THEME = {
+  dark: navigationTheme("dark"),
+  light: navigationTheme("light"),
 };
