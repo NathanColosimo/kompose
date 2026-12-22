@@ -5,7 +5,7 @@ import type { Label } from "@kompose/task-parser/spans";
 import { readWhen, untilMinutes } from "@kompose/task-parser/when";
 import { Temporal } from "temporal-polyfill";
 import { titleWithoutSpans } from "./event-title";
-import { eventSpans } from "./event-title-spans";
+import { eventSpans, isLastDay } from "./event-title-spans";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
@@ -276,7 +276,11 @@ export function readEventTitle<Draft extends EventTimes>(
 
   const recurrence = rule ? [rule] : initial.recurrence;
   if (read.allDay) {
-    const last = read.dueDate ?? startDate;
+    // Beside a repeat, `eventSpans` leaves a deadline in the spans.
+    const hasDeadline = read.spans.some(
+      (span) => span.label === "U" && !isLastDay(span, read.text)
+    );
+    const last = hasDeadline ? startDate : (read.dueDate ?? startDate);
     return {
       draft: {
         ...initial,

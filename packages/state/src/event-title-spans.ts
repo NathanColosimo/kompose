@@ -49,13 +49,18 @@ const LEADING_TIME_PATTERN = new RegExp(
 const ONE_TIME_PATTERN = new RegExp(`^${ONE_TIME}$`, "iu");
 /** Before an event's last day. After other words ("register by") it's a deadline. */
 const LAST_DAY_CUE_PATTERN =
-  /(?:\b(?:until|till?|to|through|thru|(?:end|finish)(?:e?s|ing)?(?:\s+on)?)|[-–—]>?)\s*$/iu;
+  /(?:\b(?:until|till?|to|through|thru|(?:(?:end|finish)(?:e?s|ing)?|back)(?:\s+on)?)|[-–—]>?)\s*$/iu;
 const DASH_BEFORE = /[-–—]\s*$/u;
 const RANGE_GAP_PATTERN = /^\s*(?:-|–|to)\s*$/iu;
 const TRAILING_HOUR_PATTERN = /(?<=^|\s)\d{1,2}(?::[0-5]\d)?$/u;
 /** "Room 2 - 4pm" is room 2 at 4pm. */
 const TITLE_NUMBER_WORD_PATTERN =
   /(?:^|\s)(?:room|rm|suite|gate|floor|level|table|court|field|lane|bay|unit|apt|building|bldg|section|chapter|ch|part|phase|round|week|day|session|lesson|step|episode|ep|season|book|vol|version|no|number|grade|class|period|hole|lap|game|team|group|#)\s*$/iu;
+
+/** Whether `span`, an event's second date, is its last day. */
+export function isLastDay({ start }: Span, text: string) {
+  return LAST_DAY_CUE_PATTERN.test(text.slice(0, start));
+}
 
 /**
  * "Prep 2 - 4pm": the model leaves the first hour in the title and reads the
@@ -313,8 +318,7 @@ function withUntil(
     }
     // An event has no deadline: its words stay in the title.
     spans = spans.map((span) =>
-      span.label === "U" &&
-      !LAST_DAY_CUE_PATTERN.test(text.slice(0, span.start))
+      span.label === "U" && !isLastDay(span, text)
         ? { ...span, label: "T" }
         : span
     );
