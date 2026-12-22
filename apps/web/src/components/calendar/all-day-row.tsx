@@ -3,7 +3,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
 import { eventKey } from "@kompose/state/day-items";
@@ -52,12 +52,12 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
-  const request = useAtomValue(commandBarTaskOpenRequestAtom);
+  const request = useAtomValue(commandBarItemOpenRequestAtom);
   // An event without a bar has its editor in its day's full list.
   const isBarless = bars.some(
     (bar) =>
       bar.lane >= MAX_ALL_DAY_LANES &&
-      eventKey(bar.item.source) === request?.taskId
+      eventKey(bar.item.source) === request?.itemKey
   );
 
   return (
@@ -180,6 +180,7 @@ function AllDayOverflow({
         {items.map((item) => (
           <DayItemRow
             key={eventKey(item.source)}
+            opensPick={isRequested}
             row={{ type: "allDay", item }}
             timeZone={timeZone}
           />

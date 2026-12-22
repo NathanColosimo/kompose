@@ -17,7 +17,7 @@ import { comingRows } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import { createCommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
 import type { ReactNode } from "react";
@@ -126,9 +126,9 @@ export function EventResult({
   const openInMainWindow = () => {
     selectInMainWindow(
       store,
-      createCommandBarTaskOpenRequest({
+      createCommandBarItemOpenRequest({
         destination: { date: startDay(row), kind: "calendar" },
-        taskId: row.key,
+        itemKey: row.key,
       })
     ).catch((error) => {
       console.warn("Failed to open event from command bar.", error);

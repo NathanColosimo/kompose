@@ -60,9 +60,12 @@ function Details({ details }: { details: BlockDetail[] }) {
  * or a click opens its editor or, for a workout, its numbers.
  */
 export function DayItemRow({
+  opensPick = true,
   row,
   timeZone,
 }: {
+  /** False where the event has a bar too, which a pick opens instead. */
+  opensPick?: boolean;
   row: DayItem;
   timeZone: string;
 }) {
@@ -77,7 +80,7 @@ export function DayItemRow({
   if (row.type === "workout") {
     return <WorkoutItem workout={row.item} />;
   }
-  return <EventItem row={row} timeZone={timeZone} />;
+  return <EventItem opensPick={opensPick} row={row} timeZone={timeZone} />;
 }
 
 function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
@@ -111,9 +114,11 @@ function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
 }
 
 function EventItem({
+  opensPick,
   row,
   timeZone,
 }: {
+  opensPick: boolean;
   row: EventListItem;
   timeZone: string;
 }) {
@@ -129,7 +134,7 @@ function EventItem({
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
-      requestKey={eventKey(source)}
+      requestKey={opensPick ? eventKey(source) : undefined}
       {...editorTimes(row, timeZone)}
     >
       <button className={ROW_CLASS} type="button">

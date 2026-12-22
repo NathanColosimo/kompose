@@ -80,11 +80,13 @@ The phone's event search (`packages/state/src/event-search.ts` and
   field its focus back.
 - **The desktop popup has no editor to open,** so it asks the main window
   for the event as it does for a task: the calendar goes to the day it
-  starts and opens its editor there. The request's `taskId` then holds the
-  event's `eventKey`. It waits until the day's events have loaded.
-- The popup keeps the coming two weeks loaded while it's hidden. It takes
-  over the main window's choice of calendars when that changes: an event of
-  a hidden calendar has no block there to open.
+  starts and opens its editor there. The bridge calls the event's key
+  `taskId`, so installed apps pass it on. The request waits until the day's
+  events have loaded.
+- The popup keeps the coming two weeks loaded while it's hidden, and asks for
+  them again as it opens if they're over a minute old. It takes over the main
+  window's choice of calendars when that changes: an event of a hidden
+  calendar has no block there to open.
 
 ## Create Task
 

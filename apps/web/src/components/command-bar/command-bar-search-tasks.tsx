@@ -17,10 +17,10 @@ import {
   oncePerSeries,
   searchTasks,
 } from "@kompose/state/task-search";
-import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import type { CommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
 import {
-  createCommandBarTaskOpenRequest,
-  serializeCommandBarTaskOpenRequest,
+  createCommandBarItemOpenRequest,
+  serializeCommandBarItemOpenRequest,
 } from "@kompose/state/task-search-routing";
 import { useAtomValue, useStore } from "jotai";
 import {
@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/command";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { formatPlainDate } from "@/lib/temporal-utils";
-import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
+import { applyCommandBarItemOpenRequestAtom } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
   search: string;
@@ -199,7 +199,7 @@ function formatSidebarDateLabel(
 
 export function selectLocalTask(
   store: ReturnType<typeof useStore>,
-  request: CommandBarTaskOpenRequest,
+  request: CommandBarItemOpenRequest,
   pathname: string,
   push: (path: "/dashboard") => void
 ) {
@@ -207,15 +207,15 @@ export function selectLocalTask(
   if (request.target === "calendar" && pathname !== "/dashboard") {
     push("/dashboard");
   }
-  store.set(applyCommandBarTaskOpenRequestAtom, request);
+  store.set(applyCommandBarItemOpenRequestAtom, request);
 }
 
 /** From the desktop popup, which starts afresh the next time it's opened. */
 export async function selectInMainWindow(
   store: ReturnType<typeof useStore>,
-  request: CommandBarTaskOpenRequest
+  request: CommandBarItemOpenRequest
 ) {
-  await desktopBridge().openTask(serializeCommandBarTaskOpenRequest(request));
+  await desktopBridge().openTask(serializeCommandBarItemOpenRequest(request));
   store.set(commandBarOpenAtom, false);
 }
 
@@ -248,7 +248,10 @@ export function useTaskSearch({
       if (destination.kind === "unmapped") {
         return;
       }
-      const request = createCommandBarTaskOpenRequest({ taskId, destination });
+      const request = createCommandBarItemOpenRequest({
+        destination,
+        itemKey: taskId,
+      });
 
       if (selectionMode === "desktop-popup" && isDesktopRuntime()) {
         await selectInMainWindow(store, request);

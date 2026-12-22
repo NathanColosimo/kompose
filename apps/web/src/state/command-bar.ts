@@ -1,9 +1,9 @@
 import {
+  commandBarItemOpenRequestAtom,
   commandBarOpenAtom,
-  commandBarTaskOpenRequestAtom,
 } from "@kompose/state/atoms/command-bar";
 import { currentDateAtom } from "@kompose/state/atoms/current-date";
-import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import type { CommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
 import { atom } from "jotai";
 import { calendarViewAtom } from "./calendar-navigation";
 import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
@@ -13,9 +13,9 @@ import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
  * or the task's sidebar view, then asks its edit popover to open, which the
  * dashboard's own command bar would cover.
  */
-export const applyCommandBarTaskOpenRequestAtom = atom(
+export const applyCommandBarItemOpenRequestAtom = atom(
   null,
-  (_get, set, request: CommandBarTaskOpenRequest) => {
+  (_get, set, request: CommandBarItemOpenRequest) => {
     if (
       (request.target === "calendar" || request.target === "sidebar") &&
       request.date
@@ -36,6 +36,6 @@ export const applyCommandBarTaskOpenRequestAtom = atom(
     }
 
     set(commandBarOpenAtom, false);
-    set(commandBarTaskOpenRequestAtom, request);
+    set(commandBarItemOpenRequestAtom, request);
   }
 );

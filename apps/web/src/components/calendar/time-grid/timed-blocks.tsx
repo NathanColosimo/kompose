@@ -1,5 +1,5 @@
 import { itemKey } from "@kompose/state/agenda-rows";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder, minutesFromMidnight } from "@kompose/state/day-items";
 import { useAtomValue } from "jotai";
@@ -44,14 +44,14 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     };
   }, [day, items, maxColumns, pinned]);
   // An item with a covered start can still have its own visible editor.
-  const request = useAtomValue(commandBarTaskOpenRequestAtom);
+  const request = useAtomValue(commandBarItemOpenRequestAtom);
   const requestedKey =
     request?.target === "calendar" &&
     request.date?.toString() === day &&
     !blocks.some(
-      (block) => "row" in block && itemKey(block.row) === request.taskId
+      (block) => "row" in block && itemKey(block.row) === request.itemKey
     )
-      ? request.taskId
+      ? request.itemKey
       : undefined;
   return blocks.map((block) => {
     if ("rows" in block) {
