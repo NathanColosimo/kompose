@@ -21,12 +21,14 @@ async function pass(seconds: number) {
 /** Asks for the tasks, and keeps what came of it. */
 function ask(answer?: Response) {
   const result = { failure: "", text: "" };
+  let givenUp = false;
   const fetch = withTimeLimit(
     (_url, { signal }) =>
       new Promise((resolve, reject) => {
-        signal?.addEventListener("abort", () =>
-          reject(new Error("fetch failed: canceled"))
-        );
+        signal?.addEventListener("abort", () => {
+          givenUp = true;
+          reject(new Error("fetch failed: canceled"));
+        });
         if (answer) {
           resolve(answer);
         }
@@ -42,7 +44,7 @@ function ask(answer?: Response) {
         result.failure = errorMessage(error);
       }
     );
-  return { done, result };
+  return { done, isGivenUp: () => givenUp, result };
 }
 
 test("a request fails as a lost connection once the server has gone silent", async () => {
@@ -75,16 +77,23 @@ test("a long answer on a slow line is read to its end", async () => {
       line = controller;
     },
   });
-  const { done, result } = ask(new Response(body));
+  const { done, isGivenUp, result } = ask(new Response(body));
   const bytes = new TextEncoder().encode("Call the café");
   for (const byte of bytes) {
     // biome-ignore lint/performance/noAwaitInLoops: one piece after another.
     await pass(10);
     line?.enqueue(new Uint8Array([byte]));
   }
+  expect(isGivenUp()).toBe(false);
   line?.close();
   await done;
   expect(result).toEqual({ failure: "", text: "Call the café" });
+});
+
+test("an answer that stops half way is given up", async () => {
+  const { isGivenUp } = ask(new Response(new ReadableStream()));
+  await pass(16);
+  expect(isGivenUp()).toBe(true);
 });
 
 test("a live stream that has opened has no limit here, and its caller can still stop it", async () => {
