@@ -344,20 +344,20 @@ function getSidebarContent({
   unplannedTasks: Task[];
   upcomingTasks: Task[];
 }) {
-  if (isLoading) {
-    return renderSidebarLoadingContent();
-  }
-
-  if (!activeItem) {
-    return null;
-  }
-
   if (error) {
     return (
       <p className="text-destructive px-4 py-6 text-sm" role="alert">
         Couldn't load your tasks. Check your connection and reload.
       </p>
     );
+  }
+
+  if (isLoading) {
+    return renderSidebarLoadingContent();
+  }
+
+  if (!activeItem) {
+    return null;
   }
 
   if (activeItem.type === "tag") {
@@ -484,6 +484,11 @@ export function SidebarLeft() {
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
     (tagsQuery.data === undefined && tagsQuery.error == null);
 
+  // The query tries four times, over about 7 s, before it gives up. A second
+  // failure says so already; the list still shows if a later try gets it.
+  const tasksError =
+    tasksQuery.failureCount > 1 ? tasksQuery.failureReason : tasksQuery.error;
+
   const { setNodeRef, isOver } = useDroppable({
     data: {
       activeTab: activeItem?.title ?? "Inbox",
@@ -509,7 +514,7 @@ export function SidebarLeft() {
         // A failed refresh keeps the tasks already loaded (the query's error
         // toast offers a retry); the error replaces the list only when
         // there is nothing to show.
-        error: tasksQuery.data === undefined ? tasksQuery.error : null,
+        error: tasksQuery.data === undefined ? tasksError : null,
         inboxTasks,
         isLoading: isSidebarLoading,
         overdueTasks,
@@ -530,7 +535,7 @@ export function SidebarLeft() {
       overdueTasks,
       plannedTasks,
       tasksQuery.data,
-      tasksQuery.error,
+      tasksError,
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,
