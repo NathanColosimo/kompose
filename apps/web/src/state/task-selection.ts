@@ -7,6 +7,7 @@ interface TaskSelection {
   /** Where Shift extends from, and what is selected besides that range. */
   anchor: { id: string; others: ReadonlySet<string> };
   ids: ReadonlySet<string>;
+  isAskingDelete?: boolean;
   /** The list they were selected in. Another one starts with none. */
   list: SidebarLeftViewSelection;
 }
@@ -37,6 +38,17 @@ export const selectedTaskIdsAtom = atom(
       anchor: { id: ids[0] ?? "", others: NONE },
       ids: new Set(ids),
     })
+);
+
+/** Whether to delete them all is asked. It's over when the selection is. */
+export const askDeleteSelectedAtom = atom(
+  (get) => get(selectionAtom)?.isAskingDelete ?? false,
+  (get, set, isAskingDelete: boolean) => {
+    const selection = get(selectionAtom);
+    if (selection) {
+      set(selectionAtom, { ...selection, isAskingDelete });
+    }
+  }
 );
 
 /** Draws a row again only when its own task is selected or taken off. */

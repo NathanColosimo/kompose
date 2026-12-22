@@ -9,19 +9,11 @@ export function scheduleDays(today: Temporal.PlainDate) {
   const daysToSaturday = Math.max(6 - today.dayOfWeek, 0);
   const daysToMonday = 8 - today.dayOfWeek;
   return [
-    { date: today, icon: "sun.max", label: "Today" },
-    { date: today.add({ days: 1 }), icon: "sunrise", label: "Tomorrow" },
-    {
-      date: today.add({ days: daysToSaturday }),
-      icon: "sofa",
-      label: "This weekend",
-    },
-    {
-      date: today.add({ days: daysToMonday }),
-      icon: "calendar",
-      label: "Next week",
-    },
-    { date: null, icon: "tray", label: "No date" },
+    { date: today, label: "Today" },
+    { date: today.add({ days: 1 }), label: "Tomorrow" },
+    { date: today.add({ days: daysToSaturday }), label: "This weekend" },
+    { date: today.add({ days: daysToMonday }), label: "Next week" },
+    { date: null, label: "No date" },
   ] as const;
 }
 

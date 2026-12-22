@@ -14,10 +14,10 @@ import {
   menuOrder,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { scheduleDays } from "@kompose/state/schedule-days";
 import { Stack } from "expo-router/stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
-import { scheduleDays } from "@/components/tasks/schedule-days";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { useColor } from "@/hooks/use-color";
 import { usePaneSize } from "@/lib/layout";
@@ -29,6 +29,13 @@ const LABEL_FONT = font({ family: "Geist-Medium", size: 16 });
 // So that the room between the words is about the same: "Tag" is a third
 // as long as "Complete".
 const SHARES = { complete: 1.2, delete: 0.95, schedule: 1.15, tag: 0.7 };
+const DAY_ICONS = {
+  "Next week": "calendar",
+  "No date": "tray",
+  "This weekend": "sofa",
+  Today: "sun.max",
+  Tomorrow: "sunrise",
+} as const;
 
 /**
  * One toolbar item: iOS gives every labelled toolbar button its own glass.
@@ -90,7 +97,7 @@ export function SelectionBar({
                     key={day.label}
                     label={day.label}
                     onPress={() => onSchedule(day.date)}
-                    systemImage={day.icon}
+                    systemImage={DAY_ICONS[day.label]}
                   />
                 ))}
                 <Divider />

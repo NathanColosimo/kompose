@@ -27,12 +27,14 @@ import {
 } from "@/components/ui/context-menu";
 import { useToggleDone } from "@/hooks/use-toggle-done";
 import { toggleTaskSelectedAtom } from "@/state/task-selection";
+import { SelectedTaskMenu } from "../sidebar/selected-task-actions";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
  * offers the quick moves, on an unfinished task that doesn't repeat; a
- * block offers Open. Delete asks first, as the editor does.
+ * block offers Open. Delete asks first, as the editor does. A selected row's
+ * is for all that are selected.
  */
 export function TaskActionMenu({
   children,
@@ -67,6 +69,16 @@ export function TaskActionMenu({
       scope: "this",
       task: fields,
     });
+
+  if (isSelected) {
+    // `ContextMenu` around the row here too, so React keeps the row.
+    return (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <SelectedTaskMenu taskId={task.id} />
+      </ContextMenu>
+    );
+  }
 
   return (
     <>
@@ -109,7 +121,7 @@ export function TaskActionMenu({
           {surface === "sidebar" ? (
             <ContextMenuItem onSelect={() => toggleSelected(task.id)}>
               <ListChecks />
-              {isSelected ? "Deselect" : "Select"}
+              Select
             </ContextMenuItem>
           ) : null}
           <ContextMenuItem
