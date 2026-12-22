@@ -1702,9 +1702,10 @@ interface ResizeHandleProps {
 function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
   const session = useGridDrag();
   const pan = usePanGesture({
+    // As the finger lands: before the grid's scroll takes the touch, and
+    // before a finger that rests here first picks the block up.
+    activateAfterLongPress: 1,
     maxPointers: 1,
-    // It takes the touch before the grid's scroll does.
-    minDistance: 0,
     onActivate: (event) => {
       "worklet";
       onGrab({ x: event.absoluteX, y: event.absoluteY });
