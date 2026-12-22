@@ -502,6 +502,37 @@ test("a failed answer keeps the one given elsewhere meanwhile", async () => {
   expect(after).toEqual(["review-1 accepted"]);
 });
 
+test("a second answer that fails goes back to the last one Google took", async () => {
+  const saved = () => Promise.resolve({});
+  /** Yes, then No before Yes is saved; `answers` are the server's. */
+  const changeOfMind = async (...answers: (() => Promise<unknown>)[]) => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(november, [invitation("dinner", "needsAction")]);
+    const { orpc } = stubbedServer(queryClient, "respond", async () =>
+      answers.shift()?.()
+    );
+    const options = respondToGoogleEventMutationOptions(queryClient, {
+      notifyError: () => undefined,
+      orpc,
+    });
+    await Promise.allSettled(
+      (["accepted", "declined"] as const).map((response) =>
+        new MutationObserver(queryClient, options).mutate({
+          ...calendar,
+          eventId: "dinner",
+          response,
+          scope: "this",
+        })
+      )
+    );
+    return repliesIn(queryClient.getQueryData(november));
+  };
+
+  expect(await changeOfMind(failed, failed)).toEqual(["dinner needsAction"]);
+  expect(await changeOfMind(saved, failed)).toEqual(["dinner accepted"]);
+  expect(await changeOfMind(failed, saved)).toEqual(["dinner declined"]);
+});
+
 // --- every write ---
 
 test("every write marks the calendar's events and series stale, saved or failed", async () => {

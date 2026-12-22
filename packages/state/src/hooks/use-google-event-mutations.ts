@@ -399,6 +399,11 @@ function editCachedCopies(
   );
 }
 
+/** What each event an answer changed showed before it, by event id. */
+interface AnswerContext {
+  before: Map<string, EventReply>;
+}
+
 /**
  * An answer to an invitation, or to its whole series: it shows at once, and
  * on failure the old answer comes back where it still shows. Failures use
@@ -451,7 +456,7 @@ export function respondToGoogleEventMutationOptions(
     onError: (
       err: Error,
       answer: RespondToEventInput,
-      context: { before: Map<string, EventReply> } | undefined
+      context: AnswerContext | undefined
     ) => {
       reportHeldSaveFailure(notifyError, err, {
         failureMessage: "Couldn't save your answer to the invitation.",
@@ -462,6 +467,19 @@ export function respondToGoogleEventMutationOptions(
           ? withEventReply(event, reply)
           : event;
       });
+      // An answer given since would go back to this one if it fails too.
+      const waiting = queryClient.getMutationCache().findAll({
+        mutationKey: GOOGLE_EVENT_WRITE_KEY,
+        status: "pending",
+      });
+      for (const { state } of waiting) {
+        const later = (state.context as AnswerContext | undefined)?.before;
+        for (const [eventId, reply] of context?.before ?? []) {
+          if (later?.get(eventId) === answer.response) {
+            later.set(eventId, reply);
+          }
+        }
+      }
     },
     onSettled: (
       _data: unknown,

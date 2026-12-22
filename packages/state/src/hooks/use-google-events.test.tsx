@@ -110,52 +110,72 @@ function Invitation() {
 }
 
 test("a change of mind isn't undone while the first answer is read back", async () => {
-  // Google's copy: each answer takes a while to reach it, a read is quick.
+  // Google's copy. An answer reaches it when the test says so.
   let inGoogle: GoogleEvent = {
     ...allDay("dinner", "2026-11-20"),
     attendees: [
       { email: "me@example.com", responseStatus: "needsAction", self: true },
     ],
   };
+  const saves: (() => void)[] = [];
+  let reads = 0;
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
       call: async ([, , route], input) => {
         if (route === "respond") {
-          await wait(20);
+          await new Promise<void>((resolve) => saves.push(resolve));
           const { response } = input as RespondToEventInput;
           inGoogle = withEventReply(inGoogle, response);
           return inGoogle;
         }
-        const listed = [inGoogle];
-        await wait(5);
-        return listed;
+        reads += 1;
+        return [inGoogle];
       },
     }),
   });
+  const queryClient = new QueryClient();
+  /** Lets the hooks run until `done`; the test's own time limit ends it. */
+  const until = async (done: () => boolean) => {
+    if (!done()) {
+      await act(async () => {
+        await wait(1);
+      });
+      await until(done);
+    }
+  };
+  const answer = (response: RespondToEventInput["response"]) =>
+    act(() =>
+      respondToEvent.mutate({
+        ...CALENDAR,
+        eventId: "dinner",
+        response,
+        scope: "this",
+      })
+    );
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(
       <Provider store={store}>
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={queryClient}>
           <Invitation />
         </QueryClientProvider>
       </Provider>
     );
   });
-  await act(async () => {
-    await wait(15);
-  });
+  await until(() => repliesShown.includes("needsAction"));
 
-  const answer = { ...CALENDAR, eventId: "dinner", scope: "this" } as const;
-  await act(async () => {
-    respondToEvent.mutate({ ...answer, response: "accepted" });
-    await wait(5);
-  });
-  await act(async () => {
-    respondToEvent.mutate({ ...answer, response: "declined" });
-    await wait(100);
-  });
+  await answer("accepted");
+  await until(() => repliesShown.includes("accepted"));
+  await answer("declined");
+  await until(() => repliesShown.includes("declined"));
+  saves[0]?.();
+  // The first answer is read back while the second is on its way.
+  await until(
+    () => saves.length === 2 && reads === 2 && !queryClient.isFetching()
+  );
+  saves[1]?.();
+  await until(() => reads === 3 && !queryClient.isFetching());
 
   expect(eventReply(inGoogle)).toBe("declined");
   expect(repliesShown).toEqual(["needsAction", "accepted", "declined"]);
