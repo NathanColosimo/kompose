@@ -20,9 +20,9 @@ import {
 import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
+  TASK_CREATE_KEY,
   TASK_WRITE_KEY,
   TASKS_QUERY_KEY,
   tasksQueryOptions,
@@ -48,6 +48,12 @@ interface ListChange {
   before: Task[] | undefined;
   edit: (tasks: Task[]) => Task[];
 }
+
+/**
+ * A new task comes with its ID, so it can be changed before the server has
+ * it, and sending it again never makes a second one.
+ */
+type CreateTaskVariables = CreateTaskInput & HeldSave & { id: string };
 
 interface SubtaskOrder {
   parentTaskId: string;
@@ -131,12 +137,29 @@ export function useTaskMutations() {
     }
   };
 
+  /** The server can't change a task, or add to it, before it has made it. */
+  const tasksMade = (ids: (string | null | undefined)[]) =>
+    Promise.allSettled(
+      queryClient
+        .getMutationCache()
+        .findAll({
+          mutationKey: TASK_CREATE_KEY,
+          predicate: ({ state }) =>
+            ids.includes((state.variables as CreateTaskVariables).id),
+          status: "pending",
+        })
+        .map((making) => making.continue())
+    );
+
   const createTask = useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    mutationFn: ({
+    mutationKey: TASK_CREATE_KEY,
+    mutationFn: async ({
       failureMessage: _failureMessage,
       ...task
-    }: CreateTaskInput & HeldSave) => orpc.tasks.create(task),
+    }: CreateTaskVariables) => {
+      await tasksMade([task.parentTaskId]);
+      return await orpc.tasks.create(task);
+    },
     onError: (err, variables, context) => {
       const { description, failureMessage, title } = variables;
       if (failureMessage !== null) {
@@ -148,7 +171,7 @@ export function useTaskMutations() {
       }
       redo(context);
     },
-    onMutate: (task: CreateTaskInput & HeldSave) => {
+    onMutate: (task: CreateTaskVariables) => {
       if (task.recurrence) {
         return changeList((tasks) => tasks);
       }
@@ -166,7 +189,7 @@ export function useTaskMutations() {
         description: task.description ?? null,
         dueDate: task.dueDate ?? null,
         durationMinutes: task.durationMinutes ?? 30,
-        id: uuidv7(),
+        id: task.id,
         isException: false,
         links: task.links ?? [],
         parentTaskId: task.parentTaskId ?? null,
@@ -182,7 +205,12 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      const change = changeList((tasks) => [optimisticTask, ...tasks]);
+      const change = changeList((tasks) =>
+        // Sent again, it can be there already: only an answer was lost.
+        tasks.some(({ id }) => id === task.id)
+          ? tasks
+          : [optimisticTask, ...tasks]
+      );
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
         // the first load. The save ends that load, so it can't join too late.
@@ -198,7 +226,6 @@ export function useTaskMutations() {
       const ids = new Set(created.map(({ id }) => id));
       redo(change, (tasks) => [
         ...created,
-        // The first load can hold them already.
         ...tasks.filter(({ id }) => !ids.has(id)),
       ]);
     },
@@ -207,7 +234,10 @@ export function useTaskMutations() {
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
-    mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
+    mutationFn: async (input: TaskUpdateVariables) => {
+      await tasksMade([input.id]);
+      return await orpc.tasks.update(input);
+    },
     onError: (err, variables, context) => {
       redo(context);
       const { id, task } = variables;
@@ -312,7 +342,10 @@ export function useTaskMutations() {
   const reorderSubtasks = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
-    mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
+    mutationFn: async (input: SubtaskOrder) => {
+      await tasksMade(input.subtaskIds);
+      return await orpc.tasks.reorderSubtasks(input);
+    },
     onError: (err, _variables, context) => {
       notifyError?.(err);
       redo(context);
@@ -332,8 +365,10 @@ export function useTaskMutations() {
 
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
-    mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
-      await orpc.tasks.delete({ id, scope }),
+    mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
+      await tasksMade([id]);
+      return await orpc.tasks.delete({ id, scope });
+    },
     onError: (err, _variables, context) => {
       notifyError?.(err);
       redo(context);

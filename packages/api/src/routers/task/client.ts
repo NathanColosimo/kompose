@@ -128,6 +128,18 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
       .pipe(Effect.orDie);
   });
 
+/** What a create with this ID made: the task, or every one of its series. */
+const dbSelectMade = (userId: string, taskId: string) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db.query.taskTable
+      .findMany({
+        where: { OR: [{ id: taskId }, { seriesMasterId: taskId }], userId },
+        with: { tags: true },
+      })
+      .pipe(Effect.orDie);
+  });
+
 const dbInsert = (values: TaskInsertRow[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -573,15 +585,14 @@ function buildSeriesOccurrenceUpdate(
 /** Build task rows for a recurring series */
 function buildRecurringTaskRows(
   userId: string,
-  input: TaskInsert,
+  input: TaskInsertRow,
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ): TaskInsertRow[] {
-  const masterId = uuidv7();
   const occurrenceDates = generateOccurrences(recurrence, startDate);
 
   return occurrenceDates.map((date, index) => {
-    const id = index === 0 ? masterId : uuidv7();
+    const id = index === 0 ? input.id : uuidv7();
     return {
       ...input,
       // Keep the due date offset aligned with each occurrence's start date.
@@ -593,7 +604,7 @@ function buildRecurringTaskRows(
       id,
       isException: false,
       recurrence: index === 0 ? recurrence : null,
-      seriesMasterId: masterId,
+      seriesMasterId: input.id,
       startDate: date,
       userId,
     };
@@ -935,9 +946,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskInsertInput
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
-      const { tagIds, ...unsafeTaskInput } = input;
+      const { id = uuidv7(), tagIds, ...unsafeTaskInput } = input;
+      const made = yield* dbSelectMade(userId, id);
+      if (made.length > 0) {
+        // Sent again, after its answer was lost.
+        return made;
+      }
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
+        id,
         completedAt: input.status === "done" ? Temporal.Now.instant() : null,
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
@@ -952,10 +969,9 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
 
       // Non-recurring task: simple insert
       if (!taskInput.recurrence) {
-        const masterId = uuidv7();
-        const tasks = yield* dbInsert([{ ...taskInput, id: masterId, userId }]);
+        const tasks = yield* dbInsert([{ ...taskInput, userId }]);
         if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([masterId], normalizedTagIds);
+          yield* insertTaskTagsForTasks([id], normalizedTagIds);
         }
         return yield* dbSelectByIdsWithTags(
           userId,

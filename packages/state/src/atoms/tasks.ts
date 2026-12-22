@@ -7,6 +7,7 @@ import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
 
 export const TASK_WRITE_KEY = ["tasks"] as const;
+export const TASK_CREATE_KEY = [...TASK_WRITE_KEY, "create"] as const;
 export const TASKS_QUERY_KEY = ["tasks", "list"] as const;
 
 /** Tasks query shared by the atom below and `useTasksQuery`. */
