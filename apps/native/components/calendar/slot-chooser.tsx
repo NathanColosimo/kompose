@@ -194,18 +194,22 @@ export function SlotChooser({
         bottom: (segmentEndMinutes(segment) / 60) * hourHeight,
         top: (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight,
       }));
+  const row = { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT };
+  const stacked = {
+    blocks: blocksUnder(narrow),
+    height: COLUMN_HEIGHT_PT + BAR_GAP_PT,
+  };
+  // Between the list and an open page there can be too little room for it.
+  const rowFits = wide.left >= TIME_GUTTER_WIDTH_PT;
   const place = chooserBarPlace({
-    forms: [
-      { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT },
-      { blocks: blocksUnder(narrow), height: COLUMN_HEIGHT_PT + BAR_GAP_PT },
-    ],
+    forms: rowFits ? [row, stacked] : [stacked],
     slot: { bottom: top + height, top },
     visible: {
       bottom: scrollTop + viewportHeight - tabBarHeight,
       top: scrollTop,
     },
   });
-  const inColumn = place.form === 1;
+  const inColumn = !rowFits || place.form === 1;
   const bar = inColumn ? narrow : wide;
   const barHeight = inColumn ? COLUMN_HEIGHT_PT : BAR_HEIGHT_PT;
   const barPosition =
