@@ -1627,6 +1627,56 @@ function EventAllDayAndRecurrenceRow({
   useEffect(() => {
     setAnnounced(announcement);
   }, [announcement]);
+  // An event that repeats has a row for it from the start: wrapping only once
+  // a long rule has loaded would move everything around it. A repeat that's
+  // being chosen doesn't make the row, or its picker would move.
+  const repeat = (
+    <div className={repeats ? "flex w-full gap-2" : "contents"}>
+      {/* A known rule stays, dimmed, while it can't be used; with none
+        known, the wait or the retry stands in for the chip. */}
+      {waitShown || (retryShown && !ruleLabel) ? null : (
+        <RepeatControl
+          allDay={allDay}
+          disabled={recurrenceLoading}
+          endFrom={endFrom}
+          loading={recurrenceLoading}
+          onRecurrenceChange={onRecurrenceChange}
+          recurrenceRule={recurrenceRule}
+          ruleLabel={ruleLabel}
+          seriesStart={seriesStart}
+          seriesTimeZone={seriesTimeZone}
+        />
+      )}
+      {/* Offline: why the repeat waits ("Offline", the full reason for
+        screen readers), in a live region that stays mounted and fills
+        after it mounts, so it's announced. A retry would only wait too.
+        A failed load is announced there as well. */}
+      <span
+        className={
+          recurrenceWaitReason
+            ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
+            : "sr-only"
+        }
+        role="status"
+      >
+        {recurrenceWaitReason ? (
+          <>
+            {waitShown ? (
+              <Repeat aria-hidden className="size-4 shrink-0" />
+            ) : null}
+            <span aria-hidden>Offline</span>
+          </>
+        ) : null}
+        <span className="sr-only">{announced}</span>
+      </span>
+      {retryShown ? (
+        <RepeatRetryButton
+          besideRule={Boolean(ruleLabel)}
+          onRetry={onRetryRecurrence}
+        />
+      ) : null}
+    </div>
+  );
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -1650,56 +1700,7 @@ function EventAllDayAndRecurrenceRow({
         </div>
         All day
       </Button>
-      {/* An event that repeats has a row for it from the start: wrapping only
-          once a long rule has loaded would move everything around it. A repeat
-          that's being chosen doesn't make the row, or its picker would move. */}
-      <div
-        className={cn("contents", repeats && "order-last flex w-full gap-2")}
-      >
-        {/* A known rule stays, dimmed, while it can't be used; with none
-          known, the wait or the retry stands in for the chip. */}
-        {waitShown || (retryShown && !ruleLabel) ? null : (
-          <RepeatControl
-            allDay={allDay}
-            disabled={recurrenceLoading}
-            endFrom={endFrom}
-            loading={recurrenceLoading}
-            onRecurrenceChange={onRecurrenceChange}
-            recurrenceRule={recurrenceRule}
-            ruleLabel={ruleLabel}
-            seriesStart={seriesStart}
-            seriesTimeZone={seriesTimeZone}
-          />
-        )}
-        {/* Offline: why the repeat waits ("Offline", the full reason for
-          screen readers), in a live region that stays mounted and fills
-          after it mounts, so it's announced. A retry would only wait too.
-          A failed load is announced there as well. */}
-        <span
-          className={
-            recurrenceWaitReason
-              ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
-              : "sr-only"
-          }
-          role="status"
-        >
-          {recurrenceWaitReason ? (
-            <>
-              {waitShown ? (
-                <Repeat aria-hidden className="size-4 shrink-0" />
-              ) : null}
-              <span aria-hidden>Offline</span>
-            </>
-          ) : null}
-          <span className="sr-only">{announced}</span>
-        </span>
-        {retryShown ? (
-          <RepeatRetryButton
-            besideRule={Boolean(ruleLabel)}
-            onRetry={onRetryRecurrence}
-          />
-        ) : null}
-      </div>
+      {repeats ? null : repeat}
       <Select onValueChange={onCalendarChange} value={calendarValue}>
         <SelectTrigger className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs">
           <SelectValue placeholder="Calendar" />
@@ -1723,6 +1724,7 @@ function EventAllDayAndRecurrenceRow({
           ))}
         </SelectContent>
       </Select>
+      {repeats ? repeat : null}
     </div>
   );
 }
