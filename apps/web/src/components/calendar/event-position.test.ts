@@ -91,8 +91,8 @@ test("visible and overflow editors follow a reschedule across days without movin
       ["a", "b", "c", "d", "e"].map((id) => event(id, "09:00", "11:00", day)),
       [],
       "UTC"
-    ).timed;
-  const pinned = (meetings(date).get(date) ?? []).map((item) => ({
+    );
+  const pinned = (meetings(date).timed.get(date) ?? []).map((item) => ({
     type: "event" as const,
     item,
   }));
@@ -103,4 +103,29 @@ test("visible and overflow editors follow a reschedule across days without movin
   expect(overflow[0].rows[0].item.start.toPlainDate().toString()).toBe(
     tomorrow
   );
+});
+
+test("an editor follows its event when it becomes all day elsewhere", () => {
+  const { timed } = googleEventsByDay(
+    [event("a", "09:00", "11:00")],
+    [],
+    "UTC"
+  );
+  const pinned = (timed.get(date) ?? []).map((item) => ({
+    type: "event" as const,
+    item,
+  }));
+  const allDay = {
+    ...event("a", "", ""),
+    event: { id: "a", start: { date }, end: { date: "2026-12-16" } },
+  };
+  const { visible } = layoutBlocks(
+    pinned,
+    4,
+    googleEventsByDay([allDay], [], "UTC")
+  );
+  expect(visible[0].row.item).toMatchObject({
+    segmentStart: pinned[0].item.segmentStart,
+    source: { event: allDay.event },
+  });
 });
