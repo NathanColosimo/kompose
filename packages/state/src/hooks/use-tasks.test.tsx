@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { Task } from "@kompose/api/routers/task/contract";
+import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { createORPCClient } from "@orpc/client";
 import {
   QueryClient,
@@ -441,6 +441,51 @@ test("a repeating task shows once saved, and goes once deleted, during another s
   });
   expect(shown()).toBe("water 22 | water some day | milk done");
 });
+
+test.each<{ changes: TaskChanges; shows: string; what: string }>([
+  {
+    changes: { tagIds: ["home"], title: "ferns" },
+    shows: "water 22 | ferns #Home | ferns #Home | milk",
+    what: "its words and tags on every later day",
+  },
+  {
+    changes: { recurrence: null },
+    shows: "water 22 | water 23 | milk",
+    what: "the one task that a cleared repeat leaves",
+  },
+])(
+  "an edit to this and following shows $what at once, until it's refused",
+  async ({ changes, shows }) => {
+    const saved = Promise.withResolvers<unknown>();
+    const { client, reads } = await renderList(() => saved.promise);
+    client.setQueryData(TAGS_QUERY_KEY, [{ id: "home", name: "Home" }]);
+    const days = ["22", "23", "24"].map((day) =>
+      makeTask(`water ${day}`, {
+        recurrence: day === "22" ? { freq: "DAILY", interval: 1 } : null,
+        seriesMasterId: "water 22",
+        startDate: Temporal.PlainDate.from(`2026-12-${day}`),
+        tags: [],
+      })
+    );
+    await act(() =>
+      reads[0]?.resolve([...days, makeTask("milk", { tags: [] })])
+    );
+    const shown = () =>
+      client
+        .getQueryData<Task[]>(TASKS_QUERY_KEY)
+        ?.map(({ tags, title }) =>
+          [title, ...tags.map(({ name }) => `#${name}`)].join(" ")
+        )
+        .join(" | ");
+
+    await act(() => {
+      updateTask.mutate({ id: "water 23", scope: "following", task: changes });
+    });
+    expect(shown()).toBe(shows);
+    await act(() => saved.reject(new Error("offline")));
+    expect(shown()).toBe("water 22 | water 23 | water 24 | milk");
+  }
+);
 
 test("a reload during a write doesn't undo it, and the last write reads again", async () => {
   const ticked = Promise.withResolvers<unknown>();

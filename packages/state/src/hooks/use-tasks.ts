@@ -8,6 +8,11 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
+  editFollowing,
+  isDatedSeriesTask,
+  isFollowing,
+} from "@kompose/api/routers/task/series";
+import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
@@ -272,11 +277,6 @@ export function useTaskMutations() {
       task: { tagIds, ...fields },
       scope,
     }: TaskUpdateVariables) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
-        return;
-      }
-
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       return changeList((old) => {
@@ -284,16 +284,20 @@ export function useTaskMutations() {
         if (!before) {
           return old;
         }
-        const updated: Task = {
-          ...before,
+        const edit = {
           ...fields,
           ...completedAtChange(before.status, fields.status, now),
-          createdAt: before.createdAt,
-          tags: tagIds
-            ? tags.filter((tag) => tagIds.includes(tag.id))
-            : before.tags,
-          updatedAt: fields.updatedAt ?? now,
         };
+        const common = {
+          updatedAt: fields.updatedAt ?? now,
+          ...(tagIds && {
+            tags: tags.filter((tag) => tagIds.includes(tag.id)),
+          }),
+        };
+        if (scope === "following" && isDatedSeriesTask(before)) {
+          return editFollowing(old, before, edit, common);
+        }
+        const updated: Task = { ...before, ...edit, ...common };
         return old.map((t) => {
           if (t.id === id) {
             return updated;
@@ -377,14 +381,8 @@ export function useTaskMutations() {
     onMutate: ({ id, scope }: { id: string; scope: DeleteScope }) =>
       changeList((tasks) => {
         const deleted = tasks.find((t) => t.id === id);
-        const from = deleted?.startDate;
-        return scope === "following" && deleted?.seriesMasterId && from
-          ? tasks.filter(
-              (t) =>
-                t.seriesMasterId !== deleted.seriesMasterId ||
-                !t.startDate ||
-                Temporal.PlainDate.compare(t.startDate, from) < 0
-            )
+        return scope === "following" && deleted && isDatedSeriesTask(deleted)
+          ? tasks.filter((t) => !isFollowing(t, deleted))
           : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
       }),
     onSettled: readAfterLastWrite,

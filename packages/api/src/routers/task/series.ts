@@ -62,7 +62,7 @@ export function isSameRecurrence(
 }
 
 /** Remove per-occurrence fields when updating a series in bulk. */
-export function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
+function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
   return Object.fromEntries(
     Object.entries(input).filter(
       ([key, value]) =>
@@ -71,7 +71,9 @@ export function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
         key !== "dueDate" &&
         key !== "startTime" &&
         key !== "recurrence" &&
-        key !== "tagIds"
+        key !== "tagIds" &&
+        key !== "completedAt" &&
+        key !== "status"
     )
   ) as TaskUpdate;
 }
@@ -102,7 +104,7 @@ interface TimeScaleContext {
 }
 
 /** Compute date-change context for a series update. */
-export function getDateScaleContext(
+function getDateScaleContext(
   task: TaskSelect,
   input: TaskUpdate
 ): DateScaleContext {
@@ -158,7 +160,7 @@ export function getDateScaleContext(
 }
 
 /** Compute time-change context for a series update. */
-export function getTimeScaleContext(
+function getTimeScaleContext(
   task: TaskSelect,
   input: TaskUpdate
 ): TimeScaleContext {
@@ -195,7 +197,7 @@ interface SeriesOccurrenceUpdateParams {
 }
 
 /** Build a per-occurrence update payload for a scaled series update. */
-export function buildSeriesOccurrenceUpdate(
+function buildSeriesOccurrenceUpdate(
   params: SeriesOccurrenceUpdateParams
 ): TaskUpdate {
   // Start with non-date fields that should apply to all occurrences.
@@ -314,4 +316,65 @@ export type DatedSeriesTask = TaskSelect & {
 
 export function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
   return Boolean(task.seriesMasterId && task.startDate);
+}
+
+/** What the edit to `task` does to a task of its series, this or a later one. */
+export function followingUpdater(
+  task: DatedSeriesTask,
+  input: TaskUpdateInput
+) {
+  const baseUpdate = buildSeriesUpdateBase(input);
+  const dateContext = getDateScaleContext(task, input);
+  const timeContext = getTimeScaleContext(task, input);
+  return (seriesTask: TaskSelect) =>
+    buildSeriesOccurrenceUpdate({
+      baseUpdate,
+      dateContext,
+      seriesTask,
+      timeContext,
+    });
+}
+
+/** Whether "this and following" from `from` includes `task`. */
+export const isFollowing = (task: TaskSelect, from: DatedSeriesTask) =>
+  isDatedSeriesTask(task) &&
+  task.seriesMasterId === from.seriesMasterId &&
+  Temporal.PlainDate.compare(task.startDate, from.startDate) >= 0;
+
+/**
+ * What an edit to `task` for "this and following" makes of a list with its
+ * series, by the server's rules. Each task it changes gets `common` too. A new
+ * pattern leaves the list as it is: the server makes those days.
+ */
+export function editFollowing<T extends TaskSelect>(
+  tasks: T[],
+  task: T & DatedSeriesTask,
+  input: TaskUpdateInput,
+  common: Partial<T>
+): T[] {
+  const { recurrence } = input;
+  const current =
+    task.recurrence ??
+    tasks.find(({ id }) => id === task.seriesMasterId)?.recurrence;
+  if (recurrence !== undefined && !isSameRecurrence(recurrence, current)) {
+    if (recurrence) {
+      return tasks;
+    }
+    const single = { ...task, ...input, ...common, seriesMasterId: null };
+    return tasks
+      .map((other) => (other.id === task.id ? single : other))
+      .filter((other) => other.isException || !isFollowing(other, task));
+  }
+  const updateFor = followingUpdater(task, input);
+  const { completedAt = task.completedAt, status = task.status } = input;
+  return tasks.map((other) =>
+    isFollowing(other, task)
+      ? {
+          ...other,
+          ...updateFor(other),
+          ...(other.id === task.id && { completedAt, status }),
+          ...common,
+        }
+      : other
+  );
 }
