@@ -260,6 +260,10 @@ const dayIdStart = (newDaysId: string) => newDaysId.slice(0, 28);
 export const dayId = (newDaysId: string, date: Temporal.PlainDate) =>
   `${dayIdStart(newDaysId)}${date.toString().replaceAll("-", "")}`;
 
+/** Whether the write with `newDaysId` makes the task: the day with that ID, or a later one. */
+export const isMadeWith = (taskId: string, newDaysId: string) =>
+  dayIdStart(taskId) === dayIdStart(newDaysId);
+
 /** The lowest and the highest ID that `dayId` can make from `newDaysId`. */
 export const dayIdRange = (newDaysId: string): [string, string] => [
   dayIdStart(newDaysId).padEnd(36, "0"),

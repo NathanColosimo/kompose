@@ -11,6 +11,7 @@ import {
   editFollowing,
   isDatedSeriesTask,
   isFollowing,
+  isMadeWith,
 } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
@@ -143,15 +144,30 @@ export function useTaskMutations() {
     }
   };
 
-  /** The server can't change a task, or add to it, before it has made it. */
-  const tasksMade = (ids: (string | null | undefined)[]) =>
+  /**
+   * The server can't change a task, or add to it, before it has made it, on its
+   * own or as a day of a new repeat. Only a delete has to wait for an edit's
+   * repeat (`TASK_WRITE_KEY`): edits are `IN_ORDER`, so one comes after it
+   * anyway, and would wait forever for one tried again behind it.
+   */
+  const tasksMade = (
+    ids: (string | null | undefined)[],
+    writes: typeof TASK_WRITE_KEY | typeof TASK_CREATE_KEY = TASK_CREATE_KEY
+  ) =>
     Promise.allSettled(
       queryClient
         .getMutationCache()
         .findAll({
-          mutationKey: TASK_CREATE_KEY,
-          predicate: ({ state }) =>
-            ids.includes((state.variables as CreateTaskVariables).id),
+          mutationKey: writes,
+          predicate: ({ options, state }) => {
+            const { id, newDaysId } = state.variables as Partial<
+              Record<"id" | "newDaysId", string>
+            >;
+            // Of the writes that aren't an add, only a new repeat makes tasks.
+            const isAdd = options.mutationKey === TASK_CREATE_KEY;
+            const makes = isAdd ? id : newDaysId;
+            return ids.some((each) => each && makes && isMadeWith(each, makes));
+          },
           status: "pending",
         })
         .map((making) => making.continue())
@@ -384,7 +400,7 @@ export function useTaskMutations() {
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
-      await tasksMade([id]);
+      await tasksMade([id], TASK_WRITE_KEY);
       return await orpc.tasks.delete({ id, scope });
     },
     onError: (err, _variables, context) => {

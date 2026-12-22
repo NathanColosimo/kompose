@@ -1,6 +1,7 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
+import { dayId } from "@kompose/api/routers/task/series";
 import { createORPCClient } from "@orpc/client";
 import {
   QueryClient,
@@ -12,6 +13,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import type { FailedSave, StateConfig } from "../config";
@@ -649,6 +651,72 @@ test.each([
     expect(shown()).toBe(shows);
   }
 );
+
+const DAILY = {
+  recurrence: { count: 2, freq: "DAILY", interval: 1 },
+  startDate: Temporal.PlainDate.from("2026-12-22"),
+} as const;
+
+test.each([
+  {
+    by: "a new task",
+    repeat: () => createTask.mutate({ id: uuidv7(), title: "mom", ...DAILY }),
+  },
+  {
+    by: "an edit",
+    repeat: () => updateTaskOrAsk({ id: "milk", scope: "this", task: DAILY }),
+  },
+])(
+  "a change to a later day waits until the repeat set by $by is saved",
+  async ({ repeat }) => {
+    const made = Promise.withResolvers<unknown>();
+    const sent: string[] = [];
+    const { client, reads } = await renderList(([, name = ""]) => {
+      sent.push(name);
+      return sent.length === 1 ? made.promise : new Promise(() => undefined);
+    });
+    await act(() => reads[0]?.resolve([makeTask("milk")]));
+    await act(repeat);
+    const id = String(
+      client
+        .getQueryData<Task[]>(TASKS_QUERY_KEY)
+        ?.find(({ startDate }) => startDate?.day === 23)?.id
+    );
+    await act(() => {
+      edit(id, { title: "ferns" });
+      deleteTask.mutate({ id, scope: "this" });
+    });
+    expect(sent).toHaveLength(1);
+
+    await act(() => made.resolve([]));
+    expect(sent.slice(1).sort()).toEqual(["delete", "update"]);
+  }
+);
+
+test("a repeat that failed can be tried again behind edits to its later days", async () => {
+  const saves: PromiseWithResolvers<unknown>[] = [];
+  const { reads } = await renderList(() => {
+    const save = Promise.withResolvers<unknown>();
+    saves.push(save);
+    return save.promise;
+  });
+  await act(() => reads[0]?.resolve([makeTask("milk")]));
+  const newDaysId = uuidv7();
+  const repeat = { id: "milk", newDaysId, scope: "this", task: DAILY } as const;
+  const later = dayId(newDaysId, Temporal.PlainDate.from("2026-12-23"));
+  await act(() => {
+    updateTask.mutate(repeat);
+    for (const title of ["ferns", "moss"]) {
+      updateTask.mutate({ id: later, scope: "this", task: { title } });
+    }
+  });
+  await act(() => saves[0]?.reject(new Error("offline")));
+  await act(() => updateTask.mutate(repeat));
+  // Were one of them to wait for the repeat, nothing would be saved any more.
+  await act(() => saves[1]?.resolve([]));
+  await act(() => saves[2]?.resolve([]));
+  expect(saves).toHaveLength(4);
+});
 
 test.each([
   {
