@@ -102,24 +102,30 @@ export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
 }
 
 /**
- * Each event as it is now, by its key. An item is kept where it was drawn
- * while its editor is open, and its old copy would save old times back.
+ * Each item as it is now, by its key (`itemKey`). An item is kept where it was
+ * drawn while its editor is open, and an event's old copy would save old
+ * times back.
  */
-export function currentEvents({
+export function currentItems({
   allDay,
+  allDayTasks,
+  tasks,
   timed,
-}: Pick<ItemsByDay, "allDay" | "timed">) {
-  const events = new Map<
-    string,
-    Extract<DayItem, { type: "allDay" | "event" }>
-  >();
+}: Omit<ItemsByDay, "workouts">) {
+  const items = new Map<string, Exclude<DayItem, { type: "workout" }>>();
   for (const item of [...allDay.values()].flat()) {
-    events.set(eventKey(item.source), { item, type: "allDay" });
+    items.set(eventKey(item.source), { item, type: "allDay" });
   }
   for (const item of [...timed.values()].flat()) {
-    events.set(eventKey(item.source), { item, type: "event" });
+    items.set(eventKey(item.source), { item, type: "event" });
   }
-  return events;
+  for (const item of [...allDayTasks.values()].flat()) {
+    items.set(item.task.id, { item, type: "allDayTask" });
+  }
+  for (const item of [...tasks.values()].flat()) {
+    items.set(item.task.id, { item, type: "task" });
+  }
+  return items;
 }
 
 export function minutesFromMidnight(zdt: Temporal.ZonedDateTime): number {

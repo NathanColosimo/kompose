@@ -11,7 +11,7 @@ import {
 } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayItem, DayItem, ItemsByDay } from "@kompose/state/day-items";
-import { allDayKey, currentEvents, eventKey } from "@kompose/state/day-items";
+import { allDayKey, currentItems } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
@@ -72,13 +72,12 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
-  const live = pinned && currentEvents(items);
-  const rowOf = (
-    item: AllDayItem
-  ): Extract<DayItem, { type: "allDay" | "allDayTask" | "event" }> =>
-    "task" in item
-      ? { item, type: "allDayTask" }
-      : (live?.get(eventKey(item.source)) ?? { item, type: "allDay" });
+  const live = pinned && currentItems(items);
+  const rowOf = (item: AllDayItem) =>
+    live?.get(allDayKey(item)) ??
+    ("task" in item
+      ? { item, type: "allDayTask" as const }
+      : { item, type: "allDay" as const });
   /** The day whose "+N more" is open: an edit in it can leave none to count. */
   const [openDay, setOpenDay] = useState<string | null>(null);
 
@@ -111,7 +110,7 @@ export function AllDayRow({
                 paddingRight: bar.continuesAfter ? 0 : COLUMN_FREE_STRIP + 1,
               }}
             >
-              {row.type === "allDayTask" ? (
+              {row.type === "allDayTask" || row.type === "task" ? (
                 <AllDayTaskChip task={row.item.task} />
               ) : (
                 <AllDayEventChip

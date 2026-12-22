@@ -1,7 +1,7 @@
 import { Temporal } from "temporal-polyfill";
 import { itemKey } from "./agenda-rows";
 import type { DayItem, ItemsByDay } from "./day-items";
-import { currentEvents, dayItemsInOrder } from "./day-items";
+import { currentItems, dayItemsInOrder } from "./day-items";
 import { weekOf } from "./temporal-utils";
 
 /** Every month is drawn as six weeks, so each month is the same height. */
@@ -143,7 +143,7 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
  * Workouts are not counted: they are loaded for one month only.
  *
  * With `current`, bars keep the places `items` gives them, but hold their
- * events as they are now (`currentEvents`).
+ * items as they are now (`currentItems`).
  */
 export function weekBars(
   week: Temporal.PlainDate[],
@@ -152,7 +152,7 @@ export function weekBars(
   month: Temporal.PlainYearMonth,
   current?: ItemsByDay
 ): { bars: WeekBar[]; days: WeekDay[] } {
-  const live = current && currentEvents(current);
+  const live = current && currentItems(current);
   const byColumn = week.map((day) => dayBars(day, items));
   const saturday = week.at(-1);
   // The day after the row, to know which items run on past it.

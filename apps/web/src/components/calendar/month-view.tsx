@@ -18,7 +18,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
 } from "@kompose/state/day-items";
-import { currentEvents, dayItemsInOrder } from "@kompose/state/day-items";
+import { currentItems, dayItemsInOrder } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
@@ -678,7 +678,7 @@ function DayList({
   // keeps its row here until its editor closes.
   const { keep, kept } = useKeptLayout(items);
   const drawn = kept ?? items;
-  const live = kept && currentEvents(items);
+  const live = kept && currentItems(items);
   const rows = dayItemsInOrder(day.toString(), drawn);
   const planned =
     rows.length === 0
