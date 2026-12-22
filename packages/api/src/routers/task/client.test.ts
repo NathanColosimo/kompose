@@ -345,6 +345,47 @@ test("An end date that can't be read is refused, but a stored one can still be l
   ).toBe(true);
 });
 
+test.each<{
+  due: string[];
+  start: string;
+  what: string;
+  seriesMasterId?: string;
+}>([
+  {
+    due: ["2026-12-10", "2026-12-17"],
+    start: "2026-12-07",
+    what: "A single task keeps its due date",
+  },
+  {
+    due: ["2026-12-23", "2026-12-30"],
+    start: "2026-12-14",
+    what: "A single task that would start after its due date keeps its nine days",
+  },
+  {
+    due: ["2026-12-16", "2026-12-23"],
+    seriesMasterId: "first",
+    start: "2026-12-07",
+    what: "A task of a series keeps its nine days",
+  },
+])(
+  "$what when it gets another start and repeat",
+  async ({ due, seriesMasterId = null, start }) => {
+    const task = {
+      ...occurrence("first", "2026-12-01", "todo"),
+      dueDate: Temporal.PlainDate.from("2026-12-10"),
+      recurrence: null,
+      seriesMasterId,
+    };
+    const rows = await saveFollowing(
+      { freq: "WEEKLY", byDay: ["MO"], count: 2, interval: 1 },
+      "todo",
+      [task],
+      { startDate: Temporal.PlainDate.from(start) }
+    );
+    expect(rows.map((row) => row.dueDate?.toString())).toEqual(due);
+  }
+);
+
 test("A single task given a pattern moves to its first day, and its days get its tags", async () => {
   // A Tuesday.
   const single = {
@@ -364,9 +405,9 @@ test("A single task given a pattern moves to its first day, and its days get its
     "2026-11-18 After todo home",
   ]);
   expect(rows.map((row) => row.dueDate?.toString())).toEqual([
-    "2026-11-12",
-    "2026-11-14",
-    "2026-11-19",
+    "2026-11-11",
+    "2026-11-13",
+    "2026-11-18",
   ]);
 });
 

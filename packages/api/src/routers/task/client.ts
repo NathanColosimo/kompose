@@ -579,6 +579,8 @@ function buildRecurringTaskRows(
  * Insert rows for occurrences of a series built from an edited task. Each
  * field takes the edit's value, else the task's. Due dates keep the edit's
  * start-to-due offset, or the task's when the edit leaves its due date alone.
+ * A task that didn't repeat keeps the due date its editor shows, unless that's
+ * before its first day.
  */
 function buildOccurrenceRowsFromTask(params: {
   input: TaskUpdateInput;
@@ -599,13 +601,23 @@ function buildOccurrenceRowsFromTask(params: {
     title = task.title,
   } = input;
 
+  let baseStartDate = params.seriesStartDate;
+  const [firstDate = baseStartDate] = params.occurrenceDates;
+  if (
+    !task.seriesMasterId &&
+    dueDate &&
+    Temporal.PlainDate.compare(dueDate, firstDate) >= 0
+  ) {
+    baseStartDate = firstDate;
+  } else if (task.startDate && isSame(dueDate, task.dueDate)) {
+    baseStartDate = task.startDate;
+  }
+
   return params.occurrenceDates.map((date) => ({
     description,
     dueDate: getDueDateForOccurrence({
       baseDueDate: dueDate,
-      baseStartDate:
-        (isSame(dueDate, task.dueDate) && task.startDate) ||
-        params.seriesStartDate,
+      baseStartDate,
       occurrenceDate: date,
     }),
     durationMinutes,
