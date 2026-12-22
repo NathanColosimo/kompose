@@ -55,6 +55,29 @@ export function needsSnapshot(master: Row, row: Row) {
   return row.isException || row.status !== "todo" || !sameDefaults(row, master);
 }
 
+// An earlier individual edit is safe to carry when a later ordinary
+// slot confirms the defaults. Completion also set the exception flag,
+// while tag-only edits never did, so neither can prove a continuation.
+function uncertainContinuation(master: Row, rows: Row[]) {
+  const base = defaults(master);
+  const lastRegular = rows
+    .filter((row) => !row.isException && row.startDate)
+    .map((row) => String(row.startDate))
+    .sort()
+    .at(-1);
+  return rows.some((row) => {
+    const fields = defaults(row);
+    if (isDeepStrictEqual(fields, base)) {
+      return false;
+    }
+    return (
+      !(row.isException && lastRegular) ||
+      String(row.startDate) > lastRegular ||
+      !isDeepStrictEqual(fields.tags, base.tags)
+    );
+  });
+}
+
 function inspectSeries(
   seriesId: string,
   rows: Row[],
@@ -102,17 +125,13 @@ function inspectSeries(
     );
   }
   const base = defaults(master);
-  // Completion sets isException too. The final date can still carry
-  // a following edit that must not silently revert after the old cap.
-  const latest = rows.find((row) => row.startDate?.equals(last));
   const corroborated = rows.some(
     (row) => row !== master && sameDefaults(row, master)
   );
   if (
     (rows.length > 1 && !corroborated) ||
-    (latest &&
-      !sameDefaults(latest, master) &&
-      taskRule(schedule).next(last.toZonedDateTime("UTC")))
+    (taskRule(schedule).next(last.toZonedDateTime("UTC")) &&
+      uncertainContinuation(master, rows))
   ) {
     review.push("uncertain defaults");
   }

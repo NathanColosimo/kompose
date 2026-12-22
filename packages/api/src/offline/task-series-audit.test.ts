@@ -92,21 +92,39 @@ test("a following edit with new defaults cannot silently revert on day 53", () =
     recurrence: { freq: "DAILY", interval: 1 } as const,
   };
   const tail = rows.slice(2).map((task) => ({ ...task, title: "Run" }));
-  expect(auditTaskSeries([master, row(2), ...tail], now)).toMatchObject([
-    { review: ["uncertain defaults"] },
+  const renamed = [master, row(2), ...tail];
+  // A final individual edit can match the original defaults again.
+  const mixed = [
+    { ...row(52), isException: true },
+    ...tail.slice(0, -1),
+    master,
+    row(2),
+  ];
+  const completed = (series: typeof rows) =>
+    series.map((task) => ({
+      ...task,
+      status: "done" as const,
+      isException: true,
+    }));
+  // Tag-only edits on the last date didn't set the flag at all.
+  const retagged = rows.slice(2, -1).map((task) => ({ ...task, tags: [] }));
+  for (const series of [
+    renamed,
+    completed(renamed),
+    mixed,
+    completed(mixed),
+    [master, row(2), ...retagged, row(52)],
+  ]) {
+    expect(auditTaskSeries(series, now)).toMatchObject([
+      { review: ["uncertain defaults"] },
+    ]);
+  }
+  const first = { ...master, status: "done" as const, isException: true };
+  expect(auditTaskSeries([first, ...rows.slice(1)], now)).toMatchObject([
+    { review: [], snapshots: 1 },
   ]);
-  const completed = [master, row(2), ...tail].map((task) => ({
-    ...task,
-    status: "done" as const,
-    isException: true,
-  }));
-  expect(auditTaskSeries(completed, now)).toMatchObject([
-    { review: ["uncertain defaults"] },
-  ]);
+  const single = { ...row(7), title: "Hike", isException: true };
   expect(
-    auditTaskSeries(
-      [{ ...master, status: "done", isException: true }, ...rows.slice(1)],
-      now
-    )
-  ).toMatchObject([{ review: [], snapshots: 1 }]);
+    auditTaskSeries([first, ...rows.slice(1, 6), single, ...rows.slice(7)], now)
+  ).toMatchObject([{ review: [], snapshots: 2 }]);
 });
