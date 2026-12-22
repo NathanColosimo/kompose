@@ -535,8 +535,11 @@ test.each([
   }
 );
 
-test("a title keeps a last word that looks like a date's cue", () => {
+test("a title or note keeps a last word that looks like a date's cue", () => {
   expect(fields("[T:Ask what this is for]").title).toBe("Ask what this is for");
+  expect(fields("[T:Call mom] - [D:ask what this is for]").description).toBe(
+    "Ask what this is for"
+  );
   expect(fields("[T:Ask Sam] by [U:friday]").title).toBe("Ask Sam");
 });
 
