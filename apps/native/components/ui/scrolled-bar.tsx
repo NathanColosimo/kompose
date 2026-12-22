@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
 
 /** The bar is whole once the page has scrolled this far under it. */
 const FILL_PT = 12;
@@ -132,6 +133,7 @@ export function ScrolledBar({
           <TitleSpacer basis={trailing - leading} />
           <Text
             className="font-sans-medium shrink text-[17px]"
+            maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
             numberOfLines={1}
           >
             {title}

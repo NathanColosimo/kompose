@@ -15,7 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { VALUE_FILL } from "@/components/form/form";
+import { MAX_COMPOSER_TEXT_SCALE, VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
@@ -328,6 +328,7 @@ export function Composer({
                 <Text
                   accessibilityElementsHidden
                   className={cn(TITLE_FONT, "opacity-0")}
+                  maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
                   numberOfLines={3}
                 >
                   {`${value}​`}
@@ -341,6 +342,7 @@ export function Composer({
                     TITLE_FONT,
                     !value && "font-sans"
                   )}
+                  maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
                   multiline
                   onBlur={() => {
                     composer.closed();
@@ -385,7 +387,10 @@ export function Composer({
                 hitSlop={4}
                 onPress={onAdd}
               >
-                <Text className="font-sans-medium text-background text-[15px]">
+                <Text
+                  className="font-sans-medium text-background text-[15px]"
+                  maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
+                >
                   Add
                 </Text>
               </Pressable>
@@ -416,7 +421,11 @@ export function ComposerChipFace({
   return (
     <>
       {leading}
-      <Text className="shrink text-[14px]" numberOfLines={1}>
+      <Text
+        className="shrink text-[14px]"
+        maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {trailing ? (

@@ -11,6 +11,7 @@ import {
   FormScroll,
   FormSection,
   FormTextArea,
+  MAX_TITLE_TEXT_SCALE,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
@@ -115,6 +116,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
                 autoCorrect={false}
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={!tag}
+                maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
                 onChangeText={(next) =>
                   setDraft((current) => ({ ...current, name: next }))
                 }

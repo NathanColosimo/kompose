@@ -243,7 +243,12 @@ function SidebarFooter({ onPress }: { onPress: () => void }) {
       style={[HOVER, { height: FOOTER_HEIGHT }]}
     >
       {user ? <Avatar image={user.image} name={user.name} size={30} /> : null}
-      <Text className="flex-1 text-[15px]" numberOfLines={1}>
+      <Text
+        className="flex-1 text-[15px]"
+        // The footer's height is fixed.
+        maxFontSizeMultiplier={1.6}
+        numberOfLines={1}
+      >
         {user?.name ?? "Settings"}
       </Text>
       <Icon as={Settings} className="text-muted-foreground" size={20} />

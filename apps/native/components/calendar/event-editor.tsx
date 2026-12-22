@@ -36,6 +36,7 @@ import {
   FormSection,
   FormTextArea,
   FormTitleReading,
+  MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
@@ -333,6 +334,7 @@ function EventForm({
               accessibilityLabel="Title"
               className="font-sans-medium text-[26px]"
               focusOnOpen={opensTyping}
+              maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
               }

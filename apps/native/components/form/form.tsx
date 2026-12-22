@@ -295,6 +295,11 @@ export function FormItem({
   );
 }
 
+/** Any larger, and an iPhone's line has no room for a title's longer words. */
+export const MAX_TITLE_TEXT_SCALE = 2;
+/** The composer has only an iPad's narrow list, or what a keyboard leaves. */
+export const MAX_COMPOSER_TEXT_SCALE = 1.6;
+
 /**
  * A hidden copy of the text sets the field's height: sized by its own
  * measure, the iOS text view drops its last line. `className` sets the font
@@ -337,6 +342,7 @@ export function FormTextArea({
       <Text
         accessibilityElementsHidden
         className={cn(font, "pb-2 leading-[1.42] opacity-0")}
+        maxFontSizeMultiplier={props.maxFontSizeMultiplier}
       >
         {/* The zero-width space gives an empty last line its height. */}
         {`${props.value || props.placeholder || ""}\u200b`}
@@ -372,6 +378,7 @@ export function FormHeading({
       <Text
         accessibilityRole="header"
         className="font-sans-medium text-[26px]"
+        maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
         onLayout={onTitleLayout}
         selectable
       >
@@ -443,12 +450,16 @@ export function FormTitleReading({
         <Text
           accessibilityElementsHidden
           className="text-muted-foreground text-[13px]"
+          maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
         >
           {`Try “${example}”`}
         </Text>
       ) : null}
       {savesAs ? (
-        <Text className="text-muted-foreground text-[13px]">
+        <Text
+          className="text-muted-foreground text-[13px]"
+          maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
+        >
           {`Saves as “${saved}”`}
         </Text>
       ) : null}
@@ -456,6 +467,12 @@ export function FormTitleReading({
     </View>
   );
 }
+
+/**
+ * Past iOS's standard text sizes, a row's values go under its label, and a
+ * long one takes more lines.
+ */
+const STACKED_ROW_FONT_SCALE = 1.4;
 
 /** `children` go under the row, inside it: the place for its `FormDrawer`s. */
 export function FormRow({
@@ -469,13 +486,24 @@ export function FormRow({
 }) {
   const reveal = React.useContext(RevealContext);
   const row = React.useRef<HostInstance>(null);
+  const stacked = useWindowDimensions().fontScale > STACKED_ROW_FONT_SCALE;
   return (
     <FormItem>
       {/* Clipped: a picker is uncovered as its row grows. */}
       <View className="overflow-hidden" ref={row}>
-        <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
+        <View
+          className={cn(
+            "min-h-[52px] py-2 pr-3 pl-4",
+            stacked ? "gap-2" : "flex-row items-center justify-between gap-3"
+          )}
+        >
           <Text className="shrink-0 text-[17px]">{label}</Text>
-          <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
+          <View
+            className={cn(
+              "shrink flex-row flex-wrap items-center gap-2",
+              !stacked && "justify-end"
+            )}
+          >
             {trailing}
           </View>
         </View>
@@ -550,7 +578,7 @@ export function FormChip({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       className={cn(
-        "h-9 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-60",
+        "min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 py-1 active:opacity-60",
         active ? "bg-foreground" : VALUE_FILL,
         disabled && "opacity-40"
       )}
@@ -629,6 +657,7 @@ export function FormMenu<TValue extends string>({
   value: TValue;
 }) {
   const chosen = options.find((option) => option.value === value);
+  const stacked = useWindowDimensions().fontScale > STACKED_ROW_FONT_SCALE;
   return (
     <ChoiceMenu onChange={onChange} options={options} value={value}>
       <View
@@ -638,7 +667,7 @@ export function FormMenu<TValue extends string>({
         accessible
         className={cn(
           VALUE_FILL,
-          "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
+          "min-h-9 flex-row items-center gap-1.5 rounded-full py-1 pr-2.5 pl-3.5"
         )}
       >
         {chosen?.color ? (
@@ -647,7 +676,10 @@ export function FormMenu<TValue extends string>({
             style={{ backgroundColor: chosen.color }}
           />
         ) : null}
-        <Text className="shrink text-[15px]" numberOfLines={1}>
+        <Text
+          className="shrink text-[15px]"
+          numberOfLines={stacked ? undefined : 1}
+        >
           {label ?? chosen?.label}
         </Text>
         <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
@@ -720,7 +752,11 @@ export function FormWeekdays({
             key={day.value}
             onPress={() => onToggle(day.value)}
           >
-            <Text className={cn("text-[15px]", on && "text-background")}>
+            <Text
+              className={cn("text-[15px]", on && "text-background")}
+              // The seven circles fill the row, so they can't grow.
+              maxFontSizeMultiplier={1.6}
+            >
               {day.short}
             </Text>
           </Pressable>
@@ -750,13 +786,13 @@ export function FormStepper({
       accessibilityRole="adjustable"
       accessibilityValue={{ text: String(value) }}
       accessible
-      className={cn(VALUE_FILL, "h-9 flex-row items-center rounded-full")}
+      className={cn(VALUE_FILL, "min-h-9 flex-row items-center rounded-full")}
       onAccessibilityAction={(event) =>
         step(event.nativeEvent.actionName === "increment" ? 1 : -1)
       }
     >
       <Pressable
-        className="h-9 w-10 items-center justify-center active:opacity-50"
+        className="w-10 items-center justify-center self-stretch active:opacity-50"
         disabled={value <= 1}
         hitSlop={{ bottom: 4, left: 4, top: 4 }}
         onPress={() => step(-1)}
@@ -769,7 +805,7 @@ export function FormStepper({
       </Pressable>
       <Text className="min-w-6 text-center text-[15px]">{value}</Text>
       <Pressable
-        className="h-9 w-10 items-center justify-center active:opacity-50"
+        className="w-10 items-center justify-center self-stretch active:opacity-50"
         disabled={value >= max}
         hitSlop={{ bottom: 4, right: 4, top: 4 }}
         onPress={() => step(1)}

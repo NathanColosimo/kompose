@@ -1,18 +1,26 @@
 import { Stack } from "expo-router/stack";
 import type { ReactElement } from "react";
+import { Dimensions, Platform, useWindowDimensions } from "react-native";
 import { Text } from "@/components/ui/text";
 import {
   useSidebarButton,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { usePaneSize } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
 
 // Room for the bar's margins and each button after the title. iOS folds the
 // buttons into a menu when a title leaves them less.
 const BAR_MARGINS_WIDTH = 50;
 const BUTTON_WIDTH = 50;
+// The buttons grow a little with the text size, to a limit. Both measured: a
+// few points less, and a long title folded them.
+const LARGE_TEXT_BUTTON_WIDTH = 56;
+const LARGE_TEXT_PANE_BUTTON_WIDTH = 53;
 /** And for the workspace's sidebar button, before the title. */
 const SIDEBAR_BUTTON_WIDTH = 60;
+/** And for a small iPad window's own buttons, before the title. */
+const WINDOW_BUTTONS_WIDTH = 62;
 /** And for each of `leading` (Today, ‹ and › are about 200 pt). */
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
@@ -34,11 +42,22 @@ export function useTitleFit({
   title: string;
 }) {
   const { width } = usePaneSize();
+  const { fontScale } = useWindowDimensions();
+  const pane = useWorkspacePane();
   const sidebarButton = useSidebarButton();
+  const hasWindowButtons =
+    Platform.OS === "ios" &&
+    Platform.isPad &&
+    !pane &&
+    width < Dimensions.get("screen").width;
+  const largeButtonWidth = pane
+    ? LARGE_TEXT_PANE_BUTTON_WIDTH
+    : LARGE_TEXT_BUTTON_WIDTH;
   const baseWidth =
     BAR_MARGINS_WIDTH +
-    buttons * BUTTON_WIDTH +
-    (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0);
+    buttons * (fontScale > 1 ? largeButtonWidth : BUTTON_WIDTH) +
+    (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0) +
+    (hasWindowButtons ? WINDOW_BUTTONS_WIDTH : 0);
   const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
   const showsLeading =
     leadingCount > 0 &&
@@ -96,6 +115,7 @@ export function TabTitle({
               accessibilityRole="header"
               adjustsFontSizeToFit
               className="font-sans-medium text-xl"
+              maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
               numberOfLines={1}
               style={{ maxWidth: titleWidth, paddingLeft: inset }}
             >

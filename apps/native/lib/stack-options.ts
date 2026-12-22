@@ -7,6 +7,9 @@ import { useColor } from "@/hooks/use-color";
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
 
+/** iOS's bar and its buttons don't grow with the text size, so what is drawn in it grows no further than this. */
+export const MAX_BAR_TEXT_SCALE = 1.2;
+
 /**
  * A page draws the bar's background itself once it has scrolled
  * (`ScrolledBar`), so iOS's own fade at the top is off.

@@ -6,6 +6,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
 import { usePaneSize } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
 
 /** Given less room beside the field, iOS folds it and Close into a ⋯ menu. */
 const BAR_ROOM_PT = 120;
@@ -48,6 +49,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
               autoCorrect={false}
               autoFocus
               className="h-full flex-1 pr-2 font-sans text-[17px]"
+              maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
               onBlur={onBlur}
               onChangeText={(text) => {
                 setHasText(text !== "");

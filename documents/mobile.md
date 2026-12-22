@@ -37,6 +37,10 @@ and their composers have
   that is the screen's first child.
 - **A tab's bar has room for its title and three buttons.** Given a fourth,
   iOS folds the buttons into a menu.
+- **Text drawn in the bar stops growing at 1.2 times** (`MAX_BAR_TEXT_SCALE`).
+  iOS's bar and buttons don't grow with the text size, so a larger title
+  vanished, and its width folded + and Search into a second ⋯. Page titles
+  stop at 2 (`MAX_TITLE_TEXT_SCALE`), the composer at 1.6.
 - **A native bar button has an action or a menu, not both,** so the
   calendar's + has no long-press menu.
 
