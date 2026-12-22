@@ -11,6 +11,17 @@ import type { LucideIcon } from "lucide-react";
 import { Plus, Smartphone, Utensils } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient, extractAuthErrorMessage } from "@/lib/auth-client";
@@ -125,6 +136,7 @@ export function PluginConnectionsSettings({
         ) : null}
         {connections.map((connection) => {
           const { detail, name } = describeConnection(plugin, connection);
+          const label = connection.email || name;
           const needsReauth = connection.status === "needs-reauth";
           return (
             <SettingsRow
@@ -139,10 +151,7 @@ export function PluginConnectionsSettings({
                       variant="outline"
                     >
                       Reconnect
-                      <span className="sr-only">
-                        {" "}
-                        {connection.email || name}
-                      </span>
+                      <span className="sr-only"> {label}</span>
                     </Button>
                   ) : null}
                   {plugin.id === "cronometer" && needsReauth ? (
@@ -157,25 +166,45 @@ export function PluginConnectionsSettings({
                       }
                     />
                   ) : null}
-                  <Button
-                    className="hover:bg-destructive/10 hover:text-destructive"
-                    disabled={unlink.isPending || link.isPending}
-                    onClick={() =>
-                      unlink.mutate(connection, {
-                        onError: (error) => toast.error(error.message),
-                        onSuccess: () =>
-                          toast.success(`${plugin.name} unlinked.`),
-                      })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {unlink.isPending && unlink.variables.id === connection.id
-                      ? "Unlinking…"
-                      : "Unlink"}
-                    <span className="sr-only"> {connection.email || name}</span>
-                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        className="hover:bg-destructive/10 hover:text-destructive"
+                        disabled={unlink.isPending || link.isPending}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {unlink.isPending &&
+                        unlink.variables.id === connection.id
+                          ? "Unlinking…"
+                          : "Unlink"}
+                        <span className="sr-only"> {label}</span>
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Unlink {label}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Kompose stops syncing {plugin.name} from it.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() =>
+                            unlink.mutate(connection, {
+                              onError: (error) => toast.error(error.message),
+                              onSuccess: () =>
+                                toast.success(`${plugin.name} unlinked.`),
+                            })
+                          }
+                        >
+                          Unlink
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </>
               }
               detail={detail || "Email unavailable"}
