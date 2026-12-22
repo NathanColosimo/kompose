@@ -178,6 +178,14 @@ function Pane({
   const insets = useSafeAreaInsets();
   const size = useMemo(() => ({ height, width }), [height, width]);
   const offset = useCalendarOffset(left ?? 0, width);
+  // iOS places a bar's buttons as it lays the bar out, and those of a pane
+  // sliding over to a Duo's right edge stayed at the top, under the clock.
+  // A hairline more width at the end of the slide has it place them again.
+  const [laidOutRight, setLaidOutRight] = useState(right);
+  useEffect(() => {
+    const timer = setTimeout(() => setLaidOutRight(right), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [right]);
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
@@ -185,7 +193,13 @@ function Pane({
           <SafeAreaInsetsContext value={{ ...insets, right }}>
             <Animated.View
               style={[
-                { height, width: width + right },
+                {
+                  height,
+                  width:
+                    width +
+                    right -
+                    (laidOutRight < right ? StyleSheet.hairlineWidth : 0),
+                },
                 left === undefined ? null : [{ position: "absolute" }, offset],
               ]}
             >
