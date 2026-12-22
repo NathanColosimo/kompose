@@ -195,7 +195,7 @@ function NowLine({
   const now = useNow(timeZone);
   return (
     <View
-      className="absolute right-0 left-0 bg-red-500"
+      className="absolute right-0 left-0 bg-red-600"
       pointerEvents="none"
       style={{
         height: NOW_LINE_PT,
@@ -208,7 +208,7 @@ function NowLine({
   );
 }
 
-/** At the default text size; its text is 11pt. */
+/** At the default text size; its text is 11pt, too small for white on red-500 (3.8:1). */
 const NOW_PILL_PT = 18;
 
 function formatHourLabel(hour: number): string {
@@ -263,7 +263,7 @@ export const HourGutter = memo(function HourGutterInner({
       ))}
       {showsNow ? (
         <View
-          className="absolute bg-red-500/35 dark:bg-red-500/50"
+          className="absolute bg-red-600/35 dark:bg-red-600/50"
           pointerEvents="none"
           style={{
             height: NOW_GUIDE_PT,
@@ -275,7 +275,7 @@ export const HourGutter = memo(function HourGutterInner({
       ) : null}
       {showsNow ? (
         <View
-          className="absolute right-1 items-center justify-center rounded-full bg-red-500 px-1.5"
+          className="absolute right-1 items-center justify-center rounded-full bg-red-600 px-1.5"
           pointerEvents="none"
           style={{ height: pill, top: nowTop - pill / 2 }}
         >
