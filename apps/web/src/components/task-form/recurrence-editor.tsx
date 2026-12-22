@@ -2,9 +2,7 @@
 
 import type { TaskRecurrence } from "@kompose/api/routers/task/contract";
 import type {
-  TaskRecurrenceDayCode,
   TaskRecurrenceEditorState,
-  TaskRecurrenceEndType,
   TaskRecurrenceFrequency,
 } from "@kompose/state/task-recurrence";
 import {
@@ -12,16 +10,18 @@ import {
   getTaskRecurrenceDisplayText,
   getTaskRecurrenceEditorState,
   getTaskRecurrenceIntervalLabel,
-  TASK_RECURRENCE_DAYS,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
-import { CalendarIcon, Repeat, X } from "lucide-react";
-import { useCallback, useId, useMemo, useReducer, useState } from "react";
+import { CalendarIcon, Repeat } from "lucide-react";
+import { useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import {
+  CountField,
+  RepeatEndOptions,
+  RepeatWeekdays,
+} from "@/components/repeat-fields";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -41,331 +41,164 @@ import {
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
-type RecurrenceAction =
-  | { type: "reset"; state: TaskRecurrenceEditorState }
-  | { type: "set-freq"; freq: TaskRecurrenceFrequency }
-  | { type: "set-interval"; interval: number }
-  | { type: "toggle-day"; day: TaskRecurrenceDayCode }
-  | { type: "set-month-day"; byMonthDay: number }
-  | { type: "set-end-type"; endType: TaskRecurrenceEndType }
-  | { type: "set-until"; until: Temporal.PlainDate | null }
-  | { type: "set-count"; count: number };
-
-function recurrenceReducer(
-  state: TaskRecurrenceEditorState,
-  action: RecurrenceAction
-): TaskRecurrenceEditorState {
-  switch (action.type) {
-    case "reset":
-      return action.state;
-    case "set-freq":
-      return { ...state, freq: action.freq };
-    case "set-interval":
-      return { ...state, interval: action.interval };
-    case "toggle-day":
-      return {
-        ...state,
-        byDay: toggleTaskRecurrenceDay(state.byDay, action.day),
-      };
-    case "set-month-day":
-      return { ...state, byMonthDay: action.byMonthDay };
-    case "set-end-type":
-      return { ...state, endType: action.endType };
-    case "set-until":
-      return { ...state, until: action.until };
-    case "set-count":
-      return { ...state, count: action.count };
-    default:
-      return state;
-  }
-}
-
 interface RecurrenceEditorProps {
-  id?: string;
   onChange: (recurrence: TaskRecurrence | null) => void;
-  /** Reference date for defaults (typically the task's startDate) */
-  referenceDate?: Temporal.PlainDate | null;
+  /** The day a new repeat starts from. */
+  start: Temporal.PlainDate;
   value: TaskRecurrence | null;
 }
 
-export function RecurrenceEditor({
-  id,
-  value,
-  onChange,
-  referenceDate,
-}: RecurrenceEditorProps) {
-  const [open, setOpen] = useState(false);
-
-  const displayText = getTaskRecurrenceDisplayText(value);
-
+/** Each change is the form's at once, as in the event editor. */
+export function RecurrenceEditor(props: RecurrenceEditorProps) {
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button
           className={cn(
             "justify-start gap-2 text-left text-xs font-medium",
-            !value && "text-muted-foreground"
+            !props.value && "text-muted-foreground"
           )}
-          id={id}
           variant="outline"
         >
           <Repeat className="size-4 shrink-0" />
-          <span className="truncate">{displayText}</span>
+          <span className="truncate">
+            {getTaskRecurrenceDisplayText(props.value)}
+          </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[320px] space-y-4 p-4">
-        <RecurrenceForm
-          onChange={onChange}
-          onClose={() => setOpen(false)}
-          referenceDate={referenceDate}
-          value={value}
-        />
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto p-4"
+        collisionPadding={8}
+      >
+        <RecurrenceForm {...props} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function RecurrenceForm({
-  value,
-  onChange,
-  onClose,
-  referenceDate,
-}: RecurrenceEditorProps & { onClose: () => void }) {
-  const frequencyId = useId();
-  const initialFields = useMemo(
-    () => getTaskRecurrenceEditorState(value, referenceDate),
-    [referenceDate, value]
-  );
-
-  const [state, dispatch] = useReducer(recurrenceReducer, initialFields);
-  const { freq, interval, byDay, byMonthDay, endType, until, count } = state;
-
-  const handleApply = useCallback(() => {
-    onChange(buildTaskRecurrence(state));
-    onClose();
-  }, [state, onChange, onClose]);
-
-  const handleClear = useCallback(() => {
-    onChange(null);
-    onClose();
-  }, [onChange, onClose]);
+function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
+  const [untilOpen, setUntilOpen] = useState(false);
+  const state = getTaskRecurrenceEditorState(value, start);
+  const { byDay, byMonthDay, count, endType, freq, interval, until } = state;
+  const update = (changed: Partial<TaskRecurrenceEditorState>) =>
+    onChange(buildTaskRecurrence({ ...state, ...changed }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Label className="text-muted-foreground text-xs" htmlFor={frequencyId}>
-          Repeat
-        </Label>
+    <>
+      <div className="flex items-center gap-2 text-xs">
         <Select
-          onValueChange={(v) =>
-            dispatch({ freq: v as TaskRecurrenceFrequency, type: "set-freq" })
-          }
-          value={freq}
+          onValueChange={(next) => {
+            if (next === "none") {
+              onChange(null);
+            } else {
+              update({ freq: next as TaskRecurrenceFrequency });
+            }
+          }}
+          value={value?.freq ?? "none"}
         >
-          <SelectTrigger className="h-8 w-[120px] text-xs" id={frequencyId}>
+          <SelectTrigger aria-label="Repeat" className="h-8 w-28 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="none">None</SelectItem>
             <SelectItem value="DAILY">Daily</SelectItem>
             <SelectItem value="WEEKLY">Weekly</SelectItem>
             <SelectItem value="MONTHLY">Monthly</SelectItem>
             <SelectItem value="YEARLY">Yearly</SelectItem>
           </SelectContent>
         </Select>
+        {value ? (
+          <>
+            <span className="text-muted-foreground">every</span>
+            <CountField
+              label="Repeat every"
+              max={99}
+              onValue={(next) => update({ interval: next })}
+              value={interval}
+            />
+            <span className="text-muted-foreground">
+              {getTaskRecurrenceIntervalLabel(freq, interval)}
+            </span>
+          </>
+        ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Label
-          className="text-muted-foreground text-xs"
-          htmlFor="recurrence-interval"
-        >
-          Every
-        </Label>
-        <Input
-          className="h-7 w-14 px-2 text-xs"
-          id="recurrence-interval"
-          min={1}
-          onChange={(event) =>
-            dispatch({
-              interval: Number.parseInt(event.target.value, 10) || 1,
-              type: "set-interval",
-            })
+      {value?.freq === "WEEKLY" ? (
+        <RepeatWeekdays
+          days={byDay}
+          onDays={(days) => update({ byDay: days })}
+          onToggle={(day) =>
+            update({ byDay: toggleTaskRecurrenceDay(byDay, day) })
           }
-          type="number"
-          value={interval}
         />
-        <span className="text-muted-foreground text-xs">
-          {getTaskRecurrenceIntervalLabel(freq, interval)}
-        </span>
-      </div>
+      ) : null}
 
-      {freq === "WEEKLY" && (
-        <div className="space-y-2">
-          <span className="text-muted-foreground text-xs">On days</span>
-          <div className="flex gap-1">
-            {TASK_RECURRENCE_DAYS.map((day) => {
-              const active = byDay.includes(day.value);
-              return (
-                <Button
-                  className="size-8 rounded-full p-0 text-xs"
-                  key={day.value}
-                  onClick={() =>
-                    dispatch({ day: day.value, type: "toggle-day" })
-                  }
-                  size="icon"
-                  type="button"
-                  variant={active ? "default" : "outline"}
-                >
-                  {day.shortLabel}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {freq === "MONTHLY" && (
-        <div className="flex items-center gap-2">
-          <Label
-            className="text-muted-foreground text-xs"
-            htmlFor="recurrence-monthday"
-          >
-            On day
-          </Label>
-          <Input
-            className="h-7 w-14 px-2 text-xs"
-            id="recurrence-monthday"
+      {value?.freq === "MONTHLY" ? (
+        <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          on day
+          <CountField
+            label="Day of the month"
             max={31}
-            min={1}
-            onChange={(event) =>
-              dispatch({
-                byMonthDay: Number.parseInt(event.target.value, 10) || 1,
-                type: "set-month-day",
-              })
-            }
-            type="number"
+            onValue={(next) => update({ byMonthDay: next })}
             value={byMonthDay}
           />
-          <span className="text-muted-foreground text-xs">of the month</span>
         </div>
-      )}
+      ) : null}
 
-      <div className="space-y-2">
-        <span className="text-muted-foreground text-xs">Ends</span>
+      {value ? (
         <div className="space-y-2">
-          <Button
-            className="h-8 w-full justify-start text-xs"
-            onClick={() => dispatch({ endType: "never", type: "set-end-type" })}
-            size="sm"
-            type="button"
-            variant={endType === "never" ? "default" : "outline"}
-          >
-            Never
-          </Button>
-
-          <div className="flex items-center gap-2">
-            <Button
-              className="h-8 shrink-0 text-xs"
-              onClick={() =>
-                dispatch({ endType: "until", type: "set-end-type" })
+          <RepeatEndOptions
+            onPick={(end) => {
+              setUntilOpen(end === "until");
+              if (end !== endType) {
+                // Three months on, opened to change at once.
+                update({ endType: end, until: start.add({ months: 3 }) });
               }
-              size="sm"
-              type="button"
-              variant={endType === "until" ? "default" : "outline"}
-            >
-              On
-            </Button>
-            {endType === "until" && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    className="h-7 gap-1.5 px-2 text-xs"
-                    variant="outline"
-                  >
-                    <CalendarIcon className="size-3" />
-                    {until
-                      ? formatPlainDate(until, {
-                          day: "numeric",
-                          month: "short",
-                        })
-                      : "Select"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto p-0">
-                  <Calendar
-                    // The repeat can't end before the task starts.
-                    disabled={
-                      referenceDate
-                        ? { before: temporalToPickerDate(referenceDate) }
-                        : undefined
-                    }
-                    mode="single"
-                    onSelect={(date) =>
-                      dispatch({
-                        type: "set-until",
-                        until: date ? pickerDateToTemporal(date) : null,
-                      })
-                    }
-                    selected={until ? temporalToPickerDate(until) : undefined}
-                  />
-                </PopoverContent>
-              </Popover>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              className="h-8 shrink-0 text-xs"
-              onClick={() =>
-                dispatch({ endType: "count", type: "set-end-type" })
-              }
-              size="sm"
-              type="button"
-              variant={endType === "count" ? "default" : "outline"}
-            >
-              After
-            </Button>
-            {endType === "count" && (
-              <>
-                <Input
-                  className="h-7 w-14 px-2 text-xs"
-                  min={1}
-                  onChange={(event) =>
-                    dispatch({
-                      count: Number.parseInt(event.target.value, 10) || 1,
-                      type: "set-count",
-                    })
-                  }
-                  type="number"
-                  value={count}
+            }}
+            value={endType}
+          />
+          {endType === "until" && until ? (
+            <Popover onOpenChange={setUntilOpen} open={untilOpen}>
+              <PopoverTrigger asChild>
+                <Button className="h-8 gap-1.5 px-2 text-xs" variant="outline">
+                  <CalendarIcon className="size-3.5" />
+                  {formatPlainDate(until, {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-auto p-0">
+                <Calendar
+                  defaultMonth={temporalToPickerDate(until)}
+                  // The repeat can't end before the task starts.
+                  disabled={{ before: temporalToPickerDate(start) }}
+                  mode="single"
+                  onSelect={(date) => {
+                    update({ until: pickerDateToTemporal(date) });
+                    setUntilOpen(false);
+                  }}
+                  required
+                  selected={temporalToPickerDate(until)}
                 />
-                <span className="text-muted-foreground text-xs">times</span>
-              </>
-            )}
-          </div>
+              </PopoverContent>
+            </Popover>
+          ) : null}
+          {endType === "count" ? (
+            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+              <CountField
+                label="Number of times"
+                max={999}
+                onValue={(next) => update({ count: next })}
+                value={count}
+              />
+              {count === 1 ? "time" : "times"}
+            </div>
+          ) : null}
         </div>
-      </div>
-
-      <div className="flex justify-between border-t pt-3">
-        <Button
-          className="text-destructive gap-1"
-          onClick={handleClear}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <X className="size-3.5" />
-          Clear
-        </Button>
-        <Button
-          disabled={endType === "until" && !until}
-          onClick={handleApply}
-          size="sm"
-          type="button"
-        >
-          Apply
-        </Button>
-      </div>
-    </div>
+      ) : null}
+    </>
   );
 }

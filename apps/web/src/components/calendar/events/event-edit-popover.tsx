@@ -27,7 +27,6 @@ import type {
 } from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
-  GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   parseGoogleEventRecurrenceRule,
   pickRecurrenceFrequency,
@@ -90,6 +89,11 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import {
+  CountField,
+  RepeatEndOptions,
+  RepeatWeekdays,
+} from "@/components/repeat-fields";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -240,44 +244,6 @@ function getSharedFieldsFromEventValues(
   };
 }
 
-/**
- * A whole number typed freely: the draft can be empty or half-typed while
- * the field has focus; only a valid number is passed on, and leaving the
- * field shows the last one.
- */
-function CountField({
-  label,
-  max,
-  onValue,
-  value,
-}: {
-  label: string;
-  max: number;
-  onValue: (value: number) => void;
-  value: number;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <Input
-      aria-label={label}
-      className="h-8 w-14 px-2 text-center text-xs"
-      inputMode="numeric"
-      onBlur={() => setDraft(null)}
-      onChange={(e) => {
-        const next = e.target.value.replace(NON_DIGITS, "");
-        setDraft(next);
-        const parsed = Number.parseInt(next, 10);
-        if (parsed >= 1 && parsed <= max) {
-          onValue(parsed);
-        }
-      }}
-      value={draft ?? String(value)}
-    />
-  );
-}
-
-const NON_DIGITS = /\D/gu;
-
 const UNIT_WORDS: Record<
   Exclude<Frequency, "none" | "custom">,
   [string, string]
@@ -402,8 +368,6 @@ interface RepeatPartProps {
   start: Temporal.PlainDate;
 }
 
-const MON_TO_FRI = ["MO", "TU", "WE", "TH", "FR"];
-
 /** Which days a weekly or monthly series repeats on. */
 function RepeatDays({
   emit,
@@ -417,46 +381,18 @@ function RepeatDays({
   return (
     <>
       {pattern.freq === "WEEKLY" && (
-        <div className="space-y-2">
-          <span className="text-muted-foreground text-xs">On days</span>
-          <div className="flex flex-wrap gap-1">
-            {GOOGLE_EVENT_WEEKDAYS.map((day) => {
-              const active = shownDays.includes(day.value);
-              return (
-                <Button
-                  aria-label={day.label}
-                  aria-pressed={active}
-                  className={cn(
-                    "size-8 rounded-full p-0 text-xs",
-                    active &&
-                      "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-                  )}
-                  key={day.value}
-                  onClick={() => {
-                    const byDay = active
-                      ? shownDays.filter((d) => d !== day.value)
-                      : weekOrdered([...shownDays, day.value]);
-                    emit({ ...pattern, byDay });
-                  }}
-                  size="icon"
-                  type="button"
-                  variant={active ? "default" : "outline"}
-                >
-                  {day.label.slice(0, 2)}
-                </Button>
-              );
-            })}
-            {/* Every weekday in one click, as Google Calendar offers. */}
-            <Button
-              className="ml-auto h-8 rounded-full px-2.5 text-xs"
-              onClick={() => emit({ ...pattern, byDay: MON_TO_FRI })}
-              type="button"
-              variant="outline"
-            >
-              Mon–Fri
-            </Button>
-          </div>
-        </div>
+        <RepeatWeekdays
+          days={shownDays}
+          onDays={(byDay) => emit({ ...pattern, byDay })}
+          onToggle={(day) =>
+            emit({
+              ...pattern,
+              byDay: shownDays.includes(day)
+                ? shownDays.filter((shown) => shown !== day)
+                : weekOrdered([...shownDays, day]),
+            })
+          }
+        />
       )}
 
       {pattern.freq === "MONTHLY" && (
@@ -509,50 +445,36 @@ function RepeatEnds({
       ? recurrenceEndDay(pattern.end.date, timeZone)
       : null;
   const untilDate = untilDay ? temporalToPickerDate(untilDay) : undefined;
+  const endType = pattern.end.type === "none" ? "never" : pattern.end.type;
   return (
     <div className="space-y-2">
-      <span className="text-muted-foreground text-xs">Ends</span>
-      {/* Three equal options in one row, as on the phone; the date or
-              count for the picked one goes below. */}
-      <div className="grid grid-cols-3 gap-1.5">
-        {RECURRENCE_ENDS.map((option) => (
-          <Button
-            aria-pressed={pattern.end.type === option.value}
-            className="h-8 text-xs"
-            key={option.value}
-            onClick={() => {
-              if (option.value === pattern.end.type) {
-                setUntilOpen(option.value === "until");
-                return;
-              }
-              if (option.value === "none") {
-                emit({ ...pattern, end: { type: "none" } });
-              } else if (option.value === "until") {
-                // Three months on, opened to change at once.
-                emit({
-                  ...pattern,
-                  end: {
-                    date: recurrenceUntilValue(
-                      untilDefaultDay(endFrom, timeZone),
-                      allDay,
-                      timeZone
-                    ),
-                    type: "until",
-                  },
-                });
-                setUntilOpen(true);
-              } else {
-                emit({ ...pattern, end: { count: 10, type: "count" } });
-              }
-            }}
-            size="sm"
-            type="button"
-            variant={pattern.end.type === option.value ? "default" : "outline"}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
+      <RepeatEndOptions
+        onPick={(end) => {
+          setUntilOpen(end === "until");
+          if (end === endType) {
+            return;
+          }
+          if (end === "never") {
+            emit({ ...pattern, end: { type: "none" } });
+          } else if (end === "until") {
+            // Three months on, opened to change at once.
+            emit({
+              ...pattern,
+              end: {
+                date: recurrenceUntilValue(
+                  untilDefaultDay(endFrom, timeZone),
+                  allDay,
+                  timeZone
+                ),
+                type: "until",
+              },
+            });
+          } else {
+            emit({ ...pattern, end: { count: 10, type: "count" } });
+          }
+        }}
+        value={endType}
+      />
 
       {pattern.end.type === "until" ? (
         <Popover onOpenChange={setUntilOpen} open={untilOpen}>
@@ -621,12 +543,6 @@ function RepeatEnds({
 
 /** Google Calendar's editor takes at most this many occurrences. */
 const MAX_OCCURRENCES = 730;
-
-const RECURRENCE_ENDS = [
-  { label: "Never", value: "none" },
-  { label: "On date", value: "until" },
-  { label: "After", value: "count" },
-] as const;
 
 /** A recurring event's save, waiting for its scope. */
 type PendingSave = Omit<

@@ -968,6 +968,7 @@ function TaskFields({
   subtasks?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const today = useAtomValue(todayPlainDateAtom);
   const setDescription = (next: string) => setField("description", next);
   const {
     description,
@@ -1142,8 +1143,14 @@ function TaskFields({
 
         {canRepeat ? (
           <RecurrenceEditor
-            onChange={(value) => setField("recurrence", value)}
-            referenceDate={startDate}
+            onChange={(value) => {
+              setField("recurrence", value);
+              // A repeat needs a day to count from.
+              if (value && !startDate) {
+                setField("startDate", today);
+              }
+            }}
+            start={startDate ?? today}
             value={recurrence}
           />
         ) : null}
