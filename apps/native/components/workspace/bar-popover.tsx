@@ -30,6 +30,8 @@ const calendarsPopoverAtom = atom<{ top: number; x: number } | null>(null);
 const WIDTH = 320;
 /** The card's least distance from the window's edges. */
 const EDGE = 12;
+/** Any larger, and the card's headings break in the middle of a word. */
+const MAX_HEADING_TEXT_SCALE = 1.6;
 /** Under the bar, clear of the button's glass. */
 const GAP = 6;
 /**
@@ -113,6 +115,7 @@ function CalendarsCard() {
         <Text
           accessibilityRole="header"
           className="font-sans-medium flex-1 text-[17px]"
+          maxFontSizeMultiplier={MAX_HEADING_TEXT_SCALE}
         >
           Calendars
         </Text>
@@ -125,7 +128,10 @@ function CalendarsCard() {
             onPress={() => toggle("all")}
             style={HOVER}
           >
-            <Text className="font-sans-medium text-[15px]">
+            <Text
+              className="font-sans-medium text-[15px]"
+              maxFontSizeMultiplier={MAX_HEADING_TEXT_SCALE}
+            >
               {allShown ? "Hide all" : "Show all"}
             </Text>
           </Pressable>
@@ -144,6 +150,7 @@ function CalendarsCard() {
             <Text
               accessibilityRole="header"
               className="font-sans-medium text-muted-foreground px-4 pt-3 pb-1 text-[13px]"
+              maxFontSizeMultiplier={MAX_HEADING_TEXT_SCALE}
             >
               {email || name || "Google"}
             </Text>
