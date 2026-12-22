@@ -91,18 +91,16 @@ export const todayPlainDateAtom = selectAtom(
   (previous, next) => previous.equals(next)
 );
 
-// The day that was today when the calendar was last on today. Past midnight
-// it stays behind while the calendar does, so one watched into the new day
-// still counts as left on today.
+// Today as of the last tick. It stays behind while the calendar is still on
+// it, so one watched past midnight counts as left on today.
 const followedDayAtom = atom(todayPlainDate());
 
 /** With `mayMove`, a calendar left on today goes to the new today. */
 export const refreshTodayAtom = atom(null, (get, set, mayMove: boolean) => {
   set(todayTickAtom, (tick) => tick + 1);
   const today = get(todayPlainDateAtom);
-  const shown = get(currentDateAtom);
-  if (shown.equals(get(followedDayAtom))) {
-    if (!mayMove || shown.equals(today)) {
+  if (get(currentDateAtom).equals(get(followedDayAtom))) {
+    if (!mayMove) {
       return;
     }
     set(currentDateAtom, today);
