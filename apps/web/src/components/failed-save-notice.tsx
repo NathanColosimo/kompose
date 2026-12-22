@@ -15,6 +15,7 @@ import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
 const CARD =
@@ -87,7 +88,7 @@ export function FailedSaveNotice({
  * has no list to show it in.
  */
 export function AddedNotice({
-  task: { recurrence, startDate, startTime, title },
+  task: { dueDate, recurrence, startDate, startTime, title },
 }: {
   task: CreateTaskInput;
 }) {
@@ -113,6 +114,8 @@ export function AddedNotice({
         <Icon className="size-3.5" />
         {where}
         {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
+        {dueDate &&
+          ` · Due ${formatPlainDate(dueDate, { day: "numeric", month: "short", weekday: "short" })}`}
       </p>
     </div>
   );

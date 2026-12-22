@@ -37,7 +37,8 @@ export default function DesktopCommandBarClient() {
     filters: { mutationKey: TASK_CREATE_KEY },
     select: ({ state }) => state,
   }).at(-1);
-  // Until the next letter, or the next time the window opens.
+  // Until the next letter, or until the window hides: hidden as it opens
+  // again, the notice would be there for a moment.
   const [seenAt, setSeenAt] = useState(0);
   const {
     data: session,
@@ -68,9 +69,11 @@ export default function DesktopCommandBarClient() {
     const handleFocus = () => {
       focusManager.setFocused(true);
       setOpen(true);
+    };
+    const handleBlur = () => {
+      focusManager.setFocused(false);
       setSeenAt(Date.now());
     };
-    const handleBlur = () => focusManager.setFocused(false);
     handleFocus();
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
@@ -187,6 +190,7 @@ export default function DesktopCommandBarClient() {
               className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
               key={lastAdd.submittedAt}
             >
+              {/* TanStack can't type what the mutation with that key sends. */}
               <AddedNotice task={lastAdd.variables as CreateTaskInput} />
             </div>
           )}
