@@ -67,6 +67,19 @@ test("grouping events again gives each day the same items", () => {
   expect(again.get("2026-12-02")?.[0]).toBe(first.get("2026-12-02")?.[0]);
 });
 
+test("grouping tasks again gives each day the same items", () => {
+  const task = {
+    durationMinutes: 30,
+    startDate: Temporal.PlainDate.from("2026-12-02"),
+    startTime: Temporal.PlainTime.from("09:00"),
+    status: "todo",
+  } as Task;
+  const first = tasksByDay([task], TIME_ZONE).timed;
+  // A sync brings a new list, in which only the other task is new.
+  const again = tasksByDay([{ ...task }, task], TIME_ZONE).timed;
+  expect(again.get("2026-12-02")?.[1]).toBe(first.get("2026-12-02")?.[0]);
+});
+
 test("an event that ends at midnight is not on the next day", () => {
   const timed = timedParts(
     "2026-12-02T23:00:00-05:00",

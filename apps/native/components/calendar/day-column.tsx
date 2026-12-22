@@ -808,7 +808,7 @@ export const HourLines = memo(function HourLinesInner({
  * The same props, with a day's lists compared item by item: they are new
  * arrays whenever any day's items change.
  */
-function sameDayProps<Props extends object>(
+export function sameDayProps<Props extends object>(
   previous: Props,
   next: Props
 ): boolean {

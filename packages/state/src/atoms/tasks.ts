@@ -1,5 +1,4 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
@@ -29,24 +28,42 @@ export interface SubtaskFacts {
   total: number;
 }
 
-/** Every task's `SubtaskFacts` by ID, for what draws many tasks at once. */
-export const subtaskFactsAtom = atom((get) => {
-  const tasks = get(tasksQueryAtom).data ?? [];
-  const titles = new Map(tasks.map((task) => [task.id, task.title]));
-  const facts = new Map<string, SubtaskFacts>();
-  for (const { id, parentTaskId, status } of tasks) {
-    if (parentTaskId === null) {
-      continue;
+const sameFacts = (a?: SubtaskFacts, b?: SubtaskFacts) =>
+  a?.done === b?.done &&
+  a?.total === b?.total &&
+  a?.parentTitle === b?.parentTitle;
+
+/**
+ * Every task's `SubtaskFacts` by ID, for what draws many tasks at once. The
+ * same map while none of them change, as every day of the calendar reads it.
+ */
+export const subtaskFactsAtom = selectAtom(
+  tasksQueryAtom,
+  ({ data }) => {
+    const tasks = data ?? [];
+    const titles = new Map(tasks.map((task) => [task.id, task.title]));
+    const facts = new Map<string, SubtaskFacts>();
+    for (const { id, parentTaskId, status } of tasks) {
+      if (parentTaskId === null) {
+        continue;
+      }
+      facts.set(id, {
+        done: 0,
+        parentTitle: titles.get(parentTaskId),
+        total: 0,
+      });
+      const parent = facts.get(parentTaskId);
+      facts.set(parentTaskId, {
+        done: (parent?.done ?? 0) + (status === "done" ? 1 : 0),
+        total: (parent?.total ?? 0) + 1,
+      });
     }
-    facts.set(id, { done: 0, parentTitle: titles.get(parentTaskId), total: 0 });
-    const parent = facts.get(parentTaskId);
-    facts.set(parentTaskId, {
-      done: (parent?.done ?? 0) + (status === "done" ? 1 : 0),
-      total: (parent?.total ?? 0) + 1,
-    });
-  }
-  return facts;
-});
+    return facts;
+  },
+  (a, b) =>
+    a.size === b.size &&
+    [...a].every(([id, facts]) => sameFacts(facts, b.get(id)))
+);
 
 /**
  * A task's `SubtaskFacts`, undefined for one that neither has subtasks nor
@@ -54,12 +71,5 @@ export const subtaskFactsAtom = atom((get) => {
  * row again.
  */
 export const subtaskFactsAtomFamily = atomFamily((taskId: string) =>
-  selectAtom(
-    subtaskFactsAtom,
-    (facts) => facts.get(taskId),
-    (a, b) =>
-      a?.done === b?.done &&
-      a?.total === b?.total &&
-      a?.parentTitle === b?.parentTitle
-  )
+  selectAtom(subtaskFactsAtom, (facts) => facts.get(taskId), sameFacts)
 );

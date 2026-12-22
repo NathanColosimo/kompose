@@ -62,7 +62,7 @@ import {
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
-import { useGoogleEventColors } from "./day-column";
+import { sameDayProps, useGoogleEventColors } from "./day-column";
 import { releasePage } from "./day-paging";
 import {
   LANDED_PT,
@@ -270,6 +270,27 @@ function daysWide(days: number) {
 }
 
 /**
+ * The same week: of `items`, only its own days are compared, and the day
+ * after, which says what runs on past it (`weekBars`).
+ */
+function sameWeek<Props extends { items: ItemsByDay; weekKey: string }>(
+  previous: Props,
+  next: Props
+): boolean {
+  const first = Temporal.PlainDate.from(next.weekKey);
+  const days = Array.from({ length: 8 }, (_, day) =>
+    first.add({ days: day }).toString()
+  );
+  const withItsDays = ({ items, ...props }: Props) => ({
+    ...props,
+    ...Object.values(items).flatMap((byDay) =>
+      days.map((day) => byDay.get(day))
+    ),
+  });
+  return sameDayProps(withItsDays(previous), withItsDays(next));
+}
+
+/**
  * As a day's list opens, only transforms and opacity change, so the grid
  * follows a finger on the list without a layout.
  */
@@ -418,7 +439,7 @@ const WeekRow = memo(function WeekRowInner({
       </Animated.View>
     </Animated.View>
   );
-});
+}, sameWeek);
 
 /** Its props stay the same while the months page, so a month already drawn isn't drawn again. */
 const MonthPage = memo(function MonthPageInner({
