@@ -138,7 +138,9 @@ notes (`checklist.ts`), with no dates or status of their own.
 - **Dates:** a subtask's start and due dates each fall within the parent's,
   inclusive, and an end the parent leaves unset doesn't bound. The rule is in
   `@kompose/api/routers/task/subtasks`, which the server and both apps
-  import, so an editor can refuse what the server would.
+  import, so an editor can refuse what the server would. A task split into
+  blocks is held by them instead of its start
+  ([task-blocks.md](./task-blocks.md)).
 - **A write never moves or completes subtasks unless it asks.** A parent's
   new dates that leave subtasks outside are refused unless the update sends
   `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update

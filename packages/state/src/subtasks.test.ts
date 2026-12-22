@@ -13,6 +13,7 @@ const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 
 function makeTask(overrides: Partial<Task>): Task {
   return {
+    blocks: [],
     completedAt: null,
     createdAt: created,
     description: null,
@@ -76,12 +77,36 @@ test("subtasks are in their set order, then the order they were added", () => {
 });
 
 test("dates outside the parent's name the parent and the ends it has", () => {
-  const late = { dueDate: null, startDate: day("2026-12-21") };
+  const late = { blocks: [], dueDate: null, startDate: day("2026-12-21") };
   expect(outsideParent(call, project)).toBeNull();
   expect(outsideParent(late, project)).toBe(
     "Outside English project 4 range: start Dec 10 - due Dec 20"
   );
   expect(outsideParent(late, { ...project, startDate: null })).toBe(
+    "Outside English project 4 range: due Dec 20"
+  );
+});
+
+test("a task with blocks is held by its open ones, and holds its subtasks by its due date alone", () => {
+  const block = (date: string, workedMinutes: number | null) => ({
+    durationMinutes: 60,
+    id: date,
+    startDate: day(date),
+    startTime: Temporal.PlainTime.from("09:00"),
+    workedMinutes,
+  });
+  const worked = block("2026-12-08", 60);
+  expect(
+    outsideParent(
+      { ...call, blocks: [worked, block("2026-12-19", null)] },
+      project
+    )
+  ).toBeNull();
+
+  const split = { ...project, blocks: [block("2026-12-15", null)] };
+  const late = { ...call, blocks: [worked, block("2026-12-21", null)] };
+  expect(outsideParent(outline, split)).toBeNull();
+  expect(outsideParent(late, split)).toBe(
     "Outside English project 4 range: due Dec 20"
   );
 });

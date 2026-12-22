@@ -23,17 +23,25 @@ async function newUser() {
   const { context } = await createTestUser();
 
   return {
+    addBlock: (input: Input["addBlock"]) =>
+      call(taskRouter.addBlock, input, { context }),
     create: async (input: Input["create"]) =>
       (await call(taskRouter.create, input, { context }))[0] ??
       expect.unreachable(),
     delete: (taskId: string) =>
       call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
+    deleteBlock: (input: Input["deleteBlock"]) =>
+      call(taskRouter.deleteBlock, input, { context }),
     list: (params: NonNullable<Input["list"]>["params"]) =>
       call(taskRouter.list, { params }, { context }),
     reorderSubtasks: (input: Input["reorderSubtasks"]) =>
       call(taskRouter.reorderSubtasks, input, { context }),
+    split: (input: Input["split"]) =>
+      call(taskRouter.split, input, { context }),
     update: (input: Input["update"]) =>
       call(taskRouter.update, input, { context }),
+    updateBlock: (input: Input["updateBlock"]) =>
+      call(taskRouter.updateBlock, input, { context }),
   };
 }
 
@@ -353,6 +361,202 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(byId(tasks, other.id).subtaskPosition).toBe(0);
     // Reordering isn't an edit: the update time orders the Inbox.
     expect(byId(tasks, draft.id).updatedAt).toEqual(draft.updatedAt);
+  });
+
+  const at = (startDate: string) => ({
+    durationMinutes: 60,
+    startDate,
+    startTime: "09:00:00",
+  });
+
+  test("a subtask's blocks must stay inside its parent's dates", async () => {
+    const api = await newUser();
+    const parent = await api.create(project);
+    const subtask = await api.create({
+      ...at("2026-12-11"),
+      parentTaskId: parent.id,
+      title: "Draft",
+    });
+    const { blocks } = await api.split({
+      blocks: [at("2026-12-11"), at("2026-12-14")],
+      taskId: subtask.id,
+    });
+    const whole = await api.create({
+      ...at("2026-12-20"),
+      parentTaskId: parent.id,
+      title: "Proofread",
+    });
+    const refused = [
+      api.split({
+        blocks: [at("2026-12-20"), at("2026-12-21")],
+        taskId: whole.id,
+      }),
+      api.addBlock({ block: at("2026-12-21"), taskId: subtask.id }),
+      // In upper case, which Postgres matches too.
+      api.updateBlock({
+        block: { startDate: "2026-12-09" },
+        blockId: blocks[0]?.id.toUpperCase() ?? "",
+        taskId: subtask.id,
+      }),
+    ];
+    for (const error of await Promise.all(refused.map(failure))) {
+      expect(error.code).toBe("BAD_REQUEST");
+      expect(error.message).toContain("2026-12-10 to 2026-12-20");
+    }
+    const subtasks = await api.list({ parentTaskId: parent.id });
+    expect(byId(subtasks, subtask.id).blocks).toEqual(blocks);
+    expect(byId(subtasks, whole.id).blocks).toEqual([]);
+  });
+
+  test("a parent's last block can't be deleted when its day would leave a subtask outside", async () => {
+    const api = await newUser();
+    const parent = await api.create({ ...project, ...at("2026-12-10") });
+    await api.create({
+      parentTaskId: parent.id,
+      startDate: "2026-12-11",
+      title: "Outline",
+    });
+    const { blocks } = await api.split({
+      blocks: [at("2026-12-10"), at("2026-12-11"), at("2026-12-12")],
+      taskId: parent.id,
+    });
+    const [first, second, last] = blocks.map(({ id }) => ({
+      blockId: id,
+      taskId: parent.id,
+    }));
+    if (!(first && second && last)) {
+      return expect.unreachable();
+    }
+    await api.deleteBlock(first);
+    await api.deleteBlock(second);
+
+    const error = await failure(
+      api.deleteBlock({ ...last, blockId: last.blockId.toUpperCase() })
+    );
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toContain("Outline");
+    expect(
+      byId(await api.list({}), parent.id).blocks.map(({ id }) => id)
+    ).toEqual([last.blockId]);
+  });
+
+  test("a subtask's last block can't be deleted when it was worked outside the parent's dates", async () => {
+    const api = await newUser();
+    const parent = await api.create(project);
+    const subtask = await api.create({
+      ...at("2026-12-11"),
+      parentTaskId: parent.id,
+      title: "Draft",
+    });
+    const { blocks } = await api.addBlock({
+      block: at("2026-12-14"),
+      taskId: subtask.id,
+      workedMinutes: 60,
+    });
+    await api.update({
+      id: parent.id,
+      scope: "this",
+      task: { startDate: "2026-12-13" },
+    });
+    const [worked, open] = blocks.map(({ id }) => ({
+      blockId: id,
+      taskId: subtask.id,
+    }));
+    if (!(worked && open)) {
+      return expect.unreachable();
+    }
+    await api.deleteBlock(open);
+
+    const error = await failure(api.deleteBlock(worked));
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toContain("2026-12-13 to 2026-12-20");
+  });
+
+  test("an overdue parent can't be split while a subtask is on its start day", async () => {
+    const api = await newUser();
+    const parent = await api.create({ ...project, ...at("2026-12-22") });
+    await api.create({
+      parentTaskId: parent.id,
+      startDate: "2026-12-22",
+      title: "Read",
+    });
+    const error = await failure(
+      api.split({
+        blocks: [at("2026-12-22"), at("2026-12-23")],
+        taskId: parent.id,
+      })
+    );
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.message).toContain("Read");
+  });
+
+  test("moving subtasks inside moves their planned blocks and keeps the worked ones", async () => {
+    const api = await newUser();
+    const parent = await api.create(project);
+    const subtask = await api.create({
+      ...at("2026-12-11"),
+      parentTaskId: parent.id,
+      title: "Draft",
+    });
+    await api.addBlock({
+      block: { ...at("2026-12-19"), startTime: "14:00:00" },
+      taskId: subtask.id,
+      workedMinutes: 60,
+    });
+    await api.addBlock({
+      block: { ...at("2026-12-20"), durationMinutes: 30 },
+      taskId: subtask.id,
+    });
+
+    // Only the worked block is outside these.
+    await api.update({
+      id: parent.id,
+      scope: "this",
+      task: { startDate: "2026-12-13" },
+    });
+    const shrink = {
+      id: parent.id,
+      scope: "this",
+      task: { dueDate: "2026-12-18" },
+    } as const;
+    expect((await failure(api.update(shrink))).message).toContain("Draft");
+
+    const changed = await api.update({ ...shrink, moveSubtasksInside: true });
+    const moved = byId(changed, subtask.id);
+    expect(moved.blocks.map(({ startDate }) => startDate.toString())).toEqual([
+      "2026-12-11",
+      "2026-12-18",
+      "2026-12-18",
+    ]);
+    // Both open blocks are on the 18th now, so the 9 AM one is next.
+    expect(moved.durationMinutes).toBe(30);
+    expect(moved.startTime?.toString()).toBe("09:00:00");
+  });
+
+  test("a parent that moves on to its next block doesn't leave its subtasks outside", async () => {
+    const api = await newUser();
+    const parent = await api.create({ ...project, ...at("2026-12-10") });
+    const subtask = await api.create({
+      parentTaskId: parent.id,
+      startDate: "2026-12-11",
+      title: "Outline",
+    });
+    const worked = await api.addBlock({
+      block: at("2026-12-15"),
+      taskId: parent.id,
+      workedMinutes: 60,
+    });
+    expect(worked.startDate?.toString()).toBe("2026-12-15");
+
+    const renamed = await Promise.all(
+      [parent.id, subtask.id].map((id) =>
+        api.update({ id, scope: "this", task: { title: "Renamed" } })
+      )
+    );
+    expect(renamed.flat().map(({ title }) => title)).toEqual([
+      "Renamed",
+      "Renamed",
+    ]);
   });
 
   test("deleting a parent deletes its subtasks", async () => {

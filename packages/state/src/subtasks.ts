@@ -3,7 +3,11 @@ import type {
   TaskChanges,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
+import type { TaskDates } from "@kompose/api/routers/task/subtasks";
+import {
+  isSubtaskInsideParent,
+  subtaskBounds,
+} from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
@@ -12,8 +16,6 @@ import { formatDuration, formatScheduledAt } from "./temporal-utils";
  * apps say about them. The rules are the server's; see "Subtasks" in
  * documents/state.md.
  */
-
-type Dates = Pick<Task, "dueDate" | "startDate">;
 
 /** A task's subtasks, in their order: as set, then as added. */
 export function subtasksOf(tasks: readonly Task[], parentId: string): Task[] {
@@ -33,17 +35,16 @@ const SHORT_DATE = { day: "numeric", month: "short" } as const;
  * project 4 range: start Dec 10 - due Dec 20", naming only the ends it has.
  */
 export function outsideParent(
-  dates: Dates,
-  parent: Dates & Pick<Task, "title">
+  dates: TaskDates,
+  parent: TaskDates & Pick<Task, "title">
 ): string | null {
   if (isSubtaskInsideParent(dates, parent)) {
     return null;
   }
+  const { dueDate, startDate } = subtaskBounds(parent);
   const ends = [
-    parent.startDate &&
-      `start ${parent.startDate.toLocaleString(undefined, SHORT_DATE)}`,
-    parent.dueDate &&
-      `due ${parent.dueDate.toLocaleString(undefined, SHORT_DATE)}`,
+    startDate && `start ${startDate.toLocaleString(undefined, SHORT_DATE)}`,
+    dueDate && `due ${dueDate.toLocaleString(undefined, SHORT_DATE)}`,
   ].filter(Boolean);
   return `Outside ${parent.title || "its parent"} range: ${ends.join(" - ")}`;
 }
@@ -139,7 +140,12 @@ export function questionBeforeUpdate(
   }
   const { dueDate = task.dueDate, startDate = task.startDate } = update.task;
   const outside = subtasks.filter(
-    (subtask) => !isSubtaskInsideParent(subtask, { dueDate, startDate })
+    (subtask) =>
+      !isSubtaskInsideParent(subtask, {
+        blocks: task.blocks,
+        dueDate,
+        startDate,
+      })
   );
   if (update.moveSubtasksInside === undefined && outside.length > 0) {
     return {

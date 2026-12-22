@@ -36,6 +36,24 @@ function publishTasksEvent(userId: string) {
 }
 
 export const taskRouter = {
+  addBlock: os.addBlock.effect(function* ({ input, context, errors }) {
+    const task = yield* TaskService.use((service) =>
+      service.addTaskBlock(
+        context.user.id,
+        input.taskId,
+        input.block,
+        input.workedMinutes
+      )
+    ).pipe(
+      Effect.catchTags({
+        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        TaskNotFoundError: sendAs(errors.NOT_FOUND),
+      })
+    );
+    yield* publishTasksEvent(context.user.id);
+    return normalizeTaskTags(task);
+  }),
+
   create: os.create.effect(function* ({ input, context, errors }) {
     const tasks = yield* TaskService.use((service) =>
       service.createTask(context.user.id, {
@@ -56,6 +74,19 @@ export const taskRouter = {
     );
     yield* publishTasksEvent(context.user.id);
     return null;
+  }),
+
+  deleteBlock: os.deleteBlock.effect(function* ({ input, context, errors }) {
+    const task = yield* TaskService.use((service) =>
+      service.deleteTaskBlock(context.user.id, input.taskId, input.blockId)
+    ).pipe(
+      Effect.catchTags({
+        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        TaskNotFoundError: sendAs(errors.NOT_FOUND),
+      })
+    );
+    yield* publishTasksEvent(context.user.id);
+    return normalizeTaskTags(task);
   }),
 
   get: os.get.effect(function* ({ input, context, errors }) {
@@ -92,6 +123,19 @@ export const taskRouter = {
     return null;
   }),
 
+  split: os.split.effect(function* ({ input, context, errors }) {
+    const task = yield* TaskService.use((service) =>
+      service.splitTask(context.user.id, input.taskId, input.blocks)
+    ).pipe(
+      Effect.catchTags({
+        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        TaskNotFoundError: sendAs(errors.NOT_FOUND),
+      })
+    );
+    yield* publishTasksEvent(context.user.id);
+    return normalizeTaskTags(task);
+  }),
+
   update: os.update.effect(function* ({ input, context, errors }) {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }
@@ -109,5 +153,18 @@ export const taskRouter = {
     );
     yield* publishTasksEvent(context.user.id);
     return tasks.map(normalizeTaskTags);
+  }),
+
+  updateBlock: os.updateBlock.effect(function* ({ input, context, errors }) {
+    const task = yield* TaskService.use((service) =>
+      service.updateTaskBlock(context.user.id, input)
+    ).pipe(
+      Effect.catchTags({
+        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        TaskNotFoundError: sendAs(errors.NOT_FOUND),
+      })
+    );
+    yield* publishTasksEvent(context.user.id);
+    return normalizeTaskTags(task);
   }),
 };

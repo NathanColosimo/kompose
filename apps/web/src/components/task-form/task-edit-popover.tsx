@@ -315,10 +315,12 @@ export function TaskEditPopover({
             />
             <TaskCreateForm
               // Starts today, or on the nearest day inside the parent's dates.
-              initialValues={moveSubtaskInsideParent(
-                { dueDate: null, startDate: today },
-                shown
-              )}
+              initialValues={{
+                startDate: moveSubtaskInsideParent(
+                  { blocks: [], dueDate: null, startDate: today },
+                  shown
+                ).startDate,
+              }}
               onCreated={() => setIsAddingSubtask(false)}
               parent={shown}
             />
@@ -513,7 +515,7 @@ function TaskEditForm({
   const dueDate = useWatch({ control, name: "dueDate" });
   const recurrence = useWatch({ control, name: "recurrence" });
   const datesError = parent
-    ? outsideParent({ dueDate, startDate }, parent)
+    ? outsideParent({ blocks: task.blocks, dueDate, startDate }, parent)
     : null;
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
   // One level deep, and a repeating task has no subtasks.
@@ -845,7 +847,9 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
-  const datesError = parent ? outsideParent(values, parent) : null;
+  const datesError = parent
+    ? outsideParent({ ...values, blocks: [] }, parent)
+    : null;
   const blocked =
     Boolean(values.recurrence && !values.startDate) || datesError !== null;
   const canCreate = Boolean(text || values.links.length) && !blocked;

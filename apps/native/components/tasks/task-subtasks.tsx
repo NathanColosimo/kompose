@@ -153,7 +153,7 @@ export function TaskSubtasks({
     params: {
       parentId: parent.id,
       startDate: moveSubtaskInsideParent(
-        { dueDate: null, startDate: today },
+        { blocks: [], dueDate: null, startDate: today },
         parent
       ).startDate?.toString(),
       without: "repeat",

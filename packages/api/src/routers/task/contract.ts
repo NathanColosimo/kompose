@@ -5,7 +5,12 @@ import {
   taskStatusEnum,
   taskUpdateSchema,
 } from "@kompose/db/schema/task";
-import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
+import { taskBlockSelectSchema } from "@kompose/db/schema/task-block";
+import {
+  instantSchema,
+  plainDateSchema,
+  plainTimeSchema,
+} from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
 import type { Temporal } from "temporal-polyfill";
 import z from "zod";
@@ -31,6 +36,11 @@ const tagIdsSchema = z.array(z.uuidv7());
 const tagsSchema = z.array(tagSelectSchemaWithIcon);
 
 export const taskSelectSchemaWithTags = taskSelectSchema.extend({
+  blocks: z
+    .array(taskBlockSelectSchema)
+    .describe(
+      "The task's scheduled blocks, earliest first. While it has any, startDate, startTime and durationMinutes copy its next open block."
+    ),
   tags: tagsSchema,
 });
 
@@ -96,6 +106,17 @@ export function completedAtChange(
     return {};
   }
   return { completedAt: nextStatus === "done" ? now : null };
+}
+
+/**
+ * The block a task's own startDate, startTime and durationMinutes copy: its
+ * earliest unconfirmed block, or its latest once every block is confirmed.
+ * `blocks` are earliest first, as the API lists them.
+ */
+export function mirroredBlock<T extends { workedMinutes: number | null }>(
+  blocks: readonly T[]
+): T | undefined {
+  return blocks.find((block) => block.workedMinutes === null) ?? blocks.at(-1);
 }
 
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
@@ -190,7 +211,7 @@ export const updateTask = oc
       moveSubtasksInside: z
         .boolean()
         .describe(
-          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates to the nearest day inside instead of refusing the update."
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates, and their unconfirmed blocks, to the nearest day inside instead of refusing the update."
         )
         .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
@@ -226,6 +247,82 @@ export const reorderSubtasks = oc
   )
   .output(z.null());
 
+const blockSlotSchema = z.object({
+  durationMinutes: z.int().min(1).describe("Length in minutes."),
+  startDate: plainDateSchema.describe("Local date, YYYY-MM-DD."),
+  startTime: plainTimeSchema.describe("Local start time, HH:mm:ss."),
+});
+
+/** A block's place on the calendar. */
+export type BlockSlot = z.output<typeof blockSlotSchema>;
+
+const workedMinutesSchema = z
+  .int()
+  .min(0)
+  .describe("Minutes the user worked in the block; 0 means they didn't.");
+
+const taskBlockErrors = { BAD_REQUEST: {}, ...taskNotFound };
+
+export const splitTaskInput = z.object({
+  blocks: z.array(blockSlotSchema).min(2).max(50),
+  taskId: z.uuidv7(),
+});
+
+const splitTask = oc
+  .errors(taskBlockErrors)
+  .input(splitTaskInput)
+  .output(taskSelectSchemaWithTags);
+
+export const addTaskBlockInput = z.object({
+  block: blockSlotSchema,
+  taskId: z.uuidv7(),
+  workedMinutes: workedMinutesSchema
+    .optional()
+    .describe(
+      "Also confirms the block the task shows now (its earliest unconfirmed one, or its own slot while it has no blocks) with the minutes the user worked in it; 0 means they didn't. Leave out to add the block alone."
+    ),
+});
+
+const addTaskBlock = oc
+  .errors(taskBlockErrors)
+  .input(addTaskBlockInput)
+  .output(taskSelectSchemaWithTags);
+
+/**
+ * In lower case, as stored: the service finds the block among the task's by
+ * comparing strings, where Postgres would match either case.
+ */
+const blockIdSchema = z.uuidv7().toLowerCase();
+
+export const updateTaskBlockInput = z.object({
+  block: blockSlotSchema
+    .extend({
+      workedMinutes: workedMinutesSchema
+        .nullable()
+        .describe(
+          "Minutes the user worked in the block; 0 means they didn't, null makes it unconfirmed again."
+        ),
+    })
+    .partial()
+    .refine((block) => Object.keys(block).length > 0, {
+      error: "Give at least one field to change.",
+    }),
+  blockId: blockIdSchema,
+  taskId: z.uuidv7(),
+});
+
+export type UpdateTaskBlockInput = z.output<typeof updateTaskBlockInput>;
+
+const updateTaskBlock = oc
+  .errors(taskBlockErrors)
+  .input(updateTaskBlockInput)
+  .output(taskSelectSchemaWithTags);
+
+const deleteTaskBlock = oc
+  .errors(taskBlockErrors)
+  .input(z.object({ blockId: blockIdSchema, taskId: z.uuidv7() }))
+  .output(taskSelectSchemaWithTags);
+
 export const parseLink = oc
   .errors({
     UNPROCESSABLE_CONTENT: { message: "Couldn't load details for this link." },
@@ -234,13 +331,17 @@ export const parseLink = oc
   .output(linkMetaSchema);
 
 export const taskContract = {
+  addBlock: addTaskBlock,
   create: createTask,
   delete: deleteTask,
+  deleteBlock: deleteTaskBlock,
   get: getTask,
   list: listTasks,
   parseLink,
   reorderSubtasks,
+  split: splitTask,
   update: updateTask,
+  updateBlock: updateTaskBlock,
 };
 
 export type TaskListParams = z.infer<typeof listTasksParamsSchema>;

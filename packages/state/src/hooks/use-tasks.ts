@@ -93,6 +93,7 @@ export function useTaskMutations() {
 
       const optimisticId = uuidv7();
       const optimisticTask: Task = {
+        blocks: [],
         completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
