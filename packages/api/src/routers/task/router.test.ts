@@ -113,6 +113,9 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       updatedAt: before.updatedAt,
     });
     expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
+
+    const tagged = await update(before.id, { tagIds: [] });
+    expect(tagged.updatedAt.equals(before.updatedAt)).toBe(false);
   });
 
   test("completedAt follows status changes and nothing else", async () => {

@@ -32,9 +32,12 @@ and the task side of the calendar's create popover. It is
   draft.
 - Mark done includes unsaved edits in the same write, after choosing scope
   when needed.
-- Save writes every field. A change from elsewhere while the editor is open
-  (another device, the assistant) therefore shows in each field not edited
-  here; an edited field keeps the edit.
+- Save writes only the fields edited in it, and nothing when none was. A
+  change from elsewhere (another device, the assistant) that hasn't arrived
+  yet stays, and so do the notes of a series' other days when only its tags
+  change. One that arrives while the editor is open shows in each field not
+  edited here; an edited field keeps the edit. Notes and checklist are one
+  field.
 - The editor is part of its row or block and is lost with it. While it is
   open, the lists keep the row where it was (`keepRowsAtom`) and the hours
   grid keeps its layout (`GridEditContext`). A new place that shows tasks
