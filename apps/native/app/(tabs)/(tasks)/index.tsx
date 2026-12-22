@@ -468,12 +468,13 @@ function TaskList({
   const laterRows = React.useDeferredValue(rows);
   const laterSelected = React.useDeferredValue(selected);
   const laterCompleting = React.useDeferredValue(completing);
-  const source = isShown ? items : laterItems;
+  const isStaged = listTop !== null;
+  // A touched list too: right after a launch its deferred tasks are still none.
+  const source = isShown || isStaged ? items : laterItems;
 
   const waiting = listTop === null ? OFF_SCREEN : staged(listTop);
-  const isPlaced = listTop !== null && (laterRows > 0 || source.length === 0);
   React.useLayoutEffect(() => {
-    if (isPlaced) {
+    if (isStaged) {
       scheduleOnUI(() => {
         // The next frame: this comes just before iOS moves the list.
         requestAnimationFrame(() => {
@@ -484,7 +485,7 @@ function TaskList({
         });
       });
     }
-  }, [isPlaced, list, press]);
+  }, [isStaged, list, press]);
   const pressStyle = useAnimatedStyle(() => ({
     opacity: isListHidden(press.get(), list) ? 0 : 1,
   }));
@@ -507,7 +508,10 @@ function TaskList({
           hiddenTagId={isTag && !search ? list : null}
           isShown={isShown}
           items={source}
-          limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
+          // At once from finger down: the tap shows it, built or not.
+          limit={
+            isShown || isStaged ? Math.max(laterRows, FIRST_ROWS) : laterRows
+          }
           onShowButtons={onShowButtons}
           search={search}
           selected={isShown ? selected : laterSelected}
