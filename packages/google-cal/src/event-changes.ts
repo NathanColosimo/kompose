@@ -65,9 +65,12 @@ export function changesFromEvent(
   const text = (value: string | undefined) =>
     value === undefined ? leftOut : value || null;
   const { conferenceData, end, recurrence, start } = event;
-  // A new repeat's days are in the zone sent with it, and one event can lack a
-  // zone. A series keeps its own: the web sends its calendar's.
-  const isNewRepeat = scope === "this" && Boolean(recurrence?.length);
+  // An event keeps its own zone, where the editors show a repeat's days: the
+  // web sends its calendar's. One that never repeated can have none, or UTC.
+  const isNewRepeat =
+    scope === "this" &&
+    Boolean(recurrence?.length) &&
+    [undefined, "UTC"].includes(current.start.timeZone);
   const inZone = (time: EventTime, { timeZone }: EventTime) =>
     timeZone && time.dateTime && !isNewRepeat ? { ...time, timeZone } : time;
   const isTimeKept =
