@@ -10,7 +10,8 @@ export const MINUTES_STEP = 15;
  * A draggable's listeners, for presses that start on the element itself.
  * React bubbles a portal's events to its React parents, so a press inside
  * an editor opened from the element would otherwise start dragging it.
- * Control-click is left out: on a Mac it opens the context menu.
+ * Control-click is left out: on a Mac it opens the context menu. So is a
+ * finger, which scrolls.
  */
 export function ownPresses(
   listeners: DraggableSyntheticListeners
@@ -25,7 +26,8 @@ export function ownPresses(
         // A press's target is always a node; the event type says less.
         if (
           event.currentTarget.contains(event.target as Node) &&
-          !("ctrlKey" in event && event.ctrlKey)
+          !("ctrlKey" in event && event.ctrlKey) &&
+          !("pointerType" in event && event.pointerType === "touch")
         ) {
           handler(event);
         }
