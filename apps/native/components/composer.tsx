@@ -19,6 +19,7 @@ import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
+import { useInspectorOver } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
@@ -216,6 +217,7 @@ export function Composer({
   value: string;
 }) {
   const insets = useSafeAreaInsets();
+  const inspectorOver = useInspectorOver();
   const { isDarkColorScheme } = useColorScheme();
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
@@ -310,7 +312,7 @@ export function Composer({
       <GestureDetector gesture={pan}>
         <Animated.View
           className="absolute bottom-0"
-          style={[{ left: MARGIN, right: MARGIN }, riding]}
+          style={[{ left: MARGIN, right: inspectorOver + MARGIN }, riding]}
         >
           <View
             accessibilityElementsHidden={!isOpen}
