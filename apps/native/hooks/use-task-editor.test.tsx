@@ -58,10 +58,15 @@ let editor: ReturnType<typeof useTaskEditor>;
 /** Whether ✓ was lit, in each drawing. */
 let lit: boolean[];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
-function Editor({ edits }: { edits: TaskEdits }) {
-  ({ updateTask } = useTaskMutations());
+/** The route: its copy of the task is drawn a moment after the list's. */
+function Page({ edits }: { edits: TaskEdits }) {
   const { data = [] } = useTasksQuery();
-  const task = data.find(({ id }) => id === "trip") ?? trip;
+  return (
+    <Editor edits={edits} task={data.find(({ id }) => id === "trip") ?? trip} />
+  );
+}
+function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
+  ({ updateTask } = useTaskMutations());
   editor = useTaskEditor({
     editsState: useState(edits),
     initialDraft: draftFromTask(task),
@@ -73,7 +78,8 @@ function Editor({ edits }: { edits: TaskEdits }) {
   return null;
 }
 
-let isOffline = false;
+/** The answer to every update. */
+let updated: Promise<Task[]>;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** Opens a task's page, with the answers to its creates to come. */
@@ -95,12 +101,12 @@ async function open(opened = trip, edits: TaskEdits = {}) {
           return Promise.resolve(server);
         }
         writes.push([method, input]);
-        if (method === "update" && isOffline) {
-          return Promise.reject(new Error("fetch failed: offline"));
-        }
         if (method === "update") {
           const { task } = input as { task: Pick<Task, "description"> };
-          server = { ...server, ...task };
+          return updated.then((tasks) => {
+            server = { ...server, ...task };
+            return tasks;
+          });
         }
         return method === "create" ? created.promise : Promise.resolve([]);
       },
@@ -108,10 +114,11 @@ async function open(opened = trip, edits: TaskEdits = {}) {
   });
   alert.mockClear();
   lit = [];
+  updated = Promise.resolve([]);
   createRoot({ addEventListener: mock(), nodeType: 9 }).render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <Editor edits={edits} />
+        <Page edits={edits} />
       </QueryClientProvider>
     </Provider>
   );
@@ -213,13 +220,19 @@ test.each([
   }
 );
 
-test("a tick that couldn't be saved leaves ✓ to save it", async () => {
+test("a tick that couldn't be saved stays for ✓, with a title typed meanwhile", async () => {
   await open();
-  isOffline = true;
-  editor.arrangeChecklist("- [ ] Book the ferry\n- [x] Pack");
+  const answer = Promise.withResolvers<Task[]>();
+  updated = answer.promise;
+  tick("Pack");
   await settled();
-  isOffline = false;
-  expect(editor.draft.description).toContain("[x] Pack");
+  editor.updateDraft((current) => ({ ...current, title: "Trip to Oslo" }));
+  answer.reject(new Error("fetch failed: offline"));
+  await settled();
+  expect(editor.draft).toMatchObject({
+    description: "- [ ] Book the ferry\n- [x] Pack",
+    title: "Trip to Oslo",
+  });
   expect(editor.hasChanges).toBe(true);
 });
 
@@ -234,6 +247,15 @@ test.each([
       created.resolve([]);
     },
     what: "a new subtask",
+  },
+  {
+    edit: async ({ created }: Awaited<ReturnType<typeof open>>) => {
+      await move("Book the ferry");
+      tick("Pack");
+      await settled();
+      created.reject(new Error("fetch failed: offline"));
+    },
+    what: "a tick and a subtask that failed",
   },
   {
     edit: async () => {

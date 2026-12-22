@@ -27,7 +27,6 @@ export function asWritten(description: string) {
 export function useTaskChecklist({
   changeDescription,
   description,
-  onSaved,
   onSubtaskFailed,
   task,
 }: {
@@ -35,8 +34,6 @@ export function useTaskChecklist({
   changeDescription: (change: (current: string) => string) => void;
   /** As the form has it. */
   description: string;
-  /** A change made here is in the saved list. */
-  onSaved?: () => void;
   onSubtaskFailed: (title: string, message: string) => void;
   task: Task | null;
 }) {
@@ -79,14 +76,11 @@ export function useTaskChecklist({
    */
   function arrangeChecklist(arranged: string) {
     if (task && asWritten(description) === asWritten(shownSaved)) {
-      updateTask.mutate(
-        {
-          id: task.id,
-          scope: "this",
-          task: { description: withMovingItems(arranged) },
-        },
-        { onSuccess: onSaved }
-      );
+      updateTask.mutate({
+        id: task.id,
+        scope: "this",
+        task: { description: withMovingItems(arranged) },
+      });
     }
     showNext(arranged);
   }
@@ -131,9 +125,7 @@ export function useTaskChecklist({
       )
     );
     // A failure has been shown, and leaves Save to try again.
-    await takeOffChecklist
-      .mutateAsync({ id, item })
-      .then(onSaved, () => undefined);
+    await takeOffChecklist.mutateAsync({ id, item }).catch(() => undefined);
     stopMoving();
   }
 
