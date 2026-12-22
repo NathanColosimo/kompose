@@ -95,6 +95,14 @@ test("a following edit with new defaults cannot silently revert on day 53", () =
   expect(auditTaskSeries([master, row(2), ...tail], now)).toMatchObject([
     { review: ["uncertain defaults"] },
   ]);
+  const completed = [master, row(2), ...tail].map((task) => ({
+    ...task,
+    status: "done" as const,
+    isException: true,
+  }));
+  expect(auditTaskSeries(completed, now)).toMatchObject([
+    { review: ["uncertain defaults"] },
+  ]);
   expect(
     auditTaskSeries(
       [{ ...master, status: "done", isException: true }, ...rows.slice(1)],

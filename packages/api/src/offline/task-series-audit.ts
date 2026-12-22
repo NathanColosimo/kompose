@@ -55,14 +55,6 @@ export function needsSnapshot(master: Row, row: Row) {
   return row.isException || row.status !== "todo" || !sameDefaults(row, master);
 }
 
-// Legacy following edits changed every later non-exception without
-// recording a new rule. Never silently resume the old defaults at the cap.
-function latestDefault(rows: Row[]) {
-  return rows
-    .filter((row) => !row.isException && row.startDate)
-    .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))[0];
-}
-
 function inspectSeries(
   seriesId: string,
   rows: Row[],
@@ -110,7 +102,9 @@ function inspectSeries(
     );
   }
   const base = defaults(master);
-  const latest = latestDefault(rows);
+  // Completion sets isException too. The final date can still carry
+  // a following edit that must not silently revert after the old cap.
+  const latest = rows.find((row) => row.startDate?.equals(last));
   const corroborated = rows.some(
     (row) => row !== master && sameDefaults(row, master)
   );
