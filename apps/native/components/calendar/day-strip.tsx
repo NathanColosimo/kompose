@@ -268,10 +268,17 @@ export function DayStripRow({
   /** Drawn over the days. It places itself: a slot's day is `slot * dayWidth` from the left. */
   over?: ReactNode;
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
-  /** A day drawn over its neighbours, while a task is dragged out of it. */
+  /** A day drawn over its neighbours, for the parts of its lifted block. */
   raisedDay?: string;
 }) {
   const { count, days, dayWidth, stripStyle } = pager;
+  // It stays on top until another day is raised. To lower it, React Native
+  // moves its view, and iOS drops the touch that put the block down: a hold on
+  // another block of that day never picked it up.
+  const [topDay, setTopDay] = useState(raisedDay);
+  if (raisedDay && raisedDay !== topDay) {
+    setTopDay(raisedDay);
+  }
   const first = days[0]?.slot ?? 0;
   const last = days.at(-1)?.slot ?? 0;
   return (
@@ -302,7 +309,7 @@ export function DayStripRow({
                   (day.slot - (days[index - 1]?.slot ?? day.slot - 1) - 1) *
                   dayWidth,
                 width: dayWidth,
-                zIndex: day.key === raisedDay ? 1 : 0,
+                zIndex: day.key === topDay ? 1 : 0,
               }}
             >
               {children(day)}
