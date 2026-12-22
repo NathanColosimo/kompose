@@ -30,6 +30,7 @@ mock.module("@/lib/auth-client", () => ({
             readSession = listener;
             return mock();
           },
+          value: { data: null, isPending: true },
         },
       },
     },

@@ -13,7 +13,8 @@ let asked: { queryClient: QueryClient; userId: string } | undefined;
  * sixth of a second later. Settles once that has left, or without a session.
  */
 export const launchReadsAsked = new Promise<unknown>((resolve) => {
-  const stop = authClient.$store.atoms.session.listen(({ data, isPending }) => {
+  const { session } = authClient.$store.atoms;
+  const read = ({ data, isPending }: typeof session.value) => {
     if (!data && isPending) {
       return;
     }
@@ -30,7 +31,10 @@ export const launchReadsAsked = new Promise<unknown>((resolve) => {
     // Each request first reads the cookie, and reads wait in line. Once this
     // one is done, theirs are too. If it fails, the app still has to open.
     setTimeout(() => authClient.getCookie().then(resolve, resolve), 0);
-  });
+  };
+  const stop = session.listen(read);
+  // `listen` only tells of changes: a hot reload finds the session read.
+  read(session.value);
 });
 
 /** A user's query client. At launch, the one their data was asked for with. */
