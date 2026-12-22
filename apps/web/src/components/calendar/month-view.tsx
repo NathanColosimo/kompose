@@ -39,10 +39,10 @@ import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
 
-/** The day number's row, above the bars. */
-const NUMBER_ROW_PX = 26;
-const BAR_PX = 18;
-const BAR_GAP_PX = 2;
+/** In rem, to grow with the text: the day number's row, then its bars. */
+const NUMBER_ROW = 1.625;
+const BAR = 1.125;
+const BAR_GAP = 0.125;
 /** The days after an empty one its list shows. */
 const NEXT_DAYS = 3;
 
@@ -93,6 +93,7 @@ export function MonthView() {
 
   // How many bars a day has room for, from the weeks' drawn height.
   const [weekHeight, setWeekHeight] = useState<number | null>(null);
+  const [rem, setRem] = useState(16);
   const measureWeeks = useCallback((weeksElement: HTMLElement | null) => {
     if (!weeksElement) {
       return;
@@ -100,6 +101,10 @@ export function MonthView() {
     const observer = new ResizeObserver(([entry]) => {
       if (entry) {
         setWeekHeight(entry.contentRect.height / MONTH_WEEKS);
+        // The weekday names' height changes with it, and so the weeks'.
+        setRem(
+          Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+        );
       }
     });
     observer.observe(weeksElement);
@@ -108,7 +113,7 @@ export function MonthView() {
   const lines =
     weekHeight === null
       ? 0
-      : Math.floor((weekHeight - NUMBER_ROW_PX) / (BAR_PX + BAR_GAP_PX));
+      : Math.floor((weekHeight / rem - NUMBER_ROW) / (BAR + BAR_GAP));
 
   // The selected day's button, for the arrow keys (once it is drawn, as it
   // may be in another month) and for Escape to come back to.
@@ -243,8 +248,7 @@ function WeekRow({
   week: Temporal.PlainDate[];
 }) {
   const { bars, days } = weekBars(week, items, lines, month);
-  const lineTop = (line: number) =>
-    NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
+  const lineTop = (line: number) => `${NUMBER_ROW + line * (BAR + BAR_GAP)}rem`;
   // Over the whole row (the row is its positioned parent), in its first
   // cell, as a row holds only cells. The days' labels count what is on
   // them: screen readers skip the bars.
@@ -256,7 +260,7 @@ function WeekRow({
               className={cn("absolute", bar.isOutside && "opacity-40")}
               key={bar.key}
               style={{
-                height: BAR_PX,
+                height: `${BAR}rem`,
                 left: daysWide(bar.column),
                 // A bar that runs on meets its next part.
                 paddingLeft: bar.continuesBefore ? 0 : 2,
@@ -277,7 +281,7 @@ function WeekRow({
               key={week[column]?.toString()}
               style={{
                 left: daysWide(column),
-                top: NUMBER_ROW_PX + 2,
+                top: `${NUMBER_ROW + BAR_GAP}rem`,
                 width: daysWide(1),
               }}
             >
@@ -291,7 +295,7 @@ function WeekRow({
             more > 0 ? (
               <span
                 className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]",
+                  "text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5",
                   week[column]?.month !== month.month && "opacity-40"
                 )}
                 key={week[column]?.toString()}
@@ -373,7 +377,7 @@ function openEnds({ continuesAfter, continuesBefore }: WeekBar): CSSProperties {
 }
 
 const BAR_CLASS =
-  "block h-full truncate rounded-[4px] pr-1 text-[11px] leading-4 font-medium";
+  "block h-full truncate rounded-[4px] pr-1 text-[0.6875rem] leading-4 font-medium";
 
 function MonthBar({ bar }: { bar: WeekBar }) {
   const ends = cn(
