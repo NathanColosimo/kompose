@@ -412,6 +412,30 @@ describe("English words in the shipped parser", () => {
   });
 
   test.each([
+    ["Errands", "Errands", null],
+    ["Bills", "Bills", null],
+    ["Side project", "Side project", null],
+    ["Christmas", undefined, "2026-12-25"],
+    ["Mother's Day", undefined, "2027-05-09"],
+    ["Weekend", undefined, "2026-10-24"],
+    ["Mar", undefined, "2027-03-01"],
+    ["Phantom task", undefined, null],
+    ["Not this one", undefined, null],
+  ])("%s alone is the title", (input, tag, date) => {
+    const tags = [...TAGS, { id: "Bills", name: "Bills" }];
+    const result = parse(input, { now, tags });
+    expect([
+      result.title,
+      result.tags[0]?.name,
+      result.startDate?.toString() ?? null,
+    ]).toEqual([input, tag, date]);
+  });
+
+  test("a link alone leaves the title to its page", () => {
+    expect(parse("https://example.com/recipe", { now }).title).toBe("");
+  });
+
+  test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
     ["set alarm for 7", "Set alarm for 7", null, null, null],

@@ -664,6 +664,15 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+/**
+ * "Christmas" or "Errands" alone is the title too, and still the day or the
+ * tag. A link alone leaves the title empty: its page has one.
+ */
+function titleOf(prose: string, links: string[], text: string) {
+  const title = cleanField(prose).replace(LEADING_TO_PATTERN, "");
+  return sentence(title || (links.length === 0 ? text.trim() : ""));
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -718,7 +727,7 @@ export function resolveFields({
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,
     startTime: repeat?.time ?? start?.time ?? null,
-    title: sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, "")),
+    title: titleOf(prose.T, links, text),
   };
 }
 
