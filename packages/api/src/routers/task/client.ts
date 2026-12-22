@@ -577,8 +577,8 @@ function buildRecurringTaskRows(
 
 /**
  * Insert rows for occurrences of a series built from an edited task. Each
- * field takes the edit's value, else the task's, and due dates keep the
- * series' start-to-due offset.
+ * field takes the edit's value, else the task's. Due dates keep the edit's
+ * start-to-due offset, or the task's when the edit leaves its due date alone.
  */
 function buildOccurrenceRowsFromTask(params: {
   input: TaskUpdateInput;
@@ -603,7 +603,9 @@ function buildOccurrenceRowsFromTask(params: {
     description,
     dueDate: getDueDateForOccurrence({
       baseDueDate: dueDate,
-      baseStartDate: params.seriesStartDate,
+      baseStartDate:
+        (isSame(dueDate, task.dueDate) && task.startDate) ||
+        params.seriesStartDate,
       occurrenceDate: date,
     }),
     durationMinutes,
@@ -646,9 +648,11 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
   // The first new occurrence is the new series master.
   const seriesMasterId = uuidv7();
   const seriesStartDate = input.startDate ?? task.startDate;
+  const dates = generateOccurrences(recurrence, seriesStartDate);
   const taskRows = buildOccurrenceRowsFromTask({
     input,
-    occurrenceDates: generateOccurrences(recurrence, seriesStartDate),
+    // A pattern can end before its first day. Then the task is all that's left.
+    occurrenceDates: dates.length > 0 ? dates : [seriesStartDate],
     seriesMasterId,
     seriesStartDate,
     task,
