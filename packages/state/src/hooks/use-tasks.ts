@@ -30,6 +30,7 @@ import {
 } from "../atoms/tasks";
 import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
+import { isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
@@ -286,7 +287,13 @@ export function useTaskMutations() {
       if (context?.undoable) {
         changeUndoStep(context.undoable.id, () => []);
       }
-      if (undoes) {
+      // Not when refused: it would stand before the older steps for good. And
+      // when the action wasn't saved either, there's nothing left to undo.
+      if (
+        undoes &&
+        !isRefused(err) &&
+        undoUpdates(undoes, listedTasks()).length > 0
+      ) {
         changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
       }
       /** What the list holds of everything the edit would write. */
@@ -320,13 +327,17 @@ export function useTaskMutations() {
       id,
       moveSubtasksInside,
       offersUndo,
-      task: { tagIds, ...fields },
+      task,
       scope,
     }: TaskUpdateVariables) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
+      const { status } = task;
+      if (scope !== "this" && !status) {
         return;
       }
+      // "This and following" shows once the server has made the other days,
+      // except a tick, which is this day's alone.
+      const { tagIds, ...fields }: TaskUpdateVariables["task"] =
+        scope === "this" ? task : { status };
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];

@@ -222,7 +222,7 @@ export const dropRowsAtom = atom(null, (_get, set, taskId: string) =>
  * Ticks a task, or takes its tick back. It's saved on the press: the phone
  * waits a beat first, but here a tab can be closed right after.
  */
-export function useToggleDone({ offersUndo = true } = {}) {
+export function useToggleDone() {
   const { updateTaskOrAsk } = useTaskMutations();
   const keepRows = useSetAtom(keepRowsAtom);
   return useCallback(
@@ -230,7 +230,7 @@ export function useToggleDone({ offersUndo = true } = {}) {
       const before = keepRows(id);
       updateTaskOrAsk({
         id,
-        offersUndo,
+        offersUndo: true,
         scope: "this",
         task:
           before && before.status !== status
@@ -240,6 +240,6 @@ export function useToggleDone({ offersUndo = true } = {}) {
             : { status: status === "done" ? "todo" : "done" },
       });
     },
-    [keepRows, offersUndo, updateTaskOrAsk]
+    [keepRows, updateTaskOrAsk]
   );
 }

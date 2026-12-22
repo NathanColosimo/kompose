@@ -27,3 +27,11 @@ export function errorMessage(error: unknown): string {
 export function isUnauthorized(error: Error): boolean {
   return error instanceof ORPCError && error.code === "UNAUTHORIZED";
 }
+
+/**
+ * Whether the server refused a change of a task, as it would each time: those
+ * are all the errors its contract declares. Google's has some that pass.
+ */
+export function isRefused(error: Error): boolean {
+  return error instanceof ORPCError && error.defined;
+}

@@ -61,9 +61,19 @@ export function CalendarHotkeys() {
 
   useHotkeys(
     "mod+z",
-    () => undoLast(),
-    // The browser's own would change the last field typed in.
-    { ...hotkeyOptions, preventDefault: true },
+    (event) => {
+      // There's no redo, so holding the key takes back one.
+      if (!event.repeat) {
+        undoLast();
+      }
+    },
+    {
+      ...hotkeyOptions,
+      // The browser's own would change the last field typed in.
+      preventDefault: true,
+      // By its letter: a German keyboard has Z where a US one has Y.
+      useKey: true,
+    },
     [undoLast]
   );
 

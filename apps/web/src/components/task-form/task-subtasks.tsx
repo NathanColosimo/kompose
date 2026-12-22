@@ -111,8 +111,7 @@ export function TaskSubtasks({
 }
 
 function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
-  // It stays where it is, and a second click takes it back.
-  const toggleDone = useToggleDone({ offersUndo: false });
+  const toggleDone = useToggleDone();
   const {
     isDragging,
     listeners,

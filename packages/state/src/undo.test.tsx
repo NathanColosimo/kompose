@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
-import { createORPCClient } from "@orpc/client";
+import { createORPCClient, ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -62,7 +62,7 @@ let store: ReturnType<typeof createStore>;
 let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
 let notice: UndoNotice | null;
 let errors: string[];
-let sent: { id: string; task: TaskChanges }[];
+let sent: { id: string; scope: string; task: TaskChanges }[];
 /** Answers the server's saves from now on; by default at once. */
 let answer: () => Promise<unknown>;
 
@@ -150,6 +150,51 @@ test("undo puts back a task and only the subtasks finished with it, times and al
   expect(notice).toEqual({ message: "Undone: Completed “Trip”" });
 });
 
+test("undoing a Done leaves what was edited in the same save", async () => {
+  await settle(() =>
+    update({
+      completeOpenSubtasks: true,
+      id: "trip",
+      moveSubtasksInside: true,
+      offersUndo: true,
+      scope: "this",
+      task: { startDate: day("2026-12-24"), status: "done", title: "Rome" },
+    })
+  );
+  // The one that was done already only moved.
+  expect(notice).toMatchObject({
+    detail: "And its subtask",
+    message: "Completed “Rome”",
+  });
+  await settle(undoLast);
+  const moved = { startDate: day("2026-12-24") };
+  expect(list()).toMatchObject([
+    { ...trip, ...moved, title: "Rome" },
+    { ...pack, ...moved },
+    { ...moved, status: "done" },
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("a Done saved for this and following days is undone for this one", async () => {
+  await settle(() =>
+    update({
+      id: "trip",
+      offersUndo: true,
+      scope: "following",
+      task: { durationMinutes: 90, status: "done" },
+    })
+  );
+  expect(notice?.message).toBe("Completed “Trip”");
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({
+    id: "trip",
+    scope: "this",
+    task: { completedAt: null, status: "todo" },
+  });
+  expect(list()?.[0]).toEqual(trip);
+});
+
 test("each undo takes back the one before it, and nothing is left after the first", async () => {
   await settle(() => move(day("2026-12-20")));
   await settle(() => move(null));
@@ -209,6 +254,41 @@ test("when an undo isn't saved for one of the tasks, that one can be undone agai
   expect(errors).toEqual(["offline"]);
 });
 
+test("an undo the server refuses doesn't stand before the older ones", async () => {
+  await settle(() => move(day("2026-12-20")));
+  await settle(finishAll);
+  answer = () =>
+    Promise.reject(
+      Object.assign(new ORPCError("NOT_FOUND"), { defined: true })
+    );
+  await settle(undoLast);
+  answer = () => Promise.resolve([]);
+  await settle(undoLast);
+  expect(sent.at(-1)?.task).toMatchObject({ startDate: trip.startDate });
+});
+
+test("neither a tick nor its undo saved leaves nothing to undo", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () => saved.promise;
+  await settle(finishAll);
+  await settle(undoLast);
+  await settle(() => saved.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.undo).toBeUndefined();
+});
+
+test("a task stays where it is when its old day would move a subtask planned since", async () => {
+  await settle(() => move(day("2026-11-20")));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) =>
+      task.id === "pack" ? { ...task, startDate: day("2026-11-25") } : task
+    )
+  );
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+});
+
 test("a task moved again elsewhere stays there", async () => {
   await settle(() => move(day("2026-12-20")));
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
@@ -249,6 +329,13 @@ test("the notice says where a task went, and why an overdue one is still in Toda
       startTime: Temporal.PlainTime.from("15:00"),
     }).replaceAll("\u202f", " ")
   ).toBe("Moved “Trip” to Sat, Dec 26 at 3:00 PM");
+  // A finished one isn't there for its due date.
+  expect(
+    say(
+      { startDate: today.add({ days: 1 }) },
+      { dueDate: today.subtract({ days: 2 }), status: "done" }
+    )
+  ).toBe("Moved “Trip” to tomorrow");
   expect(say({ durationMinutes: 90 })).toBe("Made “Trip” 1h 30m long");
   expect(say({ status: "todo" }, { status: "done" })).toBe(
     "Marked “Trip” as not done"
