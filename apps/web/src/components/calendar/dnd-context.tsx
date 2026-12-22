@@ -397,9 +397,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleSidebarDrop = useCallback(
     (data: DragData, sidebarData?: SidebarDropData) => {
-      if (data.type === "task") {
-        handleTaskUnschedule(data.task, sidebarData);
+      if (data.type !== "task") {
+        return;
       }
+
+      handleTaskUnschedule(data.task, sidebarData);
     },
     [handleTaskUnschedule]
   );
