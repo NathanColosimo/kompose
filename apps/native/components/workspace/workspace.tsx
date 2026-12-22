@@ -17,6 +17,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useMemo,
   useState,
 } from "react";
@@ -584,6 +585,13 @@ function WorkspaceContent({
       jumpTo(column);
     }
   };
+  // ✕ takes the search's field away without a blur (the sidebar's `onBlur`).
+  const onSearchChange = useEffectEvent(() => {
+    if (store.get(taskSearchAtom) === null) {
+      bringToFront("(calendar)");
+    }
+  });
+  useEffect(() => store.sub(taskSearchAtom, () => onSearchChange()), [store]);
   // Settings is drawn from its first opening on, so a page opened in it is
   // still there the next time.
   const [settingsDrawn, setSettingsDrawn] = useState(false);
