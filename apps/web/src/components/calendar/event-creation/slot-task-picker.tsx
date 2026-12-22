@@ -1,7 +1,10 @@
 "use client";
 
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
-import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  timezoneAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -12,9 +15,9 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDuration, formatPlan } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { CalendarDays, Clock, Repeat } from "lucide-react";
+import { CalendarClock, CalendarDays, Clock, Repeat } from "lucide-react";
 import { useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
@@ -42,6 +45,8 @@ function TaskChoice({
   const isPastDue =
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
+  const planned = formatPlan(task, today, useAtomValue(timezoneAtom));
+  const PlannedIcon = task.seriesMasterId ? Repeat : CalendarClock;
   return (
     <CommandItem onSelect={() => onPick(task)} value={task.id}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -51,15 +56,10 @@ function TaskChoice({
             <Clock className="size-3" />
             {formatDuration(task.durationMinutes)}
           </span>
-          {/* A repeating task's occurrences share a title and length. */}
-          {task.seriesMasterId && task.startDate ? (
+          {planned ? (
             <span className="flex items-center gap-1">
-              <Repeat className="size-3" />
-              {formatPlainDate(task.startDate, {
-                day: "numeric",
-                month: "short",
-                weekday: "short",
-              })}
+              <PlannedIcon className="size-3" />
+              {planned}
             </span>
           ) : null}
           {task.dueDate ? (

@@ -259,7 +259,7 @@ function relativeDayWord(daysAway: 0 | 1, locale?: string): string {
  * within the coming week ("Sat"), else the date ("Nov 21"), so tasks a week
  * apart never read the same.
  */
-export function formatPlannedDay(
+function formatPlannedDay(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate,
   locale?: string
@@ -294,6 +294,26 @@ export function formatScheduledAt(
   });
   const gap = daysAway >= 0 && daysAway < 7 ? " " : ", ";
   return `${formatPlannedDay(date, today, locale)}${gap}${clock}`;
+}
+
+/** When a task is planned for: "Sat 10:00 AM", or "Sat" with no time. */
+export function formatPlan(
+  task: {
+    startDate: Temporal.PlainDate | null;
+    startTime: Temporal.PlainTime | null;
+  },
+  today: Temporal.PlainDate,
+  timeZone: string
+): string | null {
+  if (!task.startDate) {
+    return null;
+  }
+  return task.startTime
+    ? formatScheduledAt(
+        task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
+        today
+      )
+    : formatPlannedDay(task.startDate, today);
 }
 
 interface EventRange {

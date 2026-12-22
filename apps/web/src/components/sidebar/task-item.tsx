@@ -9,11 +9,7 @@ import {
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import {
-  formatDuration,
-  formatPlannedDay,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDuration, formatPlan } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -42,29 +38,6 @@ interface TaskItemProps {
   /** Whether the list has it under Overdue, for its due date or its plan. */
   isOverdue?: boolean;
   task: Task;
-}
-
-/** When it's planned for: its day and time, or its day if that's news here. */
-function plannedText({
-  isDayListed,
-  task: { dueDate, startDate, startTime, status },
-  timeZone,
-  today,
-}: TaskItemProps & { timeZone: string; today: Temporal.PlainDate }) {
-  if (!startDate) {
-    return null;
-  }
-  if (startTime) {
-    return formatScheduledAt(
-      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
-      today
-    );
-  }
-  // The line has no room for two dates, and a day alone on a finished task
-  // would read as the day it was finished.
-  return isDayListed || dueDate || status === "done"
-    ? null
-    : formatPlannedDay(startDate, today);
 }
 
 export const TaskItem = memo(function TaskItemInner({
@@ -112,9 +85,12 @@ export const TaskItem = memo(function TaskItemInner({
     });
   }
 
-  const planned = plannedText({ isDayListed, task, timeZone, today });
-
   const isDone = task.status === "done";
+  // A day alone on a finished task would read as the day it was finished.
+  const planned =
+    task.startTime || !(isDayListed || isDone)
+      ? formatPlan(task, today, timeZone)
+      : null;
   const checklist = checklistProgress(task.description);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isPastDue =

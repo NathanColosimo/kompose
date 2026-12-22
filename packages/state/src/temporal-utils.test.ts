@@ -6,7 +6,7 @@ import {
   formatClockTime,
   formatDuration,
   formatEventWhen,
-  formatPlannedDay,
+  formatPlan,
   formatScheduledAt,
   formatTimeRange,
   moveEventStart,
@@ -211,7 +211,12 @@ describe("formatScheduledAt", () => {
 
   test("says the same day for a task with no time", () => {
     const said = ["2026-10-26", "2026-11-09", "2026-11-14", "2027-01-04"].map(
-      (day) => formatPlannedDay(Temporal.PlainDate.from(day), today, "en-US")
+      (day) =>
+        formatPlan(
+          { startDate: Temporal.PlainDate.from(day), startTime: null },
+          today,
+          "America/New_York"
+        )
     );
     expect(said).toEqual(["Oct 26", "Today", "Sat", "Jan 4, 2027"]);
   });
