@@ -4,6 +4,7 @@ import {
   CreateCalendarInputSchema,
   CreateEventInputSchema,
   EventSchema,
+  NewEventInputSchema,
   RecurrenceScopeSchema,
 } from "@kompose/google-cal/schema";
 import { oc } from "@orpc/contract";
@@ -102,7 +103,7 @@ export const getEvent = google.input(GetEventInputSchema).output(EventSchema);
 export const CreateEventInputSchemaFull = z.object({
   accountId: z.string(),
   calendarId: z.string(),
-  event: CreateEventInputSchema,
+  event: NewEventInputSchema,
 });
 
 export const createEvent = google

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
 import {
@@ -13,7 +12,10 @@ import {
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
-import type { UpdateGoogleEventVariables } from "./use-google-event-mutations";
+import type {
+  CreateGoogleEventVariables,
+  UpdateGoogleEventVariables,
+} from "./use-google-event-mutations";
 import {
   createGoogleEventMutationOptions,
   deleteGoogleEventMutationOptions,
@@ -284,10 +286,11 @@ test("a failed optimistic update keeps a newer copy of the event", async () => {
 
 // --- create ---
 
-const lunch: CreateEventInput = {
+const lunch: CreateGoogleEventVariables = {
   ...calendar,
   event: {
     end: { dateTime: "2026-11-09T12:30:00-05:00" },
+    id: "lunch",
     start: { dateTime: "2026-11-09T12:00:00-05:00" },
     summary: "Lunch",
   },
@@ -302,7 +305,7 @@ const lunch: CreateEventInput = {
 async function create(params: {
   answer: () => Promise<unknown>;
   held?: { failureMessage?: string };
-  input?: CreateEventInput;
+  input?: CreateGoogleEventVariables;
 }) {
   const told: Error[] = [];
   const queryClient = new QueryClient();
@@ -347,15 +350,15 @@ test("a failed create says what failed, in the editor's words", async () => {
 
 test("a failed create takes back only the event it added", async () => {
   const { after, whileSent } = await create({ answer: failed });
-  // The stand-in showed while the create was out.
+  // The event showed while the create was out.
   expect(whileSent).toEqual([
     [{ id: "other" }, expect.objectContaining({ summary: "Lunch" })],
   ]);
   expect(after).toEqual([{ id: "other" }, { id: "new" }]);
 });
 
-test("a create's stand-in gives way to the server's copy", async () => {
-  const saved = { ...lunch.event, id: "lunch" };
+test("a new event gives way to the server's copy", async () => {
+  const saved = { ...lunch.event, htmlLink: "https://example.com/lunch" };
   const { after } = await create({ answer: () => Promise.resolve(saved) });
   expect(after).toEqual([{ id: "other" }, saved, { id: "new" }]);
 });
@@ -372,7 +375,7 @@ test("a create leaves cached search hits alone and marks them stale", async () =
   queryClient.setQueryData(search, [standup]);
   const server = stubbedServer(queryClient, "create", () => {
     expect(queryClient.getQueryData(search)).toEqual([standup]);
-    return Promise.resolve({ ...lunch.event, id: "lunch" });
+    return Promise.resolve(lunch.event);
   });
   const observer = new MutationObserver(
     queryClient,
@@ -384,8 +387,8 @@ test("a create leaves cached search hits alone and marks them stale", async () =
   expect(queryClient.getQueryState(search)?.isInvalidated).toBe(true);
 });
 
-test("a repeating create shows no stand-in: its meetings come with the refetch", async () => {
-  const weekly: CreateEventInput = {
+test("a repeating create shows nothing at first: its meetings come with the refetch", async () => {
+  const weekly: CreateGoogleEventVariables = {
     ...lunch,
     event: { ...lunch.event, recurrence: ["RRULE:FREQ=WEEKLY"] },
   };

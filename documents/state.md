@@ -59,9 +59,19 @@ file's own comments.
   event isn't moved under the editor mid-save.
 - **What changes the cache before the server answers:** only a one-off
   create, an unheld update of one occurrence, and a delete. A failure takes
-  back only that change (the stand-in; each list's old copy, where the edit
+  back only that change (the new event; each list's old copy, where the edit
   still shows; the removed event, to the lists it left), so what a refetch
   brought meanwhile stays.
+- **A new event has its Google ID from the start** (`newGoogleEventId`), so
+  a drag or an open editor points at the same event before and after Google
+  has it. A change to an event waits for its earlier ones, the create
+  included (`afterEarlierWrites`). If the create fails meanwhile, the change
+  isn't sent, and only the create's failure is told. Saving once more, from
+  an editor that stayed open, creates the event again first.
+- **A list read while one of the calendar's events is being saved is
+  dropped** (`use-google-events.ts`): it can be from before the change, and
+  would undo it on screen. So every write must read the list again once
+  it's done.
 - **A move to another calendar changes nothing in the cache first**
   (`use-move-google-event-mutation.ts`), then refetches both calendars'
   events and series.

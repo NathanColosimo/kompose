@@ -2,7 +2,10 @@ import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
@@ -121,6 +124,7 @@ export function useBlockMenus({
                       colorId: event.colorId,
                       description: event.description,
                       end: event.end,
+                      id: newGoogleEventId(),
                       location: event.location,
                       start: event.start,
                       summary: event.summary,
