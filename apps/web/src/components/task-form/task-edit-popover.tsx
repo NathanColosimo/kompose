@@ -988,6 +988,8 @@ export function TaskCreateForm({
       }}
     >
       <TaskFields
+        // The form is shown in an open editor, where nothing else focuses it.
+        autoFocus={Boolean(parent)}
         canRepeat={!parent}
         datesError={datesError}
         loadingLinks={linkQueries.some((query) => query.isPending)}
@@ -1015,6 +1017,7 @@ export function TaskCreateForm({
 }
 
 function TaskFields({
+  autoFocus = false,
   canRepeat = true,
   datesError,
   hasBlocks = false,
@@ -1028,6 +1031,7 @@ function TaskFields({
   subtasks,
   timeSection,
 }: {
+  autoFocus?: boolean;
   /** False for a subtask, and a task with subtasks or blocks: none may repeat. */
   canRepeat?: boolean;
   /** Why the dates can't be saved, under them. */
@@ -1057,6 +1061,7 @@ function TaskFields({
     <>
       <div>
         <Input
+          autoFocus={autoFocus}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
           value={values.title}

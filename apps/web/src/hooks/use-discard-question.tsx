@@ -1,5 +1,6 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useSetAtom } from "jotai";
+import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   AlertDialog,
@@ -17,7 +18,8 @@ interface Exit {
   hasChanges: () => boolean | undefined;
 }
 
-const openEditor = () =>
+/** The open task or event editor, or form that creates one. */
+export const openEditor = () =>
   document.querySelector<HTMLElement>('[data-editor][data-state="open"]');
 
 /**
@@ -87,10 +89,10 @@ export function useDiscardQuestion(close: Exit) {
 }
 
 /**
- * While an editor is open: stops a click on the page behind it from dropping
- * its changes. Radix reports a click outside only once the page has acted on
- * it, and another list or week takes the editor away with it. Also keeps the
- * field last in use, which the click takes focus from.
+ * While an editor with changes is open, a click on the page behind it asks,
+ * and does nothing else. Radix reports a click outside only once the page has
+ * acted on it, and another list or week takes the editor away with it.
+ * `fieldRef` is the field last in use, which a way out can take focus from.
  */
 function EditorGuard({
   close,
@@ -98,19 +100,17 @@ function EditorGuard({
   leave,
 }: {
   close: Exit;
-  fieldRef: React.RefObject<HTMLElement | null>;
+  fieldRef: RefObject<HTMLElement | null>;
   leave: () => void;
 }) {
-  const handleClick = useEffectEvent((e: Event) => {
-    if (openEditor() && close.hasChanges()) {
-      e.preventDefault();
-      e.stopPropagation();
-      leave();
+  const stop = useEffectEvent((e: Event) => {
+    if (!(openEditor() && close.hasChanges())) {
+      return;
     }
-  });
-  const handleFocus = useEffectEvent(({ target }: FocusEvent) => {
-    if (target instanceof HTMLElement && target.closest("[data-editor]")) {
-      fieldRef.current = target;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "click") {
+      leave();
     }
   });
   useEffect(() => {
@@ -118,14 +118,21 @@ function EditorGuard({
     // on the document: there it would run before dnd-kit, which stops the
     // click that ends a drag.
     const dashboard = document.querySelector("[data-dashboard-layout]");
-    const onClick = (e: Event) => handleClick(e);
-    const onFocus = (e: FocusEvent) => handleFocus(e);
-    dashboard?.addEventListener("click", onClick, true);
-    document.addEventListener("focusin", onFocus);
-    return () => {
-      dashboard?.removeEventListener("click", onClick, true);
-      document.removeEventListener("focusin", onFocus);
+    const onPress = (e: Event) => stop(e);
+    const onFocus = ({ target }: FocusEvent) => {
+      if (target instanceof HTMLElement && target.closest("[data-editor]")) {
+        fieldRef.current = target;
+      }
     };
-  }, []);
+    document.addEventListener("focusin", onFocus);
+    // The calendar's empty slots act on the press.
+    dashboard?.addEventListener("mousedown", onPress, true);
+    dashboard?.addEventListener("click", onPress, true);
+    return () => {
+      document.removeEventListener("focusin", onFocus);
+      dashboard?.removeEventListener("mousedown", onPress, true);
+      dashboard?.removeEventListener("click", onPress, true);
+    };
+  }, [fieldRef]);
   return null;
 }
