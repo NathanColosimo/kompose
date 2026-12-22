@@ -69,8 +69,6 @@ function EventSearchResults({
   query: string;
   today: Temporal.PlainDate;
 }) {
-  const search = useEventSearch(query, today);
-  const { error, isSearching, refetch } = search;
   const timeZone = useAtomValue(timezoneAtom);
   const background = useColor("background");
   const coming = useMemo(
@@ -83,6 +81,8 @@ function EventSearchResults({
       }),
     [allDayEvents, timedEvents, timeZone, today]
   );
+  const search = useEventSearch(query, today, coming);
+  const { error, isSearching, refetch } = search;
   const rows = query ? search.rows : coming;
 
   const renderRow = ({ item: row }: { item: SearchRow }) => {

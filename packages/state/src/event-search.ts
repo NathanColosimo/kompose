@@ -56,6 +56,22 @@ export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
   });
 }
 
+/** The events with `query` among a last search's and those in `rows`. */
+export function loadedMatches(
+  events: GoogleEventWithSource[],
+  rows: SearchRow[],
+  query: string
+): GoogleEventWithSource[] {
+  const loaded = rows.flatMap((row) =>
+    "item" in row ? [row.item.source] : []
+  );
+  return [
+    ...new Map(
+      [...events, ...loaded].map((source) => [eventKey(source), source])
+    ).values(),
+  ].filter(({ event }) => !missingWords(searchedTexts(event), query));
+}
+
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {
   return (type === "allDay" ? item.date : item.start.toPlainDate()).equals(day);
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
@@ -111,8 +112,12 @@ export function CommandBarContent({
         value={search}
       />
       <CommandList
-        // Rows above the pinned one that creates a task stop clear of it.
-        className="[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36"
+        className={cn(
+          // Rows above the pinned one that creates a task stop clear of it.
+          "[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36",
+          // One height, since the server's events come after the device's.
+          view === "search-events" && "min-h-80"
+        )}
       >
         {view === "root" && (
           <CommandBarRoot

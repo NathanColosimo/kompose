@@ -11,7 +11,8 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "../atoms/google-data";
 import { useStateConfig } from "../config";
-import { searchRows } from "../event-search";
+import type { SearchRow } from "../event-search";
+import { loadedMatches, searchRows } from "../event-search";
 import { getGoogleEventsByCalendarQueryKey } from "../google-calendar-query-keys";
 import { startOfDayZoned } from "../temporal-utils";
 
@@ -32,10 +33,15 @@ function typingPause(signal: AbortSignal): Promise<void> {
 /** Nothing found, as one list so a blank search changes nothing. */
 const NO_EVENTS: GoogleEventWithSource[] = [];
 
-/** The error is the caller's to show, and `options` are each query's. */
+/**
+ * Until every calendar has answered, the matches are from the last answer and
+ * from `loaded`, rows the device has anyway. The error is the caller's to
+ * show, and `options` are each query's.
+ */
 export function useEventSearch(
   query: string,
   today: Temporal.PlainDate,
+  loaded: SearchRow[],
   options?: { retry: boolean }
 ) {
   const { orpc } = useStateConfig();
@@ -118,8 +124,17 @@ export function useEventSearch(
   }
 
   const rows = useMemo(
-    () => searchRows({ calendars, events, timeZone, today }),
-    [calendars, events, timeZone, today]
+    () =>
+      searchRows({
+        calendars,
+        events:
+          query === "" || found.isAnswered
+            ? events
+            : loadedMatches(events, loaded, query),
+        timeZone,
+        today,
+      }),
+    [calendars, events, found.isAnswered, loaded, query, timeZone, today]
   );
   return {
     error: found.error,

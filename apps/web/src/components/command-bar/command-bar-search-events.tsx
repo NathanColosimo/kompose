@@ -166,8 +166,8 @@ export function CommandBarSearchEvents({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const query = search.trim();
-  const found = useEventSearch(query, today);
   const coming = useComingRows(today);
+  const found = useEventSearch(query, today, coming.rows);
 
   const rows = query ? found.rows : coming.rows;
   const groups = useMemo(() => dayGroups(rows), [rows]);

@@ -171,6 +171,7 @@ function FoundEvents({
   const { error, rows: searched } = useEventSearch(
     query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
     today,
+    coming,
     { retry: false }
   );
   const events = foundGroups({
