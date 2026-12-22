@@ -50,23 +50,27 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
-        {time}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block truncate",
-            struck && "text-muted-foreground line-through"
-          )}
-        >
-          {title}
+      {/* With large text on a phone the title goes under the time, as
+          beside it there'd be room for a letter or two. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+        <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+          {time}
         </span>
-        {details ? (
-          <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
-            {details}
+        <span className="min-w-0 flex-1 basis-32">
+          <span
+            className={cn(
+              "block truncate",
+              struck && "text-muted-foreground line-through"
+            )}
+          >
+            {title}
           </span>
-        ) : null}
+          {details ? (
+            <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
+              {details}
+            </span>
+          ) : null}
+        </span>
       </span>
     </>
   );
