@@ -67,7 +67,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         className="phone-sheet max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]"
-        overlayClassName="phone:hidden"
+        overlayClassName="phone-sheet-dim"
       >
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>

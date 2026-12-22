@@ -232,7 +232,13 @@ function CreationChooser({
       return;
     }
     slot.style.scrollMarginBlock = `8px ${Math.max(covered, 0) + 8}px`;
-    slot.scrollIntoView({ block: "nearest" });
+    const isCalm = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    slot.scrollIntoView({
+      behavior: isCalm ? "instant" : "smooth",
+      block: "nearest",
+    });
   };
 
   useHotkeys(

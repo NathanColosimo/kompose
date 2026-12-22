@@ -270,6 +270,7 @@
     &:has(.phone-sheet-actions:first-child) {
       scroll-padding-block: 4rem 0.5rem;
     }
+    cursor: auto;
     border-radius: 1rem 1rem 0 0;
     translate: none;
     transition: transform 300ms var(--sheet-ease);
@@ -301,8 +302,46 @@
 }
 [data-radix-popper-content-wrapper]:has(> .phone-sheet) {
   @variant phone {
+    cursor: pointer;
     transform: none !important;
     will-change: auto !important;
+    &::before {
+      z-index: -1;
+      content: "";
+    }
+  }
+}
+
+/* What a sheet leaves in sight is dimmed, and a tap on it closes the sheet.
+   Radix waits for the click, which Safari on iPhone sends for a tap on plain
+   page only under a pointer cursor. It hangs on the sheet's own wrapper: a
+   `body:has()` restyles the whole page as the sheet starts to move. */
+[data-radix-popper-content-wrapper]:has(> .phone-sheet)::before,
+.phone-sheet-dim {
+  @variant phone {
+    @apply backdrop-blur-none;
+    position: fixed;
+    inset: 0;
+    cursor: pointer;
+    background: rgb(0 0 0 / 35%);
+    transition: opacity 200ms ease-out;
+    @variant starting {
+      opacity: 0;
+    }
+  }
+}
+[data-radix-popper-content-wrapper]:has(
+  > .phone-sheet[data-state="closed"]
+)::before,
+.phone-sheet-dim[data-state="closed"] {
+  @variant phone {
+    pointer-events: none;
+    animation: dim-out 200ms ease-out forwards;
+  }
+}
+@keyframes dim-out {
+  to {
+    opacity: 0;
   }
 }
 @keyframes sheet-out {
@@ -329,40 +368,6 @@
       margin: -1rem -1rem 0;
       border-top: 0;
       border-bottom: 1px solid var(--border);
-    }
-  }
-}
-
-/* A new event's sheet scrolls to its slot. */
-[data-hours-scroller] {
-  @variant phone {
-    body:has(.phone-sheet[data-state="open"]) & {
-      scroll-behavior: smooth;
-    }
-  }
-}
-
-/* What a sheet leaves in sight is dimmed, and a tap on it closes the sheet.
-   Radix waits for the click, which Safari on iPhone sends for a tap on plain
-   page only under a pointer cursor. */
-[data-dashboard-layout] {
-  @variant phone {
-    &::after {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-      pointer-events: none;
-      content: "";
-      background: rgb(0 0 0 / 35%);
-      opacity: 0;
-      transition: opacity 200ms ease-out;
-    }
-    body:has(.phone-sheet[data-state="open"]) & {
-      cursor: pointer;
-      &::after {
-        pointer-events: auto;
-        opacity: 1;
-      }
     }
   }
 }
