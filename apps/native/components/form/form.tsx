@@ -15,9 +15,9 @@ import type {
 import {
   Keyboard,
   LayoutAnimation,
+  TextInput as NativeTextInput,
   Pressable,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -31,6 +31,7 @@ import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
@@ -271,7 +272,7 @@ export function FormItem({
 }) {
   const reveal = React.useContext(RevealContext);
   function onLayout({ currentTarget }: LayoutChangeEvent) {
-    const field = TextInput.State.currentlyFocusedInput();
+    const field = NativeTextInput.State.currentlyFocusedInput();
     if (
       field &&
       typeof currentTarget !== "number" &&

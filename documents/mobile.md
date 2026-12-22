@@ -353,9 +353,12 @@ The app isn't released on Android yet: CI builds and ships iOS only.
 
 - **A part that differs is an `.android.tsx` file next to the iOS one,**
   not a `Platform.OS` branch in shared code. Its exports are typed
-  `typeof Ios.X`, so the two take the same props.
+  `typeof Ios.X`, so the two take the same props, except where iOS's is
+  React Native's own.
 - **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
   a file that has an `.android.tsx` next to it.
+- **A text field is `components/ui/text-input`'s,** not React Native's:
+  on Android that one hides the words you select, or is teal.
 - **A tablet gets the phone's layout.** The iPad's workspace
   (`useIsWorkspace`) hasn't been built for Android.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
