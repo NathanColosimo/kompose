@@ -48,6 +48,28 @@ test("every block of a deep pile keeps its left edge in view", () => {
   expect(lefts).toEqual([0, 9, 18, 27, 36, 40, 44, 48]);
 });
 
+test("a wide day has them side by side, while each has room to be read", () => {
+  expect(
+    laid(
+      750,
+      item("delivery", at(9), at(12)),
+      item("open house", at(9), at(12)),
+      item("brunch", at(10), at(12)),
+      // Five at once, one more than fit.
+      item("a", at(14), at(17)),
+      item("b", at(14), at(17)),
+      item("c", at(14), at(17)),
+      item("d", at(14), at(17)),
+      item("e", at(15), at(16))
+    ).across
+  ).toMatchObject({
+    brunch: [500, 250],
+    delivery: [0, 250],
+    e: [9, 735],
+    "open house": [250, 250],
+  });
+});
+
 test("those with no lane are bars, and the lanes leave them room", () => {
   expect(
     laid(

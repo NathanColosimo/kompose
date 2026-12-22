@@ -16,6 +16,9 @@
  * still running when it starts, and runs to the right edge. So a long block
  * keeps its full width, and a meeting that starts inside it sits on top with
  * a small indent, leaving the block's edge (and its title, above) in view.
+ *
+ * A wide day needn't cover anything: items that overlap, directly or through
+ * others, are one group where no more than `maxBeside` run at once.
  */
 
 /** Items starting closer together than this sit side by side. */
@@ -184,6 +187,24 @@ function groupItems(sorted: DrawnItem[]): Group[] {
     });
   }
   return groups;
+}
+
+/** All or none of the items that overlap: lanes can't change partway down one. */
+function groupBeside(sorted: DrawnItem[], maxBeside: number): Group[] {
+  const runs: Group[] = [];
+  for (const item of sorted) {
+    const latest = runs.at(-1);
+    if (latest?.members.some((member) => itemsOverlap(member, item))) {
+      latest.members.push(item);
+    } else {
+      runs.push({ depth: 0, members: [item], start: item.startMinutes });
+    }
+  }
+  return runs.flatMap((run) => {
+    const options = { maxColumns: maxBeside + 1, resumes: false };
+    const { lanes } = lanesOf(run.members, options);
+    return lanes.length > maxBeside ? groupItems(run.members) : run;
+  });
 }
 
 /** When a later, deeper group first covers `item`, in minutes from its start. */
@@ -372,9 +393,10 @@ function layoutGroup(
 export function calculateCollisionLayout(
   items: PositionedItem[],
   {
+    maxBeside = 1,
     maxColumns = Number.POSITIVE_INFINITY,
     resumes = true,
-  }: Partial<LaneOptions> = {}
+  }: Partial<LaneOptions> & { maxBeside?: number } = {}
 ): Map<string, ItemLayout> {
   const drawn = items.map((item) => ({
     ...item,
@@ -394,7 +416,7 @@ export function calculateCollisionLayout(
   const zIndexOf = new Map(sorted.map((item, index) => [item.id, index + 1]));
 
   const result = new Map<string, ItemLayout>();
-  const groups = groupItems(sorted);
+  const groups = groupBeside(sorted, maxBeside);
   for (const [index, group] of groups.entries()) {
     layoutGroup(
       group,
