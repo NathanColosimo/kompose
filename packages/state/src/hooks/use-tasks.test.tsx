@@ -11,9 +11,10 @@ import { createStore, Provider } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import type { FailedSave, StateConfig } from "../config";
 import { stateConfigAtom } from "../config";
+import { refreshQueries } from "../refresh-queries";
 import { useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -314,4 +315,75 @@ test.each([
           .join(", ")
       )
   ).toEqual([...writes.shows]);
+});
+
+test("a reload during a write doesn't undo it, and the last write reads again", async () => {
+  const ticked = Promise.withResolvers<unknown>();
+  const deleted = Promise.withResolvers<unknown>();
+  const reads: PromiseWithResolvers<unknown>[] = [];
+  const call = ([, name]: readonly string[]): Promise<unknown> => {
+    if (name === "list") {
+      reads.push(Promise.withResolvers());
+      return reads.at(-1)?.promise as Promise<unknown>;
+    }
+    return name === "delete" ? deleted.promise : ticked.promise;
+  };
+  const answer = (...tasks: string[]) =>
+    act(() =>
+      reads.at(-1)?.resolve(
+        tasks.map((task) => {
+          const [id, status] = task.split(" ");
+          return { id, status };
+        })
+      )
+    );
+  const client = await renderRow(call);
+  const list = new QueryObserver(
+    client,
+    tasksQueryOptions(createORPCClient<AppRouterClient>({ call }))
+  );
+  list.subscribe(() => undefined);
+  const shown = () =>
+    list.getCurrentResult().data?.map(({ id, status }) => `${id} ${status}`);
+  await answer("milk todo", "mom todo");
+  expect(shown()).toEqual(["milk todo", "mom todo"]);
+
+  await act(() => {
+    updateTask.mutate({ id: "milk", scope: "this", task: { status: "done" } });
+    deleteTask.mutate({ id: "mom", scope: "this" });
+  });
+  // As live updates do when the first of two saves is announced.
+  await act(() => {
+    refreshQueries(client, TASKS_QUERY_KEY, "all");
+  });
+  await answer("milk todo", "mom todo");
+  expect(shown()).toEqual(["milk done"]);
+
+  await act(() => ticked.resolve([]));
+  expect(reads).toHaveLength(2);
+  await act(() => deleted.resolve(undefined));
+  expect(reads).toHaveLength(3);
+  await answer("milk done", "dad todo");
+  expect(shown()).toEqual(["milk done", "dad todo"]);
+});
+
+// "Make subtask" does both: it adds the subtask and takes the item off its
+// parent's checklist.
+test("an edit that fails after an add did leaves the add out", async () => {
+  const client = await renderRow(() => Promise.reject(new Error("offline")));
+  const parent = { description: "- [ ] Call mom", id: "trip", tags: [] };
+  client.setQueryData<unknown[]>(TASKS_QUERY_KEY, [parent]);
+  await act(async () => {
+    await Promise.allSettled([
+      createTask.mutateAsync({ parentTaskId: "trip", title: "Call mom" }),
+      updateTask.mutateAsync({
+        id: "trip",
+        scope: "this",
+        task: { description: "" },
+      }),
+    ]);
+  });
+  expect(client.getQueryData<unknown[]>(TASKS_QUERY_KEY)).toMatchObject([
+    parent,
+  ]);
 });

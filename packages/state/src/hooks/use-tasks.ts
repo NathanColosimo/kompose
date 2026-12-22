@@ -22,15 +22,17 @@ import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
-import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import {
+  TASK_WRITE_KEY,
+  TASKS_QUERY_KEY,
+  tasksQueryOptions,
+} from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
-
-const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -114,10 +116,7 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   /** Shows a write in the list before the server answers. */
-  const changeList = async (
-    edit: (tasks: Task[]) => Task[]
-  ): Promise<ListChange> => {
-    await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+  const changeList = (edit: (tasks: Task[]) => Task[]): ListChange => {
     const before = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
     const after = queryClient.setQueryData<Task[]>(
       TASKS_QUERY_KEY,
@@ -135,7 +134,16 @@ export function useTaskMutations() {
     }
   };
 
+  // Returns nothing: TanStack would wait for a returned read before it calls
+  // the write finished, and the list drops an answer that lands during one.
+  const readAfterLastWrite = () => {
+    if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
+      refreshQueries(queryClient, TASKS_QUERY_KEY);
+    }
+  };
+
   const createTask = useMutation({
+    mutationKey: TASK_WRITE_KEY,
     mutationFn: ({
       failureMessage: _failureMessage,
       ...task
@@ -156,7 +164,7 @@ export function useTaskMutations() {
         );
       }
     },
-    onMutate: async (task: CreateTaskInput & HeldSave) => {
+    onMutate: (task: CreateTaskInput & HeldSave) => {
       if (task.recurrence) {
         return { optimisticId: undefined };
       }
@@ -198,7 +206,6 @@ export function useTaskMutations() {
         );
 
       if (queryClient.getQueryData(TASKS_QUERY_KEY)) {
-        await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
         addRow();
       } else {
         // A list of only this task would pass for all of them, so the row joins
@@ -210,9 +217,7 @@ export function useTaskMutations() {
 
       return { optimisticId };
     },
-    onSettled: () => {
-      refreshQueries(queryClient, TASKS_QUERY_KEY);
-    },
+    onSettled: readAfterLastWrite,
     onSuccess: (createdTasks, _variables, context) => {
       if (!context?.optimisticId) {
         return;
@@ -231,7 +236,7 @@ export function useTaskMutations() {
   const updateTask = useMutation({
     // One at a time, in order: each sends a whole description, so two quick
     // checklist ticks landing out of order would drop the first.
-    mutationKey: TASK_UPDATE_KEY,
+    mutationKey: TASK_WRITE_KEY,
     scope: { id: "task-update" },
     mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
     onError: (err, variables, context) => {
@@ -261,7 +266,7 @@ export function useTaskMutations() {
             }
       );
     },
-    onMutate: async ({
+    onMutate: ({
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
@@ -275,7 +280,7 @@ export function useTaskMutations() {
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      return await changeList((old) => {
+      return changeList((old) => {
         const before = old.find((t) => t.id === id);
         if (!before) {
           return old;
@@ -311,12 +316,7 @@ export function useTaskMutations() {
         });
       });
     },
-    onSettled: () => {
-      // A refetch before the last queued save lands would undo its tick.
-      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-      }
-    },
+    onSettled: readAfterLastWrite,
   });
 
   /**
@@ -342,6 +342,7 @@ export function useTaskMutations() {
 
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
+    mutationKey: TASK_WRITE_KEY,
     mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
     onError: (err, _variables, context) => {
       notifyError?.(err);
@@ -357,31 +358,28 @@ export function useTaskMutations() {
               { ...task, subtaskPosition: index - subtaskIds.length };
         })
       ),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
+    onSettled: readAfterLastWrite,
   });
 
   const deleteTask = useMutation({
+    mutationKey: TASK_WRITE_KEY,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
       await orpc.tasks.delete({ id, scope }),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       undo(context);
     },
-    onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
+    onMutate: ({ id, scope }: { id: string; scope: DeleteScope }) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
         return;
       }
       // The server deletes a task's subtasks with it.
-      return await changeList((tasks) =>
+      return changeList((tasks) =>
         tasks.filter((t) => t.id !== id && t.parentTaskId !== id)
       );
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
+    onSettled: readAfterLastWrite,
   });
 
   const parseLink = useMutation({

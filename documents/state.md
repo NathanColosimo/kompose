@@ -127,6 +127,11 @@ catch-up. On the first event of each replacement stream the client refreshes
 tasks, calendars and day data to cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+Such a refresh can land while a task is still being saved, and hold it as it
+was before. So the task query drops an answer that lands during any write
+with `TASK_WRITE_KEY`, and the last of those writes to finish reads the list
+again. A new mutation that edits the cached task list has to do both.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.
