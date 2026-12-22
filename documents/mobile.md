@@ -1,6 +1,7 @@
 # Mobile app (Expo / React Native)
 
-`apps/native` is the iPhone app. This note holds what its code and comments
+`apps/native` is the iPhone and iPad app, which also runs on Android
+([below](#android)). This note holds what its code and comments
 don't say: rules for new code, what was tried and dropped, and limits that
 are deliberate. Why an odd piece of code is the way it is, is in the
 comment on it; read that before simplifying it. The task and event pages
@@ -345,6 +346,20 @@ it; its tests hold the cases.
   every start makes startup slower.
 - If Google OAuth fails in the simulator, keep the server hostname the same
   through the whole flow.
+
+## Android
+
+The app isn't released on Android yet: CI builds and ships iOS only.
+
+- **A part that differs is an `.android.tsx` file next to the iOS one,**
+  not a `Platform.OS` branch in shared code. Its exports are typed
+  `typeof Ios.X`, so the two take the same props.
+- **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
+  a file that has an `.android.tsx` next to it.
+- **Judge it on a release build.** The debug build on an emulator took 3.4 s
+  to show the Undo notice, about as long as the notice stays.
+- **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after
+  each start of the emulator. A release build refuses plain `http`.
 
 ## Apple Health
 

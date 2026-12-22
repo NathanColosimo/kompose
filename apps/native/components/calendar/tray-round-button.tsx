@@ -7,7 +7,11 @@ import {
   frame,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
+
+/** What the open tray stands on: the tab bar, over the bottom inset. */
+export const useTrayFloor = () => useSafeAreaInsets().bottom;
 
 export function TrayRoundButton({
   isOpen,

@@ -6,6 +6,8 @@ const config: KnipConfig = {
   // entry file that nothing imports is unused too.
   includeEntryExports: true,
   ignoreIssues: {
+    // Metro takes these in place of the file next to each, which others import.
+    "apps/native/**/*.android.{ts,tsx}": ["exports"],
     // @expo/fingerprint loads this file's export by file name.
     "apps/native/fingerprint.config.js": ["exports"],
     // @bacons/apple-targets loads each target's config the same way.
@@ -28,7 +30,11 @@ const config: KnipConfig = {
     // expo, and the file only imports it for a JSDoc type.
     // @bacons/apple-targets reads each target's config by name.
     "apps/native": {
-      entry: ["fingerprint.config.js", "targets/*/expo-target.config.js"],
+      entry: [
+        "**/*.android.{ts,tsx}",
+        "fingerprint.config.js",
+        "targets/*/expo-target.config.js",
+      ],
       ignoreDependencies: ["@expo/fingerprint"],
       ignore: ["components/ui/**"],
     },

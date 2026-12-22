@@ -34,7 +34,7 @@ import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
-import { TrayRoundButton } from "./tray-round-button";
+import { TrayRoundButton, useTrayFloor } from "./tray-round-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
 const CHIP_WIDTH_PT = 136;
@@ -330,6 +330,7 @@ function TrayCard({
   today: Temporal.PlainDate;
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
+  const bottom = useTrayFloor() + TRAY_MARGIN_PT;
   const drop = useAtomValue(trayDropAtom);
   // Closed, it covers nothing.
   useEffect(() => () => height.set(0), [height]);
@@ -342,10 +343,10 @@ function TrayCard({
       entering={ENTERING}
       exiting={EXITING}
       onLayout={({ nativeEvent: { layout } }) =>
-        height.set(layout.height + TRAY_MARGIN_PT)
+        height.set(layout.height + bottom - tabBarHeight)
       }
       style={{
-        bottom: tabBarHeight + TRAY_MARGIN_PT,
+        bottom,
         left: TRAY_MARGIN_PT,
         right: TRAY_MARGIN_PT,
       }}
