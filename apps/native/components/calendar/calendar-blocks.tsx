@@ -14,7 +14,7 @@ import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, use, useEffect, useRef, useState } from "react";
-import type { GestureResponderEvent } from "react-native";
+import type { GestureResponderEvent, ViewStyle } from "react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
@@ -1799,13 +1799,28 @@ export function AllDayBlock({
 }
 
 const TASK_MARK_COLOR = tagColors.sky.swatch;
+export const TASK_MARK_PT = 7;
 
 /** A task in a bar too narrow for a separate tap target. */
-export function TaskMark({ color, done }: { color: string; done: boolean }) {
+export function TaskMark({
+  color,
+  done,
+  style,
+}: {
+  color: string;
+  done: boolean;
+  style?: ViewStyle;
+}) {
   return (
     <View
-      className="size-[7px] self-center rounded-[2px] border"
-      style={{ borderColor: color, backgroundColor: done ? color : undefined }}
+      className="self-center rounded-[2px] border"
+      style={{
+        backgroundColor: done ? color : undefined,
+        borderColor: color,
+        height: TASK_MARK_PT,
+        width: TASK_MARK_PT,
+        ...style,
+      }}
     />
   );
 }

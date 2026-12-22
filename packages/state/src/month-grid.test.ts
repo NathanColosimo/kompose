@@ -87,17 +87,22 @@ function itemsOf(events: ReturnType<typeof allDay>[], tasks: Task[]) {
   };
 }
 
-/** The week of December 2026 from `weekOf`, and what its row shows. */
+/**
+ * The week of December 2026 from `weekOf`, and what its row shows. A number
+ * for `room` is that many lines, one of them for a "+N" where there is one.
+ */
 function weekShown(
   weekOf: string,
-  lines: number,
+  room: number | { all: number; counted: number },
   events: ReturnType<typeof allDay>[],
   tasks: Task[] = []
 ) {
   const first = Temporal.PlainDate.from(weekOf);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
   const items = itemsOf(events, tasks);
-  return { shown: weekBars(week, items, lines, month("2026-12")), week };
+  const bars =
+    typeof room === "number" ? { all: room, counted: room - 1 } : room;
+  return { shown: weekBars(week, items, bars, month("2026-12")), week };
 }
 
 /**
@@ -172,7 +177,7 @@ test("a bar is cut where the month ends, and its part outside is dimmed", () => 
   ).toEqual(["trip Mon line 0> dimmed", "<trip Tue line 0"]);
 });
 
-test("more than three become three bars and a count of the rest", () => {
+test("a day with more than its cell holds gives its last line to the count", () => {
   expect(
     row(
       "2026-12-06",
@@ -184,6 +189,15 @@ test("more than three become three bars and a count of the rest", () => {
     "trip Tue-Wed line 0",
     "t1 Wed line 1",
     "t2 Wed line 2",
+    "+2 Wed line 3",
+  ]);
+});
+
+test("a count beside the date leaves every line to the bars", () => {
+  expect(row("2026-12-06", { all: 3, counted: 3 }, [], morning(5))).toEqual([
+    "t1 Wed line 0",
+    "t2 Wed line 1",
+    "t3 Wed line 2",
     "+2 Wed line 3",
   ]);
 });

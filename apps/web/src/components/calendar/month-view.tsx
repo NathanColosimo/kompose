@@ -43,6 +43,7 @@ import { useDayItems } from "./use-day-items";
 const NUMBER_ROW_PX = 26;
 const BAR_PX = 18;
 const BAR_GAP_PX = 2;
+const MAX_DAY_BARS = 3;
 /** The days after an empty one its list shows. */
 const NEXT_DAYS = 3;
 
@@ -242,7 +243,11 @@ function WeekRow({
   trackSelected: (button: HTMLButtonElement | null) => void;
   week: Temporal.PlainDate[];
 }) {
-  const { bars, days } = weekBars(week, items, lines, month);
+  const room = {
+    all: Math.min(MAX_DAY_BARS, lines),
+    counted: Math.min(MAX_DAY_BARS, lines - 1),
+  };
+  const { bars, days } = weekBars(week, items, room, month);
   const lineTop = (line: number) =>
     NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
   // Over the whole row (the row is its positioned parent), in its first
