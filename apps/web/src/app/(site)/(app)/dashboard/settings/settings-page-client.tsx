@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { isDesktopRuntime } from "@/lib/desktop";
+import { alertPermission } from "@/state/alerts";
+import { AlertSettings } from "./alert-settings";
 import { ConnectedAgentsSettings } from "./connected-agents-settings";
 import { DesktopShortcutSettings } from "./desktop-shortcut-settings";
 import { PluginConnectionsSettings } from "./plugin-connections-settings";
@@ -13,9 +15,11 @@ import { SourcePriorities } from "./source-priorities";
 
 export default function SettingsPageClient() {
   const [isDesktop, setIsDesktop] = useState(false);
+  const [canAlert, setCanAlert] = useState(false);
 
   useMountEffect(() => {
     setIsDesktop(isDesktopRuntime());
+    setCanAlert(alertPermission() !== null);
   });
 
   return (
@@ -48,6 +52,7 @@ export default function SettingsPageClient() {
 
           <ConnectedAgentsSettings />
 
+          {canAlert ? <AlertSettings /> : null}
           {isDesktop ? <DesktopShortcutSettings /> : null}
         </div>
       </div>
