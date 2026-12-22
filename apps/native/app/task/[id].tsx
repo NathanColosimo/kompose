@@ -6,6 +6,7 @@ import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { Text } from "@/components/ui/text";
+import { PageUndoNotice } from "@/components/ui/undo-notice";
 import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
@@ -42,10 +43,14 @@ export default function EditTaskScreen() {
   // A page built for one task and pushed for another (see `prefetchPage`)
   // starts again from the other's draft.
   return (
-    <TaskEditor
-      initialDraft={draftFromTask(editing)}
-      key={task.id}
-      task={editing}
-    />
+    <>
+      <TaskEditor
+        initialDraft={draftFromTask(editing)}
+        key={task.id}
+        task={editing}
+      />
+      {/* A subtask deleted on its own page comes back here. */}
+      <PageUndoNotice />
+    </>
   );
 }

@@ -19,8 +19,8 @@ export function useTaskTicks() {
 
   // Tasks marked done whose write hasn't settled, each as it was then: one
   // that Undo has put back is another object, and to-do at once.
-  const [completing, setCompleting] = React.useState<ReadonlyMap<string, Task>>(
-    new Map()
+  const [completing, setCompleting] = React.useState<ReadonlySet<Task>>(
+    new Set()
   );
   // The beats still running, by task ID. One that has started ends in its
   // write, whichever list or screen is shown by then.
@@ -28,7 +28,7 @@ export function useTaskTicks() {
 
   function stopCompleting(task: Task) {
     setCompleting(
-      (current) => new Map([...current].filter(([, each]) => each !== task))
+      (current) => new Set([...current].filter((each) => each !== task))
     );
   }
 
@@ -54,9 +54,7 @@ export function useTaskTicks() {
       // Tapped again within the beat: it was never written.
       clearTimeout(beat);
       beats.current.delete(task.id);
-      setCompleting(
-        (current) => new Map([...current].filter(([id]) => id !== task.id))
-      );
+      stopCompleting(task);
     } else if (
       task.status === "done" ||
       tasksQuery.data?.some(
@@ -72,7 +70,7 @@ export function useTaskTicks() {
         task: { status: task.status === "done" ? "todo" : "done" },
       });
     } else {
-      setCompleting((current) => new Map(current).set(task.id, task));
+      setCompleting((current) => new Set(current).add(task));
       beats.current.set(
         task.id,
         setTimeout(() => writeDone([task]), COMPLETE_BEAT_MS)
