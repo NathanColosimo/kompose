@@ -110,7 +110,8 @@ function InspectorContent(
     <>
       {/* Before the calendar here, though drawn over it: slides start in this
           order. After it, the page started about 90 ms behind the calendar,
-          which left the window empty between them. */}
+          which left the window empty between them. The command bar needs the
+          same `zIndex` to stay over the page. */}
       {page ? (
         <Animated.View
           className="border-border bg-background"
