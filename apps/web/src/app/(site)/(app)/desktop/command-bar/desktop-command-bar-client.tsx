@@ -60,7 +60,9 @@ export default function DesktopCommandBarClient() {
       setOpen(true);
     };
     const handleBlur = () => focusManager.setFocused(false);
-    handleFocus();
+    // Counted as focused while it loads hidden, the window would read nothing
+    // again the first time it opens.
+    focusManager.setFocused(document.hasFocus());
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
     return () => {
