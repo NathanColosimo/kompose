@@ -34,10 +34,13 @@ export const draggedDataAtom = atom((get) => get(dragAtom)?.data);
  */
 export const heldAtom = atom<string | null>(null);
 heldAtom.onMount = (setHeld) => {
-  const letGo = ({ target }: PointerEvent) => {
-    const isOnItem = (target as Element).closest("[data-held]");
-    // With a menu open, a press only closes that.
-    if (!(isOnItem || document.querySelector("[role=menu]"))) {
+  const letGo = (event: PointerEvent) => {
+    const pressed = event.target as Element;
+    // With a menu open, a press outside it only closes that.
+    const keeps = document.querySelector("[role=menu]")
+      ? !pressed.closest("[role=menu]")
+      : pressed.closest("[data-held]");
+    if (!keeps) {
       setHeld(null);
     }
   };

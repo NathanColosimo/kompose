@@ -5,7 +5,10 @@ export function preventClick() {
     document.addEventListener(
       end,
       (event) => {
-        event.preventDefault();
+        // Not once it scrolls: that never clicks.
+        if (event.cancelable) {
+          event.preventDefault();
+        }
         lifted.abort();
       },
       { capture: true, signal: lifted.signal }

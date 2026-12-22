@@ -150,12 +150,12 @@ describe("ownPresses", () => {
     let touchAction = "auto";
     globalThis.getComputedStyle = () =>
       ({ touchAction }) as CSSStyleDeclaration;
+    expect(pressesReaching(child, { pointerType: "pen" })).toBe(1);
     expect(pressesReaching(child, touch)).toBe(0);
     // Or Radix would open the menu under the finger.
     expect(preventDefault).toHaveBeenCalledTimes(1);
     // A handle: the browser can't scroll from it.
     touchAction = "none";
     expect(pressesReaching(child, touch)).toBe(1);
-    expect(pressesReaching(child, { pointerType: "pen" })).toBe(1);
   });
 });

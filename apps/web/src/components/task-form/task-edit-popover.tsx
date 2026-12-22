@@ -275,8 +275,14 @@ export function TaskEditPopover({
             handleCancel();
           }
         }}
-        // Not prevented, or Radix would take focus back from what was pressed.
-        onInteractOutside={handleCancel}
+        onInteractOutside={(e) => {
+          // Focus that moved elsewhere stays there: Radix takes it back when
+          // that's prevented.
+          if (e.detail.originalEvent.type !== "focusin") {
+            e.preventDefault();
+          }
+          handleCancel();
+        }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
         // A phone has no room beside the task, and Radix only slides a side
