@@ -128,6 +128,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
+import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import {
   formatPlainDate,
   formatTimeString,
@@ -913,6 +914,13 @@ export function EventEditPopover({
     }
   }, [setOpen]);
 
+  const { isAsking, leave, question } = useDiscardQuestion();
+  const hasChangesRef = useRef<(() => boolean) | null>(null);
+  const handleLeave = (e: Event) => {
+    e.preventDefault();
+    leave(!isSaving && hasChangesRef.current?.(), handleCancel);
+  };
+
   const handleSave = useCallback(() => {
     if (savingRef.current) {
       return;
@@ -960,7 +968,7 @@ export function EventEditPopover({
     }
   }, [createEvent, holdForSave, saveEdits, setOpen]);
 
-  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen;
+  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen || isAsking;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -1027,15 +1035,13 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
-          onEscapeKeyDown={(e) => {
-            e.preventDefault();
-            handleCancel();
-          }}
+          onEscapeKeyDown={handleLeave}
           // Clicks in the scope dialog over the editor land outside it.
           onInteractOutside={(e) => {
-            e.preventDefault();
-            if (!scopeDialogOpen) {
-              handleCancel();
+            if (scopeDialogOpen) {
+              e.preventDefault();
+            } else {
+              handleLeave(e);
             }
           }}
           // Editing, focus goes to the editor itself rather than its title
@@ -1068,6 +1074,7 @@ export function EventEditPopover({
             dialogOver={dialogOver}
             end={end}
             event={event}
+            hasChangesRef={hasChangesRef}
             isSaving={isSaving}
             key={event?.id ?? "create-event"}
             mode={mode}
@@ -1079,6 +1086,7 @@ export function EventEditPopover({
             readOnlyReason={readOnlyReason}
             start={start}
           />
+          {question}
         </PopoverContent>
       </Popover>
 
@@ -2143,6 +2151,7 @@ export function EventEditForm({
   end,
   mode,
   closeSaveRequestRef,
+  hasChangesRef,
   isSaving = false,
   onSave,
   onCancel,
@@ -2161,6 +2170,7 @@ export function EventEditForm({
   end: Date;
   mode: "create" | "edit";
   closeSaveRequestRef: React.Ref<() => CloseSaveRequest>;
+  hasChangesRef: React.Ref<() => boolean>;
   /** A save is running: the fields are read-only and Save says "Saving…". */
   isSaving?: boolean;
   /** Trigger the save flow (builds close-save request and processes it). */
@@ -2548,6 +2558,32 @@ export function EventEditForm({
     () => () => buildCloseSaveRequest(getValues()),
     [buildCloseSaveRequest, getValues]
   );
+
+  // Against what the form opened with, so an edit put back is no change.
+  // (Save counts any edit.)
+  useImperativeHandle(hasChangesRef, () => () => {
+    const values = getValues();
+    // The repeat is compared below, by what it means. The exact moments are
+    // gone once a time is edited, even one put back.
+    const shown = (form: EventFormValues) =>
+      JSON.stringify({
+        ...form,
+        endMoment: null,
+        recurrence: null,
+        startMoment: null,
+      });
+    return (
+      values.selectedCalendarId !== calendarId ||
+      pendingConference !== null ||
+      (hasUserEditedRef.current &&
+        (shown(values) !== shown(initialValues) ||
+          repeatChanged({
+            edited: true,
+            recurrence: values.recurrence,
+            source: initialValues.recurrence,
+          })))
+    );
+  });
 
   // The times handed to the Task tab: a reading that lands while it's open
   // isn't what the Task tab hands back.

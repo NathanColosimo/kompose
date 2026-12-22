@@ -17,7 +17,10 @@ command bar.
   toast. If the edits saved but the move to another calendar that followed
   didn't, the toast says that instead, and Save tries again. The mutations'
   side of this is `HeldSave`; see [state.md](./state.md#events).
-- **Cancel, Escape and a click outside discard the edits.**
+- **Escape and a click outside ask "Discard changes?"**, in both this editor
+  and the task editor, and in the forms that create one, as the iPhone app
+  does. They ask only when something differs: a value changed and changed
+  back doesn't. **Cancel discards at once.**
 - **A form that ends before it starts can't be saved by any path** (Save,
   Cmd+Enter, Add Google Meet, the create popover's Save): the request is
   `invalid`, and the form shows "Ends before it starts."
