@@ -451,9 +451,6 @@ export function DayPicker({
             >
               {[-1, 0, 1].map((offset) => {
                 const page = month.add({ months: offset });
-                if (minimumMonth && monthIsBefore(page, minimumMonth)) {
-                  return null;
-                }
                 if (!frame && offset !== 0) {
                   return null;
                 }

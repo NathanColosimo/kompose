@@ -15,3 +15,5 @@ export const usePageInsets: typeof Ios.usePageInsets = () => ({
   coveredTop: 0,
   paddingBottom: useSafeAreaInsets().bottom,
 });
+
+export const SHEET_SHAPE: typeof Ios.SHEET_SHAPE = { sheetCornerRadius: 28 };

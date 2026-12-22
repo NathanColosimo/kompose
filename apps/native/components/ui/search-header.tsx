@@ -4,9 +4,7 @@ import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
-import { TextInput } from "@/components/ui/text-input";
-import { useBack } from "@/hooks/use-back";
-import { useColor } from "@/hooks/use-color";
+import { SearchField } from "@/components/ui/search-field";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
 
@@ -32,11 +30,8 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onClose: () => void;
 }) {
   const { width } = usePaneSize();
-  const textColor = useColor("text");
-  const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
   const [hasText, setHasText] = useState(false);
-  useBack(true, onClose);
   return (
     <>
       <Stack.Toolbar placement="left">
@@ -46,24 +41,14 @@ export const SearchHeader = memo(function SearchHeaderInner({
             style={{ height: 44, width: width - BAR_ROOM_PT }}
           >
             <Icon as={Search} className="text-muted-foreground" size={17} />
-            <TextInput
-              accessibilityLabel={label}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              className="h-full flex-1 pr-2 font-sans text-[17px]"
+            <SearchField
+              label={label}
               onBlur={onBlur}
               onChangeText={(text) => {
                 setHasText(text !== "");
                 onChangeText(text);
               }}
-              placeholder={label}
-              placeholderTextColor={placeholderColor}
               ref={input}
-              returnKeyType="search"
-              selectionColor={textColor}
-              spellCheck={false}
-              style={{ color: textColor }}
             />
             {hasText ? (
               <Pressable

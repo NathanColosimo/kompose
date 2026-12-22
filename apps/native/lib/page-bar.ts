@@ -13,3 +13,6 @@ export function usePageBarOptions(): NativeStackNavigationOptions {
 export function usePageInsets() {
   return { coveredTop: useHeaderHeight(), paddingBottom: 0 };
 }
+
+/** iOS rounds a sheet itself. */
+export const SHEET_SHAPE: NativeStackNavigationOptions = {};
