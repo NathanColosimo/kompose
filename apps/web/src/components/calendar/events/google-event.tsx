@@ -156,7 +156,8 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         className={cn(
           "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
           Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
-          isEditable ? "" : "pr-5"
+          isEditable ? "" : "pr-5",
+          hasStartEdge ? "" : "rounded-t-none border-t-0"
         )}
         style={eventColorStyle}
       >

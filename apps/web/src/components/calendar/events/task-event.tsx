@@ -203,7 +203,8 @@ export const TaskEvent = memo(function TaskEventInner({
           className={cn(
             "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
             surface.className,
-            isShort ? "items-center py-0" : "items-start py-1"
+            isShort ? "items-center py-0" : "items-start py-1",
+            isFirstSegment ? "" : "rounded-t-none border-t-0"
           )}
           style={surface.style}
         >

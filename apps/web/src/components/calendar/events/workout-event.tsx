@@ -44,7 +44,8 @@ export const WorkoutEvent = memo(function WorkoutEventInner({
         <button
           className={cn(
             "event-surface focus-visible:ring-ring/60 block h-full w-full cursor-pointer overflow-clip rounded-[5px] pr-1.5 pl-2 text-left outline-none focus-visible:ring-2",
-            Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1"
+            Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
+            clampedStart.equals(workoutStart) ? "" : "rounded-t-none border-t-0"
           )}
           style={WORKOUT_COLOR}
           type="button"

@@ -142,6 +142,10 @@ export function BlockContent({
   const drawnMinutes = Math.round(end.since(start).total({ unit: "minutes" }));
   const minutes = Math.min(drawnMinutes, uncoveredMinutes ?? drawnMinutes);
   const isCovered = minutes < drawnMinutes;
+  const from = shownStart ?? start;
+  // Drawn from later than its start: covered until here, or since midnight.
+  // The start alone would read as the hour the block stands at.
+  const since = from.equals(start) ? "" : "Since ";
   const titleClass = cn(
     "min-w-0 text-xs leading-4 font-medium",
     struck ? "text-muted-foreground line-through" : ""
@@ -163,7 +167,8 @@ export function BlockContent({
         >
           <span className={cn(titleClass, "max-w-full truncate")}>{title}</span>
           <span className={cn("shrink-0 tabular-nums", META)}>
-            {formatTime(shownStart ?? start)}
+            {since}
+            {formatTime(from)}
           </span>
           <span className={cn("contents", META)}>{detailsInline}</span>
         </div>
@@ -172,7 +177,7 @@ export function BlockContent({
   }
 
   const isTall = minutes >= 60;
-  const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
+  const timeRange = formatTimeRange(from, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
   const detailRows = details.map(({ icon: Icon, label }) => (
@@ -239,7 +244,8 @@ export function BlockContent({
               META
             )}
           >
-            {formatClockTime(shownStart ?? start)}
+            {since}
+            {formatClockTime(from)}
           </span>
         ) : null}
         {/* The rest of the block: a tall block's detail rows, then the
