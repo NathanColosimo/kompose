@@ -2,6 +2,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskUpdateVariables } from "./subtasks";
 import type { TaskFormValues } from "./task-reading";
 import { resolvedTitle } from "./task-reading";
+import { taskRecurrenceEquals } from "./task-recurrence";
 
 /**
  * Compared by value, because a change can rebuild what it leaves the same:
@@ -46,13 +47,18 @@ export function editedFields(
   values: TaskFormValues
 ): Pick<TaskUpdateVariables, "failureMessage" | "task"> {
   const written = writtenFields(values, null);
-  const task = changedFields(writtenFields(saved, null), written);
+  const { recurrence, ...task } = changedFields(
+    writtenFields(saved, null),
+    written
+  );
   return {
     failureMessage: `Couldn't save “${written.title}”`,
     task:
-      task.recurrence === undefined
+      // Apply in the Repeat form builds even the same repeat anew.
+      recurrence === undefined ||
+      taskRecurrenceEquals(saved.recurrence, recurrence)
         ? task
         : // The server gives a new repeat's days only the tags sent with it.
-          { ...task, tagIds: written.tagIds },
+          { ...task, recurrence, tagIds: written.tagIds },
   };
 }

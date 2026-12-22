@@ -24,6 +24,14 @@ test("an editor saves only the fields edited in it", () => {
     failureMessage: "Couldn't save “Trip to Rome”",
     task: { startTime: null, title: "Trip to Rome" },
   });
+  // As the Repeat form's Apply builds it again.
+  const same = { interval: 1, freq: "WEEKLY", byDay: ["MO"] } as const;
+  expect(
+    editedFields(trip(), {
+      ...trip(),
+      recurrence: { ...same, byDay: [...same.byDay] },
+    }).task
+  ).toEqual({});
   const daily = { freq: "DAILY", interval: 1 } as const;
   expect(editedFields(trip(), { ...trip(), recurrence: daily }).task).toEqual({
     recurrence: daily,
