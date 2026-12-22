@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
+import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
@@ -87,6 +88,23 @@ test("listCalendars returns calendars from every page", async () => {
     maxResults: 250,
     pageToken: "second-page",
   });
+});
+
+test("a create whose answer was lost returns the event Google made then", async () => {
+  const made = {
+    end: { dateTime: "2026-12-14T10:00:00-05:00" },
+    id: "019c",
+    start: { dateTime: "2026-12-14T09:00:00-05:00" },
+  };
+  spyOn(Events.prototype, "create").mockRejectedValueOnce(
+    new ConflictError(409, {}, "Already exists", new Headers())
+  );
+  spyOn(Events.prototype, "retrieve").mockResolvedValueOnce(made);
+  const google = makeGoogleCalendarService("test-token");
+
+  expect(
+    await Effect.runPromise(google.createEvent("primary", made))
+  ).toMatchObject(made);
 });
 
 const zone = "America/New_York";
