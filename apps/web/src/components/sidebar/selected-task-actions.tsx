@@ -1,5 +1,6 @@
 "use client";
 
+import { useDndContext } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { StateConfig } from "@kompose/state/config";
 import { useStateConfig } from "@kompose/state/config";
@@ -105,6 +106,7 @@ export function SelectedTaskActions() {
   const tasks = allTasks.filter(({ id }) => selectedIds.has(id));
   const todo = tasks.filter(({ status }) => status !== "done");
   const isAllDone = todo.length === 0;
+  const repeating = tasks.filter(({ seriesMasterId }) => seriesMasterId);
 
   const selectAll = () => setSelected(listedTaskIds());
   const focusList = () => focusTaskList({ preventScroll: true });
@@ -112,7 +114,9 @@ export function SelectedTaskActions() {
     setSelected([]);
     focusList();
   };
-  useHotkeys("escape", end, hotkeyOptions);
+  // While a task is dragged, Escape only puts it back.
+  const { active } = useDndContext();
+  useHotkeys("escape", end, { ...hotkeyOptions, enabled: !active });
   useHotkeys("mod+a", selectAll, { ...hotkeyOptions, preventDefault: true });
 
   function toggleDone() {
@@ -143,7 +147,12 @@ export function SelectedTaskActions() {
     for (const { id } of tasks) {
       dropRows(id);
     }
-    saveAll(notifyError, "delete", tasks, ({ id }) =>
+    // A subtask goes with its parent, whose Undo brings it back. Its own
+    // delete could fail after that and take it out of the Undo.
+    const sent = tasks.filter(
+      ({ parentTaskId }) => !(parentTaskId && selectedIds.has(parentTaskId))
+    );
+    saveAll(notifyError, "delete", sent, ({ id }) =>
       deleteTask.mutateAsync({
         failureMessage: null,
         id,
@@ -155,6 +164,10 @@ export function SelectedTaskActions() {
 
   return (
     <>
+      {/* Not last: "+" takes that place at once, and a double click would press it. */}
+      <Action label="Clear selection" onClick={end}>
+        <X />
+      </Action>
       <Action
         label={isAllDone ? "Mark as not done" : "Mark as done"}
         onClick={toggleDone}
@@ -185,9 +198,6 @@ export function SelectedTaskActions() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Action label="Clear selection" onClick={end}>
-        <X />
-      </Action>
       <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
@@ -208,9 +218,11 @@ export function SelectedTaskActions() {
               )
                 ? "Subtasks are deleted with their task. "
                 : null}
-              You can undo this right after.
-              {tasks.some(({ seriesMasterId }) => seriesMasterId)
-                ? " Not for a repeating task: only this occurrence is deleted, for good."
+              {repeating.length < tasks.length
+                ? "You can undo this right after. "
+                : null}
+              {repeating.length > 0
+                ? "A repeating task loses only this occurrence, for good."
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>

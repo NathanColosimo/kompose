@@ -106,7 +106,8 @@ export function useListKeys({ isSelecting }: { isSelecting: boolean }) {
     // Before the row's own click, which opens the task or ticks it.
     onClickCapture: (event: MouseEvent<HTMLElement>) => {
       const row = rowOf(event);
-      const { ctrlKey, currentTarget, metaKey, shiftKey, target } = event;
+      const { ctrlKey, currentTarget, metaKey, nativeEvent, shiftKey, target } =
+        event;
       if (!row) {
         if (currentTarget.contains(target as Node)) {
           setSelected([]);
@@ -114,7 +115,12 @@ export function useListKeys({ isSelecting }: { isSelecting: boolean }) {
         return;
       }
       // A finger has no key to hold, so a tap goes on with what was started.
-      const isTap = isSelecting && matchMedia("(pointer: coarse)").matches;
+      // A laptop with a touch screen counts as a mouse, but its taps say so.
+      const isTap =
+        isSelecting &&
+        (("pointerType" in nativeEvent &&
+          nativeEvent.pointerType === "touch") ||
+          matchMedia("(pointer: coarse)").matches);
       if (!(ctrlKey || metaKey || shiftKey || isTap)) {
         return;
       }

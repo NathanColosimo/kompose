@@ -91,6 +91,9 @@ export const TaskItem = memo(function TaskItemInner({
           "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           "data-[selected=true]:bg-primary/15 data-[selected=true]:hover:bg-primary/20",
+          // An edge too: a row under the pointer has nearly the same color,
+          // and forced colors show no background.
+          "data-[selected=true]:outline-primary/60 -outline-offset-1 data-[selected=true]:outline-1",
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
