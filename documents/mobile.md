@@ -283,16 +283,24 @@ it; its tests hold the cases.
   depends on its height. That is too slow to redo on each frame of a pinch,
   so a pinch sets one transform on the laid-out grid, and on release the
   screen draws a new `TimeGrid` (a new `key`) at the new hour height.
-- **Blocks that overlap sit side by side in lanes** (`stacks: false` in the
-  shared collision layout), never one over another. One that finds every
-  lane taken is hidden behind the last lane's block and counted on its
-  "+N". A hidden block can't be dragged from the grid; its editor moves it.
+- **A short block lies over a long one** (`day-layout.ts`): one that starts
+  30 minutes or more into another is drawn over it, 9pt further in. So the
+  first half hour of every block, where its title is and a finger picks it
+  up, stays in view.
+- **A day under 90pt wide has one lane,** as in a phone's week, where a
+  block is 44pt. 9pt off that left the short block no room for a title, and
+  the long one showed only an edge. All its hidden items share one bar's
+  width for the same reason.
+- **An item with no room is a thin bar over its time,** with "+N" under the
+  bars. It can't be dragged from the grid; its editor moves it.
 - Tried and dropped for busy times:
-  - stacking a block that starts inside another over it, indented, as the
-    web does: in a narrow day the long block showed only an edge, and the
-    lanes inside it were too narrow to read;
   - a "+N" tile beside the drawn columns: it took its width from every
-    block of the group;
+    block of the group. The bars take 6pt each, only from the blocks beside
+    them;
+  - "+N" on the last lane's block, with nothing for the items behind it: you
+    couldn't see that a time was taken, or for how long;
+  - fewer lanes where a title's first word didn't fit: it hid whole items
+    to save a word;
   - lanes kept for the blocks that covered the most time: they left short
     blocks as a "+N" alone in an empty half hour.
 - **"+N" opens a native menu** (`MoreMenu` in `more-blocks.tsx`). A list
