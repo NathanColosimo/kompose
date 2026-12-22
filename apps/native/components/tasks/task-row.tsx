@@ -278,7 +278,7 @@ function TaskDetails({
           {`${subtasks.done}/${subtasks.total}`}
         </TaskDetail>
       ) : null}
-      {task.seriesMasterId ? (
+      {isDayOfRepeat(task) ? (
         <Icon
           accessibilityLabel="Repeats"
           as={Repeat}
