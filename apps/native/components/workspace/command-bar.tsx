@@ -41,8 +41,8 @@ import { lifted } from "./workspace";
 
 const CARD_WIDTH = 600;
 const LIST_MAX_PT = 440;
-/** A row (h-11). */
-const ROW_PT = 44;
+/** The field's row is h-14: any larger, and its text is cut. */
+const MAX_FIELD_TEXT_SCALE = 2;
 const FADE_MS = 120;
 
 interface Item {
@@ -91,6 +91,8 @@ function BarCard({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const list = useRef<ScrollViewInstance>(null);
+  /** Every row's, which grows with the text size. */
+  const rowHeight = useRef(0);
   const listHeight = Math.min(LIST_MAX_PT, window.height * 0.4);
   const query = text.trim();
   const type = (next: string) => {
@@ -156,7 +158,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
     setHighlighted(next);
     list.current?.scrollTo({
       animated: false,
-      y: next * ROW_PT - listHeight / 2,
+      y: next * rowHeight.current - listHeight / 2,
     });
   };
   useShortcuts(
@@ -203,6 +205,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
               autoCorrect={false}
               autoFocus
               className="h-full flex-1 font-sans text-[17px]"
+              maxFontSizeMultiplier={MAX_FIELD_TEXT_SCALE}
               onChangeText={type}
               onSubmitEditing={() => rows[at]?.run()}
               placeholder={placeholder}
@@ -223,10 +226,13 @@ function BarCard({ onClose }: { onClose: () => void }) {
                 <Pressable
                   accessibilityRole="button"
                   className={cn(
-                    "mx-1.5 h-11 flex-row items-center gap-3 rounded-lg px-2.5 active:opacity-60",
+                    "mx-1.5 min-h-11 flex-row items-center gap-3 rounded-lg px-2.5 active:opacity-60",
                     index === at && "bg-foreground/10"
                   )}
                   key={item.key}
+                  onLayout={(event) => {
+                    rowHeight.current = event.nativeEvent.layout.height;
+                  }}
                   onPress={item.run}
                   style={HOVER}
                 >
