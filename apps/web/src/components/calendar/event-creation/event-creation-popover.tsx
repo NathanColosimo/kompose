@@ -217,7 +217,8 @@ function CreationChooser({
       ?.focus({ preventScroll: true });
 
   // On a phone the slot can be out of sight, or under the sheet: scroll it
-  // just above, as far as it takes. A sheet over all the hours has no "above".
+  // just above, as far as it takes. Under a sheet over all the hours, it's in
+  // sight once that closes.
   const showSlot = () => {
     const slot = state.previewElement;
     const hours = slot?.closest("[data-hours-scroller]");
@@ -228,10 +229,9 @@ function CreationChooser({
     const covered =
       hours.getBoundingClientRect().bottom -
       (window.innerHeight - sheet.offsetHeight);
-    if (covered + slot.offsetHeight > hours.clientHeight) {
-      return;
-    }
-    slot.style.scrollMarginBlock = `8px ${Math.max(covered, 0) + 8}px`;
+    const hasRoomAbove = covered + slot.offsetHeight <= hours.clientHeight;
+    const lift = hasRoomAbove ? Math.max(covered, 0) : 0;
+    slot.style.scrollMarginBlock = `8px ${lift + 8}px`;
     const isCalm = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
