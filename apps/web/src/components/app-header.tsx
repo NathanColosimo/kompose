@@ -54,7 +54,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
   TooltipContent,
@@ -258,18 +257,16 @@ function TagsMenu() {
             sidebar.
           </p>
         ) : (
-          <ScrollArea className="flex max-h-[240px] flex-col">
-            <div className="px-1.5 py-0.5">
-              {tags.map((tag) => (
-                <TagRow
-                  key={tag.id}
-                  onDelete={(id) => deleteTag.mutateAsync(id)}
-                  onUpdate={(input) => updateTag.mutate(input)}
-                  tag={tag}
-                />
-              ))}
-            </div>
-          </ScrollArea>
+          <div className="max-h-[240px] overflow-y-auto px-1.5 py-0.5">
+            {tags.map((tag) => (
+              <TagRow
+                key={tag.id}
+                onDelete={(id) => deleteTag.mutateAsync(id)}
+                onUpdate={(input) => updateTag.mutate(input)}
+                tag={tag}
+              />
+            ))}
+          </div>
         )}
 
         <div className="border-t px-1.5 py-1">
