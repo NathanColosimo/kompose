@@ -21,11 +21,5 @@ export function calendarLinkDate(raw: string) {
 }
 
 export function calendarLinkFromArgs(args: string[]) {
-  for (const arg of args) {
-    const date = calendarLinkDate(arg);
-    if (date) {
-      return date;
-    }
-  }
-  return null;
+  return args.values().map(calendarLinkDate).find(Boolean) ?? null;
 }
