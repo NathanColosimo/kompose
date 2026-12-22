@@ -82,9 +82,9 @@ const wholeTime = ({ date, dateTime, ...rest }: Event["start"]) => ({
 function isCleared(changes: EventChanges, saved: Event) {
   const texts = ["colorId", "description", "location", "summary"] as const;
   return (
-    Boolean(saved.recurringEventId) ||
-    (texts.every((field) => changes[field] !== null || !saved[field]) &&
-      (!changes.start || !changes.start.date === !saved.start.date))
+    (Boolean(saved.recurringEventId) ||
+      texts.every((field) => changes[field] !== null || !saved[field])) &&
+    (!changes.start || !changes.start.date === !saved.start.date)
   );
 }
 
