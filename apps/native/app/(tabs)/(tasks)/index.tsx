@@ -645,6 +645,8 @@ export default function TasksScreen() {
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
   const committedList = React.useRef(list);
+  const pane = useWorkspacePane();
+  const inSidebar = pane?.role === "sidebar";
   React.useLayoutEffect(() => {
     if (committedList.current !== list) {
       committedList.current = list;
@@ -665,12 +667,10 @@ export default function TasksScreen() {
   // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
-  const pane = useWorkspacePane();
   // In a workspace drawn as the window resizes, not until its buttons have
   // settled: React drew the lists one after another first, and the buttons
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
-  const inSidebar = pane?.role === "sidebar";
   const listTitle = listName(list, tags);
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
