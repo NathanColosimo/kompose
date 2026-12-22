@@ -14,6 +14,7 @@ import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { useTaskChecklist } from "@kompose/state/hooks/use-task-checklist";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -61,6 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type {
   FieldPathValue,
   UseFormReturn,
@@ -68,6 +70,7 @@ import type {
 } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
+import { toast } from "sonner";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
@@ -423,8 +426,7 @@ function TaskEditForm({
   useKeepGridLayout();
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
-  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
-    useTaskMutations();
+  const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = useMemo(
@@ -509,6 +511,19 @@ function TaskEditForm({
 
   useSyncedSchedule(task, setValue);
 
+  const { arrangeChecklist, makeSubtask, withMovingItems } = useTaskChecklist({
+    // At once, or an item whose subtask failed is in neither list for a frame.
+    changeDescription: (change) =>
+      flushSync(() =>
+        setValue("description", change(getValues("description")), {
+          shouldDirty: true,
+        })
+      ),
+    description: useWatch({ control, name: "description" }),
+    onSubtaskFailed: (title, description) =>
+      toast.error(title, { description }),
+    task,
+  });
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
   const recurrence = useWatch({ control, name: "recurrence" });
@@ -541,7 +556,7 @@ function TaskEditForm({
         task: {
           // Trimmed as on the phone: notes typed like a checklist item lose
           // the blank line that kept them notes, and become checklist items.
-          description: values.description.trim() || null,
+          description: withMovingItems(values.description).trim() || null,
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
@@ -555,7 +570,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [onClose, task, updateTaskOrAsk, withMovingItems]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -616,7 +631,10 @@ function TaskEditForm({
     }
     const status = task.status === "done" ? "todo" : "done";
     const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
+    // One typed just now is nowhere else until its subtask is in.
+    const isItemMoving =
+      withMovingItems(values.description) !== values.description;
+    const decision = isDirty || isItemMoving ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
       updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
@@ -639,21 +657,13 @@ function TaskEditForm({
     task,
     updateTaskOrAsk,
     askScope,
+    withMovingItems,
   ]);
 
   const handleSaveClick = useCallback(
     () => submit(getValues()),
     [getValues, submit]
   );
-
-  // A tick or a move saves at once on this occurrence, as the row's own
-  // checkbox does. Over unsaved notes or items it waits for Save with them.
-  const arrangeChecklist = (description: string) => {
-    if (getValues("description") === (task.description ?? "")) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { description } });
-    }
-    setValue("description", description, { shouldDirty: true });
-  };
 
   useHotkeys(
     "mod+enter",
@@ -680,16 +690,7 @@ function TaskEditForm({
         datesError={datesError}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
-        onMakeSubtask={
-          canHaveSubtasks
-            ? (item) =>
-                createTask.mutate({
-                  parentTaskId: task.id,
-                  status: item.done ? "done" : "todo",
-                  title: item.text,
-                })
-            : undefined
-        }
+        onMakeSubtask={canHaveSubtasks ? makeSubtask : undefined}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           canHaveSubtasks ? (
@@ -959,8 +960,8 @@ function TaskFields({
     value: FieldPathValue<TaskFormValues, K>
   ) => void;
   onArrangeChecklist?: (description: string) => void;
-  /** Make a subtask titled as a checklist item, which leaves the notes. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  /** Make a subtask titled as an item, which leaves the list: `description`. */
+  onMakeSubtask?: (item: ChecklistItem, description: string) => void;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;

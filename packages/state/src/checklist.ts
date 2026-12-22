@@ -81,13 +81,16 @@ export interface TakenItem {
   item: ChecklistItem;
 }
 
-function indexOfItem(items: ChecklistItem[], text: string) {
-  return items.findIndex((item) => item.text.trim() === text);
+/** Of two items with the same text, the one ticked or not as `item` is. */
+function indexOfItem(items: ChecklistItem[], { done, text }: ChecklistItem) {
+  const hasText = (item: ChecklistItem) => item.text.trim() === text;
+  const index = items.findIndex((item) => hasText(item) && item.done === done);
+  return index === -1 ? items.findIndex(hasText) : index;
 }
 
 export function takenItem(description: string, item: ChecklistItem): TakenItem {
   const { items } = readChecklist(description);
-  const above = items.slice(0, indexOfItem(items, item.text));
+  const above = items.slice(0, indexOfItem(items, item));
   return { above: above.map(({ text }) => text), item };
 }
 
@@ -102,9 +105,9 @@ export function withItem(
 }
 
 /** `description` itself if no item has this text. */
-export function withoutItem(description: string, text: string): string {
+export function withoutItem(description: string, item: ChecklistItem): string {
   const { items, notes } = readChecklist(description);
-  const index = indexOfItem(items, text);
+  const index = indexOfItem(items, item);
   return index === -1
     ? description
     : writeChecklist(items.toSpliced(index, 1), notes);

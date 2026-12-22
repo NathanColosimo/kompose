@@ -71,6 +71,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
 async function move(text: string, edits: TaskEdits = {}) {
   const created = Promise.withResolvers<Task[]>();
   const writes: [string | undefined, unknown][] = [];
+  let server = trip;
   const client = new QueryClient();
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip]);
   const store = createStore();
@@ -79,9 +80,16 @@ async function move(text: string, edits: TaskEdits = {}) {
       call(path, input) {
         const method = path.at(-1);
         if (method === "list") {
-          return new Promise(() => undefined);
+          return Promise.resolve([server]);
+        }
+        if (method === "get") {
+          return Promise.resolve(server);
         }
         writes.push([method, input]);
+        if (method === "update") {
+          const { task } = input as { task: Pick<Task, "description"> };
+          server = { ...server, ...task };
+        }
         return method === "create" ? created.promise : Promise.resolve([]);
       },
     }),
@@ -97,7 +105,7 @@ async function move(text: string, edits: TaskEdits = {}) {
   await settled();
   editor.makeSubtask?.(
     { done: false, text },
-    withoutItem(editor.draft.description, text)
+    withoutItem(editor.draft.description, { done: false, text })
   );
   await settled();
   return { created, writes };

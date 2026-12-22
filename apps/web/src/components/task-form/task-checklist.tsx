@@ -35,11 +35,31 @@ interface Row extends ChecklistItem {
 }
 
 let lastKey = 0;
-function rowsFor(items: ChecklistItem[]): Row[] {
+/** An item that is in `rows` keeps its row, so a field in use stays. */
+function rowsFor(items: ChecklistItem[], rows: Row[] = []): Row[] {
+  const free = [...rows];
   return items.map((item) => {
+    const index = free.findIndex((row) => sameItems([row], [item]));
+    const [kept] = index === -1 ? [] : free.splice(index, 1);
+    if (kept) {
+      return kept;
+    }
     lastKey += 1;
     return { ...item, key: String(lastKey) };
   });
+}
+
+/**
+ * Once the press that took the focus is over: what it's on, such as Save,
+ * would move up from under it and miss the click.
+ */
+function afterPress(then: () => void) {
+  if (document.querySelector(":active")) {
+    // Captured: after a drag, dnd-kit stops the click from getting here.
+    window.addEventListener("click", then, { capture: true, once: true });
+  } else {
+    then();
+  }
 }
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -61,8 +81,8 @@ export function TaskChecklist({
   /** As `onChange`, for an item ticked or moved to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
-  /** Make a subtask titled as an item, which then leaves the checklist. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  /** Make a subtask titled as an item, which leaves the list: `description`. */
+  onMakeSubtask?: (item: ChecklistItem, description: string) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
@@ -76,10 +96,20 @@ export function TaskChecklist({
   );
 
   // The checklist changed from outside the editor: a save on another device,
-  // or the create popover's other tab handing its notes over.
+  // the create popover's other tab handing its notes over, or an item whose
+  // subtask failed. What is being typed in "Add item" stays there.
   if (!sameItems(items, writtenItems(rows, adding))) {
-    setRows(rowsFor(items));
-    setAdding("");
+    const isAdding = sameItems(items.slice(-1), writtenItems([], adding));
+    const nextRows = rowsFor(isAdding ? items.slice(0, -1) : items, rows);
+    // A field cleared to be typed in anew stays too.
+    const blank = rows.findIndex((row) => !row.text.trim());
+    if (blank !== -1) {
+      nextRows.splice(blank, 0, ...rows.slice(blank, blank + 1));
+    }
+    setRows(nextRows);
+    if (!isAdding) {
+      setAdding("");
+    }
   }
 
   function change(nextRows: Row[], nextAdding: string, tell = onChange) {
@@ -166,11 +196,15 @@ export function TaskChecklist({
                 key={row.key}
                 onBlur={() => {
                   const text = row.text.trim();
-                  if (!text) {
-                    remove(row.key);
+                  if (text) {
+                    changeRow(row.key, { text });
                     return;
                   }
-                  changeRow(row.key, { text });
+                  afterPress(() =>
+                    setRows((current) =>
+                      current.filter((each) => each.key !== row.key)
+                    )
+                  );
                 }}
                 onDone={(isDone) =>
                   changeRow(row.key, { done: isDone }, onArrange)
@@ -178,13 +212,13 @@ export function TaskChecklist({
                 onEnter={() => addRef.current?.focus()}
                 onMakeSubtask={
                   onMakeSubtask && row.text.trim()
-                    ? () => {
-                        onMakeSubtask({
-                          done: row.done,
-                          text: row.text.trim(),
-                        });
-                        remove(row.key, onArrange);
-                      }
+                    ? () =>
+                        remove(row.key, (left) =>
+                          onMakeSubtask(
+                            { done: row.done, text: row.text.trim() },
+                            left
+                          )
+                        )
                     : undefined
                 }
                 onMove={(by) => move(index, index + by)}
@@ -205,7 +239,6 @@ export function TaskChecklist({
         <input
           aria-label="Add checklist item"
           className={FIELD}
-          onBlur={add}
           onChange={(event) => change(rows, oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {
