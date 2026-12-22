@@ -1,0 +1,96 @@
+.marketing .download {
+  .hero {
+    padding-bottom: calc(12vw + 35px);
+  }
+  h1 {
+    max-width: 12ch;
+    margin: auto;
+  }
+  .btn {
+    margin: 32px auto 0;
+  }
+  .platforms {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 40px;
+    padding-block: clamp(60px, 6vw, 96px);
+  }
+  h2 {
+    font-size: clamp(40px, 4vw, 68px);
+  }
+  .platforms p {
+    margin-top: 16px;
+    color: var(--sub);
+  }
+  .platforms a {
+    font-weight: 550;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .platforms a:where(:hover) {
+    opacity: 0.8;
+  }
+  li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 18px;
+    align-items: center;
+    min-height: 86px;
+    border-bottom: 1px solid var(--edge);
+  }
+  li:first-child {
+    border-top: 1px solid var(--edge);
+  }
+  h3 {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .platforms li p {
+    margin: 0;
+    font-size: 14px;
+  }
+  li span {
+    font-size: 14px;
+    color: var(--sub);
+  }
+  .platforms li a,
+  .platforms .releases {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .platforms .releases {
+    margin-top: 16px;
+    font-size: 15px;
+  }
+
+  @media (max-width: 850px) {
+    .platforms {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .platforms p {
+      margin-top: 10px;
+    }
+  }
+  @media (max-width: 720px) {
+    .hero {
+      padding-bottom: calc(65px + 22vw);
+    }
+    .btn {
+      margin-top: 22px;
+    }
+    li {
+      gap: 10px;
+      font-size: 14px;
+    }
+    .platforms li p,
+    li span {
+      font-size: 13px;
+    }
+  }
+}
