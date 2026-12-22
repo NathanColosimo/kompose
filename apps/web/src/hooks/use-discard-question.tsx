@@ -107,6 +107,14 @@ function EditorGuard({
     if (!(openEditor() && close.hasChanges())) {
       return;
     }
+    // A press opens a menu. On anything else it can start a drag, which
+    // leaves the editor open.
+    if (
+      e.type === "pointerdown" &&
+      !(e.target as Element).closest('[aria-haspopup="menu"]')
+    ) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     if (e.type === "click") {
@@ -125,13 +133,16 @@ function EditorGuard({
       }
     };
     document.addEventListener("focusin", onFocus);
-    // The calendar's empty slots act on the press.
-    dashboard?.addEventListener("mousedown", onPress, true);
-    dashboard?.addEventListener("click", onPress, true);
+    // The calendar's empty slots act on "mousedown".
+    const presses = ["pointerdown", "mousedown", "click"];
+    for (const type of presses) {
+      dashboard?.addEventListener(type, onPress, true);
+    }
     return () => {
       document.removeEventListener("focusin", onFocus);
-      dashboard?.removeEventListener("mousedown", onPress, true);
-      dashboard?.removeEventListener("click", onPress, true);
+      for (const type of presses) {
+        dashboard?.removeEventListener(type, onPress, true);
+      }
     };
   }, [fieldRef]);
   return null;
