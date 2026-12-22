@@ -790,12 +790,15 @@ function TaskEditForm({
 export function TaskCreateForm({
   createInteropRef,
   initialValues,
+  isClosing = false,
   submitRef,
   onCreated,
   parent,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
+  /** Cancelled and sliding out: a late Enter must not create the task. */
+  isClosing?: boolean;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
@@ -849,7 +852,7 @@ export function TaskCreateForm({
   const canCreate = Boolean(text || values.links.length) && !blocked;
 
   function submit() {
-    if (!canCreate || submitted.current) {
+    if (isClosing || !canCreate || submitted.current) {
       return !blocked;
     }
     submitted.current = true;

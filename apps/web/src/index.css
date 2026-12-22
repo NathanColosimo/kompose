@@ -268,7 +268,8 @@
     --covered: clamp(0px, var(--room), 8rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
-    @apply overscroll-contain;
+    /* Or Safari bounces the form under a finger that pulls the sheet. */
+    @apply overscroll-none;
     position: fixed;
     /* Never above the screen: turned with the keyboard up, Safari reports
        less room than the 3rem a sheet keeps. */

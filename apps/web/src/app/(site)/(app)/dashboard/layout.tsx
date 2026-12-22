@@ -24,6 +24,7 @@ import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { getPinch } from "@/lib/pinch";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
@@ -106,10 +107,6 @@ export default function DashboardLayout({
     if (!(isPhone && viewport)) {
       return;
     }
-    // How far someone pinched in, from 1. Safari's `scale` has its page zoom in
-    // it as well.
-    const getPinch = () =>
-      Math.max(document.documentElement.clientWidth / viewport.width, 1);
     // Safari also scrolls the page to show the field, which would lift the
     // sheet twice. (Pinched, the view is where someone moved it.)
     const holdPage = () => {

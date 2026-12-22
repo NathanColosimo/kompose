@@ -85,6 +85,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
                 : defaultDueDate,
             tagIds: defaultTagIds,
           }}
+          isClosing={!open}
           onCreated={() => setOpen(false)}
         />
       </DialogContent>

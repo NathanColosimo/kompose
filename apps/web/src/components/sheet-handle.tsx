@@ -1,3 +1,5 @@
+import { getPinch } from "@/lib/pinch";
+
 /** The first thing in a phone's sheet: shows that a finger can pull it down. */
 export function SheetHandle() {
   return (
@@ -24,38 +26,42 @@ function listenToTouches(handle: HTMLElement | null) {
 
   const handleStart = ({ target, touches }: TouchEvent) => {
     const touched = target as Element;
-    // Not from down in the form, where the finger scrolls; nor on what is
-    // dragged by itself; nor with a picker open, which a touch closes.
+    // Not from down in the form or a list in it, where the finger scrolls; nor
+    // pinched in, where it moves the view; nor on what is dragged by itself;
+    // nor with a picker open, which a touch closes (as in index.css: a search
+    // field always says it's expanded).
     const isFree =
       handle.offsetParent &&
       touches.length === 1 &&
       !sheet.scrollTop &&
-      !touched.closest("textarea")?.scrollTop &&
+      !touched.closest("textarea, [cmdk-list]")?.scrollTop &&
+      getPinch() < 1.01 &&
       !touched.closest(".touch-none") &&
-      !sheet.querySelector('[aria-expanded="true"]');
+      !sheet.querySelector(
+        '[aria-haspopup][aria-expanded="true"], button[role="combobox"][aria-expanded="true"]'
+      );
     start = isFree ? touches[0] : undefined;
   };
 
   const handleMove = (event: TouchEvent) => {
-    const [touch] = event.touches;
-    if (!(start && touch)) {
+    const [touch, second] = event.touches;
+    if (!(start && touch) || second) {
       return;
     }
     const x = Math.abs(touch.clientX - start.clientX);
     const y = touch.clientY - start.clientY;
-    if (!pull && x > y) {
-      start = undefined;
-      return;
-    }
-    // From the first move on, or Safari has already begun to scroll.
-    event.preventDefault();
     if (!pull) {
-      if (y < 6) {
-        // It may still be a tap.
+      if (Math.hypot(x, y) < 6) {
+        // It may still be a tap: Safari drops the click once a move is stopped.
+        return;
+      }
+      if (x > y) {
+        start = undefined;
         return;
       }
       start = touch;
     }
+    event.preventDefault();
     const by = Math.max(touch.clientY - start.clientY, 0);
     const at = event.timeStamp;
     const speed = pull ? (by - pull.by) / (at - pull.at || 1) : 0;
@@ -107,9 +113,12 @@ function listenToTouches(handle: HTMLElement | null) {
     }
   };
 
-  sheet.addEventListener("touchstart", handleStart, { passive: true });
-  sheet.addEventListener("touchmove", handleMove, { passive: false });
-  sheet.addEventListener("touchend", handleEnd);
-  sheet.addEventListener("touchcancel", handleEnd);
-  sheet.addEventListener("touchend", handleTap);
+  const listening = new AbortController();
+  const { signal } = listening;
+  sheet.addEventListener("touchstart", handleStart, { passive: true, signal });
+  sheet.addEventListener("touchmove", handleMove, { passive: false, signal });
+  sheet.addEventListener("touchend", handleEnd, { signal });
+  sheet.addEventListener("touchcancel", handleEnd, { signal });
+  sheet.addEventListener("touchend", handleTap, { signal });
+  return () => listening.abort();
 }
