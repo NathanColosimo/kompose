@@ -1,7 +1,7 @@
 import { Database } from "@kompose/db";
 import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import { taskTable } from "@kompose/db/schema/task";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import type { Context } from "effect";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
@@ -24,7 +24,8 @@ type Template = Row & {
   recurrence: NonNullable<Row["recurrence"]>;
   startDate: Temporal.PlainDate;
 };
-type Patch = z.output<typeof occurrencePatchSchema>;
+type FollowingPatch = z.output<typeof occurrencePatchSchema>;
+type Patch = Omit<FollowingPatch, "pattern" | "end">;
 
 const databaseErrors = {
   EffectDrizzleQueryError: Effect.die,
@@ -186,7 +187,7 @@ export const changeOccurrence = Effect.fn("TaskSeries.change")(function* (
   userId: string,
   input: {
     id: string;
-    scope: "this";
+    scope: "this" | "following";
     change: z.input<typeof occurrencePatchSchema> | null;
   }
 ) {
@@ -196,7 +197,13 @@ export const changeOccurrence = Effect.fn("TaskSeries.change")(function* (
   }
   const { seriesId, originalDate } = ref.data;
   const parsed = occurrencePatchSchema.nullable().safeParse(input.change);
-  if (!parsed.success || parsed.data?.startDate === null) {
+  if (
+    !parsed.success ||
+    (parsed.data?.pattern === null && parsed.data.end !== undefined) ||
+    (parsed.data?.startDate === null && parsed.data.pattern !== null) ||
+    (input.scope === "this" &&
+      (parsed.data?.pattern !== undefined || parsed.data?.end !== undefined))
+  ) {
     return yield* new InvalidTaskError({ message: "Invalid task edit." });
   }
   const db = yield* Database;
@@ -230,6 +237,15 @@ export const changeOccurrence = Effect.fn("TaskSeries.change")(function* (
         if (selected?.skipped) {
           return yield* new TaskNotFoundError({ taskId: input.id });
         }
+        if (input.scope === "following") {
+          return yield* splitSeries(
+            tx,
+            template,
+            originalDate,
+            selected,
+            parsed.data
+          );
+        }
         yield* saveOccurrence(
           tx,
           template,
@@ -241,4 +257,175 @@ export const changeOccurrence = Effect.fn("TaskSeries.change")(function* (
       })
     )
     .pipe(Effect.catchTags(databaseErrors));
+});
+
+const weekdays = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+
+function remainingRule(
+  template: Template,
+  date: Temporal.PlainDate,
+  change: FollowingPatch,
+  anchor: Temporal.PlainDate
+) {
+  const { count, until, ...original } = template.recurrence;
+  const rule: Template["recurrence"] = {
+    ...(change.pattern ?? original),
+    ...change.end,
+  };
+  const { startDate } = template;
+  if (change.end === undefined) {
+    if (until) {
+      rule.until = until;
+    }
+    if (count) {
+      rule.count =
+        count - taskDates(template, { from: startDate, to: date }).length;
+    }
+  }
+  if (change.pattern) {
+    if (
+      rule.freq === "YEARLY" &&
+      original.freq === "YEARLY" &&
+      anchor.equals(date)
+    ) {
+      rule.byMonthDay ??= original.byMonthDay ?? startDate.day;
+    }
+    return rule;
+  }
+  if (!date.equals(anchor)) {
+    if (rule.freq === "WEEKLY") {
+      const shift = anchor.dayOfWeek - date.dayOfWeek;
+      rule.byDay = rule.byDay.map(
+        (day) => weekdays[(weekdays.indexOf(day) + shift + 7) % 7] ?? day
+      );
+    }
+    if (rule.freq === "MONTHLY" || rule.freq === "YEARLY") {
+      rule.byMonthDay = anchor.day;
+    }
+  } else if (rule.freq === "YEARLY") {
+    rule.byMonthDay ??= startDate.day;
+  }
+  return rule;
+}
+
+const splitSeries = Effect.fn("TaskSeries.split")(function* (
+  tx: Transaction,
+  template: Template,
+  date: Temporal.PlainDate,
+  selected: Row | undefined,
+  change: FollowingPatch | null
+) {
+  const tail = and(
+    eq(taskTable.seriesId, template.id),
+    gte(taskTable.originalDate, date)
+  );
+  let result: string | null = null;
+  if (change) {
+    const { pattern, end, ...patch } = change;
+    result =
+      pattern === null
+        ? yield* saveOccurrence(tx, template, date, selected, patch)
+        : yield* replaceTail(tx, template, date, selected, change);
+
+    // Only unmatched exceptions remain on the old tail. Preserve edits
+    // as standalone tasks and forget skips that no longer have a slot.
+    yield* tx.delete(taskTable).where(and(tail, eq(taskTable.skipped, true)));
+    yield* tx
+      .update(taskTable)
+      .set({ seriesId: null, originalDate: null })
+      .where(tail);
+  } else {
+    yield* tx.delete(taskTable).where(tail);
+  }
+
+  if (firstTaskDate(template)?.equals(date)) {
+    yield* tx.delete(taskTable).where(eq(taskTable.id, template.id));
+  } else {
+    const { count: _count, ...rule } = template.recurrence;
+    yield* tx
+      .update(taskTable)
+      .set({
+        recurrence: { ...rule, until: date.subtract({ days: 1 }).toString() },
+      })
+      .where(eq(taskTable.id, template.id));
+  }
+  return result;
+});
+
+const replaceTail = Effect.fn("TaskSeries.replaceTail")(function* (
+  tx: Transaction,
+  template: Template,
+  date: Temporal.PlainDate,
+  selected: Row | undefined,
+  change: FollowingPatch
+) {
+  const { pattern, end, ...patch } = change;
+  const { status, updatedAt, tagIds, startDate, dueDate, ...fields } = patch;
+  const anchor = startDate ?? date;
+  const actual = startDate ?? selected?.startDate ?? date;
+  const offset = dueDate ? actual.until(dueDate) : null;
+  const defaults = snapshot(template, anchor);
+  const { template: next, first } = yield* insertSeries(tx, template.userId, {
+    ...defaults,
+    ...fields,
+    tagIds: tagIds ?? (yield* readTags(tx, template.id)),
+    recurrence: remainingRule(template, date, change, anchor),
+    dueDate:
+      dueDate === undefined ? defaults.dueDate : offset && anchor.add(offset),
+  });
+
+  // An explicit move reserves its target. If a pattern removes the
+  // selected day, a saved edit survives as a standalone task instead.
+  const ownsFirst = anchor.equals(first);
+  let result = ownsFirst
+    ? taskReference.encode({ seriesId: next.id, originalDate: first })
+    : null;
+  if (selected || (status && status !== "todo")) {
+    if (ownsFirst) {
+      yield* saveOccurrence(tx, next, first, selected, patch);
+    } else {
+      result = yield* saveOccurrence(tx, template, date, selected, patch);
+    }
+  }
+
+  const others = yield* tx
+    .select({
+      id: taskTable.id,
+      originalDate: taskTable.originalDate,
+      skipped: taskTable.skipped,
+    })
+    .from(taskTable)
+    .where(
+      and(eq(taskTable.seriesId, template.id), gt(taskTable.originalDate, date))
+    );
+  const carried = others.filter(
+    ({ originalDate }) =>
+      originalDate && !originalDate.equals(anchor) && isSlot(next, originalDate)
+  );
+  if (carried.length) {
+    yield* tx
+      .update(taskTable)
+      .set({
+        ...fields,
+        seriesId: next.id,
+        dueDate: offset
+          ? sql`${taskTable.startDate} + ${offset.days}::int`
+          : dueDate,
+      })
+      .where(
+        inArray(
+          taskTable.id,
+          carried.map((row) => row.id)
+        )
+      );
+    if (tagIds) {
+      yield* setTags(
+        tx,
+        template.userId,
+        carried.filter((row) => !row.skipped).map((row) => row.id),
+        tagIds
+      );
+    }
+  }
+  return result;
 });
