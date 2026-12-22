@@ -84,3 +84,21 @@ test("leap-day drift requires review even when all stored dates match the old ge
     )
   ).toMatchObject([{ review: ["leap-day shift"] }]);
 });
+
+test("a following edit with new defaults cannot silently revert on day 53", () => {
+  const rows = Array.from({ length: 52 }, (_, i) => row(i + 1));
+  const master = {
+    ...row(1),
+    recurrence: { freq: "DAILY", interval: 1 } as const,
+  };
+  const tail = rows.slice(2).map((task) => ({ ...task, title: "Run" }));
+  expect(auditTaskSeries([master, row(2), ...tail], now)).toMatchObject([
+    { review: ["uncertain defaults"] },
+  ]);
+  expect(
+    auditTaskSeries(
+      [{ ...master, status: "done", isException: true }, ...rows.slice(1)],
+      now
+    )
+  ).toMatchObject([{ review: [], snapshots: 1 }]);
+});

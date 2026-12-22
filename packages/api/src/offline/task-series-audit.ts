@@ -3,7 +3,7 @@ import type { TaskSelect } from "@kompose/db/schema/task";
 import type { Temporal } from "temporal-polyfill";
 import { generateOccurrences } from "../lib/recurrence";
 import { datedRecurrenceSchema } from "../routers/task/contract";
-import { taskDates } from "../routers/task/occurrences";
+import { taskDates, taskRule } from "../routers/task/occurrences";
 import { isPastDue } from "../routers/task/presentation";
 
 // The audit must also run on a snapshot taken before the storage migration.
@@ -45,6 +45,22 @@ function defaults(row: Row) {
     dueOffset: startDate && dueDate ? startDate.until(dueDate).days : null,
     tags: row.tags.map((tag) => tag.id).sort(),
   };
+}
+
+export function sameDefaults(a: Row, b: Row) {
+  return isDeepStrictEqual(defaults(a), defaults(b));
+}
+
+export function needsSnapshot(master: Row, row: Row) {
+  return row.isException || row.status !== "todo" || !sameDefaults(row, master);
+}
+
+// Legacy following edits changed every later non-exception without
+// recording a new rule. Never silently resume the old defaults at the cap.
+function latestDefault(rows: Row[]) {
+  return rows
+    .filter((row) => !row.isException && row.startDate)
+    .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))[0];
 }
 
 function inspectSeries(
@@ -94,15 +110,23 @@ function inspectSeries(
     );
   }
   const base = defaults(master);
-  const changed = new Set(
-    rows.filter((row) => !isDeepStrictEqual(defaults(row), base))
+  const latest = latestDefault(rows);
+  const corroborated = rows.some(
+    (row) => row !== master && sameDefaults(row, master)
   );
-  if (rows.length > 1 && changed.size === rows.length - 1) {
+  if (
+    (rows.length > 1 && !corroborated) ||
+    (latest &&
+      !sameDefaults(latest, master) &&
+      taskRule(schedule).next(last.toZonedDateTime("UTC")))
+  ) {
     review.push("uncertain defaults");
   }
-  const snapshots = rows.filter(
-    (row) => row.isException || row.status !== "todo" || changed.has(row)
-  ).length;
+  // Completing just the first occurrence set the old exception flag too.
+  if (master.isException && !(master.status !== "todo" && corroborated)) {
+    review.push("edited first occurrence");
+  }
+  const snapshots = rows.filter((row) => needsSnapshot(master, row)).length;
   const newlyOverdue =
     recurrence.count === undefined
       ? countOverdueAfterCap(
@@ -123,9 +147,6 @@ function checkSlots(rows: Row[], master: Row, legacy: Temporal.PlainDate[]) {
   const review: string[] = [];
   const dates = new Set(legacy.map(String));
   const actual = new Set(rows.map((row) => row.startDate?.toString()));
-  if (master.isException) {
-    review.push("edited first occurrence");
-  }
   if (rows.some((row) => row !== master && row.recurrence)) {
     review.push("multiple rules");
   }
