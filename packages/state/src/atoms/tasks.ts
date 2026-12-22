@@ -4,16 +4,16 @@ import type {
   TaskSnapshot,
 } from "@kompose/api/routers/task/contract";
 import { projectTasks } from "@kompose/api/routers/task/occurrences";
-import { matchingTasks, uneditedTasks } from "@kompose/api/routers/task/search";
+import {
+  matchingTasks,
+  previousUneditedTask,
+  uneditedTasks,
+} from "@kompose/api/routers/task/search";
 import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { Temporal } from "temporal-polyfill";
 import { getStateConfig } from "../config";
-import {
-  currentDateAtom,
-  timezoneAtom,
-  todayPlainDateAtom,
-} from "./current-date";
+import { timezoneAtom, todayPlainDateAtom } from "./current-date";
 
 export const TASKS_QUERY_KEY = ["tasks", "snapshot"] as const;
 export function tasksQueryOptions(orpc: AppRouterClient) {
@@ -33,21 +33,6 @@ export const searchableTasksAtom = atom((get) => {
   return data ? matchingTasks(data, { today: get(todayPlainDateAtom) }) : [];
 });
 
-// A distant calendar page must not add a second, disconnected stretch of
-// dates to Upcoming or reveal overdue tasks that Today hasn't paged in.
-export const calendarTasksAtom = atom((get) => {
-  const snapshot = get(tasksQueryAtom).data;
-  if (!snapshot) {
-    return [];
-  }
-  const selected = get(currentDateAtom);
-  return projectTasks(snapshot, {
-    from: selected.subtract({ days: 42 }),
-    to: selected.add({ days: 43 }),
-    timeZone: get(timezoneAtom),
-  });
-});
-
 const pagesAtom = atom(1);
 const historyStartAtom = atom((get) =>
   get(todayPlainDateAtom).subtract({ days: 90 * get(pagesAtom) })
@@ -55,8 +40,10 @@ const historyStartAtom = atom((get) =>
 
 export function hasEarlierTasks(
   snapshot: TaskSnapshot,
-  start: Temporal.PlainDate
+  start: Temporal.PlainDate,
+  loaded: TaskSelectDecoded[]
 ) {
+  const ids = new Set(loaded.map((task) => task.id));
   const before = (date: Temporal.PlainDate | null) =>
     date && Temporal.PlainDate.compare(date, start) < 0;
   const missed = (task: TaskSelectDecoded | null | undefined) =>
@@ -65,26 +52,36 @@ export function hasEarlierTasks(
     ((task.startTime && before(task.startDate)) || before(task.dueDate));
   return snapshot.series.some((series) => {
     const { template, exceptions } = series;
-    if (exceptions.some(({ task }) => missed(task))) {
+    if (
+      exceptions.some(({ task }) => task && !ids.has(task.id) && missed(task))
+    ) {
       return true;
     }
     if (!missed(template)) {
       return false;
     }
-    // Unchanged tasks share a due offset. Only the first open slot
-    // can tell us whether any of them still predate the loaded page.
-    const [first] = uneditedTasks(series, {
-      startDateMin: template.startDate,
-      limit: 1,
-    });
-    return !!missed(first);
+    // Either the scheduled start or the deadline can make a task overdue.
+    const offset =
+      template.dueDate && template.startDate.until(template.dueDate);
+    const cutoff =
+      offset && (!template.startTime || offset.sign < 0)
+        ? start.subtract(offset)
+        : start;
+    return !!previousUneditedTask(series, cutoff, ids);
   });
 }
 
 export const earlierTasksAtom = atom(
   (get) => {
     const snapshot = get(tasksQueryAtom).data;
-    return !!snapshot && hasEarlierTasks(snapshot, get(historyStartAtom));
+    return (
+      !!snapshot &&
+      hasEarlierTasks(
+        snapshot,
+        get(historyStartAtom),
+        get(taskSelectorAtom)(snapshot)
+      )
+    );
   },
   (_get, set) => set(pagesAtom, (n) => n + 1)
 );

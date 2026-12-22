@@ -5,7 +5,6 @@ import {
   googleCalendarsDataAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
-import { calendarTasksAtom } from "@kompose/state/atoms/tasks";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import {
   googleEventsByDay,
@@ -14,6 +13,7 @@ import {
 } from "@kompose/state/day-items";
 import type { GoogleEventsWindow } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
+import { useCalendarTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -54,7 +54,7 @@ export function useDayItems(
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
-  const all = useAtomValue(calendarTasksAtom);
+  const all = useCalendarTasks(windows);
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];

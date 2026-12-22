@@ -172,3 +172,20 @@ test("undated search uses today's all-day slot but retains the oldest scheduled 
   expect(search(null)[0]?.startDate).toEqual(today);
   expect(search(template.startTime)[0]?.startDate).toEqual(template.startDate);
 });
+
+test("finished all-day series stay searchable unless a date filter excludes them", () => {
+  const snapshot = {
+    standalone: [],
+    series: [
+      {
+        template: { ...template, startTime: null, dueDate: null },
+        exceptions: [{ originalDate: date("2027-02-03"), task: null }],
+      },
+    ],
+  };
+  const today = date("2027-03-01");
+  expect(
+    searchSnapshot(snapshot, { query: "exercise", today }).map((t) => t.id)
+  ).toEqual([`${template.id}@2027-02-02`]);
+  expect(searchSnapshot(snapshot, { startDateMin: today })).toEqual([]);
+});

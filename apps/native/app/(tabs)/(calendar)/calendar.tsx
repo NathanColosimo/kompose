@@ -19,7 +19,6 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
-import { calendarTasksAtom } from "@kompose/state/atoms/tasks";
 import type {
   AllDayItem,
   AllDayTask,
@@ -39,7 +38,7 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useCalendarTasks, useTasks } from "@kompose/state/hooks/use-tasks";
 import { taskEditPatch } from "@kompose/state/task-recurrence";
 import {
   nearestSlotMinutes,
@@ -586,7 +585,6 @@ export default function CalendarTab() {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
 
   const timeZone = useAtomValue(timezoneAtom);
-  const calendarTasks = useAtomValue(calendarTasksAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
   const gridWindows = useMemo(() => {
@@ -643,15 +641,17 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
+  const windows = useDeferredValue(
+    {
+      agenda: agendaDays.windows,
+      days: gridWindows,
+      month: monthViewWindows,
+    }[view]
+  );
+  const calendarTasks = useCalendarTasks(windows);
   const { events: googleEvents } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
-    windows: useDeferredValue(
-      {
-        agenda: agendaDays.windows,
-        days: gridWindows,
-        month: monthViewWindows,
-      }[view]
-    ),
+    windows,
   });
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);

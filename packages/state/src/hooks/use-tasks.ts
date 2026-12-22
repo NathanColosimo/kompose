@@ -9,7 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
-import { taskById } from "@kompose/api/routers/task/occurrences";
+import { projectTasks, taskById } from "@kompose/api/routers/task/occurrences";
 import { taskReference } from "@kompose/api/routers/task/task-reference";
 import {
   keepPreviousData,
@@ -18,15 +18,49 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
+import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { timezoneAtom } from "../atoms/current-date";
 import { tagsDataAtom } from "../atoms/tags";
 import {
   TASKS_QUERY_KEY,
   taskSelectorAtom,
+  tasksQueryAtom,
   tasksQueryOptions,
 } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import type { GoogleEventsWindow } from "../google-calendar-query-keys";
+
+// All calendar views load contiguous months. Agenda can extend either end
+// without changing the selected day or the list's overdue history.
+export function calendarTasks(
+  snapshot: TaskSnapshot | undefined,
+  windows: GoogleEventsWindow[],
+  timeZone: string
+) {
+  const first = windows[0];
+  const last = windows.at(-1);
+  if (!(snapshot && first && last)) {
+    return [];
+  }
+  const day = (instant: string) =>
+    Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone).toPlainDate();
+  return projectTasks(snapshot, {
+    from: day(first.timeMin),
+    to: day(last.timeMax),
+    timeZone,
+  });
+}
+
+export function useCalendarTasks(windows: GoogleEventsWindow[]) {
+  const snapshot = useAtomValue(tasksQueryAtom).data;
+  const timeZone = useAtomValue(timezoneAtom);
+  return useMemo(
+    () => calendarTasks(snapshot, windows, timeZone),
+    [snapshot, windows, timeZone]
+  );
+}
 
 /** Mirror a single write without materializing the rest of a series. */
 export function editSnapshot(

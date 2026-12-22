@@ -9,6 +9,7 @@ import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import {
   currentDateAtom,
+  monthWindows,
   todayPlainDateAtom,
   todayTickAtom,
 } from "./atoms/current-date";
@@ -19,7 +20,7 @@ import {
 } from "./atoms/tasks";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
-import { editSnapshot } from "./hooks/use-tasks";
+import { calendarTasks, editSnapshot } from "./hooks/use-tasks";
 import { taskEditPatch, taskScopePrompt } from "./task-recurrence";
 import {
   createCommandBarTaskOpenRequest,
@@ -692,7 +693,7 @@ test("page older misses independently of calendar browsing and keep optimistic e
   store.set(todayTickAtom, 1);
   expect(store.get(taskSelectorAtom)(original)).toBe(initial);
   const boundary = day.subtract({ days: 90 });
-  expect(hasEarlierTasks(original, boundary)).toBe(true);
+  expect(hasEarlierTasks(original, boundary, initial)).toBe(true);
   const exceptions = Array.from({ length: 30 }, (_, i) => {
     const originalDate = startDate.add({ days: i });
     return {
@@ -707,9 +708,27 @@ test("page older misses independently of calendar browsing and keep optimistic e
   expect(
     hasEarlierTasks(
       { standalone: [], series: [{ template, exceptions }] },
-      boundary
+      boundary,
+      initial
     )
   ).toBe(false);
+  const dueInWindow = {
+    standalone: [],
+    series: [
+      {
+        template: {
+          ...template,
+          startDate: boundary.subtract({ days: 1 }),
+          dueDate: boundary,
+          recurrence: { ...template.recurrence, count: 52 },
+        },
+        exceptions: [],
+      },
+    ],
+  };
+  const shown = select(dueInWindow);
+  expect(shown).toHaveLength(52);
+  expect(hasEarlierTasks(dueInWindow, boundary, shown)).toBe(false);
   store.set(earlierTasksAtom);
   const expanded = store.get(taskSelectorAtom);
   const firstId = `${id}@${startDate}`;
@@ -737,4 +756,24 @@ test("page older misses independently of calendar browsing and keep optimistic e
     series: [{ template: annual, exceptions: [] }],
   });
   expect(distant[0]?.startDate).toEqual(annual.startDate);
+});
+
+test("Agenda includes every loaded month across a clock change", () => {
+  const startDate = Temporal.PlainDate.from("2026-09-01");
+  const windows = monthWindows(startDate, today, timeZone);
+  const template = {
+    ...makeTask({ id: "0193569a-5316-75d5-8220-dc489524d35c" }),
+    startDate,
+    recurrence: { freq: "DAILY", interval: 1 } as const,
+  };
+  const tasks = calendarTasks(
+    { standalone: [], series: [{ template, exceptions: [] }] },
+    windows,
+    timeZone
+  );
+  expect(tasks).toHaveLength(91);
+  expect(tasks[0]?.startDate).toEqual(startDate);
+  expect(tasks.at(-1)?.startDate).toEqual(
+    Temporal.PlainDate.from("2026-11-30")
+  );
 });

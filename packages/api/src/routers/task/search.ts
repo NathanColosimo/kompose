@@ -111,6 +111,31 @@ function firstSearchDay(
   return Temporal.PlainDate.compare(dueFrom, from) > 0 ? dueFrom : from;
 }
 
+// Search can fall back to a finished series. Today can walk past dates
+// already loaded through their deadlines or overnight overlap.
+export function previousUneditedTask(
+  { template, exceptions }: TaskSnapshot["series"][number],
+  before: Temporal.PlainDate,
+  loaded?: ReadonlySet<string>
+) {
+  const replaced = new Set(exceptions.map((e) => e.originalDate.toString()));
+  const rule = taskRule(template);
+  for (
+    let slot = rule.previous(before.toZonedDateTime("UTC"));
+    slot;
+    slot = rule.previous(slot)
+  ) {
+    const day = slot.toPlainDate();
+    if (replaced.has(day.toString())) {
+      continue;
+    }
+    const task = generatedTask(template, day);
+    if (!loaded?.has(task.id)) {
+      return task;
+    }
+  }
+}
+
 // Stop after enough matching occurrences from this series, even for an
 // open-ended date filter. All unedited slots share the template fields.
 export function uneditedTasks(
@@ -145,6 +170,12 @@ export function uneditedTasks(
       left -= 1;
     }
     slot = left ? rule.next(slot) : null;
+  }
+  if (!(dated || result.length || template.startTime || template.dueDate)) {
+    const last = previousUneditedTask({ template, exceptions }, from);
+    if (last) {
+      result.push(last);
+    }
   }
   return result;
 }
