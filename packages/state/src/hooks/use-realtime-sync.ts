@@ -10,7 +10,7 @@ import { Temporal } from "temporal-polyfill";
 import { lostConnectionAtom } from "../atoms/connection";
 import { refreshDayData } from "../atoms/day-data";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { retryFailedQueries } from "../failed-queries";
 import {
@@ -169,7 +169,6 @@ export function useRealtimeSync({
 
     let cancelled = false;
     let hasMissedChanges = false;
-    let tasksFailed = false;
     let lastHeardAt = 0;
     let upToDateAt: Temporal.Instant | null = null;
     let reconnectAttempts = 0;
@@ -200,15 +199,16 @@ export function useRealtimeSync({
       if (cancelled || !isForeground()) {
         return;
       }
-      lostTimer ??= setTimeout(
-        () => setLostConnection({ upToDateAt }),
-        SAY_LOST_DELAY_MS
-      );
       if (immediate) {
         reconnectAttempts = 0;
         reconnectTimer = setTimeout(connect, 0);
         return;
       }
+      // Only once a try has failed: on a slow line, coming back takes longer.
+      lostTimer ??= setTimeout(
+        () => setLostConnection({ upToDateAt }),
+        SAY_LOST_DELAY_MS
+      );
       reconnectTimer = setTimeout(
         connect,
         getReconnectDelayMs(reconnectAttempts)
@@ -244,6 +244,9 @@ export function useRealtimeSync({
       }, BACKGROUND_DISCONNECT_DELAY_MS);
     };
 
+    const haveTasksFailed = () =>
+      queryClient.getQueryState(TASKS_QUERY_KEY)?.status === "error";
+
     const handleEvent = async (event: SyncEvent, signal: AbortSignal) => {
       heardFromServer();
       disconnectAfterSilence(SILENCE_LIMIT_S);
@@ -256,24 +259,19 @@ export function useRealtimeSync({
           upToDateAt = Temporal.Now.instant();
         }
         refreshSyncQueries(queryClient, event);
-        if (!tasksFailed) {
+        if (!haveTasksFailed()) {
           return;
         }
-        tasksFailed = false;
-        // Asked once outside the query, which would try again right away.
-        await orpc.tasks.list().then(
-          () => refreshQueries(queryClient, TASKS_QUERY_KEY, "all"),
-          () => undefined
-        );
-      }
-      if (signal.aborted) {
-        return;
+        // Asked once: the next sign of life is the retry.
+        await queryClient.prefetchQuery({
+          ...tasksQueryOptions(orpc),
+          retry: false,
+          staleTime: 0,
+        });
       }
       // Until the tasks are here, what's shown is still from before. Only
       // they count, or one broken Google account would keep this up.
-      tasksFailed =
-        queryClient.getQueryState(TASKS_QUERY_KEY)?.status === "error";
-      if (!tasksFailed) {
+      if (!(signal.aborted || haveTasksFailed())) {
         setLostConnection(null);
       }
     };

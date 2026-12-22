@@ -138,6 +138,8 @@ export function TabTitle({
                   accessibilityRole="header"
                   adjustsFontSizeToFit
                   className="font-sans-medium text-xl"
+                  // The bar keeps its height, and the line hangs under this.
+                  maxFontSizeMultiplier={1.35}
                   numberOfLines={1}
                 >
                   {children}

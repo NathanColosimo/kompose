@@ -467,13 +467,14 @@ test("says the connection is lost after 5 seconds, until everything has reloaded
   const tasks = hold(TASKS_QUERY_KEY);
   await act(() => tasks.requests[0]?.("tasks"));
   await send();
-  const upToDateAt = Date.now();
   await advance(8000);
 
   await act(() => streams.at(-1)?.close());
   await advance(1000);
   await send();
   await act(() => tasks.requests[1]?.("tasks"));
+  await send();
+  const upToDateAt = Date.now();
   await advance(5000);
   expect(lost()).toBeNull();
 
@@ -486,6 +487,20 @@ test("says the connection is lost after 5 seconds, until everything has reloaded
   await send();
   expect(lost()).not.toBeNull();
   await act(() => tasks.requests[2]?.("new"));
+  expect(lost()).toBeNull();
+});
+
+test("an app that was away says nothing before it has tried again", async () => {
+  const { advance, lost, render, send, streams } = await setup();
+  await render({ foreground: true });
+  await send();
+  await act(() => streams.at(-1)?.close());
+  await render({ foreground: false });
+  await advance(40_000);
+  expect(lost()).toBeNull();
+  await render({ foreground: true });
+  await advance(0);
+  await send();
   expect(lost()).toBeNull();
 });
 
@@ -522,4 +537,12 @@ test("keeps saying so while the tasks fail, and asks for them once at each sign 
   expect(lost()).toBeNull();
   await send();
   expect(call).toHaveBeenCalledTimes(3);
+
+  // The same when they fail though the stream never broke.
+  fails = true;
+  await send(tasksChange);
+  fails = false;
+  await send();
+  await send();
+  expect(call).toHaveBeenCalledTimes(5);
 });

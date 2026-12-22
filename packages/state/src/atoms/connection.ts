@@ -1,6 +1,5 @@
 import { atom } from "jotai";
 import type { Temporal } from "temporal-polyfill";
-import { formatClockTimeWithPeriod } from "../temporal-utils";
 import { timezoneAtom, todayPlainDateAtom } from "./current-date";
 
 /**
@@ -26,9 +25,12 @@ export const lostConnectionTextAtom = atom((get) => {
   if (!at) {
     return { asOf: null, problem };
   }
-  const day = at.toPlainDate();
-  const time = day.equals(get(todayPlainDateAtom))
-    ? formatClockTimeWithPeriod(at)
-    : day.toLocaleString(undefined, { day: "numeric", month: "short" });
+  const isToday = at.toPlainDate().equals(get(todayPlainDateAtom));
+  const time = at.toLocaleString(
+    undefined,
+    isToday
+      ? { hour: "numeric", minute: "2-digit" }
+      : { day: "numeric", month: "short" }
+  );
   return { asOf: `as of ${time}`, problem };
 });

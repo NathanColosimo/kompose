@@ -145,7 +145,7 @@ export function formatEventWhen(
 }
 
 /** A time with its AM/PM where the locale uses one ("11 PM", "7:30 AM"). */
-export function formatClockTimeWithPeriod(
+function formatClockTimeWithPeriod(
   time: Temporal.ZonedDateTime,
   locale?: string
 ): string {
