@@ -69,7 +69,11 @@ function Form() {
 async function openForm(description = LIST) {
   const creates: PromiseWithResolvers<Task[]>[] = [];
   const saves: string[] = [];
-  const server = { changes: [] as string[], trip: { ...trip, description } };
+  const server = {
+    changes: [] as string[],
+    isReadStuck: false,
+    trip: { ...trip, description },
+  };
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } },
   });
@@ -88,6 +92,9 @@ async function openForm(description = LIST) {
           const { task } = input as { task: { description: string } };
           saves.push(task.description);
           server.trip = { ...server.trip, ...task };
+        }
+        if (method === "list" && server.isReadStuck) {
+          return new Promise(() => undefined);
         }
         const change = server.changes.shift();
         if (change === undefined) {
@@ -158,6 +165,16 @@ test("another device's notes survive an item leaving the list", async () => {
   expect(saves).toEqual([
     "- [ ] Book the ferry\n- [ ] Call Ana\n\nFrom Ana\nFrom Sam and Kim",
   ]);
+});
+
+test("an item is saved with the form only until its subtask is in", async () => {
+  const { creates, saves, server } = await openForm();
+  await make("Pack");
+  expect(checklist.withMovingItems(shown)).toBe(LIST);
+  server.isReadStuck = true;
+  await settle(() => creates[0]?.resolve([]));
+  expect(checklist.withMovingItems(shown)).toBe(shown);
+  expect(saves).toEqual([]);
 });
 
 test("a tick made just as a failed item comes back leaves it there", async () => {

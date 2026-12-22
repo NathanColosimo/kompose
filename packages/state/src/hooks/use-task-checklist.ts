@@ -42,21 +42,22 @@ export function useTaskChecklist({
   const queryClient = useQueryClient();
   const { createTask, updateTask } = useTaskMutations();
   const [movingItems, setMovingItems] = useState<
-    (TakenItem & { wasSaved: boolean })[]
+    (TakenItem & { isSubtaskIn: boolean })[]
   >([]);
   const saved = task?.description ?? "";
 
-  /**
-   * A form's description as it is to be saved: with the items whose subtask
-   * isn't in. One that was saved is done once it's off the saved list.
-   */
+  /** A form's description as it is to be saved: with the items whose subtask isn't in. */
   function withMovingItems(shown: string) {
     return movingItems
-      .filter(
-        ({ item, wasSaved }) => !wasSaved || withoutItem(saved, item) !== saved
-      )
+      .filter(({ isSubtaskIn }) => !isSubtaskIn)
       .reduceRight(withItem, shown);
   }
+
+  /** The saved description as the form shows it. */
+  const shownSaved = movingItems.reduce(
+    (current, { item }) => withoutItem(current, item),
+    saved
+  );
 
   /** A live update stops a read and starts the next, so it waits for the last. */
   async function readSaved(id: string): Promise<string> {
@@ -86,7 +87,7 @@ export function useTaskChecklist({
    * Over unsaved notes or items it waits for Save with them.
    */
   function arrangeChecklist(arranged: string) {
-    if (task && asWritten(withMovingItems(description)) === asWritten(saved)) {
+    if (task && asWritten(description) === asWritten(shownSaved)) {
       updateTask.mutate({
         id: task.id,
         scope: "this",
@@ -102,11 +103,9 @@ export function useTaskChecklist({
       return;
     }
     const { id } = task;
-    const moving = {
-      ...takenItem(withMovingItems(description), item),
-      wasSaved: withoutItem(saved, item) !== saved,
-    };
-    setMovingItems((current) => [...current, moving]);
+    const taken = takenItem(withMovingItems(description), item);
+    const wasSaved = withoutItem(saved, item) !== saved;
+    setMovingItems((current) => [...current, { ...taken, isSubtaskIn: false }]);
     showNext(left);
     const error = await createTask
       .mutateAsync({
@@ -120,18 +119,23 @@ export function useTaskChecklist({
         (reason: Error) => reason
       );
     const stopMoving = () =>
-      setMovingItems((current) => current.filter((each) => each !== moving));
+      setMovingItems((current) => current.filter((each) => each.item !== item));
     if (error) {
       stopMoving();
-      changeDescription((current) => withItem(current, moving));
+      changeDescription((current) => withItem(current, taken));
       onSubtaskFailed(
         `Couldn't make “${item.text}” a subtask`,
         // One never saved is gone if the form was left without saving it.
         errorMessage(error) +
-          (moving.wasSaved ? "\n\nIt's still on the checklist." : "")
+          (wasSaved ? "\n\nIt's still on the checklist." : "")
       );
       return;
     }
+    setMovingItems((current) =>
+      current.map((each) =>
+        each.item === item ? { ...each, isSubtaskIn: true } : each
+      )
+    );
     // As it is now: more can have been saved since, here or on another device,
     // or the form left.
     const list = await readSaved(id);
