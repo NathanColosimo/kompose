@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useState } from "react";
+import { createContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -80,6 +80,7 @@ export function TimeGrid({
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
   useScrollOffset(scrollRef, scrollTop);
+  const hasScrolled = useRef(false);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
@@ -162,7 +163,13 @@ export function TimeGrid({
             // `useScrollOffset` misses a scroll made as the grid goes up: iOS
             // scrolls back one first laid out too tall, as when an iPad turns
             // while the app opens. `scrollTop` then kept the start, and drops
-            // landed hours late. This event always comes.
+            // landed hours late. This event always comes, but later than the
+            // UI thread's, so only the first may set `scrollTop`: a later one
+            // could undo a scroll that has since ended back at the start.
+            if (hasScrolled.current) {
+              return;
+            }
+            hasScrolled.current = true;
             const start = contentOffset.y;
             const { y } = event.nativeEvent.contentOffset;
             scrollTop.modify((top) => {
