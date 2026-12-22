@@ -1,4 +1,7 @@
-import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  taskQuestionAtom,
+  useTaskMutations,
+} from "@kompose/state/hooks/use-tasks";
 import { useAtom } from "jotai";
 import React from "react";
 import { Alert } from "react-native";
@@ -10,7 +13,7 @@ import { Alert } from "react-native";
  */
 export function TaskQuestionAlerts() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
-  const { updateTaskOrAsk } = useTasks();
+  const { updateTaskOrAsk } = useTaskMutations();
   // An alert is opened by a call, not drawn.
   React.useEffect(() => {
     if (!question) {

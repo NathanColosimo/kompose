@@ -5,7 +5,10 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -101,7 +104,8 @@ export function SlotTaskPicker({
   start: Temporal.ZonedDateTime;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { tasksQuery, updateTaskOrAsk } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const [repeating, setRepeating] = useState<TaskSelectDecoded | null>(null);
   const [scope, setScope] = useState<UpdateScope>("this");

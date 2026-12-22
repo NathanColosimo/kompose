@@ -9,7 +9,7 @@ import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
   CalendarCheck,
@@ -152,7 +152,7 @@ export const TaskEvent = memo(function TaskEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const { updateTaskOrAsk } = useTasks();
+  const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusToggle = useCallback(

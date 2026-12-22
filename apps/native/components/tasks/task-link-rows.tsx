@@ -1,5 +1,5 @@
 import type { LinkMeta } from "@kompose/api/routers/task/contract";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -101,7 +101,7 @@ export function TaskLinkRows({
   links: LinkMeta[];
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
-  const { parseLink } = useTasks();
+  const { parseLink } = useTaskMutations();
   const [input, setInput] = React.useState("");
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");

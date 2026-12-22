@@ -10,7 +10,7 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
@@ -150,7 +150,7 @@ function TaskItem({
   task: TaskSelectDecoded;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const { updateTaskOrAsk } = useTasks();
+  const { updateTaskOrAsk } = useTaskMutations();
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));

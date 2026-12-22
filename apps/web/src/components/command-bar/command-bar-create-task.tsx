@@ -7,7 +7,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -168,7 +168,7 @@ export function CommandBarCreateTask({
   onCreated,
   onUpdateSearch,
 }: CommandBarCreateTaskProps) {
-  const { createTask } = useTasks();
+  const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? EMPTY_TAGS;
 

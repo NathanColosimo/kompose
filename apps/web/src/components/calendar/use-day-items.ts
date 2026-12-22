@@ -13,7 +13,7 @@ import {
 } from "@kompose/state/day-items";
 import type { GoogleEventsWindow } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -54,7 +54,7 @@ export function useDayItems(
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
-  const { tasksQuery } = useTasks();
+  const tasksQuery = useTasksQuery();
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];

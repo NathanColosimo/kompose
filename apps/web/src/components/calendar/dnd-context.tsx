@@ -27,7 +27,7 @@ import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   chosenScope,
   RECURRENCE_SCOPE_OPTIONS,
@@ -243,7 +243,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     })
   );
 
-  const { updateTask, updateTaskOrAsk } = useTasks();
+  const { updateTask, updateTaskOrAsk } = useTaskMutations();
   const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
 
   const clearPreview = useCallback(() => {

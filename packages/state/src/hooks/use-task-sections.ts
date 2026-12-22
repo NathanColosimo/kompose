@@ -9,7 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import { useTasks } from "./use-tasks";
+import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
   doneTasks: TaskSelectDecoded[];
@@ -54,7 +54,7 @@ interface UseTaskSectionsOptions {
  * Shared task sections to keep Inbox/Today parity across web and native.
  */
 export function useTaskSections(options: UseTaskSectionsOptions = {}) {
-  const { tasksQuery, createTask, updateTask, deleteTask } = useTasks();
+  const tasksQuery = useTasksQuery();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const targetDate = options.targetDate ?? today;
@@ -73,14 +73,11 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
     );
 
   return {
-    createTask,
-    deleteTask,
     doneTasks,
     inboxTasks,
     overdueTasks,
     plannedTasks,
     tasksQuery,
     unplannedTasks,
-    updateTask,
   };
 }

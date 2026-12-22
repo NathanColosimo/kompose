@@ -7,7 +7,7 @@ import { getStateConfig } from "../config";
 
 export const TASKS_QUERY_KEY = ["tasks", "list"] as const;
 
-/** Tasks query shared by the atom below and `useTasks`. */
+/** Tasks query shared by the atom below and `useTasksQuery`. */
 export function tasksQueryOptions(orpc: AppRouterClient) {
   return {
     queryFn: () => orpc.tasks.list(),

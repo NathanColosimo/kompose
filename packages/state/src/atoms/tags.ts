@@ -1,5 +1,4 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { atom } from "jotai";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
 
@@ -17,5 +16,3 @@ export function tagsQueryOptions(orpc: AppRouterClient) {
 export const tagsQueryAtom = atomWithQuery((get) =>
   tagsQueryOptions(getStateConfig(get).orpc)
 );
-
-export const tagsDataAtom = atom((get) => get(tagsQueryAtom).data ?? []);

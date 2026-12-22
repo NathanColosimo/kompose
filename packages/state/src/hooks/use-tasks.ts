@@ -1,5 +1,6 @@
 "use client";
 
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type {
   ClientTaskInsertDecoded,
   DeleteScope,
@@ -16,11 +17,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { atom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { tagsDataAtom } from "../atoms/tags";
+import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
@@ -37,23 +38,35 @@ interface SubtaskOrder {
   subtaskIds: string[];
 }
 
-interface UseTasksOptions {
+interface UseTasksQueryOptions<T> {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
+  /**
+   * The part of the list the caller reads. A caller that reads only `data`
+   * is drawn again only when that part changes.
+   */
+  select?: (tasks: TaskSelectDecoded[]) => T;
 }
 
-export function useTasks(options: UseTasksOptions = {}) {
-  const queryClient = useQueryClient();
-  const { orpc, notifyError } = useStateConfig();
-  const tags = useAtomValue(tagsDataAtom);
-  const setQuestion = useSetAtom(taskQuestionAtom);
-
-  const tasksQuery = useQuery({
+export function useTasksQuery<T = TaskSelectDecoded[]>(
+  options: UseTasksQueryOptions<T> = {}
+) {
+  const { orpc } = useStateConfig();
+  return useQuery({
     ...tasksQueryOptions(orpc),
     placeholderData: keepPreviousData,
-    refetchOnMount: options.refetchOnMount,
-    refetchOnWindowFocus: options.refetchOnWindowFocus,
+    ...options,
   });
+}
+
+/**
+ * The task mutations. Every task row calls this, so it reads no list: a row
+ * that did would be drawn again whenever any task or tag changed.
+ */
+export function useTaskMutations() {
+  const queryClient = useQueryClient();
+  const { orpc, notifyError } = useStateConfig();
+  const setQuestion = useSetAtom(taskQuestionAtom);
 
   const createTask = useMutation({
     mutationFn: (task: ClientTaskInsertDecoded) => orpc.tasks.create(task),
@@ -73,6 +86,7 @@ export function useTasks(options: UseTasksOptions = {}) {
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
+      const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const optimisticTags =
         task.tagIds && task.tagIds.length > 0
           ? tags.filter((tag) => task.tagIds?.includes(tag.id))
@@ -156,6 +170,7 @@ export function useTasks(options: UseTasksOptions = {}) {
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
+      const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
         const before = old?.find((t) => t.id === id);
         if (!(old && before)) {
@@ -293,7 +308,6 @@ export function useTasks(options: UseTasksOptions = {}) {
     deleteTask,
     parseLink,
     reorderSubtasks,
-    tasksQuery,
     updateTask,
     updateTaskOrAsk,
   };

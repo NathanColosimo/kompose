@@ -3,7 +3,10 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
@@ -82,10 +85,8 @@ function ScheduleTask({
 }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const {
-    tasksQuery: { data: tasks = [], isPending },
-    updateTaskOrAsk,
-  } = useTasks();
+  const { data: tasks = [], isPending } = useTasksQuery();
+  const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
   const headerHeight = useHeaderHeight();

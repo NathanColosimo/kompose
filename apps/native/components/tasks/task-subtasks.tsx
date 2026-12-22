@@ -1,6 +1,9 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import {
   subtasksOf,
   subtaskTotals,
@@ -126,7 +129,8 @@ export function TaskSubtasks({
   parent: TaskSelectDecoded;
   today: Temporal.PlainDate;
 }) {
-  const { reorderSubtasks, tasksQuery, updateTask } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { reorderSubtasks, updateTask } = useTaskMutations();
   const subtasks = subtasksOf(tasksQuery.data ?? [], parent.id);
   const done = subtasks.filter((task) => task.status === "done").length;
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =

@@ -9,7 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import { useTasks } from "./use-tasks";
+import { useTasksQuery } from "./use-tasks";
 
 const isTagged = (task: TaskSelectDecoded, tagId: string): boolean =>
   task.tags.some((tag) => tag.id === tagId);
@@ -134,7 +134,7 @@ export function getTagTaskSections(
 }
 
 export function useTagTaskSections(tagId: string | null) {
-  const { tasksQuery } = useTasks();
+  const tasksQuery = useTasksQuery();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);

@@ -1,5 +1,5 @@
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
@@ -10,7 +10,7 @@ import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { tasksQuery } = useTasks();
+  const tasksQuery = useTasksQuery();
   const tasks = tasksQuery.data ?? [];
   const found = tasks.find((candidate) => candidate.id === id);
   // The task as last seen: a delete takes it out of the list while the

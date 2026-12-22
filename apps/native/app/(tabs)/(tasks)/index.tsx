@@ -4,7 +4,10 @@ import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -618,7 +621,8 @@ export default function TasksScreen() {
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
 
-  const { deleteTask, tasksQuery, updateTask, updateTaskOrAsk } = useTasks();
+  const tasksQuery = useTasksQuery();
+  const { deleteTask, updateTask, updateTaskOrAsk } = useTaskMutations();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
   const { mutate: update } = updateTask;

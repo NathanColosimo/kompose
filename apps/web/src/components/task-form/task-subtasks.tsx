@@ -19,7 +19,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
@@ -43,7 +43,7 @@ export function TaskSubtasks({
   /** In their order (`subtasksOf`). */
   subtasks: TaskSelectDecoded[];
 }) {
-  const { reorderSubtasks } = useTasks();
+  const { reorderSubtasks } = useTaskMutations();
   // Its own context, as the checklist's, so a row's drag never reaches the
   // calendar's.
   const sensors = useSensors(
@@ -116,7 +116,7 @@ function SubtaskRow({
   onOpen: () => void;
   task: TaskSelectDecoded;
 }) {
-  const { updateTask } = useTasks();
+  const { updateTask } = useTaskMutations();
   const {
     isDragging,
     listeners,
