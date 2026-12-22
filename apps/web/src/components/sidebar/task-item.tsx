@@ -46,9 +46,8 @@ interface TaskItemProps {
 
 /** When it's planned for: its day and time, or its day if that's news here. */
 function plannedText({
-  hiddenTagId,
   isDayListed,
-  task: { dueDate, startDate, startTime, status, tags },
+  task: { dueDate, startDate, startTime, status },
   timeZone,
   today,
 }: TaskItemProps & { timeZone: string; today: Temporal.PlainDate }) {
@@ -61,13 +60,9 @@ function plannedText({
       today
     );
   }
-  // A day alone on a finished task would read as the day it was finished.
-  if (isDayListed || status === "done") {
-    return null;
-  }
-  // The line has no room for two dates and a tag.
-  const hasTag = tags.some((tag) => tag.id !== hiddenTagId);
-  return dueDate && (hasTag || dueDate.equals(startDate))
+  // The line has no room for two dates, and a day alone on a finished task
+  // would read as the day it was finished.
+  return isDayListed || dueDate || status === "done"
     ? null
     : formatPlannedDay(startDate, today);
 }
@@ -117,13 +112,7 @@ export const TaskItem = memo(function TaskItemInner({
     });
   }
 
-  const planned = plannedText({
-    hiddenTagId,
-    isDayListed,
-    task,
-    timeZone,
-    today,
-  });
+  const planned = plannedText({ isDayListed, task, timeZone, today });
 
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
