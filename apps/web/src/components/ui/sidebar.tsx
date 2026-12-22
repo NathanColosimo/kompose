@@ -64,8 +64,8 @@ function Sidebar({
         data-slot="sidebar-gap"
       />
       <div
-        // Not `overflow-clip`: Safari would still scroll the clipped, unseen
-        // list for a finger on the calendar's hours.
+        // Not `overflow-clip`: past the edge Safari hides what's in here but
+        // still gives it a finger's scroll, and it lies over the hours.
         className={cn(
           "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
           side === "left"
