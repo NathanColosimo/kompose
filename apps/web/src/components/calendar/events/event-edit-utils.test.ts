@@ -4,8 +4,10 @@ import { describe, expect, test } from "bun:test";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { eventSaveDisabledScopes } from "@kompose/state/recurrence-scope-options";
 import { Temporal } from "temporal-polyfill";
+import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
+  fieldsToFollow,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -93,4 +95,54 @@ test("a start move keeps the repeated-hour offset through another move and savin
     { timeZone: zone }
   );
   expect(editedEnd?.endPayload.dateTime).toBe("2026-11-01T07:00:00.000Z");
+});
+
+describe("an event that changes elsewhere while its editor is open", () => {
+  const opened: EventFormValues = {
+    allDay: false,
+    description: "Agenda",
+    endDate: new Date(2026, 11, 14, 9, 30),
+    endTime: "09:30",
+    location: "",
+    recurrence: [],
+    selectedAccountId: "account",
+    selectedCalendarId: "work",
+    startDate: new Date(2026, 11, 14, 9),
+    startTime: "09:00",
+    summary: "Standup",
+  };
+  const moved = { ...opened, endTime: "15:30", startTime: "15:00" };
+  const time = ["allDay", "startDate", "startTime", "endDate", "endTime"];
+  const follows = (
+    edits: Partial<EventFormValues>,
+    now: EventFormValues,
+    isOwnTime = false
+  ) => fieldsToFollow({ ...opened, ...edits }, opened, now, isOwnTime);
+
+  test("shows its new time and title where nothing was typed", () => {
+    expect(follows({}, moved)).toEqual(expect.arrayContaining(time));
+    const renamed = { ...opened, summary: "Planning" };
+    expect(follows({}, renamed)).toEqual(["summary"]);
+    expect(follows({ description: "Bring a laptop" }, renamed)).toEqual([
+      "summary",
+    ]);
+  });
+
+  test("keeps what was typed, and a typed end keeps its start", () => {
+    expect(follows({ endTime: "10:00" }, moved)).toEqual([]);
+    const renamed = { ...opened, summary: "Planning" };
+    expect(follows({ summary: "Sync" }, renamed)).toEqual([]);
+  });
+
+  test("a time put back wasn't typed", () => {
+    // The day picker gives midnight, for the same day.
+    const startDate = new Date(2026, 11, 14);
+    expect(follows({ startDate }, moved)).toEqual(expect.arrayContaining(time));
+  });
+
+  test("a time the user dragged it to is newer than the one they typed", () => {
+    expect(follows({ endTime: "10:00" }, moved, true)).toEqual(
+      expect.arrayContaining(time)
+    );
+  });
 });

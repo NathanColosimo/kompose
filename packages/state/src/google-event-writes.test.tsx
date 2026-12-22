@@ -7,6 +7,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
+import { isTimeSavedHere } from "./google-event-writes";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
 import { useGoogleEvents } from "./hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "./hooks/use-move-google-event-mutation";
@@ -264,4 +265,28 @@ test("an event Google made whose answer was lost can be changed and deleted, and
   await remove();
   expect(calls.slice(2)).toEqual(["update Brunch", "delete"]);
   expect(shown).toEqual(["Brunch", ""]);
+});
+
+test("a time the event was given here is told from one given elsewhere", async () => {
+  const { client, save } = await render();
+  save(lunch.id, lunch);
+  const end = { dateTime: "2026-11-09T14:30:00-05:00" };
+  const start = { dateTime: "2026-11-09T14:00:00-05:00" };
+  await settle(() =>
+    mutations.updateEvent.mutate({
+      ...calendar,
+      changes: { end, start },
+      eventId: lunch.id,
+    })
+  );
+
+  // As Google writes it.
+  const dragged = {
+    ...lunch,
+    end,
+    start: { dateTime: "2026-11-09T19:00:00Z" },
+  };
+  expect(isTimeSavedHere(client, dragged)).toBe(true);
+  expect(isTimeSavedHere(client, lunch)).toBe(false);
+  expect(isTimeSavedHere(client, { ...dragged, id: "dinner" })).toBe(false);
 });

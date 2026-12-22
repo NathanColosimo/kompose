@@ -41,6 +41,7 @@ import {
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
+import { isTimeSavedHere } from "@kompose/state/google-event-writes";
 import {
   EVENT_CREATE_FAILURE_MESSAGE,
   SAVE_FAILURE_MESSAGE,
@@ -70,6 +71,7 @@ import {
   eventChanges,
   savedSeriesRecurrence,
 } from "@kompose/state/series-edit";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
@@ -156,6 +158,7 @@ import {
   eventScopeSubject,
   eventStartDay,
   eventWhen,
+  fieldsToFollow,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -2273,8 +2276,6 @@ export function EventEditForm({
     ]
   );
 
-  // The form keeps these; only its times and repeat follow the event.
-  const [opened] = useState(initialValues);
   const { control, setValue, getValues } = useForm<EventFormValues>({
     defaultValues: initialValues,
   });
@@ -2292,31 +2293,33 @@ export function EventEditForm({
     setValue,
     summary: useWatch({ control, name: "summary" }),
   });
-  // A move or resize while the editor is open updates its times, keeping
-  // any other unsaved edits, so Save can't write the old times back.
-  const scheduleKey = `${initialStartDate?.getTime()}|${initialEndDate?.getTime()}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
+  // The event can change while its editor is open, and its series' repeat
+  // can load after it.
+  const queryClient = useQueryClient();
+  const shownRef = useRef(initialValues);
   useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
-      return;
+    const fields = fieldsToFollow(
+      getValues(),
+      shownRef.current,
+      initialValues,
+      // A new event's time is the slot dragged for it.
+      !event || isTimeSavedHere(queryClient, event)
+    );
+    shownRef.current = initialValues;
+    for (const field of fields) {
+      setValue(field, initialValues[field]);
     }
-    lastScheduleKeyRef.current = scheduleKey;
-    rebaseTitleTimes(initialValues);
-    setValue("allDay", initialValues.allDay);
-    setValue("startDate", initialValues.startDate);
-    setValue("startTime", initialValues.startTime);
-    setValue("endDate", initialValues.endDate);
-    setValue("endTime", initialValues.endTime);
-    setValue("startMoment", initialValues.startMoment);
-    setValue("endMoment", initialValues.endMoment);
-  }, [initialValues, scheduleKey, setValue, rebaseTitleTimes]);
-  // An occurrence's pattern lives on its master, which may load after the
-  // editor opened: show it then, unless the user has already changed it.
-  useEffect(() => {
-    if (!recurrenceEditedRef.current) {
-      setValue("recurrence", recurrenceSource);
+    if (fields.includes("startTime")) {
+      rebaseTitleTimes(initialValues);
     }
-  }, [recurrenceSource, setValue]);
+  }, [
+    event,
+    getValues,
+    initialValues,
+    queryClient,
+    rebaseTitleTimes,
+    setValue,
+  ]);
   const [pendingConference, setPendingConference] = useState<
     GoogleEvent["conferenceData"] | null
   >(null);
@@ -2528,13 +2531,7 @@ export function EventEditForm({
         event,
         masterRecurrence: masterQuery.data?.recurrence,
         recurrenceEdited: recurrenceEditedRef.current,
-        shown: {
-          ...initialValues,
-          colorId: opened.colorId,
-          description: opened.description,
-          location: opened.location,
-          summary: opened.summary,
-        },
+        shown: initialValues,
         seriesTimeZone,
       });
     },
@@ -2547,7 +2544,6 @@ export function EventEditForm({
       initialValues,
       isCreateMode,
       masterQuery.data,
-      opened,
       pendingConference,
       savedTitle,
     ]

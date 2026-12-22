@@ -34,6 +34,63 @@ export interface EventFormValues extends TemporalFormValues {
   summary: string;
 }
 
+export function sameValue(
+  a: EventFormValues[keyof EventFormValues],
+  b: typeof a
+) {
+  // A slot's date holds its time ("1:45 AM"), a picked one midnight.
+  if (a instanceof Date && b instanceof Date) {
+    return pickerDateToTemporal(a).equals(pickerDateToTemporal(b));
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.join("\n") === b.join("\n");
+  }
+  return a === b;
+}
+
+const TIME_FIELDS: (keyof EventFormValues)[] = [
+  "allDay",
+  "endDate",
+  "endMoment",
+  "endTime",
+  "startDate",
+  "startMoment",
+  "startTime",
+];
+
+/**
+ * What the form takes from its event when that changes, from the form with
+ * no edits `before` to the one `now`: all but what was edited. The time is
+ * one field, as a new start could come after an edited end.
+ */
+export function fieldsToFollow(
+  form: EventFormValues,
+  before: EventFormValues,
+  now: EventFormValues,
+  /** The user gave the event its new time, after any they typed. */
+  isOwnTime: boolean
+): (keyof EventFormValues)[] {
+  const fields: (keyof EventFormValues)[][] = [
+    TIME_FIELDS,
+    ["colorId"],
+    ["description"],
+    ["location"],
+    ["recurrence"],
+    ["summary"],
+  ];
+  return fields
+    .filter((names) => {
+      const isSame = (a: EventFormValues, b: EventFormValues) =>
+        names.every((name) => sameValue(a[name], b[name]));
+      const isEdited = !(
+        isSame(form, before) ||
+        (isOwnTime && names === TIME_FIELDS)
+      );
+      return !(isEdited || isSame(before, now));
+    })
+    .flat();
+}
+
 /** The form's range as Temporal values, for moves and validation. */
 export function eventFormRange(values: TemporalFormValues, startDate: Date) {
   const time = (value: string) =>

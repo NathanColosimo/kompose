@@ -44,6 +44,13 @@ export function startingOn(
 const moment = ({ date, dateTime }: EventTime) =>
   date ?? Date.parse(dateTime ?? "");
 
+export function isSameTime(
+  a: Pick<Event, "end" | "start">,
+  b: Pick<Event, "end" | "start">
+) {
+  return moment(a.start) === moment(b.start) && moment(a.end) === moment(b.end);
+}
+
 /**
  * The changes in a save from an app older than `EventChanges`. It sends one
  * event whole, without the fields that were cleared; and a series' changed
@@ -66,9 +73,8 @@ export function changesFromEvent(
     [undefined, "UTC"].includes(current.start.timeZone);
   const inZone = (time: EventTime, { timeZone }: EventTime) =>
     timeZone && time.dateTime && !isNewRepeat ? { ...time, timeZone } : time;
-  const isSameTime =
-    moment(start) === moment(current.start) &&
-    moment(end) === moment(current.end) &&
+  const isTimeKept =
+    isSameTime(event, current) &&
     !(isNewRepeat && start.timeZone !== current.start.timeZone);
   return {
     colorId: text(event.colorId),
@@ -77,7 +83,7 @@ export function changesFromEvent(
     location: text(event.location),
     recurrence,
     summary: text(event.summary),
-    ...(isSameTime
+    ...(isTimeKept
       ? {}
       : {
           end: inZone(end, current.end),
