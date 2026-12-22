@@ -1,16 +1,25 @@
 "use client";
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
-import { eventKey } from "@kompose/state/day-items";
+import type {
+  AllDayGoogleEvent,
+  AllDayItem,
+  ByDay,
+} from "@kompose/state/day-items";
+import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
+import { TaskActionMenu } from "@/components/task-form/task-action-menu";
+import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Popover,
   PopoverContent,
@@ -24,13 +33,14 @@ import { googleItemKey, PICKED_UP, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
+import { taskSurface } from "./events/task-event";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
 
 /**
- * The all-day events of the days shown: one bar per event across its days,
- * in two lanes, and per day "+N more" for the rest. Every loaded day goes
- * into the layout, not only those shown, so a bar knows when its event
- * goes on past the first or last day.
+ * The all-day events of the days shown, and the tasks with no time: one bar
+ * per item across its days, in two lanes, and per day a third or "+N more".
+ * Every loaded day goes into the layout, not only those shown, so a bar
+ * knows when its event goes on past the first or last day.
  */
 export function AllDayRow({
   days,
@@ -38,7 +48,7 @@ export function AllDayRow({
   timeZone,
 }: {
   days: Temporal.PlainDate[];
-  byDay: ByDay<AllDayGoogleEvent>;
+  byDay: ByDay<AllDayItem>;
   timeZone: string;
 }) {
   const { bars, hidden } = useMemo(
@@ -66,29 +76,31 @@ export function AllDayRow({
           gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
         }}
       >
-        {bars.map((bar) =>
-          bar.lane < MAX_ALL_DAY_LANES ? (
-            <div
-              className="min-w-0"
-              key={`${eventKey(bar.item.source)}-${bar.slot}`}
-              // Same edges as the timed blocks below (blockStyle),
-              // except where the event goes on past the days shown.
-              style={{
-                gridColumn: `${bar.slot + 1} / span ${bar.days}`,
-                gridRow: bar.lane + 1,
-                paddingLeft: bar.continuesBefore ? 0 : 1,
-                paddingRight: bar.continuesAfter ? 0 : COLUMN_FREE_STRIP + 1,
-              }}
-            >
+        {bars.map((bar) => (
+          <div
+            className="min-w-0"
+            key={`${allDayKey(bar.item)}-${bar.slot}`}
+            // Same edges as the timed blocks below (blockStyle),
+            // except where the event goes on past the days shown.
+            style={{
+              gridColumn: `${bar.slot + 1} / span ${bar.days}`,
+              gridRow: bar.lane + 1,
+              paddingLeft: bar.continuesBefore ? 0 : 1,
+              paddingRight: bar.continuesAfter ? 0 : COLUMN_FREE_STRIP + 1,
+            }}
+          >
+            {"task" in bar.item ? (
+              <AllDayTaskChip task={bar.item.task} />
+            ) : (
               <AllDayEventChip
                 continuesAfter={bar.continuesAfter}
                 continuesBefore={bar.continuesBefore}
                 item={bar.item}
                 timeZone={timeZone}
               />
-            </div>
-          ) : null
-        )}
+            )}
+          </div>
+        ))}
         {days.map((day, slot) => {
           const count = hidden[slot] ?? 0;
           return count > 0 ? (
@@ -112,9 +124,16 @@ export function AllDayRow({
 }
 
 function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
+  const id = `all-day-${date}`;
   const { isOver, setNodeRef } = useDroppable({
-    id: `all-day-${date}`,
+    id,
     data: { type: "all-day" },
+    // When the row grows or shrinks during a drag, dnd-kit takes the hours'
+    // scrolling with it (days-view.tsx) for the hours having moved.
+    resizeObserverConfig: {
+      timeout: 0,
+      updateMeasurementsFor: [id, `day-column-${date}`],
+    },
   });
   return (
     <div
@@ -134,10 +153,10 @@ function AllDayOverflow({
   items,
   timeZone,
 }: {
-  /** How many of the day's events have no bar. */
+  /** How many of the day's items have no bar. */
   count: number;
   day: Temporal.PlainDate;
-  items: AllDayGoogleEvent[];
+  items: AllDayItem[];
   timeZone: string;
 }) {
   return (
@@ -150,7 +169,11 @@ function AllDayOverflow({
           +{count} more
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1.5 p-2">
+      <PopoverContent
+        align="start"
+        // Nothing in it has a time, so its rows give that column to the title.
+        className="max-h-(--radix-popover-content-available-height) w-72 gap-1.5 overflow-y-auto p-2 [&_[data-slot=row-time]]:hidden"
+      >
         <p className="text-muted-foreground px-1 text-xs font-medium">
           {day.toLocaleString(undefined, {
             day: "numeric",
@@ -160,13 +183,68 @@ function AllDayOverflow({
         </p>
         {items.map((item) => (
           <DayItemRow
-            key={eventKey(item.source)}
-            row={{ type: "allDay", item }}
+            key={allDayKey(item)}
+            row={
+              "task" in item
+                ? { type: "allDayTask", item }
+                : { type: "allDay", item }
+            }
             timeZone={timeZone}
           />
         ))}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** One line of a timed task's block (`TaskEvent`). It can't be dragged. */
+function AllDayTaskChip({ task }: { task: Task }) {
+  const { updateTaskOrAsk } = useTaskMutations();
+  const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const isDone = task.status === "done";
+  const surface = taskSurface(task);
+  return (
+    <TaskActionMenu
+      editorButtonRef={editorButtonRef}
+      surface="calendar"
+      task={task}
+    >
+      <div
+        className={cn(
+          "@container relative flex items-center gap-1.5 rounded-[4px] py-0.5 pr-1.5",
+          surface.className,
+          isDone && "opacity-60"
+        )}
+        style={surface.style}
+        title={task.title}
+      >
+        {/* Narrow days give its room to the title; the editor has Done too. */}
+        <Checkbox
+          aria-label={`Done: ${task.title}`}
+          checked={isDone}
+          className="border-foreground/60 z-10 size-3.5 cursor-pointer @max-[5.5rem]:hidden"
+          onCheckedChange={() =>
+            updateTaskOrAsk({
+              id: task.id,
+              scope: "this",
+              task: { status: isDone ? "todo" : "done" },
+            })
+          }
+        />
+        <TaskEditPopover surface="calendar" task={task}>
+          <button
+            className={cn(
+              "focus-visible:after:ring-ring/60 min-w-0 flex-1 cursor-pointer truncate text-left text-[11px] leading-4 font-medium after:absolute after:inset-0 after:rounded-[4px] focus-visible:outline-none focus-visible:after:ring-2",
+              isDone && "line-through"
+            )}
+            ref={editorButtonRef}
+            type="button"
+          >
+            {task.title || "(No title)"}
+          </button>
+        </TaskEditPopover>
+      </div>
+    </TaskActionMenu>
   );
 }
 

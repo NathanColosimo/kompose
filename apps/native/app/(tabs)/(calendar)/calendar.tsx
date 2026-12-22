@@ -1,5 +1,9 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { allDayLayout } from "@kompose/state/all-day-bars";
+import {
+  allDayLayout,
+  allDayRowItems,
+  allDayRowLabel,
+} from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   mobileHourHeightAtom,
@@ -20,9 +24,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import type {
-  AllDayItem,
   AllDayTask,
-  ByDay,
   GoogleEventSource,
   PositionedWorkout,
   TaskSegment,
@@ -88,10 +90,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
-import {
-  allDayRowHeight,
-  allDayRowLabel,
-} from "@/components/calendar/all-day-bars";
+import { allDayRowHeight } from "@/components/calendar/all-day-bars";
 import { AllDayRow } from "@/components/calendar/all-day-row";
 import type { BlockChange } from "@/components/calendar/block-drag";
 import { useBlockMenus } from "@/components/calendar/block-menu";
@@ -669,13 +668,14 @@ export default function CalendarTab() {
     () => tasksByDay(tasksQuery.data ?? [], timeZone),
     [tasksQuery.data, timeZone]
   );
-  const allDayItemsByDay = useMemo(() => {
-    const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
-    for (const [day, items] of allDayTasksByDay) {
-      byDay.set(day, [...(byDay.get(day) ?? []), ...items]);
-    }
-    return byDay;
-  }, [allDayEventsByDay, allDayTasksByDay]);
+  const allDayItemsByDay = useMemo(
+    () =>
+      allDayRowItems({
+        allDay: allDayEventsByDay,
+        allDayTasks: allDayTasksByDay,
+      }),
+    [allDayEventsByDay, allDayTasksByDay]
+  );
   const workoutSegments = useMemo(
     () => workoutSegmentsByDay(workouts, timeZone),
     [workouts, timeZone]
@@ -1338,7 +1338,12 @@ export default function CalendarTab() {
                   maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
                   numberOfLines={2}
                 >
-                  {allDayRowLabel(pager.days, itemsByDay)}
+                  {allDayRowLabel(
+                    pager.days
+                      .filter((day) => day.inView)
+                      .map((day) => day.key),
+                    itemsByDay
+                  )}
                 </Text>
               </View>
               <DragSessionContext value={dragSession}>
