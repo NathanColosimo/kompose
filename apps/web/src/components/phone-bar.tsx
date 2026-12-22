@@ -34,7 +34,7 @@ export function PhoneBar() {
   return (
     <nav
       aria-label="Main"
-      className="bg-background phone:flex phone-sideways:w-14 phone-sideways:flex-col phone-sideways:border-t-0 phone-sideways:border-r hidden shrink-0 border-t"
+      className="bg-background phone:flex phone-sideways:w-14 phone-sideways:flex-col phone-sideways:border-t-0 phone-sideways:border-r home-screen:pb-5 hidden shrink-0 border-t"
     >
       <Tab
         aria-current={showsTasks ? "page" : undefined}

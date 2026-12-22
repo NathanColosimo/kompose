@@ -17,6 +17,17 @@
 @custom-variant phone-sideways (
   @media (height < 30rem) and (orientation: landscape) and (pointer: coarse)
 );
+/* Opened from an iPhone's Home Screen, the page runs under the line at the
+   bottom of the screen, and `env(safe-area-inset-bottom)` says 0 there (iOS 27).
+   An iPhone with a home button is less tall and has no line. */
+@custom-variant home-screen {
+  @supports (-webkit-touch-callout: none) {
+    /* biome-ignore lint/suspicious/useBaseline: only an iPhone gets here, and its Safari has it */
+    @media (display-mode: standalone) and (max-aspect-ratio: 9 / 17) {
+      @slot;
+    }
+  }
+}
 @custom-variant desktop-app (&:is([data-desktop-runtime="electron"] *));
 
 :root {
