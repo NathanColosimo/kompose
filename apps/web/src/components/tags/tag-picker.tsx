@@ -1,5 +1,6 @@
 "use client";
 
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { fold } from "@kompose/state/match-parts";
 import { PlusIcon } from "lucide-react";
@@ -29,15 +30,25 @@ interface TagPickerProps {
 export function TagPicker({ value, onChange }: TagPickerProps) {
   const { createTag, tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
-  const isLoading = tagsQuery.isPending;
   const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const newestValue = useRef(value);
 
   const name = search.trim();
-  const found = tags.filter((tag) => fold(tag.name).includes(fold(name)));
+  const at = (tag: TagSelect) => fold(tag.name).indexOf(fold(name));
+  // "work" is Work before it is Homework.
+  const found = tags
+    .filter((tag) => at(tag) >= 0)
+    .sort((a, b) => at(a) - at(b));
+  // Without the list, the name might exist.
   const isNew =
-    name && !isLoading && !found.some((tag) => fold(tag.name) === fold(name));
+    name &&
+    tagsQuery.data &&
+    !found.some((tag) => fold(tag.name) === fold(name));
+  let empty = "Type a name to make your first tag.";
+  if (!tagsQuery.data) {
+    empty = tagsQuery.isError ? "Couldn’t load your tags." : "Loading tags…";
+  }
 
   // In the order picked, so a new one doesn't move the others.
   const picked = value.flatMap((id) => tags.find((tag) => tag.id === id) ?? []);
@@ -114,20 +125,16 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
                   <span className="truncate">Create tag “{name}”</span>
                 </CommandItem>
               ) : null}
-              <CommandEmpty>
-                {isLoading
-                  ? "Loading tags…"
-                  : "Type a name to make your first tag."}
-              </CommandEmpty>
+              <CommandEmpty>{empty}</CommandEmpty>
             </CommandList>
           </Command>
         </PopoverContent>
       </Popover>
 
       {picked.map((tag) => (
-        <Badge className="gap-1.5" key={tag.id} variant="secondary">
+        <Badge className="max-w-full gap-1.5" key={tag.id} variant="secondary">
           <TagGlyph className="size-3" tag={tag} />
-          {tag.name}
+          <span className="truncate">{tag.name}</span>
         </Badge>
       ))}
     </div>

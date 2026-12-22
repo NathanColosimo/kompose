@@ -156,10 +156,11 @@ test("a tick doesn't wait for another task's tag, and a failed tag doesn't hold 
 });
 
 test("a tag made during the first load doesn't stand in for the list", async () => {
+  const list = Promise.withResolvers<TagSelect[]>();
   const call = mock()
     .mockReturnValueOnce(new Promise(() => undefined))
     .mockResolvedValueOnce(home)
-    .mockResolvedValue([home, work]);
+    .mockReturnValueOnce(list.promise);
   const client = new QueryClient();
   await render(client, call);
 
@@ -169,6 +170,38 @@ test("a tag made during the first load doesn't stand in for the list", async () 
       id: home.id,
       name: home.name,
     });
+    expect(client.getQueryData(TAGS_QUERY_KEY)).toBeUndefined();
+    list.resolve([home, work]);
   });
   expect(client.getQueryData(TAGS_QUERY_KEY)).toEqual([home, work]);
+});
+
+test("a tag that fails leaves the one still being made with it", async () => {
+  const fails = Promise.withResolvers<never>();
+  const made = Promise.withResolvers<TagSelect>();
+  const call = mock()
+    .mockReturnValueOnce(fails.promise)
+    .mockReturnValueOnce(made.promise)
+    .mockResolvedValue([work]);
+  const client = new QueryClient();
+  client.setQueryData(TAGS_QUERY_KEY, []);
+  await render(client, call);
+  const calls = () => call.mock.calls.map(([path]) => path.join("."));
+
+  await act(async () => {
+    const failed = tags.createTag.mutateAsync({ ...home, color: undefined });
+    const saved = tags.createTag.mutateAsync({ ...work, color: undefined });
+    await new Promise((resolve) => setTimeout(resolve));
+    fails.reject(new Error("failed"));
+    await expect(failed).rejects.toThrow("failed");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(client.getQueryData(TAGS_QUERY_KEY)).toMatchObject([
+      { name: "Work" },
+    ]);
+    // The server's list doesn't have it yet.
+    expect(calls()).toEqual(["tags.create", "tags.create"]);
+    made.resolve(work);
+    await saved;
+  });
+  expect(calls()).toEqual(["tags.create", "tags.create", "tags.list"]);
 });

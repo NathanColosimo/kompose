@@ -258,7 +258,7 @@ function TagsMenu() {
             sidebar.
           </p>
         ) : (
-          <ScrollArea className="max-h-[240px]">
+          <ScrollArea className="flex max-h-[240px] flex-col">
             <div className="px-1.5 py-0.5">
               {tags.map((tag) => (
                 <TagRow
