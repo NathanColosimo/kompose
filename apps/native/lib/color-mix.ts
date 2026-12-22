@@ -69,7 +69,8 @@ function toOklab([r, g, b]: Rgb): Rgb {
   ];
 }
 
-function fromOklab([lightness, a, b]: Rgb): Rgb {
+/** As an rgb() string. */
+function fromOklab([lightness, a, b]: Rgb): string {
   const l = (lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b) ** 3;
   const m = (lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b) ** 3;
   const s = (lightness - 0.089_484_177_5 * a - 1.291_485_548 * b) ** 3;
@@ -78,7 +79,17 @@ function fromOklab([lightness, a, b]: Rgb): Rgb {
     -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
     -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701 * s,
   ];
-  return rgb.map((c) => Math.min(1, Math.max(0, fromLinear(c)))) as Rgb;
+  const [red, green, blue] = rgb.map((c) =>
+    Math.round(Math.min(1, Math.max(0, fromLinear(c))) * 255)
+  );
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+/** A hex color's hue in the strength of the web's `--tag-ink` on paper. */
+export function inkColor(hex: string): string {
+  const [, a, b] = toOklab(parseHex(hex));
+  const hue = Math.atan2(b, a);
+  return fromOklab([0.53, 0.11 * Math.cos(hue), 0.11 * Math.sin(hue)]);
 }
 
 /**
@@ -93,9 +104,7 @@ export function mixColor(color: string, base: string, amount: number): string {
   }
   const a = toOklab(top);
   const b = toOklab(bottom);
-  const mixed = fromOklab(
+  return fromOklab(
     a.map((channel, index) => channel * amount + b[index] * (1 - amount)) as Rgb
   );
-  const [r, g, bl] = mixed.map((c) => Math.round(c * 255));
-  return `rgb(${r}, ${g}, ${bl})`;
 }

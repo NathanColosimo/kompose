@@ -43,8 +43,8 @@
   --now: oklch(63.7% 0.237 25.331);
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(178 45% 38%);
-  /* How much of a tag's pastel its icons keep; the rest is ink, so icons reach 3:1 on the paper. */
-  --tag-ink-mix: 40%;
+  /* A tag's icon has its pastel's hue. On paper it's darker and stronger, for 3:1 and to tell the tags apart. */
+  --tag-ink: 53% 0.11 h;
   --radius: 0.625rem;
   --shadow-x: 0px;
   --shadow-y: 4px;
@@ -109,7 +109,7 @@
   --now: oklch(63.7% 0.237 25.331);
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(176 45% 50%);
-  --tag-ink-mix: 100%;
+  --tag-ink: l c h;
   --shadow-x: 0px;
   --shadow-y: 6px;
   --shadow-blur: 15px;

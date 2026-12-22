@@ -3,7 +3,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { tagIconMap } from "./tag-icon-map";
 
 export function tagInk(swatch: string) {
-  return `color-mix(in oklab, ${swatch} var(--tag-ink-mix), var(--foreground))`;
+  return `oklch(from ${swatch} var(--tag-ink))`;
 }
 
 /** A tag's icon, drawn in the tag's color when it has one. */
