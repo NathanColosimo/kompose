@@ -4,14 +4,9 @@ import type {
   PositionedItem,
 } from "@kompose/state/collision-utils";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
-import type {
-  DayItem,
-  DaySegment,
-  ItemsByDay,
-  PositionedGoogleEvent,
-} from "@kompose/state/day-items";
+import type { DayItem, DaySegment, ItemsByDay } from "@kompose/state/day-items";
 import {
-  eventKey,
+  currentEvents,
   minutesFromMidnight,
   segmentEndMinutes,
 } from "@kompose/state/day-items";
@@ -31,23 +26,17 @@ export function layoutBlocks(
 ) {
   // A sync can move an open event to another day, or make it all day. Pin its
   // segment, not its schedule.
-  const live = new Map<string, Partial<PositionedGoogleEvent>>();
-  for (const { source } of [...(current?.allDay.values() ?? [])].flat()) {
-    live.set(eventKey(source), { source });
-  }
-  for (const event of [...(current?.timed.values() ?? [])].flat()) {
-    live.set(eventKey(event.source), event);
-  }
+  const live = current && currentEvents(current);
 
   const blocks = rows.map((row): PositionedItem & { row: TimedRow } => {
     const id = itemKey(row);
-    const event = row.type === "event" && live.get(id);
+    const event = row.type === "event" && live?.get(id);
     const { segmentStart, segmentEnd } = row.item;
     return {
       row: event
         ? {
             type: "event",
-            item: { ...row.item, ...event, segmentStart, segmentEnd },
+            item: { ...row.item, ...event.item, segmentStart, segmentEnd },
           }
         : row,
       id,

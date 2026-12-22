@@ -4,13 +4,12 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
-import { eventKey } from "@kompose/state/day-items";
+import type { AllDayGoogleEvent, ItemsByDay } from "@kompose/state/day-items";
+import { currentEvents, eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import {
   Popover,
   PopoverContent,
@@ -22,6 +21,8 @@ import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
+import type { EventListItem } from "./event-list-row";
+import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
@@ -34,13 +35,17 @@ import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
  */
 export function AllDayRow({
   days,
-  byDay,
+  items,
+  pinned,
   timeZone,
 }: {
   days: Temporal.PlainDate[];
-  byDay: ByDay<AllDayGoogleEvent>;
+  items: ItemsByDay;
+  /** What the row was drawn from when an editor in it opened. */
+  pinned?: ItemsByDay;
   timeZone: string;
 }) {
+  const byDay = (pinned ?? items).allDay;
   const { bars, hidden } = useMemo(
     () =>
       allDayLayout({
@@ -51,6 +56,9 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
+  const live = pinned && currentEvents(items);
+  const rowOf = (item: AllDayGoogleEvent): EventListItem =>
+    live?.get(eventKey(item.source)) ?? { item, type: "allDay" };
 
   return (
     <div className="border-border bg-background/80 relative border-t">
@@ -83,7 +91,7 @@ export function AllDayRow({
               <AllDayEventChip
                 continuesAfter={bar.continuesAfter}
                 continuesBefore={bar.continuesBefore}
-                item={bar.item}
+                row={rowOf(bar.item)}
                 timeZone={timeZone}
               />
             </div>
@@ -100,7 +108,7 @@ export function AllDayRow({
               <AllDayOverflow
                 count={count}
                 day={day}
-                items={byDay.get(day.toString()) ?? []}
+                rows={(byDay.get(day.toString()) ?? []).map(rowOf)}
                 timeZone={timeZone}
               />
             </div>
@@ -131,13 +139,13 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
 function AllDayOverflow({
   count,
   day,
-  items,
+  rows,
   timeZone,
 }: {
   /** How many of the day's events have no bar. */
   count: number;
   day: Temporal.PlainDate;
-  items: AllDayGoogleEvent[];
+  rows: EventListItem[];
   timeZone: string;
 }) {
   return (
@@ -158,10 +166,10 @@ function AllDayOverflow({
             weekday: "long",
           })}
         </p>
-        {items.map((item) => (
+        {rows.map((row) => (
           <DayItemRow
-            key={eventKey(item.source)}
-            row={{ type: "allDay", item }}
+            key={eventKey(row.item.source)}
+            row={row}
             timeZone={timeZone}
           />
         ))}
@@ -173,16 +181,17 @@ function AllDayOverflow({
 function AllDayEventChip({
   continuesAfter,
   continuesBefore,
-  item: { date, source },
+  row,
   timeZone,
 }: {
   /** The event goes on past the last day shown: its right end is open. */
   continuesAfter: boolean;
   /** The event started before the first day shown: its left end is open. */
   continuesBefore: boolean;
-  item: AllDayGoogleEvent;
+  row: EventListItem;
   timeZone: string;
 }) {
+  const { source } = row.item;
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
   );
@@ -199,12 +208,7 @@ function AllDayEventChip({
 
   // The whole event's dates, not the days drawn, so opening a multi-day
   // event can't save it shorter.
-  const endDate = source.event.end.date
-    ? Temporal.PlainDate.from(source.event.end.date)
-    : date.add({ days: 1 });
-
-  const start = startOfDayZoned(date, timeZone);
-  const end = startOfDayZoned(endDate, timeZone);
+  const { end, start } = eventRange(row, timeZone);
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);

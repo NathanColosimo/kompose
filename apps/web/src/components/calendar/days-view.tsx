@@ -57,6 +57,8 @@ import { useDayItems } from "./use-day-items";
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
+/** The all-day row's key among the pinned days. */
+const ALL_DAY_ROW = "all-day";
 /** Where the grid was scrolled when it unmounted, for Settings or another view. */
 let lastScrollTop: number | null = null;
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
@@ -209,6 +211,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     setPins((current) => [...current, layout]);
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
+  const pinnedRow = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items;
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -290,11 +293,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               })}
             </div>
 
-            <AllDayRow
-              byDay={items.allDay}
-              days={visibleDays}
-              timeZone={timeZone}
-            />
+            <GridEditContext
+              value={() => pinLayout(ALL_DAY_ROW, pinnedRow ?? items)}
+            >
+              <AllDayRow
+                days={visibleDays}
+                items={items}
+                pinned={pinnedRow}
+                timeZone={timeZone}
+              />
+            </GridEditContext>
           </div>
         </div>
 
