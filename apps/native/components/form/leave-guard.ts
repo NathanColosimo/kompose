@@ -1,4 +1,5 @@
-import { usePreventRemove, useRouter } from "expo-router";
+import { useFocusEffect, usePreventRemove, useRouter } from "expo-router";
+import { useCallback } from "react";
 import { Alert } from "react-native";
 import { useKeptState } from "@/hooks/use-kept-state";
 import { useIsInInspector } from "@/lib/layout";
@@ -42,6 +43,9 @@ export function useIsLeaving() {
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
   const [isLeaving, setIsLeaving] = useIsLeaving();
+  // An answer can put another page over this one instead (the window got
+  // narrow under the question). Back in view, it asks again.
+  useFocusEffect(useCallback(() => setIsLeaving(false), [setIsLeaving]));
   const allow = usePreventRemove(
     useIsInInspector() && hasChanges,
     ({ repeat }) => {
