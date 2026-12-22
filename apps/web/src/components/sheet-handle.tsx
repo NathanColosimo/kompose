@@ -99,25 +99,24 @@ function listenToTouches(handle: HTMLElement | null) {
   };
 
   // A double tap on Save or Cancel closes the sheet with its first tap. The
-  // second would open what the button lay over, such as Search.
-  const handleTap = ({ changedTouches: [tap], timeStamp }: TouchEvent) => {
-    const ignoreSecond = (event: TouchEvent) => {
-      const [touch] = event.changedTouches;
+  // second would open what the button lay over, such as Search. Stopping its
+  // touch isn't enough: Safari sends the mouse's events all the same.
+  const handleTap = ({ changedTouches: [tap] }: TouchEvent) => {
+    const ignoreSecond = (event: MouseEvent) => {
+      const { clientX, clientY, target } = event;
       if (
-        event.timeStamp - timeStamp < 500 &&
-        Math.hypot(touch.clientX - tap.clientX, touch.clientY - tap.clientY) <
-          24 &&
-        !sheet.contains(event.target as Element)
+        Math.hypot(clientX - tap.clientX, clientY - tap.clientY) < 24 &&
+        !sheet.contains(target as Element)
       ) {
         event.preventDefault();
+        event.stopPropagation();
       }
     };
     if (handle.offsetParent) {
-      document.addEventListener("touchend", ignoreSecond, {
-        capture: true,
-        once: true,
-        passive: false,
-      });
+      const options = { capture: true, signal: AbortSignal.timeout(500) };
+      window.addEventListener("mousedown", ignoreSecond, options);
+      window.addEventListener("mouseup", ignoreSecond, options);
+      window.addEventListener("click", ignoreSecond, options);
     }
   };
 
