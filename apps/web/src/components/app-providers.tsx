@@ -80,6 +80,7 @@ export default function AppProviders({
               <FailedSaveNotice
                 error={error}
                 failed={failed}
+                isWhole={isCommandBarRoute}
                 onClose={() => {
                   toast.dismiss(id);
                   // Elsewhere Sonner hands it back.
@@ -125,8 +126,7 @@ export default function AppProviders({
         // Radix would take a press on a toast for one outside an open editor
         // and close it, and would ignore one while the command bar is open.
         <DismissableLayer.Branch className="pointer-events-auto">
-          {/* All of them, one under another: none may cover a notice's words. */}
-          <Toaster expand visibleToasts={Number.POSITIVE_INFINITY} />
+          <Toaster />
         </DismissableLayer.Branch>
       )}
     </QueryClientProvider>

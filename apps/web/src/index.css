@@ -374,6 +374,22 @@
   }
 }
 
+/* A sheet covers the place of a phone's notices, some with its own buttons
+   there. They go to the top meanwhile, over the dimmed page. */
+body:has(> .phone-sheet, > * > .phone-sheet) {
+  @variant phone {
+    & [data-sonner-toaster] {
+      top: max(1px, env(safe-area-inset-top)) !important;
+      bottom: auto !important;
+    }
+    & [data-sonner-toast] {
+      --lift: 1 !important;
+      top: 0;
+      bottom: auto !important;
+    }
+  }
+}
+
 /* A sheet's buttons stay in sight as the form scrolls: at the top when they
    come first, otherwise at the bottom. With little left above the keyboard they
    slide off, and in two lines the one with Save goes last. */

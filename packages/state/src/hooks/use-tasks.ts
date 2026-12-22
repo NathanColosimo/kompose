@@ -30,7 +30,7 @@ import {
 } from "../atoms/tasks";
 import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
-import { isRefused } from "../errors";
+import { errorMessage, isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
@@ -47,6 +47,22 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
  * so two landing the other way round would drop the later one.
  */
 const IN_ORDER = { id: "task-update" };
+
+/** Says which task failed: by then the hand is somewhere else. */
+function named(
+  error: Error,
+  verb: "delete" | "save",
+  tasks: Task[] | undefined,
+  id: string
+) {
+  const task = tasks?.find((other) => other.id === id);
+  return task
+    ? new Error(
+        `Couldn't ${verb} “${task.title || "(No title)"}”. ${errorMessage(error)}`,
+        { cause: error }
+      )
+    : error;
+}
 
 /** What a write does to the task list, and the list it did it to. */
 interface ListChange {
@@ -297,7 +313,7 @@ export function useTaskMutations() {
         changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
       }
       /** What the list holds of everything the edit would write. */
-      const written = (tasks: Task[] = []) => {
+      const written = (tasks: Task[]) => {
         const current: Record<string, unknown> | undefined = tasks.find(
           (other) => other.id === id
         );
@@ -305,22 +321,19 @@ export function useTaskMutations() {
           (key) => current?.[key === "tagIds" ? "tags" : key]
         );
       };
-      const before = written(
-        context?.before ?? queryClient.getQueryData(TASKS_QUERY_KEY)
-      );
-      notifyError?.(
-        err,
-        // Only an editor's save has one; a tick or a move is soon done again.
-        failureMessage
-          ? {
-              hasChanged: (tasks) =>
-                keepUnchanged(before, written(tasks)) !== before,
-              notes: task.description,
-              title: failureMessage,
-              tryAgain: () => updateTask.mutate(variables),
-            }
-          : undefined
-      );
+      const tasksBefore = context?.before ?? listedTasks();
+      // Only an editor's save has one; a tick or a move is soon done again.
+      if (!failureMessage) {
+        notifyError?.(named(err, "save", tasksBefore, id));
+        return;
+      }
+      const before = written(tasksBefore);
+      notifyError?.(err, {
+        hasChanged: (tasks) => keepUnchanged(before, written(tasks)) !== before,
+        notes: task.description,
+        title: failureMessage,
+        tryAgain: () => updateTask.mutate(variables),
+      });
     },
     onMutate: ({
       completeOpenSubtasks,
@@ -442,8 +455,8 @@ export function useTaskMutations() {
       await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });
     },
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
+    onError: (err, { id }, context) => {
+      notifyError?.(named(err, "delete", context?.before, id));
       redo(context);
     },
     // What the server deletes.

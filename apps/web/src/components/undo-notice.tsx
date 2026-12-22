@@ -26,6 +26,11 @@ export const undoNotice = {
         shown = null;
       }
     };
+    // Behind a newer notice, one put in its place wouldn't show.
+    const isInFront = toast.getToasts().at(-1)?.id === shown?.id;
+    if (shown && !isInFront) {
+      toast.dismiss(shown.id);
+    }
     const id = toast(notice.message, {
       action: notice.undo ? (
         <Button
@@ -41,7 +46,7 @@ export const undoNotice = {
       description: notice.detail,
       // Sonner gives a notice its full time again only when that changes.
       duration: NOTICE_MS + (shows % 2),
-      id: shown?.id,
+      id: isInFront ? shown?.id : undefined,
       onAutoClose: forget,
       onDismiss: forget,
     });

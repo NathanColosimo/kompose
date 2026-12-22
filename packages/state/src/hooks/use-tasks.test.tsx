@@ -286,16 +286,26 @@ test.each(["this", "following"] as const)(
   }
 );
 
-test("a tick that fails has no words to keep", async () => {
-  const offline = new Error("offline");
+test("a tick that fails says of which task, and has no words to keep", async () => {
   const notifyError = mock();
-  await renderRow(() => Promise.reject(offline), notifyError);
+  const client = await renderRow(
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    notifyError
+  );
+  client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door" }]);
   await act(async () => {
     await updateTask
       .mutateAsync({ id: "door", scope: "this", task: { status: "done" } })
       .catch(() => undefined);
   });
-  expect(notifyError.mock.calls).toEqual([[offline, undefined]]);
+  expect(
+    notifyError.mock.calls.map(([error, failed]) => [error.message, failed])
+  ).toEqual([
+    [
+      `Couldn't save “${WORDS.title}”. Couldn't reach Kompose. Check your connection and try again.`,
+      undefined,
+    ],
+  ]);
 });
 
 const edit = (id: string, task: TaskUpdateVariables["task"]) =>

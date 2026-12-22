@@ -266,7 +266,7 @@ test("when an undo isn't saved for one of the tasks, that one can be undone agai
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
-  expect(errors).toEqual(["offline"]);
+  expect(errors).toEqual(["Couldn't save “Pack”. offline"]);
 });
 
 test("an undo the server refuses doesn't stand before the older ones", async () => {
