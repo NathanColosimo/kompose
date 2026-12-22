@@ -177,6 +177,18 @@ test("an item is saved with the form only until its subtask is in", async () => 
   expect(saves).toEqual([]);
 });
 
+test("two items whose subtasks are in at the same moment both leave the list", async () => {
+  const { creates, saves } = await openForm();
+  await make("Pack");
+  await make("Call Ana");
+  await settle(() => {
+    creates[0]?.resolve([]);
+    creates[1]?.resolve([]);
+  });
+  await settle(() => undefined);
+  expect(saves.at(-1)).toBe("- [ ] Book the ferry\n\nFrom Ana");
+});
+
 test("a tick made just as a failed item comes back leaves it there", async () => {
   const { creates } = await openForm();
   await make("Pack");

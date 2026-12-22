@@ -1,7 +1,7 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { ChecklistItem, TakenItem } from "../checklist";
@@ -72,6 +72,24 @@ export function useTaskChecklist({
     return tasks?.find((each) => each.id === id)?.description ?? "";
   }
 
+  /** One after the other: two reading one list would each keep the other's item. */
+  const takeOffSaved = useMutation({
+    mutationFn: async ({ id, item }: { id: string; item: ChecklistItem }) => {
+      // As it is now: more can have been saved since, here or on another device,
+      // or the form left.
+      const list = await readSaved(id);
+      const shorter = withoutItem(list, item);
+      if (shorter !== list) {
+        await updateTask.mutateAsync({
+          id,
+          scope: "this",
+          task: { description: shorter },
+        });
+      }
+    },
+    scope: { id: "take-off-saved-checklist" },
+  });
+
   /**
    * Shows `next`, made from `description`. An item whose subtask failed can
    * have come back since that was drawn, and stays.
@@ -136,16 +154,8 @@ export function useTaskChecklist({
         each.item === item ? { ...each, isSubtaskIn: true } : each
       )
     );
-    // As it is now: more can have been saved since, here or on another device,
-    // or the form left.
-    const list = await readSaved(id);
-    const shorter = withoutItem(list, item);
-    if (shorter !== list) {
-      // A failure has been shown, and leaves Save to try again.
-      await updateTask
-        .mutateAsync({ id, scope: "this", task: { description: shorter } })
-        .catch(() => undefined);
-    }
+    // A failure has been shown, and leaves Save to try again.
+    await takeOffSaved.mutateAsync({ id, item }).catch(() => undefined);
     stopMoving();
   }
 
