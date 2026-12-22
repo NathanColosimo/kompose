@@ -97,7 +97,11 @@ export interface ItemsByDay {
   workouts: ByDay<PositionedWorkout>;
 }
 
-export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+export function eventKey({
+  accountId,
+  calendarId,
+  event,
+}: GoogleEventWithSource) {
   return `${accountId}-${calendarId}-${event.id}`;
 }
 
@@ -253,7 +257,11 @@ export function googleEventsByDay(
       }
     }
   };
-  for (const event of events) {
+  // By key: a save can change the order Google lists them in.
+  const inOrder = [...events].sort((a, b) =>
+    eventKey(a) < eventKey(b) ? -1 : 1
+  );
+  for (const event of inOrder) {
     const placed = placeEvent(
       event,
       calendarByKey.get(`${event.accountId}:${event.calendarId}`),
@@ -338,8 +346,7 @@ export function sleepSegmentsByDay(
 
 /**
  * The order a list shows them in: all-day events, tasks with no time, then
- * the rest by when their part of the day starts, a shorter one first. Events
- * at the same time go by key: a save can change the order Google lists them in.
+ * the rest by when their part of the day starts, a shorter one first.
  */
 export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
   const typed = <Type extends DayItem["type"], Item>(
@@ -358,10 +365,7 @@ export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
     ...timed.sort(
       (a, b) =>
         compare(a.item.segmentStart, b.item.segmentStart) ||
-        compare(a.item.segmentEnd, b.item.segmentEnd) ||
-        (a.type === "event" && b.type === "event"
-          ? eventKey(a.item.source).localeCompare(eventKey(b.item.source))
-          : 0)
+        compare(a.item.segmentEnd, b.item.segmentEnd)
     ),
   ];
 }

@@ -271,10 +271,9 @@ export function useDragSession({
       };
     };
     /** `placeOf`, on its way there from the shape it had in the other area. */
-    const frameOf = (block: Held, to: BlockChange): Frame => {
+    const frameOf = (block: Held, to: BlockChange, done: number): Frame => {
       "worklet";
       const place = placeOf(block, to);
-      const done = reshaped.get();
       if (done >= 1) {
         return place;
       }
@@ -451,7 +450,7 @@ export function useDragSession({
           return;
         }
         if (isOtherArea(next, last)) {
-          reshapedFrom.set(frameOf(block, last));
+          reshapedFrom.set(frameOf(block, last, reshaped.get()));
           reshaped.set(0);
           reshaped.set(
             withTiming(1, {
@@ -628,7 +627,9 @@ export function useDragSession({
 
   const carriedStyle = useAnimatedStyle(() => {
     const block = taken.get();
-    return block ? session.frameOf(block, change.get()) : NO_FRAME;
+    // Read here: Reanimated runs a style again only for values it reads itself.
+    const done = reshaped.get();
+    return block ? session.frameOf(block, change.get(), done) : NO_FRAME;
   });
 
   return useMemo(

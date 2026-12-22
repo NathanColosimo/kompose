@@ -168,20 +168,30 @@ test("five minutes near midnight stay on one day when layout supplies the minimu
   expect(parts(timed)).toEqual({ "2026-12-02": ["23:50–23:55"] });
 });
 
-test("two events at the same time keep their order when a save reorders the list", () => {
-  const first = googleEvent(
+test("events keep their order when a save reorders the list", () => {
+  const timed = googleEvent(
     { dateTime: "2026-12-02T09:00:00-05:00" },
     { dateTime: "2026-12-02T10:00:00-05:00" }
   );
-  const second = { ...first, event: { ...first.event, id: "f" } };
+  const allDay = googleEvent({ date: "2026-12-02" }, { date: "2026-12-03" });
+  const withId = (item: GoogleEventWithSource, id: string) => ({
+    ...item,
+    event: { ...item.event, id },
+  });
+  const events = [
+    withId(allDay, "a"),
+    withId(allDay, "b"),
+    withId(timed, "c"),
+    withId(timed, "d"),
+  ];
   const none = new Map();
-  const ids = (events: GoogleEventWithSource[]) =>
+  const ids = (listed: GoogleEventWithSource[]) =>
     dayItemsInOrder("2026-12-02", {
-      ...googleEventsByDay(events, [], TIME_ZONE),
+      ...googleEventsByDay(listed, [], TIME_ZONE),
       allDayTasks: none,
       tasks: none,
       workouts: none,
-    }).map((row) => row.type === "event" && row.item.source.event.id);
-  expect(ids([first, second])).toEqual(["e", "f"]);
-  expect(ids([second, first])).toEqual(["e", "f"]);
+    }).map((row) => "source" in row.item && row.item.source.event.id);
+  expect(ids(events)).toEqual(["a", "b", "c", "d"]);
+  expect(ids(events.toReversed())).toEqual(["a", "b", "c", "d"]);
 });
