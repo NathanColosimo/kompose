@@ -81,11 +81,11 @@ export function ListRowBody({
 export function EventListRow({
   row: { item, type },
   search = "",
-  time = type === "event" ? formatTimeRange(item.start, item.end) : "All day",
+  time,
 }: {
   row: EventListItem;
   search?: string;
-  /** Empty where the row says when after its title. */
+  /** Its own hours by default. Empty where the row says when after its title. */
   time?: string;
 }) {
   const { event } = item.source;
@@ -117,7 +117,10 @@ export function EventListRow({
         ) : null
       }
       struck={eventReply(event) === "declined"}
-      time={time}
+      time={
+        time ??
+        (type === "event" ? formatTimeRange(item.start, item.end) : "All day")
+      }
       title={<MatchText search={search} text={eventTitle(event)} />}
     />
   );
