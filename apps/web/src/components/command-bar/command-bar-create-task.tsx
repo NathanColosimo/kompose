@@ -208,7 +208,10 @@ export function CommandBarCreateTask({
       return tags;
     }
     const lowered = tagQuery.toLowerCase();
-    return tags.filter((tag) => tag.name.toLowerCase().includes(lowered));
+    // Typed in full, a tag is read without a pick, so Enter creates the task.
+    return tags.some((tag) => tag.name.toLowerCase() === lowered)
+      ? []
+      : tags.filter((tag) => tag.name.toLowerCase().includes(lowered));
   }, [tagQuery, tags]);
 
   const handleTagSelect = (tag: TagSelect) => {
