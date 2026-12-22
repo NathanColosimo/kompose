@@ -45,7 +45,7 @@ export class TagService extends Context.Service<TagService>()("TagService", {
       const insertRow: TagInsertRow = {
         color: input.color ?? null,
         icon: input.icon,
-        id: uuidv7(),
+        id: input.id ?? uuidv7(),
         name,
         userId,
       };

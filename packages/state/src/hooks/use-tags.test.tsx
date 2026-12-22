@@ -1,9 +1,11 @@
+import type { Mock } from "bun:test";
 import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
+import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
@@ -11,6 +13,7 @@ import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
+import { useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -30,10 +33,29 @@ const work = { ...home, id: uuidv7(), name: "Work" };
 
 let renderer: ReactTestRenderer | undefined;
 let tags: ReturnType<typeof useTags>;
+let tasks: ReturnType<typeof useTaskMutations>;
 
 function Harness() {
   tags = useTags();
+  tasks = useTaskMutations();
   return null;
+}
+
+async function render(client: QueryClient, call: Mock<() => Promise<unknown>>) {
+  const store = createStore();
+  store.set(queryClientAtom, client);
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({ call }),
+  });
+  await act(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>
+          <Harness />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
 }
 
 afterEach(async () => {
@@ -50,19 +72,7 @@ test.each(["update", "delete"])(
       .mockResolvedValueOnce(renamed);
     const client = new QueryClient();
     client.setQueryData(TAGS_QUERY_KEY, [home, work]);
-    const store = createStore();
-    store.set(stateConfigAtom, {
-      orpc: createORPCClient<AppRouterClient>({ call }),
-    });
-    await act(() => {
-      renderer = create(
-        <Provider store={store}>
-          <QueryClientProvider client={client}>
-            <Harness />
-          </QueryClientProvider>
-        </Provider>
-      );
-    });
+    await render(client, call);
     const cached = () => client.getQueryData(TAGS_QUERY_KEY);
 
     await act(async () => {
@@ -80,5 +90,40 @@ test.each(["update", "delete"])(
       await expect(first).rejects.toThrow("failed");
     });
     expect(cached()).toEqual([work, renamed]);
+  }
+);
+
+// The server leaves a tag it doesn't have off the task, without an error.
+test.each(["create", "update"])(
+  "a task %s waits for the tag being made for it",
+  async (operation) => {
+    const made = Promise.withResolvers<TagSelect>();
+    const call = mock().mockReturnValueOnce(made.promise).mockResolvedValue([]);
+    const client = new QueryClient();
+    client.setQueryData(TAGS_QUERY_KEY, [work]);
+    await render(client, call);
+
+    await act(async () => {
+      tags.createTag.mutate({ icon: "Tag", id: home.id, name: home.name });
+      const saved =
+        operation === "create"
+          ? tasks.createTask.mutateAsync({ tagIds: [home.id], title: "Sweep" })
+          : tasks.updateTask.mutateAsync({
+              id: uuidv7(),
+              scope: "this",
+              task: { tagIds: [home.id] },
+            });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(client.getQueryData(TAGS_QUERY_KEY)).toMatchObject([
+        { name: "Home" },
+        { name: "Work" },
+      ]);
+      expect(call.mock.calls.map(([path]) => path)).toEqual([
+        ["tags", "create"],
+      ]);
+      made.resolve(home);
+      await saved;
+    });
+    expect(call.mock.calls[1]?.[0]).toEqual(["tasks", operation]);
   }
 );

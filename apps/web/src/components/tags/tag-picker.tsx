@@ -1,10 +1,10 @@
 "use client";
 
-import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { fold } from "@kompose/state/match-parts";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { uuidv7 } from "uuidv7";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,19 +36,10 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
   const found = tags.filter((tag) => fold(tag.name).includes(fold(name)));
   const isNew = name && !found.some((tag) => fold(tag.name) === fold(name));
 
-  // In the order picked, so a new one doesn't move the others. One being made
-  // shows at once.
-  const picked = [
-    ...value.flatMap((id) => tags.find((tag) => tag.id === id) ?? []),
-    ...(createTag.isPending
-      ? [{ ...createTag.variables, color: null, id: "new" }]
-      : []),
-  ];
+  // In the order picked, so a new one doesn't move the others.
+  const picked = value.flatMap((id) => tags.find((tag) => tag.id === id) ?? []);
 
-  const toggleTag = ({ id }: TagSelect) => {
-    if (createTag.isPending) {
-      return;
-    }
+  const toggle = (id: string) => {
     onChange(
       value.includes(id) ? value.filter((each) => each !== id) : [...value, id]
     );
@@ -57,14 +48,9 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
   };
 
   const handleCreate = () => {
-    if (createTag.isPending) {
-      return;
-    }
-    createTag.mutate(
-      { icon: "Tag", name },
-      { onSuccess: (tag) => onChange([...value, tag.id]) }
-    );
-    inputRef.current?.select();
+    const id = uuidv7();
+    createTag.mutate({ icon: "Tag", id, name });
+    toggle(id);
   };
 
   return (
@@ -80,13 +66,9 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
           <Command
             label="Tags"
             onKeyDown={(event) => {
-              // ⌘Enter saves the task, from here too: it doesn't also pick a
-              // tag, and it waits for one being made, which isn't on the task yet.
+              // ⌘Enter saves the task, from here too. It doesn't also pick a tag.
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
-                if (createTag.isPending) {
-                  event.stopPropagation();
-                }
               }
             }}
             shouldFilter={false}
@@ -107,7 +89,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
                     aria-checked={isPicked}
                     data-checked={isPicked}
                     key={tag.id}
-                    onSelect={() => toggleTag(tag)}
+                    onSelect={() => toggle(tag.id)}
                     value={tag.id}
                   >
                     <TagGlyph className="text-muted-foreground" tag={tag} />

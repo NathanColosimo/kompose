@@ -3,6 +3,7 @@ import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
 
 export const TAGS_QUERY_KEY = ["tags", "list"] as const;
+export const TAG_CREATE_KEY = ["tags", "create"] as const;
 
 /** Tags query shared by the atom below and `useTags`. */
 export function tagsQueryOptions(orpc: AppRouterClient) {

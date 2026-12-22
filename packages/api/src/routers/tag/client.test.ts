@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Effect, Fiber, Layer, ManagedRuntime, Schedule } from "effect";
+import { uuidv7 } from "uuidv7";
 
 test.skipIf(!process.env.DATABASE_URL)(
   "a tag color change preserves a concurrent rename",
@@ -22,10 +23,12 @@ test.skipIf(!process.env.DATABASE_URL)(
     });
 
     try {
+      const id = uuidv7();
       const tags = await runtime.runPromise(TagService);
       const tag = await runtime.runPromise(
-        tags.createTag(userId, { icon: "Tag", name: "Before", userId })
+        tags.createTag(userId, { icon: "Tag", id, name: "Before", userId })
       );
+      expect(tag.id).toBe(id);
       const change = await db.$client.begin(async (tx) => {
         await tx`update tag set name = 'After' where id = ${tag.id}`;
         const color = runtime.runFork(

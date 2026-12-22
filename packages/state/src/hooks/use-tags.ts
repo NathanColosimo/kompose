@@ -9,9 +9,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import { Temporal } from "temporal-polyfill";
+import {
+  TAG_CREATE_KEY,
+  TAGS_QUERY_KEY,
+  tagsQueryOptions,
+} from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { errorMessage } from "../errors";
 
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
@@ -33,11 +39,14 @@ export function useTags() {
   }
 
   function addTag(tag: TagSelect) {
-    if (cachedTag(tag.id)) {
-      return;
-    }
     queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags = []) =>
-      [...tags, tag].sort(byName)
+      [...tags.filter((row) => row.id !== tag.id), tag].sort(byName)
+    );
+  }
+
+  function removeTag(id?: string) {
+    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
+      tags?.filter((tag) => tag.id !== id)
     );
   }
 
@@ -48,8 +57,33 @@ export function useTags() {
   }
 
   const createTag = useMutation({
+    mutationKey: TAG_CREATE_KEY,
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
-    onError: (err) => notifyError?.(err),
+    // A tag that comes with its ID shows, and can go on a task, at once.
+    onMutate: async ({ id, ...input }) => {
+      if (!id) {
+        return;
+      }
+      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
+      const now = Temporal.Now.instant();
+      addTag({
+        color: null,
+        createdAt: now,
+        updatedAt: now,
+        userId: "optimistic",
+        ...input,
+        id,
+      });
+    },
+    onError: (err, { id, name }) => {
+      // Its task may be saved and closed by now, so this names the tag.
+      notifyError?.(
+        new Error(`Couldn't make the tag “${name}”. ${errorMessage(err)}`, {
+          cause: err,
+        })
+      );
+      removeTag(id);
+    },
     onSuccess: addTag,
   });
 
@@ -58,9 +92,7 @@ export function useTags() {
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(id);
-      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
-        old?.filter((tag) => tag.id !== id)
-      );
+      removeTag(id);
       return previous;
     },
     onError: (err, _id, previous) => {
