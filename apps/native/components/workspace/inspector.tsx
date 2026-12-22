@@ -108,17 +108,9 @@ function InspectorContent(
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <SidebarContext value={sidebar}>
-        <InspectorOpenContext value={isOpen}>
-          <InspectorOverContext value={isOpen && over ? width : 0}>
-            <OpenItemContext value={openItem}>
-              <MakeWayContext value={sidebar.makeWay}>
-                <NativeStack {...props} state={base} />
-              </MakeWayContext>
-            </OpenItemContext>
-          </InspectorOverContext>
-        </InspectorOpenContext>
-      </SidebarContext>
+      {/* Before the calendar here, though drawn over it: slides start in this
+          order. After it, the page started about 90 ms behind the calendar,
+          which left the window empty between them. */}
       {page ? (
         <Animated.View
           className="border-border bg-background"
@@ -147,6 +139,7 @@ function InspectorContent(
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
               position: "absolute",
+              zIndex: 1,
               right: 0,
               top,
               // Where the slide starts, held after it ends (`both`), as
@@ -176,6 +169,17 @@ function InspectorContent(
           </InspectorFirstPageContext>
         </Animated.View>
       ) : null}
+      <SidebarContext value={sidebar}>
+        <InspectorOpenContext value={isOpen}>
+          <InspectorOverContext value={isOpen && over ? width : 0}>
+            <OpenItemContext value={openItem}>
+              <MakeWayContext value={sidebar.makeWay}>
+                <NativeStack {...props} state={base} />
+              </MakeWayContext>
+            </OpenItemContext>
+          </InspectorOverContext>
+        </InspectorOpenContext>
+      </SidebarContext>
       <CommandBar />
     </>
   );
