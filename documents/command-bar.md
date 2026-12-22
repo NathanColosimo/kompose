@@ -16,11 +16,16 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ## Typing on the First Page
 
-- **The same text and Enter always do the same thing.** Only what the
-  browser has already goes above the row that creates a task: actions, open
-  tasks and the coming two weeks' events. What the server finds always goes
-  below, however fast it answers, and last, so it moves no other row. Done
-  tasks go below too: typing one again is for making it again.
+- **The bar is first of all for adding things.** Above the row that creates
+  a task go only the actions and what has the text in its title: open tasks
+  and the coming two weeks' events. A match in notes, a place or a tag goes
+  below it, so "insurance" and Enter makes a task when some event's notes
+  mention insurance. Done tasks go below too: typing one again is for making
+  it again.
+- **Nothing that loads while you type goes above that row,** so what Enter
+  does never depends on the server. The coming events are the calendar's own
+  queries, one per month, and near the end of a month the calendar may not
+  have the next one yet.
 - The server is asked once, for the text's first three letters: a longer
   text can only find events those letters found, so the device does the
   rest. Asking after each pause, as Search events does, sends one request

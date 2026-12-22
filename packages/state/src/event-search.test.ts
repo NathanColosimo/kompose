@@ -171,7 +171,22 @@ test("what began before today and is still on is listed under today", () => {
   ).toEqual(["2026-12-02", "trip", "overnight"]);
 });
 
-test("what only the server found is apart, and a repeating event is found once", () => {
+test("notes are searched and shown without their HTML", () => {
+  const event = {
+    description:
+      '<p>Q&amp;A with&nbsp;<b>Sam</b> &lt;sam@example.com&gt;</p><a href="https://example.com" target="_blank">Agenda</a>',
+    summary: "Budget call",
+  };
+  expect(foundBy(event, "q&a").notes).toBe(
+    "Q&A with Sam <sam@example.com> Agenda"
+  );
+  expect(foundBy(event, "target").notes).toBeNull();
+  // Plain notes can have an address in the same brackets.
+  const plain = { description: "Ask Sam <sam@example.com>" };
+  expect(foundBy(plain, "sam@").notes).toBe("Ask Sam <sam@example.com>");
+});
+
+test("a repeating event is found once, at its next time", () => {
   const gym = (day: string) => ({
     ...timed(`gym-${day}`, `${day}T07:00`, `${day}T08:00`),
     description: "Bring the blue towel",
@@ -189,15 +204,14 @@ test("what only the server found is apart, and a repeating event is found once",
       timeZone: TIME_ZONE,
       today,
     });
-  const found = eventsFound({
-    coming: rowsOf([
-      gym("2026-12-03"),
-      gym("2026-12-07"),
-      timed("standup", "2026-12-03T09:00", "2026-12-03T10:00"),
-    ]),
-    query: "TOWEL",
-    searched: rowsOf([swim, gym("2026-12-01"), gym("2026-12-03")]),
-  });
-  expect(asText(found.coming)).toEqual(["gym-2026-12-03"]);
-  expect(asText(found.searched)).toEqual(["swim"]);
+  const next = rowsOf([
+    gym("2026-12-03"),
+    gym("2026-12-07"),
+    timed("standup", "2026-12-03T09:00", "2026-12-03T10:00"),
+  ]);
+  const searched = rowsOf([swim, gym("2026-12-01"), gym("2026-12-03")]);
+  expect(asText(eventsFound([...next, ...searched], "TOWEL"))).toEqual([
+    "gym-2026-12-03",
+    "swim",
+  ]);
 });

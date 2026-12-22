@@ -7,7 +7,6 @@ import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-co
 import type { DayItem } from "@kompose/state/day-items";
 import { foundBy } from "@kompose/state/event-search";
 import {
-  formatDayLabel,
   formatTimeRange,
   startOfDayZoned,
 } from "@kompose/state/temporal-utils";
@@ -16,7 +15,7 @@ import { MapPin, TextAlignStart } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
-import { formatTime, zonedDateTimeToDate } from "@/lib/temporal-utils";
+import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
 
@@ -38,7 +37,6 @@ export function ListRowBody({
   bar?: CSSProperties;
   details?: ReactNode;
   struck?: boolean;
-  /** Left out where the row says when after its title. */
   time?: string;
   title: ReactNode;
 }) {
@@ -76,28 +74,20 @@ export function ListRowBody({
   );
 }
 
-/** "Tomorrow, 8:30 AM", or the day alone if all day. */
-function startText({ item, type }: EventListItem, today: Temporal.PlainDate) {
-  return type === "event"
-    ? `${formatDayLabel(item.start.toPlainDate(), today)}, ${formatTime(item.start)}`
-    : formatDayLabel(item.date, today);
-}
-
 /**
  * An event as a line of a list: its calendar's colour, its time, its title
- * and its place, or with `search`, what it was found by. A list without day
- * headings passes `today`, and the line ends with its day and start.
+ * and its place, or with `search`, what it was found by.
  */
 export function EventListRow({
-  row,
+  row: { item, type },
   search = "",
-  today,
+  time = type === "event" ? formatTimeRange(item.start, item.end) : "All day",
 }: {
   row: EventListItem;
   search?: string;
-  today?: Temporal.PlainDate;
+  /** Empty where the row says when after its title. */
+  time?: string;
 }) {
-  const { item, type } = row;
   const { event } = item.source;
   const palette = useAtomValue(
     normalizedGoogleColorsAtomFamily(item.source.accountId)
@@ -112,34 +102,24 @@ export function EventListRow({
   const place = found ? found.place : event.location?.trim();
   const notes = found?.notes;
 
-  const times =
-    type === "event" ? formatTimeRange(item.start, item.end) : "All day";
-
   return (
-    <>
-      <ListRowBody
-        bar={eventColor(background)}
-        details={
-          place || notes ? (
-            <>
-              {place ? <MapPin aria-hidden className="size-3" /> : null}
-              {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
-              <span className="truncate">
-                <MatchText search={search} text={place || notes || ""} />
-              </span>
-            </>
-          ) : null
-        }
-        struck={eventReply(event) === "declined"}
-        time={today ? undefined : times}
-        title={<MatchText search={search} text={eventTitle(event)} />}
-      />
-      {today ? (
-        <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-          {startText(row, today)}
-        </span>
-      ) : null}
-    </>
+    <ListRowBody
+      bar={eventColor(background)}
+      details={
+        place || notes ? (
+          <>
+            {place ? <MapPin aria-hidden className="size-3" /> : null}
+            {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
+            <span className="truncate">
+              <MatchText search={search} text={place || notes || ""} />
+            </span>
+          </>
+        ) : null
+      }
+      struck={eventReply(event) === "declined"}
+      time={time}
+      title={<MatchText search={search} text={eventTitle(event)} />}
+    />
   );
 }
 

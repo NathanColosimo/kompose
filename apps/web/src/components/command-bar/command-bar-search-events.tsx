@@ -32,6 +32,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
+import { formatTime } from "@/lib/temporal-utils";
 
 /** The coming days an empty search lists, from today, as on the phone. */
 const COMING_DAYS = 14;
@@ -84,6 +85,13 @@ function dayGroups(rows: SearchRow[]) {
   return groups;
 }
 
+/** "Tomorrow, 8:30 AM", or the day alone if all day. */
+function startText({ item, type }: EventRow, today: Temporal.PlainDate) {
+  return type === "event"
+    ? `${formatDayLabel(item.start.toPlainDate(), today)}, ${formatTime(item.start)}`
+    : formatDayLabel(item.date, today);
+}
+
 /** An event the search found. Picking it opens its editor beside the row. */
 export function EventResult({
   onEditorClosed,
@@ -95,7 +103,7 @@ export function EventResult({
   onEditorClosed: (key: string) => void;
   row: EventRow;
   search: string;
-  /** To say the event's day, where no heading does. */
+  /** To end the row with its day and start, where no heading says the day. */
   today?: Temporal.PlainDate;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -128,7 +136,16 @@ export function EventResult({
         {...editorTimes(row, timeZone)}
       >
         <CommandItem onSelect={() => setOpen(true)} value={row.key}>
-          <EventListRow row={row} search={search} today={today} />
+          <EventListRow
+            row={row}
+            search={search}
+            time={today ? "" : undefined}
+          />
+          {today ? (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+              {startText(row, today)}
+            </span>
+          ) : null}
         </CommandItem>
       </EventEditPopover>
     </div>

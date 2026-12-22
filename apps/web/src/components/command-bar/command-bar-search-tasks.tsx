@@ -269,7 +269,7 @@ export function useTaskSearch({
       today={today}
     />
   );
-  return { done, isLoading, row, todo };
+  return { done, isLoading, row, tasks, todo };
 }
 
 export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {

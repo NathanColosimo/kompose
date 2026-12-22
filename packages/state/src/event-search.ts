@@ -24,6 +24,24 @@ export type EventRow = Extract<SearchRow, FoundEvent>;
 
 const NO_ITEMS: ByDay<never> = new Map();
 
+/** Not "<sam@example.com>" or "<https://…>", which plain notes have. */
+const HTML_TAG_PATTERN = /<\/?[a-z][a-z\d]*(?:\s[^>]*)?\/?>/giu;
+const HTML_ENTITY_PATTERN = /&(?:#39|amp|gt|lt|nbsp|quot);/gu;
+const HTML_ENTITIES: Record<string, string> = {
+  "&#39;": "'",
+  "&amp;": "&",
+  "&gt;": ">",
+  "&lt;": "<",
+  "&nbsp;": " ",
+  "&quot;": '"',
+};
+
+/** Google keeps notes that have a link or a list as HTML. */
+const plainNotes = ({ description }: Pick<GoogleEvent, "description">) =>
+  description
+    ?.replace(HTML_TAG_PATTERN, " ")
+    .replace(HTML_ENTITY_PATTERN, (entity) => HTML_ENTITIES[entity] ?? entity);
+
 export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,
   query: string
@@ -33,48 +51,34 @@ export function foundBy(
   }
   const place = lineWith(event.location, query);
   return {
-    notes: place ? null : lineWith(event.description, query),
+    notes: place ? null : lineWith(plainNotes(event), query),
     place,
   };
 }
 
 /**
- * The events with `query` in their title, place or notes, and those only the
- * server found apart. A repeating event is listed once, at its next time.
+ * The events with `query` in their title, place or notes. A repeating event
+ * is found once, at the first of its times in `rows`.
  */
-export function eventsFound({
-  coming,
-  query,
-  searched,
-}: {
-  coming: SearchRow[];
-  query: string;
-  searched: SearchRow[];
-}): { coming: EventRow[]; searched: EventRow[] } {
+export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
   const wanted = fold(query);
-  const found = new Map<string, EventRow>();
-  for (const row of [...coming, ...searched]) {
+  const found = new Set<string>();
+  return rows.filter((row): row is EventRow => {
     if (row.type === "day" || row.type === "earlier") {
-      continue;
+      return false;
     }
-    const { source } = row.item;
-    const { description, id, location, recurringEventId, summary } =
-      source.event;
-    const key = `${source.calendarId}-${recurringEventId ?? id}`;
+    const { calendarId, event } = row.item.source;
+    const key = `${calendarId}-${event.recurringEventId ?? event.id}`;
+    const texts = [event.summary, event.location, plainNotes(event)];
     if (
-      !found.has(key) &&
-      [summary, location, description].some((text) =>
-        fold(text ?? "").includes(wanted)
-      )
+      found.has(key) ||
+      !texts.some((text) => fold(text ?? "").includes(wanted))
     ) {
-      found.set(key, row);
+      return false;
     }
-  }
-  const rows = [...found.values()];
-  return {
-    coming: rows.filter((row) => coming.includes(row)),
-    searched: rows.filter((row) => !coming.includes(row)),
-  };
+    found.add(key);
+    return true;
+  });
 }
 
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {
