@@ -88,8 +88,11 @@ test("a task item under other notes is part of the notes", () => {
 });
 
 test("a box with no text, or with no space after it, stays in the notes", () => {
-  const notes = "- [ ] \n- [ ]\n-[ ] Book flights\n- [y] Book flights";
-  expect(readChecklist(notes)).toEqual({ items: [], notes });
+  const lines = ["- [ ] ", "- [ ]   ", "- [ ]", "-[ ] Pack", "- [y] Pack"];
+  for (const line of lines) {
+    const notes = `${line}\nLisbon in March.`;
+    expect(readChecklist(notes)).toEqual({ items: [], notes });
+  }
 });
 
 test("progress counts the ticked items, and is null with no checklist", () => {
