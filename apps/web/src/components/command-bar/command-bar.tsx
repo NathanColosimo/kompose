@@ -31,6 +31,12 @@ export function CommandBar() {
       <DialogContent
         className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
         onEscapeKeyDown={handleEscapeKeyDown}
+        onFocus={({ currentTarget, target }) => {
+          // Where a question about deleting a found event leaves the focus.
+          if (target === currentTarget) {
+            currentTarget.querySelector("input")?.focus();
+          }
+        }}
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
