@@ -64,10 +64,14 @@ and the task side of the calendar's create popover. It is
 ## Phone widths
 
 - In the phone layout (the `phone` variant in `apps/web/src/index.css`) an editor
-  or create popover opens above or below its trigger instead of beside it. A
-  phone on its side has no height for that, so there it opens beside the trigger
-  and slides over it where the screen ends (`editorPlacementAtom`).
-- There the task list and the calendar are two pages of the bottom bar. The list
+  or create popover is a sheet from the bottom. It is the same element, restyled
+  by `.phone-sheet`, not a second component: turning the phone or narrowing the
+  window swaps the layout under an open editor, and a remount would lose what
+  was typed.
+- Only a new task or event may focus a field as it opens. A field focused within
+  the tap brings up the iPhone's keyboard, which would cover an item someone
+  only wanted to read.
+- The task list and the calendar are two pages of the bottom bar. The list
   lies over the calendar, which stays laid out and inert, so both keep their
   scroll place and an open editor keeps its anchor. The calendar comes back when
   the command bar or the **c** key creates an event, and when search or the

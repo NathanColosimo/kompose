@@ -33,6 +33,7 @@ import {
   visibleDaysAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import { isPhoneAtom } from "@/state/sidebar";
 import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
@@ -134,6 +135,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
 
   // Keyboard and command-bar path to a new event; slots are mouse-only.
+  const isPhone = useAtomValue(isPhoneAtom);
   const [createEventRequested, setCreateEventRequested] = useAtom(
     createEventRequestedAtom
   );
@@ -170,13 +172,18 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     setCreateEventRequested(null);
-    grid.scrollTop = Math.max(
-      0,
-      (start.hour + start.minute / 60) * PIXELS_PER_HOUR - grid.clientHeight / 3
-    );
+    // On a phone the sheet scrolls to its slot.
+    if (!isPhone) {
+      grid.scrollTop = Math.max(
+        0,
+        (start.hour + start.minute / 60) * PIXELS_PER_HOUR -
+          grid.clientHeight / 3
+      );
+    }
   }, [
     actions,
     createEventRequested,
+    isPhone,
     setCreateEventRequested,
     setCurrentDate,
     timeZone,

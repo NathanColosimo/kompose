@@ -134,7 +134,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { editorPlacementAtom } from "@/state/sidebar";
+import { isPhoneAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -760,7 +760,6 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const placement = useAtomValue(editorPlacementAtom);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1019,8 +1018,8 @@ export function EventEditPopover({
           </PopoverTrigger>
         )}
         <PopoverContent
-          align={placement?.side ? "center" : align}
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
+          align={align}
+          className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
           collisionPadding={8}
@@ -1055,7 +1054,6 @@ export function EventEditPopover({
           }}
           ref={contentRef}
           side={side}
-          {...placement}
         >
           <EventEditForm
             accountId={accountId}
@@ -1741,6 +1739,7 @@ function EventLocationCombobox({
   onFocusInput: () => void;
 }) {
   const locationId = useId();
+  const isPhone = useAtomValue(isPhoneAtom);
   return (
     <div className="space-y-2">
       <Label
@@ -1775,8 +1774,13 @@ function EventLocationCombobox({
             </Button>
           ) : null}
         </div>
-        <ComboboxContent align="start" sideOffset={6}>
-          <ComboboxList>
+        {/* On a phone the keyboard leaves no room below the field. */}
+        <ComboboxContent
+          align="start"
+          side={isPhone ? "top" : "bottom"}
+          sideOffset={6}
+        >
+          <ComboboxList className="phone:max-h-[min(--spacing(63),var(--available-height))]">
             {suggestions.map((suggestion) => (
               <ComboboxItem
                 key={suggestion.placeId ?? suggestion.description}
@@ -2100,8 +2104,8 @@ function EventFormActionRow({
 }) {
   return (
     <>
-      <Separator />
-      <div className="flex items-center gap-2">
+      <Separator className="phone:hidden" />
+      <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
         {isCreateMode ? null : (
           <Button
             className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"

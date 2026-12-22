@@ -99,6 +99,29 @@ export default function DashboardLayout({
     return () => window.removeEventListener("resize", handleResize);
   }, [setPhoneLayout, setViewportWidth]);
 
+  // A phone's keyboard covers the page without shrinking it, which CSS can't
+  // see: an editor's sheet stands on it (index.css).
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!(isPhone && viewport)) {
+      return;
+    }
+    const updateHeight = () => {
+      // Pinching shrinks the viewport too; its scale makes up for that.
+      const height = Math.round(viewport.height * viewport.scale);
+      document.body.style.setProperty("--visible-height", `${height}px`);
+      // The field typed in can end up under the keyboard or the buttons.
+      document
+        .querySelector(".phone-sheet :focus")
+        ?.scrollIntoView({ block: "nearest" });
+    };
+    viewport.addEventListener("resize", updateHeight);
+    return () => {
+      viewport.removeEventListener("resize", updateHeight);
+      document.body.style.removeProperty("--visible-height");
+    };
+  }, [isPhone]);
+
   const showsTaskList = useShowsTaskList();
 
   useEffect(() => {

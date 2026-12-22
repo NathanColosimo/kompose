@@ -98,7 +98,6 @@ import {
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
-import { editorPlacementAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -189,7 +188,6 @@ export function TaskEditPopover({
   align = "start",
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
-  const placement = useAtomValue(editorPlacementAtom);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
@@ -258,7 +256,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
+        className="phone-sheet max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
@@ -282,7 +280,6 @@ export function TaskEditPopover({
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
         side={side}
-        {...placement}
       >
         <TaskEditForm
           editorRef={contentRef}
@@ -703,9 +700,9 @@ function TaskEditForm({
         values={form.watch()}
       />
 
-      <Separator />
+      <Separator className="phone:hidden" />
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
         <AlertDialog
           onOpenChange={setShowDeleteConfirm}
           open={showDeleteConfirm}
@@ -926,7 +923,7 @@ export function TaskCreateForm({
         values={values}
       />
       {onCreated && (
-        <div className="flex justify-end">
+        <div className="phone-sheet-actions flex justify-end">
           <Button disabled={!canCreate} type="submit">
             Create
           </Button>

@@ -18,7 +18,7 @@ import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
-import { editorPlacementAtom } from "@/state/sidebar";
+import { isPhoneAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
@@ -76,8 +76,8 @@ function CreationChooser({
   >;
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
+  const isPhone = useAtomValue(isPhoneAtom);
   const { createEvent } = useGoogleEventMutations();
-  const placement = useAtomValue(editorPlacementAtom);
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -216,6 +216,25 @@ function CreationChooser({
       // would jump the page.
       ?.focus({ preventScroll: true });
 
+  // On a phone the slot can be out of sight, or under the sheet: scroll it
+  // just above, as far as it takes. A sheet over all the hours has no "above".
+  const showSlot = () => {
+    const slot = state.previewElement;
+    const hours = slot?.closest("[data-hours-scroller]");
+    const sheet = contentRef.current;
+    if (!(isPhone && slot && hours && sheet)) {
+      return;
+    }
+    const covered =
+      hours.getBoundingClientRect().bottom -
+      (window.innerHeight - sheet.offsetHeight);
+    if (covered + slot.offsetHeight > hours.clientHeight) {
+      return;
+    }
+    slot.style.scrollMarginBlock = `8px ${Math.max(covered, 0) + 8}px`;
+    slot.scrollIntoView({ block: "nearest" });
+  };
+
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -244,7 +263,7 @@ function CreationChooser({
         align="start"
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
+        className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
         onEscapeKeyDown={(e) => {
@@ -258,10 +277,10 @@ function CreationChooser({
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusFirstField();
+          showSlot();
         }}
         ref={contentRef}
         side="right"
-        {...placement}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
@@ -272,7 +291,7 @@ function CreationChooser({
             value={isPicking ? PICK : shownMode}
           >
             {/* Wraps the buttons under the choices on a phone. */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
               {/* A click focuses its tab, after the panel's own focus. */}
               <TabsList onClick={focusFirstField}>
                 <TabsTrigger value="event">Event</TabsTrigger>
