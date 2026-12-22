@@ -5,6 +5,7 @@ import type { TextInputInstance } from "react-native";
 import { Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
 
 /** Given less room beside the field, iOS folds it and Close into a ⋯ menu. */
@@ -88,7 +89,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel="Close search"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={onClose}
         />
       </Stack.Toolbar>

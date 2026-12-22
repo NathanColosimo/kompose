@@ -155,6 +155,7 @@ import {
   eventEditorDraftAtom,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -483,16 +484,19 @@ function CalendarButtons({
       {isWorkspaceMain ? (
         <Stack.Toolbar.Button
           accessibilityLabel="Calendars"
-          icon="calendar.badge.checkmark"
+          icon={BAR_ICONS.calendars}
           onPress={onCalendars}
         />
       ) : null}
-      <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+      <Stack.Toolbar.Menu
+        accessibilityLabel="View options"
+        icon={BAR_ICONS.more}
+      >
         {hasViewButton ? null : (
           <Stack.Toolbar.Menu inline>{views}</Stack.Toolbar.Menu>
         )}
         <Stack.Toolbar.MenuAction
-          icon="calendar"
+          icon={BAR_ICONS.calendar}
           onPress={() => router.push("/go-to-date")}
         >
           Go to date…
@@ -501,12 +505,12 @@ function CalendarButtons({
       </Stack.Toolbar.Menu>
       <Stack.Toolbar.Button
         accessibilityLabel="New event"
-        icon="plus"
+        icon={BAR_ICONS.add}
         onPress={onNewEvent}
       />
       <Stack.Toolbar.Button
         accessibilityLabel="Search events"
-        icon="magnifyingglass"
+        icon={BAR_ICONS.search}
         onPress={onSearch}
       />
     </Stack.Toolbar>
@@ -548,13 +552,13 @@ function useWorkspaceBar({
           today,
           <Stack.Toolbar.Button
             accessibilityLabel={`Previous ${unit}`}
-            icon="chevron.left"
+            icon={BAR_ICONS.previous}
             key="previous"
             onPress={() => onTurn(-1)}
           />,
           <Stack.Toolbar.Button
             accessibilityLabel={`Next ${unit}`}
-            icon="chevron.right"
+            icon={BAR_ICONS.next}
             key="next"
             onPress={() => onTurn(1)}
           />,

@@ -33,6 +33,7 @@ import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import {
   InspectorFirstPageContext,
   SLIDE_MS,
@@ -797,13 +798,13 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
       {firstPage === null ? (
         <Stack.Toolbar.Button
           accessibilityLabel="Back"
-          icon="chevron.backward"
+          icon={BAR_ICONS.back}
           onPress={() => askDiscard(() => router.back())}
         />
       ) : (
         <Stack.Toolbar.Button
           accessibilityLabel="Close"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={() => router.back()}
         />
       )}
@@ -849,10 +850,10 @@ export function EditorBar({
       <LeaveButton hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
         {onDelete ? (
-          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
             <Stack.Toolbar.MenuAction
               destructive
-              icon="trash"
+              icon={BAR_ICONS.delete}
               onPress={onDelete}
             >
               {`Delete ${noun}`}
@@ -862,7 +863,7 @@ export function EditorBar({
         <Stack.Toolbar.Button
           accessibilityLabel={onDelete ? `Save ${noun}` : `Add ${noun}`}
           disabled={!canSave}
-          icon="checkmark"
+          icon={BAR_ICONS.save}
           onPress={onSave}
           // A disc of its own in both states, so ••• doesn't change shape.
           separateBackground

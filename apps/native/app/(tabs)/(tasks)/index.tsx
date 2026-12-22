@@ -57,6 +57,7 @@ import {
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { cn } from "@/lib/utils";
@@ -556,13 +557,13 @@ function TasksHeader({
     <>
       <TabTitle>{title}</TabTitle>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
-          <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
+        <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
+          <Stack.Toolbar.MenuAction icon={BAR_ICONS.select} onPress={onSelect}>
             Select
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.Menu icon="tag" title="Tags">
+          <Stack.Toolbar.Menu icon={BAR_ICONS.tags} title="Tags">
             <Stack.Toolbar.MenuAction
-              icon="plus"
+              icon={BAR_ICONS.add}
               onPress={() => router.push("/tag/new")}
             >
               New tag
@@ -581,12 +582,12 @@ function TasksHeader({
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
           accessibilityLabel="New task"
-          icon="plus"
+          icon={BAR_ICONS.add}
           onPress={onNewTask}
         />
         <Stack.Toolbar.Button
           accessibilityLabel="Search tasks"
-          icon="magnifyingglass"
+          icon={BAR_ICONS.search}
           onPress={onOpenSearch}
         />
       </Stack.Toolbar>

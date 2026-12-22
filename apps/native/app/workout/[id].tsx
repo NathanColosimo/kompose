@@ -9,6 +9,7 @@ import { useAtomValue } from "jotai";
 import { ScrollView, View } from "react-native";
 import { FormSection } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
 
 function Stat({ name, value }: { name: string; value: string }) {
@@ -46,7 +47,7 @@ export default function WorkoutScreen() {
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button
         accessibilityLabel="Close"
-        icon="xmark"
+        icon={BAR_ICONS.close}
         onPress={() => router.back()}
       />
     </Stack.Toolbar>
