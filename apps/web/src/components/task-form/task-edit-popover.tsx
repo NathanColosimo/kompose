@@ -353,11 +353,9 @@ function useSyncedSchedule(
 /** Cancel and Save. */
 function TaskEditorCloseActions({
   onCancel,
-  onSave,
   saveBlocked,
 }: {
   onCancel: () => void;
-  onSave: () => void;
   /** The form can't be saved as is; the form says why. */
   saveBlocked: boolean;
 }) {
@@ -366,7 +364,7 @@ function TaskEditorCloseActions({
       <Button onClick={onCancel} size="sm" type="button" variant="ghost">
         Cancel
       </Button>
-      <Button disabled={saveBlocked} onClick={onSave} size="sm" type="button">
+      <Button disabled={saveBlocked} size="sm" type="submit">
         Save
       </Button>
     </div>
@@ -752,11 +750,7 @@ function TaskEditForm({
           isDone={task.status === "done"}
           onClick={handleToggleDone}
         />
-        <TaskEditorCloseActions
-          onCancel={onClose}
-          onSave={handleSaveClick}
-          saveBlocked={saveBlocked}
-        />
+        <TaskEditorCloseActions onCancel={onClose} saveBlocked={saveBlocked} />
       </div>
 
       <RecurrenceScopeDialog
@@ -794,12 +788,15 @@ export function TaskCreateForm({
   initialValues,
   submitRef,
   onCreated,
+  onSave,
   parent,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
+  /** Save, where its button is outside the form. */
+  onSave?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
   parent?: Task;
 }) {
@@ -908,7 +905,7 @@ export function TaskCreateForm({
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        (onSave ?? submit)();
       }}
     >
       <TaskFields
@@ -926,12 +923,15 @@ export function TaskCreateForm({
         }
         values={values}
       />
-      {onCreated && (
+      {onCreated ? (
         <div className="flex justify-end">
           <Button disabled={!canCreate} type="submit">
             Create
           </Button>
         </div>
+      ) : (
+        // Without a button of its own, a form ignores Enter.
+        <input disabled={!canCreate} hidden type="submit" />
       )}
     </form>
   );
