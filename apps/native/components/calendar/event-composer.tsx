@@ -34,6 +34,7 @@ import {
   newEventDraft,
   useEventEditor,
 } from "@/hooks/use-event-editor";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
 import { prefetchPage } from "@/lib/page-prefetch";
@@ -84,26 +85,29 @@ export function EventComposer({
   const composer = useComposer();
   const added = useUndoNotice<Added>();
 
-  const [start, setStart] = React.useState<{
+  const [start, setStart] = useKeptState<{
     day: Temporal.PlainDate;
     minutes: number;
-  } | null>(null);
-  const editsState = React.useState<EventEdits>({});
+  } | null>("start", null);
+  const editsState = useKeptState<EventEdits>("edits", {});
   const [edits, setEdits] = editsState;
   const { summary = "" } = edits;
-  const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
+  const [without, setWithout] = useKeptState<ReadonlySet<string>>(
+    "without",
+    new Set()
+  );
 
   // The event just added stays in the card as it goes down, and is cleared
   // at the next open: emptied at once, the card showed the placeholder
   // leaving.
-  const isAdded = React.useRef(false);
+  const [isAdded, setIsAdded] = useKeptState("is added", false);
   // `at` is the slot the card's text belongs to, or null for +. The text of
   // the one not showing waits in `parked`.
-  const at = React.useRef<string | null>(null);
-  const parked = React.useRef<{
+  const [at, setAt] = useKeptState<string | null>("at", null);
+  const [parked, setParked] = useKeptState<{
     plus: Draft;
     slot: (Draft & { at: string }) | null;
-  }>({ plus: EMPTY_DRAFT, slot: null });
+  }>("parked", { plus: EMPTY_DRAFT, slot: null });
 
   const startDay = start?.day ?? today;
   const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
@@ -120,7 +124,7 @@ export function EventComposer({
       initialDraft,
       onClose: () => {
         impactHaptic("Light");
-        isAdded.current = true;
+        setIsAdded(true);
         composer.close();
       },
       onCreate: (event, title, created) => {
@@ -146,19 +150,18 @@ export function EventComposer({
 
   /** `slot` is the slot tapped, or null for +. */
   function open(day: Temporal.PlainDate, minutes: number, slot: string | null) {
-    const shown = isAdded.current ? EMPTY_DRAFT : { edits, without };
-    isAdded.current = false;
-    if (at.current === null) {
-      parked.current.plus = shown;
-    } else {
-      parked.current.slot = { ...shown, at: at.current };
-    }
-    let next = parked.current.plus;
+    const shown = isAdded ? EMPTY_DRAFT : { edits, without };
+    setIsAdded(false);
+    const waiting =
+      at === null
+        ? { ...parked, plus: shown }
+        : { ...parked, slot: { ...shown, at } };
+    setParked(waiting);
+    let next = waiting.plus;
     if (slot !== null) {
-      next =
-        parked.current.slot?.at === slot ? parked.current.slot : EMPTY_DRAFT;
+      next = waiting.slot?.at === slot ? waiting.slot : EMPTY_DRAFT;
     }
-    at.current = slot;
+    setAt(slot);
     setEdits(next.edits);
     setWithout(next.without);
     added.hide();
@@ -172,7 +175,7 @@ export function EventComposer({
 
   function undo(event: Added) {
     added.hide();
-    isAdded.current = false;
+    setIsAdded(false);
     event.created.then((created) => {
       if (created) {
         deleteEvent.mutate({

@@ -35,6 +35,7 @@ import type { NewTaskGiven } from "@/components/tasks/new-task-link";
 import { newTaskForList } from "@/components/tasks/new-task-link";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
@@ -145,16 +146,20 @@ export function TaskComposer({
   const { deleteTask } = useTaskMutations();
   const composer = useComposer();
 
-  const [linkedGiven, setLinkedGiven] = React.useState<NewTaskGiven | null>(
+  const [linkedGiven, setLinkedGiven] = useKeptState<NewTaskGiven | null>(
+    "given",
     null
   );
   const given = linkedGiven ?? newTaskForList(list, today);
 
   // What is typed stays for the next open, until it is added.
-  const editsState = React.useState<TaskEdits>({});
+  const editsState = useKeptState<TaskEdits>("edits", {});
   const [{ title = "" }, setEdits] = editsState;
   /** The chips tapped off: parts of the reading, and tags by ID. */
-  const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
+  const [without, setWithout] = useKeptState<ReadonlySet<string>>(
+    "without",
+    new Set()
+  );
   /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
     created: Promise<{ id: string; seriesMasterId: string | null }[]>;

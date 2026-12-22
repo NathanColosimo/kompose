@@ -41,7 +41,12 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
  */
 export function useTabRootScreenOptions(): NativeStackNavigationOptions {
   const backgroundColor = useColor("background");
-  return { headerStyle: { backgroundColor }, headerTransparent: false };
+  return {
+    headerStyle: { backgroundColor },
+    // The tab draws its own (`TabTitle`).
+    headerTitle: "",
+    headerTransparent: false,
+  };
 }
 
 export function usePageScreenOptions(): NativeStackNavigationOptions {

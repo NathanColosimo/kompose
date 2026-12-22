@@ -7,7 +7,7 @@ import {
   appendMissingPlaceholderTabRoutes,
 } from "expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes";
 import { Stack } from "expo-router/stack";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { Settings } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
 import {
@@ -160,6 +160,8 @@ function Pane({
   children,
   height,
   left,
+  onBlur,
+  onFocus,
   pane,
   width,
 }: {
@@ -167,6 +169,9 @@ function Pane({
   height: number;
   /** Where it is in the workspace; in the flow of its parent without. */
   left?: number;
+  /** As a field in it loses or gets the keyboard. */
+  onBlur?: () => void;
+  onFocus?: () => void;
   pane: WorkspacePane;
   width: number;
 }) {
@@ -177,6 +182,8 @@ function Pane({
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <Animated.View
+            onBlur={onBlur}
+            onFocus={onFocus}
             style={[
               { height, width },
               left === undefined ? null : [{ position: "absolute" }, offset],
@@ -563,6 +570,14 @@ function WorkspaceContent({
   const calendarKey = keyOf("(calendar)");
   const settingsKey = keyOf("(settings)");
   const focused = state.routes[state.index]?.name;
+  // A phone's width shows the tab in front, so that is the one typed in: a
+  // card or a search in the sidebar brings Tasks there while it is in use.
+  const store = useStore();
+  const bringToFront = (tab: string) => {
+    if (focused !== tab) {
+      actions.navigate(tab);
+    }
+  };
   // Settings is drawn from its first opening on, so a page opened in it is
   // still there the next time.
   const [settingsDrawn, setSettingsDrawn] = useState(false);
@@ -649,6 +664,7 @@ function WorkspaceContent({
             <Pane
               height={window.height}
               left={besideWidth}
+              onFocus={() => bringToFront("(calendar)")}
               pane={panes.main}
               width={calendarWidth}
             >
@@ -700,6 +716,19 @@ function WorkspaceContent({
               <ListRail />
               <Pane
                 height={window.height - FOOTER_HEIGHT}
+                onBlur={() => {
+                  if (focused === "(tasks)" && !store.get(taskSearchAtom)) {
+                    actions.navigate("(calendar)");
+                  }
+                }}
+                onFocus={() => {
+                  bringToFront("(tasks)");
+                  // Built again with its keyboard, the field may be in a
+                  // sidebar this window starts hidden.
+                  if (!sidebar.shown) {
+                    sidebar.toggle();
+                  }
+                }}
                 pane={panes.sidebar}
                 width={sideWidth - RAIL_WIDTH}
               >

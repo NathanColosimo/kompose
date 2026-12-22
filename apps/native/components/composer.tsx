@@ -20,6 +20,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
+import { useKeptCaret, useKeptState } from "@/hooks/use-kept-state";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { endPagePress } from "@/lib/page-prefetch";
@@ -56,17 +57,18 @@ export function pageSlid() {
 
 export function useComposer() {
   const field = React.useRef<TextInputInstance>(null);
-  const [isOpen, setIsOpen] = React.useState(false);
+  // Built again open, the card is in its place from the first drawing.
+  const [isOpen, setIsOpen] = useKeptState("is open", false);
   const [isHandedOff, setIsHandedOff] = React.useState(false);
   // From ⤢ until the page has slid over the card (`handOff`).
   const isHandingOff = React.useRef(false);
 
   // 1 while the composer is open, and on its way there and back.
-  const shown = useSharedValue(0);
+  const shown = useSharedValue(isOpen ? 1 : 0);
   // How far a drag has pulled the card down.
   const drag = useSharedValue(0);
   // How far up the card sits: where the last keyboard stopped.
-  const lift = useSharedValue(0);
+  const lift = useSharedValue(isOpen ? lastKeyboardHeight : 0);
   // The first open of a launch has no height to go ahead to: the card rides
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
@@ -83,7 +85,7 @@ export function useComposer() {
 
   // Set by `open` until its field is focused, once the card is drawn whole:
   // setting a keyboard up holds the main thread, and an undrawn card with it.
-  const isFocusDue = useSharedValue(false);
+  const isFocusDue = useSharedValue(isOpen);
   const focusField = () => field.current?.focus();
   useAnimatedReaction(
     () => isFocusDue.get() && shown.get() >= DRAWN_AT,
@@ -230,6 +232,13 @@ export function Composer({
     rides,
     shown,
   } = composer;
+  const caret = useKeptCaret("card", field, {
+    onBlur: () => {
+      composer.closed();
+      onClosed?.();
+    },
+    onFocus: composer.focused,
+  });
   // As the web's new-task and new-event forms: Esc closes as a tap outside
   // does, ⌘↩ adds. A card, so its field doesn't hold Esc back.
   useShortcuts(
@@ -342,12 +351,7 @@ export function Composer({
                     !value && "font-sans"
                   )}
                   multiline
-                  onBlur={() => {
-                    composer.closed();
-                    onClosed?.();
-                  }}
                   onChangeText={onChangeText}
-                  onFocus={composer.focused}
                   onSubmitEditing={onAdd}
                   placeholder={placeholder}
                   placeholderTextColor={placeholderColor}
@@ -356,6 +360,7 @@ export function Composer({
                   style={{ color: textColor }}
                   submitBehavior="submit"
                   value={value}
+                  {...caret.props}
                 />
               </View>
               <Pressable
