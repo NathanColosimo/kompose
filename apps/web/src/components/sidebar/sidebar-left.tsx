@@ -202,6 +202,23 @@ interface TaskSection {
   tone?: "overdue";
 }
 
+/** Tab passes it, as it stops once in the list: there, X and Shift select. */
+function SelectSection({ label, tasks }: TaskSection) {
+  const setSelected = useSetAtom(selectedTaskIdsAtom);
+  return (
+    <Button
+      aria-label={`Select all in ${label}`}
+      className="text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      onClick={() => setSelected(tasks.map(({ id }) => id))}
+      size="sm"
+      tabIndex={-1}
+      variant="ghost"
+    >
+      Select all
+    </Button>
+  );
+}
+
 function renderTaskSections({
   emptyHint,
   emptyMessage,
@@ -222,17 +239,26 @@ function renderTaskSections({
   return (
     <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
       {visibleSections.map(({ label, tasks, tone }) => (
-        <section aria-label={label} key={label}>
-          <h3
-            className={cn(
-              "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
-              tone === "overdue" ? "text-destructive" : "text-muted-foreground"
-            )}
-            data-list-row={label}
-          >
-            {label}
-            <span className="font-normal tabular-nums">{tasks.length}</span>
-          </h3>
+        <section aria-label={label} className="group/section" key={label}>
+          <div data-list-row={label}>
+            {/* Not the button's parent itself: that would make it a row. */}
+            <div className="flex items-baseline justify-between">
+              <h3
+                className={cn(
+                  "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
+                  tone === "overdue"
+                    ? "text-destructive"
+                    : "text-muted-foreground"
+                )}
+              >
+                {label}
+                <span className="font-normal tabular-nums">{tasks.length}</span>
+              </h3>
+              {tasks.length > 1 ? (
+                <SelectSection label={label} tasks={tasks} />
+              ) : null}
+            </div>
+          </div>
           {tasks.map((task) => (
             <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
           ))}

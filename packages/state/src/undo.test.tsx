@@ -494,3 +494,21 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     "Marked “Trip” as not done"
   );
 });
+
+test("several tasks moved together are named by their day, whatever their times", () => {
+  const today = day("2026-12-22");
+  const tomorrow = today.add({ days: 1 });
+  const at = (time: string, fields: Partial<Task> = {}) => {
+    const startTime = Temporal.PlainTime.from(time);
+    const before = { ...trip, ...fields, startDate: today, startTime };
+    return { after: { ...before, startDate: tomorrow }, before };
+  };
+  expect(
+    describeAction([at("09:00"), at("15:00", { id: "taxes" })], today)
+  ).toEqual({ detail: undefined, message: "Moved 2 tasks to tomorrow" });
+  const dueDate = today.subtract({ days: 2 });
+  expect(
+    describeAction([at("09:00"), at("15:00", { dueDate, id: "taxes" })], today)
+      .detail
+  ).toBe("Still in Today: those past their due date");
+});

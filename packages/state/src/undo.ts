@@ -112,10 +112,11 @@ function tagsOnlyOn(task: Task, other: Task) {
     .join(", ");
 }
 
-/** What was done to `what`: “Trip”, or 4 tasks. */
+/** What was done to `what`: “Trip”, or 4 tasks if it isn't the only one. */
 function describeChange(
   { after, before }: ChangedTask,
   what: string,
+  isOnly: boolean,
   today: Temporal.PlainDate
 ): Words {
   if (!after) {
@@ -153,13 +154,16 @@ function describeChange(
     dueDate &&
     today.until(dueDate).sign < 0 &&
     !startDate?.equals(today);
-  const clock = startTime
-    ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
-    : "";
+  // Several keep each their own.
+  const clock =
+    isOnly && startTime
+      ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
+      : "";
+  const due = isOnly
+    ? `it was due ${dueDate && dayLabel(dueDate, today)}`
+    : "those past their due date";
   return {
-    detail: isStillToday
-      ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
-      : undefined,
+    detail: isStillToday ? `Still in Today: ${due}` : undefined,
     message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
   };
 }
@@ -178,16 +182,17 @@ export function describeAction(
   const what = only
     ? `“${(only.after ?? only.before).title || "(No title)"}”`
     : `${tasks.length} tasks`;
-  const [first, ...others] = tasks.map((task) =>
-    describeChange(task, what, today)
+  const words = tasks.map((task) =>
+    describeChange(task, what, Boolean(only), today)
   );
+  const [first, ...others] = words;
   const subtasks = all.length - tasks.length;
   const withSubtasks =
     subtasks === 0
       ? undefined
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
-    detail: (only && first?.detail) ?? withSubtasks,
+    detail: words.find(({ detail }) => detail)?.detail ?? withSubtasks,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message
