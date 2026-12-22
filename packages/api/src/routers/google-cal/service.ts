@@ -1,6 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
 import { plainNotes } from "@kompose/google-cal/event-notes";
-import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { Effect } from "effect";
@@ -9,6 +8,7 @@ import {
   getLinkedAccessToken,
   getLinkedAccount,
 } from "../../lib/linked-account";
+import { missingWords } from "../../lib/text-search";
 import { publishToUser } from "../../realtime/sync";
 import { GoogleCalendarCacheService } from "./cache";
 import type { googleCalContract } from "./contract";
@@ -27,19 +27,6 @@ const getGoogleCalendar = Effect.fn("getGoogleCalendar")(function* (
   const accessToken = yield* getLinkedAccessToken(link);
   return makeGoogleCalendarService(accessToken);
 });
-
-function includesSearchText(value: string | undefined, query: string): boolean {
-  return value?.toLowerCase().includes(query) ?? false;
-}
-
-function filterEventsBySearch(events: Event[], query: string) {
-  return events.filter(
-    (event) =>
-      includesSearchText(event.summary, query) ||
-      includesSearchText(plainNotes(event), query) ||
-      includesSearchText(event.location, query)
-  );
-}
 
 const ensureGoogleEventEditable = (event: {
   id: string;
@@ -243,7 +230,15 @@ export const listEvents = Effect.fnUntraced(function* (
     ),
     cache.events(link, input.calendarId, timeMin, timeMax)
   );
-  return query ? filterEventsBySearch(events, query.toLowerCase()) : events;
+  return query
+    ? events.filter(
+        (event) =>
+          !missingWords(
+            [event.summary, event.location, plainNotes(event)],
+            query
+          )
+      )
+    : events;
 });
 
 export const moveEvent = Effect.fnUntraced(function* (

@@ -1,3 +1,4 @@
+import { bestFirst, missingWords } from "@kompose/api/lib/text-search";
 import { plainNotes } from "@kompose/google-cal/event-notes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
@@ -7,7 +8,7 @@ import type {
 } from "./atoms/google-data";
 import type { ByDay, DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder, eventKey, googleEventsByDay } from "./day-items";
-import { fold, lineWith } from "./match-parts";
+import { lineWith } from "./match-parts";
 import { startOfDayZoned } from "./temporal-utils";
 
 type FoundEvent = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -29,38 +30,30 @@ export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,
   query: string
 ): { notes: string | null; place: string | null } {
-  if (lineWith(event.summary, query)) {
-    return { notes: null, place: null };
-  }
-  const place = lineWith(event.location, query);
+  const missing = missingWords([event.summary], query);
+  const place = lineWith(event.location, missing);
   return {
-    notes: place ? null : lineWith(plainNotes(event), query),
+    notes: place ? null : lineWith(plainNotes(event), missing),
     place,
   };
 }
 
 /**
- * The events with `query` in their title, place or notes. A repeating event
- * is found once, at the first of its times in `rows`.
+ * The events whose title, place and notes have `query`, the best match first.
+ * A repeating event is found once, at the first of its times in `rows`.
  */
 export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
-  const wanted = fold(query);
+  const events = rows.filter(
+    (row): row is EventRow => row.type !== "day" && row.type !== "earlier"
+  );
   const found = new Set<string>();
-  return rows.filter((row): row is EventRow => {
-    if (row.type === "day" || row.type === "earlier") {
-      return false;
-    }
-    const { calendarId, event } = row.item.source;
+  return bestFirst(events, query, ({ item }) => {
+    const { event } = item.source;
+    return [event.summary, event.location, plainNotes(event)];
+  }).filter(({ item }) => {
+    const { calendarId, event } = item.source;
     const key = `${calendarId}-${event.recurringEventId ?? event.id}`;
-    const texts = [event.summary, event.location, plainNotes(event)];
-    if (
-      found.has(key) ||
-      !texts.some((text) => fold(text ?? "").includes(wanted))
-    ) {
-      return false;
-    }
-    found.add(key);
-    return true;
+    return !found.has(key) && found.add(key);
   });
 }
 
