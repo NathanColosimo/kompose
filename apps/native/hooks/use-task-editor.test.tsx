@@ -82,6 +82,9 @@ async function move(text: string, edits: TaskEdits = {}) {
         if (method === "list") {
           return Promise.resolve([server]);
         }
+        if (method === "get") {
+          return Promise.resolve(server);
+        }
         writes.push([method, input]);
         if (method === "update") {
           const { task } = input as { task: Pick<Task, "description"> };

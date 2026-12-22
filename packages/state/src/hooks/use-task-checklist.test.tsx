@@ -12,7 +12,7 @@ import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { refreshQueries } from "../refresh-queries";
 import { useTaskChecklist } from "./use-task-checklist";
-import { useTasksQuery } from "./use-tasks";
+import { taskQuestionAtom, useTasksQuery } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -70,7 +70,6 @@ async function openForm(description = LIST) {
   const creates: PromiseWithResolvers<Task[]>[] = [];
   const saves: string[] = [];
   const server = {
-    changes: [] as string[],
     isReadStuck: false,
     trip: { ...trip, description },
   };
@@ -93,18 +92,10 @@ async function openForm(description = LIST) {
           saves.push(task.description);
           server.trip = { ...server.trip, ...task };
         }
-        if (method === "list" && server.isReadStuck) {
+        if (server.isReadStuck) {
           return new Promise(() => undefined);
         }
-        const change = server.changes.shift();
-        if (change === undefined) {
-          return Promise.resolve([server.trip]);
-        }
-        setTimeout(() => {
-          server.trip = { ...server.trip, description: change };
-          refreshQueries(client, TASKS_QUERY_KEY);
-        }, 0);
-        return new Promise(() => undefined);
+        return Promise.resolve(method === "get" ? server.trip : [server.trip]);
       },
     }),
   });
@@ -117,7 +108,7 @@ async function openForm(description = LIST) {
       </Provider>
     );
   });
-  return { client, creates, saves, server };
+  return { client, creates, saves, server, store };
 }
 
 const without = (text: string) =>
@@ -149,22 +140,37 @@ test("an item whose subtask fails after another is ticked goes back, and stays s
   expect(saves).toEqual([shown]);
 });
 
-test("another device's notes survive an item leaving the list", async () => {
+test("another device's notes survive two items leaving the list", async () => {
   const { client, creates, saves, server } = await openForm();
   await make("Pack");
-  // Each lands while the list is read, and has it read again.
-  server.changes = [`${LIST}\nFrom Sam`, `${LIST}\nFrom Sam and Kim`];
-  const untilIdle = async (): Promise<void> => {
-    await settle(() => undefined);
-    if (client.isFetching() + client.isMutating() > 0) {
-      await untilIdle();
-    }
-  };
-  creates[0]?.resolve([]);
-  await untilIdle();
-  expect(saves).toEqual([
-    "- [ ] Book the ferry\n- [ ] Call Ana\n\nFrom Ana\nFrom Sam and Kim",
-  ]);
+  await settle(() => {
+    server.trip = { ...server.trip, description: `${LIST}\nFrom Sam` };
+    refreshQueries(client, TASKS_QUERY_KEY);
+  });
+  await make("Call Ana");
+  await settle(() => creates[0]?.resolve([]));
+  await settle(() => creates[1]?.resolve([]));
+  expect(saves.at(-1)).toBe("- [ ] Book the ferry\n\nFrom Ana\nFrom Sam");
+});
+
+test("a question answered once the subtask is in saves the list without the item", async () => {
+  const { creates, store } = await openForm();
+  await make("Pack");
+  store.set(taskQuestionAtom, {
+    flag: "completeOpenSubtasks",
+    message: "",
+    title: "",
+    update: {
+      id: "trip",
+      scope: "this",
+      task: { description: checklist.withMovingItems(shown), status: "done" },
+    },
+  });
+  await settle(() => creates[0]?.resolve([]));
+  expect(store.get(taskQuestionAtom)?.update.task).toEqual({
+    description: "- [ ] Book the ferry\n- [ ] Call Ana\n\nFrom Ana",
+    status: "done",
+  });
 });
 
 test("an item is saved with the form only until its subtask is in", async () => {

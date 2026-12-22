@@ -55,7 +55,8 @@ function rowsFor(items: ChecklistItem[], rows: Row[] = []): Row[] {
  */
 function afterPress(then: () => void) {
   if (document.querySelector(":active")) {
-    window.addEventListener("click", then, { once: true });
+    // Captured: after a drag, dnd-kit stops the click from getting here.
+    window.addEventListener("click", then, { capture: true, once: true });
   } else {
     then();
   }

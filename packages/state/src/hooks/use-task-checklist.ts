@@ -1,10 +1,7 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
-import type { QueryClient } from "@tanstack/react-query";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { ChecklistItem, TakenItem } from "../checklist";
 import {
   readChecklist,
@@ -20,22 +17,6 @@ import { useTaskMutations } from "./use-tasks";
 function asWritten(description: string) {
   const { items, notes } = readChecklist(description);
   return writeChecklist(items, notes);
-}
-
-/**
- * A task's saved description, read anew. A live update stops a read and
- * starts the next, so it waits for the last.
- */
-async function readSaved(client: QueryClient, id: string): Promise<string> {
-  await client.refetchQueries(
-    { queryKey: TASKS_QUERY_KEY },
-    { cancelRefetch: false }
-  );
-  if (client.isFetching({ queryKey: TASKS_QUERY_KEY }) > 0) {
-    return readSaved(client, id);
-  }
-  const tasks = client.getQueryData<Task[]>(TASKS_QUERY_KEY);
-  return tasks?.find((each) => each.id === id)?.description ?? "";
 }
 
 /**
@@ -56,8 +37,7 @@ export function useTaskChecklist({
   onSubtaskFailed: (title: string, message: string) => void;
   task: Task | null;
 }) {
-  const queryClient = useQueryClient();
-  const { createTask, updateTask } = useTaskMutations();
+  const { createTask, takeOffChecklist, updateTask } = useTaskMutations();
   const [movingItems, setMovingItems] = useState<
     (TakenItem & { isSubtaskIn: boolean })[]
   >([]);
@@ -76,31 +56,17 @@ export function useTaskChecklist({
     saved
   );
 
-  /** One after the other: two reading one list would each keep the other's item. */
-  const takeOffSaved = useMutation({
-    mutationFn: async ({ id, item }: { id: string; item: ChecklistItem }) => {
-      // As it is now: more can have been saved since, here or on another device,
-      // or the form left.
-      const list = await readSaved(queryClient, id);
-      const shorter = withoutItem(list, item);
-      if (shorter !== list) {
-        await updateTask.mutateAsync({
-          id,
-          scope: "this",
-          task: { description: shorter },
-        });
-      }
-    },
-    scope: { id: "take-off-saved-checklist" },
-  });
-
   /**
    * Shows `next`, made from `description`. An item whose subtask failed can
    * have come back since that was drawn, and stays.
    */
   function showNext(next: string) {
     changeDescription((current) =>
-      current === description ? next : withMovingItems(next)
+      current === description
+        ? next
+        : movingItems
+            .filter(({ item }) => withoutItem(current, item) !== current)
+            .reduceRight(withItem, next)
     );
   }
 
@@ -159,7 +125,7 @@ export function useTaskChecklist({
       )
     );
     // A failure has been shown, and leaves Save to try again.
-    await takeOffSaved.mutateAsync({ id, item }).catch(() => undefined);
+    await takeOffChecklist.mutateAsync({ id, item }).catch(() => undefined);
     stopMoving();
   }
 

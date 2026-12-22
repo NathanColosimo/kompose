@@ -27,6 +27,8 @@ import {
   TASKS_QUERY_KEY,
   tasksQueryOptions,
 } from "../atoms/tasks";
+import type { ChecklistItem } from "../checklist";
+import { withoutItem } from "../checklist";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
@@ -355,6 +357,51 @@ export function useTaskMutations() {
     onSettled: readAfterLastWrite,
   });
 
+  /**
+   * Takes an item off a task's saved checklist. In line with the updates, so
+   * it reads the list with all of them in, and what other devices changed.
+   */
+  const takeOffChecklist = useMutation({
+    mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
+    mutationFn: async ({ id, item }: { id: string; item: ChecklistItem }) => {
+      const { description } = await orpc.tasks.get({ id });
+      const shorter = withoutItem(description ?? "", item);
+      if (shorter !== (description ?? "")) {
+        await orpc.tasks.update({
+          id,
+          scope: "this",
+          task: { description: shorter },
+        });
+      }
+    },
+    onError: (err, _variables, context) => {
+      notifyError?.(err);
+      redo(context);
+    },
+    onMutate: ({ id, item }: { id: string; item: ChecklistItem }) => {
+      const shorten = <T extends { description?: string | null }>(task: T) =>
+        task.description
+          ? { ...task, description: withoutItem(task.description, item) }
+          : task;
+      // A save waiting for its answer was written with the item.
+      setQuestion(
+        (question) =>
+          question && {
+            ...question,
+            update:
+              question.update.id === id
+                ? { ...question.update, task: shorten(question.update.task) }
+                : question.update,
+          }
+      );
+      return changeList((tasks) =>
+        tasks.map((task) => (task.id === id ? shorten(task) : task))
+      );
+    },
+    onSettled: readAfterLastWrite,
+  });
+
   const parseLink = useMutation({
     mutationFn: async (url: string) => await orpc.tasks.parseLink({ url }),
   });
@@ -364,6 +411,7 @@ export function useTaskMutations() {
     deleteTask,
     parseLink,
     reorderSubtasks,
+    takeOffChecklist,
     updateTask,
     updateTaskOrAsk,
   };
