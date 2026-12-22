@@ -98,7 +98,8 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               ref={inputRef}
               value={search}
             />
-            <CommandList className="p-2">
+            {/* One height, or a list above its button would move with each letter. */}
+            <CommandList className="h-52 p-2">
               {found.map((tag) => {
                 const isPicked = value.includes(tag.id);
                 return (
