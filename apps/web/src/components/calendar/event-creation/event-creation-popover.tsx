@@ -13,7 +13,7 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useEditorSide } from "@/hooks/use-editor-side";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
@@ -76,7 +76,10 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const { block, side } = useEditorSide(true, () => state.previewElement);
+  const { block, maxHeight, side } = useEditorPlace(
+    true,
+    () => state.previewElement
+  );
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -255,6 +258,7 @@ function CreationChooser({
         }}
         ref={contentRef}
         side={side}
+        style={{ maxHeight }}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}

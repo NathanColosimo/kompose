@@ -90,7 +90,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useEditorSide } from "@/hooks/use-editor-side";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -209,7 +209,7 @@ export function TaskEditPopover({
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const { side } = useEditorSide(open, () => triggerRef.current);
+  const { maxHeight, side } = useEditorPlace(open, () => triggerRef.current);
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -279,6 +279,7 @@ export function TaskEditPopover({
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
         side={side}
+        style={{ maxHeight }}
       >
         <TaskEditForm
           editorRef={contentRef}

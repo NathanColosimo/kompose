@@ -127,7 +127,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
-import { useEditorSide } from "@/hooks/use-editor-side";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import {
   formatPlainDate,
   formatTimeString,
@@ -756,7 +756,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const { side } = useEditorSide(open, () => trigger.current);
+  const { maxHeight, side } = useEditorPlace(open, () => trigger.current);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1052,6 +1052,7 @@ export function EventEditPopover({
           }}
           ref={contentRef}
           side={side}
+          style={{ maxHeight }}
         >
           <EventEditForm
             accountId={accountId}

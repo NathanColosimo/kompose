@@ -16,7 +16,7 @@ import { useId, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useEditorSide } from "@/hooks/use-editor-side";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
@@ -67,7 +67,7 @@ export function WorkoutPopover({
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { side } = useEditorSide(open, () => trigger.current);
+  const { maxHeight, side } = useEditorPlace(open, () => trigger.current);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
@@ -83,6 +83,7 @@ export function WorkoutPopover({
           trigger.current?.focus({ preventScroll: true });
         }}
         side={side}
+        style={{ maxHeight }}
       >
         <WorkoutDetails
           details={details}
