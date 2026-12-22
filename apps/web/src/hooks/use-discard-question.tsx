@@ -1,5 +1,5 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useSetAtom } from "jotai";
+import { atom, useSetAtom } from "jotai";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -21,6 +21,23 @@ interface Exit {
 /** The open task or event editor, or form that creates one. */
 export const openEditor = () =>
   document.querySelector<HTMLElement>('[data-editor][data-state="open"]');
+
+const openEditorAtom = atom<{
+  leaveFor: (then: () => void) => void;
+} | null>(null);
+
+/**
+ * Closes the open editor, if there is one, and runs `then`. It asks first if
+ * it has changes, and Keep editing drops `then`.
+ */
+export const leaveEditorAtom = atom(null, (get, _set, then: () => void) => {
+  const editor = get(openEditorAtom);
+  if (editor) {
+    editor.leaveFor(then);
+  } else {
+    then();
+  }
+});
 
 /**
  * "Discard changes?", in the iPhone app's words (`askDiscard`), before a way
@@ -74,13 +91,15 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             // typed is a calendar shortcut.
             onCloseAutoFocus={(e) => {
               e.preventDefault();
+              // Another item's editor, if that's what this one was left for.
+              const editor = openEditor();
               const field = fieldRef.current;
-              const next = field?.isConnected
+              const next = editor?.contains(field)
                 ? field
                 : // The command bar's, if the editor was opened from there. It
                   // can be over Create Task, which is an open editor, too.
                   (document.querySelector<HTMLElement>("[cmdk-input]") ??
-                  openEditor());
+                  editor);
               next?.focus();
             }}
           >
@@ -118,8 +137,18 @@ function EditorGuard({
 }: {
   close: Exit;
   fieldRef: RefObject<HTMLElement | null>;
-  leave: () => void;
+  leave: (exit?: Exit) => void;
 }) {
+  const setOpenEditor = useSetAtom(openEditorAtom);
+  const leaveFor = useEffectEvent((then: () => void) =>
+    leave({
+      discard: () => {
+        close.discard();
+        then();
+      },
+      hasChanges: close.hasChanges,
+    })
+  );
   const stop = useEffectEvent((e: Event) => {
     const target = e.target as Element;
     if (!(openEditor() && close.hasChanges())) {
@@ -160,6 +189,8 @@ function EditorGuard({
       }
     };
     document.addEventListener("focusin", onFocus);
+    const editor = { leaveFor: (then: () => void) => leaveFor(then) };
+    setOpenEditor(editor);
     // The calendar's empty slots act on "mousedown".
     const presses = ["pointerdown", "mousedown", "click"];
     for (const type of presses) {
@@ -174,7 +205,9 @@ function EditorGuard({
           element.removeEventListener(type, onPress, true);
         }
       }
+      // The next one may be open by now.
+      setOpenEditor((current) => (current === editor ? null : current));
     };
-  }, [fieldRef]);
+  }, [fieldRef, setOpenEditor]);
   return null;
 }
