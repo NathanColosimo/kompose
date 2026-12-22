@@ -246,7 +246,7 @@ export function BlockContent({
                 block wraps onto a hidden second line: "10…" says nothing. */}
             {hasTwoTitleLines ? (
               <span className="hidden h-3.5 shrink-0 flex-wrap overflow-hidden tabular-nums @max-[5.5rem]:flex">
-                <span />
+                <span className="h-full" />
                 {formatClockTime(shownStart ?? start)}
               </span>
             ) : null}

@@ -266,7 +266,10 @@ function CreationChooser({
             {/* Wraps the buttons under the choices on a phone. */}
             <div className="flex flex-wrap items-center gap-2">
               {/* A click focuses its tab, after the panel's own focus. */}
-              <TabsList onClick={focusFirstField}>
+              <TabsList
+                className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
+                onClick={focusFirstField}
+              >
                 <TabsTrigger value="event">Event</TabsTrigger>
                 <TabsTrigger value="task">Task</TabsTrigger>
                 <TabsTrigger value={PICK}>Pick a task</TabsTrigger>

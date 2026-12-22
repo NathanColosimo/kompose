@@ -2089,7 +2089,7 @@ function EventFormActionRow({
   return (
     <PopoverActions className="space-y-3">
       <Separator />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {isCreateMode ? null : (
           <Button
             className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
