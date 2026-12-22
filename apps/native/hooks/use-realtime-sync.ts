@@ -1,7 +1,9 @@
+import { lostConnectionTextAtom } from "@kompose/state/atoms/connection";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { addNetworkStateListener } from "expo-network";
+import { useAtomValue } from "jotai";
 import React from "react";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 
 export function useNativeRealtimeSync(userId?: string) {
   const [appState, setAppState] = React.useState(AppState.currentState);
@@ -29,4 +31,13 @@ export function useNativeRealtimeSync(userId?: string) {
       subscription.remove();
     };
   }, [checkConnection]);
+
+  // Each tab's title shows it, so it's read out here, once.
+  const { asOf, problem } = useAtomValue(lostConnectionTextAtom) ?? {};
+  const announcement = asOf ? `${problem}, ${asOf}` : problem;
+  React.useEffect(() => {
+    if (announcement) {
+      AccessibilityInfo.announceForAccessibility(announcement);
+    }
+  }, [announcement]);
 }

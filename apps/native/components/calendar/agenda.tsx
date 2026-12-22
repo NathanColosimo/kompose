@@ -556,9 +556,9 @@ export function Agenda({
   }, [listRef, topDay]);
 
   const scrollOffset = useScrollOffset(listRef);
-  // The workspace's bar has the calendar's sidebar button and Today in the
-  // title's place (`SidebarToggle`). A bar shows one set of left items, the
-  // one set last, so a resize that set the title again replaced them.
+  // In the workspace the calendar sets the bar's left items, without a title.
+  // A bar shows one set of them, the one set last, so a resize that set the
+  // title again replaced them.
   const hasTitle = useWorkspaceRole() !== "main";
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {

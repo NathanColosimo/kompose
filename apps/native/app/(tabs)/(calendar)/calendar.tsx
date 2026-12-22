@@ -147,10 +147,7 @@ import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { sidebarTrayAtom } from "@/components/workspace/sidebar-tray";
-import {
-  SidebarToggle,
-  useWorkspacePane,
-} from "@/components/workspace/workspace";
+import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -517,20 +514,21 @@ function CalendarButtons({
 
 /**
  * The workspace's items before the calendar's title, as on the web: Today,
- * and ‹ and › that turn the page by `unit`. Today is in the bar where they
- * fit, as they always do in the agenda, which has no title. On a phone, none.
+ * and ‹ and › that turn the page by `unit`, where they fit. On a phone, none.
+ * The agenda has no title there: its days say theirs. On a phone it sets its
+ * own (null).
  */
 function useWorkspaceBar({
   isAgenda,
+  months,
   onToday,
   onTurn,
-  title,
   words: { unit },
 }: {
   isAgenda: boolean;
+  months: string;
   onToday: () => void;
   onTurn: (pages: 1 | -1) => void;
-  title: string;
   words: ReturnType<typeof viewWords>;
 }) {
   const isWorkspaceMain = useWorkspaceRole() === "main";
@@ -561,6 +559,7 @@ function useWorkspaceBar({
             onPress={() => onTurn(1)}
           />,
         ];
+  const title = isAgenda ? "" : months;
   const { showsLeading } = useTitleFit({
     buttons,
     leadingCount: leading.length,
@@ -572,13 +571,15 @@ function useWorkspaceBar({
       hasToday: false,
       hasViewButton: false,
       leading: undefined,
+      title: title || null,
     };
   }
   return {
     buttons,
-    hasToday: isAgenda || showsLeading,
+    hasToday: showsLeading,
     hasViewButton,
     leading,
+    title,
   };
 }
 
@@ -1196,7 +1197,6 @@ export default function CalendarTab() {
       setFromWeek(false);
     },
   };
-  const title = visibleMonthsTitle(firstShown, shownCount);
   const turn = (pages: 1 | -1) => {
     setChosenSlot(null);
     if (isMonth) {
@@ -1212,9 +1212,9 @@ export default function CalendarTab() {
   const words = viewWords(view, isWeek, pager.count);
   const bar = useWorkspaceBar({
     isAgenda,
+    months: visibleMonthsTitle(firstShown, shownCount),
     onToday: goToToday,
     onTurn: turn,
-    title,
     words,
   });
   useShortcuts({
@@ -1255,12 +1255,9 @@ export default function CalendarTab() {
       ref={paneRef}
     >
       <WhileSearchClosed>
-        {/* The agenda's title is the month at its top. */}
-        {isAgenda ? (
-          <SidebarToggle leading={bar.leading ?? []} />
-        ) : (
+        {bar.title === null ? null : (
           <TabTitle buttons={bar.buttons} leading={bar.leading}>
-            {title}
+            {bar.title}
           </TabTitle>
         )}
         <CalendarButtons

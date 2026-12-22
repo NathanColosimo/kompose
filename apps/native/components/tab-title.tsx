@@ -1,5 +1,9 @@
+import { lostConnectionTextAtom } from "@kompose/state/atoms/connection";
 import { Stack } from "expo-router/stack";
+import { useAtomValue } from "jotai";
 import type { ReactElement } from "react";
+import { View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
 import {
   useSidebarButton,
@@ -50,6 +54,40 @@ export function useTitleFit({
 }
 
 /**
+ * Says that what's shown may be old. Hangs under the title, so the title
+ * keeps its place when this comes and goes; a bar with none has it in the
+ * title's place.
+ */
+function LostConnection({
+  hasTitle,
+  width,
+}: {
+  hasTitle: boolean;
+  width: number;
+}) {
+  const lostConnection = useAtomValue(lostConnectionTextAtom);
+  return lostConnection ? (
+    <Animated.View
+      className={`absolute ${hasTitle ? "top-full" : "top-1.5"}`}
+      entering={FadeIn.duration(200)}
+      exiting={FadeOut.duration(150)}
+      style={{ width }}
+    >
+      <Text
+        className="text-muted-foreground text-xs"
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+      >
+        <Text className="font-sans-medium text-foreground text-xs">
+          {lostConnection.problem}
+        </Text>
+        {lostConnection.asOf ? ` · ${lostConnection.asOf}` : null}
+      </Text>
+    </Animated.View>
+  ) : null;
+}
+
+/**
  * A bar item, not the native title: iOS centres that on a bar with no
  * buttons and left-aligns it on one with them.
  */
@@ -92,15 +130,27 @@ export function TabTitle({
         {settled && showsLeading ? leading : null}
         {settled ? (
           <Stack.Toolbar.View hidesSharedBackground>
-            <Text
-              accessibilityRole="header"
-              adjustsFontSizeToFit
-              className="font-sans-medium text-xl"
-              numberOfLines={1}
-              style={{ maxWidth: titleWidth, paddingLeft: inset }}
-            >
-              {children}
-            </Text>
+            {/* The bar stretches its item, so a view of the title's own
+                height is what the line hangs from. */}
+            <View>
+              <View style={{ maxWidth: titleWidth, paddingLeft: inset }}>
+                <Text
+                  accessibilityRole="header"
+                  adjustsFontSizeToFit
+                  className="font-sans-medium text-xl"
+                  numberOfLines={1}
+                >
+                  {children}
+                </Text>
+                {/* In the workspace, once: over the calendar. */}
+                {!pane || pane.role === "main" ? (
+                  <LostConnection
+                    hasTitle={children !== ""}
+                    width={titleWidth}
+                  />
+                ) : null}
+              </View>
+            </View>
           </Stack.Toolbar.View>
         ) : null}
       </Stack.Toolbar>
