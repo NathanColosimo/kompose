@@ -266,6 +266,9 @@ export function useTaskSearch({
   return { done, isLoading, row, tasks, todo };
 }
 
+/** Every row is drawn again on each key. With 290, some keys took 200 ms. */
+const MAX_ROWS = 50;
+
 export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
   const { done, isLoading, row, todo } = useTaskSearch(props);
 
@@ -281,14 +284,23 @@ export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
     );
   }
 
+  const todoRows = todo.slice(0, MAX_ROWS);
+  const doneRows = done.slice(0, MAX_ROWS - todoRows.length);
+  const more = todo.length + done.length - todoRows.length - doneRows.length;
   return (
-    <>
-      {todo.length > 0 && (
-        <CommandGroup heading="Tasks">{todo.map(row)}</CommandGroup>
+    // At the last row, the list scrolls on to the line under it.
+    <div className="[&_[cmdk-group]:has(+p)_[cmdk-item]:last-child]:scroll-mb-7">
+      {todoRows.length > 0 && (
+        <CommandGroup heading="Tasks">{todoRows.map(row)}</CommandGroup>
       )}
-      {done.length > 0 && (
-        <CommandGroup heading="Done">{done.map(row)}</CommandGroup>
+      {doneRows.length > 0 && (
+        <CommandGroup heading="Done">{doneRows.map(row)}</CommandGroup>
       )}
-    </>
+      {more > 0 && (
+        <p className="text-muted-foreground px-5.5 pb-3 text-xs tabular-nums">
+          {more} more. Type to narrow the list.
+        </p>
+      )}
+    </div>
   );
 }
