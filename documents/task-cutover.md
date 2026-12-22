@@ -13,7 +13,8 @@ bun run --cwd packages/api convert:task-series America/New_York --apply
 Use the owner's timezone for overdue counts. A gap might be a skip or a
 move. Review every flagged series before passing its ID as an additional
 argument after `--apply`. Those series lose repetition and keep their
-existing rows and tags as standalone tasks. Stop if that would affect
+task content, timestamps and tags as standalone tasks with new IDs.
+Existing standalone tasks keep their IDs. Stop if that would affect
 too many series. The command repeats the audit under a write lock and
 requires an exact list of ambiguous series. Run it once, before the new
 app creates any templates. A legacy rule with no parent can look like a

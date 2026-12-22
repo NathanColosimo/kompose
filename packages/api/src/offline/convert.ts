@@ -1,7 +1,7 @@
 import { db } from "@kompose/db/legacy";
 import { taskTagTable } from "@kompose/db/schema/tag";
 import { taskTable } from "@kompose/db/schema/task";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import {
@@ -14,86 +14,73 @@ import {
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Task = typeof taskTable.$inferSelect & { tags: { id: string }[] };
 
-const clearLegacy = {
-  seriesMasterId: null,
-  isException: false,
-  recurrence: null,
-  updatedAt: sql`${taskTable.updatedAt}`,
-};
-
-async function convert(tx: Transaction, rows: Task[], standalone: boolean) {
-  const ids = rows.map((row) => row.id);
-  if (standalone) {
-    await tx
-      .update(taskTable)
-      .set(clearLegacy)
-      .where(inArray(taskTable.id, ids));
-    return;
-  }
-  const master = rows.find((row) => row.id === row.seriesMasterId);
-  if (!(master?.startDate && master.recurrence)) {
-    throw new Error("Missing dated master");
-  }
-  const id = uuidv7();
-  const { tags, templateId, ...fields } = master;
-  await tx.insert(taskTable).values({
+// A bare legacy ID must stay invalid, including when a saved edit is
+// detached later. Genuine standalone tasks never enter this conversion.
+function copyTask(row: Task, seriesId: string | null) {
+  const { tags, templateId, ...fields } = row;
+  return {
     ...fields,
-    id,
+    id: uuidv7(),
+    tags,
     seriesMasterId: null,
     isException: false,
-    status: "todo",
+    recurrence: null,
+    seriesId,
+    originalDate: seriesId ? row.startDate : null,
+  };
+}
+
+async function convert(tx: Transaction, rows: Task[], standalone: boolean) {
+  const master = standalone
+    ? undefined
+    : rows.find((row) => row.id === row.seriesMasterId);
+  if (!(standalone || (master?.startDate && master.recurrence))) {
+    throw new Error("Missing dated master");
+  }
+  const template = master && {
+    ...copyTask(master, null),
+    recurrence: master.recurrence,
+    status: "todo" as const,
     completedAt: null,
-  });
-  if (tags.length) {
-    await tx
-      .insert(taskTagTable)
-      .values(tags.map((tag) => ({ tagId: tag.id, taskId: id })));
+  };
+  const saved = master
+    ? rows.filter((row) => needsSnapshot(master, row))
+    : rows;
+  const copies = saved.map((row) => copyTask(row, template?.id ?? null));
+  const tasks = template ? [template, ...copies] : copies;
+  await tx.insert(taskTable).values(tasks.map(({ tags, ...task }) => task));
+  const links = tasks.flatMap((task) =>
+    task.tags.map((tag) => ({ taskId: task.id, tagId: tag.id }))
+  );
+  if (links.length) {
+    await tx.insert(taskTagTable).values(links);
   }
-  const snapshots = rows.filter((row) => needsSnapshot(master, row));
-  if (snapshots.length) {
-    await tx
-      .update(taskTable)
-      .set({
-        ...clearLegacy,
-        seriesId: id,
-        originalDate: sql`${taskTable.startDate}`,
-      })
-      .where(
-        inArray(
-          taskTable.id,
-          snapshots.map((row) => row.id)
-        )
-      );
-  }
-  // Only rows still attached to the old master are redundant.
-  await tx
-    .delete(taskTable)
-    .where(
-      and(
-        eq(taskTable.userId, master.userId),
-        eq(taskTable.seriesMasterId, master.id)
-      )
-    );
+  await tx.delete(taskTable).where(
+    inArray(
+      taskTable.id,
+      rows.map((row) => row.id)
+    )
+  );
   const stored = await tx.query.taskTable.findMany({
-    where: { seriesId: id },
+    where: { id: { in: tasks.map((task) => task.id) } },
     with: { tags: { columns: { id: true } } },
   });
-  const expected = new Map(snapshots.map((row) => [row.id, row]));
+  const expected = new Map(tasks.map((row) => [row.id, row]));
   if (
-    stored.length !== snapshots.length ||
+    stored.length !== tasks.length ||
     stored.some((row) => {
       const previous = expected.get(row.id);
       return (
-        !(
-          previous?.startDate && row.originalDate?.equals(previous.startDate)
-        ) ||
+        !previous ||
+        String(row.startDate) !== String(previous.startDate) ||
+        String(row.originalDate) !== String(previous.originalDate) ||
         row.status !== previous.status ||
         String(row.completedAt) !== String(previous.completedAt) ||
         !sameDefaults(previous, row)
       );
     })
   ) {
-    throw new Error("Saved occurrences differ from the audit");
+    throw new Error("Saved tasks differ from the audit");
   }
 }
 

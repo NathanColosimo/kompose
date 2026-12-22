@@ -21,6 +21,7 @@ test.skipIf(!process.env.DATABASE_URL)(
       );
       const seriesMasterId = uuidv7();
       const orphan = uuidv7();
+      const realStandalone = uuidv7();
       const missingParent = uuidv7();
       const tagId = uuidv7();
       const startDate = Temporal.PlainDate.from("2026-01-01");
@@ -29,6 +30,7 @@ test.skipIf(!process.env.DATABASE_URL)(
       const base = { title: "Walk", userId, seriesMasterId, startDate };
       const second = uuidv7();
       await db.insert(taskTable).values([
+        { id: realStandalone, userId, title: "Unrelated" },
         {
           ...base,
           id: seriesMasterId,
@@ -43,6 +45,7 @@ test.skipIf(!process.env.DATABASE_URL)(
         {
           ...base,
           id: missingParent,
+          title: "Review me",
           seriesMasterId: null,
           recurrence: { freq: "DAILY", interval: 1 },
         },
@@ -50,7 +53,10 @@ test.skipIf(!process.env.DATABASE_URL)(
       await db
         .insert(tagTable)
         .values({ id: tagId, userId, name: "Home", icon: "Tag" });
-      await db.insert(taskTagTable).values({ taskId: second, tagId });
+      await db.insert(taskTagTable).values([
+        { taskId: second, tagId },
+        { taskId: missingParent, tagId },
+      ]);
       const read = () =>
         db.query.taskTable.findMany({
           where: { userId },
@@ -76,20 +82,30 @@ test.skipIf(!process.env.DATABASE_URL)(
       expect(rows.filter((row) => row.seriesId === template?.id)).toHaveLength(
         2
       );
+      const oldIds = new Set(before.map((task) => task.id));
+      expect(
+        rows.filter((row) => oldIds.has(row.id)).map((row) => row.id)
+      ).toEqual([realStandalone]);
       expect(
         rows
-          .find((row) => row.id === seriesMasterId)
+          .find((row) => row.originalDate?.equals(startDate))
           ?.completedAt?.equals(completedAt)
       ).toBe(true);
-      expect(rows.find((row) => row.id === second)?.tags[0]?.id).toBe(tagId);
+      expect(
+        rows.find((row) => row.originalDate?.equals(startDate.add({ days: 1 })))
+          ?.tags[0]?.id
+      ).toBe(tagId);
       expect(rows.find((row) => row.title === "Orphan")).toMatchObject({
         seriesMasterId: null,
         seriesId: null,
         recurrence: null,
       });
-      expect(
-        rows.find((row) => row.id === missingParent)?.recurrence
-      ).toBeNull();
+      expect(rows.find((row) => row.title === "Review me")).toMatchObject({
+        recurrence: null,
+        seriesId: null,
+        tags: [{ id: tagId }],
+        updatedAt: before.find((row) => row.id === missingParent)?.updatedAt,
+      });
       await expect(apply([])).rejects.toThrow("already exist");
     });
   }
