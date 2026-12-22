@@ -9,6 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
+import { subtasksOf } from "../subtasks";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
@@ -40,10 +41,21 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  sections.inboxTasks.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+  sections.inboxTasks = subtasksUnderParents(
+    sections.inboxTasks.sort((a, b) =>
+      Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+    )
   );
   return sections;
+}
+
+/** A subtask whose parent isn't among `tasks` keeps its place. */
+function subtasksUnderParents(tasks: Task[]): Task[] {
+  const ids = new Set<string | null>(tasks.map(({ id }) => id));
+  const subtasks = tasks.filter(({ parentTaskId }) => ids.has(parentTaskId));
+  return tasks.flatMap((task) =>
+    ids.has(task.parentTaskId) ? [] : [task, ...subtasksOf(subtasks, task.id)]
+  );
 }
 
 interface UseTaskSectionsOptions {

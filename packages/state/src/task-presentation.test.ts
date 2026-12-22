@@ -505,6 +505,27 @@ describe("section grouping and ordering", () => {
     expect(input).toEqual([older, unplanned, newest, planned, done]);
   });
 
+  test("Inbox lists subtasks under their parent, in the parent's order", () => {
+    const inbox = (id: string, minutesAgo: number, rest: Partial<Task> = {}) =>
+      makeTask({
+        id,
+        updatedAt: now.subtract({ minutes: minutesAgo }).toInstant(),
+        ...rest,
+      });
+    const parentTaskId = "trip";
+    const tasks = [
+      inbox("trip", 30),
+      inbox("first", 5, { parentTaskId, subtaskPosition: -2 }),
+      inbox("second", 1, { parentTaskId, subtaskPosition: -1 }),
+      inbox("milk", 20),
+      inbox("bread", 40),
+      inbox("parent in Today", 25, { parentTaskId: "elsewhere" }),
+    ];
+    expect(
+      getTaskSections(tasks, context).inboxTasks.map(({ id }) => id)
+    ).toEqual(["milk", "parent in Today", "trip", "first", "second", "bread"]);
+  });
+
   test("tag sections retain overdue, due/start date, and completion ordering", () => {
     const oldestDue = makeTask({
       dueDate: past.subtract({ days: 1 }),
