@@ -3,6 +3,7 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
+import { openEditor } from "@/hooks/use-discard-question";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
   chooseDayCountAtom,
@@ -24,11 +25,13 @@ import {
  * or typed inside a dialog, popover or menu (the command bar, an editor, a
  * task's menu) isn't one: "c" in a search would open the create popover,
  * an arrow would move the calendar under the editor, and "t" picking Do
- * today in a menu would also go to today.
+ * today in a menu would also go to today. Nor is any key while an editor is
+ * open: a button it removes leaves focus on the page.
  */
 function isForAnotherControl(e: KeyboardEvent): boolean {
   return (
     e.defaultPrevented ||
+    openEditor() !== null ||
     (e.target instanceof Element &&
       e.target.closest(
         '[role="dialog"], [role="alertdialog"], [role="menu"]'
