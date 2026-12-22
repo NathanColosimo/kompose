@@ -1,10 +1,11 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, test, vi } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { stateConfigAtom } from "@kompose/state/config";
 import { getGoogleEventsQueryKey } from "@kompose/state/google-calendar-query-keys";
+import { refreshQueries } from "@kompose/state/refresh-queries";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -31,6 +32,12 @@ mock.module("expo-router", () => ({
   useNavigationContainerRef: () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
   }),
+}));
+let isSignedIn = true;
+mock.module("@/lib/auth-client", () => ({
+  authClient: {
+    $store: { atoms: { session: { get: () => ({ data: isSignedIn }) } } },
+  },
 }));
 const { draftFromEvent, newEventDraft, useEventEditor } = await import(
   "@/hooks/use-event-editor"
@@ -161,6 +168,14 @@ function failToSave(editor: ReactElement) {
   const calls: (string | undefined)[] = [];
   const notifyError = mock<typeof notify>((...failed) => notify(...failed));
   const client = new QueryClient();
+  /** What the server answers a read with. */
+  const server: { events: unknown; tasks: unknown } = {
+    events: [savedEvent],
+    tasks: [savedTask],
+  };
+  const read = (list: keyof typeof server) =>
+    new Promise((resolve) => setTimeout(() => resolve(server[list]), 1));
+  client.setDefaultOptions({ queries: { queryFn: () => read("events") } });
   client.setQueryData(TASKS_QUERY_KEY, [savedTask]);
   client.setQueryData(EVENTS_QUERY_KEY, [savedEvent]);
   const store = createStore();
@@ -170,6 +185,9 @@ function failToSave(editor: ReactElement) {
     orpc: createORPCClient<AppRouterClient>({
       call(path) {
         calls.push(path.at(-1));
+        if (path.join(".") === "tasks.list") {
+          return read("tasks");
+        }
         return Promise.reject(new Error("fetch failed: offline"));
       },
     }),
@@ -181,7 +199,7 @@ function failToSave(editor: ReactElement) {
     </Provider>
   );
   save();
-  return { calls, client, notifyError, store };
+  return { calls, client, notifyError, server, store };
 }
 
 test.each([
@@ -229,6 +247,14 @@ test.each([
   expect(alert).not.toHaveBeenCalled();
 });
 
+test("nothing asks once signed out", async () => {
+  isSignedIn = false;
+  failToSave(<EditTask />);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  isSignedIn = true;
+  expect(alert).not.toHaveBeenCalled();
+});
+
 const movedEvent = {
   ...savedEvent,
   end: { dateTime: "2026-11-09T12:00:00Z" },
@@ -240,6 +266,7 @@ test.each([
     kind: "task",
     newer: { ...savedTask, startDate: day.add({ days: 1 }) },
     queryKey: TASKS_QUERY_KEY,
+    read: "tasks" as const,
     // Its page reads the task itself.
     typed: { edits: taskEdits, id: savedTask.id, kind: "task edit" as const },
   },
@@ -248,6 +275,7 @@ test.each([
     kind: "event",
     newer: movedEvent,
     queryKey: EVENTS_QUERY_KEY,
+    read: "events" as const,
     typed: {
       edits: eventEdits,
       initialDraft: draftFromEvent({ ...calendar, event: movedEvent }, "UTC"),
@@ -256,10 +284,10 @@ test.each([
   },
 ])(
   "a failed edit asks, and opens what was changed over the newest $kind",
-  async ({ Editor, newer, queryKey, typed }) => {
+  async ({ Editor, newer, queryKey, read, typed }) => {
     const opened = Promise.withResolvers<string>();
     push.mockImplementationOnce(opened.resolve);
-    const { calls, client, store } = failToSave(<Editor />);
+    const { calls, client, server, store } = failToSave(<Editor />);
     const answer = (text: string) =>
       alert.mock.lastCall?.[2]
         ?.find((button) => button.text === text)
@@ -273,11 +301,29 @@ test.each([
       asked.resolve();
     });
     await asked.promise;
-    // Moved by another save meanwhile, which sending this again would undo.
-    client.setQueryData(queryKey, [newer]);
+    // Until the save counts as over, a list that arrives is dropped.
+    await new Promise((resolve) => setTimeout(resolve));
+    // Moved on another device, unseen here. Sending this again would undo it.
+    server[read] = [newer];
     answer("Try again");
+    // As the live connection does when it comes back.
+    refreshQueries(client, queryKey, "all");
     expect(await opened.promise).toBe("/failed-save");
     expect(calls.filter((name) => name === "update")).toHaveLength(2);
     expect(store.get(failedSaveAtom)).toEqual(typed);
   }
 );
+
+test("Try again opens what was changed when nothing answers", async () => {
+  const opened = Promise.withResolvers<string>();
+  push.mockImplementationOnce(opened.resolve);
+  const { server } = failToSave(<EditTask />);
+  server.tasks = new Promise(() => undefined);
+  alert.mockImplementationOnce((_title, _message, buttons) => {
+    vi.useFakeTimers();
+    buttons?.find(({ text }) => text === "Try again")?.onPress?.();
+    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+  });
+  expect(await opened.promise).toBe("/failed-save");
+});

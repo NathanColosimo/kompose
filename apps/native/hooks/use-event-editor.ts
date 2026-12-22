@@ -56,7 +56,7 @@ import type {
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
-import { useAskFailedSave } from "@/lib/failed-save";
+import { readAgain, useAskFailedSave } from "@/lib/failed-save";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
@@ -397,14 +397,13 @@ export function useEventEditor({
             }),
             recurrence: payload.recurrence,
           };
+    const queryKey = getGoogleEventWindowsQueryKey(current.sourceCalendar);
     // Dragged, say, while the save was on its way.
     const newest = () =>
       queryClient
-        .getQueriesData<GoogleEvent[]>({
-          queryKey: getGoogleEventWindowsQueryKey(current.sourceCalendar),
-        })
+        .getQueriesData<GoogleEvent[]>({ queryKey })
         .flatMap(([, events]) => events ?? [])
-        .find(({ id }) => id === current.eventId) ?? current.sourceEvent;
+        .find(({ id }) => id === current.eventId);
     const send = () =>
       updateEvent
         .mutateAsync({
@@ -423,14 +422,22 @@ export function useEventEditor({
         .then(calendarMoved ? move : undefined, (error) =>
           askFailedSave({
             error,
-            hasChanged: () =>
-              JSON.stringify(newest()) !== JSON.stringify(current.sourceEvent),
+            hasChanged: async () => {
+              await readAgain(queryClient, queryKey);
+              // Gone counts too: this save can have split its series.
+              return (
+                JSON.stringify(newest()) !== JSON.stringify(current.sourceEvent)
+              );
+            },
             onRetry: send,
             title: savedTitle,
             typed: () => ({
               edits,
               initialDraft: draftFromEvent(
-                { ...current.sourceCalendar, event: newest() },
+                {
+                  ...current.sourceCalendar,
+                  event: newest() ?? current.sourceEvent,
+                },
                 appTimeZone
               ),
               kind: "event edit",

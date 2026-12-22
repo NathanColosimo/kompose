@@ -1,4 +1,5 @@
 import { errorMessage } from "@kompose/state/errors";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { router, useNavigationContainerRef } from "expo-router";
 import { atom, useSetAtom } from "jotai";
 import { Alert, Keyboard } from "react-native";
@@ -8,6 +9,7 @@ import type {
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
+import { authClient } from "@/lib/auth-client";
 
 /** A new task or event as it was typed: all its editor opens with. */
 type TypedNew = { without: ReadonlySet<string> } & (
@@ -28,6 +30,18 @@ type TypedEdit =
 /** What `/failed-save` opens with. */
 export const failedSaveAtom = atom<TypedNew | TypedEdit | null>(null);
 
+/** Reads a list again, for a change made while the connection was gone. */
+export async function readAgain(queryClient: QueryClient, queryKey: QueryKey) {
+  await queryClient.refetchQueries({ queryKey });
+  // The live connection, just back, ends this read to start its own.
+  if (queryClient.isFetching({ queryKey })) {
+    await readAgain(queryClient, queryKey);
+  }
+}
+
+/** How long Try again looks for a newer change, on a connection gone silent. */
+const LOOK_MS = 3000;
+
 /**
  * Says a task or an event wasn't saved. Its page or composer has closed, so
  * what was typed opens on a page of its own: the composer may hold the next
@@ -45,12 +59,16 @@ export function useAskFailedSave() {
   }: {
     error: Error;
     /** Whether trying again would undo a newer change. It opens then. */
-    hasChanged?: () => boolean;
+    hasChanged?: () => Promise<boolean>;
     onRetry: () => void;
     title: string;
     /** Called when it opens: an event's own fields may be newer by then. */
     typed: () => TypedNew | TypedEdit;
   }) => {
+    // Signed out since: there is no page to open it on.
+    if (!authClient.$store.atoms.session.get().data) {
+      return;
+    }
     const keepEditing = () => {
       Keyboard.dismiss();
       setFailedSave(typed());
@@ -70,7 +88,16 @@ export function useAskFailedSave() {
       { onPress: keepEditing, style: "cancel", text: "Keep editing" },
       {
         isPreferred: true,
-        onPress: () => (hasChanged?.() ? keepEditing() : onRetry()),
+        onPress: async () => {
+          // With no answer in time it opens too: that undoes nothing.
+          const opens = await Promise.race([
+            hasChanged?.(),
+            new Promise<boolean>((resolve) => {
+              setTimeout(resolve, LOOK_MS, true);
+            }),
+          ]);
+          (opens ? keepEditing : onRetry)();
+        },
         text: "Try again",
       },
     ]);

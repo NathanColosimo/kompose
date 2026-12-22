@@ -1,10 +1,11 @@
+import type { Task } from "@kompose/api/routers/task/contract";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type { StateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "react-native";
 import { changedFields, draftFromTask } from "@/hooks/use-task-editor";
-import { useAskFailedSave } from "@/lib/failed-save";
+import { readAgain, useAskFailedSave } from "@/lib/failed-save";
 
 /** Shows a failed write. One that held what was typed in a task gives it back. */
 export function useNotifyError(): NonNullable<StateConfig["notifyError"]> {
@@ -26,9 +27,11 @@ export function useNotifyError(): NonNullable<StateConfig["notifyError"]> {
     });
     askFailedSave({
       error,
-      hasChanged: () =>
-        failed.hasChanged?.(queryClient.getQueryData(TASKS_QUERY_KEY) ?? []) ??
-        false,
+      hasChanged: async () => {
+        await readAgain(queryClient, TASKS_QUERY_KEY);
+        const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+        return failed.hasChanged?.(tasks ?? []) ?? false;
+      },
       onRetry: failed.tryAgain,
       title: edits.title ?? before.title,
       typed: () => ({ edits, id: edit.before.id, kind: "task edit" }),
