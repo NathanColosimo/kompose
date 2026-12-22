@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  ALIASES,
+  CORRECTABLE,
+  lookup,
+  MONTHS,
+} from "@kompose/task-parser/datetime/lexicon";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import {
   keepPreviousData,
@@ -8,14 +14,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
+import { useSettled } from "./use-settled";
 
 /** Live parser state; previous results remain visible while newer text is parsed. */
 export interface MagicParse {
   /**
    * "off": no text, the model is unavailable, or parsing failed.
+   * "held": the last word is a date's, half typed; `task` as for "reading".
    * "reading": running; `task` is the result for earlier text, if any.
    */
-  status: "off" | "reading" | "done";
+  status: "off" | "held" | "reading" | "done";
   task: ParsedTask | null;
 }
 
@@ -60,6 +68,24 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
   });
 }
 
+// The last two are words by themselves, though longer ones start with them.
+const DATE_WORDS = [...CORRECTABLE, ...MONTHS, "eve", "week"];
+const LAST_WORD = /[\s-](?<word>\p{L}+)$/u;
+const HOLD_MS = 500;
+
+/**
+ * "Lunch satu": "sat" was a day and "saturday" will be, but nothing between
+ * them is. Read letter by letter, the day would come, go and come back.
+ */
+export function endsInHalfADateWord(text: string): boolean {
+  const word = LAST_WORD.exec(text)?.groups?.word?.toLowerCase();
+  return (
+    word !== undefined &&
+    !(lookup(ALIASES, word) || DATE_WORDS.includes(word)) &&
+    DATE_WORDS.some((dateWord) => dateWord.startsWith(word))
+  );
+}
+
 /**
  * Parses `text` (if any) with the user's tags for the live preview.
  * `resolve` returns the parse for submit, waiting for the model if it is
@@ -73,9 +99,11 @@ export function useMagicParse(
 ) {
   const queryClient = useQueryClient();
   const { data: parser } = useQuery({ ...parserQuery, enabled: isWanted });
+  const isHeld =
+    text !== useSettled(text, HOLD_MS) && endsInHalfADateWord(text);
   const query = useQuery({
     ...parseQuery(parserQuery, text, tags),
-    enabled: isWanted && parser !== undefined && text !== "",
+    enabled: isWanted && parser !== undefined && text !== "" && !isHeld,
     placeholderData: keepPreviousData,
   });
 
@@ -94,7 +122,8 @@ export function useMagicParse(
   if (isWanted && parser && text && !query.isError) {
     const task = query.data ?? null;
     const done = task && !(query.isFetching || query.isPlaceholderData);
-    parse = { status: done ? "done" : "reading", task };
+    const unfinished = isHeld ? "held" : "reading";
+    parse = { status: done ? "done" : unfinished, task };
   }
   return { parse, resolve };
 }

@@ -7,6 +7,7 @@ import {
   taskParserQuery,
   useMagicParse,
 } from "@kompose/state/hooks/use-magic-task";
+import { useSettled } from "@kompose/state/hooks/use-settled";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { readingWithout } from "@kompose/state/reading-without";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
@@ -15,7 +16,6 @@ import weightsAsset from "@kompose/task-parser/task-parser.bin";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import { useAtomValue } from "jotai";
-import React from "react";
 import { Temporal } from "temporal-polyfill";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import type { TitleReading } from "@/hooks/use-task-editor";
@@ -38,15 +38,6 @@ const parserQuery = taskParserQuery(loadParser);
 /** The model loads on first use: once `isWanted`, for a caller mounted early. */
 function useMagicTask(text: string, tags: TagOption[], isWanted = true) {
   return useMagicParse(parserQuery, text, tags, isWanted);
-}
-
-function useSettled(value: string, delay: number) {
-  const [settled, setSettled] = React.useState(value);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
 }
 
 function readThrough(

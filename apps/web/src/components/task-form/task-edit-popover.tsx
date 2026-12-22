@@ -916,7 +916,7 @@ export function TaskCreateForm({
         datesError={datesError}
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
-          magic.parse.status === "reading" &&
+          magic.parse.status !== "done" &&
           magic.parse.task?.spans.every((span) => span.label === "T")
             ? text
             : title

@@ -97,7 +97,7 @@ export function useEventTitleReading({
     savedTitle,
     /** Wait for inference already in flight, never the first model download. */
     async settle() {
-      if (parse.status === "reading") {
+      if (parse.status === "reading" || parse.status === "held") {
         show(await resolve());
       }
     },
