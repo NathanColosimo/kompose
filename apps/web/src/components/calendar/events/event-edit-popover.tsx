@@ -2436,6 +2436,8 @@ export function EventEditForm({
     editWhen(() => applyMovedStart(getValues(), setValue, next, timeZone));
   };
 
+  /** The end's day was moved below, not picked: only then does it move back. */
+  const endDayMovedRef = useRef(false);
   const handleTimeChange = (field: "startTime" | "endTime", value: string) => {
     if (!value) {
       editWhen(() => setValue(field, "", { shouldDirty: true }));
@@ -2450,13 +2452,31 @@ export function EventEditForm({
       moveStart({ time: new Temporal.PlainTime(hours, minutes) });
       return;
     }
-    editWhen(() =>
-      setValue(
-        field,
-        `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
-        { shouldDirty: true }
-      )
-    );
+    const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    editWhen(() => {
+      setValue(field, time, { shouldDirty: true });
+      const { endDate, startDate, startTime } = getValues();
+      if (!(endDate && startDate && startTime)) {
+        return;
+      }
+      // "1am" from 11 PM is the next morning.
+      const isNextDay = time <= startTime;
+      const startDay = pickerDateToTemporal(startDate);
+      if (
+        isNextDay
+          ? pickerDateToTemporal(endDate).equals(startDay)
+          : endDayMovedRef.current
+      ) {
+        endDayMovedRef.current = isNextDay;
+        setValue(
+          "endDate",
+          temporalToPickerDate(
+            isNextDay ? startDay.add({ days: 1 }) : startDay
+          ),
+          { shouldDirty: true }
+        );
+      }
+    });
   };
 
   const handleLocationInputChange = useCallback(
@@ -2803,6 +2823,7 @@ export function EventEditForm({
                       watchedValues.startDate ?? null,
                       next
                     );
+                    endDayMovedRef.current = false;
                     editWhen(() => {
                       field.onChange(clamped.end);
                       setValue("startDate", clamped.start, {
