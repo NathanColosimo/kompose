@@ -18,6 +18,7 @@ import {
   openDayFromWeekAtom,
   openedFromWeekAtom,
   showAgendaAtom,
+  showDayAtom,
   showMonthAtom,
   titleDaysAtom,
   turnPageAtom,
@@ -49,6 +50,14 @@ describe("calendar navigation", () => {
     expect(store.get(currentDateAtom).toString()).toBe("2026-12-12");
     store.set(turnPageAtom, -1);
     expect(store.get(currentDateAtom).toString()).toBe("2026-12-09");
+  });
+
+  test("showing a day turns the days only when it isn't one of them", () => {
+    const store = storeShowing(3, 1600);
+    store.set(showDayAtom, date("2026-12-11"));
+    expect(store.get(currentDateAtom).toString()).toBe("2026-12-09");
+    store.set(showDayAtom, date("2026-12-12"));
+    expect(store.get(currentDateAtom).toString()).toBe("2026-12-12");
   });
 
   test("the week runs Sunday to Saturday around the selected date, which stays selected", () => {
