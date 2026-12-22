@@ -26,6 +26,7 @@ import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
 import { reportHeldSaveFailure } from "../held-save";
+import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 
@@ -77,23 +78,17 @@ export function useTaskMutations() {
     }: CreateTaskInput & HeldSave) => orpc.tasks.create(task),
     onError: (err, variables, context) => {
       reportHeldSaveFailure(notifyError, err, variables);
-      if (context?.previousTasks) {
-        // Not that list put back: it can hold another add that failed since.
+      if (context?.optimisticId) {
+        // Not the list from before: it can hold another add that failed since.
         queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
           old?.filter((task) => task.id !== context.optimisticId)
         );
-      } else if (context?.optimisticId) {
-        // Added before the list ever loaded: there is no list to keep.
-        queryClient.resetQueries({ queryKey: TASKS_QUERY_KEY });
       }
     },
     onMutate: async (task: CreateTaskInput & HeldSave) => {
       if (task.recurrence) {
-        return { optimisticId: undefined, previousTasks: undefined };
+        return { optimisticId: undefined };
       }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
@@ -125,29 +120,40 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => [
-        ...(old ?? []),
-        optimisticTask,
-      ]);
+      const addRow = () =>
+        queryClient.setQueryData<Task[]>(
+          TASKS_QUERY_KEY,
+          (old) => old && [...old, optimisticTask]
+        );
 
-      return { optimisticId, previousTasks };
+      if (queryClient.getQueryData(TASKS_QUERY_KEY)) {
+        await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+        addRow();
+      } else {
+        // A list of only this task would pass for all of them, so the row joins
+        // the first load. The save ends that load, so it can't join too late.
+        queryClient
+          .fetchQuery(tasksQueryOptions(orpc))
+          .then(addRow, () => undefined);
+      }
+
+      return { optimisticId };
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      refreshQueries(queryClient, TASKS_QUERY_KEY);
     },
     onSuccess: (createdTasks, _variables, context) => {
       if (!context?.optimisticId) {
         return;
       }
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
-        if (!old) {
-          return createdTasks;
-        }
-        const withoutOptimistic = old.filter(
-          (t) => t.id !== context.optimisticId
-        );
-        return [...withoutOptimistic, ...createdTasks];
-      });
+      queryClient.setQueryData<Task[]>(
+        TASKS_QUERY_KEY,
+        (old) =>
+          old && [
+            ...old.filter((t) => t.id !== context.optimisticId),
+            ...createdTasks,
+          ]
+      );
     },
   });
 

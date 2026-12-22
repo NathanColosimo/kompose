@@ -1,8 +1,12 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { createORPCClient } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -57,17 +61,52 @@ test("a row that only changes its task reads no list", async () => {
   ).toEqual([]);
 });
 
-test.each([{ list: undefined }, { list: [] as Task[] }])(
-  "adds that fail together leave the list as it was: %#",
-  async ({ list }) => {
-    const client = await renderRow(() => Promise.reject(new Error("offline")));
-    client.setQueryData(TASKS_QUERY_KEY, list);
+test("adds that fail together leave the list as it was", async () => {
+  const client = await renderRow(() => Promise.reject(new Error("offline")));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, []);
+  await act(async () => {
+    await Promise.allSettled([
+      createTask.mutateAsync({ title: "Call mom" }),
+      createTask.mutateAsync({ title: "Buy milk" }),
+    ]);
+  });
+  expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual([]);
+});
+
+describe("an add during the first load", () => {
+  async function addWhileLoading() {
+    const saved = Promise.withResolvers();
+    const client = await renderRow(() => saved.promise);
+    const loaded = Promise.withResolvers<Task[]>();
+    const read = mock(() => loaded.promise);
+    new QueryObserver(client, {
+      queryFn: read,
+      queryKey: TASKS_QUERY_KEY,
+    }).subscribe(() => undefined);
     await act(async () => {
-      await Promise.allSettled([
-        createTask.mutateAsync({ title: "Call mom" }),
-        createTask.mutateAsync({ title: "Buy milk" }),
-      ]);
+      createTask.mutate({ title: "Call mom" });
+      await Promise.resolve();
     });
-    expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(list);
+    return { client, loaded, read, saved };
   }
-);
+
+  test("shows with the list, not before it", async () => {
+    const { client, loaded, read } = await addWhileLoading();
+    expect(client.getQueryData(TASKS_QUERY_KEY)).toBeUndefined();
+
+    await act(() => loaded.resolve([]));
+    expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toMatchObject([
+      { title: "Call mom" },
+    ]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test("reads the list again if saved first, as that load may miss it", async () => {
+    const { client, loaded, read, saved } = await addWhileLoading();
+    await act(() => saved.resolve([]));
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await act(() => loaded.resolve([]));
+    expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual([]);
+  });
+});
