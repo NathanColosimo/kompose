@@ -674,11 +674,13 @@ function scheduleAnchor(
   now: Temporal.ZonedDateTime,
   selected?: Temporal.PlainDate
 ) {
-  if (!selected || selected.equals(now.toPlainDate())) {
+  if (!selected) {
     return now;
   }
   const { day, repeat, start, today } = startPieces.phrase;
-  const onSlot = hasStart ? !(day || repeat || start || today) : !!prose.R;
+  const onSlot = hasStart
+    ? !(day || repeat || start || today || selected.equals(now.toPlainDate()))
+    : !!prose.R;
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
@@ -713,7 +715,7 @@ export function resolveFields({
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
   // time cannot move the deadline to a different day.
-  let dueFrom = now;
+  let dueFrom = reference;
   if (anchor && isClockOnly(duePieces.phrase)) {
     const clock =
       repeat?.time && repeatText

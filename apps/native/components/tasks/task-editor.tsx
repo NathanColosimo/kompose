@@ -372,7 +372,7 @@ export function NewTaskEditor({
   const editsState = React.useState<TaskEdits>(title ? { title } : {});
   const reading = useTitleReading({
     // "At 9am" is on the day the task was added on, not today.
-    day: initialDraft.startDate ?? undefined,
+    day: { ...initialDraft, ...editsState[0] }.startDate ?? undefined,
     title: editsState[0].title ?? "",
     without,
   });

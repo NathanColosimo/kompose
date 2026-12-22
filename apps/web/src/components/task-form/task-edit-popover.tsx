@@ -827,7 +827,7 @@ export function TaskCreateForm({
         // A subtask can't repeat, so "daily" stays in its title.
         parent ? { ...edits, recurrence: null } : edits,
         // "At 3pm" is on the day the task was added on, not today.
-        edits.startDate ?? initial.startDate ?? undefined
+        { ...initial, ...edits }.startDate ?? undefined
       );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {

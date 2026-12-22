@@ -102,6 +102,10 @@ describe("readEventTitle", () => {
     expect(reading("[T:Call] [S:tomorrow 9am]", "2026-12-05")).toMatchObject({
       start: "2026-12-03 09:00:00",
     });
+    // A repeat keeps today's weekday.
+    expect(reading("[T:Yoga] [R:weekly at 8am]")).toMatchObject({
+      start: "2026-12-02 08:00:00",
+    });
   });
 
   test("ends the next day when the length runs past midnight", () => {

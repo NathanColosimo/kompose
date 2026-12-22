@@ -147,6 +147,8 @@ test("on a given day, a time with no day of its own lands on it", () => {
   expect(due("[T:Send report] by [U:5pm]")).toBe("2026-12-07");
   expect(due("[T:Send report] by [U:friday]")).toBe("2026-12-11");
   expect(due("[T:Send report] in [M:2 hours] by [U:5pm]")).toBe("2026-12-02");
+  // "Tomorrow" is still the day after today, with a time in the title too.
+  expect(due("[T:Send report] [S:at 9am] due [U:tomorrow]")).toBe("2026-12-03");
 });
 
 test("added today, a repeat at a time already past starts tomorrow", () => {
