@@ -10,8 +10,9 @@ describe("eventChanges", () => {
     start: { dateTime: "2026-11-17T16:00:00Z" },
     summary: "Standup",
   };
+  const series = { recurringEventId: "standup", start: shown.start };
   const saves = (edits: Partial<Parameters<typeof eventChanges>[1]>) =>
-    eventChanges(shown, { ...shown, ...edits }, true);
+    eventChanges(shown, { ...shown, ...edits }, series);
 
   test("is only what was edited", () => {
     expect(saves({})).toEqual({});
@@ -27,7 +28,7 @@ describe("eventChanges", () => {
       eventChanges(
         { ...shown, description: "Agenda\n" },
         { ...shown, summary: "Standup " },
-        true
+        series
       )
     ).toEqual({});
   });
@@ -43,16 +44,17 @@ describe("eventChanges", () => {
     expect(saves({ end })).toEqual({ end, start: shown.start });
   });
 
-  test("a new repeat brings the time, and a series' changed one doesn't", () => {
-    const { end, start } = shown;
+  test("a new repeat brings the time only for the zone it needs", () => {
+    const { end } = shown;
+    const start = { ...shown.start, timeZone: "America/New_York" };
     const recurrence = ["RRULE:FREQ=WEEKLY"];
-    expect(eventChanges(shown, { ...shown, recurrence }, false)).toEqual({
-      end,
-      recurrence,
-      start,
-    });
+    const repeatSaved = (saved: Parameters<typeof eventChanges>[2]) =>
+      eventChanges({ ...shown, start }, { ...shown, recurrence, start }, saved);
+    expect(repeatSaved(shown)).toEqual({ end, recurrence, start });
+    // The event can have been moved elsewhere since.
+    expect(repeatSaved({ start })).toEqual({ recurrence });
     // This meeting can have been moved, and the series would move there.
-    expect(saves({ recurrence })).toEqual({ recurrence });
+    expect(repeatSaved(series)).toEqual({ recurrence });
   });
 
   test("a repeat's end day takes the form the time has", () => {
