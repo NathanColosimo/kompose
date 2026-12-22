@@ -1,15 +1,6 @@
 "use client";
 
 import {
-  googleAccountsDataAtom,
-  googleCalendarsDataAtom,
-  googleCalendarsLoadingAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
-import { eventCreationBlockedReason } from "@kompose/state/event-creation";
-import { canWriteCalendar } from "@kompose/state/google-event-editability";
-import { useAtomValue } from "jotai";
-import {
   createContext,
   use,
   useCallback,
@@ -19,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Temporal } from "temporal-polyfill";
+import { useNewEventCalendar } from "@/hooks/use-new-event-calendar";
 import { isSameDay } from "@/lib/temporal-utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
@@ -95,41 +87,21 @@ export function useEventCreation(): EventCreationContextValue {
 
 /** State and actions that DaysView provides through EventCreationContext. */
 export function useEventCreationState(): EventCreationContextValue {
-  const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
-  const allCalendars = useAtomValue(googleCalendarsDataAtom);
-  const googleAccounts = useAtomValue(googleAccountsDataAtom);
-  const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
+  const {
+    blockedReason: eventUnavailableReason,
+    calendar,
+    isLoading: isLoadingCalendars,
+  } = useNewEventCalendar();
+  const defaultCalendar = useMemo(
+    () =>
+      calendar && {
+        accountId: calendar.accountId,
+        calendarId: calendar.calendar.id,
+      },
+    [calendar]
+  );
 
   const [state, setState] = useState<EventCreationState>(initialState);
-
-  const defaultCalendar = useMemo(() => {
-    // New events go to a calendar the user can write to: the primary one if
-    // it's shown, else the first shown writable one.
-    const writable = visibleCalendars.filter((v) =>
-      canWriteCalendar(
-        allCalendars.find(
-          (c) => c.accountId === v.accountId && c.calendar.id === v.calendarId
-        )?.calendar.accessRole
-      )
-    );
-    if (writable.length === 0) {
-      return null;
-    }
-    const primaryCalendar = allCalendars.find(
-      (c) =>
-        c.calendar.primary &&
-        writable.some(
-          (v) => v.accountId === c.accountId && v.calendarId === c.calendar.id
-        )
-    );
-    if (primaryCalendar) {
-      return {
-        accountId: primaryCalendar.accountId,
-        calendarId: primaryCalendar.calendar.id,
-      };
-    }
-    return writable[0];
-  }, [visibleCalendars, allCalendars]);
 
   // While the calendars load, a press waits, so the grid doesn't invite one.
   const waitingForCalendars = !defaultCalendar && isLoadingCalendars;
@@ -381,14 +353,6 @@ export function useEventCreationState(): EventCreationContextValue {
 
     return { end, start };
   }, [state.startDateTime, state.endDateTime]);
-
-  // Why the chooser can't make an event (it can still make a task).
-  const eventUnavailableReason = defaultCalendar
-    ? null
-    : eventCreationBlockedReason({
-        hasGoogleAccount: googleAccounts.length > 0,
-        loading: isLoadingCalendars,
-      });
 
   // A chooser opened before the calendars loaded takes the default calendar
   // once it's known, rather than keeping none.

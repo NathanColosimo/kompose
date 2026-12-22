@@ -2,6 +2,7 @@
 
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { serializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { focusManager } from "@tanstack/react-query";
@@ -27,6 +28,8 @@ export default function DesktopCommandBarClient() {
   // lets Search show results as it opens, instead of a short loading line
   // that shrinks the window before the results grow it.
   useAtomValue(tasksQueryAtom);
+  // So Create event knows its calendar as it opens.
+  useAtomValue(googleCalendarsDataAtom);
   // Read after mount: rendering the surface during hydration would mismatch
   // the server HTML, and React's client re-render drops the preload's
   // data-desktop-runtime attribute that enables the drag styles.
@@ -36,7 +39,7 @@ export default function DesktopCommandBarClient() {
   // Until the next letter, or until the window hides: hidden as it opens
   // again, the notice would be there for a moment.
   const [seenAt, setSeenAt] = useState(0);
-  const added = useLastAdd(seenAt);
+  const last = useLastAdd(seenAt);
   const {
     data: session,
     error: sessionError,
@@ -179,14 +182,15 @@ export default function DesktopCommandBarClient() {
             {jsx}
           </div>
         ))}
-        {added && (
+        {last && (
           // Only under an empty bar: an add that waited for its text to be
           // read can come while the next one is being typed.
           <div
             className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
-            key={added.addedAt}
+            key={last.addedAt}
           >
             <AddedNotice
+              added={last.added}
               onOpen={async (request) => {
                 await desktopBridge().openTask(
                   serializeCommandBarTaskOpenRequest(request)
@@ -194,8 +198,6 @@ export default function DesktopCommandBarClient() {
                 // It starts afresh the next time it's opened.
                 setOpen(false);
               }}
-              savedId={added.savedId}
-              task={added.task}
             />
           </div>
         )}

@@ -9,7 +9,7 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 | Search tasks | Search titles, notes, checklist items and tags. Select one to go to it and open its editor. |
 | Search events | Search the visible calendars' events. Select one to open its editor. In the in-page bar only. |
 | Create task | Quick task creation from free text, read by an on-device model |
-| Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
+| Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. The desktop popup is a separate window from the calendar, so there it creates the event from free text, read like the title in that popover. |
 
 Picking Search tasks or Create task with the mouse keeps typing in the
 search field, so the page's shortcuts (such as **c**) don't take the keys.

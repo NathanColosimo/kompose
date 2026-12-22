@@ -2,13 +2,14 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { CommandBarCreateEvent } from "./command-bar-create-event";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
 
 export type CommandBarView =
-  "root" | "search-tasks" | "search-events" | "create-task";
+  "root" | "search-tasks" | "search-events" | "create-task" | "create-event";
 
 interface CommandBarContentProps {
   className?: string;
@@ -43,7 +44,10 @@ export function CommandBarContent({
       }
 
       let item: HTMLElement | null = null;
-      if (e.key === "Tab" && view === "create-task") {
+      if (
+        e.key === "Tab" &&
+        (view === "create-task" || view === "create-event")
+      ) {
         item = e.currentTarget.querySelector(SELECTED_ITEM);
       } else if (
         e.key === "Enter" &&
@@ -83,6 +87,8 @@ export function CommandBarContent({
     placeholder = "Search events…";
   } else if (view === "create-task") {
     placeholder = "Task title =duration >due ~start…";
+  } else if (view === "create-event") {
+    placeholder = "Event title, day and time…";
   }
 
   return (
@@ -125,6 +131,9 @@ export function CommandBarContent({
             onUpdateSearch={setSearch}
             search={search}
           />
+        )}
+        {view === "create-event" && (
+          <CommandBarCreateEvent onCreated={handleCreated} search={search} />
         )}
       </CommandList>
     </Command>
