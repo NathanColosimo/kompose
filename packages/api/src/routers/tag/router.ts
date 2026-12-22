@@ -1,11 +1,16 @@
 import { Effect } from "effect";
 import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
+import { publishToUser } from "../../realtime/sync";
 import { TagService } from "./client";
 import type { TagSelect } from "./contract";
 import { tagSelectSchemaWithIcon } from "./contract";
 
 const os = authed.tags;
+
+function publishTagsEvent(userId: string) {
+  return publishToUser(userId, { payload: {}, type: "tags" });
+}
 
 export const tagRouter = {
   create: os.create.effect(function* ({ input, context, errors }) {
@@ -20,6 +25,7 @@ export const tagRouter = {
         TagConflictError: sendMessageAs(errors.CONFLICT),
       })
     );
+    yield* publishTagsEvent(context.user.id);
     const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
     return parsedTag;
   }),
@@ -28,6 +34,7 @@ export const tagRouter = {
     yield* TagService.use((service) =>
       service.deleteTag(context.user.id, input.id)
     ).pipe(Effect.catchTag("TagNotFoundError", sendAs(errors.NOT_FOUND)));
+    yield* publishTagsEvent(context.user.id);
     return null;
   }),
 
@@ -53,6 +60,7 @@ export const tagRouter = {
         TagNotFoundError: sendAs(errors.NOT_FOUND),
       })
     );
+    yield* publishTagsEvent(context.user.id);
     const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
     return parsedTag;
   }),
