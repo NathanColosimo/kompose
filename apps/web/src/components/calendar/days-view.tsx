@@ -13,14 +13,7 @@ import {
 } from "@kompose/state/atoms/day-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import {
@@ -55,10 +48,25 @@ import { useDayItems } from "./use-day-items";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
-/** Pixels above the default hour line, enough to show its whole label. */
-const HOUR_LABEL_CLEARANCE = 12;
-/** Where the grid was scrolled when it unmounted, for Settings or another view. */
-let lastScrollTop: number | null = null;
+/**
+ * Pixels above the default hour line: 12 to show its whole label, and 56
+ * that the all-day row covers once it has loaded its two lanes and "+N more".
+ */
+const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
+/**
+ * Where the hours are scrolled to, and where their scroller started on
+ * screen then. Kept for when Settings or another view closes.
+ */
+let lastScroll = {
+  gridTop: 0,
+  top: DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - DEFAULT_SCROLL_CLEARANCE,
+};
+
+function scrollHours(grid: HTMLElement, top: number) {
+  grid.scrollTop = top;
+  lastScroll = { gridTop: grid.offsetTop, top: grid.scrollTop };
+}
+
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
 function timeZoneLabel(timeZone: string, day: Temporal.PlainDate): string {
   const noon = day.toZonedDateTime({ plainTime: "12:00", timeZone });
@@ -87,7 +95,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );
-  const headerContainerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [gridWidth, setGridWidth] = useState(0);
   const [pins, setPins] = useState<
     {
@@ -99,7 +107,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   >([]);
   const visibleDays = pins[0]?.days ?? days;
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
-  const [headerHeight, setHeaderHeight] = useState(49);
 
   // Event creation context for click-and-drag
   const { actions } = useEventCreation();
@@ -110,15 +117,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   // the whole "7 AM" label.
   useLayoutEffect(() => {
     const grid = scrollRef.current;
-    if (!grid) {
-      return;
+    if (grid) {
+      scrollHours(grid, lastScroll.top);
     }
-    grid.scrollTop =
-      lastScrollTop ??
-      DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - HOUR_LABEL_CLEARANCE;
-    return () => {
-      lastScrollTop = grid.scrollTop;
-    };
   }, []);
 
   useLayoutEffect(() => {
@@ -129,7 +130,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     const now = Temporal.Now.zonedDateTimeISO(timeZone);
     const position = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
     // Instant for both the toolbar and keyboard; keep time visible near the center.
-    grid.scrollTop = Math.max(0, position - grid.clientHeight / 2);
+    scrollHours(grid, position - grid.clientHeight / 2);
     setScrollToNowRequested(false);
   }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
 
@@ -170,8 +171,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     setCreateEventRequested(null);
-    grid.scrollTop = Math.max(
-      0,
+    scrollHours(
+      grid,
       (start.hour + start.minute / 60) * PIXELS_PER_HOUR - grid.clientHeight / 3
     );
   }, [
@@ -183,21 +184,26 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     visibleDays,
   ]);
 
-  // Track header height (dates + all-day row) to align the gutter corner
   useLayoutEffect(() => {
-    const node = headerContainerRef.current;
-    if (!node) {
+    const grid = scrollRef.current;
+    const header = headerRef.current;
+    if (!(grid && header)) {
       return;
     }
-
     const measure = () => {
-      setHeaderHeight(node.offsetHeight || 49);
-      setGridWidth(scrollRef.current?.clientWidth ?? node.offsetWidth);
+      setGridWidth(header.offsetWidth);
+      // The hours stay where they are on screen when the all-day row above
+      // them grows or shrinks: an observer runs before the frame is drawn.
+      // Not from `grid.scrollTop`, which a taller grid can have cut already.
+      const moved = grid.offsetTop - lastScroll.gridTop;
+      if (moved !== 0) {
+        scrollHours(grid, lastScroll.top + moved);
+      }
     };
     measure();
 
     const observer = new ResizeObserver(measure);
-    observer.observe(node);
+    observer.observe(header);
     return () => observer.disconnect();
   }, []);
 
@@ -231,15 +237,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       : undefined;
 
   return (
-    <div className="flex h-full">
-      {/* Fixed time gutter column */}
-      <div className="bg-background flex w-16 shrink-0 flex-col border-r">
-        {/* Corner above the gutter: the time zone, and a label for the
-            all-day row. Its height matches the header block. */}
-        <div
-          className="text-muted-foreground flex shrink-0 flex-col border-b text-[10px]"
-          style={{ height: headerHeight }}
-        >
+    <div className="flex h-full flex-col">
+      {/* Header row */}
+      <div className="bg-background sticky top-0 z-10 flex shrink-0 border-b">
+        {/* Above the hour labels: the time zone, and a label for the
+            all-day row. */}
+        <div className="text-muted-foreground flex w-16 shrink-0 flex-col border-r text-[10px]">
           <span
             className={cn(
               "flex shrink-0 items-center justify-end pr-2",
@@ -254,58 +257,51 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             All day
           </span>
         </div>
-        {/* Time gutter - scrolls vertically with the body */}
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <TimeGutterSynced
-            scrollRef={scrollRef}
-            showsNow={visibleDays.some((day) => day.equals(today))}
+        <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
+          <div className="flex">
+            {visibleDays.map((day) => {
+              const dayKey = day.toString();
+              return (
+                <DayHeader
+                  date={day}
+                  key={dayKey}
+                  metrics={metricsByDay.get(dayKey)}
+                  onBackToWeek={backToWeek}
+                  onOpenDay={isWeek ? openDayFromWeek : undefined}
+                  showStatsRow={showStatsRow}
+                  width={dayColumnWidth}
+                />
+              );
+            })}
+          </div>
+
+          <AllDayRow
+            byDay={items.allDay}
+            days={visibleDays}
+            timeZone={timeZone}
           />
         </div>
       </div>
 
-      {/* Main area with vertical scrolling only */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header row */}
-        <div
-          className="bg-background sticky top-0 z-10 shrink-0 overflow-hidden border-b"
-          ref={(node) => {
-            headerContainerRef.current = node;
-          }}
-        >
-          <div className="flex flex-col" style={{ width: "100%" }}>
-            <div className="flex">
-              {visibleDays.map((day) => {
-                const dayKey = day.toString();
-                return (
-                  <DayHeader
-                    date={day}
-                    key={dayKey}
-                    metrics={metricsByDay.get(dayKey)}
-                    onBackToWeek={backToWeek}
-                    onOpenDay={isWeek ? openDayFromWeek : undefined}
-                    showStatsRow={showStatsRow}
-                    width={dayColumnWidth}
-                  />
-                );
-              })}
-            </div>
-
-            <AllDayRow
-              byDay={items.allDay}
-              days={visibleDays}
-              timeZone={timeZone}
-            />
-          </div>
-        </div>
-
-        {/* Scrollable day columns - vertical only */}
-        <div
-          className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
-          // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
-          data-hours-scroller=""
-          ref={scrollRef}
-        >
-          <div className="flex w-full">
+      {/* Scrollable hours: their labels, then the day columns */}
+      <div
+        className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
+        // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
+        data-hours-scroller=""
+        onScroll={({ currentTarget: grid }) => {
+          // Not where a taller grid cut it before `measure` has run.
+          if (grid.offsetTop === lastScroll.gridTop) {
+            lastScroll.top = grid.scrollTop;
+          }
+        }}
+        ref={scrollRef}
+      >
+        <div className="flex w-full">
+          <TimeGutter
+            className="border-r"
+            showsNow={visibleDays.some((day) => day.equals(today))}
+          />
+          <div className="flex min-w-0 flex-1">
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               const pinned = pins.find((pin) => pin.day === dayKey)?.items;
@@ -348,49 +344,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             })}
           </div>
         </div>
-
-        {/* Event creation popover - shows after click-and-drag */}
-        <EventCreationPopover />
       </div>
+
+      {/* Event creation popover - shows after click-and-drag */}
+      <EventCreationPopover />
     </div>
   );
 });
-
-/**
- * TimeGutterSynced - Time gutter that syncs its vertical scroll with the main scroll area.
- */
-function TimeGutterSynced({
-  scrollRef,
-  showsNow,
-}: {
-  scrollRef: React.RefObject<HTMLDivElement | null>;
-  showsNow: boolean;
-}) {
-  const gutterRef = useRef<HTMLDivElement>(null);
-
-  // Sync vertical scroll position with main scroll area
-  useEffect(() => {
-    const scrollContainer = scrollRef.current;
-    if (!scrollContainer) {
-      return;
-    }
-
-    const handleScroll = () => {
-      if (gutterRef.current) {
-        gutterRef.current.scrollTop = scrollContainer.scrollTop;
-      }
-    };
-
-    handleScroll();
-    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
-    return () => scrollContainer.removeEventListener("scroll", handleScroll);
-  }, [scrollRef]);
-
-  return (
-    <div className="h-full overflow-hidden" ref={gutterRef}>
-      <TimeGutter showsNow={showsNow} />
-    </div>
-  );
-}
 
 DaysView.displayName = "DaysView";
