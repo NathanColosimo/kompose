@@ -72,20 +72,29 @@ export function askEventSaveScope(
   );
 }
 
-export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
+export function askTaskSaveScope(
+  onPick: (scope: UpdateScope) => void,
+  patternChanged = false
+) {
   askScope({
-    message: SCOPE_DIALOG_COPY.saveTask.description,
+    message: patternChanged
+      ? SCOPE_DIALOG_COPY.saveTask.scheduleDescription
+      : SCOPE_DIALOG_COPY.saveTask.description,
     onPick,
-    options: TASK_UPDATE_SCOPE_OPTIONS,
+    options: patternChanged
+      ? TASK_UPDATE_SCOPE_OPTIONS.filter(
+          (option) => option.value === "following"
+        )
+      : TASK_UPDATE_SCOPE_OPTIONS,
     title: SCOPE_DIALOG_COPY.saveTask.title,
   });
 }
 
 export function askDeleteTask(
-  task: Pick<TaskSelectDecoded, "seriesMasterId">,
+  task: Pick<TaskSelectDecoded, "seriesId">,
   onDelete: (scope: DeleteScope) => void
 ) {
-  if (task.seriesMasterId) {
+  if (task.seriesId) {
     askScope({
       destructive: true,
       message: SCOPE_DIALOG_COPY.deleteTask.description,

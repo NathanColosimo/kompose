@@ -38,7 +38,8 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { useCalendarTasks, useTasks } from "@kompose/state/hooks/use-tasks";
+import { taskEditPatch } from "@kompose/state/task-recurrence";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -640,15 +641,17 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
+  const windows = useDeferredValue(
+    {
+      agenda: agendaDays.windows,
+      days: gridWindows,
+      month: monthViewWindows,
+    }[view]
+  );
+  const calendarTasks = useCalendarTasks(windows);
   const { events: googleEvents } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
-    windows: useDeferredValue(
-      {
-        agenda: agendaDays.windows,
-        days: gridWindows,
-        month: monthViewWindows,
-      }[view]
-    ),
+    windows,
   });
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
@@ -660,8 +663,8 @@ export default function CalendarTab() {
     [googleCalendars, googleEvents, timeZone]
   );
   const { allDay: allDayTasksByDay, timed: taskSegments } = useMemo(
-    () => tasksByDay(tasksQuery.data ?? [], timeZone),
-    [tasksQuery.data, timeZone]
+    () => tasksByDay(calendarTasks, timeZone),
+    [calendarTasks, timeZone]
   );
   const allDayItemsByDay = useMemo(() => {
     const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
@@ -850,13 +853,22 @@ export default function CalendarTab() {
       const update = {
         id: task.id,
         scope: "this" as const,
-        task: taskDropFields(item, change, timeZone),
+        task:
+          change.tray && task.seriesId
+            ? { startTime: null }
+            : taskDropFields(item, change, timeZone),
       };
       // Put back first: the answer may be Cancel. Unscheduling asks nothing
       // and changes only this one, as on the web.
-      if (task.seriesMasterId && !change.tray) {
+      if (task.seriesId && !change.tray) {
         putBack();
-        askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
+        askTaskSaveScope((scope) =>
+          mutateTask({
+            ...update,
+            task: taskEditPatch(task, update.task),
+            scope,
+          })
+        );
         return;
       }
       mutateTask(update, { onError: putBack });
@@ -1481,7 +1493,7 @@ export default function CalendarTab() {
           onOpenTask={openTask}
           onOpenWorkout={openWorkout}
           onToggleTask={toggleTaskDone}
-          tasks={tasksQuery.data}
+          tasks={calendarTasks}
           today={today}
         />
       ) : null}

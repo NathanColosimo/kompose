@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { TaskSelect } from "@kompose/db/schema/task";
 import type { Temporal } from "temporal-polyfill";
-import { generateOccurrences } from "../lib/recurrence";
 import { datedRecurrenceSchema } from "../routers/task/contract";
 import { taskDates, taskRule } from "../routers/task/occurrences";
 import { isPastDue } from "../routers/task/presentation";
+import { generateOccurrences } from "./legacy-recurrence";
 
 // The audit must also run on a snapshot taken before the storage migration.
 export const auditColumns = {

@@ -34,6 +34,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import { taskEditPatch } from "@kompose/state/task-recurrence";
 import { formatEventWhen } from "@kompose/state/temporal-utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
@@ -96,6 +97,7 @@ const followPointer: Modifier = ({
 /** A recurring task's drop, waiting for its scope. */
 interface PendingTaskUpdate {
   subject: ScopeDialogSubject;
+  task: TaskSelectDecoded;
   update: TaskDropUpdate;
 }
 
@@ -275,10 +277,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      // A dated series occurrence asks this-or-following; one moved to the
-      // inbox has nothing following it.
-      if (task.seriesMasterId && task.startDate) {
+      if (task.seriesId && task.startDate) {
         setPendingUpdate({
+          task,
           subject: taskDropSubject(task, update, timeZone),
           update,
         });
@@ -325,8 +326,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      if (payload.task.seriesMasterId && payload.task.startDate) {
+      if (payload.task.seriesId && payload.task.startDate) {
         setPendingUpdate({
+          task: payload.task,
           subject: taskDropSubject(payload.task, update, timeZone),
           update,
         });
@@ -737,7 +739,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const confirmTaskScope = useCallback(() => {
     if (pendingUpdate) {
-      updateTask.mutate({ ...pendingUpdate.update, scope: taskScope });
+      updateTask.mutate({
+        ...pendingUpdate.update,
+        task: taskEditPatch(pendingUpdate.task, pendingUpdate.update.task),
+        scope: taskScope,
+      });
     }
   }, [pendingUpdate, taskScope, updateTask]);
 

@@ -195,9 +195,10 @@ default).
 
 ## Tasks
 
-Task completion is per occurrence: a `following` update applies other edits
-to the series but applies `status` only to the selected occurrence or its
-regenerated replacement. New later occurrences start as `todo`.
+Task completion belongs to one occurrence. Send only changed fields on a
+`following` edit to preserve later overrides. The selected task alone gets
+`status`. New occurrences start as `todo`. A split invalidates old references
+from the cut onward, so clients refetch after the transaction commits.
 
 ## Google Calendar
 

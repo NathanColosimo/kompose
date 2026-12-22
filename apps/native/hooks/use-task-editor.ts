@@ -7,12 +7,7 @@ import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
-import {
-  getTaskUpdateScopeDecision,
-  haveTaskCoreFieldsChanged,
-  haveTaskTagIdsChanged,
-  taskRecurrenceEquals,
-} from "@kompose/state/task-recurrence";
+import { taskEditPatch, taskScopePrompt } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -64,31 +59,6 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   };
 }
 
-function scopeDecisionFor(draft: TaskDraft, task: TaskSelectDecoded) {
-  const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
-    next: draft,
-    previous: task,
-  });
-  const previousTagIds = task.tags.map((tag) => tag.id);
-  const hasChanges =
-    hasCoreFieldChanges ||
-    JSON.stringify(task.links ?? []) !== JSON.stringify(draft.links) ||
-    !taskRecurrenceEquals(task.recurrence, draft.recurrence) ||
-    haveTaskTagIdsChanged(previousTagIds, draft.tagIds);
-  return {
-    decision: getTaskUpdateScopeDecision({
-      hasCoreFieldChanges,
-      isSeriesMaster: task.seriesMasterId === task.id,
-      isRecurring: task.seriesMasterId !== null,
-      nextRecurrence: draft.recurrence,
-      nextTagIds: draft.tagIds,
-      previousRecurrence: task.recurrence,
-      previousTagIds,
-    }),
-    hasChanges,
-  };
-}
-
 /** Only what the user has set by hand. */
 export type TaskEdits = Partial<TaskDraft>;
 
@@ -128,8 +98,7 @@ export function useTaskEditor({
   initialDraft: TaskDraft;
   onClose: () => void;
   /**
-   * `created` resolves to what the server made: one task, or every occurrence
-   * of one that repeats.
+   * `created` resolves to the new task or its first occurrence.
    */
   onCreate?: (
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
@@ -148,8 +117,9 @@ export function useTaskEditor({
     setEdits((current) => {
       const shown = { ...untouched, ...current };
       const next = updater(shown);
-      // A repeat can't end before the task starts.
+      // Moving an occurrence beyond the end must not extend its series.
       if (
+        !task &&
         next.startDate &&
         next.recurrence?.until &&
         Temporal.PlainDate.compare(
@@ -174,36 +144,25 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate)
   );
   const hasChanges = task
-    ? scopeDecisionFor(draft, task).hasChanges
+    ? Object.keys(taskEditPatch(task, writtenFields(draft, null))).length > 0
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
 
-  function commitUpdate(
-    target: TaskSelectDecoded,
-    nextDraft: TaskDraft,
-    scope: UpdateScope
-  ) {
-    // The status goes on this occurrence alone; the server keeps it when a
-    // "following" save also changes the series.
-    const statusChanged = nextDraft.status !== target.status;
-    updateTask.mutate({
-      id: target.id,
-      scope,
-      task: {
-        ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
-      },
-    });
-    onClose();
-  }
-
   function saveOver(target: TaskSelectDecoded, nextDraft: TaskDraft) {
-    const { decision } = scopeDecisionFor(nextDraft, target);
-    if (decision.action !== "prompt") {
-      commitUpdate(target, nextDraft, decision.scope);
-      return;
+    const patch = taskEditPatch(target, {
+      ...writtenFields(nextDraft, null),
+      status: nextDraft.status,
+    });
+    const commit = (scope: UpdateScope) => {
+      updateTask.mutate({ id: target.id, scope, task: patch });
+      onClose();
+    };
+    const prompt = taskScopePrompt(target, patch);
+    if (prompt) {
+      askTaskSaveScope(commit, prompt === "following");
+    } else {
+      commit("this");
     }
-    askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
 
   function create(finalRead: ParsedTask | null) {
@@ -213,8 +172,6 @@ export function useTaskEditor({
     };
     const created = createTask.mutateAsync({
       ...writtenFields(final, finalRead),
-      isException: false,
-      seriesMasterId: null,
       status: "todo",
     });
     // A failed add has shown its alert (`useTasks`).

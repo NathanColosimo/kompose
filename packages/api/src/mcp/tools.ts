@@ -30,7 +30,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A recurrence rule creates the whole series; every created occurrence is returned.",
+      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A recurrence rule returns the first occurrence with its seriesId. Use the occurrence id for edits.",
     name: "create_task",
     title: "Create task",
   }),
@@ -41,7 +41,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Delete a task permanently. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" deletes it and every later occurrence.',
+      'Delete a task permanently. Use scope "this" for a single task or occurrence; for a task with a seriesId, "following" deletes it and every later occurrence.',
     name: "delete_task",
     title: "Delete task",
   }),
@@ -61,7 +61,7 @@ const mcpRouter = {
   searchTasks: tool(taskRouter.list, {
     annotations: readOnly,
     description:
-      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset.",
+      "Search the user's tasks, newest created first. Use start or due date bounds for individual occurrences. Otherwise set params.today to the user's local date. Repetitions are grouped with matching edits listed separately. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset.",
     name: "search_tasks",
     title: "Search tasks",
   }),
@@ -72,7 +72,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Returns every task that changed.',
+      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Send only changed fields. Change pattern or end with following. Omit end to retain it, clear end to repeat forever, or clear pattern to stop repeating. Returns the selected task if it still exists. Search again after editing a series.',
     name: "update_task",
     title: "Update task",
   }),

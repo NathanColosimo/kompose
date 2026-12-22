@@ -3,12 +3,13 @@
 import type {
   DeleteScope,
   LinkMeta,
-  TaskRecurrence,
   TaskSelectDecoded,
   TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { taskById } from "@kompose/api/routers/task/occurrences";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
@@ -25,11 +26,7 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
-import {
-  getTaskUpdateScopeDecision,
-  haveTaskCoreFieldsChanged,
-  resolveTaskRecurrenceForEditor,
-} from "@kompose/state/task-recurrence";
+import { taskEditPatch, taskScopePrompt } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -136,16 +133,13 @@ function buildTaskCreateValues(
   };
 }
 
-function buildTaskEditValues(
-  task: TaskSelectDecoded,
-  recurrence: TaskRecurrence | null
-): TaskFormValues {
+function buildTaskEditValues(task: TaskSelectDecoded): TaskFormValues {
   return {
     description: task.description ?? "",
     dueDate: task.dueDate ?? null,
     durationMinutes: task.durationMinutes ?? 30,
     links: task.links ?? [],
-    recurrence,
+    recurrence: task.recurrence,
     startDate: task.startDate ?? null,
     startTime: task.startTime ?? null,
     tagIds: task.tags.map((tag) => tag.id),
@@ -350,43 +344,34 @@ function TaskEditForm({
 }) {
   useKeepGridLayout();
   const committed = useRef(false);
-  const { updateTask, deleteTask, tasksQuery } = useTasks();
+  const { updateTask, deleteTask } = useTasks();
+  const snapshot = useAtomValue(tasksQueryAtom).data;
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
+    () => (snapshot && taskById(snapshot, initialTask.id)) ?? initialTask,
+    [initialTask, snapshot]
   );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
-  const [tagScope, setTagScope] = useState<UpdateScope>("this");
-  const pendingUpdateRef = useRef<TaskFormValues | null>(null);
-  /** Mark done waiting on the scope dialog for the edits saved with it. */
-  const pendingStatusRef = useRef<"done" | "todo" | null>(null);
-  const askScope = useCallback((defaultScope: UpdateScope) => {
-    setTagScope(defaultScope);
-    setShowTagScopeDialog(true);
-  }, []);
-  const isRecurring = task.seriesMasterId !== null;
-  // Shared with iOS, so both compare edits against the same pattern.
-  const resolvedRecurrence = useMemo(
-    () => resolveTaskRecurrenceForEditor(task, tasksQuery.data ?? []),
-    [task, tasksQuery.data]
+  const [pendingUpdate, setPendingUpdate] = useState<TaskUpdateDecoded | null>(
+    null
   );
-
+  const [scope, setScope] = useState<UpdateScope>("this");
+  const showScopeDialog = pendingUpdate !== null;
+  const patternChanged =
+    pendingUpdate?.pattern !== undefined || pendingUpdate?.end !== undefined;
+  const isRecurring = task.seriesId !== null;
   /** The delete question came from Backspace, not from the trash icon. */
   const deleteFromKeyRef = useRef(false);
 
   const confirmDelete = useCallback(
-    (scope: DeleteScope) => {
+    (deleteScope: DeleteScope) => {
       if (committed.current) {
         return;
       }
       committed.current = true;
       onClose();
-      deleteTask.mutate({ id: task.id, scope });
+      deleteTask.mutate({ id: task.id, scope: deleteScope });
     },
     [deleteTask, onClose, task]
   );
@@ -413,13 +398,13 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled: open && !showScopeDialog && !showDeleteConfirm,
     },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    [open, showDeleteConfirm, showScopeDialog]
   );
 
   const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
+    defaultValues: buildTaskEditValues(task),
   });
   const {
     control,
@@ -435,131 +420,59 @@ function TaskEditForm({
   const recurrence = useWatch({ control, name: "recurrence" });
   const repeatBlocked = Boolean(recurrence && !startDate);
 
-  /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
-    (
-      values: TaskFormValues,
-      scope: UpdateScope,
-      extra: Partial<TaskUpdateDecoded> = {}
-    ) => {
+    (patch: TaskUpdateDecoded, selectedScope: UpdateScope) => {
       if (committed.current) {
         return;
       }
       committed.current = true;
-      const normalizedDuration =
-        Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
-          ? Math.round(values.durationMinutes)
-          : (task.durationMinutes ?? 30);
-
-      updateTask.mutate({
-        id: task.id,
-        scope,
-        task: {
-          // Trimmed as on the phone: notes typed like a checklist item lose
-          // the blank line that kept them notes, and become checklist items.
-          description: values.description.trim() || null,
-          dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
-          links: values.links,
-          recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
-          tagIds: values.tagIds,
-          title: values.title.trim(),
-          ...extra,
-        },
-      });
+      if (Object.keys(patch).length) {
+        updateTask.mutate({ id: task.id, scope: selectedScope, task: patch });
+      }
       onClose();
     },
-    [onClose, task, updateTask]
+    [onClose, task.id, updateTask]
   );
 
-  /** Whether saving `values` needs the scope dialog, or which scope it uses. */
-  const scopeDecisionFor = useCallback(
-    (values: TaskFormValues) =>
-      getTaskUpdateScopeDecision({
-        hasCoreFieldChanges: haveTaskCoreFieldsChanged({
-          next: {
-            description: values.description,
-            dueDate: values.dueDate,
-            durationMinutes: values.durationMinutes,
-            startDate: values.startDate,
-            startTime: values.startTime,
-            title: values.title,
-          },
-          previous: {
-            description: task.description,
-            dueDate: task.dueDate,
-            durationMinutes: task.durationMinutes,
-            startDate: task.startDate,
-            startTime: task.startTime,
-            title: task.title,
-          },
-        }),
-        isRecurring,
-        isSeriesMaster: task.seriesMasterId === task.id,
-        nextRecurrence: values.recurrence,
-        nextTagIds: values.tagIds,
-        previousRecurrence: resolvedRecurrence,
-        previousTagIds: task.tags.map((tag) => tag.id),
-      }),
-    [isRecurring, resolvedRecurrence, task]
-  );
-
-  /** Save through the scope question when the task repeats. */
-  const submit = useCallback(
-    (values: TaskFormValues) => {
+  // Mark done saves unsaved edits with it. Only the selected occurrence
+  // gets the new status, even if the other edits apply to following tasks.
+  const save = useCallback(
+    (values: TaskFormValues, status?: TaskUpdateDecoded["status"]) => {
       if (values.recurrence && !values.startDate) {
         return;
       }
-      const decision = scopeDecisionFor(values);
-      if (decision.action === "prompt") {
-        pendingUpdateRef.current = values;
-        askScope(decision.defaultScope);
-        return;
+      const patch = taskEditPatch(task, {
+        ...values,
+        title: values.title.trim(),
+        description: values.description.trim() || null,
+        durationMinutes:
+          Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
+            ? Math.round(values.durationMinutes)
+            : task.durationMinutes,
+        ...(status && { status }),
+      });
+      const prompt = taskScopePrompt(task, patch);
+      if (prompt) {
+        setScope(prompt);
+        setPendingUpdate(patch);
+      } else {
+        commitUpdate(patch, "this");
       }
-
-      commitUpdate(values, decision.scope);
     },
-    [askScope, commitUpdate, scopeDecisionFor]
+    [task, commitUpdate]
   );
 
-  // Mark done saves unsaved edits with it, so they're never dropped: in one
-  // save where it can, through the scope dialog when the task repeats.
   const handleToggleDone = useCallback(() => {
-    if (committed.current) {
-      return;
-    }
     const status = task.status === "done" ? "todo" : "done";
-    const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
-    if (!decision) {
-      committed.current = true;
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
-      onClose();
-      return;
+    if (isDirty) {
+      save(getValues(), status);
+    } else {
+      commitUpdate({ status }, "this");
     }
-    if (decision.action === "prompt") {
-      pendingUpdateRef.current = values;
-      pendingStatusRef.current = status;
-      askScope(decision.defaultScope);
-      return;
-    }
-    commitUpdate(values, decision.scope, { status });
-  }, [
-    commitUpdate,
-    getValues,
-    isDirty,
-    onClose,
-    scopeDecisionFor,
-    task,
-    updateTask,
-    askScope,
-  ]);
-
+  }, [getValues, commitUpdate, save, isDirty, task.status]);
   const handleSaveClick = useCallback(
-    () => submit(getValues()),
-    [getValues, submit]
+    () => save(getValues()),
+    [getValues, save]
   );
 
   // A tick or a move saves at once on this occurrence, as the row's own
@@ -580,14 +493,17 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled: open && !showScopeDialog && !showDeleteConfirm,
       enableOnFormTags: true,
     },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    [handleSaveClick, open, showDeleteConfirm, showScopeDialog]
   );
 
   return (
-    <form className="space-y-3" onSubmit={handleSubmit(submit)}>
+    <form
+      className="space-y-3"
+      onSubmit={handleSubmit((values) => save(values))}
+    >
       <TaskFields
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
@@ -651,29 +567,27 @@ function TaskEditForm({
 
       <RecurrenceScopeDialog
         confirmLabel="Apply"
-        description={SCOPE_DIALOG_COPY.saveTask.description}
+        description={
+          patternChanged
+            ? SCOPE_DIALOG_COPY.saveTask.scheduleDescription
+            : SCOPE_DIALOG_COPY.saveTask.description
+        }
+        disabledScopes={{ this: patternChanged }}
         onConfirm={() => {
-          const pendingUpdate = pendingUpdateRef.current;
-          if (!pendingUpdate) {
-            return;
+          if (pendingUpdate) {
+            commitUpdate(pendingUpdate, scope);
           }
-          const status = pendingStatusRef.current;
-          pendingUpdateRef.current = null;
-          pendingStatusRef.current = null;
-          commitUpdate(pendingUpdate, tagScope, status ? { status } : {});
         }}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            pendingUpdateRef.current = null;
-            pendingStatusRef.current = null;
+            setPendingUpdate(null);
           }
-          setShowTagScopeDialog(nextOpen);
         }}
-        onValueChange={(value) => setTagScope(value as UpdateScope)}
-        open={showTagScopeDialog}
+        onValueChange={setScope}
+        open={showScopeDialog}
         options={TASK_UPDATE_SCOPE_OPTIONS}
         title={SCOPE_DIALOG_COPY.saveTask.title}
-        value={tagScope}
+        value={scope}
       />
     </form>
   );
@@ -906,6 +820,7 @@ function TaskFields({
                   setField("startTime", null);
                 }
                 if (
+                  !editForm &&
                   start &&
                   recurrence?.until &&
                   Temporal.PlainDate.compare(

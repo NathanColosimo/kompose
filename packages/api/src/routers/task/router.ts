@@ -4,7 +4,6 @@ import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
 import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
-import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "./client";
 
 /** Deduplicate links by URL — later entries win when URLs collide */
@@ -21,13 +20,6 @@ function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
 
 const os = authed.tasks;
 
-const normalizeTaskTags = <T extends { tags: Array<{ icon: string }> }>(
-  task: T
-) => ({
-  ...task,
-  tags: task.tags.map((tag) => tagSelectSchemaWithIcon.parse(tag)),
-});
-
 function publishTasksEvent(userId: string) {
   return publishToUser(userId, {
     payload: {},
@@ -36,23 +28,36 @@ function publishTasksEvent(userId: string) {
 }
 
 export const taskRouter = {
+  snapshot: os.snapshot.effect(function* ({ context }) {
+    return yield* TaskService.use((service) =>
+      service.snapshot(context.user.id)
+    );
+  }),
   create: os.create.effect(function* ({ input, context, errors }) {
-    const tasks = yield* TaskService.use((service) =>
+    const id = yield* TaskService.use((service) =>
       service.createTask(context.user.id, {
         ...input,
         links: dedupeLinks(input.links),
-        userId: context.user.id,
       })
     ).pipe(
       Effect.catchTag("InvalidTaskError", sendMessageAs(errors.BAD_REQUEST))
     );
     yield* publishTasksEvent(context.user.id);
-    return tasks.map(normalizeTaskTags);
+    return [
+      yield* TaskService.use((service) =>
+        service.getTask(context.user.id, id)
+      ).pipe(Effect.orDie),
+    ];
   }),
 
-  delete: os.delete.effect(function* ({ input, context }) {
+  delete: os.delete.effect(function* ({ input, context, errors }) {
     yield* TaskService.use((service) =>
       service.deleteTask(context.user.id, input.id, input.scope)
+    ).pipe(
+      Effect.catchTags({
+        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+        TaskNotFoundError: sendAs(errors.NOT_FOUND),
+      })
     );
     yield* publishTasksEvent(context.user.id);
     return null;
@@ -62,14 +67,14 @@ export const taskRouter = {
     const task = yield* TaskService.use((service) =>
       service.getTask(context.user.id, input.id)
     ).pipe(Effect.catchTag("TaskNotFoundError", sendAs(errors.NOT_FOUND)));
-    return normalizeTaskTags(task);
+    return task;
   }),
 
   list: os.list.effect(function* ({ input, context }) {
     const tasks = yield* TaskService.use((service) =>
       service.listTasks(context.user.id, input?.params ?? {})
     );
-    return tasks.map(normalizeTaskTags);
+    return tasks;
   }),
 
   parseLink: os.parseLink.effect(function* ({ input, errors }) {
@@ -84,7 +89,7 @@ export const taskRouter = {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }
       : input.task;
-    const tasks = yield* TaskService.use((service) =>
+    const id = yield* TaskService.use((service) =>
       service.updateTask(context.user.id, input.id, task, input.scope)
     ).pipe(
       Effect.catchTags({
@@ -93,6 +98,14 @@ export const taskRouter = {
       })
     );
     yield* publishTasksEvent(context.user.id);
-    return tasks.map(normalizeTaskTags);
+    return id
+      ? [
+          yield* TaskService.use((service) =>
+            service.getTask(context.user.id, id)
+          ).pipe(
+            Effect.catchTag("TaskNotFoundError", sendAs(errors.NOT_FOUND))
+          ),
+        ]
+      : [];
   }),
 };

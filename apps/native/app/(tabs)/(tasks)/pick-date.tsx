@@ -5,16 +5,17 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
-import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import {
+  selectedTaskIdsAtom,
+  selectedTasksAtom,
+} from "@/components/tasks/task-selection";
 
 export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const { tasksQuery, updateTask } = useTasks();
-  const tasks = (tasksQuery.data ?? []).filter((task) =>
-    selected?.has(task.id)
-  );
+  const [, setSelected] = useAtom(selectedTaskIdsAtom);
+  const { updateTask } = useTasks();
+  const tasks = useAtomValue(selectedTasksAtom);
 
   return (
     <View className="pb-2">

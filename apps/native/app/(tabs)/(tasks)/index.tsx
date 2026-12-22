@@ -1,6 +1,10 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  earlierTasksAtom,
+  searchableTasksAtom,
+} from "@kompose/state/atoms/tasks";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -16,7 +20,13 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SharedValue } from "react-native-reanimated";
@@ -38,7 +48,10 @@ import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
-import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import {
+  selectedTaskIdsAtom,
+  selectedTasksAtom,
+} from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -371,12 +384,13 @@ function useListItems(list: string, search: string) {
     doneTasks,
   } = useTaskSections();
   const isTag = !(list === "inbox" || list === "today" || list === "upcoming");
+  const searchable = useAtomValue(searchableTasksAtom);
   const tagged = useTagTaskSections(isTag ? list : null);
 
   let items: TaskListItem[];
   let empty: React.ReactElement;
   if (search) {
-    const found = searchTasks(tasksQuery.data ?? [], search);
+    const found = searchTasks(searchable, search);
     items = buildSectionItems([
       { data: found.todo, title: "To do" },
       { data: found.done, title: "Done" },
@@ -445,6 +459,7 @@ function TaskList({
   /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
   swap: SharedValue<string | null>;
 }) {
+  const [hasEarlier, showEarlier] = useAtom(earlierTasksAtom);
   const { empty, isTag, items, today } = useListItems(list, search);
 
   const laterItems = React.useDeferredValue(items);
@@ -488,6 +503,17 @@ function TaskList({
           today={today}
         />
       )}
+      {list === "today" && hasEarlier && !search ? (
+        <Pressable
+          accessibilityRole="button"
+          className="items-center py-4"
+          onPress={() => showEarlier()}
+        >
+          <Text className="text-muted-foreground">
+            Show earlier overdue tasks
+          </Text>
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }
@@ -756,9 +782,7 @@ export default function TasksScreen() {
     useTaskTicks();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const selectedTasks = selected
-    ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
-    : [];
+  const selectedTasks = useAtomValue(selectedTasksAtom);
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
   // Select All is about the list on screen, drawn yet or not.
   const { empty, items } = useListItems(list, search);
@@ -841,7 +865,7 @@ export default function TasksScreen() {
     const count = selectedTasks.length;
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
-      selectedTasks.some((task) => task.seriesMasterId)
+      selectedTasks.some((task) => task.seriesId)
         ? "This can't be undone. A repeating task loses this occurrence only."
         : "This can't be undone.",
       [

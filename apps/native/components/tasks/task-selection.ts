@@ -1,3 +1,5 @@
+import { taskById } from "@kompose/api/routers/task/occurrences";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { atom } from "jotai";
 
 /**
@@ -9,3 +11,14 @@ export const selectedTaskIdsAtom = atom<ReadonlySet<string> | null>(null);
 export const isSelectingTasksAtom = atom(
   (get) => get(selectedTaskIdsAtom) !== null
 );
+
+export const selectedTasksAtom = atom((get) => {
+  const selected = get(selectedTaskIdsAtom);
+  if (!selected?.size) {
+    return [];
+  }
+  const snapshot = get(tasksQueryAtom).data;
+  return snapshot
+    ? [...selected].flatMap((id) => taskById(snapshot, id) ?? [])
+    : [];
+});

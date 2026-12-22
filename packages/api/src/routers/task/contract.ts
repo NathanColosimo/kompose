@@ -12,13 +12,12 @@ import { oc } from "@orpc/contract";
 import type { Temporal } from "temporal-polyfill";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
+import { taskIdSchema } from "./task-reference";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
 export type { LinkMeta } from "@kompose/db/schema/link";
 export type { TaskRecurrence } from "@kompose/db/schema/task";
 
-// =====================================================================// SCOPE ENUMS (for recurring task operations)
-// =====================================================================
 /** Scope for updating recurring tasks */
 export const updateScopeSchema = z.enum(["this", "following"]);
 export type UpdateScope = z.infer<typeof updateScopeSchema>;
@@ -30,7 +29,10 @@ export type DeleteScope = z.infer<typeof deleteScopeSchema>;
 const tagIdsSchema = z.array(z.uuidv7());
 const tagsSchema = z.array(tagSelectSchemaWithIcon);
 
-export const taskSelectSchemaWithTags = taskSelectSchema.extend({
+const legacy = { seriesMasterId: true, isException: true } as const;
+export const taskSelectSchemaWithTags = taskSelectSchema.omit(legacy).extend({
+  id: taskIdSchema,
+  seriesId: z.uuidv7().nullable(),
   tags: tagsSchema,
 });
 
@@ -52,6 +54,7 @@ const taskUpdateSchemaWithTagIds = taskUpdateSchema.extend({
 
 // Only the server records when a task was done.
 const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
+  ...legacy,
   completedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -61,8 +64,9 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
 export type ClientTaskInsertDecoded = z.output<typeof clientTaskInsertSchema>;
 
 // A task's ID, owner and creation time never change through an update.
-const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
+const editFields = taskUpdateSchemaWithTagIds
   .omit({
+    ...legacy,
     completedAt: true,
     createdAt: true,
     id: true,
@@ -74,28 +78,21 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     ),
   });
 
-export type TaskUpdateDecoded = z.output<typeof clientTaskUpdateSchema>;
 export const datedRecurrenceSchema = taskRecurrenceSchema.refine(
   (rule) =>
-    rule.until === undefined || z.iso.date().safeParse(rule.until).success
+    rule.until === undefined ||
+    (rule.count === undefined && z.iso.date().safeParse(rule.until).success)
 );
 
-const seriesFields = {
-  seriesMasterId: true,
-  isException: true,
-  recurrence: true,
-} as const;
-export const newSeriesSchema = clientTaskInsertSchema
-  .omit(seriesFields)
-  .extend({
-    startDate: plainDateSchema,
-    recurrence: datedRecurrenceSchema,
-  });
+export const newSeriesSchema = clientTaskInsertSchema.extend({
+  startDate: plainDateSchema,
+  recurrence: datedRecurrenceSchema,
+});
 
 // Send only changed fields. Omit the end to keep the remaining count or
 // end date, clear it to repeat forever, or clear the pattern to stop.
-export const occurrencePatchSchema = clientTaskUpdateSchema
-  .omit(seriesFields)
+export const occurrencePatchSchema = editFields
+  .omit({ recurrence: true })
   .extend({
     pattern: taskPatternSchema.nullable().optional(),
     end: z
@@ -107,6 +104,36 @@ export const occurrencePatchSchema = clientTaskUpdateSchema
       .optional(),
   })
   .strict();
+
+const clientTaskUpdateSchema = occurrencePatchSchema.extend({
+  recurrence: datedRecurrenceSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Set on a standalone task to make it repeat. For an occurrence use pattern and end with following scope."
+    ),
+});
+export type TaskUpdateDecoded = z.output<typeof clientTaskUpdateSchema>;
+
+const templateSchema = taskSelectSchemaWithTags.extend({
+  startDate: plainDateSchema,
+  recurrence: datedRecurrenceSchema,
+});
+const taskSnapshotSchema = z.object({
+  standalone: z.array(taskSelectSchemaWithTags),
+  series: z.array(
+    z.object({
+      template: templateSchema,
+      exceptions: z.array(
+        z.object({
+          originalDate: plainDateSchema,
+          task: taskSelectSchemaWithTags.nullable(),
+        })
+      ),
+    })
+  ),
+});
+export type TaskSnapshot = z.output<typeof taskSnapshotSchema>;
 
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 
@@ -130,6 +157,11 @@ export function completedAtChange(
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
 
 export const listTasksParamsSchema = z.object({
+  today: plainDateSchema
+    .optional()
+    .describe(
+      "User's local date for choosing a representative all-day occurrence in an undated search. Defaults to UTC today."
+    ),
   completedAtMax: instantSchema
     .describe(
       "Latest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-13T23:59:59.999999-05:00 for through the end of Dec 13. Only done tasks have one."
@@ -198,24 +230,25 @@ export const listTasks = oc
 export const createTask = oc
   .errors({ BAD_REQUEST: {} })
   .input(clientTaskInsertSchema)
-  .output(z.array(taskSelectSchemaWithTags)); // Returns array (single for non-recurring, multiple for recurring)
+  .output(z.array(taskSelectSchemaWithTags));
 
 export const updateTask = oc
   .errors({ BAD_REQUEST: {}, ...taskNotFound })
   .input(
     z.object({
-      id: z.uuidv7(),
+      id: taskIdSchema,
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: updateScopeSchema,
       task: clientTaskUpdateSchema,
     })
   )
-  .output(z.array(taskSelectSchemaWithTags)); // Returns array since "following" can update multiple
+  .output(z.array(taskSelectSchemaWithTags));
 
 export const deleteTask = oc
+  .errors({ BAD_REQUEST: {}, ...taskNotFound })
   .input(
     z.object({
-      id: z.uuidv7(),
+      id: taskIdSchema,
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: deleteScopeSchema,
     })
@@ -224,7 +257,7 @@ export const deleteTask = oc
 
 export const getTask = oc
   .errors(taskNotFound)
-  .input(z.object({ id: z.uuidv7() }))
+  .input(z.object({ id: taskIdSchema }))
   .output(taskSelectSchemaWithTags);
 
 export const parseLink = oc
@@ -235,6 +268,7 @@ export const parseLink = oc
   .output(linkMetaSchema);
 
 export const taskContract = {
+  snapshot: oc.input(z.object({}).optional()).output(taskSnapshotSchema),
   create: createTask,
   delete: deleteTask,
   get: getTask,

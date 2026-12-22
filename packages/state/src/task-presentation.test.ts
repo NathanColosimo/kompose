@@ -5,9 +5,23 @@ import type {
   TaskSearchDestination,
 } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
+import {
+  currentDateAtom,
+  monthWindows,
+  todayPlainDateAtom,
+  todayTickAtom,
+} from "./atoms/current-date";
+import {
+  earlierTasksAtom,
+  hasEarlierTasks,
+  taskSelectorAtom,
+} from "./atoms/tasks";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
+import { calendarTasks, editSnapshot } from "./hooks/use-tasks";
+import { taskEditPatch, taskScopePrompt } from "./task-recurrence";
 import {
   createCommandBarTaskOpenRequest,
   deserializeCommandBarTaskOpenRequest,
@@ -42,10 +56,9 @@ function makeTask(
     dueDate: null,
     durationMinutes: 30,
     id: "task",
-    isException: false,
     links: [],
     recurrence: null,
-    seriesMasterId: null,
+    seriesId: null,
     startDate: null,
     startTime: null,
     status: "todo",
@@ -340,36 +353,34 @@ for (const row of matrix) {
 }
 
 describe("recurring tasks", () => {
-  for (const id of ["master", "occurrence"]) {
-    test(`${id}: Inbox and tag views exclude the series; Today scopes untouched instances`, () => {
-      const recurring = { id, seriesMasterId: "master" };
-      const cases = [
-        { dueDate: null, expected: null, startDate: null },
-        { dueDate: null, expected: null, startDate: past },
-        { dueDate: today, expected: "unplanned", startDate: past },
-        { dueDate: today, expected: "unplanned", startDate: today },
-        { dueDate: null, expected: null, startDate: future },
-        { dueDate: past, expected: "overdue", startDate: past },
-        { dueDate: past, expected: "overdue", startDate: null },
-      ] satisfies {
-        dueDate: Temporal.PlainDate | null;
-        expected: Section;
-        startDate: Temporal.PlainDate | null;
-      }[];
-      for (const { dueDate, expected, startDate } of cases) {
-        const task = makeTask({ ...recurring, dueDate, startDate });
-        const presentation = deriveTaskPresentation(task, context);
-        expect(presentation.inbox).toBe(false);
-        expect(presentation.section).toBe(expected);
-        expect(getTaskSections([task], context).inboxTasks).toEqual([]);
-        expect(getTagTaskSections([task], tag.id, context)).toEqual({
-          doneTasks: [],
-          overdueTasks: [],
-          todoTasks: [],
-        });
-      }
-    });
-  }
+  test("Inbox and tag views exclude occurrences and Today scopes them by date", () => {
+    const recurring = { id: "occurrence", seriesId: "series" };
+    const cases = [
+      { dueDate: null, expected: null, startDate: null },
+      { dueDate: null, expected: null, startDate: past },
+      { dueDate: today, expected: "unplanned", startDate: past },
+      { dueDate: today, expected: "unplanned", startDate: today },
+      { dueDate: null, expected: null, startDate: future },
+      { dueDate: past, expected: "overdue", startDate: past },
+      { dueDate: past, expected: "overdue", startDate: null },
+    ] satisfies {
+      dueDate: Temporal.PlainDate | null;
+      expected: Section;
+      startDate: Temporal.PlainDate | null;
+    }[];
+    for (const { dueDate, expected, startDate } of cases) {
+      const task = makeTask({ ...recurring, dueDate, startDate });
+      const presentation = deriveTaskPresentation(task, context);
+      expect(presentation.inbox).toBe(false);
+      expect(presentation.section).toBe(expected);
+      expect(getTaskSections([task], context).inboxTasks).toEqual([]);
+      expect(getTagTaskSections([task], tag.id, context)).toEqual({
+        doneTasks: [],
+        overdueTasks: [],
+        todoTasks: [],
+      });
+    }
+  });
 });
 
 describe("time boundaries", () => {
@@ -554,8 +565,7 @@ describe("section grouping and ordering", () => {
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),
       makeTask({ id: "other-tag", tags: [{ ...tag, id: "other" }] }),
-      makeTask({ id: "master", seriesMasterId: "master" }),
-      makeTask({ id: "occurrence", seriesMasterId: "master" }),
+      makeTask({ id: "occurrence", seriesId: "master" }),
     ];
     const input = Object.freeze([
       todayTimed,
@@ -626,4 +636,144 @@ test("overdue search navigation carries today's date through desktop serializati
     getTaskSections([task], { ...context, targetDate: restored.date })
       .overdueTasks
   ).toEqual([task]);
+});
+
+test("a following edit sends only changes and inherits the remaining count", () => {
+  const recurrence = {
+    freq: "WEEKLY",
+    byDay: ["WE", "MO"],
+    interval: 1,
+    count: 5,
+  } as const;
+  const task = makeTask({
+    seriesId: "series",
+    description: "Notes  ",
+    startDate: today,
+    recurrence: { ...recurrence, byDay: [...recurrence.byDay] },
+  });
+  const patch = taskEditPatch(task, {
+    title: "New title",
+    description: "Notes",
+    startDate: Temporal.PlainDate.from(today),
+    startTime: null,
+    tagIds: [tag.id],
+    durationMinutes: task.durationMinutes,
+    recurrence: { ...recurrence, byDay: ["MO", "WE"] },
+  });
+  expect(patch).toEqual({ title: "New title" });
+  expect(taskScopePrompt(task, patch)).toBe("this");
+  const repeat = taskEditPatch(task, {
+    recurrence: { freq: "DAILY", interval: 1, count: 5 },
+  });
+  expect(repeat).toEqual({ pattern: { freq: "DAILY", interval: 1 } });
+  expect(taskScopePrompt(task, repeat)).toBe("following");
+  expect(
+    taskEditPatch(task, {
+      recurrence: { ...recurrence, byDay: ["WE", "MO"], count: undefined },
+    })
+  ).toEqual({ end: null });
+  expect(taskEditPatch(task, { recurrence: null })).toEqual({ pattern: null });
+  expect(taskScopePrompt(task, { status: "done" })).toBeNull();
+});
+
+test("page older misses independently of calendar browsing and keep optimistic edits by original date", () => {
+  const store = createStore();
+  const day = store.get(todayPlainDateAtom);
+  const id = "0193569a-5316-75d5-8220-dc489524d35c";
+  const startDate = day.subtract({ days: 120 });
+  const template = {
+    ...makeTask({ id, startTime: Temporal.PlainTime.from("09:00") }),
+    startDate,
+    recurrence: { freq: "DAILY", interval: 1, count: 121 } as const,
+  };
+  const original = { standalone: [], series: [{ template, exceptions: [] }] };
+  const select = store.get(taskSelectorAtom);
+  const initial = select(original);
+  expect(initial).toHaveLength(91);
+  store.set(todayTickAtom, 1);
+  expect(store.get(taskSelectorAtom)(original)).toBe(initial);
+  const boundary = day.subtract({ days: 90 });
+  expect(hasEarlierTasks(original, boundary, initial)).toBe(true);
+  const exceptions = Array.from({ length: 30 }, (_, i) => {
+    const originalDate = startDate.add({ days: i });
+    return {
+      originalDate,
+      task: makeTask({
+        startDate: originalDate,
+        startTime: template.startTime,
+        status: "done",
+      }),
+    };
+  });
+  expect(
+    hasEarlierTasks(
+      { standalone: [], series: [{ template, exceptions }] },
+      boundary,
+      initial
+    )
+  ).toBe(false);
+  const dueInWindow = {
+    standalone: [],
+    series: [
+      {
+        template: {
+          ...template,
+          startDate: boundary.subtract({ days: 1 }),
+          dueDate: boundary,
+          recurrence: { ...template.recurrence, count: 52 },
+        },
+        exceptions: [],
+      },
+    ],
+  };
+  const shown = select(dueInWindow);
+  expect(shown).toHaveLength(52);
+  expect(hasEarlierTasks(dueInWindow, boundary, shown)).toBe(false);
+  store.set(earlierTasksAtom);
+  const expanded = store.get(taskSelectorAtom);
+  const firstId = `${id}@${startDate}`;
+  expect(expanded(original)).toHaveLength(121);
+  const moved = editSnapshot(original, firstId, (t) => ({
+    ...t,
+    startDate: day,
+  }));
+  expect(expanded(moved).filter((t) => t.startDate?.equals(day))).toHaveLength(
+    2
+  );
+  expect(expanded(editSnapshot(moved, firstId, null))).toHaveLength(120);
+  expect(expanded(original).find((t) => t.id === firstId)?.startDate).toEqual(
+    startDate
+  );
+  store.set(currentDateAtom, day.add({ years: 3 }));
+  expect(store.get(taskSelectorAtom)(original)).toBe(expanded(original));
+  const annual = {
+    ...template,
+    startDate: day.add({ months: 9 }),
+    recurrence: { freq: "YEARLY", interval: 1 } as const,
+  };
+  const distant = store.get(taskSelectorAtom)({
+    standalone: [],
+    series: [{ template: annual, exceptions: [] }],
+  });
+  expect(distant[0]?.startDate).toEqual(annual.startDate);
+});
+
+test("Agenda includes every loaded month across a clock change", () => {
+  const startDate = Temporal.PlainDate.from("2026-09-01");
+  const windows = monthWindows(startDate, today, timeZone);
+  const template = {
+    ...makeTask({ id: "0193569a-5316-75d5-8220-dc489524d35c" }),
+    startDate,
+    recurrence: { freq: "DAILY", interval: 1 } as const,
+  };
+  const tasks = calendarTasks(
+    { standalone: [], series: [{ template, exceptions: [] }] },
+    windows,
+    timeZone
+  );
+  expect(tasks).toHaveLength(91);
+  expect(tasks[0]?.startDate).toEqual(startDate);
+  expect(tasks.at(-1)?.startDate).toEqual(
+    Temporal.PlainDate.from("2026-11-30")
+  );
 });

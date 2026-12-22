@@ -226,9 +226,7 @@ export function CommandBarSearchTasks({
   const { push } = useRouter();
 
   const { todo, done } = useMemo(() => {
-    const searchable = (tasks ?? []).filter(
-      (task) => task.seriesMasterId === null
-    );
+    const searchable = (tasks ?? []).filter((task) => task.seriesId === null);
     return search.trim()
       ? searchTasks(searchable, search)
       : { todo: searchable.filter((task) => task.status !== "done"), done: [] };

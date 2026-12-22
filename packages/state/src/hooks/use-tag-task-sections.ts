@@ -83,7 +83,7 @@ export function getTagTaskSections(
   // Tags show all dates, so overdue membership is always evaluated for today.
   const todayContext = { ...context, targetDate: context.today };
   for (const task of tasks) {
-    if (task.seriesMasterId !== null || !isTagged(task, tagId)) {
+    if (task.seriesId !== null || !isTagged(task, tagId)) {
       continue;
     }
     const { section } = deriveTaskPresentation(task, todayContext);

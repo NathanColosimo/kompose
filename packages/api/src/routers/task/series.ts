@@ -27,12 +27,12 @@ type Template = Row & {
 type FollowingPatch = z.output<typeof occurrencePatchSchema>;
 type Patch = Omit<FollowingPatch, "pattern" | "end">;
 
-const databaseErrors = {
+export const databaseErrors = {
   EffectDrizzleQueryError: Effect.die,
   SqlError: Effect.die,
 };
 
-const setTags = Effect.fn("TaskSeries.setTags")(function* (
+export const setTags = Effect.fn("TaskSeries.setTags")(function* (
   tx: Transaction,
   userId: string,
   taskIds: string[],
@@ -429,3 +429,42 @@ const replaceTail = Effect.fn("TaskSeries.replaceTail")(function* (
   }
   return result;
 });
+
+export const repeatStandalone = Effect.fn("TaskSeries.repeatStandalone")(
+  function* (
+    tx: Transaction,
+    row: Row,
+    recurrence: Template["recurrence"],
+    patch: Patch
+  ) {
+    const { tagIds, status, ...fields } = patch;
+    const { startDate } = { ...row, ...fields };
+    if (!startDate) {
+      return yield* new InvalidTaskError({
+        message: "Recurring tasks need a start date.",
+      });
+    }
+    const { template, first } = yield* insertSeries(tx, row.userId, {
+      title: row.title,
+      description: row.description,
+      durationMinutes: row.durationMinutes,
+      links: row.links,
+      startTime: row.startTime,
+      dueDate: row.dueDate,
+      ...fields,
+      startDate,
+      recurrence,
+      tagIds: tagIds ?? (yield* readTags(tx, row.id)),
+    });
+    const where = eq(taskTable.id, row.id);
+    if ((status ?? row.status) === "todo") {
+      yield* tx.delete(taskTable).where(where);
+    } else {
+      yield* saveOccurrence(tx, template, first, row, {
+        ...patch,
+        ...snapshot(template, first),
+      });
+    }
+    return taskReference.encode({ seriesId: template.id, originalDate: first });
+  }
+);

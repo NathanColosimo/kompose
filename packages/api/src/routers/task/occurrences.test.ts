@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { expandTaskSeries, taskDates } from "./occurrences";
+import { searchSnapshot } from "./search";
 import { taskReference } from "./task-reference";
 
 const date = (value: string) => Temporal.PlainDate.from(value);
@@ -71,8 +72,7 @@ const template = {
   createdAt: Temporal.Instant.from("2027-01-01T00:00Z"),
   updatedAt: Temporal.Instant.from("2027-01-01T00:00Z"),
   recurrence: { freq: "DAILY", interval: 1, count: 5 },
-  isException: false,
-  seriesMasterId: null,
+  seriesId: null,
 } satisfies import("./contract").TaskSelectDecoded;
 
 const february = {
@@ -84,6 +84,8 @@ const february = {
 test("a move keeps its original key, suppresses the old date and can share a day", () => {
   const moved = {
     ...template,
+    seriesId: template.id,
+    id: `${template.id}@2027-01-30`,
     startDate: date("2027-02-03"),
     dueDate: null,
     title: "Moved",
@@ -94,7 +96,11 @@ test("a move keeps its original key, suppresses the old date and can share a day
     { originalDate: date("2027-02-01"), task: null },
     {
       originalDate: date("2027-02-02"),
-      task: { ...moved, startDate: date("2027-03-01") },
+      task: {
+        ...moved,
+        id: `${template.id}@2027-02-02`,
+        startDate: date("2027-03-01"),
+      },
     },
   ];
   const tasks = expandTaskSeries({ template, exceptions }, february);
@@ -129,6 +135,8 @@ test("include work that is due, still running, or completed in the viewer's day"
           originalDate: date("2027-02-02"),
           task: {
             ...template,
+            seriesId: template.id,
+            id: `${template.id}@2027-02-02`,
             startDate: date("2027-03-01"),
             status: "done",
             completedAt: Temporal.Instant.from("2027-02-02T04:30Z"),
@@ -144,4 +152,40 @@ test("include work that is due, still running, or completed in the viewer's day"
     "2027-02-01",
     "2027-02-02",
   ]);
+});
+
+test("undated search uses today's all-day slot but retains the oldest scheduled miss", () => {
+  const today = date("2027-02-01");
+  const search = (startTime: Temporal.PlainTime | null) =>
+    searchSnapshot(
+      {
+        standalone: [],
+        series: [
+          {
+            template: { ...template, startTime, dueDate: null },
+            exceptions: [],
+          },
+        ],
+      },
+      { query: "exercise", today }
+    );
+  expect(search(null)[0]?.startDate).toEqual(today);
+  expect(search(template.startTime)[0]?.startDate).toEqual(template.startDate);
+});
+
+test("finished all-day series stay searchable unless a date filter excludes them", () => {
+  const snapshot = {
+    standalone: [],
+    series: [
+      {
+        template: { ...template, startTime: null, dueDate: null },
+        exceptions: [{ originalDate: date("2027-02-03"), task: null }],
+      },
+    ],
+  };
+  const today = date("2027-03-01");
+  expect(
+    searchSnapshot(snapshot, { query: "exercise", today }).map((t) => t.id)
+  ).toEqual([`${template.id}@2027-02-02`]);
+  expect(searchSnapshot(snapshot, { startDateMin: today })).toEqual([]);
 });

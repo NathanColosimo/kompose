@@ -4,10 +4,13 @@ import type {
   ClientTaskInsertDecoded,
   DeleteScope,
   TaskSelectDecoded,
+  TaskSnapshot,
   TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
+import { projectTasks, taskById } from "@kompose/api/routers/task/occurrences";
+import { taskReference } from "@kompose/api/routers/task/task-reference";
 import {
   keepPreviousData,
   useMutation,
@@ -15,11 +18,84 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
+import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { timezoneAtom } from "../atoms/current-date";
 import { tagsDataAtom } from "../atoms/tags";
-import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import {
+  TASKS_QUERY_KEY,
+  taskSelectorAtom,
+  tasksQueryAtom,
+  tasksQueryOptions,
+} from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import type { GoogleEventsWindow } from "../google-calendar-query-keys";
+
+// All calendar views load contiguous months. Agenda can extend either end
+// without changing the selected day or the list's overdue history.
+export function calendarTasks(
+  snapshot: TaskSnapshot | undefined,
+  windows: GoogleEventsWindow[],
+  timeZone: string
+) {
+  const first = windows[0];
+  const last = windows.at(-1);
+  if (!(snapshot && first && last)) {
+    return [];
+  }
+  const day = (instant: string) =>
+    Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone).toPlainDate();
+  return projectTasks(snapshot, {
+    from: day(first.timeMin),
+    to: day(last.timeMax),
+    timeZone,
+  });
+}
+
+export function useCalendarTasks(windows: GoogleEventsWindow[]) {
+  const snapshot = useAtomValue(tasksQueryAtom).data;
+  const timeZone = useAtomValue(timezoneAtom);
+  return useMemo(
+    () => calendarTasks(snapshot, windows, timeZone),
+    [snapshot, windows, timeZone]
+  );
+}
+
+/** Mirror a single write without materializing the rest of a series. */
+export function editSnapshot(
+  snapshot: TaskSnapshot,
+  id: string,
+  change: ((task: TaskSelectDecoded) => TaskSelectDecoded) | null
+): TaskSnapshot {
+  const current = taskById(snapshot, id);
+  if (!current) {
+    return snapshot;
+  }
+  const task = change?.(current) ?? null;
+  const ref = taskReference.parse(id);
+  if ("id" in ref) {
+    return {
+      ...snapshot,
+      standalone: snapshot.standalone.flatMap((t) =>
+        t.id === id ? (task ?? []) : t
+      ),
+    };
+  }
+  const { seriesId, originalDate } = ref;
+  return {
+    ...snapshot,
+    series: snapshot.series.map((series) => {
+      if (series.template.id !== seriesId) {
+        return series;
+      }
+      const others = series.exceptions.filter(
+        (e) => !e.originalDate.equals(originalDate)
+      );
+      return { ...series, exceptions: [...others, { originalDate, task }] };
+    }),
+  };
+}
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
@@ -36,6 +112,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   const tasksQuery = useQuery({
     ...tasksQueryOptions(orpc),
     placeholderData: keepPreviousData,
+    select: useAtomValue(taskSelectorAtom),
     refetchOnMount: options.refetchOnMount,
     refetchOnWindowFocus: options.refetchOnWindowFocus,
   });
@@ -55,7 +132,7 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+        queryClient.getQueryData<TaskSnapshot>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const optimisticTags =
@@ -71,10 +148,9 @@ export function useTasks(options: UseTasksOptions = {}) {
         dueDate: task.dueDate ?? null,
         durationMinutes: task.durationMinutes ?? 30,
         id: optimisticId,
-        isException: false,
         links: task.links ?? [],
         recurrence: null,
-        seriesMasterId: null,
+        seriesId: null,
         startDate: task.startDate ?? null,
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
@@ -84,10 +160,11 @@ export function useTasks(options: UseTasksOptions = {}) {
         userId: "optimistic",
       };
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => [
-        ...(old ?? []),
-        optimisticTask,
-      ]);
+      queryClient.setQueryData<TaskSnapshot>(
+        TASKS_QUERY_KEY,
+        (old) =>
+          old && { ...old, standalone: [...old.standalone, optimisticTask] }
+      );
 
       return { optimisticId, previousTasks };
     },
@@ -98,14 +175,14 @@ export function useTasks(options: UseTasksOptions = {}) {
       if (!context?.optimisticId) {
         return;
       }
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
+      queryClient.setQueryData<TaskSnapshot>(TASKS_QUERY_KEY, (old) => {
         if (!old) {
-          return createdTasks;
+          return old;
         }
-        const withoutOptimistic = old.filter(
+        const withoutOptimistic = old.standalone.filter(
           (t) => t.id !== context.optimisticId
         );
-        return [...withoutOptimistic, ...createdTasks];
+        return { ...old, standalone: [...withoutOptimistic, ...createdTasks] };
       });
     },
   });
@@ -136,34 +213,37 @@ export function useTasks(options: UseTasksOptions = {}) {
       scope: UpdateScope;
     }) => {
       // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
+      if (scope !== "this" || task.recurrence) {
         return { previousTasks: undefined };
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+        queryClient.getQueryData<TaskSnapshot>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((t) => {
-          if (t.id !== id) {
-            return t;
-          }
+      queryClient.setQueryData<TaskSnapshot>(
+        TASKS_QUERY_KEY,
+        (old) =>
+          old &&
+          editSnapshot(old, id, (t) => {
+            const nextTags =
+              task.tagIds === undefined
+                ? t.tags
+                : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
 
-          const nextTags =
-            task.tagIds === undefined
-              ? t.tags
-              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
-
-          return {
-            ...t,
-            ...task,
-            ...completedAtChange(t.status, task.status, Temporal.Now.instant()),
-            createdAt: t.createdAt,
-            tags: nextTags,
-            updatedAt: task.updatedAt ?? Temporal.Now.instant(),
-          };
-        })
+            return {
+              ...t,
+              ...task,
+              ...completedAtChange(
+                t.status,
+                task.status,
+                Temporal.Now.instant()
+              ),
+              createdAt: t.createdAt,
+              tags: nextTags,
+              updatedAt: task.updatedAt ?? Temporal.Now.instant(),
+            };
+          })
       );
 
       return { previousTasks };
@@ -193,10 +273,11 @@ export function useTasks(options: UseTasksOptions = {}) {
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+        queryClient.getQueryData<TaskSnapshot>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.filter((t) => t.id !== id)
+      queryClient.setQueryData<TaskSnapshot>(
+        TASKS_QUERY_KEY,
+        (old) => old && editSnapshot(old, id, null)
       );
 
       return { previousTasks };

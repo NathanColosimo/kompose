@@ -6,7 +6,8 @@ import { listCalendars, listColors, listEvents } from "../google-cal/service";
 import { TagService } from "../tag/client";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "../task/client";
-import { taskSelectSchemaWithTags } from "../task/contract";
+import { projectTasks } from "../task/occurrences";
+import { SNAPSHOT_DAYS } from "./contract";
 import { buildWidgetSnapshot, snapshotWindow } from "./snapshot";
 
 const os = authed.widgets;
@@ -102,7 +103,7 @@ export const widgetsRouter = {
 
     const [tasks, tags, calendars] = yield* Effect.all(
       [
-        TaskService.use((service) => service.listTasks(userId, {})),
+        TaskService.use((service) => service.snapshot(userId)),
         TagService.use((service) => service.listTags(userId)),
         readSnapshotCalendars({ now, requested: input.calendars, userId }),
       ],
@@ -113,7 +114,11 @@ export const widgetsRouter = {
       calendars,
       now,
       tags: tagSelectSchemaWithIcon.array().parse(tags),
-      tasks: taskSelectSchemaWithTags.array().parse(tasks),
+      tasks: projectTasks(tasks, {
+        from: now.toPlainDate().subtract({ days: 90 }),
+        to: now.toPlainDate().add({ days: SNAPSHOT_DAYS }),
+        timeZone: now.timeZoneId,
+      }),
     });
   }),
 };
