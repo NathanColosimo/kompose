@@ -14,6 +14,7 @@ import type { ActiveGoogleEventData, DragData, DragDirection } from "./types";
 
 export interface TaskDropUpdate {
   id: string;
+  offersUndo: true;
   scope: UpdateScope;
   task: {
     /** Only a resize sets the length of following occurrences. */
@@ -36,6 +37,7 @@ export function buildTaskMoveUpdate(
   }
   return {
     id: task.id,
+    offersUndo: true,
     // Default scope; CalendarDndProvider asks for scope on recurring tasks.
     scope: "this",
     task: {
@@ -63,6 +65,7 @@ export function buildTaskUnscheduleUpdate(
   }
   return {
     id: task.id,
+    offersUndo: true,
     // Just this occurrence.
     scope: "this" as const,
     task: {
@@ -107,6 +110,7 @@ export function buildTaskResizeUpdate({
   }
   return {
     id: task.id,
+    offersUndo: true,
     scope: "this",
     task: {
       durationMinutes: durationInMinutes(range.start, range.end),

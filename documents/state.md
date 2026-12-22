@@ -138,6 +138,21 @@ A new task shows, and can be changed, before the server has it, so a change
 by ID waits for that task's create (`tasksMade`). A new mutation that
 changes a task has to do that too.
 
+## Undo
+
+An update sent with `offersUndo: true` says what it did (`undoNotice` in the
+app's `StateConfig`) and can be taken back, the latest first
+(`undoLastAtom`). What to write back is worked out from the cached list
+before and after the update, so a new action needs no code of its own.
+
+- It writes only what the action changed, with the old `updatedAt` and
+  `completedAt`, as ordinary updates in the same line. Words typed in the
+  same save stay.
+- A task that no longer has what the action gave it is left alone: a late
+  undo would overwrite what another device did since.
+- "This and following" offers none: the list doesn't show what it did until
+  the server answers.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.

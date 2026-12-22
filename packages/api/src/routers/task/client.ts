@@ -1021,8 +1021,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
       const dbInput = {
-        ...rest,
         ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
+        ...rest,
       };
       // New tags count too, though they're in a table of their own.
       const isEdited = Object.values(input).some(

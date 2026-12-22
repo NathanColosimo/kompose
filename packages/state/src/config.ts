@@ -1,6 +1,7 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
+import type { UndoNotice } from "./undo";
 
 /** A save that failed after its editor closed, with what was typed in it. */
 export interface FailedSave {
@@ -20,6 +21,11 @@ export interface StateConfig {
   /** `failed` is set when the message has to keep words that were typed. */
   notifyError?: (error: Error, failed?: FailedSave) => void;
   orpc: AppRouterClient;
+  /** One at a time: showing one replaces the last. */
+  undoNotice?: {
+    hide: (notice: UndoNotice) => void;
+    show: (notice: UndoNotice) => void;
+  };
 }
 
 export const stateConfigAtom = atom<StateConfig | null>(null);

@@ -10,6 +10,7 @@ import { taskAtomFamily } from "@kompose/state/atoms/kept-rows";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import {
+  formatDayLabel,
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
@@ -59,11 +60,6 @@ export const TaskItem = memo(function TaskItemInner({
   const toggleDone = useToggleDone();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
-  const scheduledZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
-
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
@@ -71,6 +67,16 @@ export const TaskItem = memo(function TaskItemInner({
     !isDone &&
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
+  let scheduled: string | null = null;
+  if (task.startDate && task.startTime) {
+    scheduled = formatScheduledAt(
+      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
+      today
+    );
+  } else if (task.startDate && isPastDue) {
+    // Overdue lists it whatever its day, so the row says that.
+    scheduled = formatDayLabel(task.startDate, today);
+  }
 
   // The row drags (pointer only); its checkbox and the button that opens
   // the editor sit side by side, so neither control holds the other. The
@@ -132,10 +138,10 @@ export const TaskItem = memo(function TaskItemInner({
                 {formatDuration(task.durationMinutes)}
               </span>
 
-              {scheduledZdt ? (
+              {scheduled ? (
                 <span className="flex items-center gap-1">
                   <CalendarClock className="size-3" />
-                  {formatScheduledAt(scheduledZdt, today)}
+                  {scheduled}
                 </span>
               ) : null}
 

@@ -17,6 +17,7 @@ import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
 import { FailedSaveNotice } from "./failed-save-notice";
 import { Toaster } from "./ui/sonner";
+import { undoNotice } from "./undo-notice";
 
 /** Web resume subscriber: refreshes today/now atoms on tab visibility and window focus. */
 const webSubscribeToResume: SubscribeToResume = (refresh) => {
@@ -102,6 +103,7 @@ export default function AppProviders({
         }
       },
       orpc,
+      undoNotice: isCommandBarRoute ? undefined : undoNotice,
     }),
     [isCommandBarRoute]
   );

@@ -55,7 +55,12 @@ export function TaskActionMenu({
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskChanges) =>
-    updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
+    updateTaskOrAsk({
+      id: task.id,
+      offersUndo: true,
+      scope: "this",
+      task: fields,
+    });
 
   return (
     <>

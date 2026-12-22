@@ -1,6 +1,7 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { undoLastAtom } from "@kompose/state/atoms/undo";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
@@ -56,6 +57,15 @@ export function CalendarHotkeys() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const undoLast = useSetAtom(undoLastAtom);
+
+  useHotkeys(
+    "mod+z",
+    () => undoLast(),
+    // The browser's own would change the last field typed in.
+    { ...hotkeyOptions, preventDefault: true },
+    [undoLast]
+  );
 
   useHotkeys(
     "meta+k",

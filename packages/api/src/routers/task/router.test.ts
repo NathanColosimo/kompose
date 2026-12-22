@@ -118,7 +118,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     expect(tagged.updatedAt.equals(before.updatedAt)).toBe(false);
   });
 
-  test("completedAt follows status changes and nothing else", async () => {
+  test("completedAt follows status changes, unless the update gives one", async () => {
     const task = await create({ title: "File taxes" });
     expect(task.completedAt).toBeNull();
 
@@ -137,6 +137,10 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
 
     const reopened = await update(task.id, { status: "todo" });
     expect(reopened.completedAt).toBeNull();
+
+    // Undo: the time the client read comes back exactly as it was stored.
+    const undone = await update(task.id, { completedAt, status: "done" });
+    expect(undone.completedAt?.equals(completedAt)).toBe(true);
   });
 
   test("a task created done is stamped", async () => {
