@@ -4,12 +4,43 @@ import type { UndoNotice, UndoStep } from "../undo";
 import { describeAction } from "../undo";
 import { todayPlainDateAtom } from "./current-date";
 
+type Step = UndoNotice & { changed?: UndoStep["changed"]; id: string };
+
 /** What was done since the app was opened and can be taken back, the latest last. */
-const undoStepsAtom = atom<(UndoNotice & UndoStep)[]>([]);
+const undoStepsAtom = atom<Step[]>([]);
+
+/** Adds a step, or changes it, and shows it if it's the next to be undone. */
+export const offerUndoStepAtom = atom(null, (get, set, step: Step) => {
+  const steps = get(undoStepsAtom);
+  const old = steps.find(({ id }) => id === step.id);
+  set(
+    undoStepsAtom,
+    old
+      ? steps.map((other) => (other === old ? step : other))
+      : [...steps, step]
+  );
+  // One of an older step's saves can fail after something else was done.
+  if (!old || old === steps.at(-1)) {
+    getStateConfig(get).undoNotice?.show(step);
+  }
+});
+
+/** For a step that's been undone, or that wasn't saved. */
+export const withdrawUndoStepAtom = atom(null, (get, set, id: string) => {
+  const steps = get(undoStepsAtom);
+  const step = steps.find((each) => each.id === id);
+  if (step) {
+    set(
+      undoStepsAtom,
+      steps.filter((each) => each !== step)
+    );
+    getStateConfig(get).undoNotice?.hide(step);
+  }
+});
 
 /**
- * Changes what a step takes back, and says what that is if it's the next to be
- * undone. A step with nothing left to take back is gone.
+ * Changes what a step of tasks takes back, and says what that is. A step with
+ * nothing left to take back is gone.
  */
 export const changeUndoStepAtom = atom(
   null,
@@ -26,34 +57,19 @@ export const changeUndoStepAtom = atom(
       undo: (step: UndoNotice & UndoStep) => void;
     }
   ) => {
-    const { undoNotice } = getStateConfig(get);
-    const steps = get(undoStepsAtom);
-    const old = steps.find((step) => step.id === id);
+    const old = get(undoStepsAtom).find((each) => each.id === id);
     const changed = change(old?.changed ?? []);
-    if (changed.length > 0) {
-      const step = {
-        ...describeAction(changed, get(todayPlainDateAtom)),
-        changed,
-        id,
-        undo: () => undo(step),
-      };
-      set(
-        undoStepsAtom,
-        old
-          ? steps.map((other) => (other === old ? step : other))
-          : [...steps, step]
-      );
-      // One of an older step's saves can fail after something else was done.
-      if (!old || old === steps.at(-1)) {
-        undoNotice?.show(step);
-      }
-    } else if (old) {
-      set(
-        undoStepsAtom,
-        steps.filter((step) => step !== old)
-      );
-      undoNotice?.hide(old);
+    if (changed.length === 0) {
+      set(withdrawUndoStepAtom, id);
+      return;
     }
+    const step = {
+      ...describeAction(changed, get(todayPlainDateAtom)),
+      changed,
+      id,
+      undo: () => undo(step),
+    };
+    set(offerUndoStepAtom, step);
   }
 );
 

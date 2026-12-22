@@ -3,7 +3,8 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
-import type { Temporal } from "temporal-polyfill";
+import type { Event } from "@kompose/google-cal/schema";
+import { Temporal } from "temporal-polyfill";
 import type { TaskUpdateVariables } from "./subtasks";
 import { changedFields } from "./task-edits";
 import { formatDayLabel, formatDuration } from "./temporal-utils";
@@ -104,6 +105,16 @@ function dayLabel(date: Temporal.PlainDate, today: Temporal.PlainDate) {
   return Math.abs(today.until(date).days) < 2 ? label.toLowerCase() : label;
 }
 
+/** "tomorrow at 3:00 PM" */
+function whenLabel(
+  date: Temporal.PlainDate,
+  time: Temporal.PlainTime | null,
+  today: Temporal.PlainDate
+) {
+  const clock = time ? ` at ${time.toLocaleString(undefined, CLOCK)}` : "";
+  return dayLabel(date, today) + clock;
+}
+
 /** The tags `task` has and `other` hasn't. */
 function tagsOnlyOn(task: Task, other: Task) {
   return task.tags
@@ -153,14 +164,11 @@ function describeChange(
     dueDate &&
     today.until(dueDate).sign < 0 &&
     !startDate?.equals(today);
-  const clock = startTime
-    ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
-    : "";
   return {
     detail: isStillToday
       ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
       : undefined,
-    message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
+    message: `Moved ${what} to ${startDate ? whenLabel(startDate, startTime, today) : "the Inbox"}`,
   };
 }
 
@@ -257,4 +265,41 @@ export function undoDeletes(
     const dates = parent && moveSubtaskInsideParent(before, parent);
     return [{ after, before: { ...before, ...dates } }];
   });
+}
+
+/** Undefined for an all-day event. */
+function lengthInMinutes({ end, start }: Event) {
+  return start.dateTime && end.dateTime
+    ? (Date.parse(end.dateTime) - Date.parse(start.dateTime)) / 60_000
+    : undefined;
+}
+
+/** What a drag did to an event in the calendar, for its notice. */
+export function describeEventDrag(
+  before: Event,
+  after: Event,
+  today: Temporal.PlainDate,
+  timeZone: string
+): Words {
+  const what = `“${after.summary || "(No title)"}”`;
+  const length = lengthInMinutes(after);
+  const oldLength = lengthInMinutes(before);
+  if (length && oldLength && length !== oldLength) {
+    return { message: `Made ${what} ${formatDuration(length)} long` };
+  }
+  const { date, dateTime } = after.start;
+  const start = dateTime
+    ? Temporal.Instant.from(dateTime).toZonedDateTimeISO(timeZone)
+    : null;
+  const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
+  return {
+    message: `Moved ${what} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
+  };
+}
+
+/** Google can send a time back in another form than it was given. */
+export function isEventAt(event: Event, { end, start }: Event) {
+  const at = ({ date, dateTime }: Event["start"]) =>
+    dateTime ? Date.parse(dateTime) : date;
+  return at(event.start) === at(start) && at(event.end) === at(end);
 }
