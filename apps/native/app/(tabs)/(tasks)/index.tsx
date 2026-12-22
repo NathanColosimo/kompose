@@ -48,7 +48,7 @@ import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
-import { UNDO_NOTICE_HEIGHT, UndoNotice } from "@/components/ui/undo-notice";
+import { UndoNotice, useUndoNoticeRoom } from "@/components/ui/undo-notice";
 import { listName } from "@/components/workspace/list-rail";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import {
@@ -305,7 +305,7 @@ function TaskRows({
   today,
 }: {
   actions: TaskRowActions;
-  completing: ReadonlyMap<string, Task>;
+  completing: ReadonlySet<Task>;
   hiddenTagId: string | null;
   isShown: boolean;
   items: TaskListItem[];
@@ -327,7 +327,7 @@ function TaskRows({
   const row = (task: Task) => (
     <TaskRow
       actions={actions}
-      completing={completing.get(task.id) === task}
+      completing={completing.has(task)}
       hiddenTagId={hiddenTagId}
       onShowButtons={onShowButtons}
       search={search}
@@ -435,7 +435,7 @@ function TaskList({
   swap,
 }: {
   actions: TaskRowActions;
-  completing: ReadonlyMap<string, Task>;
+  completing: ReadonlySet<Task>;
   isShown: boolean;
   /** "inbox", "today", "upcoming", or a tag's ID. */
   list: string;
@@ -618,6 +618,7 @@ function TasksHeader({
 
 export default function TasksScreen() {
   const refreshTint = useColor("refreshTint");
+  const noticeRoom = useUndoNoticeRoom();
   const timeZone = getSystemTimeZone();
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
@@ -886,8 +887,7 @@ export default function TasksScreen() {
       <ScrollView
         automaticallyAdjustKeyboardInsets={isSearchOpen}
         contentContainerStyle={{
-          // Kept with no notice shown, or its leaving would move the list.
-          paddingBottom: 24 + UNDO_NOTICE_HEIGHT,
+          paddingBottom: 24 + noticeRoom,
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"

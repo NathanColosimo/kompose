@@ -21,7 +21,7 @@ import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
-import { UNDO_NOTICE_HEIGHT, UndoNotice } from "@/components/ui/undo-notice";
+import { UndoNotice, useUndoNoticeRoom } from "@/components/ui/undo-notice";
 import { usePaneSize } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
@@ -35,6 +35,7 @@ const FIRST_ROWS = 12;
 const MORE_ROWS = 30;
 
 export function TagTasks({ tag }: { tag: TagSelect }) {
+  const noticeRoom = useUndoNoticeRoom();
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = getSystemTimeZone();
@@ -112,7 +113,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
             >
               <TaskRow
                 actions={actions}
-                completing={completing.get(task.id) === task}
+                completing={completing.has(task)}
                 hiddenTagId={tag.id}
                 onShowButtons={showRowButtons}
                 search=""
@@ -131,7 +132,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
       <Animated.ScrollView
         className="bg-background flex-1"
         contentContainerStyle={{
-          paddingBottom: 32 + UNDO_NOTICE_HEIGHT,
+          paddingBottom: 32 + noticeRoom,
         }}
         contentInset={{ bottom: titleRoom.bottomInset }}
         contentInsetAdjustmentBehavior="automatic"

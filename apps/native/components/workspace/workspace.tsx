@@ -44,7 +44,7 @@ import { Avatar } from "@/components/settings/settings-list";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { UndoNotice } from "@/components/ui/undo-notice";
+import { UndoNotice, undoNotice } from "@/components/ui/undo-notice";
 import { authClient } from "@/lib/auth-client";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT_CSS } from "@/lib/easing";
@@ -499,7 +499,8 @@ function useWorkspaceShortcuts(
     },
     sidebar: sidebar.toggle,
     today: showList("today"),
-    undo: undoLast,
+    // An added event's isn't one of the steps.
+    undo: () => undoNotice.press() || undoLast(),
   });
   useShortcuts(
     settings.isOpen ? { close: settings.close } : {},

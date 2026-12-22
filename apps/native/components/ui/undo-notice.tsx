@@ -1,4 +1,5 @@
 import type { UndoNotice as UndoTaskNotice } from "@kompose/state/undo";
+import { useIsFocused } from "expo-router";
 import { atom, getDefaultStore, useAtomValue } from "jotai";
 import { ChevronRight } from "lucide-react-native";
 import React from "react";
@@ -35,9 +36,11 @@ const EXIT = FadeOutDown.duration(200).easing(EASE_OUT);
 const FADE_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.Never);
 const FADE_OUT = FadeOut.duration(200).reduceMotion(ReduceMotion.Never);
 
-export const UNDO_NOTICE_HEIGHT = 48;
+const UNDO_NOTICE_HEIGHT = 48;
 const TWO_LINE_HEIGHT = 56;
 const GAP = 8;
+/** Any larger, and a task's name is cut to nothing. */
+const MAX_TEXT_SCALE = 1.6;
 export const UNDO_NOTICE_ROOM = TWO_LINE_HEIGHT + 2 * GAP;
 
 /** A drag this far, or a flick this fast (pt/s), puts the notice away. */
@@ -100,6 +103,12 @@ function place(notice: Notice | null) {
 
 /** What was just done, with Undo. The next one takes its place. */
 export const undoNotice = {
+  /** Presses its Undo. False when none is shown. */
+  press: () => {
+    const undo = store.get(noticeAtom)?.undo;
+    undo?.();
+    return undo !== undefined;
+  },
   /** Without `which`, whatever is shown. */
   hide: (which?: Notice) => {
     if (!which || store.get(noticeAtom) === which) {
@@ -197,12 +206,17 @@ function NoticeCard({
   const words = (
     <>
       <View className="shrink">
-        <Text className="text-foreground text-[15px]" numberOfLines={2}>
+        <Text
+          className="text-foreground text-[15px]"
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
+          numberOfLines={2}
+        >
           {message}
         </Text>
         {detail ? (
           <Text
             className="text-muted-foreground text-[13px]"
+            maxFontSizeMultiplier={MAX_TEXT_SCALE}
             numberOfLines={1}
           >
             {detail}
@@ -271,7 +285,10 @@ function NoticeCard({
               onPress={undo}
               style={{ minHeight: UNDO_NOTICE_HEIGHT }}
             >
-              <Text className="font-sans-medium text-foreground text-[15px]">
+              <Text
+                className="font-sans-medium text-foreground text-[15px]"
+                maxFontSizeMultiplier={MAX_TEXT_SCALE}
+              >
                 Undo
               </Text>
             </Pressable>
@@ -280,6 +297,14 @@ function NoticeCard({
       </GestureDetector>
     </Animated.View>
   );
+}
+
+/**
+ * What a list keeps free at its end, with no notice shown too, or its leaving
+ * would move the list. The workspace's is over the calendar, not a list.
+ */
+export function useUndoNoticeRoom() {
+  return useIsWorkspace() ? 0 : UNDO_NOTICE_HEIGHT;
 }
 
 /**
@@ -296,4 +321,15 @@ export function UndoNotice({
   return notice && isWorkspace === Boolean(column) ? (
     <NoticeCard column={column} notice={notice} />
   ) : null;
+}
+
+/**
+ * For a task's page: not a notice that was up as it opened, which is about
+ * another task, nor one that came with the page's own closing.
+ */
+export function PageUndoNotice() {
+  const notice = useAtomValue(noticeAtom, { store });
+  const [earlier] = React.useState(notice);
+  const isFocused = useIsFocused();
+  return isFocused && notice !== earlier ? <UndoNotice /> : null;
 }
