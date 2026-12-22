@@ -1,7 +1,9 @@
+import { useAtomValue } from "jotai";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 
 function Popover({
   ...props
@@ -21,6 +23,7 @@ function PopoverContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  const isPhone = useAtomValue(isPhoneAtom);
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -30,10 +33,11 @@ function PopoverContent({
           className
         )}
         data-slot="popover-content"
-        // It's gone only once its animation ends. If something else opened
-        // meanwhile and has the focus, taking that back would close it.
+        // A phone's sheet is gone only once its animation ends. If something
+        // else opened meanwhile and has the focus, taking that back would
+        // close it.
         onCloseAutoFocus={(event) => {
-          if (document.activeElement !== document.body) {
+          if (isPhone && document.activeElement !== document.body) {
             event.preventDefault();
           }
         }}

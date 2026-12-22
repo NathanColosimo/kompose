@@ -103,7 +103,15 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   const [headerHeight, setHeaderHeight] = useState(49);
 
   // Event creation context for click-and-drag
-  const { actions } = useEventCreation();
+  const { actions, state } = useEventCreation();
+  // On a phone, room to scroll a late slot clear of its sheet. It shrinks as the
+  // sheet leaves, so the hours glide back.
+  const roomForSheet = cn(
+    "phone:after:block",
+    state.popover
+      ? "phone:after:h-dvh"
+      : "phone:after:h-0 phone:after:transition-[height] phone:after:duration-200"
+  );
 
   // Scroll vertically to 7am on the first mount for a sensible default
   // view; coming back from another page or view keeps the earlier scroll. Hour
@@ -264,6 +272,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         {/* Time gutter - scrolls vertically with the body */}
         <div className="min-h-0 flex-1 overflow-hidden">
           <TimeGutterSynced
+            className={roomForSheet}
             scrollRef={scrollRef}
             showsNow={visibleDays.some((day) => day.equals(today))}
           />
@@ -307,7 +316,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
         {/* Scrollable day columns - vertical only */}
         <div
-          className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
+          className={cn(
+            "min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden",
+            roomForSheet
+          )}
           // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
           data-hours-scroller=""
           ref={scrollRef}
@@ -367,9 +379,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
  * TimeGutterSynced - Time gutter that syncs its vertical scroll with the main scroll area.
  */
 function TimeGutterSynced({
+  className,
   scrollRef,
   showsNow,
 }: {
+  className: string;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   showsNow: boolean;
 }) {
@@ -394,7 +408,7 @@ function TimeGutterSynced({
   }, [scrollRef]);
 
   return (
-    <div className="h-full overflow-hidden" ref={gutterRef}>
+    <div className={cn("h-full overflow-hidden", className)} ref={gutterRef}>
       <TimeGutter showsNow={showsNow} />
     </div>
   );

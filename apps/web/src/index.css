@@ -268,6 +268,8 @@
     position: fixed;
     inset: auto 0 var(--keyboard);
     width: 100%;
+    /* !important: an editor can also limit itself inline, by the room beside
+       its block. */
     max-width: 40rem !important;
     max-height: max(
       3rem,
@@ -277,9 +279,9 @@
     padding-bottom: var(--sheet-end);
     margin-inline: auto;
     /* Clear of the row of buttons that covers one end. */
-    scroll-padding-bottom: clamp(0px, var(--room), 4.5rem);
+    scroll-padding-bottom: clamp(0px, var(--room), 8rem);
     &:has(.phone-sheet-actions:first-child) {
-      scroll-padding-block: clamp(0px, var(--room), 4.5rem) 0.5rem;
+      scroll-padding-block: clamp(0px, var(--room), 8rem) 0.5rem;
     }
     /* Over a keyboard, Safari leaves a strip of page in sight for its address
        bar. The sheet's own color fills it. */
@@ -314,15 +316,14 @@
       transform: translateY(100%);
       transition-duration: 200ms;
       animation: stays 200ms;
-      @media (prefers-reduced-motion: reduce) {
-        animation-name: none;
-      }
     }
   }
 }
 [data-radix-popper-content-wrapper]:has(> .phone-sheet) {
   @variant phone {
     cursor: pointer;
+    /* Either would hold the sheet to Radix's place for it. On a sharp screen,
+       as every phone's, Radix sets will-change too. */
     transform: none !important;
     will-change: auto !important;
     &::before {

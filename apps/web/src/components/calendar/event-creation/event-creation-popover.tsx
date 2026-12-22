@@ -335,7 +335,7 @@ function CreationChooser({
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
             <TabsContent
-              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block phone:data-[state=inactive]:overflow-hidden mt-0 data-[state=inactive]:hidden"
               forceMount
               value="event"
             >
@@ -361,7 +361,7 @@ function CreationChooser({
             </TabsContent>
 
             <TabsContent
-              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block phone:data-[state=inactive]:overflow-hidden mt-0 data-[state=inactive]:hidden"
               forceMount
               value="task"
             >
