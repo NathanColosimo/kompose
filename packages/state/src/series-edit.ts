@@ -56,7 +56,8 @@ export function eventWithRecurrenceEnd<
  */
 export function eventChanges(
   shown: EventFields,
-  edited: EventFields
+  edited: EventFields,
+  isSeries: boolean
 ): EventChanges {
   const written = ({ end, start, ...fields }: EventFields) => ({
     ...fields,
@@ -67,7 +68,11 @@ export function eventChanges(
     // Google takes both ends of a time or neither.
     times: { end, start },
   });
-  const before: Record<string, unknown> = written(shown);
+  const before: Record<string, unknown> = {
+    ...written(shown),
+    // A new repeat needs the zone in the event's time.
+    ...(edited.recurrence && !isSeries ? { times: null } : {}),
+  };
   const { times, ...changes } = Object.fromEntries(
     Object.entries(written(eventWithRecurrenceEnd(edited))).filter(
       ([field, value]) =>

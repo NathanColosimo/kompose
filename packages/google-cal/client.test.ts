@@ -138,7 +138,7 @@ test("saving one event sends only what changed, and null for what was cleared", 
     )
   );
 
-  expect(patch.mock.calls).toEqual([
+  expect<unknown>(patch.mock.calls).toEqual([
     [
       "dentist",
       {
@@ -150,6 +150,30 @@ test("saving one event sends only what changed, and null for what was cleared", 
       },
     ],
   ]);
+});
+
+test("one meeting that cleared a field can show its series' own", async () => {
+  const meeting = {
+    colorId: "5",
+    end: { date: "2026-12-15" },
+    id: "series_20261214",
+    recurringEventId: "series",
+    start: { date: "2026-12-14" },
+  };
+  spyOn(Events.prototype, "patch").mockResolvedValueOnce(meeting);
+  const google = makeGoogleCalendarService("test-token");
+
+  expect(
+    await Effect.runPromise(
+      google.updateEvent(
+        "primary",
+        meeting.id,
+        { colorId: null },
+        "this",
+        meeting
+      )
+    )
+  ).toEqual(meeting);
 });
 
 test("a save fails when Google keeps what it cleared", async () => {
@@ -270,7 +294,7 @@ test("editing from the first occurrence reads and changes the series once", asyn
   );
 
   expect(retrieve.mock.calls).toEqual([["series", { calendarId: "primary" }]]);
-  expect(patch.mock.calls).toEqual([
+  expect<unknown>(patch.mock.calls).toEqual([
     ["series", { calendarId: "primary", summary: "Edited" }],
   ]);
 });

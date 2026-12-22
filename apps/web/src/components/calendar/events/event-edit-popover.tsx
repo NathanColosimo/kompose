@@ -1217,12 +1217,12 @@ function buildEditPayload(
     defaultScope = patternChanged ? "following" : "this";
   }
 
+  const seriesZone =
+    (isRecurring && ctx.event?.start.timeZone) ||
+    (ctx.calendarTimeZone ?? ctx.timeZone);
   const fieldsOf = (form: EventFormValues) => {
     const times = buildTemporalPayload(form, ctx.clampToStartIfNeeded, {
-      timeZone:
-        isRecurring || form.recurrence.length
-          ? (ctx.calendarTimeZone ?? ctx.timeZone)
-          : undefined,
+      timeZone: isRecurring || form.recurrence.length ? seriesZone : undefined,
     });
     return (
       times && {
@@ -1240,11 +1240,15 @@ function buildEditPayload(
   if (!(shown && edited)) {
     return { type: "none" };
   }
-  const changes = eventChanges(shown, {
-    ...edited,
-    conferenceData: ctx.conferenceData ?? undefined,
-    recurrence: patternChanged ? values.recurrence : undefined,
-  });
+  const changes = eventChanges(
+    shown,
+    {
+      ...edited,
+      conferenceData: ctx.conferenceData ?? undefined,
+      recurrence: patternChanged ? values.recurrence : undefined,
+    },
+    isRecurring
+  );
   const hasDataEdits = Object.keys(changes).length > 0;
   if (!(hasDataEdits || calendarChanged)) {
     return { type: "none" };

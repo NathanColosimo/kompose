@@ -356,15 +356,11 @@ export function useEventEditor({
 
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
-    const edited = payloadOf(current);
-    const { dateTime, timeZone } = current.sourceEvent.start;
-    const changes = {
-      // A series needs a zone, which a one-off event can lack.
-      ...(edited.recurrence && dateTime && !timeZone
-        ? { end: edited.end, start: edited.start }
-        : {}),
-      ...eventChanges(payloadOf(withEventEdits(initialDraft)), edited),
-    };
+    const changes = eventChanges(
+      payloadOf(withEventEdits(initialDraft)),
+      payloadOf(current),
+      repeats(current)
+    );
 
     function move(saved?: GoogleEvent) {
       moveEvent.mutate({
