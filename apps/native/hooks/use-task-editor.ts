@@ -138,11 +138,12 @@ export function useTaskEditor({
   onClose: () => void;
   /**
    * `created` resolves to what the server made: one task, or every occurrence
-   * of one that repeats.
+   * of one that repeats. After `takeBack`, a failure is no news.
    */
   onCreate?: (
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
-    created: Promise<Task[]>
+    created: Promise<Task[]>,
+    takeBack: () => void
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
   parentTaskId?: string | null;
@@ -248,7 +249,11 @@ export function useTaskEditor({
       seriesMasterId: null,
       status: "todo",
     });
-    created.catch((error) =>
+    let isTakenBack = false;
+    created.catch((error) => {
+      if (isTakenBack) {
+        return;
+      }
       askFailedAdd({
         error,
         onRetry: () => create(finalRead),
@@ -260,9 +265,11 @@ export function useTaskEditor({
           parentTaskId,
           without: reading?.without ?? new Set(),
         },
-      })
-    );
-    onCreate?.(final, created);
+      });
+    });
+    onCreate?.(final, created, () => {
+      isTakenBack = true;
+    });
   }
 
   function save() {

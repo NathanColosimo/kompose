@@ -62,6 +62,7 @@ interface Added {
   created: Promise<GoogleEvent | null>;
   detail: string;
   message: string;
+  takeBack: () => void;
 }
 
 const DELETE_FAILED = "Couldn't take the event back.";
@@ -123,7 +124,7 @@ export function EventComposer({
         isAdded.current = true;
         composer.close();
       },
-      onCreate: (event, title, created) => {
+      onCreate: (event, title, created, takeBack) => {
         const day = formatDayLabel(event.startDate, today);
         const next = {
           calendar: event.calendar,
@@ -133,6 +134,7 @@ export function EventComposer({
               ? day
               : `${day} ${formatPlainTime(event.startTime)}`,
           message: `Added “${title}”`,
+          takeBack,
         };
         added.show(next);
         created.then((made) => {
@@ -179,6 +181,7 @@ export function EventComposer({
   function undo(event: Added) {
     added.hide();
     isAdded.current = false;
+    event.takeBack();
     event.created.then((created) => {
       if (created) {
         deleteEvent.mutate({

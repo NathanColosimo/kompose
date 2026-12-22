@@ -354,10 +354,7 @@ export function TaskEditor({
   );
 }
 
-/**
- * `title` is what the composer had typed, and `without` what was taken off
- * its reading there (`readingWithout`).
- */
+/** `without` is what was taken off the title's reading (`readingWithout`). */
 export function NewTaskEditor({
   edits,
   initialDraft,

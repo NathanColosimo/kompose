@@ -219,12 +219,14 @@ export function useEventEditor({
   onClose: () => void;
   /**
    * Called after `onClose`, once the title is read. `created` is Google's
-   * copy of the event, or null when the create failed.
+   * copy of the event, or null when the create failed. After `takeBack`, a
+   * failure is no news.
    */
   onCreate?: (
     event: EventDraft,
     title: string,
-    created: Promise<GoogleEvent | null>
+    created: Promise<GoogleEvent | null>,
+    takeBack: () => void
   ) => void;
   reading: EventTitleReading | null;
 }) {
@@ -449,6 +451,7 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
+        let isTakenBack = false;
         const created = createEvent
           .mutateAsync({
             accountId: event.calendar.accountId,
@@ -457,6 +460,9 @@ export function useEventEditor({
             failureMessage: null,
           })
           .catch((error) => {
+            if (isTakenBack) {
+              return null;
+            }
             askFailedAdd({
               error,
               onRetry: () => create(finalRead),
@@ -470,7 +476,9 @@ export function useEventEditor({
             });
             return null;
           });
-        onCreate?.(event, title, created);
+        onCreate?.(event, title, created, () => {
+          isTakenBack = true;
+        });
       };
       onClose();
       if (reading && reading.parse.status !== "done") {

@@ -1,5 +1,5 @@
 import { errorMessage } from "@kompose/state/errors";
-import { router } from "expo-router";
+import { router, useNavigationContainerRef } from "expo-router";
 import { atom, useSetAtom } from "jotai";
 import { Alert, Keyboard } from "react-native";
 import type {
@@ -29,6 +29,7 @@ export const failedAddAtom = atom<Typed | null>(null);
  */
 export function useAskFailedAdd() {
   const setFailedAdd = useSetAtom(failedAddAtom);
+  const navigation = useNavigationContainerRef();
   return ({
     error,
     onRetry,
@@ -45,6 +46,15 @@ export function useAskFailedAdd() {
         onPress: () => {
           Keyboard.dismiss();
           setFailedAdd(typed);
+          // The page would open under a sheet, unseen.
+          const screen = navigation.getCurrentOptions();
+          if (
+            screen &&
+            "presentation" in screen &&
+            screen.presentation === "formSheet"
+          ) {
+            router.back();
+          }
           router.push("/failed-add");
         },
         style: "cancel",
