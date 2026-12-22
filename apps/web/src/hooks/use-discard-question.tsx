@@ -128,7 +128,8 @@ function EditorGuard({
     const dashboard = document.querySelector("[data-dashboard-layout]");
     const onPress = (e: Event) => stop(e);
     const onFocus = ({ target }: FocusEvent) => {
-      if (target instanceof HTMLElement && target.closest("[data-editor]")) {
+      // A list can open another item's editor as this one asks.
+      if (target instanceof HTMLElement && openEditor()?.contains(target)) {
         fieldRef.current = target;
       }
     };
