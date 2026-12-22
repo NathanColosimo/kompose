@@ -305,7 +305,8 @@ function ChecklistRow({
         value={row.text}
       />
       {/* On a phone the first two are 36px wide, and the handle's 44 reach the
-          sheet's edge: the text keeps its room. */}
+          sheet's edge: the text keeps its room. Each says its width, as this
+          box is sized by them and can't count index.css's percentage. */}
       <div className="phone:-mr-5 phone:-ml-2 phone:gap-0 phone:*:pl-2 flex items-center gap-2">
         {onMakeSubtask ? (
           <button
@@ -330,7 +331,7 @@ function ChecklistRow({
           {...listeners}
           aria-keyshortcuts="ArrowUp ArrowDown"
           aria-label={`Reorder ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-11! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
           onKeyDown={handleHandleKey}
           ref={setActivatorNodeRef}
           title="Drag, or press ↑ or ↓, to reorder"
