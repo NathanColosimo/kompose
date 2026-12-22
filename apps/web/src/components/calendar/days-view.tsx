@@ -1,5 +1,6 @@
 "use client";
 
+import { allDayRowItems, allDayRowLabel } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -53,6 +54,8 @@ const DEFAULT_SCROLL_HOUR = 7;
  * that the all-day row covers once it has loaded its two lanes and "+N more".
  */
 const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
+/** The all-day row's key among the pinned days. */
+const ALL_DAY_ROW = "all-day";
 /**
  * Where the hours are scrolled to, and where their scroller started on
  * screen then. Kept for when Settings or another view closes.
@@ -215,6 +218,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     setPins((current) => [...current, layout]);
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
+  const rowItems = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items ?? items;
+  const allDayByDay = useMemo(() => allDayRowItems(rowItems), [rowItems]);
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -253,8 +258,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             {zoneLabel}
           </span>
           {/* The all-day row always shows, so paging doesn't move the grid. */}
-          <span className="flex flex-1 items-start justify-end border-t pt-1.5 pr-2">
-            All day
+          <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
+            {allDayRowLabel(visibleDays.map(String), rowItems)}
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
@@ -275,11 +280,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             })}
           </div>
 
-          <AllDayRow
-            byDay={items.allDay}
-            days={visibleDays}
-            timeZone={timeZone}
-          />
+          <GridEditContext value={() => pinLayout(ALL_DAY_ROW, rowItems)}>
+            <AllDayRow
+              byDay={allDayByDay}
+              days={visibleDays}
+              timeZone={timeZone}
+            />
+          </GridEditContext>
         </div>
       </div>
 
