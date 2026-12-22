@@ -175,8 +175,7 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 - **No row renders when a chip is tapped.** `TaskRow` is memoized, and the
   screen passes it mutation functions, not mutation objects, which are new
-  on every render. So are query results: a handler that needs the list reads
-  it from the cache when it runs (`toggleDone`).
+  on every render.
 - **One scroll view for every list, and the screen's first child.** A
   scroll view per list was tried, and the tab bar stopped shrinking.
 - **A hidden list is out of the window, not only out of sight**
