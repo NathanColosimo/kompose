@@ -198,28 +198,32 @@ function countOverdueAfterCap(
   ).length;
 }
 
-export function auditTaskSeries(rows: Row[], now: Temporal.ZonedDateTime) {
-  const reports: ReturnType<typeof inspectSeries>[] = [];
+export function* legacySeries<T extends Row>(rows: T[]) {
   for (const owned of Map.groupBy(rows, (row) => row.userId).values()) {
     const groups = Map.groupBy(
       owned.filter((row) => row.seriesMasterId || row.recurrence),
       (row) => row.seriesMasterId ?? row.id
     );
     for (const [id, series] of groups) {
-      try {
-        reports.push(inspectSeries(id, series, now));
-      } catch (error) {
-        if (!(error instanceof RangeError)) {
-          throw error;
-        }
-        reports.push({
-          seriesId: id,
-          rows: series.length,
-          completed: series.filter((row) => row.status === "done").length,
-          review: ["invalid date or interval"],
-        });
-      }
+      yield { id, series };
     }
   }
-  return reports;
+}
+
+export function auditTaskSeries(rows: Row[], now: Temporal.ZonedDateTime) {
+  return Array.from(legacySeries(rows), ({ id, series }) => {
+    try {
+      return inspectSeries(id, series, now);
+    } catch (error) {
+      if (!(error instanceof RangeError)) {
+        throw error;
+      }
+      return {
+        seriesId: id,
+        rows: series.length,
+        completed: series.filter((row) => row.status === "done").length,
+        review: ["invalid date or interval"],
+      };
+    }
+  });
 }
