@@ -1,65 +1,78 @@
 import { expect, test } from "bun:test";
-import {
-  recurrenceFromOccurrence,
-  truncateRecurrenceForFollowing,
-} from "./recurrence-utils";
+import { recurrenceAfterSplit, splitRecurrence } from "./recurrence-utils";
+
+const newYork = (dateTime: string) => ({
+  dateTime,
+  timeZone: "America/New_York",
+});
 
 test("splitting an all-day series ends the old rule on the preceding calendar date", () => {
-  expect(
-    truncateRecurrenceForFollowing(
-      ["RRULE:FREQ=DAILY"],
-      new Date("2026-12-13"),
-      true
-    )
-  ).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261212"]);
+  const { ended } = splitRecurrence(
+    ["RRULE:FREQ=DAILY"],
+    { date: "2026-12-07" },
+    new Date("2026-12-13")
+  );
+  expect(ended).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261212"]);
 });
 
 test("a timed split ends one second before the occurrence in UTC", () => {
-  expect(
-    truncateRecurrenceForFollowing(
-      ["RRULE:FREQ=DAILY;COUNT=4"],
-      new Date("2026-12-13T09:00:00-05:00"),
-      false
-    )
-  ).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261213T135959Z"]);
+  const { ended } = splitRecurrence(
+    ["RRULE:FREQ=DAILY;COUNT=9"],
+    newYork("2026-12-07T09:00:00-05:00"),
+    new Date("2026-12-13T09:00:00-05:00")
+  );
+  expect(ended).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261213T135959Z"]);
 });
 
-test("a split ends every rule of the series, wherever Google lists it", () => {
+test("a split ends every rule that still has dates, wherever Google lists it", () => {
   const exdate = "EXDATE;TZID=America/New_York:20261207T090000";
-  expect(
-    truncateRecurrenceForFollowing(
-      [exdate, "RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=WEEKLY;BYDAY=FR"],
-      new Date("2026-12-14T09:00:00-05:00"),
-      false
-    )
-  ).toEqual([
+  const mondays = "RRULE:FREQ=WEEKLY;BYDAY=MO";
+  const fridays = "RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261205T000000Z";
+  const thrice = "RRULE:FREQ=DAILY;COUNT=3";
+  const recurrence = [exdate, fridays, mondays, thrice];
+  const { ended, rest } = splitRecurrence(
+    recurrence,
+    newYork("2026-11-30T09:00:00-05:00"),
+    new Date("2026-12-14T09:00:00-05:00")
+  );
+  expect(ended).toEqual([
     exdate,
-    "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261214T135959Z",
-    "RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261214T135959Z",
+    fridays,
+    `${mondays};UNTIL=20261214T135959Z`,
+    thrice,
   ]);
+  expect(recurrenceAfterSplit(recurrence, rest)).toEqual([exdate, mondays]);
 });
 
 test("a new series from the third day keeps the days that are left", () => {
-  const exdate = "EXDATE;VALUE=DATE:20260308";
-  const until = "RRULE:FREQ=MONTHLY;UNTIL=20260607";
-  const recurrence = [exdate, "RRULE:FREQ=DAILY;COUNT=6", until];
-  const rest = [exdate, "RRULE:FREQ=DAILY;COUNT=4", until];
+  const recurrence = ["EXDATE;VALUE=DATE:20260308", "RRULE:FREQ=DAILY;COUNT=6"];
+  const left = ["EXDATE;VALUE=DATE:20260308", "RRULE:FREQ=DAILY;COUNT=4"];
   // The clocks change on March 8, so the third day is an hour earlier in UTC.
-  expect(
-    recurrenceFromOccurrence(
-      recurrence,
-      {
-        dateTime: "2026-03-07T09:00:00-05:00",
-        timeZone: "America/New_York",
-      },
-      new Date("2026-03-09T09:00:00-04:00")
-    )
-  ).toEqual(rest);
-  expect(
-    recurrenceFromOccurrence(
-      recurrence,
-      { date: "2026-03-07" },
-      new Date("2026-03-09")
-    )
-  ).toEqual(rest);
+  const timed = splitRecurrence(
+    recurrence,
+    newYork("2026-03-07T09:00:00-05:00"),
+    new Date("2026-03-09T09:00:00-04:00")
+  );
+  expect(recurrenceAfterSplit(recurrence, timed.rest)).toEqual(left);
+  const allDay = splitRecurrence(
+    recurrence,
+    { date: "2026-03-07" },
+    new Date("2026-03-09")
+  );
+  expect(recurrenceAfterSplit(recurrence, allDay.rest)).toEqual(left);
+});
+
+test("a repeat edited in the same save keeps what's left, unless its count changed", () => {
+  const { rest } = splitRecurrence(
+    ["RRULE:FREQ=DAILY;COUNT=6"],
+    { date: "2026-03-07" },
+    new Date("2026-03-09")
+  );
+  const everyOtherDay = "RRULE:FREQ=DAILY;INTERVAL=2;COUNT=";
+  expect(recurrenceAfterSplit([`${everyOtherDay}6`], rest)).toEqual([
+    `${everyOtherDay}4`,
+  ]);
+  expect(recurrenceAfterSplit([`${everyOtherDay}9`], rest)).toEqual([
+    `${everyOtherDay}9`,
+  ]);
 });
