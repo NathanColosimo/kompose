@@ -13,9 +13,8 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
 const CARD =
@@ -83,13 +82,15 @@ export function FailedSaveNotice({
   );
 }
 
-/**
- * What the desktop command bar just added, and where to find it: that window
- * has no list to show it in.
- */
+/** What the command bar just added, and where to find it. */
 export function AddedNotice({
+  children,
+  className,
   task: { dueDate, recurrence, startDate, startTime, title },
 }: {
+  /** At its end. */
+  children?: ReactNode;
+  className?: string;
   task: CreateTaskInput;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
@@ -108,15 +109,25 @@ export function AddedNotice({
   }
   return (
     // Fades in, so an add that fails at once doesn't first flash as added.
-    <div className={cn(CARD, "fade-in-0 animate-in gap-1 duration-200")}>
-      <p className="line-clamp-2 font-medium wrap-anywhere">Added “{title}”</p>
-      <p className="text-muted-foreground flex items-center gap-1.5">
-        <Icon className="size-3.5" />
-        {where}
-        {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
-        {dueDate &&
-          ` · Due ${formatPlainDate(dueDate, { day: "numeric", month: "short", weekday: "short" })}`}
-      </p>
+    <div
+      className={cn(
+        CARD,
+        "flex-row items-center gap-3 transition-opacity duration-200 starting:opacity-0",
+        className
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="line-clamp-2 font-medium wrap-anywhere">
+          Added “{title}”
+        </p>
+        <p className="text-muted-foreground flex items-center gap-1.5">
+          <Icon className="size-3.5 shrink-0" />
+          {where}
+          {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
+          {dueDate && ` · Due ${formatDayLabel(dueDate, today)}`}
+        </p>
+      </div>
+      {children}
     </div>
   );
 }
