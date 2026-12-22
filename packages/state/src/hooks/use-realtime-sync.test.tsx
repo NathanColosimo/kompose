@@ -22,6 +22,7 @@ import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
+import { withTimeLimit } from "../time-limit";
 import type { RealtimeSyncOptions } from "./use-realtime-sync";
 import { useRealtimeSync } from "./use-realtime-sync";
 
@@ -279,6 +280,24 @@ test("a changed network replaces a stream that went quiet, and leaves a live one
   expect(call).toHaveBeenCalledTimes(2);
 });
 
+test("a stream that has gone silent takes the requests still waiting with it", async () => {
+  const { advance, send } = await setup();
+  await send();
+  await advance(10_000);
+  const failed = mock();
+  withTimeLimit(
+    (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("canceled")));
+      })
+  )("https://example.com", {}).catch(failed);
+  await advance(9999);
+  expect(failed).not.toHaveBeenCalled();
+  await advance(1);
+  await advance(0);
+  expect(failed).toHaveBeenCalledTimes(1);
+});
+
 test("the first connection tries again only what failed to load", async () => {
   const { send } = await setup();
   const loaded = hold(TASKS_QUERY_KEY);
@@ -388,11 +407,26 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
 
   await advance(10_000);
   await send();
+  await send();
   await advance(19_999);
   expect(call.mock.calls[2]?.[2].signal?.aborted).toBe(false);
   await advance(1);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(4);
+});
+
+test("waits longer each time a stream ends right after it opened", async () => {
+  const { advance, call, send, streams } = await setup();
+  for (const seconds of [1, 2, 4]) {
+    // biome-ignore lint/performance/noAwaitInLoops: each stream follows the last.
+    await send();
+    await act(() => streams.at(-1)?.close());
+    call.mockClear();
+    await advance(seconds * 1000 - 1);
+    expect(call).not.toHaveBeenCalled();
+    await advance(1);
+    expect(call).toHaveBeenCalledTimes(1);
+  }
 });
 
 test("keeps trying every 30 seconds for as long as the app is on screen", async () => {
