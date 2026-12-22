@@ -5,15 +5,17 @@ import { AGENDA_PAGE_DAYS, agendaRows } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
+  nowZonedDateTimeAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useStore } from "jotai";
-import type { UIEvent } from "react";
+import type { Ref, UIEvent } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import {
   agendaListAtom,
@@ -117,20 +119,28 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [store, topDayAtom]
   );
 
-  // Today, pressed on a list that already starts today, goes back to its
-  // top; a list from another date starts at its top anyway. The request is
-  // the hours grid's too, so it's consumed here.
+  // A list from today opens with now halfway down, or higher while the day
+  // hasn't filled that much, and again once its events are in, unless it was
+  // scrolled meanwhile. Today, pressed on it, goes back there. The request
+  // is the hours grid's too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
+  const nowRef = useRef<HTMLLIElement>(null);
+  const openedAt = useRef<number | null>(0);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );
   useLayoutEffect(() => {
-    if (!scrollToNowRequested) {
+    const list = scrollRef.current;
+    if (
+      !(list && (scrollToNowRequested || list.scrollTop === openedAt.current))
+    ) {
       return;
     }
-    scrollRef.current?.scrollTo({ top: 0 });
+    const now = start.equals(today) ? nowRef.current : null;
+    list.scrollTo({ top: now ? now.offsetTop - list.clientHeight / 2 : 0 });
+    openedAt.current = isLoading ? list.scrollTop : null;
     setScrollToNowRequested(false);
-  }, [scrollToNowRequested, setScrollToNowRequested]);
+  }, [isLoading, scrollToNowRequested, setScrollToNowRequested, start, today]);
 
   return (
     <div
@@ -153,11 +163,11 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
             <DayHeading heading={heading} today={today} />
             {rows.length > 0 ? (
               <ul className="py-1">
-                {rows.map((row) => (
-                  <li key={row.key}>
-                    <DayItemRow row={row} timeZone={timeZone} />
-                  </li>
-                ))}
+                {heading.day.equals(today) ? (
+                  <TodayRows nowRef={nowRef} rows={rows} timeZone={timeZone} />
+                ) : (
+                  <Rows rows={rows} timeZone={timeZone} />
+                )}
               </ul>
             ) : null}
           </section>
@@ -169,6 +179,45 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function Rows({ rows, timeZone }: { rows: ItemRow[]; timeZone: string }) {
+  return rows.map((row) => (
+    <li key={row.key}>
+      <DayItemRow row={row} timeZone={timeZone} />
+    </li>
+  ));
+}
+
+/** Today's items, with the time now between those that have begun and the rest. */
+function TodayRows({
+  nowRef,
+  rows,
+  timeZone,
+}: {
+  nowRef: Ref<HTMLLIElement>;
+  rows: ItemRow[];
+  timeZone: string;
+}) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const next = rows.findIndex(
+    ({ item }) =>
+      "segmentStart" in item &&
+      Temporal.ZonedDateTime.compare(item.segmentStart, now) > 0
+  );
+  const begun = next === -1 ? rows.length : next;
+  return (
+    <>
+      <Rows rows={rows.slice(0, begun)} timeZone={timeZone} />
+      <li className="flex items-center gap-2 px-3" ref={nowRef}>
+        <span className="bg-now text-now-foreground rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums">
+          {formatTime(now)}
+        </span>
+        <span aria-hidden className="bg-now h-0.5 flex-1" />
+      </li>
+      <Rows rows={rows.slice(begun)} timeZone={timeZone} />
+    </>
   );
 }
 
