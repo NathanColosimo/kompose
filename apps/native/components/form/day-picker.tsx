@@ -400,6 +400,10 @@ export function DayPicker({
             }
             contentOffset={frame?.start}
             horizontal
+            onContentSizeChange={() => {
+              // Android cuts the offset above to the content it had before.
+              scroll.current?.scrollTo({ animated: false, ...frame?.start });
+            }}
             onLayout={({ nativeEvent: { layout } }) => {
               if (layout.width !== frame?.width) {
                 setFrame({

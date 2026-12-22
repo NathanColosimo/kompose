@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrolledTitle } from "@/components/ui/scrolled-title";
 import { useColor } from "@/hooks/use-color";
+import { usePageInsets } from "@/lib/page-bar";
 
 /** The bar is whole once the page has scrolled this far under it. */
 const FILL_PT = 12;
@@ -50,15 +51,15 @@ export function ScrolledBar({
   title?: string;
   titleBottom?: number;
 }) {
-  const headerHeight = useHeaderHeight();
+  const { coveredTop } = usePageInsets();
   const background = useColor("background");
   // A page at its top is scrolled to minus the bar's height.
-  const offset = useSharedValue(-headerHeight);
+  const offset = useSharedValue(-coveredTop);
   useScrollOffset(scrollRef, offset);
 
   const fill = useAnimatedStyle(() => ({
     opacity: interpolate(
-      offset.get() + headerHeight,
+      offset.get() + coveredTop,
       [0, FILL_PT],
       [0, 1],
       "clamp"
@@ -69,14 +70,14 @@ export function ScrolledBar({
     <Animated.View
       className="bg-background absolute inset-x-0 top-0"
       pointerEvents="none"
-      style={[{ height: headerHeight + pinned }, fill]}
+      style={[{ height: coveredTop + pinned }, fill]}
     >
       <View
         className="absolute inset-x-0"
         style={{
           backgroundImage: fadeGradient(background),
           height: FADE_PT,
-          top: headerHeight + pinned,
+          top: coveredTop + pinned,
         }}
       />
       {title ? (
