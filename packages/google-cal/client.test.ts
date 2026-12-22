@@ -165,6 +165,38 @@ test("editing from the first occurrence reads and updates the series once", asyn
   });
 });
 
+test.each([
+  ["no repeat sent", undefined, "RRULE:FREQ=DAILY;COUNT=4"],
+  ["the same", "RRULE:FREQ=DAILY;COUNT=6", "RRULE:FREQ=DAILY;COUNT=4"],
+  ["a new one", "RRULE:FREQ=DAILY;COUNT=10", "RRULE:FREQ=DAILY;COUNT=10"],
+])("splitting six days on the third, repeat: %s", async (_, sent, made) => {
+  const day = (start: number) => ({
+    start: { date: `2026-12-${start}` },
+    end: { date: `2026-12-${start + 1}` },
+  });
+  const recurrence = ["RRULE:FREQ=DAILY;COUNT=6"];
+  const master = { ...day(14), id: "series", recurrence };
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(master);
+  spyOn(Events.prototype, "update").mockResolvedValue(master);
+  const create = spyOn(Events.prototype, "create").mockResolvedValue(master);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.updateEvent(
+      "primary",
+      "third",
+      { ...day(16), summary: "Edited", recurrence: sent ? [sent] : undefined },
+      "following",
+      { ...day(16), id: "third", recurringEventId: master.id }
+    )
+  );
+
+  expect(create.mock.calls[0]).toMatchObject([
+    "primary",
+    { ...day(16), recurrence: [made], summary: "Edited" },
+  ]);
+});
+
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")

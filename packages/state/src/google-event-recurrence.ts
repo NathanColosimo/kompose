@@ -237,7 +237,7 @@ export function untilDefaultDay(
 const isRule = (line: string) => line.startsWith("RRULE:");
 
 /** A split truncates the first line and copies the pattern to a new series.
- * That can't preserve extra rules or exceptions, or the remaining COUNT. */
+ * That can't preserve extra rules or exceptions. */
 export function canSplitGoogleSeries(
   recurrence: string[] | undefined,
   start: GoogleEvent["start"],
@@ -249,7 +249,6 @@ export function canSplitGoogleSeries(
     !rule ||
     recurrence?.length !== 1 ||
     !isRule(rule) ||
-    rule.includes("COUNT=") ||
     (changesDayOrKind && rule.includes("UNTIL="))
   ) {
     return false;
