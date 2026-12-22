@@ -17,9 +17,7 @@ import { eventDropTimes } from "./drop-saves";
 /** A repeating event's series loads while it is `held`: the question its drop asks needs it. */
 export function useEventDrag(held: GoogleEventSource | null) {
   const timeZone = useAtomValue(timezoneAtom);
-  const {
-    updateEvent: { mutate },
-  } = useGoogleEventMutations();
+  const { saveEventDrag } = useGoogleEventMutations();
   const { retry, ruleFailed, ruleReady } = useRecurringEventMaster({
     accountId: held?.accountId ?? "",
     calendarId: held?.calendarId ?? "",
@@ -36,25 +34,22 @@ export function useEventDrag(held: GoogleEventSource | null) {
       const { accountId, calendarId, event } = item.source;
       const { dateMoved, ...times } = eventDropTimes(event, item, by, timeZone);
       const save = (scope: RecurrenceScope) =>
-        mutate(
-          {
-            accountId,
-            calendarId,
-            // A series takes only the new times, so this occurrence's own
-            // title and details don't spread to it.
-            event:
-              scope === "this"
-                ? { ...event, ...times }
-                : { id: event.id, ...times },
-            eventId: event.id,
-            failureMessage:
-              by.lengthen === 0
-                ? "Couldn't move the event."
-                : "Couldn't change the event's length.",
-            recurrenceScope: scope,
-          },
-          { onError: putBack }
-        );
+        saveEventDrag({
+          accountId,
+          calendarId,
+          // A series takes only the new times, so this occurrence's own
+          // title and details don't spread to it.
+          event:
+            scope === "this"
+              ? { ...event, ...times }
+              : { id: event.id, ...times },
+          eventId: event.id,
+          failureMessage:
+            by.lengthen === 0
+              ? "Couldn't move the event."
+              : "Couldn't change the event's length.",
+          recurrenceScope: scope,
+        }).catch(putBack);
       if (!(isRecurringGoogleEvent({ event }) || event.originalStartTime)) {
         save("this");
         return;
@@ -75,6 +70,6 @@ export function useEventDrag(held: GoogleEventSource | null) {
         retry
       );
     },
-    [mutate, retry, ruleFailed, ruleReady, timeZone]
+    [retry, ruleFailed, ruleReady, saveEventDrag, timeZone]
   );
 }
