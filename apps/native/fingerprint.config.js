@@ -25,9 +25,10 @@ module.exports = {
       type: "file",
     },
     { filePath: "targets", reasons: ["appleTargets"], type: "dir" },
-    // A patch for a package only the web uses lives in apps/web/patches.
+    // A patch the iPhone app doesn't need lives with the app it's for, in
+    // apps/web/patches/ or apps/native/android-patches/, not in the root.
     ...Object.values(patchedDependencies)
-      .filter((patch) => !patch.startsWith("apps/web/"))
+      .filter((patch) => patch.startsWith("patches/"))
       .map((patch) => ({
         filePath: `../../${patch}`,
         reasons: ["patchedDependencies"],

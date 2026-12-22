@@ -102,9 +102,10 @@ last *successful* release, not the previous commit.
 
 - **Mobile fingerprint**: `expo-updates runtimeversion:resolve`, the same value
   as the app's `runtimeVersion` (policy `fingerprint`). It changes with native
-  dependencies, patches in the root `patches/` (one for a package only the web
-  uses goes in `apps/web/patches/`), config plugins, and app config, not with
-  JS or `package.json` scripts (`apps/native/fingerprint.config.js`). If it matches the
+  dependencies, patches in the root `patches/`, config plugins, and app config,
+  not with JS or `package.json` scripts (`apps/native/fingerprint.config.js`).
+  A patch the iPhone app doesn't need lives with the app it's for:
+  `apps/web/patches/` or `apps/native/android-patches/`. If the value matches the
   latest submitted binary (`shipped/ios-binary`), an OTA update reaches it;
   otherwise a new binary is built, including when a revert returns to an older
   fingerprint, since OTA updates only reach binaries with the same runtime. Server-only changes can also mark `native` as affected
