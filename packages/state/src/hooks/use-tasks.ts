@@ -184,7 +184,7 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      const change = changeList((tasks) => [...tasks, optimisticTask]);
+      const change = changeList((tasks) => [optimisticTask, ...tasks]);
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
         // the first load. The save ends that load, so it can't join too late.
@@ -199,9 +199,9 @@ export function useTaskMutations() {
     onSuccess: (created, _variables, change) => {
       const ids = new Set(created.map(({ id }) => id));
       redo(change, (tasks) => [
+        ...created,
         // The first load can hold them already.
         ...tasks.filter(({ id }) => !ids.has(id)),
-        ...created,
       ]);
     },
   });

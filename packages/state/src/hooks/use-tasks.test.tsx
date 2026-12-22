@@ -148,7 +148,7 @@ describe("an add during the first load", () => {
     expect(shown()).toBeUndefined();
 
     await act(() => reads[0]?.resolve([makeTask("milk")]));
-    expect(shown()).toBe("milk | mom");
+    expect(shown()).toBe("mom | milk");
     expect(reads).toHaveLength(1);
   });
 
@@ -165,7 +165,7 @@ describe("an add during the first load", () => {
     const { reads, saves, shown } = await addWhileLoading("mom", "dad");
     await act(() => saves[0]?.resolve([makeTask("mom")]));
     await act(() => reads[0]?.resolve([makeTask("mom")]));
-    expect(shown()).toBe("mom | dad");
+    expect(shown()).toBe("dad | mom");
   });
 
   test("doesn't show when it failed, beside one still being saved", async () => {
@@ -300,12 +300,6 @@ const order = (...subtaskIds: string[]) =>
 
 test.each([
   {
-    name: "an edit, with another task edited meanwhile",
-    fails: () => rename("milk", "oat milk"),
-    meanwhile: () => [rename("mom", "mom at 5")],
-    shows: "milk | shop | bag | cash | mom at 5",
-  },
-  {
     name: "an edit, with the same task ticked meanwhile",
     fails: () => rename("milk", "oat milk"),
     meanwhile: () => [edit("milk", { status: "done" })],
@@ -381,6 +375,20 @@ test.each([
   ).toBe(writes.shows);
 });
 
+test("a tick that fails during an earlier add leaves the new task there once", async () => {
+  const ticked = Promise.withResolvers<unknown>();
+  const { reads, shown } = await renderList(([, name]) =>
+    name === "update" ? ticked.promise : new Promise(() => undefined)
+  );
+  await act(() => reads[0]?.resolve([makeTask("mom")]));
+  await act(() => {
+    createTask.mutate({ title: "milk" });
+    edit("mom", { status: "done" }).catch(() => undefined);
+  });
+  await act(() => ticked.reject(new Error("offline")));
+  expect(shown()).toBe("milk | mom");
+});
+
 test("two edits of a task that both fail leave it as it was, and can both be sent again", async () => {
   const notifyError = mock((_error: Error, _failed?: FailedSave) => undefined);
   const client = await renderRow(
@@ -420,13 +428,16 @@ test("a repeating task shows once saved, and goes once deleted, during another s
       startDate: Temporal.PlainDate.from(`2026-12-${day}`),
     })
   );
-  await act(() => made.resolve(days));
-  expect(shown()).toBe("milk done | water 22 | water 23 | water 24");
+  const someDay = makeTask("water some day", { seriesMasterId: "water 22" });
+  await act(() => made.resolve([...days, someDay]));
+  expect(shown()).toBe(
+    "water 22 | water 23 | water 24 | water some day | milk done"
+  );
 
   await act(() => {
     deleteTask.mutate({ id: "water 23", scope: "following" });
   });
-  expect(shown()).toBe("milk done | water 22");
+  expect(shown()).toBe("water 22 | water some day | milk done");
 });
 
 test("a reload during a write doesn't undo it, and the last write reads again", async () => {
@@ -458,18 +469,29 @@ test("a reload during a write doesn't undo it, and the last write reads again", 
   expect(shown()).toBe("milk done | dad");
 });
 
-test("a second order waits for the first, so it's the one that stays", async () => {
-  const first = Promise.withResolvers<unknown>();
-  const call = mock((): Promise<unknown> => first.promise);
-  await renderRow(call);
-  await act(() => {
-    order("bag", "shop");
-    order("shop", "bag");
-  });
-  expect(call).toHaveBeenCalledTimes(1);
-  await act(() => first.resolve(null));
-  expect(call).toHaveBeenCalledTimes(2);
-});
+test.each([
+  {
+    what: "order",
+    writeTwice: () => [order("bag", "shop"), order("shop", "bag")],
+  },
+  {
+    what: "edit",
+    writeTwice: () => [rename("milk", "oat milk"), rename("milk", "soy milk")],
+  },
+])(
+  "a second $what waits for the first, so it's the one that stays",
+  async ({ writeTwice }) => {
+    const first = Promise.withResolvers<unknown>();
+    const call = mock((): Promise<unknown> => first.promise);
+    await renderRow(call);
+    await act(() => {
+      writeTwice();
+    });
+    expect(call).toHaveBeenCalledTimes(1);
+    await act(() => first.resolve(null));
+    expect(call).toHaveBeenCalledTimes(2);
+  }
+);
 
 // "Make subtask" does both: it adds the subtask and takes the item off its
 // parent's checklist.
