@@ -25,6 +25,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Temporal } from "temporal-polyfill";
+import { OpenMark } from "@/components/open-mark";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
@@ -1338,6 +1339,8 @@ interface EventBlockProps
   extends BlockPosition,
     Omit<EventCardProps, "height" | "lifted" | "top" | "width"> {
   drag?: BlockDrag;
+  /** What it is in `OpenItemContext`. */
+  item: string;
   onPress: () => void;
   onPressIn?: () => void;
   onPressOut?: () => void;
@@ -1350,6 +1353,7 @@ const HELD = { opacity: 0.8 };
 export function EventBlock({
   drag,
   end,
+  item,
   minutes,
   onPress,
   onPressIn,
@@ -1382,6 +1386,10 @@ export function EventBlock({
         <CardMenu menu={dragged.menu}>
           <EventCard {...rest} {...dragged.card} />
         </CardMenu>
+        <OpenMark
+          className="border-foreground inset-0 rounded-md border-2"
+          item={item}
+        />
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>
@@ -1532,6 +1540,8 @@ interface TaskBlockProps
   extends BlockPosition,
     Omit<TaskCardProps, "height" | "lifted" | "top" | "width"> {
   drag: BlockDrag;
+  /** What it is in `OpenItemContext`. */
+  item: string;
   onPress: () => void;
   onPressIn: () => void;
   onPressOut: () => void;
@@ -1541,6 +1551,7 @@ export function TaskBlock({
   done,
   drag,
   end,
+  item,
   minutes,
   onPress,
   onPressIn,
@@ -1573,6 +1584,10 @@ export function TaskBlock({
         <CardMenu menu={dragged.menu}>
           <TaskCard {...rest} done={done} {...dragged.card} />
         </CardMenu>
+        <OpenMark
+          className="border-foreground inset-0 rounded-md border-2"
+          item={item}
+        />
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>

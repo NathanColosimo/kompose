@@ -21,6 +21,7 @@ import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
+import { OpenItemContext } from "@/components/open-mark";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
@@ -67,6 +68,9 @@ function InspectorContent(
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);
   const page = inspected.routes[0];
+  // The page on top: a tag's page opens its tasks, which open a task.
+  const { id: openItem = null } = (inspected.routes[inspected.index]?.params ??
+    {}) as { id?: string };
   const width = sidebarWidth(window.width);
   const over = isNarrowWindow(window.width);
   const top = over ? barHeight : 0;
@@ -85,7 +89,9 @@ function InspectorContent(
   return (
     <>
       <InspectorOpenContext value={isLaidOut}>
-        <NativeStack {...props} state={base} />
+        <OpenItemContext value={openItem}>
+          <NativeStack {...props} state={base} />
+        </OpenItemContext>
       </InspectorOpenContext>
       {page ? (
         <Animated.View
