@@ -1,12 +1,15 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
   text,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import {
@@ -96,6 +99,14 @@ export const taskTable = pgTable(
     /** Stored on the series master only. */
     recurrence: jsonb("recurrence").$type<TaskRecurrence | null>(),
 
+    // Only a dated template can be referenced, even by a task of the same owner.
+    templateId: uuid("template_id").generatedAlwaysAs(
+      sql`case when series_master_id is null and recurrence is not null and start_date is not null then id end`
+    ),
+    seriesId: uuid("series_id"),
+    originalDate: plainDate("original_date"),
+    skipped: boolean("skipped").notNull().default(false),
+
     /** Points to the master task of the series. null=non-recurring, self=master, other=occurrence */
     seriesMasterId: uuid("series_master_id"),
     /** Local scheduling date; without startTime, the task is unplanned. */
@@ -113,6 +124,22 @@ export const taskTable = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
+    unique("task_template_owner").on(table.userId, table.templateId),
+    foreignKey({
+      name: "task_series_owner",
+      columns: [table.userId, table.seriesId],
+      foreignColumns: [table.userId, table.templateId],
+    }).onDelete("cascade"),
+    unique("task_original_slot").on(table.seriesId, table.originalDate),
+    check(
+      "task_occurrence_shape",
+      sql`
+      (${table.seriesId} is null and ${table.originalDate} is null and not ${table.skipped})
+      or
+      (${table.seriesId} is not null and ${table.originalDate} is not null
+        and ${table.recurrence} is null and ${table.seriesMasterId} is null)
+    `
+    ),
     // tasks.list: all of a user's tasks, newest first.
     // DESC must stay NULLS FIRST (the Postgres default) to match the query's
     // ORDER BY created_at DESC; NULLS LAST would make Postgres sort again.
@@ -134,13 +161,17 @@ const temporalColumns = {
   updatedAt: () => instantSchema,
 };
 
-export const taskSelectSchema = createSelectSchema(
-  taskTable,
-  temporalColumns
-).safeExtend({
-  links: z.array(linkMetaSchema),
-  recurrence: taskRecurrenceSchema.nullable(),
-});
+const storageFields = {
+  seriesId: true,
+  originalDate: true,
+  skipped: true,
+} as const;
+export const taskSelectSchema = createSelectSchema(taskTable, temporalColumns)
+  .omit({ ...storageFields, templateId: true })
+  .safeExtend({
+    links: z.array(linkMetaSchema),
+    recurrence: taskRecurrenceSchema.nullable(),
+  });
 
 // Drizzle types an overridden column as required on an insert, though each
 // of these can be left out.
@@ -158,16 +189,16 @@ export const taskInsertSchema = createInsertSchema(taskTable, {
   })
   .omit({
     id: true,
+    ...storageFields,
   });
 
-export const taskUpdateSchema = createUpdateSchema(
-  taskTable,
-  temporalColumns
-).safeExtend({
-  links: z.array(linkMetaSchema).optional(),
-  recurrence: taskRecurrenceSchema.nullable().optional(),
-});
+export const taskUpdateSchema = createUpdateSchema(taskTable, temporalColumns)
+  .omit(storageFields)
+  .safeExtend({
+    links: z.array(linkMetaSchema).optional(),
+    recurrence: taskRecurrenceSchema.nullable().optional(),
+  });
 
-export type TaskSelect = typeof taskTable.$inferSelect;
+export type TaskSelect = z.infer<typeof taskSelectSchema>;
 export type TaskInsert = Omit<typeof taskTable.$inferInsert, "id">;
 export type TaskUpdate = z.infer<typeof taskUpdateSchema>;

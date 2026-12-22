@@ -1,0 +1,304 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ddc68e18-d74c-4070-8296-7a9a1d618ab6",
+  "prevIds": [
+    "c50260f0-8a6d-4737-870c-ca173f3379c1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "template_id"
+      ],
+      "writes": [
+        "s|col|public.task.template_id",
+        "n|col|public.task.template_id",
+        "e|col|public.task.template_id"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "series_id"
+      ],
+      "writes": [
+        "s|col|public.task.series_id",
+        "n|col|public.task.series_id",
+        "e|col|public.task.series_id"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "original_date"
+      ],
+      "writes": [
+        "s|col|public.task.original_date",
+        "n|col|public.task.original_date",
+        "e|col|public.task.original_date"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "skipped"
+      ],
+      "writes": [
+        "s|col|public.task.skipped",
+        "n|col|public.task.skipped",
+        "e|col|public.task.skipped"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "task"
+      ],
+      "writes": [
+        "s|uq|public.task.task_template_owner",
+        "n|uq|public.task.task_template_owner",
+        "e|uq|public.task.task_template_owner",
+        "n|con|public.task.task_template_owner",
+        "n|rel|public.task_template_owner"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public",
+        "n|col|public.task.user_id",
+        "n|col|public.task.template_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "task"
+      ],
+      "writes": [
+        "s|uq|public.task.task_original_slot",
+        "n|uq|public.task.task_original_slot",
+        "e|uq|public.task.task_original_slot",
+        "n|con|public.task.task_original_slot",
+        "n|rel|public.task_original_slot"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public",
+        "n|col|public.task.series_id",
+        "n|col|public.task.original_date"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "task"
+      ],
+      "writes": [
+        "s|fk|public.task.task_series_owner",
+        "n|fk|public.task.task_series_owner",
+        "e|fk|public.task.task_series_owner",
+        "n|con|public.task.task_series_owner"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public",
+        "n|tbl|public.task",
+        "n|sch|public",
+        "n|col|public.task.user_id",
+        "n|col|public.task.series_id",
+        "n|col|public.task.user_id",
+        "n|col|public.task.template_id",
+        "e|uniqueness|public.task.template_id.user_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "task"
+      ],
+      "writes": [
+        "s|ck|public.task.task_occurrence_shape",
+        "n|ck|public.task.task_occurrence_shape",
+        "e|ck|public.task.task_occurrence_shape",
+        "n|con|public.task.task_occurrence_shape"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public",
+        "n|col|public.task.series_id",
+        "n|col|public.task.original_date",
+        "n|col|public.task.skipped",
+        "n|col|public.task.recurrence",
+        "n|col|public.task.series_master_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "template_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "case when series_master_id is null and recurrence is not null and start_date is not null then id end",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "series_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "original_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "skipped",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "task_series_owner",
+        "nameExplicit": true,
+        "columns": [
+          "user_id",
+          "series_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "task",
+        "columnsTo": [
+          "user_id",
+          "template_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "task_template_owner",
+        "nameExplicit": true,
+        "columns": [
+          "user_id",
+          "template_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "task_original_slot",
+        "nameExplicit": true,
+        "columns": [
+          "series_id",
+          "original_date"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "task_occurrence_shape",
+        "value": "\n      (\"series_id\" is null and \"original_date\" is null and not \"skipped\")\n      or\n      (\"series_id\" is not null and \"original_date\" is not null\n        and \"recurrence\" is null and \"series_master_id\" is null)\n    ",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

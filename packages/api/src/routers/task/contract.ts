@@ -79,6 +79,22 @@ export const datedRecurrenceSchema = taskRecurrenceSchema.refine(
     rule.until === undefined || z.iso.date().safeParse(rule.until).success
 );
 
+const seriesFields = {
+  seriesMasterId: true,
+  isException: true,
+  recurrence: true,
+} as const;
+export const newSeriesSchema = clientTaskInsertSchema
+  .omit(seriesFields)
+  .extend({
+    startDate: plainDateSchema,
+    recurrence: datedRecurrenceSchema,
+  });
+
+export const occurrencePatchSchema = clientTaskUpdateSchema
+  .omit(seriesFields)
+  .strict();
+
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 
 /**
