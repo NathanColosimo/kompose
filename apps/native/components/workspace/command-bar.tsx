@@ -91,8 +91,8 @@ function BarCard({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const list = useRef<ScrollViewInstance>(null);
-  /** Every row's, which grows with the text size. */
-  const rowHeight = useRef(0);
+  /** Where each row starts, by its key: they grow with the text size. */
+  const rowTops = useRef(new Map<string, number>());
   const listHeight = Math.min(LIST_MAX_PT, window.height * 0.4);
   const query = text.trim();
   const type = (next: string) => {
@@ -158,7 +158,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
     setHighlighted(next);
     list.current?.scrollTo({
       animated: false,
-      y: next * rowHeight.current - listHeight / 2,
+      y: (rowTops.current.get(rows[next]?.key ?? "") ?? 0) - listHeight / 2,
     });
   };
   useShortcuts(
@@ -231,7 +231,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
                   )}
                   key={item.key}
                   onLayout={(event) => {
-                    rowHeight.current = event.nativeEvent.layout.height;
+                    rowTops.current.set(item.key, event.nativeEvent.layout.y);
                   }}
                   onPress={item.run}
                   style={HOVER}
