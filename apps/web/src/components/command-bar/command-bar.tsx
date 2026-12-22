@@ -1,6 +1,5 @@
 "use client";
 
-import type { Task } from "@kompose/api/routers/task/contract";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
@@ -8,6 +7,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
@@ -40,7 +40,7 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
             key={added.addedAt}
             task={added.task}
           >
-            <OpenAddedTask task={added.saved} />
+            <OpenAddedTask id={added.savedId} />
           </AddedNotice>
         )}
       </div>
@@ -48,8 +48,14 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
   );
 }
 
-/** Goes to the task and opens its editor. There once the task is saved. */
-function OpenAddedTask({ task }: { task: Task | undefined }) {
+/**
+ * Goes to the task and opens its editor. There once the task is saved, until
+ * it's deleted.
+ */
+function OpenAddedTask({ id }: { id: string | undefined }) {
+  const task = useAtomValue(tasksQueryAtom).data?.find(
+    (each) => each.id === id
+  );
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
@@ -98,7 +104,8 @@ export function CommandBar() {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
-        className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        // Higher in a short window, which the bar would run out of.
+        className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md [@media(max-height:37.5rem)]:top-2"
         onEscapeKeyDown={handleEscapeKeyDown}
         showCloseButton={false}
       >

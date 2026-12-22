@@ -15,7 +15,6 @@ import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
 const CARD =
@@ -113,7 +112,7 @@ export function AddedNotice({
     <div
       className={cn(
         CARD,
-        "fade-in-0 animate-in flex-row items-center gap-3 duration-200",
+        "flex-row items-center gap-3 transition-opacity duration-200 starting:opacity-0",
         className
       )}
     >
@@ -122,11 +121,10 @@ export function AddedNotice({
           Added “{title}”
         </p>
         <p className="text-muted-foreground flex items-center gap-1.5">
-          <Icon className="size-3.5" />
+          <Icon className="size-3.5 shrink-0" />
           {where}
           {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
-          {dueDate &&
-            ` · Due ${formatPlainDate(dueDate, { day: "numeric", month: "short", weekday: "short" })}`}
+          {dueDate && ` · Due ${formatDayLabel(dueDate, today)}`}
         </p>
       </div>
       {children}

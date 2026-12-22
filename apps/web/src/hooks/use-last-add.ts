@@ -14,7 +14,7 @@ export function useLastAdd(seenAt: number) {
   return {
     addedAt: last.submittedAt,
     // TanStack can't type what the mutation with that key sends and gets.
-    saved: (last.data as Task[] | undefined)?.at(0),
+    savedId: (last.data as Task[] | undefined)?.at(0)?.id,
     task: last.variables as CreateTaskInput,
   };
 }
