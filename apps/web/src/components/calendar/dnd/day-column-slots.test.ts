@@ -116,6 +116,7 @@ test("the list takes a task's block, and the all-day row an event", () => {
   expect(drop(row, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 500, y: 70 })).toBe("all-day");
-  // Over the day's name, not a time hidden behind it.
+  // Over a day's name, not a time hidden behind it.
   expect(drop(event, card, { x: 500, y: 40 })).toBeUndefined();
+  expect(drop(block, card, { x: 500, y: 70 })).toBeUndefined();
 });

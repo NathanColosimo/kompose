@@ -1,17 +1,10 @@
 import { atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
-import type { Temporal } from "temporal-polyfill";
-import type { DragData } from "./types";
+import type { DragData, TimeRange } from "./types";
 
 /** Where the dragged item goes if it's let go now. */
 export type Landing =
-  | {
-      type: "hours";
-      end: Temporal.ZonedDateTime;
-      start: Temporal.ZonedDateTime;
-      /** The time the dragged block's top, or its dragged edge, is at. */
-      target: Temporal.ZonedDateTime;
-    }
+  | ({ type: "hours" } & TimeRange)
   /** The all-day row, this many days from the item's own. */
   | { type: "all-day"; days: number };
 

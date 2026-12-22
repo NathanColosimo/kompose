@@ -4,6 +4,11 @@ import type { Temporal } from "temporal-polyfill";
 
 export type DragDirection = "start" | "end";
 
+export interface TimeRange {
+  end: Temporal.ZonedDateTime;
+  start: Temporal.ZonedDateTime;
+}
+
 export interface DayColumnDropData {
   date: Temporal.PlainDate;
   timeZone: string;

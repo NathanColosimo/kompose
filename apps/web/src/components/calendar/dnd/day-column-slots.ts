@@ -53,18 +53,19 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   }
   const ofType = (type: string | undefined) =>
     args.droppableContainers.filter((c) => c.data.current?.type === type);
-  const allDay = data.type === "google-event" ? ofType("all-day") : [];
+  const allDay = ofType("all-day");
   const list =
     data.type === "task" && data.grabOffsetMinutes !== undefined
       ? ofType(undefined)
       : [];
   const over = pointerWithin({
     ...args,
-    droppableContainers: [...list, ...allDay],
+    droppableContainers: data.type === "google-event" ? allDay : list,
   });
   // Above the hours, a miss must not snap to a slot behind the header.
   const header = allDay[0] && args.droppableRects.get(allDay[0].id);
-  if (over.length > 0 || (header && pointer.y < header.bottom)) {
+  const isAbove = header && pointer.y < header.bottom;
+  if (over.length > 0 || (isAbove && !("direction" in data))) {
     return over;
   }
 

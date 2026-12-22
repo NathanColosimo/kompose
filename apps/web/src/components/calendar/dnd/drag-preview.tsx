@@ -34,7 +34,9 @@ export function DragPreview({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-auto absolute inset-x-px rounded-md shadow-lg",
+        // `before:` keeps the cursor where the pointer can be off the item: in
+        // the day's free strip, on the hour labels, half a slot up or down.
+        "pointer-events-auto absolute inset-x-px rounded-md shadow-lg before:absolute before:-inset-x-16 before:-inset-y-3",
         "direction" in data ? "cursor-ns-resize" : "cursor-grabbing"
       )}
       data-dragged=""
@@ -57,11 +59,14 @@ export function DragPreview({
   );
 }
 
-/** Keeps a chip beside the pointer without a render for every move. */
+/**
+ * Keeps a chip beside the pointer, inside the window, without a render for
+ * every move.
+ */
 function followPointer(chip: HTMLElement | null) {
   const follow = (event: PointerEvent) => {
     if (chip) {
-      chip.style.translate = `${event.clientX + 8}px ${event.clientY + 8}px`;
+      chip.style.translate = `min(${event.clientX + 8}px, 100vw - 100% - 8px) min(${event.clientY + 8}px, 100vh - 100% - 8px)`;
     }
   };
   window.addEventListener("pointermove", follow);
@@ -86,17 +91,22 @@ export function DragChip() {
   return (
     <div
       className={cn(
-        "bg-popover text-popover-foreground pointer-events-none fixed top-0 left-0 z-50 max-w-60 -translate-full rounded px-2 py-1 text-xs shadow-lg",
+        // Over everything, so the hand stays closed whatever it crosses.
+        "fixed inset-0 z-50 cursor-grabbing",
         landing === undefined || landing?.type === "hours" ? "invisible" : ""
       )}
-      ref={followPointer}
     >
-      <div className="truncate">{title || "(No title)"}</div>
-      {dates ? (
-        <div className="text-muted-foreground whitespace-nowrap">
-          {formatAllDayWhen(dates.first, dates.last)}
-        </div>
-      ) : null}
+      <div
+        className="bg-popover text-popover-foreground absolute top-0 left-0 max-w-60 -translate-full rounded px-2 py-1 text-xs shadow-lg"
+        ref={followPointer}
+      >
+        <div className="truncate">{title || "(No title)"}</div>
+        {dates ? (
+          <div className="text-muted-foreground whitespace-nowrap">
+            {formatAllDayWhen(dates.first, dates.last)}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

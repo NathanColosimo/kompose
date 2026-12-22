@@ -47,8 +47,7 @@ import { DragChip } from "./dnd/drag-preview";
 import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
   buildAllDayUpdate,
-  buildGoogleMoveUpdate,
-  buildGoogleResizeUpdate,
+  buildGoogleTimedUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
   buildTaskUnscheduleUpdate,
@@ -59,7 +58,7 @@ import { startEdgeScroll } from "./dnd/edge-scroll";
 import { MINUTES_STEP } from "./dnd/helpers";
 import type { Landing } from "./dnd/moving-item";
 import { dragAtom, draggedDataAtom } from "./dnd/moving-item";
-import type { ActiveGoogleEventData, DragData } from "./dnd/types";
+import type { ActiveGoogleEventData, DragData, TimeRange } from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 
 /** A recurring task's drop, waiting for its scope. */
@@ -113,7 +112,7 @@ function landingOn(
         ? start.add({ minutes: MINUTES_STEP })
         : start;
     const range = draggedRange(data, target);
-    return range ? { type: "hours", target, ...range } : undefined;
+    return range ? { type: "hours", ...range } : undefined;
   }
   if ("direction" in data) {
     return;
@@ -239,22 +238,15 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleTaskResizeDrop = useCallback(
-    (payload: {
-      task: Task;
-      targetDateTime: Temporal.ZonedDateTime;
-      direction: "start" | "end";
-    }) => {
-      const update = buildTaskResizeUpdate({
-        ...payload,
-        timeZone,
-      });
+    (data: Extract<DragData, { type: "task-resize" }>, landing: TimeRange) => {
+      const update = buildTaskResizeUpdate(data, landing);
       if (!update) {
         return;
       }
 
-      if (payload.task.seriesMasterId && payload.task.startDate) {
+      if (data.task.seriesMasterId && data.task.startDate) {
         setPendingUpdate({
-          subject: taskDropSubject(payload.task, update, timeZone),
+          subject: taskDropSubject(data.task, update, timeZone),
           update,
         });
         setTaskScope("this");
@@ -313,29 +305,17 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleSlotDrop = useCallback(
-    (
-      data: DragData,
-      { start, target }: Extract<Landing, { type: "hours" }>
-    ) => {
+    (data: DragData, landing: TimeRange) => {
       switch (data.type) {
         case "task":
-          handleTaskMoveDrop(data.task, start);
+          handleTaskMoveDrop(data.task, landing.start);
           return;
         case "task-resize":
-          handleTaskResizeDrop({
-            direction: data.direction,
-            targetDateTime: target,
-            task: data.task,
-          });
+          handleTaskResizeDrop(data, landing);
           return;
         case "google-event":
-          saveGoogleDrop(data, buildGoogleMoveUpdate(data, start));
-          return;
         case "google-event-resize":
-          saveGoogleDrop(
-            data,
-            buildGoogleResizeUpdate({ data, targetDateTime: target })
-          );
+          saveGoogleDrop(data, buildGoogleTimedUpdate(data, landing));
           return;
         default:
           return;
@@ -360,13 +340,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragEnd = useCallback(
-    ({ over }: DragEndEvent) => {
-      const drag = store.get(dragAtom);
+    ({ active, over }: DragEndEvent) => {
+      const landing = store.get(dragAtom)?.landing;
       endDrag();
-      if (!drag) {
-        return;
-      }
-      const { data, landing } = drag;
+      // As it is now, with what changed elsewhere since the drag began.
+      const data = active.data.current as DragData;
       if (landing?.type === "hours") {
         handleSlotDrop(data, landing);
       } else if (landing && data.type === "google-event") {
