@@ -49,6 +49,18 @@ function rowsFor(items: ChecklistItem[], rows: Row[] = []): Row[] {
   });
 }
 
+/**
+ * Once the press that took the focus is over: what it's on, such as Save,
+ * would move up from under it and miss the click.
+ */
+function afterPress(then: () => void) {
+  if (document.querySelector(":active")) {
+    window.addEventListener("click", then, { once: true });
+  } else {
+    then();
+  }
+}
+
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 const FIELD =
@@ -87,7 +99,13 @@ export function TaskChecklist({
   // subtask failed. What is being typed in "Add item" stays there.
   if (!sameItems(items, writtenItems(rows, adding))) {
     const isAdding = sameItems(items.slice(-1), writtenItems([], adding));
-    setRows(rowsFor(isAdding ? items.slice(0, -1) : items, rows));
+    const nextRows = rowsFor(isAdding ? items.slice(0, -1) : items, rows);
+    // A field cleared to be typed in anew stays too.
+    const blank = rows.findIndex((row) => !row.text.trim());
+    if (blank !== -1) {
+      nextRows.splice(blank, 0, ...rows.slice(blank, blank + 1));
+    }
+    setRows(nextRows);
     if (!isAdding) {
       setAdding("");
     }
@@ -177,11 +195,15 @@ export function TaskChecklist({
                 key={row.key}
                 onBlur={() => {
                   const text = row.text.trim();
-                  if (!text) {
-                    remove(row.key);
+                  if (text) {
+                    changeRow(row.key, { text });
                     return;
                   }
-                  changeRow(row.key, { text });
+                  afterPress(() =>
+                    setRows((current) =>
+                      current.filter((each) => each.key !== row.key)
+                    )
+                  );
                 }}
                 onDone={(isDone) =>
                   changeRow(row.key, { done: isDone }, onArrange)
@@ -216,7 +238,6 @@ export function TaskChecklist({
         <input
           aria-label="Add checklist item"
           className={FIELD}
-          onBlur={add}
           onChange={(event) => change(rows, oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {

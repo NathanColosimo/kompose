@@ -10,6 +10,7 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import { refreshQueries } from "../refresh-queries";
 import { useTaskChecklist } from "./use-task-checklist";
 import { useTasksQuery } from "./use-tasks";
 
@@ -51,26 +52,28 @@ const onSubtaskFailed = mock();
 let checklist: ReturnType<typeof useTaskChecklist>;
 let shown: string;
 function Form() {
-  const [description, setDescription] = useState(LIST);
+  const { data } = useTasksQuery();
+  const task = data?.find(({ id }) => id === "trip") ?? null;
+  const [description, setDescription] = useState(task?.description ?? "");
   shown = description;
   checklist = useTaskChecklist({
     changeDescription: setDescription,
     description,
     onSubtaskFailed,
-    task: useTasksQuery().data?.find(({ id }) => id === "trip") ?? null,
+    task,
   });
   return null;
 }
 
 /** A form over `trip`, the lists saved from it, and its creates to answer. */
-async function openForm() {
+async function openForm(description = LIST) {
   const creates: PromiseWithResolvers<Task[]>[] = [];
   const saves: string[] = [];
-  let server = trip;
+  const server = { changes: [] as string[], trip: { ...trip, description } };
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } },
   });
-  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip]);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [server.trip]);
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
@@ -82,12 +85,19 @@ async function openForm() {
           return created.promise;
         }
         if (method === "update") {
-          const { description } = (input as { task: Pick<Task, "description"> })
-            .task;
-          saves.push(description ?? "");
-          server = { ...server, description };
+          const { task } = input as { task: { description: string } };
+          saves.push(task.description);
+          server.trip = { ...server.trip, ...task };
         }
-        return Promise.resolve([server]);
+        const change = server.changes.shift();
+        if (change === undefined) {
+          return Promise.resolve([server.trip]);
+        }
+        setTimeout(() => {
+          server.trip = { ...server.trip, description: change };
+          refreshQueries(client, TASKS_QUERY_KEY);
+        }, 0);
+        return new Promise(() => undefined);
       },
     }),
   });
@@ -100,7 +110,7 @@ async function openForm() {
       </Provider>
     );
   });
-  return { creates, saves };
+  return { client, creates, saves, server };
 }
 
 const without = (text: string) =>
@@ -132,13 +142,54 @@ test("an item whose subtask fails after another is ticked goes back, and stays s
   expect(saves).toEqual([shown]);
 });
 
-test("two items whose subtasks both fail go back in order", async () => {
-  const { creates, saves } = await openForm();
-  await make("Book the ferry");
+test("another device's notes survive an item leaving the list", async () => {
+  const { client, creates, saves, server } = await openForm();
   await make("Pack");
-  expect(shown).toBe("- [ ] Call Ana\n\nFrom Ana");
+  // Each lands while the list is read, and has it read again.
+  server.changes = [`${LIST}\nFrom Sam`, `${LIST}\nFrom Sam and Kim`];
+  const untilIdle = async (): Promise<void> => {
+    await settle(() => undefined);
+    if (client.isFetching() + client.isMutating() > 0) {
+      await untilIdle();
+    }
+  };
+  creates[0]?.resolve([]);
+  await untilIdle();
+  expect(saves).toEqual([
+    "- [ ] Book the ferry\n- [ ] Call Ana\n\nFrom Ana\nFrom Sam and Kim",
+  ]);
+});
+
+test("a tick made just as a failed item comes back leaves it there", async () => {
+  const { creates } = await openForm();
+  await make("Pack");
+  // As a press finds it that lands before the next drawing.
+  const { arrangeChecklist } = checklist;
+  const ticked = shown.replace("[ ] Book", "[x] Book");
   await settle(() => creates[0]?.reject(new Error("fetch failed: offline")));
-  await settle(() => creates[1]?.reject(new Error("fetch failed: offline")));
-  expect(shown).toBe(LIST);
-  expect(saves).toEqual([]);
+  await act(() => arrangeChecklist(ticked));
+  expect(shown).toBe(LIST.replace("[ ] Book", "[x] Book"));
+});
+
+test("on an agent's list, a tick is saved while another item is on its way", async () => {
+  const { saves } = await openForm(
+    "* [ ] Book the ferry\n* [ ] Pack\nFrom Ana"
+  );
+  await make("Pack");
+  await settle(() => checklist.arrangeChecklist("- [x] Book the ferry"));
+  expect(saves).toEqual(["- [x] Book the ferry\n- [ ] Pack"]);
+});
+
+test("of two items with the same text, the one made a subtask leaves", async () => {
+  const { creates, saves } = await openForm(
+    "- [x] Pack\n- [ ] Eat\n- [ ] Pack"
+  );
+  await act(() => {
+    checklist.makeSubtask(
+      { done: false, text: "Pack" },
+      "- [x] Pack\n- [ ] Eat"
+    );
+  });
+  await settle(() => creates[0]?.resolve([]));
+  expect(saves).toEqual(["- [x] Pack\n- [ ] Eat"]);
 });

@@ -5,9 +5,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import type { ChecklistItem, TakenItem } from "../checklist";
-import { takenItem, withItem, withoutItem } from "../checklist";
+import {
+  readChecklist,
+  takenItem,
+  withItem,
+  withoutItem,
+  writeChecklist,
+} from "../checklist";
 import { errorMessage } from "../errors";
 import { useTaskMutations } from "./use-tasks";
+
+/** An agent's list, such as "* [X] Pack", as the form writes it. */
+function asWritten(description: string) {
+  const { items, notes } = readChecklist(description);
+  return writeChecklist(items, notes);
+}
 
 /**
  * The checklist in a task's form. An item that becomes a subtask leaves the
@@ -41,10 +53,32 @@ export function useTaskChecklist({
   function withMovingItems(shown: string) {
     return movingItems
       .filter(
-        ({ item, wasSaved }) =>
-          !wasSaved || withoutItem(saved, item.text) !== saved
+        ({ item, wasSaved }) => !wasSaved || withoutItem(saved, item) !== saved
       )
       .reduceRight(withItem, shown);
+  }
+
+  /** A live update stops a read and starts the next, so it waits for the last. */
+  async function readSaved(id: string): Promise<string> {
+    await queryClient.refetchQueries(
+      { queryKey: TASKS_QUERY_KEY },
+      { cancelRefetch: false }
+    );
+    if (queryClient.isFetching({ queryKey: TASKS_QUERY_KEY }) > 0) {
+      return readSaved(id);
+    }
+    const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+    return tasks?.find((each) => each.id === id)?.description ?? "";
+  }
+
+  /**
+   * Shows `next`, made from `description`. An item whose subtask failed can
+   * have come back since that was drawn, and stays.
+   */
+  function showNext(next: string) {
+    changeDescription((current) =>
+      current === description ? next : withMovingItems(next)
+    );
   }
 
   /**
@@ -52,14 +86,14 @@ export function useTaskChecklist({
    * Over unsaved notes or items it waits for Save with them.
    */
   function arrangeChecklist(arranged: string) {
-    if (task && withMovingItems(description) === saved) {
+    if (task && asWritten(withMovingItems(description)) === asWritten(saved)) {
       updateTask.mutate({
         id: task.id,
         scope: "this",
         task: { description: withMovingItems(arranged) },
       });
     }
-    changeDescription(() => arranged);
+    showNext(arranged);
   }
 
   /** `left` is the form's description without the item. */
@@ -70,10 +104,10 @@ export function useTaskChecklist({
     const { id } = task;
     const moving = {
       ...takenItem(withMovingItems(description), item),
-      wasSaved: withoutItem(saved, item.text) !== saved,
+      wasSaved: withoutItem(saved, item) !== saved,
     };
     setMovingItems((current) => [...current, moving]);
-    changeDescription(() => left);
+    showNext(left);
     const error = await createTask
       .mutateAsync({
         failureMessage: null,
@@ -98,12 +132,10 @@ export function useTaskChecklist({
       );
       return;
     }
-    // As it is now: more can have been saved since, or the form left.
-    const list =
-      queryClient
-        .getQueryData<Task[]>(TASKS_QUERY_KEY)
-        ?.find((each) => each.id === id)?.description ?? "";
-    const shorter = withoutItem(list, item.text);
+    // As it is now: more can have been saved since, here or on another device,
+    // or the form left.
+    const list = await readSaved(id);
+    const shorter = withoutItem(list, item);
     if (shorter !== list) {
       // A failure has been shown, and leaves Save to try again.
       await updateTask
