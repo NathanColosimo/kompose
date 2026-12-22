@@ -33,11 +33,16 @@ export const TimeGutter = memo(function TimeGutterInner({
     showsNow && Math.abs(hour * PIXELS_PER_HOUR - nowTop) < NOW_PILL_HEIGHT;
 
   return (
-    <div className={cn("relative flex w-16 shrink-0 flex-col", className)}>
+    <div
+      className={cn(
+        "phone:w-12 relative flex w-16 shrink-0 flex-col",
+        className
+      )}
+    >
       {hours.map((hour) => (
         <div
           className={cn(
-            "text-muted-foreground relative flex justify-end pr-2 text-[11px] tabular-nums",
+            "text-muted-foreground phone:pr-1.5 relative flex justify-end pr-2 text-[11px] tabular-nums",
             hour === 0 ? "items-start" : "items-center"
           )}
           key={hour}

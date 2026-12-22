@@ -1,35 +1,36 @@
 "use client";
 
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { usePathname, useRouter } from "next/navigation";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
+import { flushSync } from "react-dom";
 import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
+import { PhoneBar } from "@/components/phone-bar";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
-import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
-  isNarrowViewportAtom,
+  isPhoneAtom,
+  phoneLayoutAtom,
   SIDEBAR_LEFT_WIDTH,
-  sidebarLeftNarrowOpenAtom,
 } from "@/state/sidebar";
 
 /** Its own component, so task and tag updates don't re-render the layout. */
@@ -70,6 +71,8 @@ export default function DashboardLayout({
   const sessionUser = session?.user;
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
+  const isPhone = useAtomValue(isPhoneAtom);
+  const setPhoneLayout = useSetAtom(phoneLayoutAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
@@ -79,47 +82,63 @@ export default function DashboardLayout({
   useLayoutEffect(() => {
     const updateWidth = () => {
       setViewportWidth(window.innerWidth);
+      const layout = getComputedStyle(document.documentElement)
+        .getPropertyValue("--phone")
+        .trim();
+      setPhoneLayout(
+        layout === "upright" || layout === "sideways" ? layout : null
+      );
     };
 
-    updateWidth();
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, [setViewportWidth]);
+    // Drawn within the event: React would otherwise wait a frame, in which a
+    // turned phone shows the days that fit before.
+    const handleResize = () => flushSync(updateWidth);
 
-  // Below the md breakpoint the task panel would leave the calendar about
-  // one cramped day, so it folds each time the window narrows. The saved
-  // choice is untouched; see sidebarLeftOpenAtom.
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
-  const [narrowOpen, setNarrowOpen] = useAtom(sidebarLeftNarrowOpenAtom);
-  // There the open task panel is the whole view, a list; the calendar
-  // behind it is clipped and inert, so it neither widens the page nor takes
-  // Tab, and keeps its place for when the list closes.
-  const showsTaskList = isNarrow && narrowOpen;
-  // The calendar or page takes over from that list whenever it's asked for:
-  // on leaving the calendar (Settings shows), and on a request to create an
-  // event or open a task on the calendar, since their popovers anchor in it.
-  // Those requests come from the command bar, the "c" key and the desktop
-  // app. Arriving at the calendar keeps the list, which a request for an
-  // Inbox task may just have opened.
-  const pathname = usePathname();
-  const createEventRequestedAt = useAtomValue(createEventRequestedAtom);
-  const calendarTaskRequested =
-    useAtomValue(commandBarTaskOpenRequestAtom)?.target === "calendar";
+    updateWidth();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [setPhoneLayout, setViewportWidth]);
+
+  // A phone's keyboard covers the page without shrinking it, which CSS can't
+  // see: an editor's sheet stands on it (index.css).
   useEffect(() => {
-    if (pathname !== "/dashboard") {
-      setNarrowOpen(false);
+    const viewport = window.visualViewport;
+    if (!(isPhone && viewport)) {
+      return;
     }
-  }, [pathname, setNarrowOpen]);
-  useEffect(() => {
-    if (createEventRequestedAt !== null || calendarTaskRequested) {
-      setNarrowOpen(false);
-    }
-  }, [calendarTaskRequested, createEventRequestedAt, setNarrowOpen]);
-  useEffect(() => {
-    if (isNarrow) {
-      setNarrowOpen(false);
-    }
-  }, [isNarrow, setNarrowOpen]);
+    // How far someone pinched in, from 1. Safari's `scale` has its page zoom in
+    // it as well.
+    const getPinch = () =>
+      Math.max(document.documentElement.clientWidth / viewport.width, 1);
+    // Safari also scrolls the page to show the field, which would lift the
+    // sheet twice. (Pinched, the view is where someone moved it.)
+    const holdPage = () => {
+      if (getPinch() < 1.01 && document.querySelector(".phone-sheet")) {
+        window.scrollTo(0, 0);
+      }
+    };
+    const updateHeight = () => {
+      // Pinching shrinks the viewport too.
+      const height = Math.round(viewport.height * getPinch());
+      document.body.style.setProperty("--visible-height", `${height}px`);
+      holdPage();
+      if (getPinch() < 1.01) {
+        // The field typed in can end up under the keyboard or the buttons.
+        document
+          .querySelector(".phone-sheet :focus")
+          ?.scrollIntoView({ block: "nearest" });
+      }
+    };
+    viewport.addEventListener("resize", updateHeight);
+    viewport.addEventListener("scroll", holdPage);
+    return () => {
+      viewport.removeEventListener("resize", updateHeight);
+      viewport.removeEventListener("scroll", holdPage);
+      document.body.style.removeProperty("--visible-height");
+    };
+  }, [isPhone]);
+
+  const showsTaskList = useShowsTaskList();
 
   useEffect(() => {
     if (!(sessionUser && isDesktopRuntime())) {
@@ -171,7 +190,7 @@ export default function DashboardLayout({
 
   return (
     <div
-      className="flex h-svh flex-col"
+      className="phone:h-dvh phone-sideways:flex-row-reverse flex h-svh flex-col"
       data-dashboard-layout
       style={
         {
@@ -180,17 +199,15 @@ export default function DashboardLayout({
       }
       suppressHydrationWarning
     >
-      <AppHeader user={sessionUser} />
+      <AppHeader />
 
       <SidebarProvider
-        className="min-h-0 flex-1"
+        className="phone:relative min-h-0 min-w-0 flex-1"
         style={
           {
             // Keep a stable left-sidebar width while the calendar region
-            // clamps itself. In a narrow window there's no room for both,
-            // so the open task panel takes the whole width (a list), and
-            // its rail icon goes back to the calendar.
-            "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
+            // clamps itself.
+            "--sidebar-width": SIDEBAR_LEFT_WIDTH,
           } as React.CSSProperties
         }
       >
@@ -201,15 +218,17 @@ export default function DashboardLayout({
           <TaskQuestionDialog />
           <TaskParserPreload />
           <SidebarLeft />
+          {/* Under a phone's task list the calendar keeps its scroll place. */}
           <SidebarInset
-            className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
-            inert={showsTaskList}
+            className="phone:isolate min-w-0"
+            inert={isPhone && showsTaskList}
           >
             {children}
           </SidebarInset>
           <SidebarRight />
         </CalendarDndProvider>
       </SidebarProvider>
+      <PhoneBar />
     </div>
   );
 }

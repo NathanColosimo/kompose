@@ -1,8 +1,9 @@
 "use client";
-import { Plus } from "lucide-react";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { useAtomValue } from "jotai";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -10,28 +11,64 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import type { SidebarLeftViewSelection } from "@/state/sidebar";
+import {
+  sidebarLeftViewSelectionAtom,
+  todayListDateAtom,
+} from "@/state/sidebar";
 import { TaskCreateForm } from "./task-edit-popover";
 
-export function CreateTaskForm({
-  defaultDueDate,
-  defaultTagIds = [],
-  defaultStartDate,
-}: {
+interface NewTaskDefaults {
   /** Null for none; the day after the start when left out. */
   defaultDueDate?: Temporal.PlainDate | null;
-  defaultTagIds?: string[];
   defaultStartDate: Temporal.PlainDate | null;
-}) {
+  defaultTagIds?: string[];
+}
+
+/**
+ * A new task lands in the open list: the Inbox holds tasks without a start
+ * date, a tag's list starts them today, and Upcoming's + makes a task for
+ * tomorrow with no due date, as on the phone.
+ */
+function newTaskDefaults(
+  selection: SidebarLeftViewSelection,
+  todayListDate: Temporal.PlainDate,
+  today: Temporal.PlainDate
+): NewTaskDefaults {
+  if (selection.type === "tag") {
+    return { defaultStartDate: today, defaultTagIds: [selection.tagId] };
+  }
+  switch (selection.id) {
+    case "inbox":
+      return { defaultStartDate: null };
+    case "today":
+      return { defaultStartDate: todayListDate };
+    case "upcoming":
+      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
+    default:
+      return selection.id satisfies never;
+  }
+}
+
+/** A new task for the open list. The trigger is a button that opens it. */
+export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const {
+    defaultDueDate,
+    defaultStartDate,
+    defaultTagIds = [],
+  } = newTaskDefaults(
+    useAtomValue(sidebarLeftViewSelectionAtom),
+    useAtomValue(todayListDateAtom),
+    useAtomValue(todayPlainDateAtom)
+  );
   return (
     <Dialog onOpenChange={setOpen} open={open}>
-      <DialogTrigger asChild>
-        <Button className="size-8" size="icon" variant="ghost">
-          <Plus className="size-4" />
-          <span className="sr-only">Create Task</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        className="phone-sheet max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]"
+        overlayClassName="phone-sheet-dim"
+      >
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>

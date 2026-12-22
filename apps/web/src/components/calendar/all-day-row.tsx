@@ -61,7 +61,7 @@ export function AllDayRow({
         ))}
       </div>
       <div
-        className="relative grid min-h-7 gap-y-1 py-1"
+        className="relative grid min-h-7.5 gap-y-1 py-1"
         style={{
           gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
         }}

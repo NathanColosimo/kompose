@@ -1,5 +1,10 @@
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
+import type { Temporal } from "temporal-polyfill";
 
 export type SidebarLeftBaseViewId = "inbox" | "today" | "upcoming";
 
@@ -47,7 +52,8 @@ export const SIDEBAR_RIGHT_WIDTH = toCssClamp(SIDEBAR_RIGHT);
  * Keep these in px so breakpoints are deterministic.
  */
 const SIDEBAR_LEFT_ICON_WIDTH_PX = 48; // 3rem
-const CALENDAR_TIME_GUTTER_WIDTH_PX = 64; // w-16
+// w-16. A phone has w-12, plus its bar when it is on its side.
+const CALENDAR_TIME_GUTTER_WIDTH_PX = 64;
 const CALENDAR_DAY_MIN_WIDTH_PX = 138;
 const MIN_DAYS_WHEN_RIGHT_DOCKED = 3;
 
@@ -75,13 +81,18 @@ function getCalendarDayCapacity(calendarRegionWidthPx: number) {
  * The result drives day clamping and docked-vs-overlay right sidebar behavior.
  */
 function computeDashboardResponsiveLayout(args: {
+  isPhone: boolean;
   leftSidebarOpen: boolean;
   rightSidebarDockRequested: boolean;
   viewportWidth: number;
 }): DashboardResponsiveLayout {
-  const leftSidebarWidth = args.leftSidebarOpen
+  let leftSidebarWidth = args.leftSidebarOpen
     ? resolveClampPx(SIDEBAR_LEFT, args.viewportWidth)
     : SIDEBAR_LEFT_ICON_WIDTH_PX;
+  if (args.isPhone) {
+    // The panel lies over the calendar, which has the whole width under it.
+    leftSidebarWidth = 0;
+  }
 
   const mainRegionWidth = Math.max(0, args.viewportWidth - leftSidebarWidth);
   const maxDaysWithoutRightSidebar = getCalendarDayCapacity(mainRegionWidth);
@@ -91,7 +102,7 @@ function computeDashboardResponsiveLayout(args: {
   );
 
   const canDockRightSidebar =
-    maxDaysWithDockedRight >= MIN_DAYS_WHEN_RIGHT_DOCKED;
+    !args.isPhone && maxDaysWithDockedRight >= MIN_DAYS_WHEN_RIGHT_DOCKED;
   const isDockedRightSidebarActive =
     args.rightSidebarDockRequested && canDockRightSidebar;
   const maxDaysForCurrentLayout = Math.max(
@@ -128,31 +139,25 @@ const sidebarLeftPreferenceAtom = atomWithStorage<boolean>(
   { getOnInit: false }
 );
 
-/** Below this width the task panel folds to its icon strip (Tailwind's md). */
-const NARROW_VIEWPORT_PX = 768;
+/** Which phone layout the window gets, if any: index.css has the rule. */
+export const phoneLayoutAtom = atom<"upright" | "sideways" | null>(null);
 
-export const isNarrowViewportAtom = atom((get) => {
-  const width = get(dashboardViewportWidthAtom);
-  return width > 0 && width < NARROW_VIEWPORT_PX;
-});
+export const isPhoneAtom = atom((get) => get(phoneLayoutAtom) !== null);
 
-/**
- * Whether the panel is open while the window is narrow. It isn't saved, and
- * resets to folded each time the window narrows (see the dashboard layout).
- */
+/** Whether the phone layout shows the task list instead of the calendar. */
 export const sidebarLeftNarrowOpenAtom = atom(false);
 
 /**
- * The task panel's open state. In a narrow window it folds without touching
- * the saved choice, so widening again (or another tab) keeps that choice.
+ * The task panel's open state. On a phone it opens and closes without touching
+ * the saved choice, so a wide window (or another tab) keeps that choice.
  */
 export const sidebarLeftOpenAtom = atom(
   (get) =>
-    get(isNarrowViewportAtom)
+    get(isPhoneAtom)
       ? get(sidebarLeftNarrowOpenAtom)
       : get(sidebarLeftPreferenceAtom),
   (get, set, update: boolean | ((open: boolean) => boolean)) => {
-    const target = get(isNarrowViewportAtom)
+    const target = get(isPhoneAtom)
       ? sidebarLeftNarrowOpenAtom
       : sidebarLeftPreferenceAtom;
     set(target, typeof update === "function" ? update(get(target)) : update);
@@ -167,6 +172,34 @@ export const sidebarLeftViewSelectionAtom =
     { getOnInit: false }
   );
 
+// Picking a list or turning to the calendar starts a new visit, and drops the
+// day that search opened.
+const phoneListVisitAtom = atom((get) => {
+  get(sidebarLeftViewSelectionAtom);
+  get(sidebarLeftNarrowOpenAtom);
+  return atom<Temporal.PlainDate | null>(null);
+});
+
+/**
+ * The day the Today list shows and adds to. Beside the calendar it follows the
+ * calendar's day. On a phone the calendar is another page, so it is today,
+ * unless search opened a task of another day.
+ */
+export const todayListDateAtom = atom(
+  (get) =>
+    get(isPhoneAtom)
+      ? (get(get(phoneListVisitAtom)) ?? get(todayPlainDateAtom))
+      : get(currentDateAtom),
+  (get, set, date: Temporal.PlainDate) => {
+    set(currentDateAtom, date);
+    // Today itself isn't kept, or it would turn into Yesterday at midnight.
+    set(
+      get(phoneListVisitAtom),
+      date.equals(get(todayPlainDateAtom)) ? null : date
+    );
+  }
+);
+
 // The right sidebar has no content yet, so it starts closed.
 export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(
   "sidebar-right-open",
@@ -177,6 +210,7 @@ export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(
 
 export const dashboardResponsiveLayoutAtom = atom((get) =>
   computeDashboardResponsiveLayout({
+    isPhone: get(isPhoneAtom),
     leftSidebarOpen: get(sidebarLeftOpenAtom),
     rightSidebarDockRequested: get(sidebarRightDockRequestedAtom),
     viewportWidth: get(dashboardViewportWidthAtom),

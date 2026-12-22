@@ -77,6 +77,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -133,8 +134,8 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -760,7 +761,6 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const narrowWindow = useIsMobile();
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1019,8 +1019,8 @@ export function EventEditPopover({
           </PopoverTrigger>
         )}
         <PopoverContent
-          align={narrowWindow ? "center" : align}
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
+          align={align}
+          className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
           collisionPadding={8}
@@ -1054,10 +1054,7 @@ export function EventEditPopover({
             contentRef.current?.focus();
           }}
           ref={contentRef}
-          // Beside its event there's no room for it on a narrow window, and
-          // Radix only shifts a side placement up or down: below the event,
-          // it shifts sideways to fit.
-          side={narrowWindow ? "bottom" : side}
+          side={side}
         >
           <EventEditForm
             accountId={accountId}
@@ -1646,49 +1643,59 @@ function EventAllDayAndRecurrenceRow({
         </div>
         All day
       </Button>
-      {/* A known rule stays, dimmed, while it can't be used; with none
+      {/* On a phone a repeat has a row to itself from the start: wrapping only
+          once a long rule has loaded would move the sheet under a tap. */}
+      <div
+        className={cn(
+          "contents",
+          (ruleLabel || recurrenceLoading) &&
+            "phone:order-last phone:flex phone:w-full phone:gap-2"
+        )}
+      >
+        {/* A known rule stays, dimmed, while it can't be used; with none
           known, the wait or the retry stands in for the chip. */}
-      {waitShown || (retryShown && !ruleLabel) ? null : (
-        <RepeatControl
-          allDay={allDay}
-          disabled={recurrenceLoading}
-          endFrom={endFrom}
-          loading={recurrenceLoading}
-          onRecurrenceChange={onRecurrenceChange}
-          recurrenceRule={recurrenceRule}
-          ruleLabel={ruleLabel}
-          seriesStart={seriesStart}
-          seriesTimeZone={seriesTimeZone}
-        />
-      )}
-      {/* Offline: why the repeat waits ("Offline", the full reason for
+        {waitShown || (retryShown && !ruleLabel) ? null : (
+          <RepeatControl
+            allDay={allDay}
+            disabled={recurrenceLoading}
+            endFrom={endFrom}
+            loading={recurrenceLoading}
+            onRecurrenceChange={onRecurrenceChange}
+            recurrenceRule={recurrenceRule}
+            ruleLabel={ruleLabel}
+            seriesStart={seriesStart}
+            seriesTimeZone={seriesTimeZone}
+          />
+        )}
+        {/* Offline: why the repeat waits ("Offline", the full reason for
           screen readers), in a live region that stays mounted and fills
           after it mounts, so it's announced. A retry would only wait too.
           A failed load is announced there as well. */}
-      <span
-        className={
-          recurrenceWaitReason
-            ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
-            : "sr-only"
-        }
-        role="status"
-      >
-        {recurrenceWaitReason ? (
-          <>
-            {waitShown ? (
-              <Repeat aria-hidden className="size-4 shrink-0" />
-            ) : null}
-            <span aria-hidden>Offline</span>
-          </>
+        <span
+          className={
+            recurrenceWaitReason
+              ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
+              : "sr-only"
+          }
+          role="status"
+        >
+          {recurrenceWaitReason ? (
+            <>
+              {waitShown ? (
+                <Repeat aria-hidden className="size-4 shrink-0" />
+              ) : null}
+              <span aria-hidden>Offline</span>
+            </>
+          ) : null}
+          <span className="sr-only">{announced}</span>
+        </span>
+        {retryShown ? (
+          <RepeatRetryButton
+            besideRule={Boolean(ruleLabel)}
+            onRetry={onRetryRecurrence}
+          />
         ) : null}
-        <span className="sr-only">{announced}</span>
-      </span>
-      {retryShown ? (
-        <RepeatRetryButton
-          besideRule={Boolean(ruleLabel)}
-          onRetry={onRetryRecurrence}
-        />
-      ) : null}
+      </div>
       <Select onValueChange={onCalendarChange} value={calendarValue}>
         <SelectTrigger className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs">
           <SelectValue placeholder="Calendar" />
@@ -1743,6 +1750,7 @@ function EventLocationCombobox({
   onFocusInput: () => void;
 }) {
   const locationId = useId();
+  const isPhone = useAtomValue(isPhoneAtom);
   return (
     <div className="space-y-2">
       <Label
@@ -1777,8 +1785,13 @@ function EventLocationCombobox({
             </Button>
           ) : null}
         </div>
-        <ComboboxContent align="start" sideOffset={6}>
-          <ComboboxList>
+        {/* On a phone the keyboard leaves no room below the field. */}
+        <ComboboxContent
+          align="start"
+          side={isPhone ? "top" : "bottom"}
+          sideOffset={6}
+        >
+          <ComboboxList className="phone:max-h-[min(--spacing(63),var(--available-height))]">
             {suggestions.map((suggestion) => (
               <ComboboxItem
                 key={suggestion.placeId ?? suggestion.description}
@@ -2102,8 +2115,8 @@ function EventFormActionRow({
 }) {
   return (
     <>
-      <Separator />
-      <div className="flex items-center gap-2">
+      <Separator className="phone:hidden" />
+      <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
         {isCreateMode ? null : (
           <Button
             className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
@@ -2316,7 +2329,8 @@ export function EventEditForm({
   }, [initialValues, scheduleKey, setValue, rebaseTitleTimes]);
   // An occurrence's pattern lives on its master, which may load after the
   // editor opened: show it then, unless the user has already changed it.
-  useEffect(() => {
+  // (Before the paint, or it reads as "doesn't repeat" for a frame.)
+  useLayoutEffect(() => {
     if (!recurrenceEditedRef.current) {
       setValue("recurrence", recurrenceSource);
     }

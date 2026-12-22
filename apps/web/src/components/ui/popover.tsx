@@ -1,7 +1,9 @@
+import { useAtomValue } from "jotai";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 
 function Popover({
   ...props
@@ -21,15 +23,24 @@ function PopoverContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  const isPhone = useAtomValue(isPhoneAtom);
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         align={align}
         className={cn(
-          "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-lg bg-popover p-2.5 text-popover-foreground text-xs shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in",
+          "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-lg bg-popover p-2.5 text-popover-foreground text-xs shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in phone:max-h-(--radix-popover-content-available-height) phone:overflow-y-auto",
           className
         )}
         data-slot="popover-content"
+        // A phone's sheet is gone only once its animation ends. If something
+        // else opened meanwhile and has the focus, taking that back would
+        // close it.
+        onCloseAutoFocus={(event) => {
+          if (isPhone && document.activeElement !== document.body) {
+            event.preventDefault();
+          }
+        }}
         sideOffset={sideOffset}
         {...props}
       />

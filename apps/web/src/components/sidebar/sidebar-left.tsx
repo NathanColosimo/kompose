@@ -2,26 +2,18 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
-import {
-  currentDateAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { listedTasksAtom } from "@kompose/state/atoms/kept-rows";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  Inbox,
-} from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import type { ComponentProps, ReactNode } from "react";
+import { CalendarClock, CalendarRange, Inbox, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { TagsMenu, UserMenu } from "@/components/app-header";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -36,18 +28,18 @@ import {
   SidebarMenuItem,
   SidebarPanel,
 } from "@/components/ui/sidebar";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { restartWaitAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import type {
-  SidebarLeftBaseViewId,
-  SidebarLeftViewSelection,
-} from "@/state/sidebar";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
-  isNarrowViewportAtom,
+  isPhoneAtom,
+  phoneLayoutAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
+  todayListDateAtom,
 } from "@/state/sidebar";
 import { TaskItem } from "./task-item";
 
@@ -61,21 +53,22 @@ interface SidebarNavItem {
   type: "base" | "tag";
 }
 
+// On a phone only the tags keep their icons, which leaves room for the names.
 const navMain: SidebarNavItem[] = [
   {
-    icon: <Inbox />,
+    icon: <Inbox className="phone:hidden" />,
     id: "inbox",
     title: "Inbox",
     type: "base",
   },
   {
-    icon: <CalendarClock />,
+    icon: <CalendarClock className="phone:hidden" />,
     id: "today",
     title: "Today",
     type: "base",
   },
   {
-    icon: <CalendarRange />,
+    icon: <CalendarRange className="phone:hidden" />,
     id: "upcoming",
     title: "Upcoming",
     type: "base",
@@ -127,31 +120,6 @@ function formatDateSidebarTitle(
   );
 }
 
-/**
- * A new task lands in the open list: the Inbox holds tasks without a start
- * date, a tag's list starts them today, and Upcoming's + makes a task for
- * tomorrow with no due date, as on the phone.
- */
-function newTaskDefaults(
-  selection: SidebarLeftViewSelection,
-  currentDate: Temporal.PlainDate,
-  today: Temporal.PlainDate
-): ComponentProps<typeof CreateTaskForm> {
-  if (selection.type === "tag") {
-    return { defaultStartDate: today, defaultTagIds: [selection.tagId] };
-  }
-  switch (selection.id) {
-    case "inbox":
-      return { defaultStartDate: null };
-    case "today":
-      return { defaultStartDate: currentDate };
-    case "upcoming":
-      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
-    default:
-      return selection.id satisfies never;
-  }
-}
-
 function formatDateSidebarEmptyMessage(dateTitle: string) {
   const normalizedTitle =
     dateTitle === "Today" ||
@@ -163,10 +131,17 @@ function formatDateSidebarEmptyMessage(dateTitle: string) {
   return `Nothing for ${normalizedTitle}.`;
 }
 
-const ADD_OR_DROP_HINT =
-  "Use + above to add a task, or drag one here from the calendar.";
+const ADD_OR_DROP_HINT = (
+  <>
+    Use + to add a task
+    <span className="phone:hidden">, or drag one here from the calendar</span>.
+  </>
+);
 
-function renderEmptyMessage(message: string, hint = ADD_OR_DROP_HINT) {
+function renderEmptyMessage(
+  message: string,
+  hint: ReactNode = ADD_OR_DROP_HINT
+) {
   return (
     <div className="text-muted-foreground px-4 py-6 text-sm">
       <p>{message}</p>
@@ -259,7 +234,7 @@ function renderUpcomingContent(
 ) {
   return renderTaskSections({
     // A drop here unschedules, as on every list but Today.
-    emptyHint: "Use + above to add a task for tomorrow.",
+    emptyHint: "Use + to add a task for tomorrow.",
     emptyMessage: "Nothing planned or due after today.",
     sections: days.map(({ date, tasks }) => ({
       label: formatDateSidebarTitle(date, today),
@@ -305,7 +280,7 @@ function renderTagContent({
 }) {
   return renderTaskSections({
     // Dropping on a tag list unschedules a task without tagging it.
-    emptyHint: "Use + above to add a task with this tag.",
+    emptyHint: "Use + to add a task with this tag.",
     emptyMessage: "No tasks with this tag yet.",
     hiddenTagId: tagId,
     sections: [
@@ -390,21 +365,33 @@ function getSidebarContent({
   }
 }
 
+/**
+ * The ref of the open list's name, so it runs when another list opens. The
+ * name's key runs it again when the phone turns.
+ */
+function scrollToName(name: HTMLButtonElement | null) {
+  name?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 export function SidebarLeft() {
   const [activeViewSelection, setActiveViewSelection] = useAtom(
     sidebarLeftViewSelectionAtom
   );
-  const currentDate = useAtomValue(currentDateAtom);
+  const listDate = useAtomValue(todayListDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const [open, setOpen] = useAtom(sidebarLeftOpenAtom);
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const [panelOpen, setOpen] = useAtom(sidebarLeftOpenAtom);
+  const isPhone = useAtomValue(isPhoneAtom);
+  const phoneLayout = useAtomValue(phoneLayoutAtom);
+  const showsTaskList = useShowsTaskList();
+  const open = isPhone ? showsTaskList : panelOpen;
 
-  // The edge rail and Cmd/Ctrl+B leave the full-width task list alone.
+  // On a phone the list and the calendar are pages of the bottom bar, and
+  // nothing here closes the list.
   const toggleWidePanel = useCallback(() => {
-    if (!isNarrow) {
+    if (!isPhone) {
       setOpen((previous) => !previous);
     }
-  }, [isNarrow, setOpen]);
+  }, [isPhone, setOpen]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -418,12 +405,10 @@ export function SidebarLeft() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleWidePanel]);
 
-  const pathname = usePathname();
-  const { push } = useRouter();
   const { tagsQuery } = useTags();
   const dateTitle = useMemo(
-    () => formatDateSidebarTitle(currentDate, today),
-    [currentDate, today]
+    () => formatDateSidebarTitle(listDate, today),
+    [listDate, today]
   );
   const {
     tasksQuery,
@@ -432,7 +417,7 @@ export function SidebarLeft() {
     plannedTasks,
     unplannedTasks,
     doneTasks,
-  } = useTaskSections({ targetDate: currentDate });
+  } = useTaskSections({ targetDate: listDate });
   const upcomingTasks = useAtomValue(listedTasksAtom);
   const restartWait = useSetAtom(restartWaitAtom);
   const activeTagId =
@@ -495,7 +480,7 @@ export function SidebarLeft() {
       sidebarTargetDate:
         activeViewSelection.type === "base" &&
         activeViewSelection.id === "today"
-          ? currentDate
+          ? listDate
           : undefined,
       sidebarView:
         activeViewSelection.type === "base"
@@ -547,28 +532,33 @@ export function SidebarLeft() {
 
   return (
     <Sidebar onToggle={toggleWidePanel} open={open} side="left">
-      <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent className="px-0">
-              <SidebarMenu>
+      {/* A strip of icons, or on a phone a row of names over the list. The row
+          slides only under a finger or mouse (a tap counts as hover): opened
+          from elsewhere, it is in place at once. */}
+      <SidebarPanel className="phone:h-auto phone:w-auto! phone:shrink-0 phone:flex-row phone:items-center phone:border-r-0 phone:border-b [&_button]:tap-row w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
+        <SidebarContent className="phone:scrollbar-none phone:overflow-x-auto! phone:overflow-y-hidden phone:overscroll-x-contain phone:mask-r-from-[calc(100%-1rem)] motion-safe:phone:[&:hover]:scroll-smooth">
+          {/* 48px with the border, like the calendar's row. */}
+          <SidebarGroup className="phone:w-max phone:px-4 phone:pt-1.5 phone:pb-1.25">
+            <SidebarGroupContent>
+              <SidebarMenu className="phone:flex-row phone:gap-2">
                 {navItems.map((item, index) => (
                   <SidebarMenuItem
                     className={cn(
                       item.type === "tag" &&
                         navItems[index - 1]?.type === "base"
-                        ? "border-sidebar-border mt-2 border-t pt-2"
+                        ? "border-sidebar-border phone:mt-0 phone:border-t-0 phone:pt-0 mt-2 border-t pt-2"
                         : ""
                     )}
                     key={item.id}
                   >
                     <SidebarMenuButton
                       isActive={activeItem?.id === item.id}
+                      key={phoneLayout}
                       onClick={() => {
                         // The open list's own icon hides the panel; any
-                        // other icon shows that list.
-                        if (open && activeItem?.id === item.id) {
-                          setOpen(false);
+                        // other icon, or a name on a phone, shows that list.
+                        if (open && !isPhone && activeItem?.id === item.id) {
+                          toggleWidePanel();
                           return;
                         }
                         setActiveViewSelection(
@@ -576,6 +566,11 @@ export function SidebarLeft() {
                         );
                         setOpen(true);
                       }}
+                      ref={
+                        isPhone && activeItem?.id === item.id
+                          ? scrollToName
+                          : null
+                      }
                       tooltip={
                         open && activeItem?.id === item.id
                           ? `Hide ${item.title}`
@@ -583,19 +578,30 @@ export function SidebarLeft() {
                       }
                     >
                       {item.icon}
-                      <span className="sr-only">{item.title}</span>
+                      <span className="phone:not-sr-only sr-only">
+                        {item.title}
+                      </span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
+                <SidebarMenuItem className="phone:flex desktop-app:hidden hidden items-center">
+                  <TagsMenu />
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
+        <div className="phone:flex desktop-app:hidden hidden px-2">
+          <UserMenu />
+        </div>
       </SidebarPanel>
 
       {/* Folded, the panel is out of the tab order and hidden from screen
           readers; the icon rail stays. */}
-      <SidebarPanel className="min-w-0 flex-1" inert={!open}>
+      <SidebarPanel
+        className="phone:min-h-0 phone:w-auto min-w-0 flex-1"
+        inert={!open}
+      >
         <div
           className={cn(
             "flex size-full min-h-[200px] flex-1 flex-col transition-colors",
@@ -603,46 +609,37 @@ export function SidebarLeft() {
           )}
           ref={setNodeRef}
         >
-          <SidebarHeader className="h-12 shrink-0 justify-center border-b p-0">
+          {/* On a phone the row of names shows it, but not as a heading. */}
+          <SidebarHeader className="phone:sr-only h-12 shrink-0 justify-center border-b p-0">
             <div className="flex items-center justify-between gap-2 pr-2 pl-4">
               <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
                 {activeItem?.title ??
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
               <CreateTaskForm
-                {...newTaskDefaults(activeViewSelection, currentDate, today)}
+                trigger={
+                  <Button
+                    aria-label="Create Task"
+                    className="phone:hidden size-8"
+                    size="icon"
+                    variant="ghost"
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                }
               />
-              {/* In a narrow window the list fills the view; this is the
-                  visible way to the calendar, from any page. */}
-              {isNarrow ? (
-                <Button
-                  aria-label="Show calendar"
-                  className="text-muted-foreground size-8"
-                  onClick={() => {
-                    setOpen(false);
-                    if (pathname !== "/dashboard") {
-                      push("/dashboard");
-                    }
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <CalendarDays />
-                </Button>
-              ) : null}
             </div>
           </SidebarHeader>
+          {/* It scrolls: its key opens each list at the top. */}
           <SidebarContent
             className="flex-1"
+            key={activeItem?.id ?? "inbox"}
             onPointerDown={restartWait}
             onPointerMove={restartWait}
             onScroll={restartWait}
           >
             <SidebarGroup className="flex-1 px-0">
-              <SidebarGroupContent
-                className="flex-1"
-                key={activeItem?.id ?? "inbox"}
-              >
+              <SidebarGroupContent className="flex-1">
                 {content}
               </SidebarGroupContent>
             </SidebarGroup>

@@ -29,7 +29,9 @@ export function CommandBar() {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
-        className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        // On a phone it stands clear of the keyboard, which on its side leaves
+        // room for the field and one row.
+        className="phone:top-2 phone:**:data-[slot=command-list]:max-h-[min(--spacing(80),calc(var(--visible-height,100dvh)-5rem))] phone-sideways:top-0 phone-sideways:**:data-[slot=command-input-wrapper]:p-0 phone-sideways:**:data-[slot=command-list]:max-h-[calc(var(--visible-height,100dvh)-2.75rem)] phone-sideways:**:data-[slot=input-group]:h-9! phone-sideways:**:data-[slot=command]:p-1 top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
         onEscapeKeyDown={handleEscapeKeyDown}
         showCloseButton={false}
       >

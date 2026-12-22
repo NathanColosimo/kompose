@@ -16,7 +16,6 @@ import { useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
@@ -66,21 +65,20 @@ export function WorkoutPopover({
 }) {
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const narrowWindow = useIsMobile();
   return (
     <Popover>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
       <PopoverContent
-        align={narrowWindow ? "center" : "start"}
+        align="start"
         aria-labelledby={titleId}
-        className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
+        className="phone-sheet phone:px-3 phone:pt-3 max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
         collisionPadding={8}
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           trigger.current?.focus({ preventScroll: true });
         }}
-        side={narrowWindow ? "bottom" : "right"}
+        side="right"
       >
         <WorkoutDetails
           details={details}
