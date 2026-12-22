@@ -34,7 +34,8 @@ export default function SettingsPageClient() {
         <h1 className="text-base font-medium">Settings</h1>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* Relative, or its screen-reader-only controls stretch the page too. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-2xl flex-col gap-10 px-6 py-8">
           {isDesktop ? (
             <p className="bg-card text-muted-foreground rounded-lg border px-4 py-3 text-sm">
