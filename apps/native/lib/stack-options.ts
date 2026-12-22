@@ -3,6 +3,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
+import { useIsWorkspace } from "@/lib/layout";
 
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
@@ -86,10 +87,12 @@ export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
 export function useShortSheetScrollProps() {
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
+  // In a workspace the sheet floats, clear of the home indicator.
+  const indicator = useIsWorkspace() ? 0 : insets.bottom;
   const { height } = useWindowDimensions();
   return {
     contentContainerStyle: {
-      paddingBottom: Math.max(16 - insets.bottom, 0),
+      paddingBottom: Math.max(16 - indicator, 0),
       paddingTop: headerHeight,
     },
     style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
