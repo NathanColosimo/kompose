@@ -1,0 +1,91 @@
+// The live stream sends a keepalive every 10 seconds, so a server that can be
+// reached is never silent for this long while the app is on screen.
+const SILENCE_LIMIT_S = 15;
+// A save can wait this long for Google. After that its connection has died,
+// even if the live stream speaks over another.
+const ANSWER_LIMIT_S = 60;
+
+/** How many pieces of anything the server has sent. */
+let piecesHeard = 0;
+
+export function heardFromServer() {
+  piecesHeard += 1;
+}
+
+/**
+ * Calls `onSilence` after `seconds` in which nothing at all came from the
+ * server, or after `atMost`. Any answer counts: on a slow line one can keep
+ * the others waiting. It counts while the app runs, so what arrived while it
+ * was suspended or busy is read before it's missed. Returns a function that
+ * stops it.
+ */
+export function afterSilence(
+  seconds: number,
+  onSilence: () => void,
+  atMost = Number.POSITIVE_INFINITY
+) {
+  let heard = piecesHeard;
+  let silentFor = 0;
+  let waited = 0;
+  const timer = setInterval(() => {
+    waited += 1;
+    silentFor = heard === piecesHeard ? silentFor + 1 : 0;
+    heard = piecesHeard;
+    if (silentFor >= seconds || waited >= atMost) {
+      clearInterval(timer);
+      onSilence();
+    }
+  }, 1000);
+  return () => clearInterval(timer);
+}
+
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Reads an answer in the pieces it comes in, so that each counts as heard. */
+async function readAnswer(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (true) {
+    // biome-ignore lint/performance/noAwaitInLoops: each piece follows the last.
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode();
+    }
+    heardFromServer();
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * Fails a request once the server has gone silent, as fetch fails one that
+ * can't be sent. A connection can die without either end noticing, and then
+ * Expo's fetch waits forever and a browser for minutes.
+ */
+export function withTimeLimit(fetch: Fetch): Fetch {
+  return async (url, init) => {
+    const limit = new AbortController();
+    const giveUp = () => limit.abort();
+    let stop = afterSilence(SILENCE_LIMIT_S, giveUp, ANSWER_LIMIT_S);
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: init.signal
+          ? AbortSignal.any([init.signal, limit.signal])
+          : limit.signal,
+      });
+      stop();
+      heardFromServer();
+      const type = response.headers.get("content-type");
+      if (!response.body || type?.startsWith("text/event-stream")) {
+        return response;
+      }
+      stop = afterSilence(SILENCE_LIMIT_S, giveUp);
+      return new Response(await readAnswer(response.body), response);
+    } catch (error) {
+      throw limit.signal.aborted ? new TypeError("No answer in time") : error;
+    } finally {
+      stop();
+    }
+  };
+}
