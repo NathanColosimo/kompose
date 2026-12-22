@@ -225,7 +225,6 @@ export function useRealtimeSync({
         }
 
         heardFromServer();
-        reconnectAttempts = 0;
         // The server sends its first keepalive only after Redis subscribes.
         disconnectAfterSilence(SILENCE_LIMIT_S);
         refreshSyncQueries(
@@ -235,6 +234,10 @@ export function useRealtimeSync({
         hasMissedChanges = false;
         if (firstEvent) {
           retryFailedQueries(queryClient);
+        } else {
+          // Not at the first event: a stream that ends right after it would
+          // be opened again every second, each time with a full reload.
+          reconnectAttempts = 0;
         }
         firstEvent = false;
 
