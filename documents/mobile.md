@@ -284,9 +284,9 @@ it; its tests hold the cases.
   so a pinch sets one transform on the laid-out grid, and on release the
   screen draws a new `TimeGrid` (a new `key`) at the new hour height.
 - **A short block lies over a long one** (`day-layout.ts`): one that starts
-  30 minutes or more into another is drawn over it, 9pt further in. So the
-  first half hour of every block, where its title is and a finger picks it
-  up, stays in view.
+  30 minutes or more into another is drawn over it, 9pt further in. So at
+  least the first 15 minutes of every block, where its title is and a finger
+  picks it up, stay in view.
 - **A day under 90pt wide has one lane,** as in a phone's week, where a
   block is 44pt. 9pt off that left the short block no room for a title, and
   the long one showed only an edge. All its hidden items share one bar's

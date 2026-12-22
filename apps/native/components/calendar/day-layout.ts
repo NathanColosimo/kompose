@@ -22,6 +22,8 @@ export function laneCount(width: number, scale: number): number {
 
 /** What the thin bar of an item with no room for a block takes. */
 export const HIDDEN_BAR_ROOM_PT = 6;
+/** Bars side by side. More would leave the blocks no room for a title. */
+const MAX_BAR_SLOTS = 3;
 
 /** Across the day's block area, in points. */
 export interface BlockPlace {
@@ -91,7 +93,10 @@ function runsOf(hidden: PositionedItem[], isNarrow: boolean): HiddenRun[] {
       slotEnds = [];
     }
     const free = slotEnds.findIndex((end) => isNarrow || end <= startMinutes);
-    const slot = free === -1 ? slotEnds.length : free;
+    const slot = Math.min(
+      free === -1 ? slotEnds.length : free,
+      MAX_BAR_SLOTS - 1
+    );
     run.bars.push({ id, slot });
     run.endMinutes = Math.max(run.endMinutes, endMinutes);
     slotEnds[slot] = endMinutes;
@@ -165,8 +170,20 @@ export function dayLayout(
         .map(({ id }) => (slots.get(id) ?? 0) + 1)
     );
     const indent = depth * STACK_INDENT_PT;
+    // The left lane under it stays in view at its left. A right one would
+    // seem to end where it starts, so it leaves a strip of that at its right.
+    const coversLane = items.some((under) => {
+      const place = places.get(under.id);
+      return (
+        place !== undefined &&
+        place.depth < depth &&
+        place.left >= indent &&
+        beside.some((block) => overlap(block, under))
+      );
+    });
+    const strips = barsBeside + (coversLane ? 1 : 0);
     const lane =
-      (areaWidth - indent - barsBeside * HIDDEN_BAR_ROOM_PT) /
+      (areaWidth - indent - strips * HIDDEN_BAR_ROOM_PT) /
       (layout?.totalColumns ?? 1);
     places.set(item.id, {
       depth,

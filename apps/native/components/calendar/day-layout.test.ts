@@ -55,7 +55,7 @@ test("those with no lane are bars, and the lanes leave them room", () => {
   });
 });
 
-test("a block over others leaves their bars in view", () => {
+test("a block over others leaves their bars and the right one's edge in view", () => {
   // Three from 1 to 5, and a call at 2.
   const { across, bars } = laid(
     104,
@@ -65,7 +65,15 @@ test("a block over others leaves their bars in view", () => {
     item("call", at(14), at(15))
   );
   expect(bars).toEqual([["trip 0"]]);
-  expect(across.call).toEqual([9, 89]);
+  expect(across.call).toEqual([9, 83]);
+});
+
+test("no more than three bars are side by side", () => {
+  const six = ["a", "b", "c", "d", "e", "f"];
+  expect(laid(104, ...six.map((id) => item(id, at(9), at(10))))).toEqual({
+    across: { a: [0, 43], b: [43, 43] },
+    bars: [["c 0", "d 1", "e 2", "f 2"]],
+  });
 });
 
 test("a narrow day has one lane, and one strip for what it hides", () => {
