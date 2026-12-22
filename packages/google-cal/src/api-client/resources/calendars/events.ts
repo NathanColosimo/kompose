@@ -115,6 +115,20 @@ export class Events extends APIResource {
   }
 
   /**
+   * Changes only the fields sent. Null clears one. Not in the generated code.
+   */
+  patch(
+    eventID: string,
+    { calendarId, conferenceDataVersion, ...body }: EventPatchParams,
+    options?: RequestOptions,
+  ): APIPromise<Event> {
+    return this._client.patch(
+      path`/calendars/${calendarId}/events/${eventID}`,
+      { query: { conferenceDataVersion }, body, ...options },
+    );
+  }
+
+  /**
    * Returns events on the specified calendar.
    */
   list(
@@ -2795,6 +2809,12 @@ export interface EventRetrieveParams {
    * Query param: Deprecated. Please use quotaUser instead.
    */
   userIp?: string;
+}
+
+export interface EventPatchParams {
+  calendarId: string;
+  conferenceDataVersion?: number;
+  [field: string]: unknown;
 }
 
 export interface EventUpdateParams {

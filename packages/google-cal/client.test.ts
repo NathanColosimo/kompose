@@ -1,9 +1,9 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
-import { EventSchema } from "./src/schema";
+import type { EventChanges } from "./src/schema";
 
 afterEach(() => {
   mock.restore();
@@ -89,80 +89,172 @@ test("listCalendars returns calendars from every page", async () => {
   });
 });
 
-test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {
-  const settings = {
-    guestsCanInviteOthers: false,
-    guestsCanModify: true,
-    guestsCanSeeOtherGuests: false,
-    reminders: {
-      overrides: [{ method: "popup", minutes: 30 }],
-      useDefault: false,
-    },
-    transparency: "transparent",
-    visibility: "private",
-  };
-  const inGoogle = EventSchema.parse({
-    ...settings,
-    end: { dateTime: "2026-12-14T10:00:00-05:00" },
+const zone = "America/New_York";
+const at = (dateTime: string) => ({ dateTime, timeZone: zone });
+
+test("saving one event sends only what changed, and null for what was cleared", async () => {
+  const dentist = {
+    colorId: "5",
+    end: { date: "2026-12-15" },
     id: "dentist",
-    start: { dateTime: "2026-12-14T09:00:00-05:00" },
+    start: { date: "2026-12-14" },
+    summary: "Dentist",
+  };
+  const start = at("2026-12-14T09:00:00-05:00");
+  const end = at("2026-12-14T10:00:00-05:00");
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValueOnce({
+    end,
+    id: "dentist",
+    start,
     summary: "Dentist",
   });
-  const update = spyOn(Events.prototype, "update").mockResolvedValueOnce(
-    inGoogle
-  );
   const google = makeGoogleCalendarService("test-token");
 
   await Effect.runPromise(
     google.updateEvent(
       "primary",
-      inGoogle.id,
-      {
-        end: inGoogle.end,
-        // An older copy than Google's, and none of the other settings.
-        reminders: { useDefault: true },
-        start: inGoogle.start,
-        summary: "Dentist, moved",
-      },
+      "dentist",
+      { colorId: null, end, start },
       "this",
-      inGoogle
+      dentist
     )
   );
 
-  expect(update).toHaveBeenCalledWith(
-    "dentist",
-    expect.objectContaining({ ...settings, summary: "Dentist, moved" })
-  );
+  expect(patch.mock.calls).toEqual([
+    [
+      "dentist",
+      {
+        calendarId: "primary",
+        colorId: null,
+        // Patched into the old time, which was all day.
+        end: { ...end, date: null },
+        start: { ...start, date: null },
+      },
+    ],
+  ]);
 });
 
-test("editing from the first occurrence reads and updates the series once", async () => {
+test("a save fails when Google keeps what it cleared", async () => {
+  const event = {
+    colorId: "5",
+    end: { date: "2026-12-15" },
+    id: "dentist",
+    start: { date: "2026-12-14" },
+  };
+  spyOn(Events.prototype, "patch").mockResolvedValueOnce(event);
+  const google = makeGoogleCalendarService("test-token");
+
+  const result = await Effect.runPromise(
+    google
+      .updateEvent("primary", "dentist", { colorId: null }, "this", event)
+      .pipe(Effect.catchTag("GoogleApiError", (error) => Effect.succeed(error)))
+  );
+
+  expect(result).toMatchObject({ _tag: "GoogleApiError" });
+});
+
+describe("a weekly series from October, at eight in the evening", () => {
+  const series = {
+    end: at("2026-10-05T21:00:00-04:00"),
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+    start: at("2026-10-05T20:00:00-04:00"),
+    summary: "Choir",
+  };
+  // December's third, moved to the next afternoon.
+  const moved = {
+    end: at("2026-12-22T15:00:00-05:00"),
+    id: "series_20261222T010000Z",
+    originalStartTime: at("2026-12-21T20:00:00-05:00"),
+    recurringEventId: "series",
+    start: at("2026-12-22T14:00:00-05:00"),
+    summary: "Choir",
+  };
+  const save = async (
+    scope: "all" | "following",
+    changes: EventChanges
+  ): Promise<{ created: unknown[]; patched: unknown[] }> => {
+    spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+    const patch = spyOn(Events.prototype, "patch").mockResolvedValue(series);
+    const create = spyOn(Events.prototype, "create").mockResolvedValue(series);
+    const google = makeGoogleCalendarService("test-token");
+    await Effect.runPromise(
+      google.updateEvent("primary", moved.id, changes, scope, moved)
+    );
+    return {
+      created: create.mock.calls.map(([, event]) => event),
+      patched: patch.mock.calls,
+    };
+  };
+
+  test("renamed from a moved meeting, keeps its time", async () => {
+    expect(await save("all", { summary: "Singing" })).toEqual({
+      created: [],
+      patched: [["series", { calendarId: "primary", summary: "Singing" }]],
+    });
+  });
+
+  test("renamed from a moved meeting on, goes on at its own time", async () => {
+    expect(await save("following", { summary: "Singing" })).toEqual({
+      created: [
+        {
+          end: at("2026-12-21T21:00:00-05:00"),
+          recurrence: series.recurrence,
+          start: at("2026-12-21T20:00:00-05:00"),
+          summary: "Singing",
+        },
+      ],
+      patched: [
+        [
+          "series",
+          {
+            calendarId: "primary",
+            recurrence: ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"],
+          },
+        ],
+      ],
+    });
+  });
+
+  test("takes a new time on its own first day", async () => {
+    // In UTC, as the apps send it: another date, and an hour off October's.
+    const { patched } = await save("all", {
+      end: at("2026-12-22T02:30:00Z"),
+      start: at("2026-12-22T01:30:00Z"),
+    });
+    expect(patched).toMatchObject([
+      [
+        "series",
+        {
+          end: at("2026-10-05T21:30:00-04:00"),
+          start: at("2026-10-05T20:30:00-04:00"),
+        },
+      ],
+    ]);
+  });
+});
+
+test("editing from the first occurrence reads and changes the series once", async () => {
   const dates = { start: { date: "2026-12-14" }, end: { date: "2026-12-15" } };
   const master = { ...dates, id: "series", recurrence: ["RRULE:FREQ=WEEKLY"] };
   const retrieve = spyOn(Events.prototype, "retrieve").mockResolvedValue(
     master
   );
-  const update = spyOn(Events.prototype, "update").mockResolvedValue(master);
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(master);
   const google = makeGoogleCalendarService("test-token");
 
   await Effect.runPromise(
-    google.updateEvent(
-      "primary",
-      "first",
-      { ...dates, summary: "Edited" },
-      "following",
-      { ...dates, id: "first", recurringEventId: master.id }
-    )
+    google.updateEvent("primary", "first", { summary: "Edited" }, "following", {
+      ...dates,
+      id: "first",
+      recurringEventId: master.id,
+    })
   );
 
-  expect(retrieve).toHaveBeenCalledTimes(1);
-  expect(retrieve).toHaveBeenCalledWith("series", { calendarId: "primary" });
-  expect(update).toHaveBeenCalledTimes(1);
-  expect(update).toHaveBeenCalledWith("series", {
-    ...dates,
-    calendarId: "primary",
-    recurrence: master.recurrence,
-    summary: "Edited",
-  });
+  expect(retrieve.mock.calls).toEqual([["series", { calendarId: "primary" }]]);
+  expect(patch.mock.calls).toEqual([
+    ["series", { calendarId: "primary", summary: "Edited" }],
+  ]);
 });
 
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
