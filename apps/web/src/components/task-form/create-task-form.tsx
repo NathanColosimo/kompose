@@ -24,13 +24,14 @@ export function CreateTaskForm({
   defaultStartDate: Temporal.PlainDate | null;
 }) {
   const [open, setOpen] = useState(false);
-  const { leave, question } = useDiscardQuestion();
   const hasChangesRef = useRef<(() => boolean) | null>(null);
+  const { isAsking, leave, question } = useDiscardQuestion({
+    discard: () => setOpen(false),
+    hasChanges: () => hasChangesRef.current?.(),
+  });
   return (
     <Dialog
-      onOpenChange={(nextOpen) =>
-        leave(!nextOpen && hasChangesRef.current?.(), () => setOpen(nextOpen))
-      }
+      onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : leave())}
       open={open}
     >
       <DialogTrigger asChild>
@@ -39,7 +40,10 @@ export function CreateTaskForm({
           <span className="sr-only">Create Task</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]"
+        data-editor=""
+      >
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
@@ -56,6 +60,7 @@ export function CreateTaskForm({
                   : defaultDueDate,
               tagIds: defaultTagIds,
             }}
+            isAsking={isAsking}
             onCreated={() => setOpen(false)}
           />
         )}

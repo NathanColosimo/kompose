@@ -163,14 +163,14 @@ function CreationChooser({
       actions.closePopover();
     }
   }, [actions, isSaving]);
-  const { isAsking, leave, question } = useDiscardQuestion();
   const eventChangedRef = useRef<(() => boolean) | null>(null);
   const taskChangedRef = useRef<(() => boolean) | null>(null);
-  const handleLeave = (e: Event) => {
-    e.preventDefault();
-    const shown = shownMode === "event" ? eventChangedRef : taskChangedRef;
-    leave(!isSaving && shown.current?.(), handleCancel);
-  };
+  const shownChangedRef =
+    shownMode === "event" ? eventChangedRef : taskChangedRef;
+  const { isAsking, onLeave, question } = useDiscardQuestion({
+    discard: handleCancel,
+    hasChanges: () => !isSaving && shownChangedRef.current?.(),
+  });
 
   const handleSave = useCallback(() => {
     // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
@@ -256,8 +256,8 @@ function CreationChooser({
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
-        onEscapeKeyDown={handleLeave}
-        onInteractOutside={handleLeave}
+        onEscapeKeyDown={onLeave}
+        onInteractOutside={onLeave}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusFirstField();
