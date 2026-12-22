@@ -304,7 +304,17 @@ function ChecklistRow({
         <button
           aria-label={`Make subtask: ${row.text}`}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-          onClick={onMakeSubtask}
+          data-make-subtask=""
+          onClick={(event) => {
+            onMakeSubtask();
+            // This row goes, and its focus with it. On to the next one's.
+            event.currentTarget
+              .closest("li")
+              ?.nextElementSibling?.querySelector<HTMLElement>(
+                "[data-make-subtask]"
+              )
+              ?.focus();
+          }}
           title="Make subtask"
           type="button"
         >

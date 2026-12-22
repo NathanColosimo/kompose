@@ -61,6 +61,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type {
   FieldPathValue,
   UseFormReturn,
@@ -108,7 +109,11 @@ import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
-import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
+import {
+  focusAddSubtask,
+  SubtaskParentLink,
+  TaskSubtasks,
+} from "./task-subtasks";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -205,7 +210,6 @@ export function TaskEditPopover({
   });
   const today = useAtomValue(todayPlainDateAtom);
   const shown = over ?? task;
-  const showTask = (id: string) => setOverId(id === task.id ? null : id);
 
   const handleCancel = useCallback(() => {
     setOpen(false);
@@ -213,6 +217,16 @@ export function TaskEditPopover({
     setIsAddingSubtask(false);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
+  // One form takes another's place. The focus would go with the old one, and
+  // the next letters would be the calendar's shortcuts.
+  const showTask = (id: string) => {
+    contentRef.current?.focus();
+    setOverId(id === task.id ? null : id);
+  };
+  const leaveNewSubtask = () => {
+    flushSync(() => setIsAddingSubtask(false));
+    focusAddSubtask(contentRef.current);
+  };
   const triggerRef = useRef<HTMLElement | null>(null);
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
@@ -268,9 +282,9 @@ export function TaskEditPopover({
           e.preventDefault();
           // Back to the form underneath, if any.
           if (isAddingSubtask) {
-            setIsAddingSubtask(false);
+            leaveNewSubtask();
           } else if (over) {
-            setOverId(null);
+            showTask(task.id);
           } else {
             handleCancel();
           }
@@ -301,7 +315,7 @@ export function TaskEditPopover({
             hidden={isAddingSubtask}
             key={over.id}
             onAddSubtask={() => setIsAddingSubtask(true)}
-            onClose={() => setOverId(null)}
+            onClose={() => showTask(task.id)}
             onShowTask={showTask}
             open={open && !isAddingSubtask}
             task={over}
@@ -309,17 +323,14 @@ export function TaskEditPopover({
         ) : null}
         {isAddingSubtask ? (
           <>
-            <SubtaskParentLink
-              onOpen={() => setIsAddingSubtask(false)}
-              parent={shown}
-            />
+            <SubtaskParentLink onOpen={leaveNewSubtask} parent={shown} />
             <TaskCreateForm
               // Starts today, or on the nearest day inside the parent's dates.
               initialValues={moveSubtaskInsideParent(
                 { dueDate: null, startDate: today },
                 shown
               )}
-              onCreated={() => setIsAddingSubtask(false)}
+              onCreated={leaveNewSubtask}
               parent={shown}
             />
           </>
@@ -682,12 +693,14 @@ function TaskEditForm({
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={
           canHaveSubtasks
-            ? (item) =>
+            ? (item) => {
                 createTask.mutate({
                   parentTaskId: task.id,
                   status: item.done ? "done" : "todo",
                   title: item.text,
-                })
+                });
+                focusAddSubtask(editorRef.current);
+              }
             : undefined
         }
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
