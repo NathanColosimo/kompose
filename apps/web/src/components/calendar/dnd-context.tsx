@@ -417,6 +417,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
+      // Empty once its block is gone: it moved elsewhere.
+      if (!("type" in data)) {
+        return;
+      }
       const landing = landingOn(data, collisions, activatorEvent);
       if (landing && landing.type !== "all-day") {
         handleSlotDrop(data, landing);
