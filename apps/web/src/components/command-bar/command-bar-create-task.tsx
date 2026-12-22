@@ -17,6 +17,7 @@ import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
+import { tagKey } from "@kompose/task-parser/parser";
 import {
   CalendarIcon,
   CheckIcon,
@@ -207,12 +208,15 @@ export function CommandBarCreateTask({
     if (!tagQuery) {
       return tags;
     }
+    // After a title, a tag typed in full is read without a pick, so Enter
+    // creates the task. `isValid` can be the last letter's: "#side projec".
+    const key = isValid && search.lastIndexOf("#") > 0 && tagKey(tagQuery);
+    if (key && tags.some((tag) => tagKey(tag.name) === key)) {
+      return [];
+    }
     const lowered = tagQuery.toLowerCase();
-    // Typed in full, a tag is read without a pick, so Enter creates the task.
-    return tags.some((tag) => tag.name.toLowerCase() === lowered)
-      ? []
-      : tags.filter((tag) => tag.name.toLowerCase().includes(lowered));
-  }, [tagQuery, tags]);
+    return tags.filter((tag) => tag.name.toLowerCase().includes(lowered));
+  }, [isValid, search, tagQuery, tags]);
 
   const handleTagSelect = (tag: TagSelect) => {
     const match = TAG_QUERY_PATTERN.exec(search);
@@ -261,7 +265,7 @@ export function CommandBarCreateTask({
             <CommandItem
               key={tag.id}
               onSelect={() => handleTagSelect(tag)}
-              value={tag.name}
+              value={`tag:${tag.name}`}
             >
               <TagGlyph className="text-muted-foreground" tag={tag} />
               <span>{tag.name}</span>

@@ -43,8 +43,10 @@ export function CommandBarContent({
       }
 
       let item: HTMLElement | null = null;
-      if (e.key === "Tab" && view === "create-task") {
-        item = e.currentTarget.querySelector(SELECTED_ITEM);
+      if (e.key === "Tab") {
+        item = e.currentTarget.querySelector(
+          `${SELECTED_ITEM}[data-value^="tag:"]`
+        );
       } else if (
         e.key === "Enter" &&
         view === "search-tasks" &&
