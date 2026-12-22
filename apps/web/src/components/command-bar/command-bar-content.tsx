@@ -3,6 +3,7 @@
 import { useAtom } from "jotai";
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { commandBarSearchAtom } from "@/state/command-bar";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
@@ -28,15 +29,27 @@ export function CommandBarContent({
   className,
 }: CommandBarContentProps) {
   const [view, setView] = useState<CommandBarView>("root");
-  const [{ text, typedAt }, setTyped] = useAtom(commandBarSearchAtom);
+  const [{ text, usedAt }, setKept] = useAtom(commandBarSearchAtom);
   const [openedAt] = useState(() => Date.now());
-  const search = openedAt - typedAt < TEXT_KEPT_MS ? text : "";
+  const search = openedAt - usedAt < TEXT_KEPT_MS ? text : "";
   const setSearch = useCallback(
-    (next: string) => setTyped({ text: next, typedAt: Date.now() }),
-    [setTyped]
+    (next: string) => setKept({ text: next, usedAt: Date.now() }),
+    [setKept]
   );
 
   const inputRef = useRef<HTMLInputElement>(null);
+  useMountEffect(() => {
+    // Typing replaces what was left from the last time. Only as the bar opens:
+    // the field gets the focus again after an editor beside the bar closes.
+    inputRef.current?.select();
+    // The ten minutes start as the bar closes.
+    return () =>
+      setKept((kept) =>
+        openedAt - kept.usedAt < TEXT_KEPT_MS
+          ? { ...kept, usedAt: Date.now() }
+          : kept
+      );
+  });
   // The event whose editor has just closed, until the next key.
   const editedRef = useRef<string | null>(null);
   const navigateToView = useCallback(
@@ -61,7 +74,7 @@ export function CommandBarContent({
         if (view === "root") {
           onRequestClose();
         } else {
-          navigateToView("root");
+          setView("root");
         }
       } else if (e.key === "Tab" && value?.startsWith("tag:")) {
         e.preventDefault();
@@ -77,7 +90,7 @@ export function CommandBarContent({
       }
       editedRef.current = null;
     },
-    [navigateToView, onRequestClose, view]
+    [onRequestClose, view]
   );
 
   const handleCreated = useCallback(() => setSearch(""), [setSearch]);
@@ -116,12 +129,6 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
-        onFocus={(e) => {
-          // Typing replaces what was left from the last time.
-          if (typedAt < openedAt) {
-            e.currentTarget.select();
-          }
-        }}
         onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}

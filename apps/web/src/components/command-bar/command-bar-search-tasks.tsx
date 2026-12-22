@@ -210,6 +210,7 @@ export function selectLocalTask(
     push("/dashboard");
   }
   store.set(applyCommandBarItemOpenRequestAtom, request);
+  store.set(finishCommandBarAtom);
 }
 
 export async function selectInMainWindow(

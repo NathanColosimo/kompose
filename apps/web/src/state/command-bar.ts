@@ -9,11 +9,11 @@ import { calendarViewAtom } from "./calendar-navigation";
 import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 
 /** The bar's text, which outlives the bar when it closes with nothing picked. */
-export const commandBarSearchAtom = atom({ text: "", typedAt: 0 });
+export const commandBarSearchAtom = atom({ text: "", usedAt: 0 });
 
 /** Closes the bar after a pick, so that it opens empty the next time. */
 export const finishCommandBarAtom = atom(null, (_get, set) => {
-  set(commandBarSearchAtom, { text: "", typedAt: 0 });
+  set(commandBarSearchAtom, { text: "", usedAt: 0 });
   set(commandBarOpenAtom, false);
 });
 
@@ -44,7 +44,7 @@ export const applyCommandBarItemOpenRequestAtom = atom(
       });
     }
 
-    set(finishCommandBarAtom);
+    set(commandBarOpenAtom, false);
     set(commandBarItemOpenRequestAtom, request);
   }
 );
