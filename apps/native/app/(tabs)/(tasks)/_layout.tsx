@@ -1,5 +1,6 @@
 import { Stack } from "expo-router/stack";
 import { useCSSVariable } from "uniwind";
+import { TabFrame } from "@/components/tab-frame";
 import { useWatchEditors } from "@/components/tasks/open-editor";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
@@ -19,27 +20,29 @@ export default function TasksLayout() {
       ? sidebar
       : backgroundColor;
   return (
-    <Stack screenOptions={useTabStackOptions()}>
-      <Stack.Screen
-        name="index"
-        options={{
-          ...useTabRootScreenOptions(),
-          contentStyle: { backgroundColor: surface },
-          headerStyle: { backgroundColor: surface },
-          title: "Tasks",
-        }}
-      />
-      <Stack.Screen
-        name="pick-date"
-        options={{
-          headerStyle: { backgroundColor },
-          headerTransparent: false,
-          presentation: "formSheet",
-          sheetAllowedDetents: "fitToContents",
-          sheetGrabberVisible: true,
-          title: "Schedule",
-        }}
-      />
-    </Stack>
+    <TabFrame>
+      <Stack screenOptions={useTabStackOptions()}>
+        <Stack.Screen
+          name="index"
+          options={{
+            ...useTabRootScreenOptions(),
+            contentStyle: { backgroundColor: surface },
+            headerStyle: { backgroundColor: surface },
+            title: "Tasks",
+          }}
+        />
+        <Stack.Screen
+          name="pick-date"
+          options={{
+            headerStyle: { backgroundColor },
+            headerTransparent: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: "fitToContents",
+            sheetGrabberVisible: true,
+            title: "Schedule",
+          }}
+        />
+      </Stack>
+    </TabFrame>
   );
 }

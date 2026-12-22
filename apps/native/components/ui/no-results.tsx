@@ -1,11 +1,11 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Search } from "lucide-react-native";
-import { useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useKeyboardHeight } from "@/components/ui/undo-notice";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+import { usePaneSize } from "@/lib/layout";
 
 // A measurement inside the list still includes the last results' scroll offset.
 export function NoResults({
@@ -15,7 +15,7 @@ export function NoResults({
   message: string;
   pinned?: number;
 }) {
-  const { height: windowHeight } = useWindowDimensions();
+  const { height } = usePaneSize();
   const top = useHeaderHeight() + pinned;
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
@@ -23,7 +23,7 @@ export function NoResults({
     <Animated.View
       className="items-center justify-center px-8"
       style={{
-        height: windowHeight - top - Math.max(insets.bottom, keyboardHeight),
+        height: height - top - Math.max(insets.bottom, keyboardHeight),
         transitionDuration: 250,
         transitionProperty: "height",
       }}

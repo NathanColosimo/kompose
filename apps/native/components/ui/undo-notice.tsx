@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react-native";
 import React from "react";
-import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   FadeInDown,
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { EASE_OUT } from "@/lib/easing";
 
 const ENTER = FadeInDown.duration(250).easing(EASE_OUT);
@@ -31,24 +32,6 @@ const SWIPE_FLICK = 500;
 export interface Notice {
   detail?: string;
   message: string;
-}
-
-/** With `isLeaving`, the keyboard up now is on its way down and counts as gone. */
-export function useKeyboardHeight(isLeaving = false) {
-  const [height, setHeight] = React.useState(() =>
-    isLeaving ? 0 : (Keyboard.metrics()?.height ?? 0)
-  );
-  React.useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", (event) =>
-      setHeight(event.endCoordinates.height)
-    );
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setHeight(0));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return height;
 }
 
 export function useUndoNotice<T extends Notice>() {

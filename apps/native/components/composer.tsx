@@ -24,6 +24,12 @@ import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
+import {
+  KEYBOARD_HIDES,
+  KEYBOARD_SHOWS,
+  keyboardHeight,
+  useKeyboardBelow,
+} from "@/lib/keyboard";
 import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -73,11 +79,12 @@ export function useComposer() {
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
   const keyboard = useAnimatedKeyboard();
+  const keyboardBelow = useKeyboardBelow();
   useAnimatedReaction(
     () => rides.get() && keyboard.state.get() === KeyboardState.OPEN,
     (isUp) => {
       if (isUp) {
-        lift.set(keyboard.height.get());
+        lift.set(keyboard.height.get() - keyboardBelow);
         rides.set(false);
       }
     }
@@ -99,8 +106,8 @@ export function useComposer() {
   );
 
   React.useEffect(() => {
-    const shows = Keyboard.addListener("keyboardWillShow", (event) => {
-      lastKeyboardHeight = event.endCoordinates.height;
+    const shows = Keyboard.addListener(KEYBOARD_SHOWS, (event) => {
+      lastKeyboardHeight = keyboardHeight(event.endCoordinates) - keyboardBelow;
       // On the tab bar, the card rides the keyboard up; ahead of it, the
       // keyboard's height corrects the last one's.
       lift.set(
@@ -109,7 +116,7 @@ export function useComposer() {
           : withTiming(lastKeyboardHeight, { duration: 200, easing: EASE_OUT })
       );
     });
-    const hides = Keyboard.addListener("keyboardWillHide", () => {
+    const hides = Keyboard.addListener(KEYBOARD_HIDES, () => {
       // Handed off, the card holds still as the page slides over it.
       if (!isHandingOff.current) {
         lift.set(withSpring(0, KEYBOARD_SPRING));
@@ -119,7 +126,7 @@ export function useComposer() {
       shows.remove();
       hides.remove();
     };
-  }, [lift]);
+  }, [keyboardBelow, lift]);
 
   function open() {
     setIsHandedOff(false);
@@ -181,6 +188,7 @@ export function useComposer() {
     isHandedOff,
     isOpen,
     keyboard,
+    keyboardBelow,
     lift,
     open,
     rides,
@@ -228,6 +236,7 @@ export function Composer({
     isHandedOff,
     isOpen,
     keyboard,
+    keyboardBelow,
     lift,
     rides,
     shown,
@@ -245,12 +254,16 @@ export function Composer({
   const rest = insets.bottom;
   const riding = useAnimatedStyle(() => {
     const isRiding = rides.get();
-    const height = isRiding ? keyboard.height.get() : lift.get();
+    const height = isRiding
+      ? keyboard.height.get() - keyboardBelow
+      : lift.get();
     return {
       // Solid from the first frame, and faded only at the end of closing: a
       // fade in would stop half way while the keyboard is set up.
       opacity:
-        isRiding && height === 0 ? 0 : Math.min(1, shown.get() / DRAWN_AT),
+        isRiding && keyboard.height.get() === 0
+          ? 0
+          : Math.min(1, shown.get() / DRAWN_AT),
       transform: [
         {
           translateY:
@@ -310,11 +323,13 @@ export function Composer({
       >
         <Pressable onPress={close} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <GestureDetector gesture={pan}>
-        <Animated.View
-          className="absolute bottom-0"
-          style={[{ left: MARGIN, right: MARGIN }, riding]}
-        >
+      <Animated.View
+        className="absolute bottom-0"
+        style={[{ left: MARGIN, right: MARGIN }, riding]}
+      >
+        {/* Inside the view that moves: around it, Android still looked for the
+            card's touches where the card was first laid out, off the screen. */}
+        <GestureDetector gesture={pan}>
           <View
             accessibilityElementsHidden={!isOpen}
             accessibilityViewIsModal={isOpen}
@@ -395,8 +410,8 @@ export function Composer({
             </View>
             <View className="px-2">{children}</View>
           </View>
-        </Animated.View>
-      </GestureDetector>
+        </GestureDetector>
+      </Animated.View>
     </View>
   );
 }
