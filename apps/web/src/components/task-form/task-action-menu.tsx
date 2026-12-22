@@ -58,7 +58,7 @@ export function TaskActionMenu({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <ContextMenuTrigger>{children}</ContextMenuTrigger>
         <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
           {surface === "calendar" ? (
             <ContextMenuItem

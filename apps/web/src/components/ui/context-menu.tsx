@@ -1,4 +1,4 @@
-import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
+import { ContextMenu as ContextMenuPrimitive, Slot } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -61,15 +61,46 @@ export function useContextMenuActions() {
   return { afterClose, onCloseAutoFocus };
 }
 
-function ContextMenuTrigger({
+/**
+ * What happens in an editor opened from the trigger isn't on the trigger. React
+ * bubbles it there from the editor's portal, and Radix would open the menu for
+ * a finger held in the editor's text, and for a right click in it.
+ */
+function OwnEvents({
+  onContextMenu,
+  onPointerDown,
   ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+}: React.ComponentProps<typeof Slot.Root>) {
+  const own =
+    <E extends React.SyntheticEvent>(handle?: (event: E) => void) =>
+    (event: E) => {
+      if (event.currentTarget.contains(event.target as Node)) {
+        handle?.(event);
+      }
+    };
+  return (
+    <Slot.Root
+      {...props}
+      onContextMenu={own(onContextMenu)}
+      onPointerDown={own(onPointerDown)}
+    />
+  );
+}
+
+/** Its child takes the press, as with `asChild`. */
+function ContextMenuTrigger({
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Trigger>, "asChild">) {
   return (
     <ContextMenuPrimitive.Trigger
+      asChild
       data-slot="context-menu-trigger"
       onKeyDown={openFromKeyboard}
       {...props}
-    />
+    >
+      <OwnEvents>{children}</OwnEvents>
+    </ContextMenuPrimitive.Trigger>
   );
 }
 
