@@ -55,6 +55,7 @@ import {
   useNavigation,
   useRouter,
 } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type {
   NavigationProp,
   NavigationState,
@@ -429,7 +430,7 @@ function CalendarButtons({
   };
   view: CalendarView;
 }) {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const isWorkspaceMain = useWorkspaceRole() === "main";
   const calendarsMenu = useCalendarsMenu();
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
@@ -493,7 +494,7 @@ function CalendarButtons({
         )}
         <Stack.Toolbar.MenuAction
           icon="calendar"
-          onPress={() => router.push("/go-to-date")}
+          onPress={() => navigation.push("go-to-date")}
         >
           Go to date…
         </Stack.Toolbar.MenuAction>
@@ -1029,10 +1030,10 @@ export default function CalendarTab() {
     removeTask,
     setLifted,
   });
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const openDayNumbers = useCallback(
-    (date: string) =>
-      router.push({ params: { date }, pathname: "/day-numbers" }),
-    [router]
+    (date: string) => navigation.push("day-numbers", { date }),
+    [navigation]
   );
   const openWeekDay = useCallback(
     (day: Temporal.PlainDate) => {
@@ -1106,7 +1107,6 @@ export default function CalendarTab() {
     ? agendaTodayWay
     : wayToToday({ count: shownCount, first: firstShown, isMonth, today });
 
-  const navigation = useNavigation();
   const onTabPress = useEffectEvent(() => {
     if (navigation.isFocused()) {
       goToToday();

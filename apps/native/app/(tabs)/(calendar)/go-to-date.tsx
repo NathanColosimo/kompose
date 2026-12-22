@@ -2,14 +2,14 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { useRouter } from "expo-router";
+import { useNavigation } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
 
 export default function GoToDateScreen() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const [date, setDate] = useAtom(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
 
@@ -19,13 +19,13 @@ export default function GoToDateScreen() {
         <Stack.Toolbar.Button
           accessibilityLabel="Cancel"
           icon="xmark"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
         />
       </Stack.Toolbar>
       <DayPicker
         onChange={(picked) => {
           setDate(picked);
-          router.back();
+          navigation.goBack();
         }}
         today={today}
         value={date}

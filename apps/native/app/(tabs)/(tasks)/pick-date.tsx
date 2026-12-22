@@ -3,7 +3,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { useRouter } from "expo-router";
+import { useNavigation } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
@@ -11,7 +11,7 @@ import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 
 export default function PickDateScreen() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const today = useAtomValue(todayPlainDateAtom);
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const tasksQuery = useTasksQuery();
@@ -34,7 +34,7 @@ export default function PickDateScreen() {
         <Stack.Toolbar.Button
           accessibilityLabel="Cancel"
           icon="xmark"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
         />
       </Stack.Toolbar>
       <DayPicker
@@ -47,7 +47,7 @@ export default function PickDateScreen() {
             });
           }
           setSelected(null);
-          router.back();
+          navigation.goBack();
         }}
         today={today}
         value={null}

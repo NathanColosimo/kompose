@@ -54,6 +54,12 @@ export function usePageScreenOptions(): NativeStackNavigationOptions {
   };
 }
 
+/**
+ * For a tab's stack (`UNSTABLE_router`), which pushes only sheets. A push
+ * moves the focus to its stack, and that closed the inspector's page.
+ */
+export const sheetRouter = () => ({ shouldActionChangeFocus: () => false });
+
 const SHORT_SHEET_MAX_HEIGHT = 0.85;
 
 /** Spread `useShortSheetScrollProps()` onto the sheet's scroll view. */

@@ -126,6 +126,10 @@ from its route params and clears them:
   - Every new root page must be listed in `INSPECTED`, or it covers the
     workspace. A page opened while one is open takes its place, unless the
     open page opens it itself; then it stacks.
+  - A tab's own sheet (Go to date) opens with the tab's `navigation.push`
+    and closes with its `goBack`, and the tab's stack has `sheetRouter`.
+    `router` starts from the page open in the inspector: it opened a second
+    copy of the tabs in there.
   - "Discard changes?" goes through `usePreventRemove`, in the inspector
     only: on a phone it would take over iOS's own Back, which slides back
     without waiting for JavaScript. A dev build runs its callback twice

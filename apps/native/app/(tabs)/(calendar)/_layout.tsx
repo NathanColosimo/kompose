@@ -1,5 +1,6 @@
 import { Stack } from "expo-router/stack";
 import {
+  sheetRouter,
   useShortSheetScreenOptions,
   useTabRootScreenOptions,
   useTabStackOptions,
@@ -13,7 +14,7 @@ export default function CalendarLayout() {
   const sheet = { ...useShortSheetScreenOptions(), headerTransparent: false };
 
   return (
-    <Stack screenOptions={useTabStackOptions()}>
+    <Stack screenOptions={useTabStackOptions()} UNSTABLE_router={sheetRouter}>
       <Stack.Screen
         name="calendar"
         options={{ ...useTabRootScreenOptions(), title: "Calendar" }}

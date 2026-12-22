@@ -1,6 +1,6 @@
 import { dayMetricsByDayAtom } from "@kompose/state/atoms/day-data";
 import { dayMetricGroups } from "@kompose/state/day-metrics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import {
@@ -37,7 +37,7 @@ const ICONS = {
 
 export default function DayNumbersScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
-  const router = useRouter();
+  const navigation = useNavigation();
   const metrics = useAtomValue(dayMetricsByDayAtom).get(date) ?? {};
   // In the calendar's stack the content starts under the title bar, so the
   // padding `useShortSheetScrollProps` adds for the bar isn't taken.
@@ -105,7 +105,7 @@ export default function DayNumbersScreen() {
         <Stack.Toolbar.Button
           accessibilityLabel="Close"
           icon="xmark"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
         />
       </Stack.Toolbar>
     </>
