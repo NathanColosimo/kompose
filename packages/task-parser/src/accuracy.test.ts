@@ -17,7 +17,7 @@ import { shippedWeights } from "./test-fixtures";
 const FLOORS: Record<string, { all: number; usable: number }> = {
   handwritten: { all: 33, usable: 33 },
   holidays: { all: 41, usable: 41 },
-  test1r: { all: 956, usable: 1108 },
+  test1r: { all: 958, usable: 1110 },
   test2: { all: 1673, usable: 1769 },
 };
 

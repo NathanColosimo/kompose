@@ -86,7 +86,6 @@ export function readingWithout(
     ...fields,
     allDay: start.allDay,
     recurrence: without.has("repeat") ? null : start.recurrence,
-    spans,
     startDate: start.startDate,
     startTime: start.startTime,
     tags,

@@ -189,7 +189,7 @@ export function readOnDay(
     text,
     defaultDay: slot.startDate,
   });
-  let reading = { ...read, ...fields, spans };
+  let reading = { ...read, ...fields };
   if (event.allDay) {
     reading = { ...reading, allDay: true, startTime: null };
   }

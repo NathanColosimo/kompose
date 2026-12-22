@@ -15,8 +15,6 @@ export interface TagOption {
 }
 
 export interface ParsedTask extends TaskFields {
-  /** Labelled character ranges of the input (UTF-16), for highlighting. */
-  spans: Span[];
   /** Chosen tags, most confident first. */
   tags: (TagOption & { confidence: number })[];
   /** Exactly what the model read. Live previews can lag behind typing. */
@@ -112,7 +110,7 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
+  return { ...resolveFields({ now, spans, text }), tags: chosen, text };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

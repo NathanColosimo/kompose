@@ -29,6 +29,11 @@ export interface TaskFields {
   durationMinutes: number | null;
   links: string[];
   recurrence: TaskRecurrence | null;
+  /**
+   * The labelled character ranges (UTF-16) these fields are read from. Words
+   * labelled as a date that aren't one ("Call Toni") are title or note here.
+   */
+  spans: Span[];
   startDate: Temporal.PlainDate | null;
   startTime: Temporal.PlainTime | null;
   title: string;
@@ -611,6 +616,7 @@ function collectFields(
   return {
     hasStart,
     prose,
+    spans,
     links: spans
       .filter(({ label }) => label === "L")
       .map(({ text: link }) => toLink(link)),
@@ -665,17 +671,36 @@ function scheduleAnchor(
 }
 
 /**
- * Words labelled as a date or a length that turn out not to be one ("Call
- * Toni"), as part of the title or note they follow. Left out, they'd be lost.
+ * `spans` with what couldn't be read as a date or a length ("Call Toni") made
+ * part of the title or note it follows. Left out, those words would be lost.
  */
-function asProse(span: Span, previous: Span | undefined, text: string): Span {
-  const words = text.slice(previous?.end ?? span.start, span.end).trimStart();
-  return {
-    ...span,
-    label: previous?.label === "D" ? "D" : "T",
-    start: span.end - words.length,
-    text: words,
-  };
+function unreadAsProse(
+  spans: Span[],
+  unread: Label[],
+  now: Temporal.ZonedDateTime,
+  text: string
+): Span[] {
+  const isUnread = ({ label }: Span) => unread.includes(label);
+  // "a while" goes back without the "20 min" beside it, unless each reads alone.
+  const saysNothing = (span: Span) =>
+    isUnread(span) &&
+    (span.label === "M"
+      ? parseDuration(span.text)
+      : resolveWhen(span.text, { now })) === null;
+  const isProse = spans.some(saysNothing) ? saysNothing : isUnread;
+  return spans.map((span, index) => {
+    if (!isProse(span)) {
+      return span;
+    }
+    const previous = spans[index - 1];
+    const words = text.slice(previous?.end ?? span.start, span.end).trimStart();
+    return {
+      end: span.end,
+      label: previous?.label === "D" ? "D" : "T",
+      start: span.end - words.length,
+      text: words,
+    };
+  });
 }
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
@@ -693,7 +718,7 @@ export function resolveFields({
   text: string;
 }): TaskFields {
   const fields = collectFields(original, reference, text);
-  const { prose, links, startPieces, duePieces, dueSpan } = fields;
+  const { prose, spans, links, startPieces, duePieces, dueSpan } = fields;
   const now = scheduleAnchor(fields, reference, defaultDay);
   const repeatText = cleanField(prose.R);
   const repeat = repeatText
@@ -724,7 +749,7 @@ export function resolveFields({
   const lengthText = cleanField(prose.M);
   const length = parseDuration(lengthText);
 
-  const readings: [label: Span["label"], words: string, value: unknown][] = [
+  const readings: [label: Label, words: string, value: unknown][] = [
     ["S", startPieces.text, anchor],
     ["R", repeatText, repeat],
     ["U", duePieces.text, due],
@@ -737,11 +762,7 @@ export function resolveFields({
     return resolveFields({
       defaultDay,
       now: reference,
-      spans: original.map((span, index) =>
-        unread.includes(span.label)
-          ? asProse(span, original[index - 1], text)
-          : span
-      ),
+      spans: unreadAsProse(spans, unread, now, text),
       text,
     });
   }
@@ -753,6 +774,7 @@ export function resolveFields({
     durationMinutes: length ?? rangeMinutes(anchor ?? null),
     links,
     recurrence: anchor?.recurrence ?? null,
+    spans: original,
     startDate: anchor?.date ?? null,
     startTime: repeat?.time ?? start?.time ?? null,
     title: sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, "")),

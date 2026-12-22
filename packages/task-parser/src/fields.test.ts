@@ -513,6 +513,8 @@ test.each([
     "Take up the skirt",
     "Back on the rack by half-hour",
   ],
+  // Read as a start for its two times, which can't be labelled back as one.
+  ["[T:party] [R:8pm until 2am nov 31]", "Party 8pm until 2am nov 31", null],
 ])("words that turn out not to be a date stay: %s", (marked, title, note) => {
   const result = fields(marked);
   expect([result.title, result.description]).toEqual([title, note]);

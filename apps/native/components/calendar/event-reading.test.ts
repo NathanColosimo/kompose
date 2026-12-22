@@ -118,8 +118,9 @@ describe("readEventTitle", () => {
     ).toBe("Review high priority #work");
   });
 
-  test("leaves a number alone in the title, at the slot's time", () => {
+  test("leaves what isn't a time in the title, at the slot's time", () => {
     for (const marked of [
+      "[T:Call] [S:Toni]",
       "[T:Review chapter] [S:4]",
       "[T:Buy stamps] [M:30]",
     ]) {
