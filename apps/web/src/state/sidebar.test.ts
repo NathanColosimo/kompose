@@ -5,11 +5,27 @@ import { createStore } from "jotai";
 import {
   dashboardResponsiveLayoutAtom,
   dashboardViewportWidthAtom,
+  isPhoneAtom,
   sidebarLeftOpenAtom,
   sidebarRightDockRequestedAtom,
   sidebarRightViewAtom,
   toggleSidebarRightAtom,
 } from "./sidebar";
+
+describe("phone layout", () => {
+  test("fits the same days with the task list closed or open", () => {
+    const store = createStore();
+    store.set(isPhoneAtom, true);
+    const days = [360, 390, 844].flatMap((width) =>
+      [false, true].map((open) => {
+        store.set(dashboardViewportWidthAtom, width);
+        store.set(sidebarLeftOpenAtom, open);
+        return store.get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout;
+      })
+    );
+    expect(days).toEqual([2, 2, 2, 2, 5, 5]);
+  });
+});
 
 describe("right sidebar view", () => {
   test("starts closed at both wide and constrained widths", () => {
@@ -40,10 +56,12 @@ describe("right sidebar view", () => {
     store.set(dashboardViewportWidthAtom, 1600);
     store.set(toggleSidebarRightAtom, true);
     store.set(dashboardViewportWidthAtom, 650);
+    store.set(isPhoneAtom, true);
     store.set(sidebarLeftOpenAtom, true);
     expect(store.get(sidebarRightViewAtom)).toBe("closed");
     store.set(sidebarLeftOpenAtom, false);
     expect(store.get(sidebarRightDockRequestedAtom)).toBe(true);
+    store.set(isPhoneAtom, false);
     store.set(dashboardViewportWidthAtom, 1600);
     expect(store.get(sidebarRightViewAtom)).toBe("docked");
   });

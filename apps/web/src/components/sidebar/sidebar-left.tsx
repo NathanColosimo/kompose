@@ -11,16 +11,11 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
-import {
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  Inbox,
-} from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
-import type { ComponentProps, ReactNode } from "react";
+import { CalendarClock, CalendarRange, Inbox, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { TagsMenu, UserMenu } from "@/components/app-header";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -37,13 +32,10 @@ import {
 } from "@/components/ui/sidebar";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import type {
-  SidebarLeftBaseViewId,
-  SidebarLeftViewSelection,
-} from "@/state/sidebar";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
-  isNarrowViewportAtom,
+  isPhoneAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
@@ -125,31 +117,6 @@ function formatDateSidebarTitle(
   );
 }
 
-/**
- * A new task lands in the open list: the Inbox holds tasks without a start
- * date, a tag's list starts them today, and Upcoming's + makes a task for
- * tomorrow with no due date, as on the phone.
- */
-function newTaskDefaults(
-  selection: SidebarLeftViewSelection,
-  currentDate: Temporal.PlainDate,
-  today: Temporal.PlainDate
-): ComponentProps<typeof CreateTaskForm> {
-  if (selection.type === "tag") {
-    return { defaultStartDate: today, defaultTagIds: [selection.tagId] };
-  }
-  switch (selection.id) {
-    case "inbox":
-      return { defaultStartDate: null };
-    case "today":
-      return { defaultStartDate: currentDate };
-    case "upcoming":
-      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
-    default:
-      return selection.id satisfies never;
-  }
-}
-
 function formatDateSidebarEmptyMessage(dateTitle: string) {
   const normalizedTitle =
     dateTitle === "Today" ||
@@ -162,7 +129,7 @@ function formatDateSidebarEmptyMessage(dateTitle: string) {
 }
 
 const ADD_OR_DROP_HINT =
-  "Use + above to add a task, or drag one here from the calendar.";
+  "Use + to add a task, or drag one here from the calendar.";
 
 function renderEmptyMessage(message: string, hint = ADD_OR_DROP_HINT) {
   return (
@@ -256,7 +223,7 @@ function renderUpcomingContent(
 ) {
   return renderTaskSections({
     // A drop here unschedules, as on every list but Today.
-    emptyHint: "Use + above to add a task for tomorrow.",
+    emptyHint: "Use + to add a task for tomorrow.",
     emptyMessage: "Nothing planned or due after today.",
     sections: days.map(({ date, tasks }) => ({
       label: formatDateSidebarTitle(date, today),
@@ -302,7 +269,7 @@ function renderTagContent({
 }) {
   return renderTaskSections({
     // Dropping on a tag list unschedules a task without tagging it.
-    emptyHint: "Use + above to add a task with this tag.",
+    emptyHint: "Use + to add a task with this tag.",
     emptyMessage: "No tasks with this tag yet.",
     hiddenTagId: tagId,
     sections: [
@@ -394,14 +361,15 @@ export function SidebarLeft() {
   const currentDate = useAtomValue(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const [open, setOpen] = useAtom(sidebarLeftOpenAtom);
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const isPhone = useAtomValue(isPhoneAtom);
 
-  // The edge rail and Cmd/Ctrl+B leave the full-width task list alone.
+  // On a phone the list and the calendar are pages of the bottom bar, and
+  // nothing here closes the list.
   const toggleWidePanel = useCallback(() => {
-    if (!isNarrow) {
+    if (!isPhone) {
       setOpen((previous) => !previous);
     }
-  }, [isNarrow, setOpen]);
+  }, [isPhone, setOpen]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -415,8 +383,6 @@ export function SidebarLeft() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleWidePanel]);
 
-  const pathname = usePathname();
-  const { push } = useRouter();
   const { tagsQuery } = useTags();
   const dateTitle = useMemo(
     () => formatDateSidebarTitle(currentDate, today),
@@ -562,7 +528,7 @@ export function SidebarLeft() {
                         // The open list's own icon hides the panel; any
                         // other icon shows that list.
                         if (open && activeItem?.id === item.id) {
-                          setOpen(false);
+                          toggleWidePanel();
                           return;
                         }
                         setActiveViewSelection(
@@ -571,7 +537,7 @@ export function SidebarLeft() {
                         setOpen(true);
                       }}
                       tooltip={
-                        open && activeItem?.id === item.id
+                        open && !isPhone && activeItem?.id === item.id
                           ? `Hide ${item.title}`
                           : item.title
                       }
@@ -604,26 +570,21 @@ export function SidebarLeft() {
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
               <CreateTaskForm
-                {...newTaskDefaults(activeViewSelection, currentDate, today)}
+                trigger={
+                  <Button
+                    aria-label="Create Task"
+                    className="phone:hidden size-8"
+                    size="icon"
+                    variant="ghost"
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                }
               />
-              {/* In a narrow window the list fills the view; this is the
-                  visible way to the calendar, from any page. */}
-              {isNarrow ? (
-                <Button
-                  aria-label="Show calendar"
-                  className="text-muted-foreground size-8"
-                  onClick={() => {
-                    setOpen(false);
-                    if (pathname !== "/dashboard") {
-                      push("/dashboard");
-                    }
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <CalendarDays />
-                </Button>
-              ) : null}
+              <div className="phone:flex desktop-app:hidden hidden items-center gap-1">
+                <TagsMenu />
+                <UserMenu />
+              </div>
             </div>
           </SidebarHeader>
           <SidebarContent className="flex-1">

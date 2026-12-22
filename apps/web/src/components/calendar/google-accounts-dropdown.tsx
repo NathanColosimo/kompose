@@ -32,7 +32,10 @@ export function GoogleAccountsDropdown() {
     }
     return (
       <Button asChild size="lg" variant="outline">
-        <Link href="/dashboard/settings">Connect Google Calendar</Link>
+        <Link href="/dashboard/settings">
+          Connect
+          <span className="sr-only @md:not-sr-only"> Google Calendar</span>
+        </Link>
       </Button>
     );
   }
@@ -50,7 +53,7 @@ export function GoogleAccountsDropdown() {
               {visibleCount}/{totalCount}
             </span>
           )}
-          <ChevronDown className="text-muted-foreground size-3.5" />
+          <ChevronDown className="text-muted-foreground hidden size-3.5 @md:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">

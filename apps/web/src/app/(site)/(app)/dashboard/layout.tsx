@@ -14,6 +14,7 @@ import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
+import { PhoneBar } from "@/components/phone-bar";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
@@ -27,7 +28,7 @@ import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
-  isNarrowViewportAtom,
+  isPhoneAtom,
   SIDEBAR_LEFT_WIDTH,
   sidebarLeftNarrowOpenAtom,
 } from "@/state/sidebar";
@@ -70,6 +71,7 @@ export default function DashboardLayout({
   const sessionUser = session?.user;
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
+  const [isPhone, setIsPhone] = useAtom(isPhoneAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
@@ -79,22 +81,16 @@ export default function DashboardLayout({
   useLayoutEffect(() => {
     const updateWidth = () => {
       setViewportWidth(window.innerWidth);
+      const root = getComputedStyle(document.documentElement);
+      setIsPhone(root.getPropertyValue("--phone") !== "");
     };
 
     updateWidth();
     window.addEventListener("resize", updateWidth);
     return () => window.removeEventListener("resize", updateWidth);
-  }, [setViewportWidth]);
+  }, [setIsPhone, setViewportWidth]);
 
-  // Below the md breakpoint the task panel would leave the calendar about
-  // one cramped day, so it folds each time the window narrows. The saved
-  // choice is untouched; see sidebarLeftOpenAtom.
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
   const [narrowOpen, setNarrowOpen] = useAtom(sidebarLeftNarrowOpenAtom);
-  // There the open task panel is the whole view, a list; the calendar
-  // behind it is clipped and inert, so it neither widens the page nor takes
-  // Tab, and keeps its place for when the list closes.
-  const showsTaskList = isNarrow && narrowOpen;
   // The calendar or page takes over from that list whenever it's asked for:
   // on leaving the calendar (Settings shows), and on a request to create an
   // event or open a task on the calendar, since their popovers anchor in it.
@@ -115,11 +111,6 @@ export default function DashboardLayout({
       setNarrowOpen(false);
     }
   }, [calendarTaskRequested, createEventRequestedAt, setNarrowOpen]);
-  useEffect(() => {
-    if (isNarrow) {
-      setNarrowOpen(false);
-    }
-  }, [isNarrow, setNarrowOpen]);
 
   useEffect(() => {
     if (!(sessionUser && isDesktopRuntime())) {
@@ -171,7 +162,7 @@ export default function DashboardLayout({
 
   return (
     <div
-      className="flex h-svh flex-col"
+      className="phone:h-dvh phone-sideways:flex-row-reverse flex h-svh flex-col"
       data-dashboard-layout
       style={
         {
@@ -180,17 +171,15 @@ export default function DashboardLayout({
       }
       suppressHydrationWarning
     >
-      <AppHeader user={sessionUser} />
+      <AppHeader />
 
       <SidebarProvider
-        className="min-h-0 flex-1"
+        className="phone:relative min-h-0 min-w-0 flex-1"
         style={
           {
             // Keep a stable left-sidebar width while the calendar region
-            // clamps itself. In a narrow window there's no room for both,
-            // so the open task panel takes the whole width (a list), and
-            // its rail icon goes back to the calendar.
-            "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
+            // clamps itself.
+            "--sidebar-width": SIDEBAR_LEFT_WIDTH,
           } as React.CSSProperties
         }
       >
@@ -201,15 +190,17 @@ export default function DashboardLayout({
           <TaskQuestionDialog />
           <TaskParserPreload />
           <SidebarLeft />
+          {/* Under a phone's task list the calendar keeps its scroll place. */}
           <SidebarInset
-            className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
-            inert={showsTaskList}
+            className="phone:isolate min-w-0"
+            inert={isPhone && narrowOpen}
           >
             {children}
           </SidebarInset>
           <SidebarRight />
         </CalendarDndProvider>
       </SidebarProvider>
+      <PhoneBar />
     </div>
   );
 }

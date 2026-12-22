@@ -63,14 +63,14 @@ and the task side of the calendar's create popover. It is
 
 ## Phone widths
 
-Below 768px:
-
-- The editor and create popover open above or below their trigger instead
-  of beside it, and are at most the screen width minus 16px.
-- The task panel folds to its icon rail, so the calendar gets the width. A
-  rail icon opens the list full width, with a "Show calendar" button; the
-  calendar behind it is clipped and inert. The list folds again on leaving
-  the calendar, when the command bar or the **c** key creates an event, and
-  when search or the desktop app opens a task on the calendar.
-- The fold doesn't change the panel choice saved for wide windows
+- Below 768px the editor and create popover open above or below their trigger
+  instead of beside it, and are at most the screen width minus 16px. A phone on
+  its side has no height for that, so there they open beside it.
+- In the phone layout (the `phone` variant in `apps/web/src/index.css`) the task
+  list and the calendar are two pages of the bottom bar. The list lies over the
+  calendar, which stays laid out and inert, so both keep their scroll place and
+  an open editor keeps its anchor. The calendar comes back on opening Settings,
+  when the command bar or the **c** key creates an event, and when search or the
+  desktop app opens a task on it.
+- Which page shows doesn't change the panel choice saved for wide windows
   (`apps/web/src/state/sidebar.ts`).

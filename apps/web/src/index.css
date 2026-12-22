@@ -3,7 +3,23 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* What gets the phone layout: a narrow window, or a phone on its side, which
+   is over 768px wide but too short for two toolbars. A short window with a
+   mouse keeps the wide layout. The dashboard reads --phone for what CSS can't
+   decide, such as how many days fit. */
+@custom-variant phone {
+  @media (width < 48rem), (height < 30rem) and (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant phone-sideways (@media (height < 30rem) and (pointer: coarse));
+@custom-variant desktop-app (&:is([data-desktop-runtime="electron"] *));
+
 :root {
+  @variant phone {
+    --phone: 1;
+  }
+
   --background: hsl(0 0% 99.2%);
   --foreground: hsl(0 0% 8.2%);
   --card: hsl(0 0% 100%);

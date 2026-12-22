@@ -54,7 +54,7 @@ export function ViewMenu() {
               view
             ]
           }
-          <ChevronDown className="text-muted-foreground size-3.5" />
+          <ChevronDown className="text-muted-foreground hidden size-3.5 @md:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">

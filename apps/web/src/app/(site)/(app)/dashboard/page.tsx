@@ -1,11 +1,15 @@
 "use client";
 
-import { currentDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { todayPlainDate } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useLayoutEffect, useState } from "react";
+import { UserMenu } from "@/components/app-header";
 import { AgendaView } from "@/components/calendar/agenda-view";
 import { DaysView } from "@/components/calendar/days-view";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
@@ -83,12 +87,23 @@ function DashboardCalendarToolbar() {
   const unit = pageUnit(view, useAtomValue(visibleDaysAtom).length);
   // The agenda scrolls through its days and has no pages, as on the iPad.
   const hasPages = view !== "agenda";
+  const today = useAtomValue(todayPlainDateAtom);
+  const showsToday = useAtomValue(titleDaysAtom).some((day) =>
+    day.equals(today)
+  );
 
   return (
-    <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
-      {/* Keeps the date title beside the arrows that change it when the toolbar wraps. */}
-      <div className="flex min-w-0 items-center gap-1">
-        <Button onClick={goToToday} size="lg" variant="outline">
+    <header className="bg-background phone:px-2 @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
+      {/* Keeps the date title beside the arrows that change it when the toolbar
+          wraps. On a phone the title shortens first, so the grid under it
+          doesn't move as Today comes and goes. */}
+      <div className="phone:min-w-33 phone:flex-1 phone:gap-0 flex min-w-0 items-center gap-1">
+        <Button
+          className="phone:hidden"
+          onClick={goToToday}
+          size="lg"
+          variant="outline"
+        >
           Today
         </Button>
         {hasPages ? (
@@ -116,13 +131,28 @@ function DashboardCalendarToolbar() {
         <DatePopover />
       </div>
 
-      <div className="ml-auto flex items-center">
+      <div className="ml-auto flex flex-wrap items-center justify-end">
+        {/* On a phone it comes and goes, so it stands where that doesn't
+            move the arrows. */}
+        {showsToday ? null : (
+          <Button
+            className="phone:inline-flex hidden"
+            onClick={goToToday}
+            size="lg"
+            variant="outline"
+          >
+            Today
+          </Button>
+        )}
         <ViewMenu />
         <GoogleAccountsDropdown />
-        <Button className="ml-1" onClick={requestEvent} size="lg">
+        <Button className="phone:hidden ml-1" onClick={requestEvent} size="lg">
           <Plus />
           <span className="sr-only @2xl:not-sr-only">New event</span>
         </Button>
+        <div className="phone:block desktop-app:hidden hidden">
+          <UserMenu />
+        </div>
       </div>
     </header>
   );
@@ -149,7 +179,7 @@ function CalendarGridPlaceholder() {
   return (
     <div className="bg-background h-full overflow-hidden">
       <div className="flex h-full">
-        <div className="w-16 shrink-0 border-r" />
+        <div className="phone:w-12 w-16 shrink-0 border-r" />
         <div className="flex-1">
           <div className="grid h-full grid-rows-[auto_1fr]">
             <div className="h-12 border-b" />
@@ -241,7 +271,10 @@ function DatePopover() {
               )
             )}
           </span>
-          <span className="truncate @md:hidden" title={visibleMonths}>
+          <span
+            className="phone:[&>span]:sr-only truncate @md:hidden"
+            title={visibleMonths}
+          >
             {withMutedYears(
               shortMonthYearFormat.formatRangeToParts(
                 firstVisibleDate,
