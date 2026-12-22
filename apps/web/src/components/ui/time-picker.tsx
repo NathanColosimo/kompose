@@ -1,9 +1,12 @@
 "use client";
 
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
+import { readTime } from "@kompose/task-parser/when";
 import { Clock3 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -14,7 +17,8 @@ import { cn } from "@/lib/utils";
 
 interface TimePickerProps {
   id?: string;
-  focusSelection?: boolean;
+  /** For an end, its start ("HH:mm" or empty): a typed "9" is the next 9. */
+  after?: string;
   /** "HH:mm" string or empty */
   value: string;
   onChange: (value: string) => void;
@@ -50,9 +54,113 @@ function formatTimeDisplay(value: string): string {
   });
 }
 
+/** Every slot of the day and the time typed, or the one set, in its place. */
+function TimeOptions({
+  after,
+  onPick,
+  step,
+  value,
+}: Required<Pick<TimePickerProps, "after" | "step" | "value">> & {
+  onPick: (value: string) => void;
+}) {
+  const listId = useId();
+  const [text, setText] = useState("");
+  const [arrowed, setArrowed] = useState<string | null>(null);
+  const [now] = useState(() => Temporal.Now.plainTimeISO());
+
+  const slots = generateTimeSlots(step);
+  let current: string | undefined;
+  if (text.trim()) {
+    current = readTime(
+      text,
+      after ? Temporal.PlainTime.from(after) : undefined
+    )?.toString({ smallestUnit: "minute" });
+  } else {
+    current =
+      value || slots[nearestSlotMinutes(now.hour * 60 + now.minute, step) / step];
+  }
+  const active = arrowed ?? current;
+  const options =
+    current && !slots.includes(current) ? [...slots, current].sort() : slots;
+
+  return (
+    <>
+      <div className="border-b p-1">
+        <Input
+          aria-activedescendant={active && `${listId}-${active}`}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-expanded
+          aria-label="Time"
+          autoComplete="off"
+          enterKeyHint="done"
+          onChange={(e) => {
+            setText(e.target.value);
+            setArrowed(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (active) {
+                onPick(active);
+              }
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const index = active ? options.indexOf(active) : -1;
+              setArrowed(
+                options[index + (e.key === "ArrowDown" ? 1 : -1)] ?? arrowed
+              );
+            }
+          }}
+          placeholder="Type a time"
+          role="combobox"
+          value={text}
+        />
+      </div>
+      <ScrollArea className="h-[280px]">
+        {current ? (
+          <div className="p-1" id={listId} role="listbox">
+            {options.map((slot) => (
+              <Button
+                aria-selected={slot === active}
+                className={cn(
+                  "w-full justify-start tabular-nums",
+                  slot === active && slot !== value && "bg-accent"
+                )}
+                id={`${listId}-${slot}`}
+                key={slot}
+                onClick={() => onPick(slot)}
+                ref={
+                  slot === active
+                    ? (option) =>
+                        option?.scrollIntoView({
+                          block: arrowed ? "nearest" : "center",
+                        })
+                    : undefined
+                }
+                role="option"
+                size="sm"
+                tabIndex={-1}
+                type="button"
+                variant={slot === value ? "default" : "ghost"}
+              >
+                {formatTimeDisplay(slot)}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-muted-foreground p-3 text-xs">
+            Not a time. Try 3:10pm or 15:10.
+          </p>
+        )}
+      </ScrollArea>
+    </>
+  );
+}
+
 export function TimePicker({
   id,
-  focusSelection,
+  after = "",
   value,
   onChange,
   step = 15,
@@ -63,15 +171,7 @@ export function TimePicker({
   align = "start",
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
-  const initialOptionRef = useRef<HTMLButtonElement | null>(null);
-
-  const slots = useMemo(() => generateTimeSlots(step), [step]);
-
-  // Keep the actual value until the user chooses a slot. Synced events
-  // can fall between slots and an empty picker starts at 8 AM.
-  const [hour, minute] = (value || "08:00").split(":").map(Number);
-  const initialIndex = nearestSlotMinutes(hour * 60 + minute, step) / step;
-
+  const contentRef = useRef<HTMLDivElement>(null);
   const displayValue = value ? formatTimeDisplay(value) : null;
 
   return (
@@ -94,39 +194,26 @@ export function TimePicker({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="w-[180px] p-0"
+        className="w-[180px] gap-0 p-0"
         onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          const option = initialOptionRef.current;
-          option?.scrollIntoView({ block: "center", behavior: "instant" });
-          if (focusSelection) {
-            option?.focus({ preventScroll: true });
+          // On a touch screen the keyboard would cover the list, so there
+          // it waits for a tap on the field.
+          if (window.matchMedia("(pointer: coarse)").matches) {
+            e.preventDefault();
+            contentRef.current?.focus();
           }
         }}
+        ref={contentRef}
       >
-        <ScrollArea className="h-[280px]">
-          <div className="p-1">
-            {slots.map((slot, index) => {
-              const isSelected = slot === value;
-              return (
-                <Button
-                  className="w-full justify-start tabular-nums"
-                  key={slot}
-                  onClick={() => {
-                    onChange(slot);
-                    setOpen(false);
-                  }}
-                  ref={index === initialIndex ? initialOptionRef : undefined}
-                  size="sm"
-                  type="button"
-                  variant={isSelected ? "default" : "ghost"}
-                >
-                  {formatTimeDisplay(slot)}
-                </Button>
-              );
-            })}
-          </div>
-        </ScrollArea>
+        <TimeOptions
+          after={after}
+          onPick={(time) => {
+            onChange(time);
+            setOpen(false);
+          }}
+          step={step}
+          value={value}
+        />
       </PopoverContent>
     </Popover>
   );

@@ -3,7 +3,7 @@
  * "quarter to five", "9am PT".
  */
 import type { Temporal } from "temporal-polyfill";
-import type { Phrase } from "./datetime/grammar";
+import type { Phrase, TimeSpec } from "./datetime/grammar";
 import { parsePhrase } from "./datetime/grammar";
 import { clockOf, resolvePhrase } from "./datetime/resolve";
 import { tokenize } from "./datetime/tokens";
@@ -46,12 +46,38 @@ export function readWhen(text: string) {
   return { text, tokens, phrase: parsePhrase(tokens) };
 }
 
+const SPACED_DIGITS = /(?<=\d) +(?=\d)/u;
+const DIGIT_LAST = /\d$/u;
+
+/**
+ * The time typed into a time field ("310pm", "15:10", "3.10", "9"), or null.
+ * It is read on every key, so "31" is already 3:10. `after` is the start
+ * when an end is typed: from 8 PM, "9" is 9 PM.
+ */
+export function readTime(
+  text: string,
+  after?: Temporal.PlainTime
+): Temporal.PlainTime | null {
+  const typed = `at ${text.trim().replace(SPACED_DIGITS, ":")}`;
+  let { phrase } = readWhen(typed);
+  if (!phrase.time && DIGIT_LAST.test(typed)) {
+    ({ phrase } = readWhen(`${typed}0`));
+  }
+  if (!(phrase.time && isClockOnly(phrase)) || phrase.end || phrase.zone) {
+    return null;
+  }
+  return after && !phrase.part
+    ? after.add({ minutes: minutesUntil(phrase.time, after) })
+    : clockOf(phrase.time, phrase.part);
+}
+
 /** "until 5" from `start`, in minutes: to the first such time after it. */
 export function untilMinutes(text: string, start: Temporal.PlainTime) {
   const time = readWhen(text).phrase.time;
-  if (!time) {
-    return null;
-  }
+  return time ? minutesUntil(time, start) : null;
+}
+
+function minutesUntil(time: TimeSpec, start: Temporal.PlainTime) {
   // A bare "5" is whichever 5 comes next. Explicit clocks recur every 24 hours.
   const cycle = (time.meridiem === null ? 12 : 24) * 60;
   const end = clockOf(time, undefined);
