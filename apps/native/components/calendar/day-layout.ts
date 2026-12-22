@@ -12,7 +12,7 @@ const DEEP_STACK_INDENT_PT = 4;
 
 /**
  * Where each can have a lane this wide, none lies over another. Two don't fit
- * in a phone's day (367pt at most): there a long block keeps its width.
+ * in a usual phone's day (367pt at most): there a long block keeps its width.
  */
 const SIDE_BY_SIDE_LANE_PT = 185;
 
