@@ -74,7 +74,7 @@ function Sidebar({
           className={cn(
             "bg-sidebar flex size-full",
             side === "left"
-              ? "phone:min-w-0 min-w-[calc(var(--sidebar-width)-1px)] flex-row"
+              ? "phone:min-w-0 phone:flex-col min-w-[calc(var(--sidebar-width)-1px)] flex-row"
               : "flex-col"
           )}
           data-sidebar="sidebar"
@@ -197,11 +197,12 @@ function SidebarMenuItem({ className, ...props }: ComponentProps<"li">) {
   );
 }
 
+/** An icon in the rail. On a phone it shows its name, so it has no tooltip. */
 function SidebarMenuButton({
   isActive,
   tooltip,
   ...props
-}: Pick<ComponentProps<"button">, "children" | "onClick"> & {
+}: Pick<ComponentProps<"button">, "children" | "onClick" | "ref"> & {
   isActive: boolean;
   tooltip: string;
 }) {
@@ -209,15 +210,15 @@ function SidebarMenuButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <button
-          className="text-muted-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground flex h-8 w-full items-center justify-center gap-0 overflow-hidden rounded-md px-0 py-2 text-left text-sm outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-[active=true]:font-medium [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0"
-          data-active={isActive}
+          aria-current={isActive}
+          className="text-muted-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground aria-[current=true]:bg-sidebar-accent aria-[current=true]:text-sidebar-accent-foreground flex h-8 w-full items-center justify-center gap-0 overflow-hidden rounded-md px-0 py-2 text-left text-sm outline-hidden focus-visible:ring-2 aria-[current=true]:font-medium [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 phone:h-9 phone:overflow-visible phone:w-auto phone:max-w-52 phone:scroll-mx-13 phone:gap-1.5 phone:rounded-full phone:bg-sidebar-accent phone:px-3.5 phone:text-[0.9375rem] phone:font-medium phone:aria-[current=true]:bg-foreground phone:aria-[current=true]:text-background phone:aria-[current=true]:[&>svg]:text-inherit!"
           data-sidebar="menu-button"
           data-slot="sidebar-menu-button"
           type="button"
           {...props}
         />
       </TooltipTrigger>
-      <TooltipContent align="center" side="right">
+      <TooltipContent align="center" className="phone:hidden" side="right">
         {tooltip}
       </TooltipContent>
     </Tooltip>

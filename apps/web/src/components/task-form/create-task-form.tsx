@@ -1,8 +1,5 @@
 "use client";
-import {
-  currentDateAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -15,7 +12,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { SidebarLeftViewSelection } from "@/state/sidebar";
-import { sidebarLeftViewSelectionAtom } from "@/state/sidebar";
+import {
+  sidebarLeftViewSelectionAtom,
+  todayListDateAtom,
+} from "@/state/sidebar";
 import { TaskCreateForm } from "./task-edit-popover";
 
 interface NewTaskDefaults {
@@ -32,7 +32,7 @@ interface NewTaskDefaults {
  */
 function newTaskDefaults(
   selection: SidebarLeftViewSelection,
-  currentDate: Temporal.PlainDate,
+  todayListDate: Temporal.PlainDate,
   today: Temporal.PlainDate
 ): NewTaskDefaults {
   if (selection.type === "tag") {
@@ -42,7 +42,7 @@ function newTaskDefaults(
     case "inbox":
       return { defaultStartDate: null };
     case "today":
-      return { defaultStartDate: currentDate };
+      return { defaultStartDate: todayListDate };
     case "upcoming":
       return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
     default:
@@ -59,7 +59,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
     defaultTagIds = [],
   } = newTaskDefaults(
     useAtomValue(sidebarLeftViewSelectionAtom),
-    useAtomValue(currentDateAtom),
+    useAtomValue(todayListDateAtom),
     useAtomValue(todayPlainDateAtom)
   );
   return (

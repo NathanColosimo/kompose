@@ -1,14 +1,20 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { createStore } from "jotai";
 import {
   dashboardResponsiveLayoutAtom,
   dashboardViewportWidthAtom,
   phoneLayoutAtom,
   sidebarLeftOpenAtom,
+  sidebarLeftViewSelectionAtom,
   sidebarRightDockRequestedAtom,
   sidebarRightViewAtom,
+  todayListDateAtom,
   toggleSidebarRightAtom,
 } from "./sidebar";
 
@@ -24,6 +30,28 @@ describe("phone layout", () => {
       })
     );
     expect(days).toEqual([2, 2, 2, 2, 5, 5]);
+  });
+
+  test("Today is today whatever day the calendar shows, except for a task from search", () => {
+    const store = createStore();
+    const today = store.get(todayPlainDateAtom);
+    const later = today.add({ days: 2 });
+    const listDate = () => store.get(todayListDateAtom).toString();
+    const showToday = () =>
+      store.set(sidebarLeftViewSelectionAtom, { id: "today", type: "base" });
+    store.set(currentDateAtom, later);
+    expect(listDate()).toBe(later.toString());
+    store.set(phoneLayoutAtom, "upright");
+    expect(listDate()).toBe(today.toString());
+
+    store.set(todayListDateAtom, later);
+    expect(listDate()).toBe(later.toString());
+    showToday();
+    expect(listDate()).toBe(today.toString());
+
+    store.set(todayListDateAtom, later);
+    store.set(sidebarLeftOpenAtom, true);
+    expect(listDate()).toBe(today.toString());
   });
 });
 

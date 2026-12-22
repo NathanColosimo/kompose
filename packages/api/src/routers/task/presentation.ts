@@ -63,7 +63,7 @@ function getSearchDestination(
     return { kind: "sidebar", view: "inbox" };
   }
   if (overdue || completedDate) {
-    // Sidebar "today" follows the selected date, so navigation must set it.
+    // Sidebar "today" can show another day, so navigation must set it.
     return { date: completedDate ?? today, kind: "sidebar", view: "today" };
   }
   if (task.startDate) {
