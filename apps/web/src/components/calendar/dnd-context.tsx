@@ -61,6 +61,7 @@ import {
   buildTaskUnscheduleUpdate,
   draggedRange,
   googleDropScopes,
+  movedByDays,
 } from "./dnd/drop-handlers";
 import { RepeatDragMove } from "./dnd/drop-target-change";
 import { startEdgeScroll } from "./dnd/edge-scroll";
@@ -72,7 +73,12 @@ import {
   draggedItemKey,
   heldAtom,
 } from "./dnd/moving-item";
-import type { ActiveGoogleEventData, DragData, TimeRange } from "./dnd/types";
+import type {
+  ActiveGoogleEventData,
+  DayDropData,
+  DragData,
+  TimeRange,
+} from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 
 /** A recurring task's drop, waiting for its scope. */
@@ -137,21 +143,30 @@ function landingOn(
   }
   const target: DroppableContainer | undefined =
     collisions?.[0]?.data?.droppableContainer;
-  if (target?.data.current?.type !== "all-day") {
+  const over = target?.data.current as
+    | DayDropData
+    | SidebarDropData
+    | undefined;
+  if (!(over && "type" in over)) {
     return null;
   }
-  if (data.type === "task") {
-    const { date } = target.data.current;
-    return { type: "all-day", first: date, last: date };
-  }
-  const rect = target.rect.current;
+  const rect = target?.rect.current;
   const from = getEventCoordinates(press);
   if (!(rect && from)) {
     return null;
   }
   // Whole columns between the press and the pointer, even on a clipped bar.
   const days = -Math.floor((from.x - rect.left) / rect.width);
-  return { type: "all-day", ...allDayDates(data, days) };
+  if (over.type === "month-day") {
+    const weeks = -Math.floor((from.y - rect.top) / rect.height);
+    return movedByDays(data, days + weeks * 7, over);
+  }
+  return {
+    type: "all-day",
+    ...(data.type === "task"
+      ? { first: over.date, last: over.date }
+      : allDayDates(data, days)),
+  };
 }
 
 /** A finger that has moved less than this is still holding, not dragging. */

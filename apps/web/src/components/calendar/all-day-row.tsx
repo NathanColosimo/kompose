@@ -13,10 +13,9 @@ import type {
 import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { useMemo, useRef, useState } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +35,7 @@ import {
   useIsItemMoving,
 } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
+import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { taskSurface } from "./events/task-event";
@@ -273,7 +273,7 @@ function AllDayTaskChip({ task }: { task: Task }) {
 function AllDayEventChip({
   continuesAfter,
   continuesBefore,
-  item: { date, source },
+  item,
   timeZone,
 }: {
   /** The event goes on past the last day shown: its right end is open. */
@@ -283,6 +283,7 @@ function AllDayEventChip({
   item: AllDayGoogleEvent;
   timeZone: string;
 }) {
+  const { source } = item;
   const normalizedPalette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
   );
@@ -299,12 +300,7 @@ function AllDayEventChip({
 
   // The whole event's dates, not the days drawn, so opening a multi-day
   // event can't save it shorter.
-  const endDate = source.event.end.date
-    ? Temporal.PlainDate.from(source.event.end.date)
-    : date.add({ days: 1 });
-
-  const start = startOfDayZoned(date, timeZone);
-  const end = startOfDayZoned(endDate, timeZone);
+  const { end, start } = eventRange({ type: "allDay", item }, timeZone);
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);

@@ -1,5 +1,6 @@
 "use client";
 
+import { DragOverlay, useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
@@ -18,6 +19,7 @@ import type {
   ItemsByDay,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
+import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
   MONTH_WEEKS,
@@ -28,8 +30,9 @@ import {
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
@@ -38,7 +41,15 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow, EventItemEditor } from "./day-item-row";
+import { ownPresses } from "./dnd/helpers";
+import {
+  draggedDataAtom,
+  draggedItemKey,
+  useIsItemMoving,
+} from "./dnd/moving-item";
+import type { DayDropData, DragData } from "./dnd/types";
 import type { EventListItem } from "./event-list-row";
+import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { GridEditContext } from "./time-grid/grid-edit";
@@ -278,9 +289,10 @@ function WeekRow({
     <div aria-hidden className="pointer-events-none absolute inset-0 z-1">
       {drawn.lines > 0
         ? bars.map((bar) => (
-            <div
-              className={cn("absolute", bar.isOutside && "opacity-40")}
+            <MonthBar
+              bar={bar}
               key={bar.key}
+              onKeyDown={onMove}
               style={{
                 height: BAR_PX,
                 left: daysWide(bar.column),
@@ -290,9 +302,9 @@ function WeekRow({
                 top: lineTop(bar.line),
                 width: daysWide(bar.days),
               }}
-            >
-              <MonthBar bar={bar} onKeyDown={onMove} timeZone={timeZone} />
-            </div>
+              timeZone={timeZone}
+              week={week[0]}
+            />
           ))
         : days.map(({ dots }, column) => (
             <div
@@ -337,7 +349,7 @@ function WeekRow({
         const isToday = day.equals(today);
         const count = days[column]?.count ?? 0;
         return (
-          <td className="border-r p-0 last:border-r-0" key={day.toString()}>
+          <MonthDay day={day} key={day.toString()} timeZone={timeZone}>
             <button
               aria-current={isToday ? "date" : undefined}
               aria-label={[
@@ -373,10 +385,37 @@ function WeekRow({
             {column === 0 ? (
               <GridEditContext value={keepBars}>{decor}</GridEditContext>
             ) : null}
-          </td>
+          </MonthDay>
         );
       })}
     </tr>
+  );
+}
+
+/** A day's cell, where a dragged item can be let go. */
+function MonthDay({
+  children,
+  day,
+  timeZone,
+}: {
+  children: ReactNode;
+  day: Temporal.PlainDate;
+  timeZone: string;
+}) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: `month-day-${day}`,
+    data: { type: "month-day", date: day, timeZone } satisfies DayDropData,
+  });
+  return (
+    <td
+      className={cn(
+        "border-r p-0 last:border-r-0",
+        isOver && "bg-primary/15 ring-primary/60 ring-2 ring-inset"
+      )}
+      ref={setNodeRef}
+    >
+      {children}
+    </td>
   );
 }
 
@@ -410,12 +449,72 @@ interface BarProps {
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
-function MonthBar({ timeZone, ...props }: BarProps & { timeZone: string }) {
-  const row = props.bar.bar;
-  return row.type === "allDay" || row.type === "event" ? (
+/** A bar in its place. A mouse drags it to another day, drawn as it is. */
+function MonthBar({
+  style,
+  timeZone,
+  week,
+  ...props
+}: BarProps & {
+  style: CSSProperties;
+  timeZone: string;
+  /** The first day of its row: an item can have a bar in several. */
+  week: Temporal.PlainDate | undefined;
+}) {
+  const { bar: row, isOutside, key } = props.bar;
+  const isEvent = row.type === "allDay" || row.type === "event";
+  const isFixed =
+    isEvent &&
+    calendarEventEditBlockReason(
+      row.item.source.event,
+      row.item.source.accessRole
+    ) !== null;
+  const data: DragData = isEvent
+    ? {
+        type: "google-event",
+        isBar: true,
+        accountId: row.item.source.accountId,
+        calendarId: row.item.source.calendarId,
+        event: row.item.source.event,
+        ...eventRange(row, timeZone),
+      }
+    : { type: "task", isBar: true, task: row.item.task };
+  const { isDragging, listeners, setNodeRef } = useDraggable({
+    data,
+    disabled: isFixed,
+    id: `month-${week}-${key}`,
+  });
+  const isMoving = useIsItemMoving(draggedItemKey(data));
+  const drawn = isEvent ? (
     <EventBar {...props} row={row} timeZone={timeZone} />
   ) : (
     <TaskBar {...props} task={row.item.task} />
+  );
+  return (
+    <div
+      className={cn(
+        "absolute",
+        isOutside && "opacity-40",
+        isMoving && "opacity-0",
+        !isFixed && "[&_button]:cursor-grab"
+      )}
+      ref={setNodeRef}
+      style={style}
+      {...ownPresses(listeners)}
+    >
+      {drawn}
+      {isDragging
+        ? createPortal(
+            <DragOverlay
+              className="rounded-[4px] shadow-lg [&_button]:cursor-grabbing"
+              dropAnimation={null}
+            >
+              {drawn}
+            </DragOverlay>,
+            document.body
+          )
+        : null}
+    </div>
   );
 }
 
@@ -568,6 +667,7 @@ function DayList({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
+  const isDragging = useAtomValue(draggedDataAtom) !== undefined;
   const rows = dayItemsInOrder(day.toString(), items);
   const planned =
     rows.length === 0
@@ -587,7 +687,11 @@ function DayList({
   return (
     <section
       aria-label={longDay(day)}
-      className="@2xl:bg-popover @2xl:animate-in @2xl:fade-in-0 flex h-2/5 shrink-0 flex-col border-t @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(20rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md"
+      className={cn(
+        "@2xl:bg-popover @2xl:animate-in @2xl:fade-in-0 flex h-2/5 shrink-0 flex-col border-t @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(20rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md",
+        // The days under it can take a dragged item.
+        isDragging && "@2xl:invisible"
+      )}
       style={place}
     >
       <div className="flex items-center gap-1 px-2 py-1.5">

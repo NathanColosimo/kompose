@@ -17,6 +17,7 @@ import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import type { TimeRange } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 
 export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -123,20 +124,23 @@ export function EventListRow({
   );
 }
 
-/** Where the editor opens a listed event: its own times, or its days if all day. */
-export function editorTimes(row: EventListItem, timeZone: string) {
+/** The whole event's times, or its days if all day, not the drawn day's part. */
+export function eventRange(row: EventListItem, timeZone: string): TimeRange {
   if (row.type === "event") {
-    return {
-      end: zonedDateTimeToDate(row.item.end),
-      start: zonedDateTimeToDate(row.item.start),
-    };
+    return { end: row.item.end, start: row.item.start };
   }
   const { event } = row.item.source;
   const endDate = event.end.date
     ? Temporal.PlainDate.from(event.end.date)
     : row.item.date.add({ days: 1 });
   return {
-    end: zonedDateTimeToDate(startOfDayZoned(endDate, timeZone)),
-    start: zonedDateTimeToDate(startOfDayZoned(row.item.date, timeZone)),
+    end: startOfDayZoned(endDate, timeZone),
+    start: startOfDayZoned(row.item.date, timeZone),
   };
+}
+
+/** Where the editor opens a listed event. */
+export function editorTimes(row: EventListItem, timeZone: string) {
+  const { end, start } = eventRange(row, timeZone);
+  return { end: zonedDateTimeToDate(end), start: zonedDateTimeToDate(start) };
 }

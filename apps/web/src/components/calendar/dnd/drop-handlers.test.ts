@@ -13,6 +13,7 @@ import {
   buildTaskUnscheduleUpdate,
   draggedRange,
   googleDropScopes,
+  movedByDays,
 } from "./drop-handlers";
 import type { ActiveGoogleEventData } from "./types";
 
@@ -371,4 +372,82 @@ test("a split needs one rule that includes the dropped day", () => {
     following: true,
   });
   expect(disabled([monday, tuesday])).toEqual({ all: true, following: true });
+});
+
+describe("a drag across the month", () => {
+  const timeZone = "America/New_York";
+  const day = (iso: string) => ({
+    date: Temporal.PlainDate.from(iso),
+    timeZone,
+    type: "month-day" as const,
+  });
+  const task = (startDate: string, startTime: string | null) =>
+    ({
+      durationMinutes: 90,
+      startDate: Temporal.PlainDate.from(startDate),
+      startTime: startTime && Temporal.PlainTime.from(startTime),
+    }) as Task;
+
+  test("keeps the clock time and length where the clocks change", () => {
+    const start = zoned("2026-10-30T23:00:00-04:00[America/New_York]");
+    const event = {
+      accountId: "acct",
+      calendarId: "cal",
+      end: start.add({ hours: 3 }),
+      event: { id: "party", start: {}, end: {} },
+      start,
+      type: "google-event" as const,
+    };
+    expect(movedByDays(event, 3, day("2026-11-02"))).toEqual({
+      end: zoned("2026-11-03T02:00:00-05:00[America/New_York]"),
+      start: zoned("2026-11-02T23:00:00-05:00[America/New_York]"),
+      type: "hours",
+    });
+    expect(
+      movedByDays(
+        { task: task("2026-10-30", "09:00"), type: "task" },
+        3,
+        day("2026-11-02")
+      )
+    ).toEqual({
+      end: zoned("2026-11-02T10:30:00-05:00[America/New_York]"),
+      start: zoned("2026-11-02T09:00:00-05:00[America/New_York]"),
+      type: "hours",
+    });
+  });
+
+  test("gives a row from the list the day alone, whatever its time was", () => {
+    const { date } = day("2026-11-02");
+    const landing = { first: date, last: date, type: "all-day" };
+    for (const startTime of [null, "09:00"]) {
+      expect(
+        movedByDays(
+          { isRow: true, task: task("2026-10-30", startTime), type: "task" },
+          -40,
+          day("2026-11-02")
+        )
+      ).toEqual(landing as never);
+    }
+  });
+
+  test("shifts every date of an all-day event, grabbed anywhere", () => {
+    expect(
+      movedByDays(
+        {
+          accountId: "acct",
+          calendarId: "cal",
+          end: zoned("2026-12-29T00:00:00-05:00[America/New_York]"),
+          event: { id: "trip", start: { date: "2026-12-26" }, end: {} },
+          start: zoned("2026-12-26T00:00:00-05:00[America/New_York]"),
+          type: "google-event",
+        },
+        -7,
+        day("2026-12-21")
+      )
+    ).toEqual({
+      first: Temporal.PlainDate.from("2026-12-19"),
+      last: Temporal.PlainDate.from("2026-12-21"),
+      type: "all-day",
+    });
+  });
 });

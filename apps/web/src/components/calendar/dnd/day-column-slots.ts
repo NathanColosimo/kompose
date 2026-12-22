@@ -40,10 +40,10 @@ function aim(
 }
 
 /**
- * What's under the pointer: the all-day row, or the task list for a task on
- * the calendar (a row is in it already). Else the nearest day column and the
- * slot aimed at (`DropSlot`); none further off than the hour labels, nor in
- * the agenda and the month.
+ * What's under the pointer: the all-day row, a day of the month, or the task
+ * list for a task on the calendar (a row is in it already). Else the nearest
+ * day column and the slot aimed at (`DropSlot`); none further off than the
+ * hour labels, nor in the agenda and the month.
  */
 export const calendarCollisionDetection: CollisionDetection = (args) => {
   const data = args.active.data.current as DragData | undefined;
@@ -54,7 +54,7 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   const ofType = (type: string | undefined) =>
     args.droppableContainers.filter((c) => c.data.current?.type === type);
   if (!("direction" in data)) {
-    const allDay = ofType("all-day");
+    const allDay = [...ofType("all-day"), ...ofType("month-day")];
     const list = data.type === "task" && !data.isRow ? ofType(undefined) : [];
     const over = pointerWithin({
       ...args,

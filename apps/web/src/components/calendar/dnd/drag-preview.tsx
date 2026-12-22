@@ -88,7 +88,7 @@ function followPointer(chip: HTMLElement | null) {
  */
 export function DragChip() {
   const drag = useAtomValue(dragAtom);
-  if (!drag) {
+  if (!drag || "isBar" in drag.data) {
     return null;
   }
   const { data, landing } = drag;
