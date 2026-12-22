@@ -72,7 +72,8 @@ export function changesFromEvent(
     conferenceData,
     description: text(event.description),
     location: text(event.location),
-    recurrence,
+    // Some send an empty one for a series they leave repeating.
+    recurrence: recurrence?.length ? recurrence : undefined,
     summary: text(event.summary),
     ...(isSameTime
       ? {}

@@ -31,7 +31,7 @@ test("what an older app leaves out of one event was cleared", () => {
 });
 
 test("what an older app leaves out of a series stays as it is", () => {
-  const changed = { ...time, colorId: "" };
+  const changed = { ...time, colorId: "", recurrence: [] };
   expect(changesFromEvent(changed, "all", standup)).toEqual({ colorId: null });
   expect(changesFromEvent({ ...changed, ...later }, "all", standup)).toEqual({
     ...later,

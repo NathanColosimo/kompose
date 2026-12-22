@@ -4,7 +4,7 @@ import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
-import type { EventChanges } from "./src/schema";
+import type { Event, EventChanges } from "./src/schema";
 
 afterEach(() => {
   mock.restore();
@@ -214,14 +214,18 @@ describe("a weekly series from October, at eight in the evening", () => {
   };
   const save = async (
     scope: "all" | "following",
-    changes: EventChanges
+    changes: EventChanges,
+    meeting: Event = moved
   ): Promise<{ created: unknown[]; patched: unknown[] }> => {
     spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
-    const patch = spyOn(Events.prototype, "patch").mockResolvedValue(series);
+    const patch = spyOn(Events.prototype, "patch").mockResolvedValue({
+      ...series,
+      recurrence: changes.recurrence === null ? undefined : series.recurrence,
+    });
     const create = spyOn(Events.prototype, "create").mockResolvedValue(series);
     const google = makeGoogleCalendarService("test-token");
     await Effect.runPromise(
-      google.updateEvent("primary", moved.id, changes, scope, moved)
+      google.updateEvent("primary", meeting.id, changes, scope, meeting)
     );
     return {
       created: create.mock.calls.map(([, event]) => event),
@@ -256,6 +260,44 @@ describe("a weekly series from October, at eight in the evening", () => {
         ],
       ],
     });
+  });
+
+  test("set to never repeat, is its first meeting alone", async () => {
+    expect(await save("all", { recurrence: null })).toEqual({
+      created: [],
+      patched: [["series", { calendarId: "primary", recurrence: null }]],
+    });
+  });
+
+  test("set to never repeat from a moved meeting on, ends with that one", async () => {
+    const { created, patched } = await save("following", { recurrence: null });
+    expect(created).toEqual([
+      { end: moved.end, start: moved.start, summary: "Choir" },
+    ]);
+    expect(patched).toMatchObject([
+      ["series", { recurrence: ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"] }],
+    ]);
+  });
+
+  test("set to never repeat from its moved first meeting on, is that one", async () => {
+    const first = { ...moved, originalStartTime: series.start };
+    const { created, patched } = await save(
+      "following",
+      { recurrence: null },
+      { ...first, location: "Church" }
+    );
+    expect(created).toEqual([]);
+    expect(patched).toMatchObject([
+      [
+        "series",
+        {
+          end: moved.end,
+          location: "Church",
+          recurrence: null,
+          start: moved.start,
+        },
+      ],
+    ]);
   });
 
   test("takes a new time on its own first day", async () => {

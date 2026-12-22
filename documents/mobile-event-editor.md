@@ -51,6 +51,9 @@ three scopes. The web asks from the same shared functions.
   its date. This and following ends the old series and starts a new one, at
   the series' own time unless the time was edited: an occurrence that was
   moved before goes back to it.
+- With the repeat set to none, This and following leaves that event alone
+  and as it is, after the old series. Entire series leaves only its first
+  event.
 - A drag on the calendar asks the same question
   (`apps/native/components/calendar/event-drag.ts`), with all three scopes
   for a new length. Its series loads while the event is lifted; if it

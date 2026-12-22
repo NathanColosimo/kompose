@@ -64,6 +64,7 @@ export function eventChanges(
     colorId: fields.colorId || null,
     description: fields.description?.trim() || null,
     location: fields.location?.trim() || null,
+    recurrence: fields.recurrence?.length === 0 ? null : fields.recurrence,
     summary: fields.summary.trim() || null,
     // Google takes both ends of a time or neither.
     times: { end, start },

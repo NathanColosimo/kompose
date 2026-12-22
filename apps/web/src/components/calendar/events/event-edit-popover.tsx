@@ -795,20 +795,22 @@ export function EventEditPopover({
       >,
       scope: RecurrenceScope
     ) => {
+      let saved = event;
       if (edits.hasDataEdits) {
-        await updateEvent.mutateAsync({
+        saved = await updateEvent.mutateAsync({
           ...edits.variables,
           failureMessage: SAVE_FAILURE_MESSAGE,
           optimistic: false,
           recurrenceScope: scope,
         });
       }
-      if (edits.calendarChanged && event) {
+      if (edits.calendarChanged && saved) {
         await moveEvent.mutateAsync({
           accountId,
           calendarId,
           destinationCalendarId: edits.calendarChanged.destinationCalendarId,
-          eventId: event.id,
+          // The series' own: with a new repeat, this meeting can be gone.
+          eventId: saved.id,
           failureMessage: edits.hasDataEdits
             ? SAVED_NOT_MOVED_MESSAGE
             : SAVE_FAILURE_MESSAGE,
@@ -832,6 +834,7 @@ export function EventEditPopover({
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
     patternChanged: pendingSave?.patternChanged ?? false,
+    repeatRemoved: pendingSave?.variables.changes.recurrence === null,
     ...pendingFacts,
     ...seriesStatus,
   };

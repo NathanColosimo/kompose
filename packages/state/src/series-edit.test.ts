@@ -38,6 +38,10 @@ describe("eventChanges", () => {
     ).toEqual({ colorId: null, description: null, location: null });
   });
 
+  test("a repeat set to never is null", () => {
+    expect(saves({ recurrence: [] })).toEqual({ recurrence: null });
+  });
+
   test("a new end goes with its start", () => {
     const end = { dateTime: "2026-11-17T18:00:00Z" };
     expect(saves({ end })).toEqual({ end, start: shown.start });

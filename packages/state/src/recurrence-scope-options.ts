@@ -50,6 +50,8 @@ export interface EventSaveChanges {
   calendarMoved: boolean;
   dateMoved: boolean;
   patternChanged: boolean;
+  /** The changed repeat is none. */
+  repeatRemoved?: boolean;
   seriesRuleFailed?: boolean;
   seriesRuleLoaded: boolean;
 }
@@ -84,6 +86,9 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
   }
   if (changes.dateMoved) {
     return "Entire series keeps the series' date, so it can't apply a move to another day.";
+  }
+  if (changes.repeatRemoved) {
+    return "This and following keeps this event alone. Entire series keeps only its first event.";
   }
   if (changes.patternChanged) {
     return "A new repeat applies from this occurrence on, or to the entire series.";
