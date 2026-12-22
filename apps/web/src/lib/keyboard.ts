@@ -5,6 +5,7 @@
  */
 export function openOnEnterOrSpace(event: React.KeyboardEvent<HTMLElement>) {
   if (
+    event.repeat ||
     event.target !== event.currentTarget ||
     !(event.key === "Enter" || event.key === " ")
   ) {

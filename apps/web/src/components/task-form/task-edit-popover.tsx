@@ -497,6 +497,7 @@ function TaskEditForm({
   const form = useForm<TaskFormValues>({
     defaultValues: buildTaskEditValues(task, resolvedRecurrence),
   });
+  const formRef = useRef<HTMLFormElement>(null);
   const {
     control,
     setValue,
@@ -639,11 +640,6 @@ function TaskEditForm({
     askScope,
   ]);
 
-  const handleSaveClick = useCallback(
-    () => submit(getValues()),
-    [getValues, submit]
-  );
-
   // A tick or a move saves at once on this occurrence, as the row's own
   // checkbox does. Over unsaved notes or items it waits for Save with them.
   const arrangeChecklist = (description: string) => {
@@ -657,7 +653,7 @@ function TaskEditForm({
     "mod+enter",
     (e) => {
       e.preventDefault();
-      handleSaveClick();
+      formRef.current?.requestSubmit();
     },
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
@@ -665,11 +661,16 @@ function TaskEditForm({
       enabled: open && !showTagScopeDialog && !showDeleteConfirm,
       enableOnFormTags: true,
     },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    [open, showDeleteConfirm, showTagScopeDialog]
   );
 
   return (
-    <form className="space-y-3" hidden={hidden} onSubmit={handleSubmit(submit)}>
+    <form
+      className="space-y-3"
+      hidden={hidden}
+      onSubmit={handleSubmit(submit)}
+      ref={formRef}
+    >
       {parent ? (
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
@@ -801,6 +802,7 @@ export function TaskCreateForm({
   parent?: Task;
 }) {
   const submitted = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
@@ -848,6 +850,10 @@ export function TaskCreateForm({
   const canCreate = Boolean(text || values.links.length) && !blocked;
 
   function submit() {
+    // The browser points at a link that isn't one yet, which would be lost.
+    if (!formRef.current?.reportValidity()) {
+      return false;
+    }
     if (!canCreate || submitted.current) {
       return !blocked;
     }
@@ -907,6 +913,7 @@ export function TaskCreateForm({
         e.preventDefault();
         (onSave ?? submit)();
       }}
+      ref={formRef}
     >
       <TaskFields
         canRepeat={!parent}
