@@ -339,6 +339,10 @@ function TrayCard({
   today: Temporal.PlainDate;
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
+  const button = useBesideTabBar();
+  // Clear of the tray's button too, where that isn't beside the tab bar.
+  const bottom =
+    Math.max(tabBarHeight, button.bottom + button.size) + TRAY_MARGIN_PT;
   const drop = useAtomValue(trayDropAtom);
   // Closed, it covers nothing.
   useEffect(() => () => height.set(0), [height]);
@@ -351,10 +355,10 @@ function TrayCard({
       entering={ENTERING}
       exiting={EXITING}
       onLayout={({ nativeEvent: { layout } }) =>
-        height.set(layout.height + TRAY_MARGIN_PT)
+        height.set(layout.height + bottom - tabBarHeight)
       }
       style={{
-        bottom: tabBarHeight + TRAY_MARGIN_PT,
+        bottom,
         left: TRAY_MARGIN_PT,
         right: TRAY_MARGIN_PT,
       }}

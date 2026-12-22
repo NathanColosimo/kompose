@@ -3,6 +3,7 @@ import { Search, X } from "lucide-react-native";
 import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import { Pressable, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
 import { usePaneSize } from "@/lib/layout";
@@ -28,7 +29,8 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onChangeText: (text: string) => void;
   onClose: () => void;
 }) {
-  const { width } = usePaneSize();
+  // The bar runs on over the right edge, where a Duo has Close.
+  const barWidth = usePaneSize().width + useSafeAreaInsets().right;
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
@@ -39,7 +41,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
         <Stack.Toolbar.View>
           <View
             className="flex-row items-center gap-1.5 pl-3"
-            style={{ height: 44, width: width - BAR_ROOM_PT }}
+            style={{ height: 44, width: barWidth - BAR_ROOM_PT }}
           >
             <Icon as={Search} className="text-muted-foreground" size={17} />
             <TextInput

@@ -21,6 +21,7 @@ import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
@@ -67,7 +68,9 @@ function InspectorContent(
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);
   const page = inspected.routes[0];
-  const width = sidebarWidth(window.width);
+  const { right: edge } = useSafeAreaInsets();
+  const pageWidth = sidebarWidth(window.width - edge);
+  const width = pageWidth + edge;
   const over = isNarrowWindow(window.width);
   const top = over ? barHeight : 0;
   // A page opening is built off screen, with its shadow when it lies over
@@ -125,7 +128,9 @@ function InspectorContent(
           {/* Another page put in this one's place is drawn afresh, not
               pushed: pushed, its first frames showed the calendar. */}
           <InspectorFirstPageContext key={page.key} value={page.key}>
-            <PaneSizeContext value={{ height: window.height - top, width }}>
+            <PaneSizeContext
+              value={{ height: window.height - top, width: pageWidth }}
+            >
               <NativeStack {...props} state={inspected} />
             </PaneSizeContext>
           </InspectorFirstPageContext>
