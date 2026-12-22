@@ -603,13 +603,14 @@ function WorkspaceContent({
     [actions]
   );
   // A tab not yet opened is only a placeholder, which draws nothing. Both
-  // columns show from the start, so the calendar is opened at once.
+  // columns show from the start, so the calendar is opened at once: not with
+  // `navigate`, which closes the page a link started the app with.
   const calendarIsPlaceholder = calendarKey === "(calendar)";
   useEffect(() => {
     if (calendarIsPlaceholder) {
-      actions.navigate("(calendar)");
+      jumpTo("(calendar)");
     }
-  }, [actions, calendarIsPlaceholder]);
+  }, [calendarIsPlaceholder, jumpTo]);
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
