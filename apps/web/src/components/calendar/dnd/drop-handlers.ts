@@ -202,8 +202,7 @@ function googleUpdate(
     accountId: data.accountId,
     calendarId: data.calendarId,
     eventId: event.id,
-    event: {
-      ...event,
+    changes: {
       start: withEditedTime(event.start, times.start),
       end: withEditedTime(event.end, times.end),
     },

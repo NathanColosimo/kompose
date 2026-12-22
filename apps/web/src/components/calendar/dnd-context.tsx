@@ -15,6 +15,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
+import { withChanges } from "@kompose/google-cal/event-changes";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -69,7 +70,7 @@ import {
 } from "./dnd/helpers";
 import { movingItemKey, movingItemKeyAtom } from "./dnd/moving-item";
 import type { ActiveGoogleEventData, DragData, PreviewRect } from "./dnd/types";
-import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
+import { eventScopeSubject } from "./events/event-edit-utils";
 import { GoogleCalendarEventPreview } from "./events/google-event";
 import { TaskEventPreview } from "./events/task-event";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
@@ -738,10 +739,16 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     }
   }, [pendingUpdate, taskScope, updateTask]);
 
-  const googleDialog = pendingGoogleUpdate
+  const droppedGoogleEvent =
+    pendingGoogleUpdate &&
+    withChanges(
+      pendingGoogleUpdate.occurrence,
+      pendingGoogleUpdate.update.changes
+    );
+  const googleDialog = droppedGoogleEvent
     ? googleDropScopes(
         pendingGoogleUpdate.occurrence,
-        pendingGoogleUpdate.update.event,
+        droppedGoogleEvent,
         pendingMaster,
         timeZone
       )
@@ -753,16 +760,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     if (!pendingGoogleUpdate) {
       return;
     }
-    const { occurrence, update } = pendingGoogleUpdate;
     await updateGoogleEventMutation.mutateAsync({
-      ...update,
-      // Send only the edited details for a series.
-      event: eventForScope({
-        edited: update.event,
-        occurrence,
-        scope: googleScope,
-      }),
-
+      ...pendingGoogleUpdate.update,
       recurrenceScope: googleScope,
     });
   }, [googleScope, pendingGoogleUpdate, updateGoogleEventMutation]);
@@ -821,9 +820,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         open={scopeDialog === "google"}
         options={RECURRENCE_SCOPE_OPTIONS}
         subject={
-          pendingGoogleUpdate
+          droppedGoogleEvent
             ? eventScopeSubject(
-                pendingGoogleUpdate.update.event,
+                droppedGoogleEvent,
                 pendingGoogleUpdate.moved,
                 timeZone
               )

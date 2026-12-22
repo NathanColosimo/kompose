@@ -40,12 +40,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
           {
             accountId,
             calendarId,
-            // A series takes only the new times, so this occurrence's own
-            // title and details don't spread to it.
-            event:
-              scope === "this"
-                ? { ...event, ...times }
-                : { id: event.id, ...times },
+            changes: times,
             eventId: event.id,
             failureMessage:
               by.lengthen === 0

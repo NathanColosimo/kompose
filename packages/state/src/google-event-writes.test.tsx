@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import type { Event } from "@kompose/google-cal/schema";
+import { withChanges } from "@kompose/google-cal/event-changes";
+import type { Event, EventChanges } from "@kompose/google-cal/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -96,11 +97,12 @@ async function render() {
             event && save(event.id, event, input.destinationCalendarId)
           );
         },
-        update: async (input: { event: Event; eventId: string }) => {
-          calls.push(`update ${input.event.summary}`);
+        update: async (input: { changes: EventChanges; eventId: string }) => {
+          calls.push(`update ${input.changes.summary}`);
           // Of two sent together, the first lands last.
           await wait(calls.length === 2 ? 10 : 0);
-          return save(input.eventId, input.event);
+          const event = stored.get(input.eventId);
+          return event && save(event.id, withChanges(event, input.changes));
         },
       },
     },
@@ -148,7 +150,7 @@ const rename = (summary: string, optimistic?: boolean) =>
   settle(() =>
     mutations.updateEvent.mutate({
       ...calendar,
-      event: { ...lunch, summary },
+      changes: { summary },
       eventId: lunch.id,
       optimistic,
     })

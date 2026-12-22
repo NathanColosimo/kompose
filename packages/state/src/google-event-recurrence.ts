@@ -217,11 +217,19 @@ export function setPositionOf(
   return BY_SET_POS.exec(rule ?? "")?.[1] ?? null;
 }
 
+/**
+ * The zone an event repeats in: its own. A single event made without one can
+ * be in UTC in Google, where an evening's repeat would fall on the next day.
+ */
 export function eventTimeZone(
-  event: Pick<GoogleEvent, "start"> | undefined,
+  event:
+    | Pick<GoogleEvent, "recurrence" | "recurringEventId" | "start">
+    | undefined,
   fallback: string
 ): string {
-  return event?.start?.timeZone ?? fallback;
+  const own = event?.start.timeZone;
+  const repeats = event?.recurringEventId || event?.recurrence?.length;
+  return own && (repeats || own !== "UTC") ? own : fallback;
 }
 
 export function untilDefaultDay(

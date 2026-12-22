@@ -3,6 +3,7 @@ import { Temporal } from "temporal-polyfill";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
+  eventTimeZone,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
   occurrenceRepeatShown,
@@ -295,6 +296,19 @@ describe("repeatChanged", () => {
       })
     ).toBe(true);
   });
+});
+
+test("a repeat's days are in the event's own zone, or the app's", () => {
+  const inZone = (timeZone?: string) => ({
+    start: { dateTime: "2026-12-22T01:00:00Z", timeZone },
+  });
+  const zoneOf = (event: Parameters<typeof eventTimeZone>[0]) =>
+    eventTimeZone(event, "America/New_York");
+  expect(zoneOf(inZone("America/Los_Angeles"))).toBe("America/Los_Angeles");
+  // One event made without a zone. Nobody picked UTC for it.
+  expect(zoneOf(inZone())).toBe("America/New_York");
+  expect(zoneOf(inZone("UTC"))).toBe("America/New_York");
+  expect(zoneOf({ ...inZone("UTC"), recurringEventId: "standup" })).toBe("UTC");
 });
 
 describe("repeat end date picker", () => {

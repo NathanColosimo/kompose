@@ -1,87 +1,72 @@
 import { describe, expect, test } from "bun:test";
-import { savedSeriesRecurrence, seriesEditFields } from "./series-edit";
+import { eventChanges, savedSeriesRecurrence } from "./series-edit";
 
-const zone = "America/New_York";
-
-describe("seriesEditFields", () => {
-  // A weekly Monday 10:00 series' Nov 16 meeting, moved before to Tue
-  // Nov 17 11:00-12:00 and renamed.
-  const rescheduled = {
-    colorId: "5",
-    id: "series_20261116",
-    description: "Agenda",
-    end: { dateTime: "2026-11-17T12:00:00-05:00", timeZone: zone },
-    location: "Room 1",
-    originalStartTime: {
-      dateTime: "2026-11-16T10:00:00-05:00",
-      timeZone: zone,
-    },
-    start: { dateTime: "2026-11-17T11:00:00-05:00", timeZone: zone },
-    summary: "Moved standup",
-  };
-  // What the editor sends when the user changes nothing.
-  const untouched = {
+describe("eventChanges", () => {
+  const shown = {
     colorId: "5",
     description: "Agenda",
-    end: rescheduled.end,
+    end: { dateTime: "2026-11-17T17:00:00Z" },
     location: "Room 1",
-    start: rescheduled.start,
-    summary: "Moved standup",
+    start: { dateTime: "2026-11-17T16:00:00Z" },
+    summary: "Standup",
   };
+  const series = { recurringEventId: "standup", start: shown.start };
+  const saves = (edits: Partial<Parameters<typeof eventChanges>[1]>) =>
+    eventChanges(shown, { ...shown, ...edits }, series);
 
-  test("sends nothing the user didn't change, and its times as they are", () => {
-    expect(
-      seriesEditFields({ edited: untouched, occurrence: rescheduled })
-    ).toEqual({
-      colorId: undefined,
-      conferenceData: undefined,
-      description: undefined,
-      end: rescheduled.end,
-      location: undefined,
-      start: rescheduled.start,
-      summary: undefined,
-    });
-  });
-
-  test("an occurrence's own stray spaces aren't a change", () => {
-    const spaced = {
-      ...rescheduled,
-      description: "Agenda\n",
-      summary: "Moved standup ",
-    };
-    const fields = seriesEditFields({
-      edited: { ...untouched, description: "Agenda", summary: "Moved standup" },
-      occurrence: spaced,
-    });
-    expect(fields.summary).toBeUndefined();
-    expect(fields.description).toBeUndefined();
-  });
-
-  test("sends what the user changed, a cleared field included", () => {
-    const fields = seriesEditFields({
-      edited: {
-        ...untouched,
-        colorId: undefined,
-        description: "",
-        summary: "Standup",
-      },
-      occurrence: rescheduled,
-    });
-    expect(fields.summary).toBe("Standup");
-    expect(fields.description).toBe("");
-    // A cleared color is sent empty: left out, it would read as unchanged.
-    expect(fields.colorId).toBe("");
-    expect(fields.location).toBeUndefined();
-  });
-
-  test("sends a new color, and a new meeting", () => {
+  test("is only what was edited", () => {
+    expect(saves({})).toEqual({});
+    expect(saves({ summary: "Planning" })).toEqual({ summary: "Planning" });
     const meeting = { conferenceId: "abc-defg-hij" };
-    const fields = seriesEditFields({
-      edited: { ...untouched, colorId: "7", conferenceData: meeting },
-      occurrence: rescheduled,
+    expect(saves({ conferenceData: meeting })).toEqual({
+      conferenceData: meeting,
     });
-    expect(fields.colorId).toBe("7");
-    expect(fields.conferenceData).toEqual(meeting);
+  });
+
+  test("stray spaces around a text aren't an edit", () => {
+    expect(
+      eventChanges(
+        { ...shown, description: "Agenda\n" },
+        { ...shown, summary: "Standup " },
+        series
+      )
+    ).toEqual({});
+  });
+
+  test("a cleared field is null, as one left out stays", () => {
+    expect(
+      saves({ colorId: undefined, description: "", location: " " })
+    ).toEqual({ colorId: null, description: null, location: null });
+  });
+
+  test("a new end goes with its start", () => {
+    const end = { dateTime: "2026-11-17T18:00:00Z" };
+    expect(saves({ end })).toEqual({ end, start: shown.start });
+  });
+
+  test("a new repeat brings the time only for the zone it needs", () => {
+    const { end } = shown;
+    const start = { ...shown.start, timeZone: "America/New_York" };
+    const recurrence = ["RRULE:FREQ=WEEKLY"];
+    const repeatSaved = (saved: Parameters<typeof eventChanges>[2]) =>
+      eventChanges({ ...shown, start }, { ...shown, recurrence, start }, saved);
+    expect(repeatSaved(shown)).toEqual({ end, recurrence, start });
+    // The event can have been moved elsewhere since.
+    expect(repeatSaved({ start })).toEqual({ recurrence });
+    // This meeting can have been moved, and the series would move there.
+    expect(repeatSaved(series)).toEqual({ recurrence });
+  });
+
+  test("a repeat's end day takes the form the time has", () => {
+    // Picked while the form was a timed event's, which is all day now.
+    const start = { date: "2026-11-10", timeZone: "America/New_York" };
+    const skipped = "EXDATE;VALUE=DATE:20261115";
+    expect(
+      saves({
+        recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261121T045959Z", skipped],
+        start,
+      }).recurrence
+    ).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261120", skipped]);
   });
 });
 

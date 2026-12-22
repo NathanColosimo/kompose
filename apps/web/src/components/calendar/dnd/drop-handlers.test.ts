@@ -46,41 +46,10 @@ describe("buildGoogleMoveUpdate", () => {
       },
       start.add({ days: 1 })
     );
-    expect(update?.event.end.dateTime).toBe("2026-11-11T20:30:00-05:00");
-    expect(update?.event.start.timeZone).toBe("America/New_York");
-    expect(update?.event.start.dateTime).toBe("2026-11-11T19:30:00-05:00");
+    expect(update?.changes.end?.dateTime).toBe("2026-11-11T20:30:00-05:00");
+    expect(update?.changes.start?.timeZone).toBe("America/New_York");
+    expect(update?.changes.start?.dateTime).toBe("2026-11-11T19:30:00-05:00");
   });
-});
-
-test("a moved or resized event is sent with its guests", () => {
-  // The web has no guests UI: a save that left them out would uninvite them.
-  const attendees = [
-    { email: "me@example.com", organizer: true, self: true },
-    { email: "guest@example.com", responseStatus: "accepted" },
-  ];
-  const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
-  const dragged = {
-    accountId: "acct",
-    calendarId: "cal",
-    end: start.add({ hours: 1 }),
-    event: {
-      attendees,
-      end: { dateTime: "2026-11-10T10:00:00-05:00" },
-      id: "review",
-      start: { dateTime: "2026-11-10T09:00:00-05:00" },
-    },
-    start,
-  };
-  const moved = buildGoogleMoveUpdate(
-    { ...dragged, type: "google-event" },
-    start.add({ hours: 2 })
-  );
-  const resized = buildGoogleResizeUpdate({
-    data: { ...dragged, direction: "end", type: "google-event-resize" },
-    targetDateTime: start.add({ hours: 3 }),
-  });
-  expect(moved?.event.attendees).toEqual(attendees);
-  expect(resized?.event.attendees).toEqual(attendees);
 });
 
 describe("calendar drops", () => {
@@ -169,17 +138,17 @@ describe("all-day drops", () => {
     },
   };
   test("a shift across the clock change keeps the whole bar and exclusive end", () => {
-    expect(buildAllDayUpdate(bar, 1)?.event).toMatchObject({
+    expect(buildAllDayUpdate(bar, 1)?.changes).toMatchObject({
       start: { date: "2026-03-08" },
       end: { date: "2026-03-11" },
     });
     expect(buildAllDayUpdate(bar, 0)).toBeNull();
   });
   test("dropping into hours gives a bar one hour, even at its original midnight", () => {
-    const timed = buildGoogleMoveUpdate(bar, start)?.event;
-    expect(timed?.start.dateTime).toBe("2026-03-07T00:00:00-05:00");
-    expect(timed?.end.dateTime).toBe("2026-03-07T01:00:00-05:00");
-    expect(timed?.start.date).toBeUndefined();
+    const timed = buildGoogleMoveUpdate(bar, start)?.changes;
+    expect(timed?.start?.dateTime).toBe("2026-03-07T00:00:00-05:00");
+    expect(timed?.end?.dateTime).toBe("2026-03-07T01:00:00-05:00");
+    expect(timed?.start?.date).toBeUndefined();
   });
   test("a timed event includes its last day unless it ends at midnight", () => {
     const timed = {
@@ -196,14 +165,14 @@ describe("all-day drops", () => {
       },
     };
     const same = buildAllDayUpdate(timed, 0);
-    expect(same?.event.start).toEqual({
+    expect(same?.changes.start).toEqual({
       date: "2026-03-07",
       timeZone: "America/New_York",
     });
-    expect(same?.event.end).toEqual({ date: "2026-03-08" });
+    expect(same?.changes.end).toEqual({ date: "2026-03-08" });
     expect(
       buildAllDayUpdate({ ...timed, end: timed.end.add({ minutes: 1 }) }, 1)
-        ?.event.end
+        ?.changes.end
     ).toEqual({ date: "2026-03-10" });
   });
 });
