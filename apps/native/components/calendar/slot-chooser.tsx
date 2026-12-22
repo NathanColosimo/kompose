@@ -11,6 +11,7 @@ import Animated, { FadeIn, FadeOut, Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useInspectorOver } from "@/components/workspace/workspace";
 import { EASE_OUT } from "@/lib/easing";
 import { usePaneSize } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
@@ -146,7 +147,7 @@ export function SlotChooser({
   /** The height of the grid's part on screen, tab bar included. */
   viewportHeight: number;
 }) {
-  const { width: screenWidth } = usePaneSize();
+  const screenWidth = usePaneSize().width - useInspectorOver();
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const [chosen, setChosen] = useState<Choice | null>(null);
