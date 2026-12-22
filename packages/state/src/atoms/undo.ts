@@ -31,10 +31,9 @@ export const changeUndoStepAtom = atom(
     const old = steps.find((step) => step.id === id);
     const others = steps.filter((step) => step !== old);
     const changed = change(old?.changed ?? []);
-    const [on, ...subtasks] = changed;
-    if (on) {
+    if (changed.length > 0) {
       const step = {
-        ...describeAction([on, ...subtasks], get(todayPlainDateAtom)),
+        ...describeAction(changed, get(todayPlainDateAtom)),
         changed,
         id,
         undo: () => undo(step),

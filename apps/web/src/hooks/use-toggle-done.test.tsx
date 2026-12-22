@@ -66,6 +66,7 @@ async function openList() {
           id,
           parentTaskId: id === "mom's card" ? "mom" : null,
           status,
+          tags: [],
           updatedAt: beforeTheTick,
         }))
       );

@@ -13,13 +13,15 @@ export interface UndoNotice {
   undo?: () => void;
 }
 
+type Words = Omit<UndoNotice, "undo">;
+
 /** One task an action changed. */
 export interface ChangedTask {
   after: Task;
   before: Task;
 }
 
-/** What one press of Undo takes back: a task, and the subtasks that went with it. */
+/** What one press of Undo takes back, in the order it was done. */
 export interface UndoStep {
   changed: readonly ChangedTask[];
   id: string;
@@ -34,6 +36,7 @@ function undoable(task: Task) {
     startDate,
     startTime,
     status,
+    tags,
   } = task;
   return {
     completedAt,
@@ -42,13 +45,15 @@ function undoable(task: Task) {
     startDate,
     startTime,
     status,
+    // Sorted: the order they come in says nothing.
+    tagIds: tags.map(({ id }) => id).sort(),
   };
 }
 
 /**
- * A task before its subtasks. Done in an editor also saves what was edited
- * there, and can move subtasks. The notice names only the tick, so the rest
- * counts as done before it, and stays.
+ * Done in an editor also saves what was edited there, and can move subtasks.
+ * The notice names only the tick, so the rest counts as done before it, and
+ * stays.
  */
 export function changedTasks(
   before: readonly Task[],
@@ -58,54 +63,77 @@ export function changedTasks(
   const isTick = after.some(
     ({ id, status }) => (were.get(id)?.status ?? status) !== status
   );
-  return after
-    .flatMap((task) => {
-      const old = were.get(task.id);
-      if (!old || old === task) {
-        return [];
-      }
-      const { completedAt, status, updatedAt } = old;
-      const was = isTick ? { ...task, completedAt, status, updatedAt } : old;
-      const changes = changedFields(undoable(was), undoable(task));
-      return Object.keys(changes).length > 0
-        ? [{ after: task, before: was }]
-        : [];
-    })
-    .sort(
-      (a, b) =>
-        Number(a.after.parentTaskId !== null) -
-        Number(b.after.parentTaskId !== null)
-    );
+  return after.flatMap((task) => {
+    const old = were.get(task.id);
+    if (!old || old === task) {
+      return [];
+    }
+    const { completedAt, status, updatedAt } = old;
+    const was = isTick ? { ...task, completedAt, status, updatedAt } : old;
+    const changes = changedFields(undoable(was), undoable(task));
+    return Object.keys(changes).length > 0
+      ? [{ after: task, before: was }]
+      : [];
+  });
+}
+
+/** One change for each task, and a task before its subtasks. */
+function perTask(changed: readonly ChangedTask[]): ChangedTask[] {
+  const byId = new Map<string, ChangedTask>();
+  for (const { after, before } of changed) {
+    byId.set(after.id, { after, before: byId.get(after.id)?.before ?? before });
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      Number(a.after.parentTaskId !== null) -
+      Number(b.after.parentTaskId !== null)
+  );
 }
 
 const CLOCK = { hour: "numeric", minute: "2-digit" } as const;
 
-/** What an action did, for its notice. */
-export function describeAction(
-  [{ after, before }, ...subtasks]: readonly [ChangedTask, ...ChangedTask[]],
+function dayLabel(date: Temporal.PlainDate, today: Temporal.PlainDate) {
+  const label = formatDayLabel(date, today);
+  return Math.abs(today.until(date).days) < 2 ? label.toLowerCase() : label;
+}
+
+/** The tags `task` has and `other` hasn't. */
+function tagsOnlyOn(task: Task, other: Task) {
+  return task.tags
+    .filter(({ id }) => !other.tags.some((tag) => tag.id === id))
+    .map(({ name }) => `“${name}”`)
+    .join(", ");
+}
+
+/** What was done to `what`: “Trip”, or 4 tasks. */
+function describeChange(
+  { after, before }: ChangedTask,
+  what: string,
   today: Temporal.PlainDate
-): Omit<UndoNotice, "undo"> {
-  const title = `“${after.title || "(No title)"}”`;
-  const day = (date: Temporal.PlainDate) => {
-    const label = formatDayLabel(date, today);
-    return Math.abs(today.until(date).days) < 2 ? label.toLowerCase() : label;
-  };
-  const withSubtasks =
-    subtasks.length === 0
-      ? undefined
-      : `And its ${subtasks.length === 1 ? "subtask" : `${subtasks.length} subtasks`}`;
+): Words {
   if (after.status !== before.status) {
     return {
-      detail: withSubtasks,
       message:
         after.status === "done"
-          ? `Completed ${title}`
-          : `Marked ${title} as not done`,
+          ? `Completed ${what}`
+          : `Marked ${what} as not done`,
     };
   }
   if (after.durationMinutes !== before.durationMinutes) {
     return {
-      message: `Made ${title} ${formatDuration(after.durationMinutes)} long`,
+      message: `Made ${what} ${formatDuration(after.durationMinutes)} long`,
+    };
+  }
+  const added = tagsOnlyOn(after, before);
+  const removed = tagsOnlyOn(before, after);
+  if (added && removed) {
+    return { message: `Changed the tags of ${what}` };
+  }
+  if (added || removed) {
+    return {
+      message: added
+        ? `Added ${added} to ${what}`
+        : `Removed ${removed} from ${what}`,
     };
   }
   const { dueDate, startDate, startTime } = after;
@@ -120,9 +148,40 @@ export function describeAction(
     : "";
   return {
     detail: isStillToday
-      ? `Still in Today: it was due ${day(dueDate)}`
-      : withSubtasks,
-    message: `Moved ${title} to ${startDate ? day(startDate) + clock : "the Inbox"}`,
+      ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
+      : undefined,
+    message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
+  };
+}
+
+/** What an action did, for its notice. */
+export function describeAction(
+  changed: readonly ChangedTask[],
+  today: Temporal.PlainDate
+): Words {
+  const all = perTask(changed);
+  const ids = new Set(all.map(({ after }) => after.id));
+  const tasks = all.filter(
+    ({ after }) => !(after.parentTaskId && ids.has(after.parentTaskId))
+  );
+  const [only] = tasks.length === 1 ? tasks : [];
+  const what = only
+    ? `“${only.after.title || "(No title)"}”`
+    : `${tasks.length} tasks`;
+  const [first, ...others] = tasks.map((task) =>
+    describeChange(task, what, today)
+  );
+  const subtasks = all.length - tasks.length;
+  const withSubtasks =
+    subtasks === 0
+      ? undefined
+      : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
+  return {
+    detail: (only && first?.detail) ?? withSubtasks,
+    message:
+      first && others.every(({ message }) => message === first.message)
+        ? first.message
+        : `Changed ${what}`,
   };
 }
 
@@ -137,7 +196,7 @@ export function undoUpdates(
   step: UndoStep,
   tasks: readonly Task[]
 ): TaskUpdateVariables[] {
-  return step.changed.flatMap((each) => {
+  return perTask(step.changed).flatMap((each) => {
     const { after, before } = each;
     const now = tasks.find(({ id }) => id === after.id);
     const old = changedFields(undoable(after), undoable(before));
