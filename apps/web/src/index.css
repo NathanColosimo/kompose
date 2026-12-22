@@ -234,13 +234,13 @@
   }
 }
 
-/* In a phone's row of 48px, a touch above or below a control still hits it. */
+/* In a phone's row of 48px, a touch just beside a control still hits it. */
 @utility tap-row {
   @variant phone {
     position: relative;
     &::after {
       position: absolute;
-      inset: calc((100% - 3rem) / 2) 0;
+      inset: calc((100% - 3rem) / 2) min(0px, calc((100% - 2.75rem) / 2));
       content: "";
     }
   }
@@ -389,9 +389,12 @@
     border-top: 1px solid var(--border);
 
     & button:not([role="tab"]) {
-      min-width: 2.75rem;
-      min-height: 2.75rem;
       font-size: 0.875rem;
+    }
+    & [role="tab"]::before {
+      position: absolute;
+      inset: -0.5rem 0;
+      content: "";
     }
     &:first-child {
       inset-block: calc(var(--slid) - 1rem) auto;
@@ -401,6 +404,29 @@
       border-top: 0;
       border-bottom: 1px solid var(--border);
     }
+  }
+}
+
+/* What a finger hits in an editor, a picker or a menu is at least 44px. */
+:is(
+    .phone-sheet,
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"],
+    [data-slot="command"],
+    [data-slot="select-content"],
+    [data-slot$="menu-content"]
+  )
+  :is(
+    button,
+    input,
+    [data-slot="button"],
+    [data-slot="input-group"],
+    [role="option"],
+    [role^="menuitem"]
+  ):not([role="checkbox"], [role="tab"]) {
+  @variant phone {
+    min-width: min(2.75rem, 100%);
+    min-height: 2.75rem;
   }
 }
 
@@ -421,6 +447,35 @@
     --block-fill: color-mix(in oklab, var(--event) 24%, var(--background));
     border-color: color-mix(in oklab, var(--event) 32%, var(--background));
     box-shadow: inset 3px 0 0 var(--event);
+  }
+}
+
+/* With reduced motion a sheet fades where it is, which the last rule would cut
+   to nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .phone-sheet,
+  [data-radix-popper-content-wrapper]:has(> .phone-sheet)::before,
+  .phone-sheet-dim {
+    @variant phone {
+      transition: opacity 150ms !important;
+      @variant starting {
+        opacity: 0;
+        transform: none;
+      }
+    }
+  }
+  .phone-sheet[data-state="closed"],
+  [data-radix-popper-content-wrapper]:has(
+    > .phone-sheet[data-state="closed"]
+  )::before,
+  .phone-sheet-dim[data-state="closed"] {
+    @variant phone {
+      opacity: 0;
+      transition:
+        opacity 150ms,
+        transform 0s 150ms !important;
+      animation-duration: 150ms !important;
+    }
   }
 }
 

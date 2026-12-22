@@ -1013,7 +1013,7 @@ function TaskFields({
       <Separator />
 
       {/* Row 1: Start date, time, duration (calendar scheduling) */}
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+      <div className="flex flex-wrap gap-2 *:min-w-max *:flex-1 *:first:flex-2">
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -1256,7 +1256,7 @@ function LinkMetaPreview({
       {onRemove && (
         <button
           aria-label={`Remove ${meta.title ?? "link"}`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className="text-muted-foreground hover:text-foreground phone:pointer-coarse:opacity-100 shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           onClick={onRemove}
           type="button"
         >

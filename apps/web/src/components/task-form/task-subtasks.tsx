@@ -202,7 +202,7 @@ export function SubtaskParentLink({
 }) {
   return (
     <button
-      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mt-1 flex max-w-full items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2"
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:-my-2 -mt-1 flex max-w-full items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2"
       onClick={() => onOpen(parent.id)}
       type="button"
     >

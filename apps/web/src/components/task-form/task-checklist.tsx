@@ -303,7 +303,7 @@ function ChecklistRow({
       {onMakeSubtask ? (
         <button
           aria-label={`Make subtask: ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:pointer-coarse:opacity-100 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
           onClick={onMakeSubtask}
           title="Make subtask"
           type="button"
@@ -313,7 +313,7 @@ function ChecklistRow({
       ) : null}
       <button
         aria-label={`Remove ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:pointer-coarse:opacity-100 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
         onClick={onRemove}
         type="button"
       >

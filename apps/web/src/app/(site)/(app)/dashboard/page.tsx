@@ -110,7 +110,7 @@ function DashboardCalendarToolbar() {
           <>
             <Button
               aria-label={`Previous ${unit}`}
-              className="text-muted-foreground"
+              className="text-muted-foreground phone:w-10"
               onClick={() => turnPage(-1)}
               size="icon-lg"
               variant="ghost"
@@ -119,7 +119,7 @@ function DashboardCalendarToolbar() {
             </Button>
             <Button
               aria-label={`Next ${unit}`}
-              className="text-muted-foreground"
+              className="text-muted-foreground phone:w-10"
               onClick={() => turnPage(1)}
               size="icon-lg"
               variant="ghost"
