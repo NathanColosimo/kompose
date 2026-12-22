@@ -313,11 +313,35 @@ function renderTagContent({
   });
 }
 
+/**
+ * What to say in place of tasks that didn't load. A failed refresh keeps the
+ * ones already here (the query's error toast offers a retry).
+ */
+function tasksFailure({
+  data,
+  error,
+  failureCount,
+}: Pick<
+  ReturnType<typeof useTaskSections>["tasksQuery"],
+  "data" | "error" | "failureCount"
+>) {
+  if (data !== undefined) {
+    return null;
+  }
+  if (error) {
+    return "Couldn't load your tasks. Check your connection and reload.";
+  }
+  // It tries four times, over about 7 s.
+  return failureCount > 1
+    ? "Couldn't load your tasks yet. Still trying…"
+    : null;
+}
+
 function getSidebarContent({
   activeItem,
   dateTitle,
   doneTasks,
-  error,
+  failure,
   inboxTasks,
   isLoading,
   overdueTasks,
@@ -332,7 +356,7 @@ function getSidebarContent({
   activeItem: SidebarNavItem | null;
   dateTitle: string;
   doneTasks: Task[];
-  error: unknown;
+  failure: string | null;
   inboxTasks: Task[];
   isLoading: boolean;
   overdueTasks: Task[];
@@ -344,10 +368,10 @@ function getSidebarContent({
   unplannedTasks: Task[];
   upcomingTasks: Task[];
 }) {
-  if (error) {
+  if (failure) {
     return (
       <p className="text-destructive px-4 py-6 text-sm" role="alert">
-        Couldn't load your tasks. Check your connection and reload.
+        {failure}
       </p>
     );
   }
@@ -480,14 +504,13 @@ export function SidebarLeft() {
     setActiveViewSelection(defaultSidebarLeftViewSelection);
   }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
 
+  // Once a try for the tags has failed, only a tag's own list waits for them.
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
-    (tagsQuery.data === undefined && tagsQuery.error == null);
-
-  // The query tries four times, over about 7 s, before it gives up. A second
-  // failure says so already; the list still shows if a later try gets it.
-  const tasksError =
-    tasksQuery.failureCount > 1 ? tasksQuery.failureReason : tasksQuery.error;
+    (tagsQuery.data === undefined &&
+      tagsQuery.error == null &&
+      (tagsQuery.failureCount === 0 || !activeItem));
+  const failure = tasksFailure(tasksQuery);
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
@@ -511,10 +534,7 @@ export function SidebarLeft() {
         activeItem,
         dateTitle,
         doneTasks,
-        // A failed refresh keeps the tasks already loaded (the query's error
-        // toast offers a retry); the error replaces the list only when
-        // there is nothing to show.
-        error: tasksQuery.data === undefined ? tasksError : null,
+        failure,
         inboxTasks,
         isLoading: isSidebarLoading,
         overdueTasks,
@@ -534,8 +554,8 @@ export function SidebarLeft() {
       isSidebarLoading,
       overdueTasks,
       plannedTasks,
+      failure,
       tasksQuery.data,
-      tasksError,
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,
