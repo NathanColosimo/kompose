@@ -94,7 +94,7 @@ export function TimePicker({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="w-[180px] p-0"
+        className="w-45 p-0"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           const option = initialOptionRef.current;

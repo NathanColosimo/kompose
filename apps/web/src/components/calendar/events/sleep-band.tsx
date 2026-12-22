@@ -83,7 +83,7 @@ export const SleepBand = memo(function SleepBandInner({
     >
       {isLargerSegment ? (
         <div className="@container flex h-full items-center justify-center overflow-hidden p-1.5">
-          <div className="bg-background/75 text-sleep-foreground flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] leading-[14px] backdrop-blur-sm">
+          <div className="bg-background/75 text-sleep-foreground text-2xs/[0.875rem] flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 backdrop-blur-sm">
             <Moon aria-hidden className="size-3 shrink-0" />
             <span className="truncate">
               <span className="font-medium">

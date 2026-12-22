@@ -19,7 +19,7 @@ export function eventColor(color: string | null | undefined) {
  * The line height rides on the size: tailwind-merge drops a separate
  * leading-* that comes before a text-* size.
  */
-const META = "text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
+const META = "text-2xs/[0.875rem] text-foreground/80 dark:text-foreground/70";
 
 export interface BlockDetail {
   icon: LucideIcon;
@@ -213,57 +213,54 @@ export function BlockContent({
           </span>
           <span className="hidden truncate @max-[4rem]:block">{title}</span>
         </span>
-        {/* The time comes first: details that don't fit beside it wrap
-            onto a hidden second line. A tall block has room to wrap the range
-            at its dash ("11:00 AM –" / "12:15 PM") instead of cutting it. */}
-        <span
-          className={cn(
-            "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
-            isTall ? null : "h-[14px] overflow-hidden",
-            META
-          )}
-        >
-          {isTall ? (
-            <TimeRangeWrapping range={timeRange} />
-          ) : (
-            <span className="max-w-full truncate">{timeRange}</span>
-          )}
-          {isTall ? null : detailsInline}
-        </span>
-        {/* A narrow block's start time, once there's room under the title
-            ("10:25"; the hour labels give AM or PM). */}
-        {hasTwoTitleLines ? (
+        {/* Everything under the title, cut to whole lines (META's line
+            height), so what doesn't fit is left out rather than shown in
+            half. The last line may use 2px of the block's padding: half an
+            hour has room for the time only with them. */}
+        <span className="[container-type:size] min-h-0 flex-1">
           <span
             className={cn(
-              "hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block",
+              "flex max-h-[round(down,100cqh+2px,0.875rem)] min-w-0 flex-col overflow-hidden",
               META
             )}
           >
-            {formatClockTime(shownStart ?? start)}
-          </span>
-        ) : null}
-        {/* The rest of the block: a tall block's detail rows, then the
-            description. Cut to whole 14px lines (META's line height), so a
-            row or line that doesn't fit is left out rather than shown in
-            half. A later item drawn over the block would hide the
-            description. */}
-        {isTall || description ? (
-          <span className="[container-type:size] min-h-0 flex-1 @max-[5.5rem]:hidden">
+            {/* The time comes first: details that don't fit beside it wrap
+                onto a hidden second line. A tall block has room to wrap the
+                range at its dash ("11:00 AM –" / "12:15 PM") instead of
+                cutting it. */}
             <span
               className={cn(
-                "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
-                META
+                "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
+                isTall ? null : "h-3.5 overflow-hidden"
               )}
             >
-              {isTall ? detailRows : null}
-              {description && !isCovered ? (
-                <span className="[overflow-wrap:anywhere] whitespace-pre-line">
-                  {description}
-                </span>
-              ) : null}
+              {isTall ? (
+                <TimeRangeWrapping range={timeRange} />
+              ) : (
+                <span className="max-w-full truncate">{timeRange}</span>
+              )}
+              {isTall ? null : detailsInline}
             </span>
+            {/* A narrow block's start time, once there's room under the title
+                ("10:25"; the hour labels give AM or PM). */}
+            {hasTwoTitleLines ? (
+              <span className="hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block">
+                {formatClockTime(shownStart ?? start)}
+              </span>
+            ) : null}
+            {isTall || description ? (
+              <span className="mt-px flex min-w-0 flex-col @max-[5.5rem]:hidden">
+                {isTall ? detailRows : null}
+                {/* A later item drawn over the block would hide it. */}
+                {description && !isCovered ? (
+                  <span className="[overflow-wrap:anywhere] whitespace-pre-line">
+                    {description}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
           </span>
-        ) : null}
+        </span>
       </div>
     </div>
   );

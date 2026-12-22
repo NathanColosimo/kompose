@@ -343,7 +343,7 @@ function RecurrenceEditor({
           }
           value={pattern.freq}
         >
-          <SelectTrigger aria-label="Repeat" className="h-8 w-[110px] text-xs">
+          <SelectTrigger aria-label="Repeat" className="h-8 w-28 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1020,7 +1020,7 @@ export function EventEditPopover({
         )}
         <PopoverContent
           align={narrowWindow ? "center" : align}
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-105 max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
           collisionPadding={8}
@@ -1351,7 +1351,7 @@ function EventColorAndTitleRow({
             type="button"
           />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[220px]">
+        <PopoverContent align="start" className="w-55">
           <div className="flex flex-wrap gap-2">
             {colorEntries.map(([colorKey, palette]) => {
               const isSelected = selectedColorId === colorKey;
@@ -1524,7 +1524,7 @@ function RepeatControl({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[360px] max-w-[calc(100vw-1rem)]"
+        className="w-90 max-w-[calc(100vw-1rem)]"
         collisionPadding={8}
       >
         <RecurrenceEditor

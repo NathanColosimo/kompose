@@ -258,7 +258,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-90 max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),

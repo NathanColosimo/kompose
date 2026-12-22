@@ -37,7 +37,7 @@ export const TimeGutter = memo(function TimeGutterInner({
       {hours.map((hour) => (
         <div
           className={cn(
-            "text-muted-foreground relative flex justify-end pr-2 text-[11px] tabular-nums",
+            "text-muted-foreground text-2xs relative flex justify-end pr-2 tabular-nums",
             hour === 0 ? "items-start" : "items-center"
           )}
           key={hour}
@@ -50,7 +50,7 @@ export const TimeGutter = memo(function TimeGutterInner({
       ))}
       {showsNow ? (
         <span
-          className="bg-now text-now-foreground absolute right-1 flex items-center rounded-full px-1.5 text-[11px] font-medium tabular-nums"
+          className="bg-now text-now-foreground text-2xs absolute right-1 flex items-center rounded-full px-1.5 font-medium tabular-nums"
           style={{
             height: NOW_PILL_HEIGHT,
             // Kept whole in the gutter in the first and last minutes of the day.

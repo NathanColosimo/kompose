@@ -113,7 +113,7 @@ export function RecurrenceEditor({
           <span className="truncate">{displayText}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[320px] space-y-4 p-4">
+      <PopoverContent align="start" className="w-80 space-y-4 p-4">
         <RecurrenceForm
           onChange={onChange}
           onClose={() => setOpen(false)}
@@ -162,7 +162,7 @@ function RecurrenceForm({
           }
           value={freq}
         >
-          <SelectTrigger className="h-8 w-[120px] text-xs" id={frequencyId}>
+          <SelectTrigger className="h-8 w-30 text-xs" id={frequencyId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

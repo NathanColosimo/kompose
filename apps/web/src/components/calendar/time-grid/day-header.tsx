@@ -83,7 +83,7 @@ function Calories({
  * sight, the last one first.
  */
 const ITEM_ROW =
-  "text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden text-[11px] tabular-nums";
+  "text-muted-foreground flex h-4 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden text-2xs tabular-nums";
 
 export const DayHeader = memo(function DayHeaderInner({
   date,

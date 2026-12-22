@@ -116,7 +116,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     >
       {/* What a drag will create, as it grows: "1:00 – 2:30 PM". */}
       {type === "creating" ? (
-        <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
+        <span className="text-foreground/80 text-2xs block truncate px-1.5 leading-[18px] tabular-nums">
           {formatTimeRange(start, end)}
         </span>
       ) : null}

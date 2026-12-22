@@ -237,7 +237,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         {/* Corner above the gutter: the time zone, and a label for the
             all-day row. Its height matches the header block. */}
         <div
-          className="text-muted-foreground flex shrink-0 flex-col border-b text-[10px]"
+          className="text-muted-foreground flex shrink-0 flex-col border-b text-[0.625rem]"
           style={{ height: headerHeight }}
         >
           <span

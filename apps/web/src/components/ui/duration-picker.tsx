@@ -87,7 +87,7 @@ export function DurationPicker({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="w-[220px] p-3"
+        className="w-55 p-3"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <div className="space-y-3">
