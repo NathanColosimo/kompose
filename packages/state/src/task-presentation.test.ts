@@ -12,7 +12,11 @@ import {
   todayPlainDateAtom,
   todayTickAtom,
 } from "./atoms/current-date";
-import { earlierTasksAtom, taskSelectorAtom } from "./atoms/tasks";
+import {
+  earlierTasksAtom,
+  hasEarlierTasks,
+  taskSelectorAtom,
+} from "./atoms/tasks";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
 import { editSnapshot } from "./hooks/use-tasks";
@@ -348,36 +352,34 @@ for (const row of matrix) {
 }
 
 describe("recurring tasks", () => {
-  for (const id of ["master", "occurrence"]) {
-    test(`${id}: Inbox and tag views exclude the series; Today scopes untouched instances`, () => {
-      const recurring = { id, seriesId: "master" };
-      const cases = [
-        { dueDate: null, expected: null, startDate: null },
-        { dueDate: null, expected: null, startDate: past },
-        { dueDate: today, expected: "unplanned", startDate: past },
-        { dueDate: today, expected: "unplanned", startDate: today },
-        { dueDate: null, expected: null, startDate: future },
-        { dueDate: past, expected: "overdue", startDate: past },
-        { dueDate: past, expected: "overdue", startDate: null },
-      ] satisfies {
-        dueDate: Temporal.PlainDate | null;
-        expected: Section;
-        startDate: Temporal.PlainDate | null;
-      }[];
-      for (const { dueDate, expected, startDate } of cases) {
-        const task = makeTask({ ...recurring, dueDate, startDate });
-        const presentation = deriveTaskPresentation(task, context);
-        expect(presentation.inbox).toBe(false);
-        expect(presentation.section).toBe(expected);
-        expect(getTaskSections([task], context).inboxTasks).toEqual([]);
-        expect(getTagTaskSections([task], tag.id, context)).toEqual({
-          doneTasks: [],
-          overdueTasks: [],
-          todoTasks: [],
-        });
-      }
-    });
-  }
+  test("Inbox and tag views exclude occurrences and Today scopes them by date", () => {
+    const recurring = { id: "occurrence", seriesId: "series" };
+    const cases = [
+      { dueDate: null, expected: null, startDate: null },
+      { dueDate: null, expected: null, startDate: past },
+      { dueDate: today, expected: "unplanned", startDate: past },
+      { dueDate: today, expected: "unplanned", startDate: today },
+      { dueDate: null, expected: null, startDate: future },
+      { dueDate: past, expected: "overdue", startDate: past },
+      { dueDate: past, expected: "overdue", startDate: null },
+    ] satisfies {
+      dueDate: Temporal.PlainDate | null;
+      expected: Section;
+      startDate: Temporal.PlainDate | null;
+    }[];
+    for (const { dueDate, expected, startDate } of cases) {
+      const task = makeTask({ ...recurring, dueDate, startDate });
+      const presentation = deriveTaskPresentation(task, context);
+      expect(presentation.inbox).toBe(false);
+      expect(presentation.section).toBe(expected);
+      expect(getTaskSections([task], context).inboxTasks).toEqual([]);
+      expect(getTagTaskSections([task], tag.id, context)).toEqual({
+        doneTasks: [],
+        overdueTasks: [],
+        todoTasks: [],
+      });
+    }
+  });
 });
 
 describe("time boundaries", () => {
@@ -562,7 +564,6 @@ describe("section grouping and ordering", () => {
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),
       makeTask({ id: "other-tag", tags: [{ ...tag, id: "other" }] }),
-      makeTask({ id: "master", seriesId: "master" }),
       makeTask({ id: "occurrence", seriesId: "master" }),
     ];
     const input = Object.freeze([
@@ -645,11 +646,13 @@ test("a following edit sends only changes and inherits the remaining count", () 
   } as const;
   const task = makeTask({
     seriesId: "series",
+    description: "Notes  ",
     startDate: today,
     recurrence: { ...recurrence, byDay: [...recurrence.byDay] },
   });
   const patch = taskEditPatch(task, {
     title: "New title",
+    description: "Notes",
     startDate: Temporal.PlainDate.from(today),
     startTime: null,
     tagIds: [tag.id],
@@ -672,7 +675,7 @@ test("a following edit sends only changes and inherits the remaining count", () 
   expect(taskScopePrompt(task, { status: "done" })).toBeNull();
 });
 
-test("page older misses, reuse expansion on ticks and roll back optimistic edits by original date", () => {
+test("page older misses independently of calendar browsing and keep optimistic edits by original date", () => {
   const store = createStore();
   const day = store.get(todayPlainDateAtom);
   const id = "0193569a-5316-75d5-8220-dc489524d35c";
@@ -688,6 +691,25 @@ test("page older misses, reuse expansion on ticks and roll back optimistic edits
   expect(initial).toHaveLength(91);
   store.set(todayTickAtom, 1);
   expect(store.get(taskSelectorAtom)(original)).toBe(initial);
+  const boundary = day.subtract({ days: 90 });
+  expect(hasEarlierTasks(original, boundary)).toBe(true);
+  const exceptions = Array.from({ length: 30 }, (_, i) => {
+    const originalDate = startDate.add({ days: i });
+    return {
+      originalDate,
+      task: makeTask({
+        startDate: originalDate,
+        startTime: template.startTime,
+        status: "done",
+      }),
+    };
+  });
+  expect(
+    hasEarlierTasks(
+      { standalone: [], series: [{ template, exceptions }] },
+      boundary
+    )
+  ).toBe(false);
   store.set(earlierTasksAtom);
   const expanded = store.get(taskSelectorAtom);
   const firstId = `${id}@${startDate}`;
@@ -704,6 +726,7 @@ test("page older misses, reuse expansion on ticks and roll back optimistic edits
     startDate
   );
   store.set(currentDateAtom, day.add({ years: 3 }));
+  expect(store.get(taskSelectorAtom)(original)).toBe(expanded(original));
   const annual = {
     ...template,
     startDate: day.add({ months: 9 }),

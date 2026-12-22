@@ -114,13 +114,11 @@ export const widgetsRouter = {
       calendars,
       now,
       tags: tagSelectSchemaWithIcon.array().parse(tags),
-      tasks: projectTasks(tasks, [
-        {
-          from: now.toPlainDate().subtract({ days: 90 }),
-          to: now.toPlainDate().add({ days: SNAPSHOT_DAYS }),
-          timeZone: now.timeZoneId,
-        },
-      ]),
+      tasks: projectTasks(tasks, {
+        from: now.toPlainDate().subtract({ days: 90 }),
+        to: now.toPlainDate().add({ days: SNAPSHOT_DAYS }),
+        timeZone: now.timeZoneId,
+      }),
     });
   }),
 };

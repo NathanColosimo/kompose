@@ -78,7 +78,7 @@ export function askTaskSaveScope(
 ) {
   askScope({
     message: patternChanged
-      ? "Changing the repeat schedule affects this and following tasks."
+      ? SCOPE_DIALOG_COPY.saveTask.scheduleDescription
       : SCOPE_DIALOG_COPY.saveTask.description,
     onPick,
     options: patternChanged

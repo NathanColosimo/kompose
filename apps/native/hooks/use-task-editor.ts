@@ -117,8 +117,9 @@ export function useTaskEditor({
     setEdits((current) => {
       const shown = { ...untouched, ...current };
       const next = updater(shown);
-      // A repeat can't end before the task starts.
+      // Moving an occurrence beyond the end must not extend its series.
       if (
+        !task &&
         next.startDate &&
         next.recurrence?.until &&
         Temporal.PlainDate.compare(

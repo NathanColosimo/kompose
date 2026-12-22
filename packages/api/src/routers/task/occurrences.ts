@@ -239,15 +239,9 @@ export function expandTaskSeries(
   return tasks.sort(compareStarts);
 }
 
-/** Windows can overlap, and one task can start and come due in different windows. */
-export function projectTasks(snapshot: TaskSnapshot, windows: Window[]) {
-  const tasks = new Map(snapshot.standalone.map((task) => [task.id, task]));
-  for (const series of snapshot.series) {
-    for (const window of windows) {
-      for (const task of expandTaskSeries(series, window)) {
-        tasks.set(task.id, task);
-      }
-    }
-  }
-  return [...tasks.values()];
+export function projectTasks(snapshot: TaskSnapshot, range: Window) {
+  return [
+    ...snapshot.standalone,
+    ...snapshot.series.flatMap((series) => expandTaskSeries(series, range)),
+  ];
 }

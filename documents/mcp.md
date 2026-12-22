@@ -56,7 +56,7 @@ Agents get the same task shape as the apps, with each date as ISO text. Array re
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. Filtering precedes the limit. The apps load `tasks.snapshot` and expand the visible dates locally.
+`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. For undated searches, pass the user's local date in `today` (UTC by default). An untimed series without a deadline uses its current or next unedited day. A timed task or one with a deadline can be overdue, so it uses the oldest open slot. Filtering precedes the limit. The apps load `tasks.snapshot` and expand the visible dates locally.
 
 ## Transport
 

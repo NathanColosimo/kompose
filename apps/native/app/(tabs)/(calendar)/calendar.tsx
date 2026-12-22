@@ -19,6 +19,7 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
+import { calendarTasksAtom } from "@kompose/state/atoms/tasks";
 import type {
   AllDayItem,
   AllDayTask,
@@ -585,6 +586,7 @@ export default function CalendarTab() {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
 
   const timeZone = useAtomValue(timezoneAtom);
+  const calendarTasks = useAtomValue(calendarTasksAtom);
   const [currentDate, setCurrentDate] = useAtom(currentDateAtom);
   const setVisibleDaysCount = useSetAtom(visibleDaysCountAtom);
   const gridWindows = useMemo(() => {
@@ -661,8 +663,8 @@ export default function CalendarTab() {
     [googleCalendars, googleEvents, timeZone]
   );
   const { allDay: allDayTasksByDay, timed: taskSegments } = useMemo(
-    () => tasksByDay(tasksQuery.data ?? [], timeZone),
-    [tasksQuery.data, timeZone]
+    () => tasksByDay(calendarTasks, timeZone),
+    [calendarTasks, timeZone]
   );
   const allDayItemsByDay = useMemo(() => {
     const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
@@ -1491,7 +1493,7 @@ export default function CalendarTab() {
           onOpenTask={openTask}
           onOpenWorkout={openWorkout}
           onToggleTask={toggleTaskDone}
-          tasks={tasksQuery.data}
+          tasks={calendarTasks}
           today={today}
         />
       ) : null}

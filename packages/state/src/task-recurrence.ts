@@ -268,11 +268,15 @@ export function taskEditPatch(
   { recurrence, tagIds, ...fields }: TaskUpdateDecoded
 ): TaskUpdateDecoded {
   const patch: TaskUpdateDecoded = Object.fromEntries(
-    Object.entries(fields).filter(
-      ([key, value]) =>
+    Object.entries(fields).filter(([key, value]) => {
+      if (key === "title" || key === "description") {
+        return (task[key]?.trim() ?? "") !== String(value ?? "").trim();
+      }
+      return (
         JSON.stringify(value) !==
         JSON.stringify(task[key as keyof TaskSelectDecoded])
-    )
+      );
+    })
   );
   if (
     tagIds &&

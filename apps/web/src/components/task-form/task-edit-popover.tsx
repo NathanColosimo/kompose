@@ -7,7 +7,9 @@ import type {
   TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { taskById } from "@kompose/api/routers/task/occurrences";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
@@ -342,14 +344,13 @@ function TaskEditForm({
 }) {
   useKeepGridLayout();
   const committed = useRef(false);
-  const { updateTask, deleteTask, tasksQuery } = useTasks();
+  const { updateTask, deleteTask } = useTasks();
+  const snapshot = useAtomValue(tasksQueryAtom).data;
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
+    () => (snapshot && taskById(snapshot, initialTask.id)) ?? initialTask,
+    [initialTask, snapshot]
   );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [pendingUpdate, setPendingUpdate] = useState<TaskUpdateDecoded | null>(
@@ -568,7 +569,7 @@ function TaskEditForm({
         confirmLabel="Apply"
         description={
           patternChanged
-            ? "Changing the repeat schedule affects this and following tasks."
+            ? SCOPE_DIALOG_COPY.saveTask.scheduleDescription
             : SCOPE_DIALOG_COPY.saveTask.description
         }
         disabledScopes={{ this: patternChanged }}
@@ -819,6 +820,7 @@ function TaskFields({
                   setField("startTime", null);
                 }
                 if (
+                  !editForm &&
                   start &&
                   recurrence?.until &&
                   Temporal.PlainDate.compare(

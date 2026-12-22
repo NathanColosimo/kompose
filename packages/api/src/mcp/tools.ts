@@ -61,7 +61,7 @@ const mcpRouter = {
   searchTasks: tool(taskRouter.list, {
     annotations: readOnly,
     description:
-      "Search the user's tasks, newest created first. Use start or due date bounds for individual occurrences. Otherwise each series contributes one unedited occurrence plus matching edits. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset.",
+      "Search the user's tasks, newest created first. Use start or due date bounds for individual occurrences. Otherwise set params.today to the user's local date. Repetitions are grouped with matching edits listed separately. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset.",
     name: "search_tasks",
     title: "Search tasks",
   }),

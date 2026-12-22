@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { expandTaskSeries, taskDates } from "./occurrences";
+import { searchSnapshot } from "./search";
 import { taskReference } from "./task-reference";
 
 const date = (value: string) => Temporal.PlainDate.from(value);
@@ -151,4 +152,23 @@ test("include work that is due, still running, or completed in the viewer's day"
     "2027-02-01",
     "2027-02-02",
   ]);
+});
+
+test("undated search uses today's all-day slot but retains the oldest scheduled miss", () => {
+  const today = date("2027-02-01");
+  const search = (startTime: Temporal.PlainTime | null) =>
+    searchSnapshot(
+      {
+        standalone: [],
+        series: [
+          {
+            template: { ...template, startTime, dueDate: null },
+            exceptions: [],
+          },
+        ],
+      },
+      { query: "exercise", today }
+    );
+  expect(search(null)[0]?.startDate).toEqual(today);
+  expect(search(template.startTime)[0]?.startDate).toEqual(template.startDate);
 });

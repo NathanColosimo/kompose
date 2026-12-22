@@ -1,11 +1,9 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
-import { taskById } from "@kompose/api/routers/task/occurrences";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import {
   earlierTasksAtom,
   searchableTasksAtom,
-  tasksQueryAtom,
 } from "@kompose/state/atoms/tasks";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -50,7 +48,10 @@ import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
-import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import {
+  selectedTaskIdsAtom,
+  selectedTasksAtom,
+} from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -781,11 +782,7 @@ export default function TasksScreen() {
     useTaskTicks();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const snapshot = useAtomValue(tasksQueryAtom).data;
-  const selectedTasks =
-    selected && snapshot
-      ? [...selected].flatMap((id) => taskById(snapshot, id) ?? [])
-      : [];
+  const selectedTasks = useAtomValue(selectedTasksAtom);
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
   // Select All is about the list on screen, drawn yet or not.
   const { empty, items } = useListItems(list, search);

@@ -157,6 +157,11 @@ export function completedAtChange(
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
 
 export const listTasksParamsSchema = z.object({
+  today: plainDateSchema
+    .optional()
+    .describe(
+      "User's local date for choosing a representative all-day occurrence in an undated search. Defaults to UTC today."
+    ),
   completedAtMax: instantSchema
     .describe(
       "Latest completion time to include (inclusive), as an ISO date-time with the user's UTC offset, e.g. 2026-12-13T23:59:59.999999-05:00 for through the end of Dec 13. Only done tasks have one."

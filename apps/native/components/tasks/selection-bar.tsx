@@ -55,10 +55,14 @@ export function SelectionBar({
   /** `isOnAll`: every selected task has the tag, so picking it takes it off. */
   onTag: (tagId: string, isOnAll: boolean) => void;
   tags: readonly { id: string; name: string }[];
-  tasks: readonly { tags: readonly { id: string }[] }[];
+  tasks: readonly {
+    seriesId: string | null;
+    tags: readonly { id: string }[];
+  }[];
   today: Temporal.PlainDate;
 }) {
   const hasTasks = tasks.length > 0;
+  const canUndate = tasks.every((task) => !task.seriesId);
   const { width } = usePaneSize();
   const foreground = useColor("foreground");
   const destructive = useColor("destructive");
@@ -85,14 +89,16 @@ export function SelectionBar({
                 // Today first from the top, not first from the bar.
                 modifiers={[menuOrder("fixed"), disabled(!hasTasks)]}
               >
-                {scheduleDays(today).map((day) => (
-                  <Button
-                    key={day.label}
-                    label={day.label}
-                    onPress={() => onSchedule(day.date)}
-                    systemImage={day.icon}
-                  />
-                ))}
+                {scheduleDays(today)
+                  .filter((day) => day.date || canUndate)
+                  .map((day) => (
+                    <Button
+                      key={day.label}
+                      label={day.label}
+                      onPress={() => onSchedule(day.date)}
+                      systemImage={day.icon}
+                    />
+                  ))}
                 <Divider />
                 <Button
                   label="Pick date…"

@@ -52,7 +52,8 @@ function within(
   );
 }
 
-export function searchSnapshot(snapshot: TaskSnapshot, params: TaskListParams) {
+/** Both app text search and agents group untouched repetitions unless given date bounds. */
+export function matchingTasks(snapshot: TaskSnapshot, params: TaskListParams) {
   const { startDateMin, startDateMax, dueDateMin, dueDateMax } = params;
   const result: TaskSelectDecoded[] = [];
   function include(task: TaskSelectDecoded) {
@@ -67,23 +68,47 @@ export function searchSnapshot(snapshot: TaskSnapshot, params: TaskListParams) {
   for (const task of snapshot.standalone) {
     include(task);
   }
-  for (const { template, exceptions } of snapshot.series) {
+  for (const series of snapshot.series) {
+    const { template, exceptions } = series;
     for (const { task } of exceptions) {
       if (task) {
         include(task);
       }
     }
     if (matches(template, params)) {
-      result.push(...uneditedTasks({ template, exceptions }, params));
+      result.push(...uneditedTasks(series, params));
     }
   }
-  return result
+  return result;
+}
+
+export function searchSnapshot(snapshot: TaskSnapshot, params: TaskListParams) {
+  return matchingTasks(snapshot, params)
     .sort(
       (a, b) =>
         Temporal.Instant.compare(b.createdAt, a.createdAt) ||
         a.id.localeCompare(b.id)
     )
     .slice(0, params.limit ?? 500);
+}
+
+function firstSearchDay(
+  template: TaskSnapshot["series"][number]["template"],
+  params: TaskListParams,
+  dated: boolean
+) {
+  // An untimed task without a deadline never carries forward into Today.
+  if (!(dated || template.startTime || template.dueDate)) {
+    return params.today ?? Temporal.Now.plainDateISO("UTC");
+  }
+  const from = params.startDateMin ?? template.startDate;
+  if (!(template.dueDate && params.dueDateMin)) {
+    return from;
+  }
+  const dueFrom = params.dueDateMin.subtract(
+    template.startDate.until(template.dueDate)
+  );
+  return Temporal.PlainDate.compare(dueFrom, from) > 0 ? dueFrom : from;
 }
 
 // Stop after enough matching occurrences from this series, even for an
@@ -100,15 +125,9 @@ export function uneditedTasks(
   if (!offset && (dueDateMin || dueDateMax)) {
     return result;
   }
-  const dueFrom = offset && dueDateMin?.subtract(offset);
-  let from = startDateMin ?? template.startDate;
-  if (dueFrom && Temporal.PlainDate.compare(dueFrom, from) > 0) {
-    from = dueFrom;
-  }
+  const from = firstSearchDay(template, params, !!dated);
   const replaced = new Set(exceptions.map((e) => e.originalDate.toString()));
   const rule = taskRule(template);
-  // All unedited slots have the same fields. For an undated query one
-  // usable ID represents the series. For an open range stop at the limit.
   let slot = rule.next(from.toZonedDateTime("UTC"), true);
   let left = dated ? limit : 1;
   while (slot) {

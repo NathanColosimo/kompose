@@ -29,6 +29,8 @@ export const SCOPE_DIALOG_COPY = {
     title: "Save recurring event",
   },
   saveTask: {
+    scheduleDescription:
+      "Changing the repeat schedule affects this and following tasks.",
     description: "Apply your changes to:",
     title: "Save recurring task",
   },
