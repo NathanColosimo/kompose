@@ -123,7 +123,8 @@ export function useComposer() {
     setIsHandedOff(false);
     drag.set(0);
     lift.set(lastKeyboardHeight);
-    rides.set(lastKeyboardHeight === 0);
+    // Pressed again while open, + gets no focus to end the ride.
+    rides.set(lastKeyboardHeight === 0 && !field.current?.isFocused());
     shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
     isFocusDue.set(true);
     setIsOpen(true);
