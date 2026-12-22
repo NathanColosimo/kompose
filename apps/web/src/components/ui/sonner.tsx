@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { SIDEBAR_LEFT_WIDTH } from "@/state/sidebar";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
@@ -21,8 +22,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="text-destructive size-4" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
+      offset={12}
+      // Over the sidebar's foot, as editors open beside it and in the calendar.
+      position="bottom-left"
       style={
         {
+          "--width": `calc(${SIDEBAR_LEFT_WIDTH} - 1.5rem)`,
           fontFamily: "inherit",
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
