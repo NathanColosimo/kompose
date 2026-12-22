@@ -262,6 +262,8 @@
        keyboard an iPhone leaves 139px upright with the page at 200%, which
        can, and 90px on its side, which can't. */
     --room: calc(10 * (var(--visible) - 8rem));
+    /* How far the row of buttons slides off, with little left. */
+    --slid: min(0px, calc(var(--visible) - 12rem));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     @apply overscroll-contain;
@@ -279,9 +281,10 @@
     padding-bottom: var(--sheet-end);
     margin-inline: auto;
     /* Clear of the row of buttons that covers one end. */
-    scroll-padding-bottom: clamp(0px, var(--room), 8rem);
+    --covered: clamp(0px, var(--room), 8rem + var(--slid));
+    scroll-padding-bottom: var(--covered);
     &:has(.phone-sheet-actions:first-child) {
-      scroll-padding-block: clamp(0px, var(--room), 8rem) 0.5rem;
+      scroll-padding-block: var(--covered) 0.5rem;
     }
     /* Over a keyboard, Safari leaves a strip of page in sight for its address
        bar. The sheet's own color fills it. */
@@ -374,7 +377,6 @@
    slide off, and in two lines the one with Save goes last. */
 .phone-sheet-actions {
   @variant phone {
-    --slid: min(0px, calc(var(--visible) - 12rem));
     position: sticky;
     bottom: calc(var(--slid) - var(--sheet-end));
     z-index: 1;
