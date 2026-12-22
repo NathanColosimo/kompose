@@ -76,7 +76,7 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const { block, maxHeight, side } = useEditorPlace(
+  const { block, side, style } = useEditorPlace(
     true,
     () => state.previewElement
   );
@@ -258,7 +258,9 @@ function CreationChooser({
         }}
         ref={contentRef}
         side={side}
-        style={{ maxHeight }}
+        // A smaller window leaves the slot's old place outside it.
+        sticky="always"
+        style={style}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}

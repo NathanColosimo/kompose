@@ -1,16 +1,18 @@
 import { useState } from "react";
 
 interface Place {
-  /** The room above or below the block, for an editor that scrolls in it. */
+  /** The room above or below the block, for an editor to scroll in. */
   maxHeight?: number;
+  /** The room beside the block. */
+  maxWidth?: number;
   side: "right" | "left" | "bottom" | "top";
 }
 
 /** The new event form as it opens. */
 const EDITOR = { height: 454, width: 420 };
-/** An editor from its title down to its times. Less than that is no use. */
-const SHORTEST_EDITOR = 280;
-/** The popover's gap to its block and to the window's edge. */
+/** The narrowest phone's editor, and one from its title down to its times. */
+const SMALLEST_EDITOR = { height: 280, width: 340 };
+/** Its gap to its block and to the window's edge. */
 const MARGINS = 12;
 /** What's left of a block whose name can still be read. */
 const NAME_WIDTH = 100;
@@ -18,35 +20,40 @@ const NAME_WIDTH = 100;
 /**
  * Where an editor goes, by the room around its block: beside it, else below
  * or above. In the day view, on a phone and in a low window there may be too
- * little for either. Without a `maxHeight`, Radix then slides the editor over
- * the block (`collisionStrategy="shift"`).
+ * little for either. Without a limit, Radix then slides the editor over the
+ * block (`collisionStrategy="shift"`).
  */
 export function editorPlace(
   block: Pick<DOMRect, "bottom" | "left" | "right" | "top">,
   view: { height: number; width: number }
 ): Place {
-  const width = EDITOR.width + MARGINS;
-  if (view.width - block.right >= width) {
-    return { side: "right" };
-  }
-  if (block.left >= width) {
-    return { side: "left" };
+  const left = block.left - MARGINS;
+  const right = view.width - block.right - MARGINS;
+  if (Math.max(left, right) >= SMALLEST_EDITOR.width) {
+    return right >= Math.min(left, EDITOR.width)
+      ? { maxWidth: right, side: "right" }
+      : { maxWidth: left, side: "left" };
   }
   const above = block.top - MARGINS;
   const below = view.height - block.bottom - MARGINS;
-  const upright: Required<Place> =
+  const upright: Place =
     below >= Math.min(above, EDITOR.height)
       ? { maxHeight: below, side: "bottom" }
       : { maxHeight: above, side: "top" };
-  if (upright.maxHeight >= EDITOR.height) {
+  const height = Math.max(above, below);
+  if (height >= EDITOR.height) {
     return upright;
   }
   // Over the block's right end, if its name still shows.
-  if (view.width - width - block.left >= NAME_WIDTH) {
+  if (view.width - EDITOR.width - MARGINS - block.left >= NAME_WIDTH) {
     return { side: "right" };
   }
-  return upright.maxHeight >= SHORTEST_EDITOR ? upright : { side: "bottom" };
+  return height >= SMALLEST_EDITOR.height ? upright : { side: "bottom" };
 }
+
+/** Also inside a window that got smaller since. */
+const within = (room: number | undefined, size: "height" | "width") =>
+  room && `min(${room}px, var(--radix-popover-content-available-${size}))`;
 
 /**
  * An editor's place, and where its block was as it opened. Both are kept
@@ -66,5 +73,13 @@ export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
     // The place stays while the editor fades out.
     setOpened({ ...opened, block: null });
   }
-  return opened;
+  const { block, maxHeight, maxWidth, side } = opened;
+  return {
+    block,
+    side,
+    style: {
+      maxHeight: within(maxHeight, "height"),
+      maxWidth: within(maxWidth, "width"),
+    },
+  };
 }

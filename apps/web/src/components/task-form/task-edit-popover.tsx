@@ -209,7 +209,7 @@ export function TaskEditPopover({
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const { maxHeight, side } = useEditorPlace(open, () => triggerRef.current);
+  const { side, style } = useEditorPlace(open, () => triggerRef.current);
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -279,7 +279,7 @@ export function TaskEditPopover({
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
         side={side}
-        style={{ maxHeight }}
+        style={style}
       >
         <TaskEditForm
           editorRef={contentRef}

@@ -15,6 +15,10 @@ const phone = { height: 844, width: 390 };
 test("beside a block with room there, right first", () => {
   expect(editorPlace(at(383, 400, 136, 80), laptop).side).toBe("right");
   expect(editorPlace(at(1290, 400, 136, 80), laptop).side).toBe("left");
+  // The middle of three days, on a phone held sideways: a narrower editor.
+  expect(
+    editorPlace(at(353, 200, 239, 60), { height: 390, width: 844 })
+  ).toEqual({ maxWidth: 341, side: "left" });
 });
 
 test("below or above a block with no room beside it, scrolling to fit", () => {
@@ -31,10 +35,6 @@ test("over a block with no room around it, where its name still shows", () => {
   expect(editorPlace(at(112, 148, 1314, 740), laptop)).toEqual({
     side: "right",
   });
-  // The middle of three days, on a phone held sideways.
-  expect(
-    editorPlace(at(304, 200, 240, 60), { height: 390, width: 844 })
-  ).toEqual({ side: "right" });
   expect(editorPlace(at(113, 200, 124, 480), phone)).toEqual({
     side: "bottom",
   });

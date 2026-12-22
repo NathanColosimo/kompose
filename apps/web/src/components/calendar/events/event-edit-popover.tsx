@@ -756,7 +756,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const { maxHeight, side } = useEditorPlace(open, () => trigger.current);
+  const { side, style } = useEditorPlace(open, () => trigger.current);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1052,7 +1052,7 @@ export function EventEditPopover({
           }}
           ref={contentRef}
           side={side}
-          style={{ maxHeight }}
+          style={style}
         >
           <EventEditForm
             accountId={accountId}

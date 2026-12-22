@@ -67,7 +67,7 @@ export function WorkoutPopover({
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { maxHeight, side } = useEditorPlace(open, () => trigger.current);
+  const { side, style } = useEditorPlace(open, () => trigger.current);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
@@ -83,7 +83,7 @@ export function WorkoutPopover({
           trigger.current?.focus({ preventScroll: true });
         }}
         side={side}
-        style={{ maxHeight }}
+        style={style}
       >
         <WorkoutDetails
           details={details}
