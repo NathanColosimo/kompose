@@ -12,8 +12,10 @@ interface Place {
 const EDITOR = { height: 454, width: 420 };
 /** The narrowest phone's editor, and one from its title down to its times. */
 const SMALLEST_EDITOR = { height: 280, width: 340 };
-/** Its gap to its block and to the window's edge. */
-const MARGINS = 12;
+/** Kept clear at the window's edge. */
+const EDGE = 8;
+/** That, and the gap to its block (PopoverContent's `sideOffset`). */
+const MARGINS = EDGE + 4;
 /** What's left of a block whose name can still be read. */
 const NAME_WIDTH = 100;
 
@@ -56,8 +58,9 @@ const within = (room: number | undefined, size: "height" | "width") =>
   room && `min(${room}px, var(--radix-popover-content-available-${size}))`;
 
 /**
- * An editor's place, and where its block was as it opened. Both are kept
- * until it closes: an editor mustn't jump while someone is in it.
+ * An editor's place (`content`, for its PopoverContent), and where its block
+ * was as it opened. Both are kept until it closes: an editor mustn't jump
+ * while someone is in it.
  */
 export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
   const [opened, setOpened] = useState<Place & { block: DOMRect | null }>({
@@ -76,10 +79,15 @@ export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
   const { block, maxHeight, maxWidth, side } = opened;
   return {
     block,
-    side,
-    style: {
-      maxHeight: within(maxHeight, "height"),
-      maxWidth: within(maxWidth, "width"),
-    },
+    content: {
+      align: "start",
+      collisionPadding: EDGE,
+      collisionStrategy: "shift",
+      side,
+      style: {
+        maxHeight: within(maxHeight, "height"),
+        maxWidth: within(maxWidth, "width"),
+      },
+    } as const,
   };
 }

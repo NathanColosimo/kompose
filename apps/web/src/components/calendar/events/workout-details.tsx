@@ -67,23 +67,19 @@ export function WorkoutPopover({
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { side, style } = useEditorPlace(open, () => trigger.current);
+  const { content } = useEditorPlace(open, () => trigger.current);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
       <PopoverContent
-        align="start"
+        {...content}
         aria-labelledby={titleId}
         className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
-        collisionPadding={8}
-        collisionStrategy="shift"
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           trigger.current?.focus({ preventScroll: true });
         }}
-        side={side}
-        style={style}
       >
         <WorkoutDetails
           details={details}

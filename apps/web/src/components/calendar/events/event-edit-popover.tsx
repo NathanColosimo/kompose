@@ -756,7 +756,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const { side, style } = useEditorPlace(open, () => trigger.current);
+  const { content } = useEditorPlace(open, () => trigger.current);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1015,12 +1015,10 @@ export function EventEditPopover({
           </PopoverTrigger>
         )}
         <PopoverContent
-          align="start"
+          {...content}
           // Fits the space Radix measured, scrolling long notes rather than
           // running off screen.
           className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
-          collisionPadding={8}
-          collisionStrategy="shift"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
@@ -1051,8 +1049,6 @@ export function EventEditPopover({
             contentRef.current?.focus();
           }}
           ref={contentRef}
-          side={side}
-          style={style}
         >
           <EventEditForm
             accountId={accountId}

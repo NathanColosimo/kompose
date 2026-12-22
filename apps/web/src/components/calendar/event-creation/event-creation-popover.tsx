@@ -76,10 +76,7 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const { block, side, style } = useEditorPlace(
-    true,
-    () => state.previewElement
-  );
+  const { block, content } = useEditorPlace(true, () => state.previewElement);
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -237,12 +234,10 @@ function CreationChooser({
         }}
       />
       <PopoverContent
-        align="start"
+        {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
-        collisionPadding={8}
-        collisionStrategy="shift"
         data-editor=""
         onEscapeKeyDown={(e) => {
           e.preventDefault();
@@ -257,10 +252,8 @@ function CreationChooser({
           focusFirstField();
         }}
         ref={contentRef}
-        side={side}
         // A smaller window leaves the slot's old place outside it.
         sticky="always"
-        style={style}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
