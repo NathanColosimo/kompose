@@ -255,10 +255,30 @@ function relativeDayWord(daysAway: 0 | 1, locale?: string): string {
 }
 
 /**
- * When a scheduled task starts, for a list: "Today" or "Tomorrow", the
- * weekday within the coming week ("Sat 10:00 AM"), else the date ("Nov 21,
- * 10:00 AM"), so tasks a week apart never read the same.
+ * The day a task is planned for, in a list: "Today" or "Tomorrow", the weekday
+ * within the coming week ("Sat"), else the date ("Nov 21"), so tasks a week
+ * apart never read the same.
  */
+export function formatPlannedDay(
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+  locale?: string
+): string {
+  const daysAway = today.until(date, { largestUnit: "days" }).days;
+  if (daysAway === 0 || daysAway === 1) {
+    return relativeDayWord(daysAway, locale);
+  }
+  if (daysAway > 1 && daysAway < 7) {
+    return date.toLocaleString(locale, { weekday: "short" });
+  }
+  return date.toLocaleString(locale, {
+    day: "numeric",
+    month: "short",
+    ...(date.year === today.year ? {} : { year: "numeric" }),
+  });
+}
+
+/** The day and time it's planned for: "Sat 10:00 AM", "Nov 21, 10:00 AM". */
 export function formatScheduledAt(
   time: Temporal.ZonedDateTime,
   today: Temporal.PlainDate,
@@ -272,18 +292,8 @@ export function formatScheduledAt(
     hour: "numeric",
     minute: "2-digit",
   });
-  if (daysAway === 0 || daysAway === 1) {
-    return `${relativeDayWord(daysAway, locale)} ${clock}`;
-  }
-  if (daysAway > 1 && daysAway < 7) {
-    return `${date.toLocaleString(locale, { weekday: "short" })} ${clock}`;
-  }
-  const day = date.toLocaleString(locale, {
-    day: "numeric",
-    month: "short",
-    ...(date.year === today.year ? {} : { year: "numeric" }),
-  });
-  return `${day}, ${clock}`;
+  const gap = daysAway >= 0 && daysAway < 7 ? " " : ", ";
+  return `${formatPlannedDay(date, today, locale)}${gap}${clock}`;
 }
 
 interface EventRange {

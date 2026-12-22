@@ -63,6 +63,8 @@ import { cn } from "@/lib/utils";
 
 interface TaskSection {
   data: Task[];
+  /** The day the section is for: its rows don't repeat it. */
+  day?: Temporal.PlainDate;
   title: string;
   tone?: "overdue";
 }
@@ -126,7 +128,7 @@ function ChipTap({
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { isOverdue?: boolean; type: "task"; task: Task };
+  | { isDayListed?: boolean; isOverdue?: boolean; type: "task"; task: Task };
 
 // Build the Today view sections to match the web Today view ordering.
 function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
@@ -143,6 +145,7 @@ function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
     });
     for (const task of section.data) {
       items.push({
+        isDayListed: section.day && task.startDate?.equals(section.day),
         isOverdue: section.tone === "overdue",
         task,
         type: "task",
@@ -327,11 +330,12 @@ function TaskRows({
   const animates = isShown && !search;
   const moves = animates ? ROW_MOVES : undefined;
   const leaves = animates ? ROW_LEAVES : undefined;
-  const row = (task: Task, isOverdue = false) => (
+  const row = (task: Task, isOverdue = false, isDayListed = false) => (
     <TaskRow
       actions={actions}
       completing={completing.has(task.id)}
       hiddenTagId={hiddenTagId}
+      isDayListed={isDayListed}
       isOverdue={isOverdue}
       onShowButtons={onShowButtons}
       search={search}
@@ -358,10 +362,10 @@ function TaskRows({
           <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
             {inSidebar ? (
               <SidebarCarry task={item.task}>
-                {row(item.task, item.isOverdue)}
+                {row(item.task, item.isOverdue, item.isDayListed)}
               </SidebarCarry>
             ) : (
-              row(item.task, item.isOverdue)
+              row(item.task, item.isOverdue, item.isDayListed)
             )}
           </Animated.View>
         )
@@ -403,7 +407,8 @@ function useListItems(list: string, search: string) {
     // In the web Today view's order.
     items = buildSectionItems([
       { data: overdueTasks, title: "Overdue", tone: "overdue" },
-      { data: unplannedTasks, title: "Unplanned" },
+      // Also has those left from earlier days.
+      { data: unplannedTasks, day: today, title: "Unplanned" },
       { data: plannedTasks, title: "Planned" },
       { data: doneTasks, title: "Done" },
     ]);
@@ -412,6 +417,7 @@ function useListItems(list: string, search: string) {
     items = buildSectionItems(
       upcomingDays(tasksQuery.data ?? [], today).map(({ date, tasks }) => ({
         data: tasks,
+        day: date,
         title: formatDayLabel(date, today),
       }))
     );
