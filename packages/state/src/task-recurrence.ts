@@ -1,4 +1,5 @@
 import type {
+  Task,
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
@@ -201,6 +202,16 @@ export function toggleTaskRecurrenceDay(
       : current.filter((value) => value !== day);
   }
   return [...current, day];
+}
+
+/**
+ * Whether the task is one day of a repeat. One taken off its day has nothing
+ * following it, and is a task like any other.
+ */
+export function isDayOfRepeat(
+  task: Pick<Task, "seriesMasterId" | "startDate">
+): boolean {
+  return task.seriesMasterId !== null && task.startDate !== null;
 }
 
 interface TaskRecurrenceSource {

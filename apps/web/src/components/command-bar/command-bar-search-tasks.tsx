@@ -12,6 +12,7 @@ import {
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
@@ -225,9 +226,7 @@ export function CommandBarSearchTasks({
   const { push } = useRouter();
 
   const { todo, done } = useMemo(() => {
-    const searchable = (tasks ?? []).filter(
-      (task) => task.seriesMasterId === null
-    );
+    const searchable = (tasks ?? []).filter((task) => !isDayOfRepeat(task));
     return search.trim()
       ? searchTasks(searchable, search)
       : { todo: searchable.filter((task) => task.status !== "done"), done: [] };

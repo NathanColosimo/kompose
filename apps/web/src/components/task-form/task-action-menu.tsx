@@ -3,6 +3,7 @@
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { useAtomValue } from "jotai";
 import {
   Check,
@@ -49,8 +50,7 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  const canMove =
-    surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
+  const canMove = surface === "sidebar" && !(isDone || isDayOfRepeat(task));
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskChanges) =>
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
@@ -106,7 +106,7 @@ export function TaskActionMenu({
       </ContextMenu>
       <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
         <TaskDeleteQuestion
-          isRecurring={task.seriesMasterId !== null}
+          isRecurring={isDayOfRepeat(task)}
           // Back to the task when it's still there (Cancel).
           onCloseAutoFocus={(event) => {
             event.preventDefault();

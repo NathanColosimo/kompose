@@ -16,6 +16,7 @@ import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   haveTaskTagIdsChanged,
+  isDayOfRepeat,
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -84,7 +85,7 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
     decision: getTaskUpdateScopeDecision({
       hasCoreFieldChanges,
       isSeriesMaster: task.seriesMasterId === task.id,
-      isRecurring: task.seriesMasterId !== null,
+      isRecurring: isDayOfRepeat(task),
       nextRecurrence: draft.recurrence,
       nextTagIds: draft.tagIds,
       previousRecurrence: task.recurrence,
@@ -193,7 +194,10 @@ export function useTaskEditor({
   const canSave = Boolean(
     savedTitle &&
       draft.durationMinutes > 0 &&
-      (!draft.recurrence || draft.startDate) &&
+      // A repeat needs a day to start on. One of its tasks can be off its day.
+      (!draft.recurrence ||
+        draft.startDate ||
+        (task?.seriesMasterId && !task.startDate)) &&
       !scheduleError
   );
   const hasChanges = task

@@ -17,6 +17,7 @@ import {
   TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { Alert } from "react-native";
@@ -89,7 +90,7 @@ export function useAskDeleteTask() {
   const queryClient = useQueryClient();
   return React.useCallback(
     (
-      task: Pick<Task, "id" | "seriesMasterId">,
+      task: Pick<Task, "id" | "seriesMasterId" | "startDate">,
       onDelete: (scope: DeleteScope) => void
     ) => {
       const hasSubtasks = queryClient
@@ -102,11 +103,11 @@ export function useAskDeleteTask() {
 }
 
 function askDeleteTask(
-  task: Pick<Task, "seriesMasterId">,
+  task: Pick<Task, "seriesMasterId" | "startDate">,
   hasSubtasks: boolean,
   onDelete: (scope: DeleteScope) => void
 ) {
-  if (task.seriesMasterId) {
+  if (isDayOfRepeat(task)) {
     askScope({
       destructive: true,
       message: SCOPE_DIALOG_COPY.deleteTask.description,

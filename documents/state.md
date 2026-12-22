@@ -158,7 +158,8 @@ all read it.
 
 - **Inbox:** unfinished tasks without a start date, including legacy rows
   with an orphaned start time. A repeat makes only dated tasks, so one of
-  its tasks without a date was taken off its day, and has no other list.
+  its tasks without a date was taken off its day. It acts as a task that
+  doesn't repeat (`isDayOfRepeat`), because nothing follows it.
   Inbox membership is independent of date sections: a past-due Inbox task
   also appears in today's Overdue.
 - **Overdue:** unfinished tasks with a due date before today, or a scheduled

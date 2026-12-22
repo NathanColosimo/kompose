@@ -16,7 +16,7 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ## Search Tasks Behavior
 
-- An empty search shows open tasks. Typing also finds completed tasks. Both exclude recurring tasks so a series cannot fill the results.
+- An empty search shows open tasks. Typing also finds completed tasks. Both exclude the days of a repeating task, so a series cannot fill the results.
 - Each result shows where it opens: the calendar (with its date), Today (or
   Tomorrow, Yesterday, a date), or Inbox.
 - Selecting a task resolves one destination before opening anything
