@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-import type { TaskSelectDecoded } from "./contract";
+import type { Task } from "./contract";
 
 export type TaskSearchSidebarView = "inbox" | "today";
 
@@ -34,7 +34,7 @@ export interface TaskPresentation {
  * or has no completion time: it is in no day's Done.
  */
 function localCompletionDate(
-  task: Pick<TaskSelectDecoded, "completedAt" | "status">,
+  task: Pick<Task, "completedAt" | "status">,
   timeZone: string
 ): Temporal.PlainDate | null {
   return task.status === "done" && task.completedAt
@@ -43,7 +43,7 @@ function localCompletionDate(
 }
 
 function getSearchDestination(
-  task: TaskSelectDecoded,
+  task: Task,
   {
     completedDate,
     inbox,
@@ -77,7 +77,7 @@ function getSearchDestination(
 
 /** Date-view membership and search routing share these rules; see documents/state.md. */
 export function deriveTaskPresentation(
-  task: TaskSelectDecoded,
+  task: Task,
   context: TaskPresentationContext
 ): TaskPresentation {
   const { now, timeZone, today } = context;

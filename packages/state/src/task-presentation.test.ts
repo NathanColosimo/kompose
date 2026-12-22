@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type {
   TaskPresentation,
   TaskSearchDestination,
@@ -22,7 +22,7 @@ const now = Temporal.ZonedDateTime.from(
   "2026-11-06T12:00-05:00[America/New_York]"
 );
 const context = { now, timeZone, today };
-const tag: TaskSelectDecoded["tags"][number] = {
+const tag: Task["tags"][number] = {
   color: null,
   createdAt: now.toInstant(),
   icon: "Tag",
@@ -32,9 +32,7 @@ const tag: TaskSelectDecoded["tags"][number] = {
   userId: "user",
 };
 
-function makeTask(
-  overrides: Partial<TaskSelectDecoded> = {}
-): TaskSelectDecoded {
+function makeTask(overrides: Partial<Task> = {}): Task {
   return {
     completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),

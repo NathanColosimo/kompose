@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { agendaRows } from "./agenda-rows";
 import { googleEventsByDay, tasksByDay } from "./day-items";
@@ -15,11 +15,11 @@ function task(id: string, startDate: string, startTime: string) {
     id,
     startDate: Temporal.PlainDate.from(startDate),
     startTime: Temporal.PlainTime.from(startTime),
-  } as TaskSelectDecoded;
+  } as Task;
 }
 
 function week(
-  tasks: TaskSelectDecoded[],
+  tasks: Task[],
   events: Parameters<typeof googleEventsByDay>[0] = [],
   today = start
 ) {

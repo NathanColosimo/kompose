@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import {
   useTaskMutations,
@@ -65,7 +65,7 @@ function SubtaskRow({
   today,
 }: {
   onDone: (done: boolean) => void;
-  task: TaskSelectDecoded;
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   const isDone = task.status === "done";
@@ -126,7 +126,7 @@ export function TaskSubtasks({
   parent,
   today,
 }: {
-  parent: TaskSelectDecoded;
+  parent: Task;
   today: Temporal.PlainDate;
 }) {
   const tasksQuery = useTasksQuery();
@@ -161,7 +161,7 @@ export function TaskSubtasks({
     pathname: "/task/new",
   };
 
-  function row(subtask: TaskSelectDecoded) {
+  function row(subtask: Task) {
     return (
       <SubtaskRow
         onDone={(isDone) =>
@@ -224,7 +224,7 @@ export function TaskSubtasks({
 }
 
 /** "In English project 4 ›", over a subtask's dates: opens the parent. */
-export function SubtaskParentRow({ parent }: { parent: TaskSelectDecoded }) {
+export function SubtaskParentRow({ parent }: { parent: Task }) {
   return (
     <FormItem className="pl-4">
       <PageLink hint="Opens the parent task" href={`/task/${parent.id}`}>

@@ -34,7 +34,7 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
   tags: tagsSchema,
 });
 
-export type TaskSelectDecoded = z.output<typeof taskSelectSchemaWithTags>;
+export type Task = z.output<typeof taskSelectSchemaWithTags>;
 
 /** The checklist convention of `@kompose/state/checklist`, for agents. */
 const NOTES_FORMAT =
@@ -60,7 +60,7 @@ const clientTaskInsertSchema = taskInsertSchemaWithTagIds.omit({
   userId: true,
 });
 
-export type ClientTaskInsertDecoded = z.output<typeof clientTaskInsertSchema>;
+export type CreateTaskInput = z.output<typeof clientTaskInsertSchema>;
 
 // A task's ID, owner and creation time never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
@@ -77,7 +77,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
     ),
   });
 
-export type TaskUpdateDecoded = z.output<typeof clientTaskUpdateSchema>;
+export type TaskChanges = z.output<typeof clientTaskUpdateSchema>;
 
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 

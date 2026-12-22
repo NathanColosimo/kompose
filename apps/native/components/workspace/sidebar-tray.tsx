@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useRef } from "react";
@@ -55,7 +55,7 @@ export function SidebarCarry({
   task,
 }: {
   children: ReactNode;
-  task: TaskSelectDecoded;
+  task: Task;
 }) {
   const tray = useAtomValue(sidebarTrayAtom);
   // The row's own height and colour: the chip's card, `h-full`, collapses

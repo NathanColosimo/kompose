@@ -1,6 +1,6 @@
 "use client";
 
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
@@ -127,7 +127,7 @@ function TaskSearchResult({
     taskId: string,
     destination: TaskSearchDestination
   ) => Promise<void>;
-  task: TaskSelectDecoded;
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   const wanted = fold(search.trim());
@@ -264,7 +264,7 @@ export function CommandBarSearchTasks({
     );
   }
 
-  function group(heading: string, matches: TaskSelectDecoded[]) {
+  function group(heading: string, matches: Task[]) {
     if (!matches.length) {
       return null;
     }

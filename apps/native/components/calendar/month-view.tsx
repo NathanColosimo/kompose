@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { itemKey } from "@kompose/state/agenda-rows";
@@ -463,11 +463,11 @@ export function MonthView({
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: Task) => void;
   /** Every task, for those with no day an empty day lists. */
-  tasks: TaskSelectDecoded[] | undefined;
+  tasks: Task[] | undefined;
   today: Temporal.PlainDate;
 }) {
   const store = useStore();

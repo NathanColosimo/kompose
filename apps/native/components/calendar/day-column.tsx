@@ -1,5 +1,5 @@
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -451,7 +451,7 @@ function SleepBand({
  * `danger`.
  */
 export function taskDetails(
-  task: TaskSelectDecoded,
+  task: Task,
   subtasks: SubtaskFacts | undefined,
   today?: Temporal.PlainDate
 ): BlockDetail[] {
@@ -883,12 +883,12 @@ export const DayColumn = memo(function DayColumnInner({
     putBack: () => void
   ) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   /** A finger came down on an event: its page is built (`prefetchPage`). */
   onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: Task) => void;
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;

@@ -14,10 +14,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import type {
-  TaskSelectDecoded,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -101,7 +98,7 @@ interface PendingTaskUpdate {
 
 /** "Standup → Mon, Nov 9 · 9 – 9:15 AM": a dropped task and its new time. */
 function taskDropSubject(
-  task: TaskSelectDecoded,
+  task: Task,
   update: TaskDropUpdate,
   timeZone: string
 ): ScopeDialogSubject {
@@ -131,7 +128,7 @@ interface SidebarDropData {
 
 interface DragState {
   activeGoogleEvent: ActiveGoogleEventData | null;
-  activeTask: TaskSelectDecoded | null;
+  activeTask: Task | null;
   isResizing: boolean;
   previewRect: PreviewRect | null;
 }
@@ -144,7 +141,7 @@ const initialDragState: DragState = {
 };
 
 type DragAction =
-  | { type: "start-task"; resizing: boolean; task: TaskSelectDecoded }
+  | { type: "start-task"; resizing: boolean; task: Task }
   | {
       type: "start-google-event";
       data: ActiveGoogleEventData;
@@ -269,7 +266,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   }, [setDropSlot, setMovingItemKey]);
 
   const handleTaskMoveDrop = useCallback(
-    (task: TaskSelectDecoded, startTime: Temporal.ZonedDateTime) => {
+    (task: Task, startTime: Temporal.ZonedDateTime) => {
       const update = buildTaskMoveUpdate(task, startTime);
       if (!update) {
         return;
@@ -294,7 +291,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   /** Today keeps a date without a time; other sidebar drops return the task to Inbox. */
   const handleTaskUnschedule = useCallback(
-    (task: TaskSelectDecoded, sidebarData?: SidebarDropData) => {
+    (task: Task, sidebarData?: SidebarDropData) => {
       const shouldMoveToDateSidebar =
         sidebarData?.sidebarView === "today" ||
         sidebarData?.activeTab === "Today";
@@ -313,7 +310,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleTaskResizeDrop = useCallback(
     (payload: {
-      task: TaskSelectDecoded;
+      task: Task;
       targetDateTime: Temporal.ZonedDateTime;
       direction: "start" | "end";
     }) => {

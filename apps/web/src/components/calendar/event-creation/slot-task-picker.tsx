@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  TaskSelectDecoded,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import {
   useTaskMutations,
@@ -38,8 +35,8 @@ function TaskChoice({
   task,
   today,
 }: {
-  onPick: (task: TaskSelectDecoded) => void;
-  task: TaskSelectDecoded;
+  onPick: (task: Task) => void;
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   const isPastDue =
@@ -107,12 +104,12 @@ export function SlotTaskPicker({
   const tasksQuery = useTasksQuery();
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
-  const [repeating, setRepeating] = useState<TaskSelectDecoded | null>(null);
+  const [repeating, setRepeating] = useState<Task | null>(null);
   const [scope, setScope] = useState<UpdateScope>("this");
   const query = text.trim();
   const offered = slotTasks(tasksQuery.data ?? [], today);
 
-  const place = (task: TaskSelectDecoded, placeScope: UpdateScope) => {
+  const place = (task: Task, placeScope: UpdateScope) => {
     updateTaskOrAsk({
       id: task.id,
       scope: placeScope,
@@ -122,7 +119,7 @@ export function SlotTaskPicker({
   };
   // A repeating task asks for its scope first, as its drag onto the
   // calendar does.
-  const pick = (task: TaskSelectDecoded) => {
+  const pick = (task: Task) => {
     if (!task.seriesMasterId) {
       place(task, "this");
       return;
@@ -131,7 +128,7 @@ export function SlotTaskPicker({
     setRepeating(task);
   };
 
-  const choices = (heading: string | undefined, tasks: TaskSelectDecoded[]) =>
+  const choices = (heading: string | undefined, tasks: Task[]) =>
     tasks.length > 0 ? (
       <CommandGroup heading={heading}>
         {tasks.map((task) => (

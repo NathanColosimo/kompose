@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type { TagSelect } from "../tag/contract";
-import type { TaskSelectDecoded } from "../task/contract";
+import type { Task } from "../task/contract";
 import type { SnapshotCalendar } from "./snapshot";
 import { buildWidgetSnapshot } from "./snapshot";
 
@@ -25,10 +25,7 @@ function makeTag(overrides: Partial<TagSelect>): TagSelect {
   };
 }
 
-function makeTask(
-  id: string,
-  overrides: Partial<TaskSelectDecoded> = {}
-): TaskSelectDecoded {
+function makeTask(id: string, overrides: Partial<Task> = {}): Task {
   return {
     completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
@@ -85,7 +82,7 @@ function makeCalendar(
 const build = (input: {
   calendars?: SnapshotCalendar[];
   tags?: TagSelect[];
-  tasks?: TaskSelectDecoded[];
+  tasks?: Task[];
 }) =>
   buildWidgetSnapshot({ calendars: [], now, tags: [], tasks: [], ...input });
 

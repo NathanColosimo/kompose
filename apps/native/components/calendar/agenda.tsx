@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AgendaRow } from "@kompose/state/agenda-rows";
@@ -323,9 +323,9 @@ export function TaskRow({
   task,
   times,
 }: {
-  onOpenTask: (task: TaskSelectDecoded) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
-  task: TaskSelectDecoded;
+  onOpenTask: (task: Task) => void;
+  onToggleTask: (task: Task) => void;
+  task: Task;
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
@@ -392,9 +392,9 @@ export function DayItemRow({
   row,
 }: {
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: Task) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -488,10 +488,10 @@ interface AgendaProps {
   listRef: AnimatedRef<FlatList>;
   onLoadLater: () => void;
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: Task) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;

@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -29,7 +29,7 @@ export function useTaskTicks() {
   // before it was completed.
   const { hide, notice, show } = useUndoNotice<{
     message: string;
-    tasks: Pick<TaskSelectDecoded, "id" | "updatedAt">[];
+    tasks: Pick<Task, "id" | "updatedAt">[];
   }>();
 
   function setIsCompleting(id: string, isCompleting: boolean) {
@@ -45,7 +45,7 @@ export function useTaskTicks() {
   }
 
   /** Returns what hides this notice, unless a later one has replaced it. */
-  function offerUndo(tasks: TaskSelectDecoded[]) {
+  function offerUndo(tasks: Task[]) {
     const shown = {
       message:
         tasks.length === 1
@@ -57,7 +57,7 @@ export function useTaskTicks() {
     return () => hide(shown);
   }
 
-  function writeDone(tasks: TaskSelectDecoded[], hideNotice: () => void) {
+  function writeDone(tasks: Task[], hideNotice: () => void) {
     for (const task of tasks) {
       beats.current.delete(task.id);
       updateAndWait({ id: task.id, scope: "this", task: { status: "done" } })
@@ -88,7 +88,7 @@ export function useTaskTicks() {
     update({ id, scope: "this", task: { status: "todo", updatedAt } });
   }
 
-  function toggleDone(task: TaskSelectDecoded) {
+  function toggleDone(task: Task) {
     if (cancelBeat(task.id)) {
       // Tapped again within the beat: it was never written.
       hide();
@@ -114,8 +114,7 @@ export function useTaskTicks() {
   }
 
   return {
-    completeAll: (tasks: TaskSelectDecoded[]) =>
-      writeDone(tasks, offerUndo(tasks)),
+    completeAll: (tasks: Task[]) => writeDone(tasks, offerUndo(tasks)),
     completing,
     isNoticeShown: notice !== null,
     toggleDone,

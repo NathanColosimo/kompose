@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { googleEventsByDay, tasksByDay } from "./day-items";
 import {
@@ -57,7 +57,7 @@ function task(id: string, start: string, durationMinutes = 30) {
     startTime: Temporal.PlainTime.from(startTime ?? ""),
     status: "todo",
     tags: [],
-  } as unknown as TaskSelectDecoded;
+  } as unknown as Task;
 }
 
 /** An all-day event from `start` to `end`, its last day. */
@@ -74,10 +74,7 @@ function allDay(id: string, start: string, end = start) {
 }
 
 /** These events and tasks by day, as the calendar holds them. */
-function itemsOf(
-  events: ReturnType<typeof allDay>[],
-  tasks: TaskSelectDecoded[]
-) {
+function itemsOf(events: ReturnType<typeof allDay>[], tasks: Task[]) {
   return {
     ...googleEventsByDay(
       events as Parameters<typeof googleEventsByDay>[0],
@@ -95,7 +92,7 @@ function weekShown(
   weekOf: string,
   lines: number,
   events: ReturnType<typeof allDay>[],
-  tasks: TaskSelectDecoded[] = []
+  tasks: Task[] = []
 ) {
   const first = Temporal.PlainDate.from(weekOf);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));

@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { allDayLayout } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
@@ -816,7 +816,7 @@ export default function CalendarTab() {
 
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
-    (task: TaskSelectDecoded) =>
+    (task: Task) =>
       updateTaskOrAsk({
         id: task.id,
         scope: "this",
@@ -1019,7 +1019,7 @@ export default function CalendarTab() {
     [setDragging]
   );
   const openTask = useCallback(
-    (task: TaskSelectDecoded) => router.push(`/task/${task.id}`),
+    (task: Task) => router.push(`/task/${task.id}`),
     [router]
   );
   const blockMenus = useBlockMenus({

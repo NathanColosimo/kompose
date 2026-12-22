@@ -12,7 +12,7 @@ import {
   accessibilityLabel,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
@@ -25,7 +25,7 @@ export function MoreTaskRow({
   time = "No time set",
 }: {
   onPress: () => void;
-  task: TaskSelectDecoded;
+  task: Task;
   time?: string;
 }) {
   const done = task.status === "done";

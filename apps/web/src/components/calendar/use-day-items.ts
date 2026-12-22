@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import {
@@ -21,7 +21,7 @@ import { Temporal } from "temporal-polyfill";
 // Avoid expanding the whole task history into zoned segments on every page
 // of the hours grid. Allow an extra day for a clock change during a task.
 function mayTouchDays(
-  task: TaskSelectDecoded,
+  task: Task,
   first: Temporal.PlainDate,
   last: Temporal.PlainDate
 ) {

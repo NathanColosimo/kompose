@@ -3,10 +3,10 @@ import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
 import type z from "zod";
 import type {
-  ClientTaskInsertDecoded,
+  CreateTaskInput,
   listTasksParamsSchema,
-  TaskSelectDecoded,
-  TaskUpdateDecoded,
+  Task,
+  TaskChanges,
 } from "./contract";
 
 /** As a caller sends them: an agent gives a date or time as text. */
@@ -14,11 +14,8 @@ type ListParams = z.input<typeof listTasksParamsSchema>;
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
-  let create: (task: ClientTaskInsertDecoded) => Promise<TaskSelectDecoded>;
-  let update: (
-    id: string,
-    task: TaskUpdateDecoded
-  ) => Promise<TaskSelectDecoded>;
+  let create: (task: CreateTaskInput) => Promise<Task>;
+  let update: (id: string, task: TaskChanges) => Promise<Task>;
   let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;

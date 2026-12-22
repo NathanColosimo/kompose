@@ -1,7 +1,7 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import {
   timezoneAtom,
   todayPlainDateAtom,
@@ -36,7 +36,7 @@ import { Checkbox } from "../ui/checkbox";
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
-  task: TaskSelectDecoded;
+  task: Task;
 }
 
 export const TaskItem = memo(function TaskItemInner({

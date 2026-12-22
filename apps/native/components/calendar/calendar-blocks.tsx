@@ -1,5 +1,5 @@
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
@@ -1810,11 +1810,11 @@ export function TaskMark({ color, done }: { color: string; done: boolean }) {
   );
 }
 
-export function taskMarkSwatch(task: TaskSelectDecoded) {
+export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? TASK_MARK_COLOR;
 }
 
-export function useTaskMarkColor(task: TaskSelectDecoded) {
+export function useTaskMarkColor(task: Task) {
   return useEventSurface(taskMarkSwatch(task)).bar;
 }
 

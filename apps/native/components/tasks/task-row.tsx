@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
@@ -51,15 +51,12 @@ import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 
 export interface TaskRowActions {
-  onDelete: (task: TaskSelectDecoded) => void;
+  onDelete: (task: Task) => void;
   /** Moves the task to a day, or to the inbox with `null`. */
-  onMoveTo: (
-    task: TaskSelectDecoded,
-    startDate: Temporal.PlainDate | null
-  ) => void;
+  onMoveTo: (task: Task, startDate: Temporal.PlainDate | null) => void;
   /** A list with no select mode leaves it out, and the menu has no Select. */
-  onSelect?: (task: TaskSelectDecoded) => void;
-  onToggleDone: (task: TaskSelectDecoded) => void;
+  onSelect?: (task: Task) => void;
+  onToggleDone: (task: Task) => void;
 }
 
 const ROW_MOVE_MS = 180;
@@ -109,7 +106,7 @@ function linkAction(item: MenuAction) {
  * phone's menu groups, then Select and Delete.
  */
 function rowMenu(
-  task: TaskSelectDecoded,
+  task: Task,
   actions: TaskRowActions,
   canMove: boolean,
   today: Temporal.PlainDate
@@ -206,7 +203,7 @@ export function TaskDetail({
 }
 
 export const tagDetails = (
-  tags: TaskSelectDecoded["tags"],
+  tags: Task["tags"],
   search: string,
   size: { detail: string; icon: number } = ROW_SIZES.list
 ) =>
@@ -235,8 +232,8 @@ function TaskDetails({
   scheduled: Temporal.ZonedDateTime | null;
   search: string;
   subtasks: SubtaskFacts | undefined;
-  tags: TaskSelectDecoded["tags"];
-  task: TaskSelectDecoded;
+  tags: Task["tags"];
+  task: Task;
   today: Temporal.PlainDate;
 }) {
   const checklist = checklistProgress(task.description);
@@ -294,13 +291,7 @@ function TaskDetails({
 }
 
 /** The notes line a search matched, when the title has no match itself. */
-function MatchedNotes({
-  search,
-  task,
-}: {
-  search: string;
-  task: TaskSelectDecoded;
-}) {
+function MatchedNotes({ search, task }: { search: string; task: Task }) {
   const size = useRowSize();
   if (!search || matchedNotes(task.title, search)) {
     return null;
@@ -348,7 +339,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   search: string;
   /** While tasks are being selected, whether this is one. Otherwise null. */
   selected: boolean | null;
-  task: TaskSelectDecoded;
+  task: Task;
   timeZone: string;
   today: Temporal.PlainDate;
 }) {

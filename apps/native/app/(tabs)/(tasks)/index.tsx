@@ -1,5 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -62,7 +62,7 @@ import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
-  data: TaskSelectDecoded[];
+  data: Task[];
   title: string;
   tone?: "overdue";
 }
@@ -126,7 +126,7 @@ function ChipTap({
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { type: "task"; task: TaskSelectDecoded };
+  | { type: "task"; task: Task };
 
 // Build the Today view sections to match the web Today view ordering.
 function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
@@ -323,7 +323,7 @@ function TaskRows({
   const animates = isShown && !search;
   const moves = animates ? ROW_MOVES : undefined;
   const leaves = animates ? ROW_LEAVES : undefined;
-  const row = (task: TaskSelectDecoded) => (
+  const row = (task: Task) => (
     <TaskRow
       actions={actions}
       completing={completing.has(task.id)}
@@ -796,7 +796,7 @@ export default function TasksScreen() {
   // Outside `actions`: a callback that reaches into `actions` (as `onSchedule`
   // would) has the compiler build it again on every render, and every row too.
   function moveTo(
-    task: TaskSelectDecoded,
+    task: Task,
     startDate: Temporal.PlainDate | null,
     // A parent's new day can leave subtasks outside it, which asks first.
     send = updateTaskOrAsk

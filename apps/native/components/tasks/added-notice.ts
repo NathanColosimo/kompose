@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 import { formatPlainTime } from "@/lib/time-format";
@@ -7,7 +7,7 @@ const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
 
 /** Null when the task is in the list on screen, where its row says the same. */
 export function addedNotice(
-  task: Pick<TaskSelectDecoded, "startDate" | "startTime"> & {
+  task: Pick<Task, "startDate" | "startTime"> & {
     tagIds: readonly string[];
   },
   list: string,

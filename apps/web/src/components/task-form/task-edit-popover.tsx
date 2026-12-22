@@ -3,9 +3,9 @@
 import type {
   DeleteScope,
   LinkMeta,
+  Task,
+  TaskChanges,
   TaskRecurrence,
-  TaskSelectDecoded,
-  TaskUpdateDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
@@ -115,7 +115,7 @@ interface TaskEditPopoverProps {
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
   surface: "calendar" | "sidebar";
-  task: TaskSelectDecoded;
+  task: Task;
 }
 
 const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
@@ -145,7 +145,7 @@ function buildTaskCreateValues(
 }
 
 function buildTaskEditValues(
-  task: TaskSelectDecoded,
+  task: Task,
   recurrence: TaskRecurrence | null
 ): TaskFormValues {
   return {
@@ -334,7 +334,7 @@ export function TaskEditPopover({
  * other unsaved edits, so Save can't write the old times back.
  */
 function useSyncedSchedule(
-  task: TaskSelectDecoded,
+  task: Task,
   setValue: UseFormSetValue<TaskFormValues>
 ) {
   const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}`;
@@ -408,7 +408,7 @@ function TaskEditForm({
   onShowTask,
   open,
 }: {
-  task: TaskSelectDecoded;
+  task: Task;
   /** Another form is shown over it. */
   hidden: boolean;
   /** Show the form for a new subtask of this task. */
@@ -524,7 +524,7 @@ function TaskEditForm({
     (
       values: TaskFormValues,
       scope: UpdateScope,
-      extra: Partial<TaskUpdateDecoded> = {}
+      extra: Partial<TaskChanges> = {}
     ) => {
       if (committed.current) {
         return;
@@ -801,7 +801,7 @@ export function TaskCreateForm({
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
-  parent?: TaskSelectDecoded;
+  parent?: Task;
 }) {
   const submitted = useRef(false);
   const { createTask } = useTaskMutations();

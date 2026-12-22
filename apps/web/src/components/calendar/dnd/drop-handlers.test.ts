@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -103,7 +103,7 @@ describe("calendar drops", () => {
     seriesMasterId: "series",
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
-  } as TaskSelectDecoded;
+  } as Task;
 
   test("only a resize changes the duration of following occurrences", () => {
     const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));

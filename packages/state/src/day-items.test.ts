@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 
 import { expect, test } from "bun:test";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import type { GoogleEventWithSource } from "./atoms/google-data";
 import type { DaySegment } from "./day-items";
@@ -94,8 +94,8 @@ test("an all-day event is on each day up to its exclusive end", () => {
 });
 
 test("a timed task keeps its duration, a dated task without a time is all day, and an unscheduled one is left out", () => {
-  const task = (fields: Partial<TaskSelectDecoded>) =>
-    ({ status: "todo", ...fields }) as TaskSelectDecoded;
+  const task = (fields: Partial<Task>) =>
+    ({ status: "todo", ...fields }) as Task;
   const { allDay, timed } = tasksByDay(
     [
       task({
@@ -162,7 +162,7 @@ test("five minutes near midnight stay on one day when layout supplies the minimu
     startDate: Temporal.PlainDate.from("2026-12-02"),
     startTime: Temporal.PlainTime.from("23:50"),
     status: "todo",
-  } as TaskSelectDecoded;
+  } as Task;
   const { timed } = tasksByDay([task], TIME_ZONE);
   expect(parts(timed)).toEqual({ "2026-12-02": ["23:50–23:55"] });
 });

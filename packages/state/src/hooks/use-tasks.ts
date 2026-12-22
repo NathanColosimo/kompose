@@ -2,9 +2,9 @@
 
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type {
-  ClientTaskInsertDecoded,
+  CreateTaskInput,
   DeleteScope,
-  TaskSelectDecoded,
+  Task,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
@@ -45,10 +45,10 @@ interface UseTasksQueryOptions<T> {
    * The part of the list the caller reads. A caller that reads only `data`
    * is drawn again only when that part changes.
    */
-  select?: (tasks: TaskSelectDecoded[]) => T;
+  select?: (tasks: Task[]) => T;
 }
 
-export function useTasksQuery<T = TaskSelectDecoded[]>(
+export function useTasksQuery<T = Task[]>(
   options: UseTasksQueryOptions<T> = {}
 ) {
   const { orpc } = useStateConfig();
@@ -69,21 +69,20 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   const createTask = useMutation({
-    mutationFn: (task: ClientTaskInsertDecoded) => orpc.tasks.create(task),
+    mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {
         queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
       }
     },
-    onMutate: async (task: ClientTaskInsertDecoded) => {
+    onMutate: async (task: CreateTaskInput) => {
       if (task.recurrence) {
         return { optimisticId: undefined, previousTasks: undefined };
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
@@ -93,7 +92,7 @@ export function useTaskMutations() {
           : [];
 
       const optimisticId = uuidv7();
-      const optimisticTask: TaskSelectDecoded = {
+      const optimisticTask: Task = {
         completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
@@ -115,7 +114,7 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => [
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => [
         ...(old ?? []),
         optimisticTask,
       ]);
@@ -129,7 +128,7 @@ export function useTaskMutations() {
       if (!context?.optimisticId) {
         return;
       }
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
         if (!old) {
           return createdTasks;
         }
@@ -166,17 +165,16 @@ export function useTaskMutations() {
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
         const before = old?.find((t) => t.id === id);
         if (!(old && before)) {
           return old;
         }
-        const updated: TaskSelectDecoded = {
+        const updated: Task = {
           ...before,
           ...task,
           ...completedAtChange(before.status, task.status, now),
@@ -226,7 +224,7 @@ export function useTaskMutations() {
   const updateTaskOrAsk = useCallback(
     (update: TaskUpdateVariables) => {
       const question = questionBeforeUpdate(
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
+        queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update
       );
       if (question) {
@@ -249,9 +247,8 @@ export function useTaskMutations() {
     },
     onMutate: async ({ subtaskIds }: SubtaskOrder) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
+      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
         old?.map((task) => {
           const index = subtaskIds.indexOf(task.id);
           return index === -1
@@ -283,10 +280,9 @@ export function useTaskMutations() {
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks =
-        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(
+      queryClient.setQueryData<Task[]>(
         TASKS_QUERY_KEY,
         // The server deletes a task's subtasks with it.
         (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)

@@ -2,7 +2,7 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
@@ -32,7 +32,7 @@ import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
-export function taskMarkSwatch(task: TaskSelectDecoded) {
+export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
 }
 
@@ -40,7 +40,7 @@ export function taskMarkSwatch(task: TaskSelectDecoded) {
  * A timed task block's surface: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-function taskSurface(task: TaskSelectDecoded) {
+function taskSurface(task: Task) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {
@@ -56,7 +56,7 @@ function taskSurface(task: TaskSelectDecoded) {
  * date, checklist and subtasks.
  */
 export function taskDetails(
-  task: TaskSelectDecoded,
+  task: Task,
   checklist: ChecklistItem[],
   subtasks: SubtaskFacts | undefined
 ): BlockDetail[] {
@@ -274,7 +274,7 @@ export const TaskEvent = memo(function TaskEventInner({
   );
 });
 
-export function TaskEventPreview({ task }: { task: TaskSelectDecoded }) {
+export function TaskEventPreview({ task }: { task: Task }) {
   const timeZone = useAtomValue(timezoneAtom);
   const surface = taskSurface(task);
   const isShortTask = task.durationMinutes <= 15;

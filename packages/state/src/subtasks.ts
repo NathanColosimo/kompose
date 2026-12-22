@@ -1,6 +1,6 @@
 import type {
-  TaskSelectDecoded,
-  TaskUpdateDecoded,
+  Task,
+  TaskChanges,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
@@ -13,13 +13,10 @@ import { formatDuration, formatScheduledAt } from "./temporal-utils";
  * documents/state.md.
  */
 
-type Dates = Pick<TaskSelectDecoded, "dueDate" | "startDate">;
+type Dates = Pick<Task, "dueDate" | "startDate">;
 
 /** A task's subtasks, in their order: as set, then as added. */
-export function subtasksOf(
-  tasks: readonly TaskSelectDecoded[],
-  parentId: string
-): TaskSelectDecoded[] {
+export function subtasksOf(tasks: readonly Task[], parentId: string): Task[] {
   return tasks
     .filter((task) => task.parentTaskId === parentId)
     .sort(
@@ -37,7 +34,7 @@ const SHORT_DATE = { day: "numeric", month: "short" } as const;
  */
 export function outsideParent(
   dates: Dates,
-  parent: Dates & Pick<TaskSelectDecoded, "title">
+  parent: Dates & Pick<Task, "title">
 ): string | null {
   if (isSubtaskInsideParent(dates, parent)) {
     return null;
@@ -56,8 +53,8 @@ export function outsideParent(
  * of the ones done.
  */
 export function subtaskTotals(
-  task: Pick<TaskSelectDecoded, "durationMinutes" | "status">,
-  subtasks: readonly Pick<TaskSelectDecoded, "durationMinutes" | "status">[]
+  task: Pick<Task, "durationMinutes" | "status">,
+  subtasks: readonly Pick<Task, "durationMinutes" | "status">[]
 ): string {
   let done = 0;
   let total = 0;
@@ -72,7 +69,7 @@ export function subtaskTotals(
 
 /** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
 export function subtaskWhen(
-  task: Pick<TaskSelectDecoded, "dueDate" | "startDate" | "startTime">,
+  task: Pick<Task, "dueDate" | "startDate" | "startTime">,
   today: Temporal.PlainDate,
   timeZone: string
 ): string | null {
@@ -97,7 +94,7 @@ export interface TaskUpdateVariables {
   /** Move subtasks the task's new dates would leave outside them inside. */
   moveSubtasksInside?: boolean;
   scope: UpdateScope;
-  task: TaskUpdateDecoded;
+  task: TaskChanges;
 }
 
 /**
@@ -117,7 +114,7 @@ export interface TaskQuestion {
  * subtasks its new dates leave outside, which the server refuses otherwise.
  */
 export function questionBeforeUpdate(
-  tasks: readonly TaskSelectDecoded[],
+  tasks: readonly Task[],
   update: TaskUpdateVariables
 ): TaskQuestion | null {
   const task = tasks.find((candidate) => candidate.id === update.id);

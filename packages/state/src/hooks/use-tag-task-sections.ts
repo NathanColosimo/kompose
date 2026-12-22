@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
@@ -11,11 +11,11 @@ import {
 } from "../atoms/current-date";
 import { useTasksQuery } from "./use-tasks";
 
-const isTagged = (task: TaskSelectDecoded, tagId: string): boolean =>
+const isTagged = (task: Task, tagId: string): boolean =>
   task.tags.some((tag) => tag.id === tagId);
 
 const getOverdueAt = (
-  task: TaskSelectDecoded,
+  task: Task,
   timeZone: string
 ): Temporal.ZonedDateTime | null => {
   // Sort overdue tasks by the earliest overdue moment (due date or start time).
@@ -66,16 +66,16 @@ const compareNullablePlainDate = (
 };
 
 export function getTagTaskSections(
-  tasks: readonly TaskSelectDecoded[],
+  tasks: readonly Task[],
   tagId: string | null,
   context: TaskPresentationContext
 ) {
   const overdue: {
     at: Temporal.ZonedDateTime | null;
-    task: TaskSelectDecoded;
+    task: Task;
   }[] = [];
-  const todoTasks: TaskSelectDecoded[] = [];
-  const doneTasks: TaskSelectDecoded[] = [];
+  const todoTasks: Task[] = [];
+  const doneTasks: Task[] = [];
   if (!tagId) {
     return { doneTasks, overdueTasks: [], todoTasks };
   }

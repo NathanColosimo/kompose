@@ -1,7 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
   todayPlainDateAtom,
@@ -193,7 +193,7 @@ function renderSidebarLoadingContent() {
 
 interface TaskSection {
   label: string;
-  tasks: TaskSelectDecoded[];
+  tasks: Task[];
   tone?: "overdue";
 }
 
@@ -236,7 +236,7 @@ function renderTaskSections({
   );
 }
 
-function renderInboxContent(inboxTasks: TaskSelectDecoded[]) {
+function renderInboxContent(inboxTasks: Task[]) {
   if (inboxTasks.length === 0) {
     return renderEmptyMessage("Your inbox is empty.");
   }
@@ -251,7 +251,7 @@ function renderInboxContent(inboxTasks: TaskSelectDecoded[]) {
 
 /** By real today, whatever day the calendar shows. */
 function renderUpcomingContent(
-  days: { date: Temporal.PlainDate; tasks: TaskSelectDecoded[] }[],
+  days: { date: Temporal.PlainDate; tasks: Task[] }[],
   today: Temporal.PlainDate
 ) {
   return renderTaskSections({
@@ -273,10 +273,10 @@ function renderTodayContent({
   unplannedTasks,
 }: {
   dateTitle: string;
-  overdueTasks: TaskSelectDecoded[];
-  plannedTasks: TaskSelectDecoded[];
-  doneTasks: TaskSelectDecoded[];
-  unplannedTasks: TaskSelectDecoded[];
+  overdueTasks: Task[];
+  plannedTasks: Task[];
+  doneTasks: Task[];
+  unplannedTasks: Task[];
 }) {
   return renderTaskSections({
     emptyMessage: formatDateSidebarEmptyMessage(dateTitle),
@@ -295,10 +295,10 @@ function renderTagContent({
   todoTasks,
   doneTasks,
 }: {
-  overdueTasks: TaskSelectDecoded[];
+  overdueTasks: Task[];
   tagId?: string;
-  todoTasks: TaskSelectDecoded[];
-  doneTasks: TaskSelectDecoded[];
+  todoTasks: Task[];
+  doneTasks: Task[];
 }) {
   return renderTaskSections({
     // Dropping on a tag list unschedules a task without tagging it.
@@ -331,18 +331,18 @@ function getSidebarContent({
 }: {
   activeItem: SidebarNavItem | null;
   dateTitle: string;
-  doneTasks: TaskSelectDecoded[];
+  doneTasks: Task[];
   error: unknown;
-  inboxTasks: TaskSelectDecoded[];
+  inboxTasks: Task[];
   isLoading: boolean;
-  overdueTasks: TaskSelectDecoded[];
-  plannedTasks: TaskSelectDecoded[];
-  tagDoneTasks: TaskSelectDecoded[];
-  tagOverdueTasks: TaskSelectDecoded[];
-  tagTodoTasks: TaskSelectDecoded[];
+  overdueTasks: Task[];
+  plannedTasks: Task[];
+  tagDoneTasks: Task[];
+  tagOverdueTasks: Task[];
+  tagTodoTasks: Task[];
   today: Temporal.PlainDate;
-  unplannedTasks: TaskSelectDecoded[];
-  upcomingTasks: TaskSelectDecoded[];
+  unplannedTasks: Task[];
+  upcomingTasks: Task[];
 }) {
   if (isLoading) {
     return renderSidebarLoadingContent();

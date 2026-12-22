@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { itemKey } from "@kompose/state/agenda-rows";
 import type {
   DayItem,
@@ -43,16 +43,16 @@ export function MonthDayList({
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
-  onOpenTask: (task: TaskSelectDecoded) => void;
+  onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: TaskSelectDecoded) => void;
+  onToggleTask: (task: Task) => void;
   /** For a day with nothing: the next days with something, and their items. */
   planned: { day: Temporal.PlainDate; rows: DayItem[] }[];
   /** The last day `planned` could come from: the last one loaded. */
   plannedThrough: Temporal.PlainDate;
   rows: DayItem[];
   today: Temporal.PlainDate;
-  undated: TaskSelectDecoded[];
+  undated: Task[];
 }) {
   const daysAway = today.until(day).days;
   const spoken = formatLongDay(day);

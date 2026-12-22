@@ -1,4 +1,4 @@
-import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
   timezoneAtom,
@@ -54,11 +54,7 @@ interface Item {
 }
 
 /** Where a found task is, as the web's command bar says: "Inbox" or its day. */
-function taskPlace(
-  task: TaskSelectDecoded,
-  timeZone: string,
-  today: Temporal.PlainDate
-) {
+function taskPlace(task: Task, timeZone: string, today: Temporal.PlainDate) {
   const { destination } = deriveTaskPresentation(task, {
     now: Temporal.Now.zonedDateTimeISO(timeZone),
     timeZone,
