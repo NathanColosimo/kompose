@@ -76,6 +76,12 @@ test("no more than three bars are side by side", () => {
   });
 });
 
+test("of two at the same time, the same one is drawn in any order", () => {
+  const a = item("a", at(9), at(10));
+  const b = item("b", at(9), at(10));
+  expect(laid(44, b, a)).toEqual(laid(44, a, b));
+});
+
 test("a narrow day has one lane, and one strip for what it hides", () => {
   expect(
     laid(

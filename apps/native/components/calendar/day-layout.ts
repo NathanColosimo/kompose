@@ -120,6 +120,7 @@ export function dayLayout(
   }: { areaWidth: number; minDrawnMinutes: number; textScale: number }
 ): { places: Map<string, BlockPlace>; runs: HiddenRun[] } {
   // As drawn. The longer of two that start together goes first, underneath.
+  // At the same time by id: a save can change the order they come in.
   const items = timed
     .map((item) => ({
       ...item,
@@ -129,7 +130,10 @@ export function dayLayout(
       ),
     }))
     .sort(
-      (a, b) => a.startMinutes - b.startMinutes || b.endMinutes - a.endMinutes
+      (a, b) =>
+        a.startMinutes - b.startMinutes ||
+        b.endMinutes - a.endMinutes ||
+        (a.id < b.id ? -1 : 1)
     );
   const stacked =
     areaWidth >= STACKED_AREA_PT
