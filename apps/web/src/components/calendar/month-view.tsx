@@ -18,7 +18,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
 } from "@kompose/state/day-items";
-import { dayItemsInOrder } from "@kompose/state/day-items";
+import { currentEvents, dayItemsInOrder } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
@@ -52,7 +52,7 @@ import type { EventListItem } from "./event-list-row";
 import { eventRange } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
-import { GridEditContext } from "./time-grid/grid-edit";
+import { GridEditContext, useKeptLayout } from "./time-grid/grid-edit";
 import { useDayItems } from "./use-day-items";
 
 /** The day number's row, above the bars. */
@@ -271,19 +271,14 @@ function WeekRow({
 }) {
   // An editor is lost with its bar, so the week stays as it was drawn while
   // one is open: more events may load and take the bar's place.
-  const [kept, setKept] = useState<{ items: ItemsByDay; lines: number }[]>([]);
-  const drawn = kept[0] ?? { items, lines };
-  const keepBars = () => {
-    const layout = { ...drawn };
-    setKept((current) => [...current, layout]);
-    return () => setKept((current) => current.filter((it) => it !== layout));
-  };
+  const { keep, kept } = useKeptLayout({ items, lines });
+  const drawn = kept ?? { items, lines };
   const { bars, days } = weekBars(
     week,
     drawn.items,
     drawn.lines,
     month,
-    kept[0] && items
+    kept && items
   );
   const lineTop = (line: number) =>
     NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
@@ -389,7 +384,7 @@ function WeekRow({
               </span>
             </button>
             {column === 0 ? (
-              <GridEditContext value={keepBars}>{decor}</GridEditContext>
+              <GridEditContext value={keep}>{decor}</GridEditContext>
             ) : null}
           </MonthDay>
         );
@@ -679,21 +674,31 @@ function DayList({
   today: Temporal.PlainDate;
 }) {
   const isDragging = useAtomValue(draggedDataAtom) !== undefined;
-  const rows = dayItemsInOrder(day.toString(), items);
+  // An editor is lost with its row: an event moved elsewhere to another day
+  // keeps its row here until its editor closes.
+  const { keep, kept } = useKeptLayout(items);
+  const drawn = kept ?? items;
+  const live = kept && currentEvents(items);
+  const rows = dayItemsInOrder(day.toString(), drawn);
   const planned =
     rows.length === 0
-      ? nextPlannedDays(day, items, NEXT_DAYS).filter(
+      ? nextPlannedDays(day, drawn, NEXT_DAYS).filter(
           (next) => Temporal.PlainDate.compare(next.day, lastLoaded) <= 0
         )
       : [];
   const itemList = (dayRows: DayItem[]) => (
-    <ul className="py-1">
-      {dayRows.map((row) => (
-        <li key={itemKey(row)}>
-          <DayItemRow row={row} timeZone={timeZone} />
-        </li>
-      ))}
-    </ul>
+    <GridEditContext value={keep}>
+      <ul className="py-1">
+        {dayRows.map((row) => (
+          <li key={itemKey(row)}>
+            <DayItemRow
+              row={live?.get(itemKey(row)) ?? row}
+              timeZone={timeZone}
+            />
+          </li>
+        ))}
+      </ul>
+    </GridEditContext>
   );
   return (
     <section
