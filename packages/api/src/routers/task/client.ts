@@ -639,12 +639,6 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
   input: TaskUpdateInput,
   recurrence: TaskRecurrence
 ) {
-  yield* dbDeleteNonExceptionsBySeriesFrom(
-    userId,
-    task.seriesMasterId,
-    task.startDate
-  );
-
   // The first new occurrence is the new series master.
   const seriesMasterId = uuidv7();
   const seriesStartDate = input.startDate ?? task.startDate;
@@ -659,6 +653,12 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
     userId,
   }).map((row, index) =>
     index === 0 ? { ...row, id: seriesMasterId, recurrence } : row
+  );
+
+  yield* dbDeleteNonExceptionsBySeriesFrom(
+    userId,
+    task.seriesMasterId,
+    task.startDate
   );
   return yield* dbInsert(taskRows);
 });

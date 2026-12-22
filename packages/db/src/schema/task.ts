@@ -65,9 +65,25 @@ const recurrenceEndOptions = z
   })
   .partial();
 
-export const taskRecurrenceSchema = z.intersection(
+const storedRecurrenceSchema = z.intersection(
   baseRecurrence,
   recurrenceEndOptions
+);
+
+/**
+ * A recurrence to save. `until` must be a date the server can read; one with
+ * a time in UTC isn't, because its day depends on the time zone. A stored one
+ * isn't checked: a task that fails its schema takes the whole list with it.
+ */
+export const taskRecurrenceSchema = storedRecurrenceSchema.refine(
+  ({ until }) => {
+    try {
+      return !until || Boolean(Temporal.PlainDate.from(until));
+    } catch {
+      return false;
+    }
+  },
+  { message: "Use a date without a time, like 2025-12-31", path: ["until"] }
 );
 
 export type TaskRecurrence = z.infer<typeof taskRecurrenceSchema>;
@@ -150,7 +166,7 @@ export const taskSelectSchema = createSelectSchema(
   temporalColumns
 ).safeExtend({
   links: z.array(linkMetaSchema),
-  recurrence: taskRecurrenceSchema.nullable(),
+  recurrence: storedRecurrenceSchema.nullable(),
 });
 
 // Drizzle types an overridden column as required on an insert, though each

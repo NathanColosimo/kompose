@@ -1,5 +1,10 @@
 import { expect, mock, test } from "bun:test";
 import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
+import {
+  taskInsertSchema,
+  taskSelectSchema,
+  taskUpdateSchema,
+} from "@kompose/db/schema/task";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
@@ -47,6 +52,9 @@ const occurrence = (
   userId: "user",
 });
 
+/** What the last save left, also when it failed. */
+let stored = (): TaskSelect[] => [];
+
 /** Edits the first occurrence and every later one; "unchanged" sends no status for a done first occurrence. */
 async function saveFollowing(
   recurrence: TaskRecurrence | undefined,
@@ -59,6 +67,7 @@ async function saveFollowing(
   changes: TaskChanges = {}
 ) {
   let rows = before;
+  stored = () => rows;
   const matching = (condition: SQL) => {
     const [id, userId, date, isException] = new PgDialect().sqlToQuery(
       condition
@@ -236,6 +245,40 @@ test.each<{
     expect(rows.map((row) => row.dueDate?.toString() ?? null)).toEqual(due);
   }
 );
+
+/** An agent's end date, with a time in UTC: its day depends on the time zone. */
+const unreadable = {
+  freq: "DAILY",
+  interval: 1,
+  until: "2026-12-31T23:59:59Z",
+} as const;
+
+test("A new pattern whose end date can't be read changes nothing", async () => {
+  const before = [
+    occurrence("first", "2026-11-10", "todo"),
+    occurrence("second", "2026-11-11", "todo"),
+  ];
+  await expect(saveFollowing(unreadable, "todo", before)).rejects.toThrow();
+  expect(stored()).toEqual(before);
+});
+
+test("An end date that can't be read is refused, but a stored one can still be listed", () => {
+  expect(taskUpdateSchema.safeParse({ recurrence: unreadable }).success).toBe(
+    false
+  );
+  expect(taskInsertSchema.shape.recurrence.safeParse(unreadable).success).toBe(
+    false
+  );
+  expect(taskSelectSchema.shape.recurrence.safeParse(unreadable).success).toBe(
+    true
+  );
+  // What the server could always read, the apps may send back.
+  expect(
+    taskUpdateSchema.safeParse({
+      recurrence: { ...unreadable, until: "2026-12-31T23:59:59" },
+    }).success
+  ).toBe(true);
+});
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
   const rows = await saveFollowing(undefined, "todo");
