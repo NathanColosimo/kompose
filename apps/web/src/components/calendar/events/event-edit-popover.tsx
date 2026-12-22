@@ -914,10 +914,14 @@ export function EventEditPopover({
   }, [setOpen]);
 
   const hasChangesRef = useRef<(() => boolean) | null>(null);
-  const { isAsking, onLeave, question } = useDiscardQuestion({
-    discard: handleCancel,
-    hasChanges: () => !isSaving && hasChangesRef.current?.(),
-  });
+  const { isAsking, onLeave, question } = useDiscardQuestion(
+    {
+      discard: handleCancel,
+      hasChanges: () => !isSaving && hasChangesRef.current?.(),
+    },
+    // Only the command bar controls it, from its results.
+    isControlled
+  );
 
   const handleSave = useCallback(() => {
     if (savingRef.current) {
