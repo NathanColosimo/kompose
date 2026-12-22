@@ -114,6 +114,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -1018,7 +1019,7 @@ export function EventEditPopover({
           {...content}
           // Fits the space Radix measured, scrolling long notes rather than
           // running off screen.
-          className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
@@ -1513,11 +1514,7 @@ function RepeatControl({
           {waiting ? <span className="truncate">{ruleText}</span> : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-90 max-w-[calc(100vw-1rem)]"
-        collisionPadding={8}
-      >
+      <PopoverContent align="end" className="w-90" collisionPadding={8}>
         <RecurrenceEditor
           allDay={allDay}
           endFrom={
@@ -2003,14 +2000,12 @@ function ReadOnlyEventDetails({
       ) : null}
       {guests}
       {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
-      {/* Close stays in view while long notes scroll (the popover's p-4
-          is offset so nothing shows beneath it). */}
       {onClose ? (
-        <div className="bg-popover sticky -bottom-4 -mx-4 -mb-4 flex justify-end px-4 pt-2 pb-4">
+        <PopoverActions className="flex justify-end pt-2">
           <Button onClick={onClose} size="sm" type="button" variant="ghost">
             Close
           </Button>
-        </div>
+        </PopoverActions>
       ) : null}
     </div>
   );
@@ -2092,7 +2087,7 @@ function EventFormActionRow({
   onSave: () => void;
 }) {
   return (
-    <>
+    <PopoverActions className="space-y-3">
       <Separator />
       <div className="flex items-center gap-2">
         {isCreateMode ? null : (
@@ -2121,7 +2116,7 @@ function EventFormActionRow({
           </Button>
         </div>
       </div>
-    </>
+    </PopoverActions>
   );
 }
 

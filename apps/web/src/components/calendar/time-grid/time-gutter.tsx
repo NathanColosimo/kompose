@@ -12,7 +12,7 @@ import { getHoursRange } from "./slot-utils";
 /** Pixels, not rem, to stay aligned with the PIXELS_PER_HOUR grid. */
 const hourStyle = { height: PIXELS_PER_HOUR };
 
-/** About an hour label's height, so the pill hides the one it would cover. */
+/** The pill's height at the usual text size: it hides a label this close. */
 const NOW_PILL_HEIGHT = 18;
 
 interface TimeGutterProps {
@@ -50,14 +50,10 @@ export const TimeGutter = memo(function TimeGutterInner({
       ))}
       {showsNow ? (
         <span
-          className="bg-now text-now-foreground text-2xs absolute right-1 flex items-center rounded-full px-1.5 font-medium tabular-nums"
+          className="bg-now text-now-foreground text-2xs absolute right-1 flex h-4.5 items-center rounded-full px-1.5 font-medium tabular-nums"
           style={{
-            height: NOW_PILL_HEIGHT,
             // Kept whole in the gutter in the first and last minutes of the day.
-            top: Math.min(
-              Math.max(nowTop - NOW_PILL_HEIGHT / 2, 0),
-              hours.length * PIXELS_PER_HOUR - NOW_PILL_HEIGHT
-            ),
+            top: `clamp(0px, ${nowTop}px - 0.5625rem, ${hours.length * PIXELS_PER_HOUR}px - 1.125rem)`,
           }}
         >
           {formatClockTime(now)}

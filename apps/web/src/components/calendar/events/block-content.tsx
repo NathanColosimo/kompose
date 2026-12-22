@@ -242,9 +242,11 @@ export function BlockContent({
               {isTall ? null : detailsInline}
             </span>
             {/* A narrow block's start time, once there's room under the title
-                ("10:25"; the hour labels give AM or PM). */}
+                ("10:25"; the hour labels give AM or PM). One too wide for the
+                block wraps onto a hidden second line: "10…" says nothing. */}
             {hasTwoTitleLines ? (
-              <span className="hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block">
+              <span className="hidden h-3.5 shrink-0 flex-wrap overflow-hidden tabular-nums @max-[5.5rem]:flex">
+                <span />
                 {formatClockTime(shownStart ?? start)}
               </span>
             ) : null}

@@ -39,3 +39,13 @@ test("over a block with no room around it, where its name still shows", () => {
     side: "bottom",
   });
 });
+
+test("with larger text, only where the larger editor fits", () => {
+  const block = at(700, 300, 90, 80);
+  const small = { height: 768, width: 1024 };
+  expect(editorPlace(block, small)).toEqual({ maxWidth: 688, side: "left" });
+  expect(editorPlace(block, small, 2)).toEqual({ maxWidth: 688, side: "left" });
+  expect(editorPlace(at(500, 300, 90, 80), small, 2)).toEqual({
+    side: "bottom",
+  });
+});
