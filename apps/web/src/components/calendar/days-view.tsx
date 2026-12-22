@@ -54,17 +54,22 @@ const DEFAULT_SCROLL_HOUR = 7;
  */
 const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
 /**
- * Where the hours are scrolled to, and where their scroller started on
- * screen then. Kept for when Settings or another view closes.
+ * Where the hours are scrolled to, and where their scroller started on the
+ * page then. Kept for when Settings or another view closes.
  */
 let lastScroll = {
   gridTop: 0,
   top: DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - DEFAULT_SCROLL_CLEARANCE,
 };
 
+/** In parts of a pixel: with `offsetTop`, the hours creep at 125% zoom. */
+function topOnPage(grid: HTMLElement): number {
+  return grid.getBoundingClientRect().top + window.scrollY;
+}
+
 function scrollHours(grid: HTMLElement, top: number) {
   grid.scrollTop = top;
-  lastScroll = { gridTop: grid.offsetTop, top: grid.scrollTop };
+  lastScroll = { gridTop: topOnPage(grid), top: grid.scrollTop };
 }
 
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
@@ -192,10 +197,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }
     const measure = () => {
       setGridWidth(header.offsetWidth);
-      // The hours stay where they are on screen when the all-day row above
-      // them grows or shrinks: an observer runs before the frame is drawn.
-      // Not from `grid.scrollTop`, which a taller grid can have cut already.
-      const moved = grid.offsetTop - lastScroll.gridTop;
+      // The hours stay where they are on screen when the all-day row or the
+      // toolbar above them grows or shrinks: an observer runs before the frame
+      // is drawn. Not from `grid.scrollTop`, which a taller grid can have cut
+      // already.
+      const moved = topOnPage(grid) - lastScroll.gridTop;
       if (moved !== 0) {
         scrollHours(grid, lastScroll.top + moved);
       }
@@ -204,6 +210,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
     const observer = new ResizeObserver(measure);
     observer.observe(header);
+    observer.observe(grid);
     return () => observer.disconnect();
   }, []);
 
@@ -290,7 +297,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         data-hours-scroller=""
         onScroll={({ currentTarget: grid }) => {
           // Not where a taller grid cut it before `measure` has run.
-          if (grid.offsetTop === lastScroll.gridTop) {
+          if (topOnPage(grid) === lastScroll.gridTop) {
             lastScroll.top = grid.scrollTop;
           }
         }}
