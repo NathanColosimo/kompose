@@ -28,7 +28,8 @@ export const SIDEBAR_LEFT_WIDTH = `clamp(${SIDEBAR_LEFT.minRem}rem, ${SIDEBAR_LE
  */
 const SIDEBAR_LEFT_ICON_WIDTH_PX = 48; // 3rem
 const CALENDAR_TIME_GUTTER_WIDTH_PX = 64; // w-16
-const CALENDAR_DAY_MIN_WIDTH_PX = 138;
+/** A full week fits the desktop app's first window (1280px) with the list open. */
+const CALENDAR_DAY_MIN_WIDTH_PX = 130;
 
 function getInitialDashboardViewportWidth() {
   // Start from a deterministic SSR-safe width and measure after mount.
