@@ -632,8 +632,10 @@ export function useDragSession({
     return block ? session.frameOf(block, change.get()) : NO_FRAME;
   });
   // Derived: a style doesn't follow a shared value read inside a function.
+  // Nor does this, so it reads the way into the other area itself.
   const tagRoom = useDerivedValue(() => {
     const block = taken.get();
+    reshaped.get();
     const { left } = block ? session.frameOf(block, change.get()) : NO_FRAME;
     return count * dayWidth - left;
   });
