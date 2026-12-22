@@ -293,6 +293,27 @@ describe("a weekly series from October, at eight in the evening", () => {
     );
   });
 
+  test("split with a room asks for it once the old one has ended", async () => {
+    const guest = { email: "nia@example.com" };
+    const attendees = [guest, { email: "hall@example.com", resource: true }];
+    const booked = { ...series, attendees };
+    spyOn(Events.prototype, "retrieve").mockResolvedValue(booked);
+    const create = spyOn(Events.prototype, "create").mockResolvedValue(series);
+    const patch = spyOn(Events.prototype, "patch").mockResolvedValue(booked);
+    const google = makeGoogleCalendarService("test-token");
+
+    const saved = await Effect.runPromise(
+      google.updateEvent("primary", moved.id, {}, "following", moved)
+    );
+
+    expect(create.mock.calls[0]?.[1]).toMatchObject({ attendees: [guest] });
+    expect(patch.mock.calls.map(([, changes]) => changes)).toMatchObject([
+      { recurrence: ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"] },
+      { attendees },
+    ]);
+    expect(saved.attendees).toEqual(attendees);
+  });
+
   test("takes a new time on its own first day", async () => {
     // In UTC, as the apps send it: another date, and an hour off October's.
     const { patched } = await save("all", {

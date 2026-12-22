@@ -576,6 +576,7 @@ export function makeGoogleCalendarService(
   /**
    * Starts `rest` as a new series, then ends the old one before `from`. If that
    * stops half way, the later events show twice. The other way round, not at all.
+   * It goes on when the page that asked is closed.
    */
   const splitSeries = (
     calendarId: string,
@@ -590,8 +591,11 @@ export function makeGoogleCalendarService(
       const removeRest = Effect.tryPromise(() =>
         client.calendars.events.delete(id, { calendarId: restCalendarId })
       ).pipe(Effect.ignore);
+      // A room declines at once while the old series has it, so it's asked last.
+      const guests = rest.attendees?.filter(({ resource }) => !resource);
       const created = yield* createEvent(restCalendarId, {
         ...sanitizeEventPayload(rest),
+        attendees: guests,
         id,
       }).pipe(Effect.tapError(() => removeRest));
       yield* patchEvent(calendarId, master.id, {
@@ -612,8 +616,10 @@ export function makeGoogleCalendarService(
           )
         )
       );
-      return created;
-    });
+      return guests?.length === rest.attendees?.length
+        ? created
+        : yield* patchEvent(restCalendarId, id, { attendees: rest.attendees });
+    }).pipe(Effect.uninterruptible);
 
   const updateEventFollowing = (
     calendarId: string,
