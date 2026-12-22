@@ -6,6 +6,9 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Temporal } from "temporal-polyfill";
 import { dedupeLinks, getLinkDurationMinutes } from "./link-meta-utils";
 
+/** Shows that a new task's title can also say when, and for how long. */
+export const TASK_TITLE_EXAMPLE = "Call mom tomorrow 4pm 30m";
+
 export interface TaskFormValues {
   description: string;
   dueDate: Temporal.PlainDate | null;
