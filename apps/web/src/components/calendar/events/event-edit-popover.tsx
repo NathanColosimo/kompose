@@ -151,6 +151,7 @@ import {
   saveFacts,
 } from "./event-edit-utils";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
+import { SavingFields } from "./saving-fields";
 import { useEventTitleReading } from "./use-event-title-reading";
 
 interface EventEditPopoverProps {
@@ -1797,7 +1798,9 @@ function EventLocationCombobox({
               </ComboboxItem>
             ))}
             <ComboboxEmpty>
-              {isSearching ? "Searching…" : "No matches found."}
+              {isSearching
+                ? "Searching…"
+                : `No places match “${location.trim()}”.`}
             </ComboboxEmpty>
           </ComboboxList>
         </ComboboxContent>
@@ -2650,7 +2653,7 @@ export function EventEditForm({
   }
 
   return (
-    <fieldset className="min-w-0 space-y-3" disabled={isSaving}>
+    <SavingFields className="min-w-0 space-y-3" isSaving={isSaving}>
       {headerContent ? <div>{headerContent}</div> : null}
       <EventColorAndTitleRow
         calendarFallbackColor={calendarFallbackColor}
@@ -2865,6 +2868,6 @@ export function EventEditForm({
           saving={isSaving}
         />
       ) : null}
-    </fieldset>
+    </SavingFields>
   );
 }

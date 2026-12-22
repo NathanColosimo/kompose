@@ -22,6 +22,7 @@ import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
+import { SavingFields } from "../events/saving-fields";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
 import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
@@ -264,9 +265,7 @@ function CreationChooser({
         // placement up or down, so the chooser opens below it instead.
         side={isNarrow ? "bottom" : "right"}
       >
-        {/* Read-only while the create runs: a change typed then wouldn't
-            be saved. */}
-        <fieldset className="min-w-0" disabled={isSaving}>
+        <SavingFields className="min-w-0" isSaving={isSaving}>
           <Tabs
             className="gap-3"
             onValueChange={handleModeChange}
@@ -348,7 +347,7 @@ function CreationChooser({
               />
             </TabsContent>
           </Tabs>
-        </fieldset>
+        </SavingFields>
       </PopoverContent>
     </Popover>
   );
