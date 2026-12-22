@@ -359,7 +359,7 @@ export function useEventEditor({
     const changes = eventChanges(
       payloadOf(withEventEdits(initialDraft)),
       payloadOf(current),
-      repeats(current)
+      current.sourceEvent
     );
 
     function move(saved?: GoogleEvent) {

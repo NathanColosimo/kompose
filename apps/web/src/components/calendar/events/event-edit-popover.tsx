@@ -1245,7 +1245,7 @@ function buildEditPayload(
       conferenceData: ctx.conferenceData ?? undefined,
       recurrence: patternChanged ? values.recurrence : undefined,
     },
-    isRecurring
+    ctx.event
   );
   const hasDataEdits = Object.keys(changes).length > 0;
   if (!(hasDataEdits || calendarChanged)) {
