@@ -375,7 +375,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const next = await change(`${seriesId}@2025-02-28`, "following", {
         title: "Birthday",
       });
-      const id = `${seriesOf(next)}@2028-02-29`;
+      const biennial = await change(
+        `${seriesOf(next)}@2026-02-28`,
+        "following",
+        { pattern: { freq: "YEARLY", interval: 2 } }
+      );
+      const id = `${seriesOf(biennial)}@2028-02-29`;
       expect(await change(id, "this", { status: "done" })).toBe(id);
     });
   }

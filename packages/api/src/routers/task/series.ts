@@ -283,6 +283,13 @@ function remainingRule(
     }
   }
   if (change.pattern) {
+    if (
+      rule.freq === "YEARLY" &&
+      original.freq === "YEARLY" &&
+      anchor.equals(date)
+    ) {
+      rule.byMonthDay ??= original.byMonthDay ?? startDate.day;
+    }
     return rule;
   }
   if (!date.equals(anchor)) {
