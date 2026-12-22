@@ -15,9 +15,9 @@ export interface UndoNotice {
 
 type Words = Omit<UndoNotice, "undo">;
 
-/** One task an action changed. */
+/** One task an action changed, or deleted. */
 export interface ChangedTask {
-  after: Task;
+  after: Task | null;
   before: Task;
 }
 
@@ -59,13 +59,16 @@ export function changedTasks(
   before: readonly Task[],
   after: readonly Task[]
 ): ChangedTask[] {
-  const were = new Map(before.map((task) => [task.id, task]));
-  const isTick = after.some(
-    ({ id, status }) => (were.get(id)?.status ?? status) !== status
+  const are = new Map(after.map((task) => [task.id, task]));
+  const isTick = before.some(
+    ({ id, status }) => (are.get(id)?.status ?? status) !== status
   );
-  return after.flatMap((task) => {
-    const old = were.get(task.id);
-    if (!old || old === task) {
+  return before.flatMap((old): ChangedTask[] => {
+    const task = are.get(old.id);
+    if (!task) {
+      return [{ after: null, before: old }];
+    }
+    if (task === old) {
       return [];
     }
     const { completedAt, status, updatedAt } = old;
@@ -81,12 +84,13 @@ export function changedTasks(
 function perTask(changed: readonly ChangedTask[]): ChangedTask[] {
   const byId = new Map<string, ChangedTask>();
   for (const { after, before } of changed) {
-    byId.set(after.id, { after, before: byId.get(after.id)?.before ?? before });
+    const { id } = before;
+    byId.set(id, { after, before: byId.get(id)?.before ?? before });
   }
   return [...byId.values()].sort(
     (a, b) =>
-      Number(a.after.parentTaskId !== null) -
-      Number(b.after.parentTaskId !== null)
+      Number(a.before.parentTaskId !== null) -
+      Number(b.before.parentTaskId !== null)
   );
 }
 
@@ -111,6 +115,9 @@ function describeChange(
   what: string,
   today: Temporal.PlainDate
 ): Words {
+  if (!after) {
+    return { message: `Deleted ${what}` };
+  }
   if (after.status !== before.status) {
     return {
       message:
@@ -160,13 +167,13 @@ export function describeAction(
   today: Temporal.PlainDate
 ): Words {
   const all = perTask(changed);
-  const ids = new Set(all.map(({ after }) => after.id));
+  const ids = new Set(all.map(({ before }) => before.id));
   const tasks = all.filter(
-    ({ after }) => !(after.parentTaskId && ids.has(after.parentTaskId))
+    ({ before }) => !(before.parentTaskId && ids.has(before.parentTaskId))
   );
   const [only] = tasks.length === 1 ? tasks : [];
   const what = only
-    ? `“${only.after.title || "(No title)"}”`
+    ? `“${(only.after ?? only.before).title || "(No title)"}”`
     : `${tasks.length} tasks`;
   const [first, ...others] = tasks.map((task) =>
     describeChange(task, what, today)
@@ -190,7 +197,8 @@ export function describeAction(
  * changed. The task's last update counts as the one before it, so the Inbox
  * lists it where it was. A task that no longer has what the action gave it
  * stays as it is: another device can have changed it since. So does one whose
- * old dates no longer hold a subtask that was planned since.
+ * old dates no longer hold a subtask that was planned since. One it deleted is
+ * for `tasks.restore`.
  */
 export function undoUpdates(
   step: UndoStep,
@@ -198,6 +206,9 @@ export function undoUpdates(
 ): TaskUpdateVariables[] {
   return perTask(step.changed).flatMap((each) => {
     const { after, before } = each;
+    if (!after) {
+      return [];
+    }
     const now = tasks.find(({ id }) => id === after.id);
     const old = changedFields(undoable(after), undoable(before));
     const since = now && changedFields(undoable(after), undoable(now));
@@ -208,7 +219,7 @@ export function undoUpdates(
       tasks.some(
         (task) =>
           task.parentTaskId === after.id &&
-          !step.changed.some((other) => other.after.id === task.id) &&
+          !step.changed.some((other) => other.before.id === task.id) &&
           isSubtaskInsideParent(task, now) &&
           !isSubtaskInsideParent(task, { ...now, ...old })
       )

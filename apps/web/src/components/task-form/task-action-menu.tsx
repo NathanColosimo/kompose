@@ -117,7 +117,9 @@ export function TaskActionMenu({
             event.preventDefault();
             editorButtonRef.current?.focus();
           }}
-          onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
+          onDelete={(scope) =>
+            deleteTask.mutate({ id: task.id, offersUndo: true, scope })
+          }
           taskId={task.id}
         />
       </AlertDialog>

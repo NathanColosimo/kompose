@@ -92,6 +92,16 @@ export const taskRouter = {
     return null;
   }),
 
+  restore: os.restore.effect(function* ({ input, context, errors }) {
+    yield* TaskService.use((service) =>
+      service.restoreTasks(context.user.id, input.tasks)
+    ).pipe(
+      Effect.catchTag("InvalidTaskError", sendMessageAs(errors.BAD_REQUEST))
+    );
+    yield* publishTasksEvent(context.user.id);
+    return null;
+  }),
+
   update: os.update.effect(function* ({ input, context, errors }) {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }

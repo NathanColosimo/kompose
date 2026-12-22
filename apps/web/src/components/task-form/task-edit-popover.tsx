@@ -471,7 +471,7 @@ function TaskEditForm({
       committed.current = true;
       setIsDeleting(true);
       onClose();
-      deleteTask.mutate({ id: task.id, scope });
+      deleteTask.mutate({ id: task.id, offersUndo: true, scope });
     },
     [deleteTask, onClose, task]
   );

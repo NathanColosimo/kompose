@@ -13,7 +13,12 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
-import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
+import type {
+  DeleteScope,
+  RestoredTask,
+  TaskListParams,
+  UpdateScope,
+} from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import { isSubtaskInsideParent, moveSubtaskInsideParent } from "./subtasks";
@@ -1110,6 +1115,51 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* dbDeleteBySeriesFrom(userId, task.seriesMasterId, task.startDate);
     });
 
+    /** Puts deleted tasks back as they were: all of them, or none. */
+    const restoreTasks = Effect.fn("TaskService.restoreTasks")(function* (
+      userId: string,
+      tasks: readonly RestoredTask[]
+    ) {
+      yield* Effect.annotateCurrentSpan("userId", userId);
+      const there = yield* dbSelectByIdsWithTags(
+        userId,
+        tasks.map(({ id }) => id)
+      );
+      if (there.length > 0) {
+        // Sent again, after its answer was lost.
+        return;
+      }
+      const db = yield* Database;
+      yield* db
+        .transaction(() =>
+          Effect.gen(function* () {
+            // A task before its subtasks.
+            const inOrder = tasks.toSorted(
+              (a, b) =>
+                Number(a.parentTaskId !== null) -
+                Number(b.parentTaskId !== null)
+            );
+            for (const { tags, ...task } of inOrder) {
+              if (task.parentTaskId) {
+                // Its parent can be gone since, or have other dates.
+                yield* checkSubtask(userId, task.parentTaskId, {
+                  ...task,
+                  hasSubtasks: false,
+                  repeats: false,
+                });
+              }
+              yield* dbInsert([{ ...task, userId }]);
+              const tagIds = yield* resolveTagIdsForUser(
+                userId,
+                tags.map(({ id }) => id)
+              );
+              yield* insertTaskTagsForTasks([task.id], tagIds ?? []);
+            }
+          })
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
+    });
+
     /** Puts the parent's subtasks in the order of `subtaskIds`. */
     const reorderSubtasks = Effect.fn("TaskService.reorderSubtasks")(function* (
       userId: string,
@@ -1146,6 +1196,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       getTask,
       listTasks,
       reorderSubtasks,
+      restoreTasks,
       updateTask,
     };
   }),

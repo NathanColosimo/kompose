@@ -62,6 +62,10 @@ interface ListChange {
  */
 type CreateTaskVariables = CreateTaskInput & HeldSave & { id: string };
 
+type DeleteTaskVariables = Pick<TaskUpdateVariables, "id" | "offersUndo"> & {
+  scope: DeleteScope;
+};
+
 interface SubtaskOrder {
   parentTaskId: string;
   /** Every subtask of the parent, in the new order. */
@@ -245,15 +249,18 @@ export function useTaskMutations() {
   /** Takes a step back, except for a task that has changed since. */
   const undo = (step: UndoNotice & UndoStep) => {
     const updates = undoUpdates(step, listedTasks());
-    if (updates.length > 0) {
+    const deleted = step.changed.filter(({ after }) => !after);
+    if (updates.length + deleted.length > 0) {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
     changeUndoStep(step.id, () => []);
     // By ID: a step can have two changes of one task.
     const kept = new Map(
       step.changed
-        .filter(({ after }) => !updates.some(({ id }) => id === after.id))
-        .map(({ after }) => [after.id, after.title])
+        .filter(
+          ({ after }) => after && !updates.some(({ id }) => id === after.id)
+        )
+        .map(({ before }) => [before.id, before.title])
     );
     if (kept.size > 0) {
       const [title] = kept.values();
@@ -265,6 +272,9 @@ export function useTaskMutations() {
         )
       );
     }
+    if (deleted.length > 0) {
+      restoreTasks.mutate({ changed: deleted, id: step.id });
+    }
     for (const update of updates) {
       updateTask.mutate(update);
     }
@@ -274,6 +284,30 @@ export function useTaskMutations() {
     id: string,
     change: (changed: UndoStep["changed"]) => UndoStep["changed"]
   ) => store.set(changeUndoStepAtom, { change, id, undo });
+
+  /** Adds what a write did to a step. */
+  const offerUndo = (
+    change: ListChange,
+    offersUndo: TaskUpdateVariables["offersUndo"]
+  ) => {
+    if (offersUndo) {
+      const changed = changedTasks(change.before ?? [], listedTasks());
+      const id = offersUndo === true ? uuidv7() : offersUndo;
+      change.undoable = { changed, id };
+      changeUndoStep(id, (earlier) => [...earlier, ...changed]);
+    }
+    return change;
+  };
+
+  /** For a write that failed. */
+  const withdrawUndo = (change: ListChange | undefined) => {
+    const undoable = change?.undoable;
+    if (undoable) {
+      changeUndoStep(undoable.id, (changed) =>
+        changed.filter((each) => !undoable.changed.includes(each))
+      );
+    }
+  };
 
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
@@ -290,12 +324,7 @@ export function useTaskMutations() {
     onError: (err, variables, context) => {
       redo(context);
       const { failureMessage, id, task, undoes } = variables;
-      const undoable = context?.undoable;
-      if (undoable) {
-        changeUndoStep(undoable.id, (changed) =>
-          changed.filter((each) => !undoable.changed.includes(each))
-        );
-      }
+      withdrawUndo(context);
       // Not when refused: it would stand before the older steps for good. And
       // when the action wasn't saved either, there's nothing left to undo.
       if (
@@ -384,14 +413,11 @@ export function useTaskMutations() {
             : moved;
         });
       });
-      // With another repeat the server makes this day again, under a new ID.
-      if (offersUndo && (scope === "this" || task.recurrence === undefined)) {
-        const changed = changedTasks(change.before ?? [], listedTasks());
-        const step = offersUndo === true ? uuidv7() : offersUndo;
-        change.undoable = { changed, id: step };
-        changeUndoStep(step, (earlier) => [...earlier, ...changed]);
-      }
-      return change;
+      return offerUndo(
+        change,
+        // With another repeat the server makes this day again, under a new ID.
+        (scope === "this" || task.recurrence === undefined) && offersUndo
+      );
     },
     onSettled: readAfterLastWrite,
   });
@@ -448,17 +474,20 @@ export function useTaskMutations() {
 
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
-    mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
+    // Or a restore could be saved before the delete it takes back.
+    scope: IN_ORDER,
+    mutationFn: async ({ id, scope }: DeleteTaskVariables) => {
       await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });
     },
     onError: (err, _variables, context) => {
       notifyError?.(err);
       redo(context);
+      withdrawUndo(context);
     },
     // What the server deletes.
-    onMutate: ({ id, scope }: { id: string; scope: DeleteScope }) =>
-      changeList((tasks) => {
+    onMutate: ({ id, offersUndo, scope }: DeleteTaskVariables) => {
+      const change = changeList((tasks) => {
         const deleted = tasks.find((t) => t.id === id);
         const from = deleted?.startDate;
         return scope === "following" && deleted?.seriesMasterId && from
@@ -469,7 +498,33 @@ export function useTaskMutations() {
                 Temporal.PlainDate.compare(t.startDate, from) < 0
             )
           : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
-      }),
+      });
+      const deleted = change.before?.find((t) => t.id === id);
+      // `tasks.restore` takes none of a series.
+      return offerUndo(change, !deleted?.seriesMasterId && offersUndo);
+    },
+    onSettled: readAfterLastWrite,
+  });
+
+  const restoreTasks = useMutation({
+    mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
+    mutationFn: ({ changed }: UndoStep) =>
+      orpc.tasks.restore({ tasks: changed.map(({ before }) => before) }),
+    onError: (err, { changed, id }, context) => {
+      notifyError?.(err);
+      redo(context);
+      changeUndoStep(id, (left) => [...left, ...changed]);
+    },
+    onMutate: ({ changed }: UndoStep) =>
+      changeList((tasks) =>
+        // In the order the server lists them.
+        [...tasks, ...changed.map(({ before }) => before)].sort(
+          (a, b) =>
+            Temporal.Instant.compare(b.createdAt, a.createdAt) ||
+            a.id.localeCompare(b.id)
+        )
+      ),
     onSettled: readAfterLastWrite,
   });
 

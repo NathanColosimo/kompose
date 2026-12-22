@@ -157,6 +157,9 @@ before and after the update, so a new action needs no code of its own.
 - Of "This and following" only a tick can be undone: the list doesn't show
   the rest until the server answers. With another repeat not even that, as the
   server makes the day again under a new ID.
+- A deleted task comes back through `tasks.restore`, with its ID, times and
+  subtasks: a create would stamp it anew. It takes no day of a series, as the
+  series can have been changed since.
 
 ## Subtasks
 
