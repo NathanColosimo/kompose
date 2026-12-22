@@ -194,6 +194,7 @@
         "drizzle-orm": "catalog:",
         "effect": "catalog:",
         "next": "catalog:",
+        "rrule-temporal": "2.3.2",
         "temporal-polyfill": "catalog:",
         "undici": "^8.14.1",
         "uuidv7": "catalog:",
