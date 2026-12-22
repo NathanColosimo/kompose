@@ -29,6 +29,15 @@ test.skipIf(!process.env.DATABASE_URL)(
         tags.createTag(userId, { icon: "Tag", id, name: "Before", userId })
       );
       expect(tag.id).toBe(id);
+      const again = tags.createTag(userId, {
+        icon: "Tag",
+        id,
+        name: "Again",
+        userId,
+      });
+      expect(await runtime.runPromise(Effect.flip(again))).toMatchObject({
+        _tag: "TagConflictError",
+      });
       const change = await db.$client.begin(async (tx) => {
         await tx`update tag set name = 'After' where id = ${tag.id}`;
         const color = runtime.runFork(

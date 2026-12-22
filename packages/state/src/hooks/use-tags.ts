@@ -18,6 +18,7 @@ import {
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { errorMessage } from "../errors";
+import { refreshQueries } from "../refresh-queries";
 
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
@@ -39,8 +40,11 @@ export function useTags() {
   }
 
   function addTag(tag: TagSelect) {
-    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags = []) =>
-      [...tags.filter((row) => row.id !== tag.id), tag].sort(byName)
+    // Before the first load there is no list, and this one alone isn't it.
+    queryClient.setQueryData<TagSelect[]>(
+      TAGS_QUERY_KEY,
+      (tags) =>
+        tags && [...tags.filter((row) => row.id !== tag.id), tag].sort(byName)
     );
   }
 
@@ -85,6 +89,12 @@ export function useTags() {
       removeTag(id);
     },
     onSuccess: addTag,
+    onSettled: () => {
+      // A list read now would lack a second tag still being made.
+      if (queryClient.isMutating({ mutationKey: TAG_CREATE_KEY }) === 1) {
+        refreshQueries(queryClient, TAGS_QUERY_KEY);
+      }
+    },
   });
 
   const deleteTag = useMutation({

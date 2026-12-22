@@ -29,18 +29,26 @@ interface TagPickerProps {
 export function TagPicker({ value, onChange }: TagPickerProps) {
   const { createTag, tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
+  const isLoading = tagsQuery.isPending;
   const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const newestValue = useRef(value);
 
   const name = search.trim();
   const found = tags.filter((tag) => fold(tag.name).includes(fold(name)));
-  const isNew = name && !found.some((tag) => fold(tag.name) === fold(name));
+  const isNew =
+    name && !isLoading && !found.some((tag) => fold(tag.name) === fold(name));
 
   // In the order picked, so a new one doesn't move the others.
   const picked = value.flatMap((id) => tags.find((tag) => tag.id === id) ?? []);
 
+  const change = (ids: string[]) => {
+    newestValue.current = ids;
+    onChange(ids);
+  };
+
   const toggle = (id: string) => {
-    onChange(
+    change(
       value.includes(id) ? value.filter((each) => each !== id) : [...value, id]
     );
     // The next tag's name replaces this one's.
@@ -49,8 +57,11 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
 
   const handleCreate = () => {
     const id = uuidv7();
-    createTag.mutate({ icon: "Tag", id, name });
     toggle(id);
+    // The form is on a later value by the time this fails.
+    createTag
+      .mutateAsync({ icon: "Tag", id, name })
+      .catch(() => change(newestValue.current.filter((each) => each !== id)));
   };
 
   return (
@@ -81,7 +92,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               value={search}
             />
             {/* One height, or a list above its button would move with each letter. */}
-            <CommandList className="h-52 p-2">
+            <CommandList className="h-52 p-2" label="Tags">
               {found.map((tag) => {
                 const isPicked = value.includes(tag.id);
                 return (
@@ -103,7 +114,11 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
                   <span className="truncate">Create tag “{name}”</span>
                 </CommandItem>
               ) : null}
-              <CommandEmpty>Type a name to make your first tag.</CommandEmpty>
+              <CommandEmpty>
+                {isLoading
+                  ? "Loading tags…"
+                  : "Type a name to make your first tag."}
+              </CommandEmpty>
             </CommandList>
           </Command>
         </PopoverContent>

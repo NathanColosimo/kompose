@@ -127,3 +127,48 @@ test.each(["create", "update"])(
     expect(call.mock.calls[1]?.[0]).toEqual(["tasks", operation]);
   }
 );
+
+test("a tick doesn't wait for another task's tag, and a failed tag doesn't hold its own", async () => {
+  const made = Promise.withResolvers<never>();
+  const call = mock()
+    .mockReturnValueOnce(made.promise)
+    .mockResolvedValue([work]);
+  const client = new QueryClient();
+  client.setQueryData(TAGS_QUERY_KEY, [work]);
+  await render(client, call);
+
+  await act(async () => {
+    tags.createTag.mutate({ icon: "Tag", id: home.id, name: home.name });
+    await tasks.updateTask.mutateAsync({
+      id: uuidv7(),
+      scope: "this",
+      task: { status: "done" },
+    });
+    const saved = tasks.updateTask.mutateAsync({
+      id: uuidv7(),
+      scope: "this",
+      task: { tagIds: [home.id] },
+    });
+    made.reject(new Error("failed"));
+    await saved;
+  });
+  expect(client.getQueryData(TAGS_QUERY_KEY)).toEqual([work]);
+});
+
+test("a tag made during the first load doesn't stand in for the list", async () => {
+  const call = mock()
+    .mockReturnValueOnce(new Promise(() => undefined))
+    .mockResolvedValueOnce(home)
+    .mockResolvedValue([home, work]);
+  const client = new QueryClient();
+  await render(client, call);
+
+  await act(async () => {
+    await tags.createTag.mutateAsync({
+      icon: "Tag",
+      id: home.id,
+      name: home.name,
+    });
+  });
+  expect(client.getQueryData(TAGS_QUERY_KEY)).toEqual([home, work]);
+});

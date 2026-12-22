@@ -40,6 +40,7 @@ export const dbSelectTagById = Effect.fn("TagDB.selectTagById")(function* (
     .pipe(Effect.orDie);
 });
 
+/** Returns no row when the name or the ID is taken. */
 export const dbInsertTag = Effect.fn("TagDB.insertTag")(function* (
   values: TagInsertRow[]
 ) {
@@ -47,6 +48,7 @@ export const dbInsertTag = Effect.fn("TagDB.insertTag")(function* (
   return yield* db
     .insert(tagTable)
     .values(values)
+    .onConflictDoNothing()
     .returning()
     .pipe(Effect.orDie);
 });

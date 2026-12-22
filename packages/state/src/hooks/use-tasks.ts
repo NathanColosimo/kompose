@@ -1,6 +1,9 @@
 "use client";
 
-import type { TagSelect } from "@kompose/api/routers/tag/contract";
+import type {
+  CreateTagInput,
+  TagSelect,
+} from "@kompose/api/routers/tag/contract";
 import type {
   CreateTaskInput,
   DeleteScope,
@@ -69,17 +72,22 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   /** The server leaves a tag it doesn't have yet off the task. */
-  const tagsMade = () =>
+  const tagsMade = (tagIds: string[] = []) =>
     Promise.allSettled(
       queryClient
         .getMutationCache()
-        .findAll({ mutationKey: TAG_CREATE_KEY, status: "pending" })
+        .findAll({
+          mutationKey: TAG_CREATE_KEY,
+          predicate: ({ state }) =>
+            tagIds.some((id) => id === (state.variables as CreateTagInput).id),
+          status: "pending",
+        })
         .map((making) => making.continue())
     );
 
   const createTask = useMutation({
     mutationFn: async (task: CreateTaskInput) => {
-      await tagsMade();
+      await tagsMade(task.tagIds);
       return await orpc.tasks.create(task);
     },
     onError: (err, _variables, context) => {
@@ -158,7 +166,7 @@ export function useTaskMutations() {
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
     mutationFn: async (input: TaskUpdateVariables) => {
-      await tagsMade();
+      await tagsMade(input.task.tagIds);
       return await orpc.tasks.update(input);
     },
     onError: (err, _variables, context) => {
