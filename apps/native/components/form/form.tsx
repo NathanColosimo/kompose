@@ -421,17 +421,22 @@ export function titleExampleHint(example: string | undefined) {
 export function FormTitleReading({
   children,
   example,
+  readFrom,
   saved,
   typed,
 }: {
   children?: React.ReactNode;
   example?: string;
+  /** The text `saved` was read from: for a frame, a letter behind `typed`. */
+  readFrom: string | undefined;
   saved: string;
   typed: string;
 }) {
   // A capital letter alone isn't worth a line.
+  const isAsWritten = (text = "") =>
+    saved.toLowerCase() === text.trim().toLowerCase();
   const savesAs =
-    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+    saved !== "" && !(isAsWritten(typed) || isAsWritten(readFrom));
   const showsExample = example !== undefined && typed.trim() === "";
   if (!(savesAs || children || showsExample)) {
     return null;

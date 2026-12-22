@@ -228,7 +228,7 @@ export function EventComposer({
   // Whether the title set the time, so taking the chip off gives its words
   // back. With nothing read, the chip is the slot's time, and stays.
   const readsWhen =
-    savedTitle !== summary.trim() &&
+    ![summary.trim(), reading.parse.task?.text.trim()].includes(savedTitle) &&
     Boolean(
       reading.parse.task?.allDay ||
         reading.parse.task?.spans.some(
@@ -273,7 +273,11 @@ export function EventComposer({
         placeholder={EVENT_TITLE_EXAMPLE}
         value={summary}
       >
-        <FormTitleReading saved={savedTitle} typed={summary}>
+        <FormTitleReading
+          readFrom={reading.parse.task?.text}
+          saved={savedTitle}
+          typed={summary}
+        >
           <ComposerChips>
             <ComposerChip
               label={describeWhen(draft, timeZone)}

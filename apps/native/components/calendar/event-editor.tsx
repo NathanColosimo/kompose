@@ -343,6 +343,7 @@ function EventForm({
             />
             <FormTitleReading
               example={titleExample}
+              readFrom={reading?.parse.task?.text}
               saved={savedTitle}
               typed={draft.summary}
             >
