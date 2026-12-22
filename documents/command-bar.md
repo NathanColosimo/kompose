@@ -16,25 +16,24 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ## Typing on the First Page
 
-Typing finds actions, tasks and events, and offers to create a task from
-the same text, in that order in one list.
-
-- **Only typing moves a row.** What is known when the text changes goes
-  above the create row. What loads after that goes below it until the next
-  letter, so the highlighted row never moves before Enter.
-- The coming two weeks' events are found at once. For the rest, the server
-  is asked once, for the text's first three letters: a longer text can only
-  find events those letters found, so the device does the rest. Asking after
-  each pause, as Search events does, sends one request per calendar each
-  time, and adding a few tasks in a row could reach the limit of 200 a
-  minute and fail.
+- **The same text and Enter always do the same thing.** Only what the
+  browser has already goes above the row that creates a task: actions, open
+  tasks and the coming two weeks' events. What the server finds always goes
+  below, however fast it answers, and last, so it moves no other row. Done
+  tasks go below too: typing one again is for making it again.
+- The server is asked once, for the text's first three letters: a longer
+  text can only find events those letters found, so the device does the
+  rest. Asking after each pause, as Search events does, sends one request
+  per calendar each time, and adding a few tasks in a row could reach the
+  limit of 200 a minute and fail. It isn't asked again after a failure
+  either.
 - A repeating event is listed once, at its next time. Search events lists
   every time.
 - The desktop popup finds no events, for the reason under Search Events.
 
 ## Search Tasks Behavior
 
-- An empty search shows open tasks. Typing also finds completed tasks. Both exclude recurring tasks so a series cannot fill the results.
+- An empty search shows open tasks. Typing also finds completed tasks. A repeating task is listed once, at its next open time, so it cannot fill the results.
 - Each result shows where it opens: the calendar (with its date), Today (or
   Tomorrow, Yesterday, a date), or Inbox.
 - Selecting a task resolves one destination before opening anything

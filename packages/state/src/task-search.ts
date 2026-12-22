@@ -1,6 +1,32 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import { Temporal } from "temporal-polyfill";
 import { readChecklist } from "./checklist";
 import { fold, lineWith } from "./match-parts";
+
+/** The tasks with a repeating one once, at its next open time. */
+export function oncePerSeries<
+  T extends Pick<Task, "seriesMasterId" | "startDate" | "status">,
+>(tasks: readonly T[], today: Temporal.PlainDate): T[] {
+  const next = new Map<string, T>();
+  for (const task of tasks) {
+    const { seriesMasterId, startDate, status } = task;
+    if (
+      seriesMasterId &&
+      startDate &&
+      status !== "done" &&
+      Temporal.PlainDate.compare(startDate, today) >= 0
+    ) {
+      const soonest = next.get(seriesMasterId)?.startDate;
+      if (!soonest || Temporal.PlainDate.compare(startDate, soonest) < 0) {
+        next.set(seriesMasterId, task);
+      }
+    }
+  }
+  return tasks.filter(
+    (task) =>
+      task.seriesMasterId === null || next.get(task.seriesMasterId) === task
+  );
+}
 
 type SearchableTask = Pick<Task, "description" | "status" | "title"> & {
   tags: readonly { name: string }[];

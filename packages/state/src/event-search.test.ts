@@ -171,23 +171,33 @@ test("what began before today and is still on is listed under today", () => {
   ).toEqual(["2026-12-02", "trip", "overnight"]);
 });
 
-test("a repeating event is found once, at its next time", () => {
+test("what only the server found is apart, and a repeating event is found once", () => {
   const gym = (day: string) => ({
     ...timed(`gym-${day}`, `${day}T07:00`, `${day}T08:00`),
     description: "Bring the blue towel",
     recurringEventId: "gym",
     summary: "Gym",
   });
-  const listed = searchRows({
-    calendars: [],
-    events: sources([
-      gym("2026-12-01"),
-      gym("2026-12-07"),
+  const swim = {
+    ...timed("swim", "2027-02-01T07:00", "2027-02-01T08:00"),
+    summary: "Swim, with a towel",
+  };
+  const rowsOf = (events: Parameters<typeof sources>[0]) =>
+    searchRows({
+      calendars: [],
+      events: sources(events),
+      timeZone: TIME_ZONE,
+      today,
+    });
+  const found = eventsFound({
+    coming: rowsOf([
       gym("2026-12-03"),
+      gym("2026-12-07"),
       timed("standup", "2026-12-03T09:00", "2026-12-03T10:00"),
     ]),
-    timeZone: TIME_ZONE,
-    today,
+    query: "TOWEL",
+    searched: rowsOf([swim, gym("2026-12-01"), gym("2026-12-03")]),
   });
-  expect(asText(eventsFound(listed, "TOWEL"))).toEqual(["gym-2026-12-03"]);
+  expect(asText(found.coming)).toEqual(["gym-2026-12-03"]);
+  expect(asText(found.searched)).toEqual(["swim"]);
 });

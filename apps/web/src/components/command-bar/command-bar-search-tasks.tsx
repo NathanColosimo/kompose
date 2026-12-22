@@ -12,7 +12,11 @@ import {
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
-import { matchedNotes, searchTasks } from "@kompose/state/task-search";
+import {
+  matchedNotes,
+  oncePerSeries,
+  searchTasks,
+} from "@kompose/state/task-search";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   createCommandBarTaskOpenRequest,
@@ -228,13 +232,11 @@ export function useTaskSearch({
   const { push } = useRouter();
 
   const { todo, done } = useMemo(() => {
-    const searchable = (tasks ?? []).filter(
-      (task) => task.seriesMasterId === null
-    );
+    const searchable = oncePerSeries(tasks ?? [], today);
     return search.trim()
       ? searchTasks(searchable, search)
       : { todo: searchable.filter((task) => task.status !== "done"), done: [] };
-  }, [tasks, search]);
+  }, [tasks, search, today]);
 
   const handleSelectTask = useCallback(
     async (taskId: string, destination: TaskSearchDestination) => {

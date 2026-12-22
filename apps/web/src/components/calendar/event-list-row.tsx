@@ -25,13 +25,11 @@ export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 /**
  * A line of a calendar list (search results, the agenda): a mark column
  * (a colour bar, or room for a task's checkbox, which the row lays over
- * it), the time, then the title with a line of details under it. With
- * `isTimeLast` the time ends the line.
+ * it), the time, then the title with a line of details under it.
  */
 export function ListRowBody({
   bar,
   details,
-  isTimeLast = false,
   struck = false,
   time,
   title,
@@ -39,21 +37,11 @@ export function ListRowBody({
   /** The colour bar's style (eventColor); none leaves its column empty. */
   bar?: CSSProperties;
   details?: ReactNode;
-  isTimeLast?: boolean;
   struck?: boolean;
-  time: string;
+  /** Left out where the row says when after its title. */
+  time?: string;
   title: ReactNode;
 }) {
-  const timeText = (
-    <span
-      className={cn(
-        "text-muted-foreground shrink-0 text-xs tabular-nums",
-        !isTimeLast && "w-28"
-      )}
-    >
-      {time}
-    </span>
-  );
   return (
     <>
       <span
@@ -64,7 +52,11 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      {isTimeLast ? null : timeText}
+      {time ? (
+        <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+          {time}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
@@ -80,7 +72,6 @@ export function ListRowBody({
           </span>
         ) : null}
       </span>
-      {isTimeLast ? timeText : null}
     </>
   );
 }
@@ -125,24 +116,30 @@ export function EventListRow({
     type === "event" ? formatTimeRange(item.start, item.end) : "All day";
 
   return (
-    <ListRowBody
-      bar={eventColor(background)}
-      details={
-        place || notes ? (
-          <>
-            {place ? <MapPin aria-hidden className="size-3" /> : null}
-            {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
-            <span className="truncate">
-              <MatchText search={search} text={place || notes || ""} />
-            </span>
-          </>
-        ) : null
-      }
-      isTimeLast={today !== undefined}
-      struck={eventReply(event) === "declined"}
-      time={today ? startText(row, today) : times}
-      title={<MatchText search={search} text={eventTitle(event)} />}
-    />
+    <>
+      <ListRowBody
+        bar={eventColor(background)}
+        details={
+          place || notes ? (
+            <>
+              {place ? <MapPin aria-hidden className="size-3" /> : null}
+              {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
+              <span className="truncate">
+                <MatchText search={search} text={place || notes || ""} />
+              </span>
+            </>
+          ) : null
+        }
+        struck={eventReply(event) === "declined"}
+        time={today ? undefined : times}
+        title={<MatchText search={search} text={eventTitle(event)} />}
+      />
+      {today ? (
+        <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+          {startText(row, today)}
+        </span>
+      ) : null}
+    </>
   );
 }
 

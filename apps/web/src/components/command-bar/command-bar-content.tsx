@@ -7,6 +7,9 @@ import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
 
+/** A highlight on no row. An empty one makes cmdk pick the first. */
+const NOTHING = "nothing";
+
 export type CommandBarView =
   "root" | "search-tasks" | "search-events" | "create-task";
 
@@ -27,6 +30,19 @@ export function CommandBarContent({
 
   // Cleared for each page, so its first row is highlighted as it appears.
   const [selected, setSelected] = useState("");
+
+  // From when an event's editor closes until the next letter.
+  const [isBack, setIsBack] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const handleSelected = (value: string) => {
+    // A rename can take the highlighted event off the list. cmdk then goes to
+    // the first row, and the next Enter could make a task of the text.
+    const isGone =
+      isBack &&
+      !listRef.current?.querySelector(`[data-value="${CSS.escape(selected)}"]`);
+    setSelected(isGone ? NOTHING : value);
+    setIsBack(isBack && !isGone);
+  };
 
   const inputRef = useRef<HTMLInputElement>(null);
   const navigateToView = useCallback(
@@ -50,7 +66,10 @@ export function CommandBarContent({
         } else {
           navigateToView("root");
         }
-      } else if (e.key === "Tab" && view === "create-task") {
+      } else if (
+        e.key === "Tab" &&
+        (view === "create-task" || selected.startsWith("tag:"))
+      ) {
         const item = e.currentTarget.querySelector<HTMLElement>(
           '[cmdk-item][aria-selected="true"]'
         );
@@ -60,7 +79,7 @@ export function CommandBarContent({
         }
       }
     },
-    [navigateToView, onRequestClose, view]
+    [navigateToView, onRequestClose, selected, view]
   );
 
   const handleCreated = useCallback(() => setSearch(""), []);
@@ -74,7 +93,10 @@ export function CommandBarContent({
     placeholder = "Add a task…";
   }
 
-  const onEditorClosed = () => inputRef.current?.focus();
+  const onEditorClosed = () => {
+    setIsBack(true);
+    inputRef.current?.focus();
+  };
   const createTask = (
     <CommandBarCreateTask
       onCreated={handleCreated}
@@ -88,19 +110,22 @@ export function CommandBarContent({
       className={className}
       label={placeholder}
       onKeyDown={handleKeyDown}
-      onValueChange={setSelected}
+      onValueChange={handleSelected}
       shouldFilter={false}
       size="lg"
       value={selected}
     >
       <CommandInput
         autoFocus
-        onValueChange={setSearch}
+        onValueChange={(text) => {
+          setSearch(text);
+          setIsBack(false);
+        }}
         placeholder={placeholder}
         ref={inputRef}
         value={search}
       />
-      <CommandList>
+      <CommandList ref={listRef}>
         {view === "root" && (
           <CommandBarRoot
             onEditorClosed={onEditorClosed}

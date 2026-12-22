@@ -258,7 +258,7 @@ export function CommandBarCreateTask({
             <CommandItem
               key={tag.id}
               onSelect={() => handleTagSelect(tag)}
-              value={tag.name}
+              value={`tag:${tag.name}`}
             >
               <TagGlyph className="text-muted-foreground" tag={tag} />
               <span>{tag.name}</span>

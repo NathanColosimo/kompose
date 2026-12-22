@@ -2,151 +2,167 @@
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { errorMessage } from "@kompose/state/errors";
+import type { EventRow } from "@kompose/state/event-search";
 import { eventsFound } from "@kompose/state/event-search";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { fold } from "@kompose/state/match-parts";
 import { useAtomValue } from "jotai";
 import { SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
 import { CommandGroup, CommandItem } from "@/components/ui/command";
 import { EventResult, useComingRows } from "./command-bar-search-events";
 import { useTaskSearch } from "./command-bar-search-tasks";
 
-/** How many of each kind are listed. One more row opens the page with all. */
+/** How many a group lists. One more row opens the page with all. */
 const SHOWN = 5;
 
 /** Shorter text finds only the coming events. See documents/command-bar.md. */
 const LETTERS_ASKED = 3;
 
-/**
- * What was found, by title first, around `children`, the row that creates a
- * task. Above it is what was there when the text last changed. What loads
- * after that goes below, so no row moves under the selection or the pointer.
- */
-function Found<T>({
-  children,
-  found,
+function FoundGroup<T>({
   heading,
-  keyOf,
   onShowAll,
   query,
   row,
+  rows,
+  showAll,
   title,
 }: {
-  children: ReactNode;
-  found: T[];
   heading: string;
-  keyOf: (each: T) => string;
   onShowAll: () => void;
   query: string;
   row: (each: T) => ReactNode;
+  rows: T[];
+  showAll: string;
   title: (each: T) => string;
 }) {
-  const wanted = fold(query);
-  const isByNotes = (each: T) => !fold(title(each)).includes(wanted);
-  const results = query
-    ? found.toSorted((a, b) => Number(isByNotes(a)) - Number(isByNotes(b)))
-    : [];
-
-  const [first, setFirst] = useState({ keys: new Set<string>(), query: "" });
-  if (first.query !== query) {
-    setFirst({ keys: new Set(results.map(keyOf)), query });
+  if (!query || rows.length === 0) {
+    return null;
   }
-  const above = results.filter((each) => first.keys.has(keyOf(each)));
-  const below = results.filter((each) => !first.keys.has(keyOf(each)));
-
-  const group = (rows: T[], room: number) =>
-    rows.length > 0 && (
-      <CommandGroup heading={heading}>
-        {rows.slice(0, room).map(row)}
-        {rows.length > room && (
-          <CommandItem onSelect={onShowAll} value={`all:${heading}`}>
-            <SearchIcon className="text-muted-foreground" />
-            All matching {heading.toLowerCase()}
-          </CommandItem>
-        )}
-      </CommandGroup>
-    );
+  const isByNotes = (each: T) => !fold(title(each)).includes(fold(query));
   return (
-    <>
-      {group(above, SHOWN)}
-      {children}
-      {above.length <= SHOWN && group(below, SHOWN - above.length)}
-    </>
+    <CommandGroup heading={heading}>
+      {rows
+        .toSorted((a, b) => Number(isByNotes(a)) - Number(isByNotes(b)))
+        .slice(0, SHOWN)
+        .map(row)}
+      {rows.length > SHOWN && (
+        <CommandItem onSelect={onShowAll} value={`all:${heading}`}>
+          <SearchIcon className="text-muted-foreground" />
+          {showAll}
+        </CommandItem>
+      )}
+    </CommandGroup>
   );
 }
 
-export function FoundTasks({
+/**
+ * What the text finds, around `children`, the row that creates a task. Only
+ * what the browser has already goes above it, so the first row, which Enter
+ * picks, never waits on the server. What the server finds goes last, where
+ * it moves no other row.
+ */
+export function Found({
   children,
-  onShowAll,
+  hasCalendar,
+  onEditorClosed,
+  onShowEvents,
+  onShowTasks,
   search,
   selectionMode,
 }: {
   children: ReactNode;
-  onShowAll: () => void;
+  hasCalendar: boolean;
+  onEditorClosed: () => void;
+  onShowEvents: () => void;
+  onShowTasks: () => void;
   search: string;
   selectionMode: "desktop-popup" | "local";
 }) {
   const { done, row, todo } = useTaskSearch({ search, selectionMode });
-  const query = search.trim();
-  return (
-    <Found
-      found={[...todo, ...done]}
-      heading="Tasks"
-      keyOf={(task) => task.id}
-      onShowAll={onShowAll}
-      query={query}
-      row={row}
-      title={(task) => task.title}
-    >
+  const tasks = {
+    onShowAll: onShowTasks,
+    query: search.trim(),
+    row,
+    showAll: "All matching tasks",
+    title: (task: (typeof todo)[number]) => task.title,
+  };
+  const createAndDone = (
+    <>
       {children}
-    </Found>
+      <FoundGroup
+        {...tasks}
+        heading="Done"
+        rows={todo.length > SHOWN ? [] : done}
+      />
+    </>
+  );
+  return (
+    <>
+      <FoundGroup {...tasks} heading="Tasks" rows={todo} />
+      {hasCalendar ? (
+        <FoundEvents
+          onEditorClosed={onEditorClosed}
+          onShowAll={onShowEvents}
+          query={search.trim()}
+        >
+          {createAndDone}
+        </FoundEvents>
+      ) : (
+        createAndDone
+      )}
+    </>
   );
 }
 
-export function FoundEvents({
+function FoundEvents({
   children,
   onEditorClosed,
   onShowAll,
-  search,
+  query,
 }: {
   children: ReactNode;
   onEditorClosed: () => void;
   onShowAll: () => void;
-  search: string;
+  query: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const query = search.trim();
   const { rows: coming } = useComingRows(today);
-  const { error, rows } = useEventSearch(
+  const { error, rows: searched } = useEventSearch(
     query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
-    today
+    today,
+    { retry: false }
   );
+  const found = eventsFound({ coming, query, searched });
+  const events = {
+    onShowAll,
+    query,
+    row: (row: EventRow) => (
+      <EventResult
+        key={row.key}
+        onEditorClosed={onEditorClosed}
+        row={row}
+        search={query}
+        today={today}
+      />
+    ),
+    showAll: "All matching events",
+    title: (row: EventRow) => row.item.source.event.summary ?? "",
+  };
   return (
-    <Found
-      found={eventsFound([...coming, ...rows], query)}
-      heading="Events"
-      keyOf={(row) => row.key}
-      onShowAll={onShowAll}
-      query={query}
-      row={(row) => (
-        <EventResult
-          key={row.key}
-          onEditorClosed={onEditorClosed}
-          row={row}
-          search={query}
-          today={today}
-        />
-      )}
-      title={(row) => row.item.source.event.summary ?? ""}
-    >
+    <>
+      <FoundGroup {...events} heading="Events" rows={found.coming} />
       {children}
       {error && (
         <p className="text-destructive px-3.5 pt-2 text-xs">
           Some calendars couldn’t be searched: {errorMessage(error)}
         </p>
       )}
-    </Found>
+      <FoundGroup
+        {...events}
+        heading="More events"
+        rows={found.coming.length > SHOWN ? [] : found.searched}
+      />
+    </>
   );
 }

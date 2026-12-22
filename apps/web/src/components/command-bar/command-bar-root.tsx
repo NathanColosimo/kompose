@@ -18,7 +18,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import type { CommandBarView } from "./command-bar-content";
-import { FoundEvents, FoundTasks } from "./command-bar-found";
+import { Found } from "./command-bar-found";
 
 interface CommandBarRootProps {
   /** The row that creates a task from what is typed. */
@@ -60,17 +60,6 @@ export function CommandBarRoot({
 
   const actions: Action[] = [
     {
-      icon: ListTodoIcon,
-      label: "Search tasks",
-      onSelect: () => onNavigate("search-tasks"),
-    },
-    {
-      icon: CalendarSearchIcon,
-      label: "Search events",
-      needsCalendar: true,
-      onSelect: () => onNavigate("search-events"),
-    },
-    {
       icon: PlusCircleIcon,
       label: "Create task",
       onSelect: () => onNavigate("create-task"),
@@ -84,6 +73,17 @@ export function CommandBarRoot({
         requestCreateEvent();
       },
       shortcut: "C",
+    },
+    {
+      icon: ListTodoIcon,
+      label: "Search tasks",
+      onSelect: () => onNavigate("search-tasks"),
+    },
+    {
+      icon: CalendarSearchIcon,
+      label: "Search events",
+      needsCalendar: true,
+      onSelect: () => onNavigate("search-events"),
     },
   ];
   // Each typed word starts one of the label's: "cre t" is Create task, and
@@ -119,23 +119,16 @@ export function CommandBarRoot({
         </CommandGroup>
       )}
       {hasTyped && (
-        <FoundTasks
-          onShowAll={() => onNavigate("search-tasks", search)}
+        <Found
+          hasCalendar={hasCalendar}
+          onEditorClosed={onEditorClosed}
+          onShowEvents={() => onNavigate("search-events", search)}
+          onShowTasks={() => onNavigate("search-tasks", search)}
           search={search}
           selectionMode={selectionMode}
         >
-          {hasCalendar ? (
-            <FoundEvents
-              onEditorClosed={onEditorClosed}
-              onShowAll={() => onNavigate("search-events", search)}
-              search={search}
-            >
-              {children}
-            </FoundEvents>
-          ) : (
-            children
-          )}
-        </FoundTasks>
+          {children}
+        </Found>
       )}
     </>
   );

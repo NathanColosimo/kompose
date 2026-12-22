@@ -39,13 +39,21 @@ export function foundBy(
 }
 
 /**
- * The events of `rows` with `query` in their title, place or notes. A
- * repeating event is listed once, by its first row: its next time.
+ * The events with `query` in their title, place or notes, and those only the
+ * server found apart. A repeating event is listed once, at its next time.
  */
-export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
+export function eventsFound({
+  coming,
+  query,
+  searched,
+}: {
+  coming: SearchRow[];
+  query: string;
+  searched: SearchRow[];
+}): { coming: EventRow[]; searched: EventRow[] } {
   const wanted = fold(query);
   const found = new Map<string, EventRow>();
-  for (const row of rows) {
+  for (const row of [...coming, ...searched]) {
     if (row.type === "day" || row.type === "earlier") {
       continue;
     }
@@ -62,7 +70,11 @@ export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
       found.set(key, row);
     }
   }
-  return [...found.values()];
+  const rows = [...found.values()];
+  return {
+    coming: rows.filter((row) => coming.includes(row)),
+    searched: rows.filter((row) => !coming.includes(row)),
+  };
 }
 
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {
