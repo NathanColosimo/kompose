@@ -249,7 +249,7 @@ export function CommandBarCreateTask({
 
   // Keep the command item value stable across async parsing so cmdk does not
   // drop selection when the preview label changes.
-  const createItemValue = text || "create-task";
+  const createItemValue = `new:${text}`;
 
   return (
     <>

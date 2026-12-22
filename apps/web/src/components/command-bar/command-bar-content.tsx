@@ -97,6 +97,13 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
+        onBlur={({ relatedTarget, target }) => {
+          // Tab with nothing after the field would leave the desktop popup
+          // without focus, and typing would go nowhere.
+          if (selectionMode === "desktop-popup" && !relatedTarget) {
+            target.focus();
+          }
+        }}
         onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}
