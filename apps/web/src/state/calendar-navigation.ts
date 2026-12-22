@@ -86,15 +86,16 @@ export const chooseDayCountAtom = atom(null, (_get, set, count: number) => {
   set(visibleDaysCountAtom, count);
 });
 
-/** The hours grid with `day` in it: the days shown stay if it's one of them. */
+/**
+ * The hours grid with `day` in it. The week selects it and stays; other counts
+ * start from the selected day, so theirs changes only when `day` isn't shown.
+ */
 export const showDayAtom = atom(null, (get, set, day: Temporal.PlainDate) => {
-  const isShown =
-    get(calendarViewAtom) === "days" &&
-    get(visibleDaysAtom).some((shown) => shown.equals(day));
-  if (!isShown) {
+  const days = get(calendarViewAtom) === "days" ? get(visibleDaysAtom) : [];
+  if (days.length === WEEK_DAYS || !days.some((shown) => shown.equals(day))) {
     set(currentDateAtom, day);
-    set(calendarViewAtom, "days");
   }
+  set(calendarViewAtom, "days");
 });
 
 /** A link opens the hours grid without changing the preferred day count. */

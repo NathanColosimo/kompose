@@ -110,7 +110,7 @@ export function TaskActionMenu({
           // Back to the task when it's still there (Cancel).
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            editorButtonRef.current?.focus();
+            editorButtonRef.current?.focus({ preventScroll: true });
           }}
           onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
           taskId={task.id}
