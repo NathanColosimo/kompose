@@ -10,12 +10,11 @@ import {
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { taskMinutes } from "@kompose/state/day-items";
-import { slotTasks } from "@kompose/state/slot-tasks";
+import { trayTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
-import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
@@ -25,11 +24,11 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollViewMarker } from "react-native-screens/experimental";
 import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
-import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
@@ -262,7 +261,7 @@ export function TrayCarry({
   );
 }
 
-function TrayChip({
+const TrayChip = memo(function TrayChipInner({
   grid,
   onOpen,
   task,
@@ -319,7 +318,7 @@ function TrayChip({
       </Pressable>
     </TrayCarry>
   );
-}
+});
 
 /** Sets `height` to the room it covers over the tab bar, where a drag doesn't drop. */
 function TrayCard({
@@ -381,35 +380,42 @@ function TrayCard({
         ) : null}
       </View>
       {tasks.length > 0 ? (
-        <ScrollView
-          contentContainerClassName="gap-2 px-3 pb-3"
-          horizontal
-          onScroll={({ nativeEvent: scrolled }) => {
-            const view = scrolled.layoutMeasurement.width;
-            const toEnd =
-              scrolled.contentSize.width - scrolled.contentOffset.x - view;
-            if (toEnd < view && drawnChips < tasks.length) {
-              setDrawnChips(drawnChips + MORE_CHIPS);
-            }
-          }}
-          scrollEnabled={!dragging}
-          scrollEventThrottle={100}
-          showsHorizontalScrollIndicator={false}
-          // An event can't go in it, so its tasks stand back.
-          style={{ opacity: drop === "event" ? EVENT_OVER_OPACITY : 1 }}
+        // Once a page has been opened over the calendar, iOS fades this list
+        // too, for the tab bar near it, which blurred the dates.
+        <ScrollViewMarker
+          scrollEdgeEffects={{ bottom: "hidden" }}
+          style={{ flexShrink: 1 }}
         >
-          {tasks.slice(0, drawnChips).map((task) => (
-            <TrayChip
-              grid={grid}
-              // A new day draws a new chip, which ends the carry of the
-              // old one: given a day and no time, the task stays here.
-              key={`${task.id} ${task.startDate}`}
-              onOpen={onOpen}
-              task={task}
-              today={today}
-            />
-          ))}
-        </ScrollView>
+          <ScrollView
+            contentContainerClassName="gap-2 px-3 pb-3"
+            horizontal
+            onScroll={({ nativeEvent: scrolled }) => {
+              const view = scrolled.layoutMeasurement.width;
+              const toEnd =
+                scrolled.contentSize.width - scrolled.contentOffset.x - view;
+              if (toEnd < view && drawnChips < tasks.length) {
+                setDrawnChips(drawnChips + MORE_CHIPS);
+              }
+            }}
+            scrollEnabled={!dragging}
+            scrollEventThrottle={100}
+            showsHorizontalScrollIndicator={false}
+            // An event can't go in it, so its tasks stand back.
+            style={{ opacity: drop === "event" ? EVENT_OVER_OPACITY : 1 }}
+          >
+            {tasks.slice(0, drawnChips).map((task) => (
+              <TrayChip
+                grid={grid}
+                // A new day draws a new chip, which ends the carry of the
+                // old one: given a day and no time, the task stays here.
+                key={`${task.id} ${task.startDate}`}
+                onOpen={onOpen}
+                task={task}
+                today={today}
+              />
+            ))}
+          </ScrollView>
+        </ScrollViewMarker>
       ) : (
         <Text
           className="text-muted-foreground px-3 pb-3 text-[13px]"
@@ -484,39 +490,37 @@ function TrayButton({
 
 export function TaskTray({
   isShown,
+  lastDay,
   tasks,
   today,
   ...props
 }: Omit<Parameters<typeof TrayCard>[0], "tasks"> & {
   /** Off in the views that have no grid; it stays open for when it is back. */
   isShown: boolean;
+  /** The last day in view. */
+  lastDay: Temporal.PlainDate;
   /** Every task loaded. */
   tasks: Task[] | undefined;
 }) {
   const [isOpen, setOpen] = useState(false);
-  let card: ReactNode = null;
-  if (isShown && isOpen) {
-    const { due, inbox, later } = slotTasks(tasks ?? [], today);
-    card = (
-      <TrayCard {...props} tasks={[...due, ...inbox, ...later]} today={today} />
-    );
+  // Held through a drag: a page turned back under it could take the carried
+  // task out of the list, which would end the drag.
+  const [listedTo, setListedTo] = useState(lastDay);
+  if (!(props.dragging || listedTo.equals(lastDay))) {
+    setListedTo(lastDay);
   }
   return (
     <>
-      {/* The tab bar's soft edge would blur the tray's dates and durations. */}
-      <Stack.Screen
-        options={{
-          scrollEdgeEffects: {
-            ...TAB_SCROLL_EDGE_EFFECTS,
-            bottom:
-              isShown && isOpen ? "hidden" : TAB_SCROLL_EDGE_EFFECTS.bottom,
-          },
-        }}
-      />
       {isShown ? (
         <TrayButton isOpen={isOpen} onPress={() => setOpen((open) => !open)} />
       ) : null}
-      {card}
+      {isShown && isOpen ? (
+        <TrayCard
+          {...props}
+          tasks={trayTasks(tasks ?? [], today, listedTo)}
+          today={today}
+        />
+      ) : null}
     </>
   );
 }

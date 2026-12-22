@@ -1514,6 +1514,7 @@ export default function CalendarTab() {
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}
+          lastDay={pager.date.add({ days: pager.count - 1 })}
           onOpen={openTask}
           tasks={tasksQuery.data}
           today={today}
