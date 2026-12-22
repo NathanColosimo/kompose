@@ -43,6 +43,11 @@ export function getTaskSections(
   sections.inboxTasks.sort((a, b) =>
     Temporal.Instant.compare(b.updatedAt, a.updatedAt)
   );
+  sections.plannedTasks.sort((a, b) =>
+    a.startTime && b.startTime
+      ? Temporal.PlainTime.compare(a.startTime, b.startTime)
+      : 0
+  );
   return sections;
 }
 

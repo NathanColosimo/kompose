@@ -484,7 +484,7 @@ describe("time boundaries", () => {
 });
 
 describe("section grouping and ordering", () => {
-  test("Inbox overlaps Overdue and sorts by latest update without reordering date sections", () => {
+  test("Inbox overlaps Overdue and sorts by latest update; Planned sorts by time", () => {
     const older = makeTask({
       dueDate: past,
       id: "older",
@@ -493,16 +493,22 @@ describe("section grouping and ordering", () => {
     const newest = makeTask({ dueDate: past, id: "newest" });
     const unplanned = makeTask({ id: "unplanned", startDate: today });
     const planned = makeTask({ id: "planned", startDate: today, startTime });
+    const earlier = makeTask({
+      id: "earlier",
+      startDate: today,
+      startTime: startTime.subtract({ minutes: 30 }),
+    });
     const done = makeTask({ id: "done", status: "done" });
-    const input = Object.freeze([older, unplanned, newest, planned, done]);
+    const tasks = [older, unplanned, newest, planned, earlier, done];
+    const input = Object.freeze([...tasks]);
     expect(getTaskSections(input, context)).toEqual({
       doneTasks: [done],
       inboxTasks: [newest, older],
       overdueTasks: [older, newest],
-      plannedTasks: [planned],
+      plannedTasks: [earlier, planned],
       unplannedTasks: [unplanned],
     });
-    expect(input).toEqual([older, unplanned, newest, planned, done]);
+    expect(input).toEqual(tasks);
   });
 
   test("tag sections retain overdue, due/start date, and completion ordering", () => {
