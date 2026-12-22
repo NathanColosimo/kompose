@@ -12,7 +12,6 @@ const config: KnipConfig = {
     "apps/native/targets/*/expo-target.config.js": ["exports"],
     // Schemas, and the contract pieces built from them, stay exported for
     // later use even when nothing outside their file imports them yet.
-    "packages/api/src/lib/temporal-codecs.ts": ["exports"],
     "packages/api/src/realtime/events.ts": ["exports"],
     "packages/api/src/routers/*/contract.ts": ["exports"],
     "packages/api/src/services/link-parser/providers/substack.ts": ["exports"],
