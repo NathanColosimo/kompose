@@ -144,9 +144,9 @@ export function MoreBlocks({
             marginTop: BADGE_SLOP_PT.vertical,
           }}
         >
-          <View className="h-full items-center justify-center rounded-[5px] bg-red-700">
+          <View className="bg-foreground h-full items-center justify-center rounded-[5px]">
             <Text
-              className="font-sans-medium text-[11px] leading-[13px] text-white"
+              className="font-sans-medium text-background text-[11px] leading-[13px]"
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
               numberOfLines={1}
             >
