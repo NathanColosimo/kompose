@@ -625,7 +625,11 @@ export function SidebarLeft() {
             </div>
           </SidebarHeader>
           {/* It scrolls: its key opens each list at the top. */}
-          <SidebarContent className="flex-1" key={activeItem?.id ?? "inbox"}>
+          <SidebarContent
+            className="flex-1"
+            data-task-list
+            key={activeItem?.id ?? "inbox"}
+          >
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent className="flex-1">
                 {content}
