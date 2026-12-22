@@ -30,7 +30,7 @@ const calendarsPopoverAtom = atom<{ top: number; x: number } | null>(null);
 const WIDTH = 320;
 /** The card's least distance from the window's edges. */
 const EDGE = 12;
-/** Any larger, and the card's headings break in the middle of a word. */
+/** Past about twice, the title breaks in the middle of a word. */
 const MAX_HEADING_TEXT_SCALE = 1.6;
 /** Under the bar, clear of the button's glass. */
 const GAP = 6;
