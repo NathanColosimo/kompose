@@ -293,6 +293,7 @@ test("a save in one calendar doesn't hold back another's list", async () => {
 test("an event Google made whose answer was lost is one event, however it's changed", async () => {
   const { answer, calls } = await render();
   const asked = await makeAsking();
+  await rename("Brunch");
   await answer("lost");
   // The list brought it back.
   expect(titles).toEqual(["Lunch"]);
@@ -300,8 +301,8 @@ test("an event Google made whose answer was lost is one event, however it's chan
   shown = [];
   await make(asked[0]);
   await answer("lost");
-  await rename("Brunch");
+  await rename("Dinner");
   await remove();
-  expect(calls.slice(1)).toEqual(["create Lunch", "update Brunch", "delete"]);
-  expect(shown).toEqual(["Lunch", "Brunch", ""]);
+  expect(calls.slice(1)).toEqual(["create Brunch", "update Dinner", "delete"]);
+  expect(shown).toEqual(["Brunch", "Dinner", ""]);
 });

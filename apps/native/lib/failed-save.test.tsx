@@ -414,6 +414,21 @@ test.each([
   }
 );
 
+test("Try again saves a change to an event opened before Google had it", async () => {
+  const asked = Promise.withResolvers<void>();
+  const { htmlLink: _, ...local } = savedEvent;
+  const { calls } = failToSave(<EditEvent opened={local} />);
+  alert.mockImplementation((_title, _message, buttons) => {
+    if (alert.mock.calls.length === 2) {
+      asked.resolve();
+      return;
+    }
+    buttons?.find(({ text }) => text === "Try again")?.onPress?.();
+  });
+  await asked.promise;
+  expect(calls).toEqual(["update", "update"]);
+});
+
 test("Try again opens what was changed when nothing answers", async () => {
   const opened = Promise.withResolvers<string>();
   push.mockImplementationOnce(opened.resolve);
