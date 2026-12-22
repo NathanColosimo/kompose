@@ -39,12 +39,15 @@ import { useBesideTabBar } from "./today-button";
 export const blockDraggingAtom = atom(false);
 
 /**
- * The workspace's sidebar, which is the tray there: its right edge in
- * window points while it is shown, else 0. Null on a phone.
+ * What bounds the calendar in the workspace, in window points: the sidebar,
+ * which is the tray there (its right edge while it is shown, else 0), and
+ * the inspector's left edge, the window's right one while none is open.
+ * Null on a phone.
  */
-export const SidebarRightContext = createContext<SharedValue<number> | null>(
-  null
-);
+export const WorkspaceEdgesContext = createContext<SharedValue<{
+  inspectorLeft: number;
+  sidebarRight: number;
+}> | null>(null);
 
 /** A block held at a side edge pages after this long, and again after this long. */
 const FIRST_PAGE_MS = 500;
@@ -162,7 +165,7 @@ export function useDragSession({
   const trayButton = useBesideTabBar();
   const trayButtonRight =
     trayButton.side + trayButton.size + TRAY_BUTTON_SLOP_PT;
-  const sidebarRight = use(SidebarRightContext);
+  const edges = use(WorkspaceEdgesContext);
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -214,11 +217,12 @@ export function useDragSession({
       const grid = measure(scrollRef);
       const gridTop = grid?.pageY ?? 0;
       const gridLeft = grid?.pageX ?? 0;
+      const gridRight = gridLeft + (grid?.width ?? 0);
       bounds.set({
         gridBottom:
           gridTop + (grid?.height ?? 0) - tabBarHeight - trayHeight.get(),
         gridLeft,
-        gridRight: gridLeft + (grid?.width ?? 0),
+        gridRight: Math.min(gridRight, edges?.get().inspectorLeft ?? gridRight),
         gridTop,
         rowTop: measure(layerRef)?.pageY ?? 0,
       });
@@ -296,8 +300,8 @@ export function useDragSession({
     const isOverTrayWith = (block: Held) => {
       "worklet";
       const { x, y } = finger.get();
-      if (sidebarRight && block.part === "body") {
-        const right = sidebarRight.get();
+      if (edges && block.part === "body") {
+        const right = edges.get().sidebarRight;
         if (right > 0) {
           return x < right;
         }
@@ -331,7 +335,7 @@ export function useDragSession({
       return (
         block.toTray === true &&
         trayHeight.get() === 0 &&
-        !sidebarRight &&
+        !edges &&
         isOverTrayButtonCorner({
           bottom: bounds.get().gridBottom,
           left: bounds.get().gridLeft + TIME_GUTTER_WIDTH_PT,
@@ -410,13 +414,17 @@ export function useDragSession({
           travelMinutes: travelMinutes(block, y),
         });
       }
-      const { gridBottom, gridLeft, gridTop } = bounds.get();
+      const { gridBottom, gridLeft, gridRight, gridTop } = bounds.get();
       return carriedChange({
         // The day under the finger on the page shown, or the page being
         // turned to.
         days:
           rest.get() +
-          columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+          columnUnder(
+            Math.min(x, gridRight) - gridLeft - TIME_GUTTER_WIDTH_PT,
+            dayWidth,
+            count
+          ) -
           block.slot,
         // A bar's new block keeps its top above the tab bar.
         fingerMinutes:
@@ -565,7 +573,7 @@ export function useDragSession({
     scrollRef,
     scrollTop,
     scrolled,
-    sidebarRight,
+    edges,
     tabBarHeight,
     taken,
     trayButtonRight,

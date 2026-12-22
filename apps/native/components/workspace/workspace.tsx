@@ -30,13 +30,14 @@ import type { CSSAnimationKeyframes } from "react-native-reanimated";
 import Animated, {
   FadeIn,
   FadeOut,
+  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import {
   blockDraggingAtom,
-  SidebarRightContext,
+  WorkspaceEdgesContext,
 } from "@/components/calendar/drag-session";
 import { carriedOverTrayAtom } from "@/components/calendar/task-tray";
 import { Avatar } from "@/components/settings/settings-list";
@@ -51,6 +52,7 @@ import type { WorkspaceRole } from "@/lib/layout";
 import {
   HOVER,
   InspectorOpenContext,
+  InspectorOverContext,
   PaneSizeContext,
   SLIDE_MS,
   WORKSPACE_MIN_WIDTH,
@@ -95,22 +97,17 @@ export function isNarrowWindow(windowWidth: number) {
   return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
 }
 
-/** How many points of the calendar's right side the inspector is drawn over. */
-export function useInspectorOver() {
-  const { width } = useWindowDimensions();
-  const isOpen = use(InspectorOpenContext);
-  const isCalendar = use(WorkspaceRoleContext) === "main";
-  return isOpen && isCalendar && isNarrowWindow(width)
-    ? sidebarWidth(width)
-    : 0;
-}
-
 /** A slide from `from` points over to `to`, by default where it is laid out. */
 export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
   return {
     from: { transform: [{ translateX: from }] },
     to: { transform: [{ translateX: to }] },
   };
+}
+
+/** How long the workspace's slides take: with Reduce Motion on, they are cuts. */
+export function useSlideMs() {
+  return useReducedMotion() ? 0 : SLIDE_MS;
 }
 
 /**
@@ -137,7 +134,7 @@ function useCalendarOffset(left: number, width: number) {
     setSlide(shown);
   }
   return {
-    animationDuration: SLIDE_MS,
+    animationDuration: useSlideMs(),
     animationFillMode: "both" as const,
     animationName: shown?.keyframes,
     animationTimingFunction: EASE_IN_OUT_CSS,
@@ -168,6 +165,7 @@ function Pane({
   children,
   height,
   left,
+  onTouchStart,
   pane,
   width,
 }: {
@@ -175,6 +173,7 @@ function Pane({
   height: number;
   /** Where it is in the workspace; in the flow of its parent without. */
   left?: number;
+  onTouchStart?: () => void;
   pane: WorkspacePane;
   width: number;
 }) {
@@ -185,6 +184,7 @@ function Pane({
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <Animated.View
+            onTouchStart={onTouchStart}
             style={[
               { height, width },
               left === undefined ? null : [{ position: "absolute" }, offset],
@@ -273,7 +273,7 @@ const SETTLE_MS = 50;
  * Calls `fn` once the UI thread has drawn what it is drawing now: a layout
  * is reported before its views are drawn.
  */
-function afterDrawn(fn: () => void) {
+export function afterDrawn(fn: () => void) {
   scheduleOnUI(() => {
     "worklet";
     scheduleOnRN(fn);
@@ -320,8 +320,8 @@ function useButtonsSettled(windowWidth: number, contentDrawn: boolean) {
 }
 
 /**
- * Hidden beside the calendar, the sidebar waits this long before it slides
- * out: started at once, the calendar's layout wider under it took the
+ * Hidden beside the calendar alone, the sidebar waits this long before it
+ * slides out: started at once, the calendar's layout wider under it took the
  * slide's first 130 ms, and it showed as two frames.
  */
 const SLIDE_OUT_DELAY_MS = 120;
@@ -335,11 +335,14 @@ const SLIDE_OUT_DELAY_MS = 120;
 function useSidebarOffset({
   hidden,
   overlay,
+  widensCalendar,
   width,
   window,
 }: {
   hidden: boolean;
   overlay: boolean;
+  /** Hidden, it leaves the calendar its room; a page open takes it instead. */
+  widensCalendar: boolean;
   width: number;
   window: { height: number; width: number };
 }) {
@@ -358,7 +361,7 @@ function useSidebarOffset({
     shown = resized
       ? undefined
       : {
-          delay: hidden && !overlay ? SLIDE_OUT_DELAY_MS : 0,
+          delay: hidden && widensCalendar ? SLIDE_OUT_DELAY_MS : 0,
           from: last.target,
           keyframes: shiftFrom(last.target, target),
         };
@@ -370,7 +373,7 @@ function useSidebarOffset({
   // frame, and showed as a jump.
   return {
     animationDelay: shown?.delay ?? 0,
-    animationDuration: SLIDE_MS,
+    animationDuration: useSlideMs(),
     animationFillMode: "both" as const,
     animationName: shown?.keyframes,
     animationTimingFunction: EASE_IN_OUT_CSS,
@@ -379,44 +382,74 @@ function useSidebarOffset({
 }
 
 /**
- * Whether the sidebar is shown, and where. Beside the calendar and over it
- * (`overlay`) each keep their own choice, so a window resized across the
- * line finds the sidebar as it was left there. A task carried to the
- * calendar's left edge brings a hidden sidebar out (`revealed`).
+ * Whether the sidebar is shown, and where. With a page open, or in a narrow
+ * window, there isn't room for it beside the whole calendar, so there it
+ * keeps a choice of its own (`shownTight`): a page opened from the list
+ * leaves the list and lies over the calendar's right side, and one opened
+ * from the calendar takes the list's place. The calendar keeps its width in
+ * both. A task carried to the calendar's left edge brings a hidden sidebar
+ * out (`revealed`).
  */
-function useSidebar(windowWidth: number, inspectorOpen: boolean) {
-  const givesWay =
-    inspectorOpen &&
-    windowWidth - 2 * sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
-  const isOver = isNarrowWindow(windowWidth) || givesWay;
+export function useSidebar({
+  inspectorOpen,
+  pageKey,
+  windowWidth,
+}: {
+  inspectorOpen: boolean;
+  /** The page in the inspector, from before it is open (`inspectorOpen`). */
+  pageKey: string | undefined;
+  windowWidth: number;
+}) {
+  const isOver = isNarrowWindow(windowWidth);
+  const isTight = isOver || inspectorOpen;
   const [shownBeside, setShownBeside] = useState(true);
-  const [shownOver, setShownOver] = useState(false);
-  const [wasOpen, setWasOpen] = useState(inspectorOpen);
-  if (wasOpen !== inspectorOpen) {
-    setWasOpen(inspectorOpen);
-    if (inspectorOpen) {
-      setShownOver(false);
+  const [shownTight, setShownTight] = useState(false);
+  const chosen = isTight ? shownTight : shownBeside;
+  const [touched, setTouched] = useState<WorkspaceRole>("main");
+  const [lastKey, setLastKey] = useState(pageKey);
+  if (lastKey !== pageKey) {
+    setLastKey(pageKey);
+    if (isOver || pageKey) {
+      setShownTight(chosen && touched === "sidebar");
+    } else {
+      setShownBeside(shownBeside || shownTight);
+      setShownTight(false);
     }
   }
   const dragging = useAtomValue(blockDraggingAtom);
   // Not on the hold: a row let go where it was stays in view.
   const isCarriedOut = !useAtomValue(carriedOverTrayAtom);
-  if (isCarriedOut && isOver && shownOver) {
-    setShownOver(false);
+  if (isCarriedOut && isOver && shownTight) {
+    setShownTight(false);
   }
   const isTaskOver = useAtomValue(sidebarDropAtom) === "over";
-  const chosen = isOver ? shownOver : shownBeside;
   const revealed = !chosen && isTaskOver;
   const toggle = useCallback(
-    () => (isOver ? setShownOver : setShownBeside)((was) => !was),
-    [isOver]
+    () => (isTight ? setShownTight : setShownBeside)((was) => !was),
+    [isTight]
   );
   return {
     dragging,
     overlay: isOver || revealed,
+    /** The column touched last, which is where a page is opened from. */
+    setTouched,
     shown: chosen || revealed,
+    shownTight,
     toggle,
   };
+}
+
+/** The sidebar, kept by the inspector: a page lies beside or over the calendar by it. */
+export const SidebarContext = createContext<ReturnType<
+  typeof useSidebar
+> | null>(null);
+
+function useKeptSidebar() {
+  const sidebar = use(SidebarContext);
+  if (!sidebar) {
+    throw new Error("The workspace needs the inspector's stack around it");
+  }
+  return sidebar;
 }
 
 /**
@@ -563,23 +596,24 @@ function WorkspaceContent({
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
   const inspectorOpen = use(InspectorOpenContext);
-  const sidebar = useSidebar(window.width, inspectorOpen);
+  const inspectorOver = use(InspectorOverContext);
+  const sidebar = useKeptSidebar();
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
   const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
   const inspectorWidth = inspectorOpen ? sideWidth : 0;
-  // What the inspector leaves of the calendar; in a narrow window it is
-  // drawn over the calendar, which keeps the window's width.
+  // What the sidebar and the inspector leave in view of the calendar.
   const shownWidth = window.width - besideWidth - inspectorWidth;
-  const calendarWidth = isNarrowWindow(window.width)
-    ? window.width
-    : shownWidth;
-  const sidebarRight = useSharedValue(0);
+  const calendarWidth = shownWidth + inspectorOver;
+  const edges = useSharedValue({ inspectorLeft: 0, sidebarRight: 0 });
+  const inspectorLeft = window.width - inspectorWidth;
+  const sidebarRight = sidebar.shown ? sideWidth : 0;
   useEffect(() => {
-    sidebarRight.set(sidebar.shown ? sideWidth : 0);
-  }, [sideWidth, sidebar.shown, sidebarRight]);
+    edges.set({ inspectorLeft, sidebarRight });
+  }, [edges, inspectorLeft, sidebarRight]);
   const sidebarOffset = useSidebarOffset({
     hidden: !sidebar.shown,
     overlay: sidebar.overlay,
+    widensCalendar: !(sidebar.overlay || inspectorOpen),
     width: sideWidth,
     window,
   });
@@ -623,16 +657,17 @@ function WorkspaceContent({
           where it overlays it. */}
       <View className="bg-background flex-1">
         {calendarKey ? (
-          <SidebarRightContext value={sidebarRight}>
+          <WorkspaceEdgesContext value={edges}>
             <Pane
               height={window.height}
               left={besideWidth}
+              onTouchStart={() => sidebar.setTouched("main")}
               pane={panes.main}
               width={calendarWidth}
             >
               {scenes.get(calendarKey)}
             </Pane>
-          </SidebarRightContext>
+          </WorkspaceEdgesContext>
         ) : null}
         {sidebar.overlay && sidebar.shown ? (
           <Animated.View
@@ -658,6 +693,7 @@ function WorkspaceContent({
               ? "border-border bg-card"
               : "border-border bg-sidebar"
           }
+          onTouchStart={() => sidebar.setTouched("sidebar")}
           pointerEvents={sidebar.shown || sidebar.dragging ? "auto" : "none"}
           style={[
             {
