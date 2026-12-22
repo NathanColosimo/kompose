@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TextInputInstance } from "react-native";
 import {
-  AppState,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -14,6 +13,7 @@ import { VALUE_FILL } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { cn } from "@/lib/utils";
+import { whenWindowFocused } from "@/lib/window-focus";
 
 interface Button {
   disabled?: boolean;
@@ -86,6 +86,7 @@ function QuestionCard({
   question: Question;
 }) {
   const placeholderColor = useColor("textMuted");
+  const textColor = useColor("text");
   const loginField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
   // Only a window with the focus gets a keyboard, and nothing says when this
@@ -134,6 +135,7 @@ function QuestionCard({
                 autoCapitalize="none"
                 autoComplete="email"
                 className={cn(VALUE_FILL, FIELD)}
+                cursorColor={textColor}
                 keyboardType="email-address"
                 onChangeText={setLogin}
                 onSubmitEditing={() => passwordField.current?.focus()}
@@ -149,6 +151,7 @@ function QuestionCard({
               autoCapitalize="none"
               autoComplete="current-password"
               className={cn(VALUE_FILL, FIELD)}
+              cursorColor={textColor}
               onChangeText={setPassword}
               onSubmitEditing={() => send && answer(send)}
               placeholder="Password"
@@ -203,12 +206,8 @@ export function AlertHost() {
       press();
       return;
     }
-    // The question has a window of its own. Until the app's has the focus
-    // back, a field the answer opens gets no keyboard.
-    const focus = AppState.addEventListener("focus", () => {
-      focus.remove();
-      press();
-    });
+    // The answer may open a field.
+    whenWindowFocused(press);
   }
   // Back answers as Cancel does, and a tap outside if nothing can be typed.
   const cancel = () =>
