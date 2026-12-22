@@ -17,8 +17,8 @@ import { shippedWeights } from "./test-fixtures";
 const FLOORS: Record<string, { all: number; usable: number }> = {
   handwritten: { all: 33, usable: 33 },
   holidays: { all: 41, usable: 41 },
-  test1r: { all: 954, usable: 1109 },
-  test2: { all: 1665, usable: 1766 },
+  test1r: { all: 956, usable: 1108 },
+  test2: { all: 1673, usable: 1769 },
 };
 
 const parse = createTaskParser(shippedWeights());

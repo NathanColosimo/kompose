@@ -664,6 +664,20 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+/**
+ * Words labelled as a date or a length that turn out not to be one ("Call
+ * Toni"), as part of the title or note they follow. Left out, they'd be lost.
+ */
+function asProse(span: Span, previous: Span | undefined, text: string): Span {
+  const words = text.slice(previous?.end ?? span.start, span.end).trimStart();
+  return {
+    ...span,
+    label: previous?.label === "D" ? "D" : "T",
+    start: span.end - words.length,
+    text: words,
+  };
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -707,13 +721,36 @@ export function resolveFields({
     });
   }
   const due = resolvePieces(duePieces, dueFrom);
+  const lengthText = cleanField(prose.M);
+  const length = parseDuration(lengthText);
+
+  const readings: [label: Span["label"], words: string, value: unknown][] = [
+    ["S", startPieces.text, anchor],
+    ["R", repeatText, repeat],
+    ["U", duePieces.text, due],
+    ["M", lengthText, length],
+  ];
+  const unread = readings
+    .filter(([, words, value]) => words && value === null)
+    .map(([label]) => label);
+  if (unread.length > 0) {
+    return resolveFields({
+      defaultDay,
+      now: reference,
+      spans: original.map((span, index) =>
+        unread.includes(span.label)
+          ? asProse(span, original[index - 1], text)
+          : span
+      ),
+      text,
+    });
+  }
 
   return {
     allDay: takesWholeDays(anchor),
     description: sentence(cleanField(prose.D)) || null,
     dueDate: due?.date ?? anchor?.lastDay ?? null,
-    durationMinutes:
-      parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
+    durationMinutes: length ?? rangeMinutes(anchor ?? null),
     links,
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,

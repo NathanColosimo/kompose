@@ -503,6 +503,21 @@ test.each([
   }
 );
 
+test.each([
+  ["[T:Call] [S:Toni]", "Call Toni", null],
+  ["[T:Call May] at [S:ext 2310] for [M:10 min]", "Call May at ext 2310", null],
+  ["[T:gym] [R:every shift]", "Gym every shift", null],
+  ["[T:rest] [M:a while] [S:tomorrow]", "Rest a while", null],
+  [
+    "[T:take up the skirt], [D:back on the rack] by [U:half-hour]",
+    "Take up the skirt",
+    "Back on the rack by half-hour",
+  ],
+])("words that turn out not to be a date stay: %s", (marked, title, note) => {
+  const result = fields(marked);
+  expect([result.title, result.description]).toEqual([title, note]);
+});
+
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
   expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
