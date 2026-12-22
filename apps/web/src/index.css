@@ -429,7 +429,8 @@
     [role^="menuitem"]
   ):not([role="checkbox"], [role="tab"]) {
   @variant phone {
-    min-width: min(2.75rem, 100%);
+    /* A date picker's days and arrows are narrower where 7 of 44px don't fit. */
+    min-width: min(2.75rem, 100%, var(--cell-size, 100%));
     min-height: 2.75rem;
   }
 }

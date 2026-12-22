@@ -346,14 +346,6 @@ function TagRow({
           Delete &ldquo;{tag.name}&rdquo;?
         </span>
         <Button
-          onClick={() => setConfirmDelete(false)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          No
-        </Button>
-        <Button
           disabled={isDeletePending}
           onClick={handleDelete}
           size="xs"
@@ -361,6 +353,15 @@ function TagRow({
           variant="destructive"
         >
           {isDeletePending ? "…" : "Yes"}
+        </Button>
+        {/* Last, where the bin was: a double tap on it deletes nothing. */}
+        <Button
+          onClick={() => setConfirmDelete(false)}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          No
         </Button>
       </div>
     );
