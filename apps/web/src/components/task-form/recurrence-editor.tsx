@@ -113,7 +113,11 @@ export function RecurrenceEditor({
           <span className="truncate">{displayText}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 space-y-4 p-4">
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-80 space-y-4 overflow-y-auto p-4"
+        collisionPadding={8}
+      >
         <RecurrenceForm
           onChange={onChange}
           onClose={() => setOpen(false)}
