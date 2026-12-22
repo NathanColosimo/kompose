@@ -55,7 +55,7 @@ const yearlyRecurrence = z.object({
   interval: z.number().int().positive().default(1),
 });
 
-const baseRecurrence = z.discriminatedUnion("freq", [
+export const taskPatternSchema = z.discriminatedUnion("freq", [
   dailyRecurrence,
   weeklyRecurrence,
   monthlyRecurrence,
@@ -70,7 +70,7 @@ const recurrenceEndOptions = z
   .partial();
 
 export const taskRecurrenceSchema = z.intersection(
-  baseRecurrence,
+  taskPatternSchema,
   recurrenceEndOptions
 );
 
