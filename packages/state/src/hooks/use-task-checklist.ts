@@ -14,7 +14,7 @@ import { errorMessage } from "../errors";
 import { useTaskMutations } from "./use-tasks";
 
 /** An agent's list, such as "* [X] Pack", as the form writes it. */
-function asWritten(description: string) {
+export function asWritten(description: string) {
   const { items, notes } = readChecklist(description);
   return writeChecklist(items, notes);
 }

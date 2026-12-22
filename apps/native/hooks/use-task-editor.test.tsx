@@ -52,28 +52,32 @@ const trip: Task = {
 };
 
 let editor: ReturnType<typeof useTaskEditor>;
+/** Whether ✓ was lit, in each drawing. */
+let lit: boolean[];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
-function Editor({ edits }: { edits: TaskEdits }) {
+function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
   ({ updateTask } = useTaskMutations());
   editor = useTaskEditor({
     editsState: useState(edits),
-    initialDraft: draftFromTask(trip),
+    initialDraft: draftFromTask(task),
     onClose: () => undefined,
     reading: null,
-    task: trip,
+    task,
   });
+  lit.push(editor.hasChanges);
   return null;
 }
 
+let isOffline = false;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-/** Makes an item a subtask, with the answer to its create to come. */
-async function move(text: string, edits: TaskEdits = {}) {
+/** Opens a task's page, with the answers to its creates to come. */
+async function open(opened = trip, edits: TaskEdits = {}) {
   const created = Promise.withResolvers<Task[]>();
   const writes: [string | undefined, unknown][] = [];
-  let server = trip;
+  let server = opened;
   const client = new QueryClient();
-  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip]);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [opened]);
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
@@ -86,6 +90,9 @@ async function move(text: string, edits: TaskEdits = {}) {
           return Promise.resolve(server);
         }
         writes.push([method, input]);
+        if (method === "update" && isOffline) {
+          return Promise.reject(new Error("fetch failed: offline"));
+        }
         if (method === "update") {
           const { task } = input as { task: Pick<Task, "description"> };
           server = { ...server, ...task };
@@ -95,24 +102,30 @@ async function move(text: string, edits: TaskEdits = {}) {
     }),
   });
   alert.mockClear();
+  lit = [];
   createRoot({ addEventListener: mock(), nodeType: 9 }).render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <Editor edits={edits} />
+        <Editor edits={edits} task={opened} />
       </QueryClientProvider>
     </Provider>
-  );
-  await settled();
-  editor.makeSubtask?.(
-    { done: false, text },
-    withoutItem(editor.draft.description, { done: false, text })
   );
   await settled();
   return { created, writes };
 }
 
+/** Makes an item a subtask. */
+async function move(text: string) {
+  editor.makeSubtask?.(
+    { done: false, text },
+    withoutItem(editor.draft.description, { done: false, text })
+  );
+  await settled();
+}
+
 test("an item stays on the saved checklist until its subtask is in", async () => {
-  const { created, writes } = await move("Book the ferry");
+  const { created, writes } = await open();
+  await move("Book the ferry");
   expect(writes.map(([method]) => method)).toEqual(["create"]);
   updateTask.mutate({
     id: "trip",
@@ -129,7 +142,8 @@ test("an item stays on the saved checklist until its subtask is in", async () =>
 });
 
 test("an item whose subtask fails is never taken off the saved checklist", async () => {
-  const { created, writes } = await move("Book the ferry");
+  const { created, writes } = await open();
+  await move("Book the ferry");
   created.reject(new Error("fetch failed: offline"));
   await settled();
   expect(alert.mock.lastCall?.[0]).toBe(
@@ -139,9 +153,9 @@ test("an item whose subtask fails is never taken off the saved checklist", async
 });
 
 test("two neighbours whose subtasks fail come back in order", async () => {
-  const { created } = await move("Book the ferry");
-  editor.makeSubtask?.({ done: false, text: "Pack" }, "");
-  await settled();
+  const { created } = await open();
+  await move("Book the ferry");
+  await move("Pack");
   created.reject(new Error("fetch failed: offline"));
   await settled();
   expect(editor.draft.description).toBe(trip.description ?? "");
@@ -150,11 +164,45 @@ test("two neighbours whose subtasks fail come back in order", async () => {
 
 test("an item never saved stays an unsaved change until its subtask is in", async () => {
   const description = `${trip.description}\n- [ ] Buy tape`;
-  const { created } = await move("Buy tape", { description });
+  const { created } = await open(trip, { description });
+  await move("Buy tape");
   expect(editor.draft.description).toBe(trip.description ?? "");
   // Leaving asks about it, and ✓ saves it.
   expect(editor.hasChanges).toBe(true);
   created.reject(new Error("fetch failed: offline"));
   await settled();
   expect(editor.draft.description).toBe(description);
+});
+
+test.each([
+  { description: trip.description, what: "the app" },
+  { description: "* [ ] Book the ferry\n* [ ] Pack\nNotes", what: "an agent" },
+])(
+  "a tick and a new subtask never light ✓ on a list $what wrote",
+  async ({ description }) => {
+    const { created, writes } = await open({ ...trip, description });
+    editor.arrangeChecklist(
+      editor.draft.description.replace("[ ] Pack", "[x] Pack")
+    );
+    await settled();
+    await move("Book the ferry");
+    created.resolve([]);
+    await settled();
+    expect(writes.map(([method]) => method)).toEqual([
+      "update",
+      "create",
+      "update",
+    ]);
+    expect(lit).not.toContain(true);
+  }
+);
+
+test("a tick that couldn't be saved leaves ✓ to save it", async () => {
+  await open();
+  isOffline = true;
+  editor.arrangeChecklist("- [ ] Book the ferry\n- [x] Pack");
+  await settled();
+  isOffline = false;
+  expect(editor.draft.description).toContain("[x] Pack");
+  expect(editor.hasChanges).toBe(true);
 });
