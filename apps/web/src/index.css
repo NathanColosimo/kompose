@@ -203,11 +203,14 @@
     @apply bg-background text-foreground font-sans;
   }
 
-  /* A press shows before it's let go, as in the iPhone app. Not in the hours,
-     where it may be a drag. A touch screen has its own highlight, which a
-     scroll doesn't set off. */
+  /* A press shows before it's let go, as in the iPhone app. Not on the
+     calendar's blocks and hours, where it may be a drag. Mouse only: Safari
+     might show it each time a finger starts a scroll on a button. */
   @media (hover: hover) and (pointer: fine) {
-    button:enabled:active:not([data-day-column] *) {
+    :is(button:enabled, a[data-slot="button"]):active:not(
+        .event-surface,
+        [data-day-column] :not([data-slot="checkbox"])
+      ) {
       opacity: 0.6;
     }
   }
