@@ -256,10 +256,12 @@
   /* Or a popover would stretch to its place as the window goes wide. */
   transition: none;
   @variant phone {
-    --keyboard: max(0px, 100dvh - var(--visible-height, 100dvh));
-    /* Below 0 when what's left can't also hold a row of buttons that stays: an
-       iPhone on its side keeps 90px above its keyboard. */
-    --room: calc(10 * (100dvh - var(--keyboard) - 9rem));
+    --visible: min(100dvh, var(--visible-height, 100dvh));
+    --keyboard: calc(100dvh - var(--visible));
+    /* Below 0 when what's left can't also hold a row of buttons. Above its
+       keyboard an iPhone leaves 139px upright with the page at 200%, which
+       can, and 90px on its side, which can't. */
+    --room: calc(10 * (var(--visible) - 8rem));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     @apply overscroll-contain;
@@ -268,8 +270,7 @@
     width: 100%;
     max-width: 40rem !important;
     max-height: calc(
-      100dvh -
-      var(--keyboard) -
+      var(--visible) -
       clamp(0px, var(--room), 1.5rem)
     ) !important;
     padding-bottom: var(--sheet-end);
@@ -367,12 +368,15 @@
 }
 
 /* A sheet's buttons stay in sight as the form scrolls: at the top when they
-   come first, otherwise at the bottom. */
+   come first, otherwise at the bottom. With little left above the keyboard they
+   slide off, and in two lines the one with Save goes last. */
 .phone-sheet-actions {
   @variant phone {
+    --slid: min(0px, calc(var(--visible) - 12rem));
     position: sticky;
-    bottom: calc(min(0px, var(--room)) - var(--sheet-end));
+    bottom: calc(var(--slid) - var(--sheet-end));
     z-index: 1;
+    flex-wrap: wrap-reverse;
     padding: 0.5rem 1rem var(--sheet-end);
     margin: 0 -1rem calc(-1 * var(--sheet-end));
     background: var(--popover);
@@ -384,7 +388,8 @@
       font-size: 0.875rem;
     }
     &:first-child {
-      inset-block: calc(min(0px, var(--room)) - 1rem) auto;
+      inset-block: calc(var(--slid) - 1rem) auto;
+      flex-wrap: wrap;
       padding: 0.75rem 1rem 0.5rem;
       margin: -1rem -1rem 0;
       border-top: 0;
