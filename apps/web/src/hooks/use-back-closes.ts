@@ -5,8 +5,11 @@ import { flushSync } from "react-dom";
 import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { isPhoneAtom, sidebarLeftNarrowOpenAtom } from "@/state/sidebar";
 
-/** What Escape closes. Radix draws each in its own child of the body. */
-const OPEN = `[data-state="open"]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])`;
+/**
+ * What Escape closes. Radix draws each in its own child of the body. A subtask
+ * hides its parent's form in the same editor.
+ */
+const OPEN = `[data-state="open"]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]), [data-state="open"] form[hidden]`;
 
 /**
  * On a phone, Back closes what was opened last before it leaves the page: a
@@ -81,6 +84,10 @@ export function useBackCloses() {
     const observer = new MutationObserver(settle);
     if (isPhone) {
       observer.observe(document.body, { childList: true });
+      observer.observe(document.documentElement, {
+        attributeFilter: ["hidden"],
+        subtree: true,
+      });
     }
     window.addEventListener("popstate", handlePopState);
     return () => {
