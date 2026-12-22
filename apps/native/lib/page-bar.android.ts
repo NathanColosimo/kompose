@@ -16,4 +16,8 @@ export const usePageInsets: typeof Ios.usePageInsets = () => ({
   paddingBottom: useSafeAreaInsets().bottom,
 });
 
-export const SHEET_SHAPE: typeof Ios.SHEET_SHAPE = { sheetCornerRadius: 28 };
+/** A card's colour: on the page's black, a black sheet has no edge. */
+export const useSheetShape: typeof Ios.useSheetShape = () => ({
+  contentStyle: { backgroundColor: useColor("card") },
+  sheetCornerRadius: 28,
+});

@@ -15,4 +15,6 @@ export function usePageInsets() {
 }
 
 /** iOS rounds a sheet itself. */
-export const SHEET_SHAPE: NativeStackNavigationOptions = {};
+export function useSheetShape(): NativeStackNavigationOptions {
+  return {};
+}

@@ -1,10 +1,9 @@
 import { Stack } from "expo-router/stack";
 import { ArrowLeft, X } from "lucide-react-native";
-import { memo, useRef, useState } from "react";
-import type { TextInputInstance } from "react-native";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
-import { SearchField } from "@/components/ui/search-field";
+import { useSearchField } from "@/components/ui/search-field";
 import { useBack } from "@/hooks/use-back";
 import { usePaneSize } from "@/lib/layout";
 import type * as Ios from "./search-header";
@@ -16,8 +15,11 @@ const BAR_ROOM_PT = 88;
 export const SearchHeader: typeof Ios.SearchHeader = memo(
   function SearchHeaderInner({ label, onBlur, onChangeText, onClose }) {
     const { width } = usePaneSize();
-    const input = useRef<TextInputInstance>(null);
-    const [hasText, setHasText] = useState(false);
+    const { clear, field, hasText } = useSearchField({
+      label,
+      onBlur,
+      onChangeText,
+    });
     useBack(true, onClose);
     return (
       <>
@@ -35,15 +37,7 @@ export const SearchHeader: typeof Ios.SearchHeader = memo(
               >
                 <Icon as={ArrowLeft} size={22} />
               </Pressable>
-              <SearchField
-                label={label}
-                onBlur={onBlur}
-                onChangeText={(text) => {
-                  setHasText(text !== "");
-                  onChangeText(text);
-                }}
-                ref={input}
-              />
+              {field}
             </View>
           </Stack.Toolbar.View>
         </Stack.Toolbar>
@@ -57,11 +51,7 @@ export const SearchHeader: typeof Ios.SearchHeader = memo(
                   accessibilityLabel="Clear text"
                   accessibilityRole="button"
                   className="size-12 items-center justify-center active:opacity-60"
-                  onPress={() => {
-                    input.current?.clear();
-                    setHasText(false);
-                    onChangeText("");
-                  }}
+                  onPress={clear}
                 >
                   <Icon as={X} size={22} />
                 </Pressable>

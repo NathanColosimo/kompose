@@ -24,6 +24,7 @@ export default function PickDateScreen() {
     <View className="pb-2">
       <SheetBar
         closeLabel="Cancel"
+        onClose={router.back}
         title={
           tasks.length === 1
             ? "Schedule 1 task"

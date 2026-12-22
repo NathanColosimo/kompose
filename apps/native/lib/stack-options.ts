@@ -1,9 +1,12 @@
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
-import { SHEET_SHAPE, usePageBarOptions } from "@/lib/page-bar";
+import {
+  usePageBarOptions,
+  usePageInsets,
+  useSheetShape,
+} from "@/lib/page-bar";
 
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
@@ -71,22 +74,23 @@ export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
     presentation: "formSheet",
     sheetAllowedDetents: "fitToContents",
     sheetGrabberVisible: true,
-    ...SHEET_SHAPE,
+    ...useSheetShape(),
   };
 }
 
 /**
  * iOS sizes the sheet to the scroll view's content, which starts under the
- * title bar, so the content is padded by the bar's height.
+ * title bar, so the content is padded by the bar's height. Android's sheet
+ * has no bar (`SheetBar`), but `useHeaderHeight` first gives it a page's.
  */
 export function useShortSheetScrollProps() {
-  const headerHeight = useHeaderHeight();
+  const { coveredTop } = usePageInsets();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return {
     contentContainerStyle: {
       paddingBottom: Math.max(16 - insets.bottom, 0),
-      paddingTop: headerHeight,
+      paddingTop: coveredTop,
     },
     style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
   };

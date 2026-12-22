@@ -1,10 +1,9 @@
 import { Stack } from "expo-router/stack";
 import { Search, X } from "lucide-react-native";
-import { memo, useRef, useState } from "react";
-import type { TextInputInstance } from "react-native";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
-import { SearchField } from "@/components/ui/search-field";
+import { useSearchField } from "@/components/ui/search-field";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
 
@@ -30,8 +29,11 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onClose: () => void;
 }) {
   const { width } = usePaneSize();
-  const input = useRef<TextInputInstance>(null);
-  const [hasText, setHasText] = useState(false);
+  const { clear, field, hasText } = useSearchField({
+    label,
+    onBlur,
+    onChangeText,
+  });
   return (
     <>
       <Stack.Toolbar placement="left">
@@ -41,25 +43,13 @@ export const SearchHeader = memo(function SearchHeaderInner({
             style={{ height: 44, width: width - BAR_ROOM_PT }}
           >
             <Icon as={Search} className="text-muted-foreground" size={17} />
-            <SearchField
-              label={label}
-              onBlur={onBlur}
-              onChangeText={(text) => {
-                setHasText(text !== "");
-                onChangeText(text);
-              }}
-              ref={input}
-            />
+            {field}
             {hasText ? (
               <Pressable
                 accessibilityLabel="Clear text"
                 accessibilityRole="button"
                 className="h-full justify-center pr-2.5 pl-1 active:opacity-60"
-                onPress={() => {
-                  input.current?.clear();
-                  setHasText(false);
-                  onChangeText("");
-                }}
+                onPress={clear}
               >
                 <View className="bg-muted-foreground/40 size-[17px] items-center justify-center rounded-full">
                   <Icon

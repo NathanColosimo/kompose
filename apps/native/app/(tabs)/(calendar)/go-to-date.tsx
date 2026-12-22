@@ -15,7 +15,7 @@ export default function GoToDateScreen() {
 
   return (
     <View className="pb-2">
-      <SheetBar closeLabel="Cancel" title="Go to date" />
+      <SheetBar closeLabel="Cancel" onClose={router.back} title="Go to date" />
       <DayPicker
         onChange={(picked) => {
           setDate(picked);
