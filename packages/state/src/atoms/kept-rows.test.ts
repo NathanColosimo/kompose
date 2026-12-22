@@ -82,11 +82,14 @@ test("a kept task stays planned when it ends and when it's ticked elsewhere", as
 
 test("a kept task that's deleted elsewhere stays in its place, as it was last", async () => {
   const createdAt = Temporal.Now.instant();
-  const tasks: Partial<Task>[] = ["new", "dentist", "old"].map((id, hours) => ({
-    createdAt: createdAt.subtract({ hours }),
-    id,
-    title: id,
-  }));
+  // The last three are days of a series, made at once.
+  const tasks: Partial<Task>[] = ["new", "a", "dentist", "old"].map(
+    (id, index) => ({
+      createdAt: createdAt.subtract({ hours: Math.min(index, 1) }),
+      id,
+      title: id,
+    })
+  );
   const { load, store } = openStore(tasks);
   const listed = () => store.get(listedTasksAtom).map(({ id }) => id);
   const row = taskAtomFamily("dentist");
@@ -95,13 +98,13 @@ test("a kept task that's deleted elsewhere stays in its place, as it was last", 
   await load();
   const dentist = store.get(row);
   store.set(keptRowsAtom, new Map(dentist && [["dentist", dentist]]));
-  tasks[1] = { ...tasks[1], title: "Dentist at 3" };
+  tasks[2] = { ...tasks[2], title: "Dentist at 3" };
   await load();
-  tasks.splice(1, 1);
+  tasks.splice(2, 1);
   await load();
-  expect(listed()).toEqual(["new", "dentist", "old"]);
+  expect(listed()).toEqual(["new", "a", "dentist", "old"]);
   expect(store.get(row)?.title).toBe("Dentist at 3");
 
   store.set(keptRowsAtom, new Map());
-  expect(listed()).toEqual(["new", "old"]);
+  expect(listed()).toEqual(["new", "a", "old"]);
 });

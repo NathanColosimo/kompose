@@ -3,6 +3,7 @@ import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { Temporal } from "temporal-polyfill";
+import { subtasksOf } from "../subtasks";
 import { nowZonedDateTimeAtom } from "./current-date";
 import { tasksQueryAtom } from "./tasks";
 
@@ -19,6 +20,13 @@ export const taskAtomFamily = atomFamily((taskId: string) =>
   selectAtom<Map<string, Task>, Task | undefined>(
     tasksByIdAtom,
     (tasks, before) => tasks.get(taskId) ?? before
+  )
+);
+
+/** A task's subtasks, as they were last once it's been deleted. */
+export const subtasksAtomFamily = atomFamily((taskId: string) =>
+  selectAtom<Map<string, Task>, Task[]>(tasksByIdAtom, (tasks, before = []) =>
+    tasks.has(taskId) ? subtasksOf([...tasks.values()], taskId) : before
   )
 );
 
@@ -45,8 +53,10 @@ export const listedTasksAtom = atom((get) => {
   return deleted.length === 0
     ? placed
     : // The order the server lists them in.
-      [...placed, ...deleted].sort((a, b) =>
-        Temporal.Instant.compare(b.createdAt, a.createdAt)
+      [...placed, ...deleted].sort(
+        (a, b) =>
+          Temporal.Instant.compare(b.createdAt, a.createdAt) ||
+          (a.id < b.id ? -1 : 1)
       );
 });
 

@@ -11,7 +11,10 @@ import type {
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { taskAtomFamily } from "@kompose/state/atoms/kept-rows";
+import {
+  subtasksAtomFamily,
+  taskAtomFamily,
+} from "@kompose/state/atoms/kept-rows";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -31,7 +34,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
+import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -417,24 +420,34 @@ function TaskEditForm({
   });
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
-  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
-    useTaskMutations();
+  const {
+    createTask,
+    deleteTask,
+    reorderSubtasks,
+    updateTask,
+    updateTaskOrAsk,
+  } = useTaskMutations();
   const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const current = tasksQuery.data?.find((item) => item.id === initialTask.id);
-  const task = current ?? initialTask;
-  // Not while it closes, when this editor may have deleted it.
-  const isDeleted = open && tasksQuery.data !== undefined && !current;
+  const task = useAtomValue(taskAtomFamily(initialTask.id)) ?? initialTask;
+  const [isDeleting, setIsDeleting] = useState(false);
+  /** On another device. Deleted here, the editor only closes. */
+  const isDeleted =
+    !isDeleting &&
+    tasksQuery.data !== undefined &&
+    tasksQuery.data.every(({ id }) => id !== task.id);
   const parent = tasksQuery.data?.find(
     (other) => other.id === task.parentTaskId
   );
-  const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
+  const subtasks = useAtomValue(subtasksAtomFamily(task.id));
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   /** Mark done waiting on the scope dialog for the edits saved with it. */
   const pendingStatusRef = useRef<"done" | "todo" | null>(null);
+  // Neither question is asked about a task that's gone.
+  const isAsking = !isDeleted && (showDeleteConfirm || showTagScopeDialog);
   const askScope = useCallback((defaultScope: UpdateScope) => {
     setTagScope(defaultScope);
     setShowTagScopeDialog(true);
@@ -455,6 +468,7 @@ function TaskEditForm({
         return;
       }
       committed.current = true;
+      setIsDeleting(true);
       onClose();
       deleteTask.mutate({ id: task.id, scope });
     },
@@ -482,10 +496,8 @@ function TaskEditForm({
     },
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
-    {
-      enabled: open && !isDeleted && !showTagScopeDialog && !showDeleteConfirm,
-    },
-    [isDeleted, open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !isDeleted && !isAsking },
+    [isAsking, isDeleted, open]
   );
 
   const saved = useMemo(
@@ -538,11 +550,29 @@ function TaskEditForm({
         title: values.title.trim(),
       };
       if (isDeleted) {
+        const id = uuidv7();
         dropRows(task.id);
         createTask.mutate({
           ...fields,
+          id,
           parentTaskId: parent?.id,
+          status: task.status,
         });
+        const subtaskIds = subtasks.map((subtask) => {
+          const subtaskId = uuidv7();
+          createTask.mutate({
+            ...buildTaskEditValues(subtask, null),
+            ...moveSubtaskInsideParent(subtask, fields),
+            description: subtask.description,
+            id: subtaskId,
+            parentTaskId: id,
+            status: subtask.status,
+          });
+          return subtaskId;
+        });
+        if (subtaskIds.length > 0) {
+          reorderSubtasks.mutate({ parentTaskId: id, subtaskIds });
+        }
       } else {
         updateTaskOrAsk({ id: task.id, scope, task: { ...fields, ...extra } });
       }
@@ -554,6 +584,8 @@ function TaskEditForm({
       isDeleted,
       onClose,
       parent?.id,
+      reorderSubtasks,
+      subtasks,
       task,
       updateTaskOrAsk,
     ]
@@ -665,11 +697,8 @@ function TaskEditForm({
     },
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-      enableOnFormTags: true,
-    },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !isAsking, enableOnFormTags: true },
+    [handleSaveClick, isAsking, open]
   );
 
   return (
@@ -790,7 +819,7 @@ function TaskEditForm({
           setShowTagScopeDialog(nextOpen);
         }}
         onValueChange={(value) => setTagScope(value as UpdateScope)}
-        open={showTagScopeDialog}
+        open={showTagScopeDialog && !isDeleted}
         options={TASK_UPDATE_SCOPE_OPTIONS}
         title={SCOPE_DIALOG_COPY.saveTask.title}
         value={tagScope}
