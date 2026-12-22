@@ -58,9 +58,15 @@ export function changesFromEvent(
   const text = (value: string | undefined) =>
     value === undefined ? leftOut : value || null;
   const { conferenceData, end, recurrence, start } = event;
+  // A new repeat's days are in the zone sent with it, and one event can lack a
+  // zone. A series keeps its own: the web sends its calendar's.
+  const isNewRepeat = scope === "this" && Boolean(recurrence?.length);
+  const inZone = (time: EventTime, { timeZone }: EventTime) =>
+    timeZone && time.dateTime && !isNewRepeat ? { ...time, timeZone } : time;
   const isSameTime =
     moment(start) === moment(current.start) &&
-    moment(end) === moment(current.end);
+    moment(end) === moment(current.end) &&
+    !(isNewRepeat && start.timeZone !== current.start.timeZone);
   return {
     colorId: text(event.colorId),
     conferenceData,
@@ -68,6 +74,11 @@ export function changesFromEvent(
     location: text(event.location),
     recurrence,
     summary: text(event.summary),
-    ...(isSameTime ? {} : { end, start }),
+    ...(isSameTime
+      ? {}
+      : {
+          end: inZone(end, current.end),
+          start: inZone(start, current.start),
+        }),
   };
 }

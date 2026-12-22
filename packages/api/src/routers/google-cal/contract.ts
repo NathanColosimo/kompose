@@ -118,7 +118,11 @@ const EventToUpdateSchema = z.object({
 });
 
 export const UpdateEventInputSchema = z.union([
-  EventToUpdateSchema.extend({ changes: EventChangesSchema }),
+  EventToUpdateSchema.extend({ changes: EventChangesSchema }).refine(
+    ({ changes, scope }) =>
+      scope !== "this" || !changes.recurrence?.length || changes.start,
+    { message: "A new repeat needs the event's time, for its zone." }
+  ),
   // From an app older than `changes`: see `changesFromEvent`.
   EventToUpdateSchema.extend({ event: CreateEventInputSchema }),
 ]);

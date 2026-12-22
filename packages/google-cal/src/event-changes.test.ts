@@ -38,3 +38,38 @@ test("what an older app leaves out of a series stays as it is", () => {
     colorId: null,
   });
 });
+
+const inZone = (timeZone: string, { end, start } = time) => ({
+  end: { ...end, timeZone },
+  start: { ...start, timeZone },
+});
+
+test("a new repeat from an older app brings the zone its days are in", () => {
+  const recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=MO"];
+  const weekly = { ...inZone("America/New_York"), recurrence };
+  // One event can have no zone, or UTC.
+  for (const event of [standup, { ...standup, ...inZone("UTC") }]) {
+    expect(changesFromEvent(weekly, "this", event)).toMatchObject(weekly);
+  }
+});
+
+test("a zone from an older app alone isn't a new time", () => {
+  const renamed = { ...inZone("America/New_York"), summary: "Sync" };
+  expect(changesFromEvent(renamed, "this", standup)).not.toHaveProperty(
+    "start"
+  );
+  // Set on a meeting that was moved, it would move the series there.
+  const series = { ...standup, ...inZone("America/Los_Angeles") };
+  const recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE"];
+  expect(changesFromEvent({ ...renamed, recurrence }, "all", series)).toEqual({
+    recurrence,
+    summary: "Sync",
+  });
+});
+
+test("a new time from an older app stays in the series' own zone", () => {
+  const series = { ...standup, ...inZone("America/Los_Angeles") };
+  expect(
+    changesFromEvent(inZone("America/New_York", later), "all", series)
+  ).toEqual(inZone("America/Los_Angeles", later));
+});
