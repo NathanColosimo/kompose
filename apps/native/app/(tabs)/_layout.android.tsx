@@ -7,9 +7,7 @@ import settingsSelected from "@/assets/images/tabs/settings-selected.png";
 import tasks from "@/assets/images/tabs/tasks.png";
 import tasksSelected from "@/assets/images/tabs/tasks-selected.png";
 import { isSelectingTasksAtom } from "@/components/tasks/task-selection";
-import { Workspace } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
-import { useIsWorkspace } from "@/lib/layout";
 
 export const unstable_settings = { initialRouteName: "(tasks)" };
 
@@ -24,10 +22,6 @@ export default function TabLayout() {
   const selectedColor = useColor("foreground");
   const fontFamily = "Geist-Medium";
   const isSelectingTasks = useAtomValue(isSelectingTasksAtom);
-
-  if (useIsWorkspace()) {
-    return <Workspace />;
-  }
 
   return (
     <NativeTabs

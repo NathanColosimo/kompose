@@ -356,6 +356,8 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   `typeof Ios.X`, so the two take the same props.
 - **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
   a file that has an `.android.tsx` next to it.
+- **A tablet gets the phone's layout.** The iPad's workspace
+  (`useIsWorkspace`) hasn't been built for Android.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
   to show the Undo notice, about as long as the notice stays.
 - **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after

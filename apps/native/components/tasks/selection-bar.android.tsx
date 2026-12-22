@@ -1,9 +1,20 @@
 import calendar from "@expo/material-symbols/event.xml";
 import { Stack } from "expo-router/stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleDays } from "@/components/tasks/schedule-days";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import type * as Ios from "./selection-bar";
+
+/** The height expo-router gives the toolbar. */
+const HEIGHT = 64;
+
+export const useSelectionBarRoom: typeof Ios.useSelectionBarRoom = (
+  isShown
+) => {
+  const { bottom } = useSafeAreaInsets();
+  return isShown ? HEIGHT + bottom : 0;
+};
 
 /** Material's floating toolbar, which has icons and no words. */
 export const SelectionBar: typeof Ios.SelectionBar = ({

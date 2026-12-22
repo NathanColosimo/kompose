@@ -35,7 +35,10 @@ import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
-import { SelectionBar } from "@/components/tasks/selection-bar";
+import {
+  SelectionBar,
+  useSelectionBarRoom,
+} from "@/components/tasks/selection-bar";
 import { SelectionHeader } from "@/components/tasks/selection-header";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
@@ -741,6 +744,7 @@ export default function TasksScreen() {
   const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  const selectionBarRoom = useSelectionBarRoom(selected !== null);
   const selectedTasks = selected
     ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
     : [];
@@ -853,7 +857,8 @@ export default function TasksScreen() {
       <ScrollView
         automaticallyAdjustKeyboardInsets={isSearchOpen}
         contentContainerStyle={{
-          paddingBottom: 24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+          paddingBottom:
+            24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0) + selectionBarRoom,
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
