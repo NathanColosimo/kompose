@@ -51,10 +51,16 @@ export function getTaskSections(
 
 /** A subtask whose parent isn't among `tasks` keeps its place. */
 function subtasksUnderParents(tasks: Task[]): Task[] {
-  const ids = new Set<string | null>(tasks.map(({ id }) => id));
-  const subtasks = tasks.filter(({ parentTaskId }) => ids.has(parentTaskId));
+  const subtasks = new Map<string | null, Task[]>(
+    tasks.map(({ id }) => [id, []])
+  );
+  for (const task of tasks) {
+    subtasks.get(task.parentTaskId)?.push(task);
+  }
   return tasks.flatMap((task) =>
-    ids.has(task.parentTaskId) ? [] : [task, ...subtasksOf(subtasks, task.id)]
+    subtasks.has(task.parentTaskId)
+      ? []
+      : [task, ...subtasksOf(subtasks.get(task.id) ?? [], task.id)]
   );
 }
 
