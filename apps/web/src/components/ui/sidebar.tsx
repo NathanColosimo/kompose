@@ -33,7 +33,7 @@ function Sidebar({
 }: {
   open: boolean;
   onToggle: () => void;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
   // Keep the panel hidden below md until the dashboard measures the window.
   const isNarrow = useAtomValue(isNarrowViewportAtom);
