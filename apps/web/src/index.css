@@ -264,6 +264,8 @@
     --room: calc(10 * (var(--visible) - 8rem));
     /* How far the row of buttons slides off, with little left. */
     --slid: min(0px, calc(var(--visible) - 12rem));
+    /* How much of one end that row covers. */
+    --covered: clamp(0px, var(--room), 8rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     @apply overscroll-contain;
@@ -280,8 +282,6 @@
     ) !important;
     padding-bottom: var(--sheet-end);
     margin-inline: auto;
-    /* Clear of the row of buttons that covers one end. */
-    --covered: clamp(0px, var(--room), 8rem + var(--slid));
     scroll-padding-bottom: var(--covered);
     &:has(.phone-sheet-actions:first-child) {
       scroll-padding-block: var(--covered) 0.5rem;
