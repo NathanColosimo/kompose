@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Popover,
+  PopoverBackdrop,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -252,6 +253,7 @@ function DatePopover() {
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
       </PopoverTrigger>
+      <PopoverBackdrop />
       <PopoverContent className="w-auto p-0">
         <Calendar
           captionLayout="dropdown"
