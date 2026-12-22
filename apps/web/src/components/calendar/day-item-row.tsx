@@ -14,7 +14,7 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactElement } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
@@ -116,6 +116,25 @@ function EventItem({
   row: EventListItem;
   timeZone: string;
 }) {
+  return (
+    <EventItemEditor row={row} timeZone={timeZone}>
+      <button className={ROW_CLASS} type="button">
+        <EventListRow row={row} />
+      </button>
+    </EventItemEditor>
+  );
+}
+
+/** A day's event's editor and right-click menu, on the button that opens it. */
+export function EventItemEditor({
+  children,
+  row,
+  timeZone,
+}: {
+  children: ReactElement;
+  row: EventListItem;
+  timeZone: string;
+}) {
   const { source } = row.item;
   const readOnlyReason = calendarEventEditBlockReason(
     source.event,
@@ -130,9 +149,7 @@ function EventItem({
       readOnlyReason={readOnlyReason}
       {...editorTimes(row, timeZone)}
     >
-      <button className={ROW_CLASS} type="button">
-        <EventListRow row={row} />
-      </button>
+      {children}
     </EventEditPopover>
   );
 }
