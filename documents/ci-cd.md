@@ -104,8 +104,11 @@ last *successful* release, not the previous commit.
   as the app's `runtimeVersion` (policy `fingerprint`). It changes with native
   dependencies, patches in the root `patches/`, config plugins, and app config,
   not with JS or `package.json` scripts (`apps/native/fingerprint.config.js`).
-  A patch the iPhone app doesn't need lives with the app it's for:
-  `apps/web/patches/` or `apps/native/android-patches/`. If the value matches the
+  A patch the iPhone app doesn't need lives with the app it's for, in
+  `apps/web/patches/` or `apps/native/android-patches/`: put it there with
+  `bun patch --commit <package> --patches-dir <folder>`. A patch to native
+  code the iPhone app needs stays in the root: anywhere else, it goes out over
+  the air without that code. If the value matches the
   latest submitted binary (`shipped/ios-binary`), an OTA update reaches it;
   otherwise a new binary is built, including when a revert returns to an older
   fingerprint, since OTA updates only reach binaries with the same runtime. Server-only changes can also mark `native` as affected
