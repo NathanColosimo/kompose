@@ -727,7 +727,7 @@ export default function CalendarTab() {
       const draft = draftFromEvent(source, timeZone);
       preparedEvent.current = { draft, source };
       setEventEditorDraft(draft);
-      prefetchPage(eventPage(source));
+      prefetchPage(eventPage(source.event));
     },
     [setEventEditorDraft, timeZone]
   );
@@ -740,7 +740,7 @@ export default function CalendarTab() {
           ? prepared.draft
           : draftFromEvent(source, timeZone)
       );
-      router.push(eventPage(source));
+      router.push(eventPage(source.event));
     },
     [router, setEventEditorDraft, timeZone]
   );

@@ -66,10 +66,11 @@ file's own comments.
   a drag or an open editor points at the same event before and after Google
   has it. A change to an event waits for its earlier ones, the create
   included (`afterEarlierWrites`). If the create fails meanwhile, the change
-  isn't sent, and one failure is told: the create's, unless the event was
-  saved again from an editor that says its own (`isSuperseded`). Any change after that
-  sends the create again first: Google may have made the event and only the
-  answer was lost, and the same ID makes no second one.
+  isn't sent and says nothing (`NeverCreatedError`): the create's failure
+  does, with the change in its words, and those go out when it's sent again.
+  It keeps its ID, as Google may have made the event and only the answer was
+  lost. The server then writes the newest words over that one. A change made
+  after the failure adds the event first.
 - **A list read while one of the calendar's events is being saved is
   dropped** (`use-google-events.ts`): it can be from before the change, and
   would undo it on screen. So every write must read the list again once

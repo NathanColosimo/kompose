@@ -8,7 +8,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
 import { getGoogleEventWindowsQueryKey } from "./google-calendar-query-keys";
-import type { HeldSave } from "./held-save";
 import type {
   CreateGoogleEventVariables,
   UpdateGoogleEventInput,
@@ -25,15 +24,12 @@ export const GOOGLE_EVENT_CREATE_KEY = [
 type GoogleEventChange =
   DeleteEventInput | MoveEventInput | UpdateGoogleEventInput;
 
-/**
- * A change that waited for a create that failed, with that failure as its
- * cause. The create has told the user, unless it `isSuperseded`.
- */
+/** A change to an event that couldn't be added. The create's failure says it. */
 export class NeverCreatedError extends Error {}
 
-/** Every write to an event, its create first. */
-const writesTo = (queryClient: QueryClient, eventId: string | undefined) =>
-  queryClient.getMutationCache().findAll({
+/** An event's last create, if it's new, and the changes to it since. */
+function writesTo(queryClient: QueryClient, eventId: string | undefined) {
+  const writes = queryClient.getMutationCache().findAll({
     mutationKey: GOOGLE_EVENT_WRITE_KEY,
     predicate: ({ state }) => {
       const write = state.variables as
@@ -42,28 +38,56 @@ const writesTo = (queryClient: QueryClient, eventId: string | undefined) =>
       return ("eventId" in write ? write.eventId : write.event.id) === eventId;
     },
   });
+  const made = writes.findLastIndex(
+    ({ options }) => options.mutationKey === GOOGLE_EVENT_CREATE_KEY
+  );
+  return { changes: writes.slice(made + 1), create: writes[made] };
+}
 
-/** Whether an event couldn't be added. A change to it adds it again. */
-export function isNeverCreated(
+/**
+ * A new event's create with what was changed in it since: the same one when
+ * nothing was, and null once it's deleted.
+ */
+export function newestCreate(
   queryClient: QueryClient,
-  eventId: string | undefined
-) {
-  const create = writesTo(queryClient, eventId)[0];
-  if (
-    create?.options.mutationKey !== GOOGLE_EVENT_CREATE_KEY ||
-    create.state.status !== "error"
-  ) {
-    return false;
+  create: CreateGoogleEventVariables
+): CreateGoogleEventVariables | null {
+  const later = writesTo(queryClient, create.event.id).changes.map(
+    ({ state }) =>
+      state.variables as Pick<
+        Partial<UpdateGoogleEventVariables>,
+        "destinationCalendarId" | "event"
+      >
+  );
+  if (later.length === 0) {
+    return create;
   }
-  // Google may have made it, and only the answer was lost.
-  const isListed = queryClient
-    .getQueriesData<Event[]>({
-      queryKey: getGoogleEventWindowsQueryKey(
-        create.state.variables as CreateGoogleEventVariables
-      ),
-    })
-    .some(([, events]) => events?.some(({ id }) => id === eventId));
-  return !isListed;
+  if (later.some((change) => !(change.destinationCalendarId || change.event))) {
+    return null;
+  }
+  return {
+    ...create,
+    calendarId:
+      later.findLast((change) => change.destinationCalendarId)
+        ?.destinationCalendarId ?? create.calendarId,
+    event: Object.assign({}, create.event, ...later.map(({ event }) => event)),
+  };
+}
+
+/** Whether an event couldn't be added. */
+function isNeverCreated(queryClient: QueryClient, eventId: string | undefined) {
+  const { create } = writesTo(queryClient, eventId);
+  return (
+    create?.state.status === "error" &&
+    // Listed, Google made it, and only the answer was lost.
+    !queryClient
+      .getQueriesData<Event[]>({
+        queryKey: getGoogleEventWindowsQueryKey(
+          create.state.variables as CreateGoogleEventVariables
+        ),
+      })
+      .some(([, events]) => events?.some(({ id }) => id === eventId))
+  );
 }
 
 export function useIsNeverCreated(eventId: string | undefined) {
@@ -74,27 +98,6 @@ export function useIsNeverCreated(eventId: string | undefined) {
     get,
     get
   );
-}
-
-/**
- * Whether a failure of `write` is no news: the event was deleted since, or
- * saved again by an editor that says its own failures. That save holds all the
- * words of this one.
- */
-export function isSuperseded(
-  queryClient: QueryClient,
-  write: CreateGoogleEventVariables | UpdateGoogleEventVariables
-) {
-  const writes = writesTo(queryClient, write.event.id).map(
-    ({ state }) => state.variables as HeldSave
-  );
-  return writes
-    .slice(writes.indexOf(write) + 1)
-    .some(
-      (later) =>
-        later.failureMessage === null ||
-        !("event" in later || "destinationCalendarId" in later)
-    );
 }
 
 /** Whether a change to one of the calendar's events is being saved. */
@@ -122,15 +125,11 @@ export async function afterEarlierWrites(
   queryClient: QueryClient,
   change: GoogleEventChange
 ): Promise<void> {
-  const writes = writesTo(queryClient, change.eventId);
-  const earlier = writes.slice(
-    0,
-    writes.findIndex(({ state }) => state.variables === change)
-  );
-  const create = earlier.find(
-    ({ options }) => options.mutationKey === GOOGLE_EVENT_CREATE_KEY
-  );
-  if (create?.state.status === "error") {
+  const { changes, create } = writesTo(queryClient, change.eventId);
+  if (create && isNeverCreated(queryClient, change.eventId)) {
+    if (!("event" in change || "destinationCalendarId" in change)) {
+      throw new NeverCreatedError();
+    }
     // Google may have made it, and only the answer was lost. Sent again, it's
     // still one event.
     await create.options.mutationFn?.(create.state.variables, {
@@ -138,12 +137,17 @@ export async function afterEarlierWrites(
       meta: undefined,
     });
     queryClient.getMutationCache().remove(create);
+  } else if (create?.state.status === "pending") {
+    await create.continue().catch((cause) => {
+      throw new NeverCreatedError(undefined, { cause });
+    });
   }
-  const answers = await Promise.allSettled(
-    earlier.map((write) => write.continue())
+  await Promise.allSettled(
+    changes
+      .slice(
+        0,
+        changes.findIndex(({ state }) => state.variables === change)
+      )
+      .map((write) => write.continue())
   );
-  const answer = create && answers[earlier.indexOf(create)];
-  if (answer?.status === "rejected") {
-    throw new NeverCreatedError(undefined, { cause: answer.reason });
-  }
 }

@@ -30,8 +30,8 @@ import {
   afterEarlierWrites,
   GOOGLE_EVENT_CREATE_KEY,
   GOOGLE_EVENT_WRITE_KEY,
-  isNeverCreated,
   NeverCreatedError,
+  newestCreate,
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
@@ -50,6 +50,8 @@ export interface UpdateGoogleEventInput {
 /** An update's variables, with how an editor holds the save. */
 export type UpdateGoogleEventVariables = UpdateGoogleEventInput &
   HeldSave & {
+    /** It moves there once this is saved. */
+    destinationCalendarId?: string;
     /**
      * False to wait for the server instead of updating the cache first. An
      * editor that holds open on the save needs this: an optimistic move
@@ -64,7 +66,18 @@ export type UpdateGoogleEventVariables = UpdateGoogleEventInput &
  * ID it keeps, and can be changed before Google has it.
  */
 export type CreateGoogleEventVariables = CreateEventInput &
-  HeldSave & { event: { id: string } };
+  HeldSave & {
+    event: { id: string };
+    /**
+     * Says a failure in place of the app's notice. `newest` adds it again,
+     * with what was changed in it since.
+     */
+    onFail?: (
+      error: Error,
+      newest: CreateGoogleEventVariables,
+      isChanged: boolean
+    ) => void;
+  };
 
 /** In the form Google takes: lowercase letters to v, and digits. */
 export function newGoogleEventId() {
@@ -175,12 +188,13 @@ export function createGoogleEventMutationOptions(
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
   return {
-    // A later change sends one that failed again, however late.
+    // Its page can be open for hours, and shows that it isn't saved.
     gcTime: Number.POSITIVE_INFINITY,
     mutationKey: GOOGLE_EVENT_CREATE_KEY,
     networkMode: HELD_WRITE_NETWORK_MODE,
     mutationFn: async ({
       failureMessage: _failureMessage,
+      onFail: _onFail,
       ...variables
     }: CreateGoogleEventVariables) =>
       orpc.googleCal.events.create({
@@ -198,7 +212,11 @@ export function createGoogleEventMutationOptions(
       editCachedEvents(
         queryClient,
         getGoogleEventWindowsQueryKey(variables),
-        (events) => [...events, variables.event]
+        (events) => [
+          // Listed when it's sent again after only the answer was lost.
+          ...events.filter((event) => event.id !== variables.event.id),
+          variables.event,
+        ]
       );
     },
     onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
@@ -209,12 +227,21 @@ export function createGoogleEventMutationOptions(
       );
     },
     onError: (err: Error, variables: CreateGoogleEventVariables) => {
-      reportHeldSaveFailure(notifyError, err, variables);
       editCachedEvents(
         queryClient,
         getGoogleEventWindowsQueryKey(variables),
         (events) => events.filter((event) => event.id !== variables.event.id)
       );
+      const newest = newestCreate(queryClient, variables);
+      if (!newest) {
+        // Deleted since, so it's no news.
+        return;
+      }
+      if (variables.onFail) {
+        variables.onFail(err, newest, newest !== variables);
+      } else {
+        reportHeldSaveFailure(notifyError, err, variables);
+      }
     },
     onSettled: (
       _data: unknown,
@@ -264,15 +291,6 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
-      if (isNeverCreated(queryClient, variables.eventId)) {
-        editCachedEvents(
-          queryClient,
-          getGoogleEventWindowsQueryKey(variables),
-          (events) => [...events, variables.event]
-        );
-        return { isAdded: true, previous: [] };
-      }
-
       const previous = cachedCopies(queryClient, queryKey, variables.eventId);
       editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) =>
@@ -285,19 +303,12 @@ export function updateGoogleEventMutationOptions(
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context: { isAdded?: boolean; previous: CachedCopy[] } | undefined
+      context: { previous: CachedCopy[] } | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
       }
       reportHeldSaveFailure(notifyError, err, variables);
-      if (context?.isAdded) {
-        editCachedEvents(
-          queryClient,
-          getGoogleEventWindowsQueryKey(variables),
-          (events) => events.filter(({ id }) => id !== variables.eventId)
-        );
-      }
       // Each list gets its own old copy back, and only where the edit
       // still shows: a newer copy a refetch brought stays.
       for (const { event: old, key } of context?.previous ?? []) {
@@ -347,8 +358,13 @@ export function deleteGoogleEventMutationOptions(
     networkMode: HELD_WRITE_NETWORK_MODE,
     mutationFn: async (variables: DeleteEventInput & HeldSave) => {
       const { failureMessage: _failureMessage, ...input } = variables;
-      await afterEarlierWrites(queryClient, variables);
-      return await orpc.googleCal.events.delete(input);
+      // Sent even if the create failed, as only its answer may have been lost.
+      const failed = await afterEarlierWrites(queryClient, variables).catch(
+        (error: Error) => error
+      );
+      return await orpc.googleCal.events.delete(input).catch((error) => {
+        throw failed ?? error;
+      });
     },
     onMutate: async (variables: DeleteEventInput & HeldSave) => {
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);

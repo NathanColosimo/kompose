@@ -621,10 +621,24 @@ export function makeGoogleCalendarService(
     );
     return yield* id
       ? created.pipe(
-          // Taken: Google made it on a try whose answer was lost.
+          // Taken: Google made it on a try whose answer was lost. It can have
+          // been changed in the app since, or deleted, which keeps its ID.
           Effect.catchIf(
             ({ cause }) => cause instanceof ConflictError,
-            () => getEvent(calendarId, id)
+            () =>
+              getEvent(calendarId, id).pipe(
+                Effect.flatMap((made) =>
+                  writeEventUpdate({
+                    calendarId,
+                    event: {
+                      ...buildThisOccurrenceUpdatePayload(event, made),
+                      status: "confirmed",
+                    },
+                    eventId: id,
+                    scope: "this",
+                  })
+                )
+              )
           )
         )
       : created;

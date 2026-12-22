@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -13,7 +14,6 @@ import {
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
-import { eventKey } from "@kompose/state/day-items";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
@@ -35,11 +35,10 @@ import {
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
 import {
-  isNeverCreated,
-  isSuperseded,
   NeverCreatedError,
   useIsNeverCreated,
 } from "@kompose/state/google-event-writes";
+import type { CreateGoogleEventVariables } from "@kompose/state/hooks/use-google-event-mutations";
 import {
   newGoogleEventId,
   useGoogleEventMutations,
@@ -72,9 +71,9 @@ import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
 
-/** The page of the event in `eventEditorDraftAtom`. `askFailedSave` reads the id. */
-export function eventPage(source: Parameters<typeof eventKey>[0]) {
-  return { params: { id: eventKey(source) }, pathname: "/event" as const };
+/** The page of the event in `eventEditorDraftAtom`. `askFailedSave` finds it by ID. */
+export function eventPage({ id }: Pick<GoogleEvent, "id">) {
+  return { params: { id }, pathname: "/event" as const };
 }
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
@@ -223,14 +222,60 @@ export const DELETE_FAILED = "Couldn't delete the event.";
 const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
 
+/**
+ * Says a new event wasn't added, with what was changed in it since. `typed`
+ * is for one that wasn't: what was typed, with the title still as written.
+ */
+export function useAskFailedEvent() {
+  const { createEvent } = useGoogleEventMutations();
+  const askFailedSave = useAskFailedSave();
+  const timeZone = useAtomValue(timezoneAtom);
+  return (
+    error: Error,
+    newest: CreateGoogleEventVariables,
+    isChanged: boolean,
+    typed?:
+      | null
+      | ({ edits: EventEdits; initialDraft: EventDraft } & Pick<
+          TitleReading,
+          "without"
+        >)
+  ) => {
+    const failedId = newest.event.id;
+    askFailedSave({
+      error,
+      // An open page holds what's typed in it, not what was saved from it:
+      // that goes from it if only the answer was lost.
+      id: isChanged ? undefined : failedId,
+      onRetry: () => createEvent.mutate(newest),
+      title: eventTitle(newest.event),
+      typed: () =>
+        typed && !isChanged
+          ? { ...typed, failedId, kind: "event" }
+          : {
+              edits: {},
+              failedId,
+              initialDraft: draftFromEvent(newest, timeZone),
+              kind: "event edit",
+            },
+    });
+  };
+}
+
 export function useEventEditor({
   editsState: [edits, setEdits],
+  failedId,
   initialDraft,
   onClose,
   onCreate,
   reading,
 }: {
   editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
+  /**
+   * The add that failed, for a new event opened again. It's sent under the
+   * same ID: when only its answer was lost, another would make two.
+   */
+  failedId?: string;
   initialDraft: EventDraft;
   onClose: () => void;
   /**
@@ -250,6 +295,7 @@ export function useEventEditor({
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
+  const askFailedEvent = useAskFailedEvent();
   const askFailedSave = useAskFailedSave();
   const queryClient = useQueryClient();
 
@@ -419,43 +465,39 @@ export function useEventEditor({
         .getQueriesData<GoogleEvent[]>({ queryKey })
         .flatMap(([, events]) => events ?? [])
         .find(({ id }) => id === current.eventId);
-    const send = () => {
-      const update = {
-        accountId,
-        calendarId,
-        event: {
-          ...event,
-          end: withEditedTime(current.sourceEvent.end, payload.end),
-          start: withEditedTime(current.sourceEvent.start, payload.start),
-        },
-        eventId: current.eventId,
-        failureMessage: null,
-        recurrenceScope: scope,
-      };
+    const send = () =>
       updateEvent
-        .mutateAsync(update)
+        .mutateAsync({
+          accountId,
+          calendarId,
+          destinationCalendarId: calendarMoved
+            ? current.calendar.calendarId
+            : undefined,
+          event: {
+            ...event,
+            end: withEditedTime(current.sourceEvent.end, payload.end),
+            start: withEditedTime(current.sourceEvent.start, payload.start),
+          },
+          eventId: current.eventId,
+          failureMessage: null,
+          recurrenceScope: scope,
+        })
         // A failed move says so itself.
         .then(calendarMoved ? move : undefined, (error) => {
-          const isUnsent = error instanceof NeverCreatedError;
-          if (isUnsent && isSuperseded(queryClient, update)) {
+          if (error instanceof NeverCreatedError) {
             return;
           }
-          const isNew = isNeverCreated(queryClient, current.eventId);
           askFailedSave({
-            error: isUnsent ? (error.cause as Error) : error,
-            hasChanged: isNew
-              ? undefined
-              : async () => {
-                  await readAgain(queryClient, queryKey);
-                  // Gone counts too: this save can have split its series.
-                  return (
-                    JSON.stringify(newest()) !==
-                    JSON.stringify(current.sourceEvent)
-                  );
-                },
-            id: isNew
-              ? eventPage({ ...current.sourceCalendar, event }).params.id
-              : undefined,
+            error,
+            hasChanged: async () => {
+              await readAgain(queryClient, queryKey);
+              const now = newest();
+              // A copy from before Google had it always differs from Google's.
+              // Gone counts too: this save can have split its series.
+              return current.sourceEvent.htmlLink
+                ? JSON.stringify(now) !== JSON.stringify(current.sourceEvent)
+                : !now;
+            },
             onRetry: send,
             title: savedTitle,
             typed: () => ({
@@ -471,7 +513,6 @@ export function useEventEditor({
             }),
           });
         });
-    };
     send();
     onClose();
   }
@@ -502,9 +543,7 @@ export function useEventEditor({
   }
 
   // Its page stays open when it couldn't be added, and ✓ adds it again.
-  const isLost = useIsNeverCreated(
-    initialDraft.mode === "edit" ? initialDraft.eventId : undefined
-  );
+  const isLost = useIsNeverCreated(sourceEvent?.id) || failedId !== undefined;
   const hasChanges =
     isLost || JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
@@ -513,36 +552,33 @@ export function useEventEditor({
     if (!canSave) {
       return;
     }
-    if (draft.mode === "create") {
-      const create = (finalRead: ParsedTask | null, id: string) => {
+    if (draft.mode === "create" || isLost) {
+      const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
         let isTakenBack = false;
-        const add = {
-          accountId: event.calendar.accountId,
-          calendarId: event.calendar.calendarId,
-          event: { ...payloadOf(event, title), id },
-          failureMessage: null,
-        };
-        const created = createEvent.mutateAsync(add).catch((error) => {
-          if (isTakenBack || isSuperseded(queryClient, add)) {
-            return null;
-          }
-          askFailedSave({
-            error,
-            id: eventPage(add).params.id,
-            onRetry: () => create(finalRead, id),
-            title,
-            typed: () => ({
-              edits,
-              initialDraft,
-              kind: "event",
-              without: reading?.without ?? new Set(),
-            }),
-          });
-          return null;
-        });
+        const created = createEvent
+          .mutateAsync({
+            accountId: event.calendar.accountId,
+            calendarId: event.calendar.calendarId,
+            event: {
+              // All of a lost one's repeat is new to Google.
+              ...payloadOf({ ...event, mode: "create" }, title),
+              id: failedId ?? sourceEvent?.id ?? newGoogleEventId(),
+            },
+            onFail: (error, newest, isChanged) => {
+              if (!isTakenBack) {
+                const typed = reading && {
+                  edits,
+                  initialDraft,
+                  without: reading.without,
+                };
+                askFailedEvent(error, newest, isChanged, typed);
+              }
+            },
+          })
+          .catch(() => null);
         onCreate?.(event, title, created, () => {
           isTakenBack = true;
         });
@@ -550,11 +586,9 @@ export function useEventEditor({
       onClose();
       if (reading && reading.parse.status !== "done") {
         // ✓ can beat the model's first load; wait for its reading of the title.
-        reading
-          .resolve()
-          .then((finalRead) => create(finalRead, newGoogleEventId()));
+        reading.resolve().then(create);
       } else {
-        create(reading?.parse.task ?? null, newGoogleEventId());
+        create(reading?.parse.task ?? null);
       }
       return;
     }

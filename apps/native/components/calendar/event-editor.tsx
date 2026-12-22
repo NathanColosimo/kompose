@@ -206,15 +206,18 @@ function EventColorRow({
 
 export function EventEditor({
   edits = {},
+  failedId,
   initialDraft,
 }: {
   /** What the page opens with already changed. */
   edits?: EventEdits;
+  failedId?: string;
   initialDraft: EditEventDraft;
 }) {
   return (
     <EventForm
       editsState={React.useState(edits)}
+      failedId={failedId}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -224,11 +227,13 @@ export function EventEditor({
 
 export function NewEventEditor({
   edits,
+  failedId,
   initialDraft,
   without,
 }: {
   /** What the page opens with already typed and set. */
   edits: EventEdits;
+  failedId?: string;
   initialDraft: EventDraft;
   without: ReadonlySet<string>;
 }) {
@@ -241,6 +246,7 @@ export function NewEventEditor({
   return (
     <EventForm
       editsState={editsState}
+      failedId={failedId}
       initialDraft={initialDraft}
       // With a title, the page is opened for the fields under it.
       opensTyping={!edits.summary}
@@ -251,11 +257,13 @@ export function NewEventEditor({
 
 function EventForm({
   editsState,
+  failedId,
   initialDraft,
   opensTyping,
   reading,
 }: {
   editsState: [EventEdits, React.Dispatch<React.SetStateAction<EventEdits>>];
+  failedId?: string;
   initialDraft: EventDraft;
   opensTyping: boolean;
   reading: EventTitleReading | null;
@@ -276,6 +284,7 @@ function EventForm({
     updateDraft,
   } = useEventEditor({
     editsState,
+    failedId,
     initialDraft,
     onClose: () => leave(),
     reading,

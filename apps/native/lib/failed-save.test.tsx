@@ -28,12 +28,18 @@ mock.module("react-native", () => ({
 }));
 const back = mock();
 const push = mock();
-let page: ReturnType<typeof eventPage> | undefined;
+let pages: { params: { id: string } }[] = [];
+let built: typeof pages = [];
+const otherPage = { params: { id: "other" } };
 mock.module("expo-router", () => ({
   router: { back, push },
   useNavigationContainerRef: () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
-    getCurrentRoute: () => page,
+    getRootState: () => ({
+      routes: [
+        { state: { index: pages.length - 1, routes: [...pages, ...built] } },
+      ],
+    }),
   }),
 }));
 let isSignedIn = true;
@@ -149,22 +155,26 @@ function EditTask() {
 
 const savedEvent = {
   end: { dateTime: "2026-11-09T10:00:00Z" },
+  // Only Google's copies have one.
+  htmlLink: "https://calendar.google.com/standup",
   id: "standup",
   start: { dateTime: "2026-11-09T09:30:00Z" },
   summary: "Standup",
 };
 const eventEdits = { summary: "Short standup" };
 let hasChanges: boolean;
-let requestDelete: () => void;
 function EditEvent({
   edits = eventEdits,
+  failedId,
   opened = savedEvent,
 }: {
   edits?: EventEdits;
+  failedId?: string;
   opened?: GoogleEvent;
 }) {
-  ({ hasChanges, requestDelete, save } = useEventEditor({
+  ({ hasChanges, save } = useEventEditor({
     editsState: useState<EventEdits>(edits),
+    failedId,
     initialDraft: draftFromEvent({ ...calendar, event: opened }, "UTC"),
     onClose: () => undefined,
     reading: null,
@@ -177,10 +187,12 @@ let isOnline = false;
 /** Saves what an editor holds while every request fails. */
 function failToSave(editor: ReactElement) {
   const calls: (string | undefined)[] = [];
+  const created: { calendarId: string; event: GoogleEvent }[] = [];
   const notifyError = mock<typeof notify>((...failed) => notify(...failed));
   const client = new QueryClient();
   isOnline = false;
-  page = undefined;
+  pages = [];
+  built = [];
   /** What the server answers a read with. */
   const server: { events: unknown; tasks: unknown } = {
     events: [savedEvent],
@@ -196,8 +208,11 @@ function failToSave(editor: ReactElement) {
   store.set(stateConfigAtom, {
     notifyError,
     orpc: createORPCClient<AppRouterClient>({
-      call(path) {
+      call(path, input) {
         calls.push(path.at(-1));
+        if (path.at(-1) === "create") {
+          created.push(input as (typeof created)[number]);
+        }
         if (path.join(".") === "tasks.list") {
           return read("tasks");
         }
@@ -217,7 +232,7 @@ function failToSave(editor: ReactElement) {
     save();
   };
   saveIn(editor);
-  return { calls, client, notifyError, saveIn, server, store };
+  return { calls, client, created, notifyError, saveIn, server, store };
 }
 
 test.each([
@@ -240,18 +255,19 @@ test.each([
     expect(alert.mock.lastCall?.[1]).toBe(
       "Couldn't reach Kompose. Check your connection and try again."
     );
-    expect(store.get(failedSaveAtom)).toEqual(typed);
+    expect(store.get(failedSaveAtom)).toMatchObject(typed);
     // Said once, and not under the sheet that was open.
     expect(notifyError).not.toHaveBeenCalled();
     expect(back).toHaveBeenCalledTimes(1);
   }
 );
 
-/** Adds an event that fails, and presses Keep editing. */
+/** Adds an event that fails, and presses Keep editing once it's said. */
 function failToAddEvent() {
   const failed = failToSave(<NewEvent />);
   const answered = Promise.withResolvers<void>();
   alert.mockImplementation((_title, _message, buttons) => {
+    // Nobody presses it before the add counts as failed.
     setTimeout(() => {
       buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
       answered.resolve();
@@ -262,45 +278,55 @@ function failToAddEvent() {
     .getMutationCache()
     .getAll()
     .map(({ state }) => (state.variables as { event: GoogleEvent }).event);
-  return { ...failed, added, answered: answered.promise };
+  const itsPage = eventPage(added);
+  return { ...failed, added, answered: answered.promise, itsPage };
 }
 
-test("a failed add of an event changed since asks once, and opens with the change", async () => {
-  const { added, answered, saveIn, store } = failToAddEvent();
+test("a failed add of an event changed since asks once, and opens with the change under the same ID", async () => {
+  const { added, answered, created, itsPage, saveIn, store } = failToAddEvent();
   saveIn(<EditEvent opened={added} />);
+  // Opened again after the save. If only the answer was lost, it turns to
+  // Google's older copy.
+  pages = [itsPage];
   await answered;
   expect(alert.mock.calls.map(([title]) => title)).toEqual([
-    "Couldn't save “Short standup”",
+    "Couldn't add “Short standup”",
   ]);
   expect(push).toHaveBeenCalledTimes(1);
   expect(store.get(failedSaveAtom)).toMatchObject({
-    edits: eventEdits,
-    initialDraft: { eventId: added.id },
+    failedId: added.id,
+    initialDraft: { summary: "Short standup" },
   });
+
+  saveIn(<EditEvent edits={{}} failedId={added.id} />);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(created.map(({ event: { id } }) => id)).toEqual([added.id, added.id]);
 });
 
-test("a failed add of an event deleted since isn't news", async () => {
-  const { added, saveIn } = failToAddEvent();
-  saveIn(<EditEvent edits={{}} opened={added} />);
-  alert.mockImplementationOnce((_title, _message, buttons) =>
-    buttons?.find(({ text }) => text === "Delete")?.onPress?.()
-  );
-  requestDelete();
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(alert.mock.calls.map(([title]) => title)).toEqual(["Delete event?"]);
+test("Keep editing opens a page when the event's own is only built, for a press", async () => {
+  const { answered, itsPage } = failToAddEvent();
+  pages = [otherPage];
+  built = [itsPage];
+  await answered;
+  expect(push).toHaveBeenCalledTimes(1);
 });
 
-test("Keep editing stays on a new event's page that's open, and saving adds it", async () => {
-  const { added, answered, calls, saveIn } = failToAddEvent();
-  page = eventPage({ ...calendar, event: added });
+test("Keep editing stays on a new event's page that's open, and saving adds it, also with only its calendar changed", async () => {
+  const { added, answered, calls, created, itsPage, saveIn } = failToAddEvent();
+  pages = [itsPage, otherPage];
   await answered;
   expect(push).not.toHaveBeenCalled();
 
   isOnline = true;
-  saveIn(<EditEvent edits={{}} opened={added} />);
+  const home = { ...calendar, calendarId: "home" };
+  saveIn(<EditEvent edits={{ calendar: home }} opened={added} />);
   expect(hasChanges).toBe(true);
   await new Promise((resolve) => setTimeout(resolve));
-  expect(calls).toEqual(["create", "create", "update"]);
+  expect(calls).toEqual(["create", "create"]);
+  expect(created[1]).toMatchObject({
+    calendarId: "home",
+    event: { id: added.id, summary: "Standup" },
+  });
 });
 
 test.each([

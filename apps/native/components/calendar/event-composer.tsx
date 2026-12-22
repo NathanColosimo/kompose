@@ -200,9 +200,10 @@ export function EventComposer({
     added.hide();
     event.created.then((created) => {
       if (created) {
-        const source = { ...event.calendar, event: created };
-        setEventEditorDraft(draftFromEvent(source, timeZone));
-        router.push(eventPage(source));
+        setEventEditorDraft(
+          draftFromEvent({ ...event.calendar, event: created }, timeZone)
+        );
+        router.push(eventPage(created));
       }
     });
   }

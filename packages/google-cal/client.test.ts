@@ -90,21 +90,36 @@ test("listCalendars returns calendars from every page", async () => {
   });
 });
 
-test("a create whose answer was lost returns the event Google made then", async () => {
+test("a create whose answer was lost changes the event Google made then, and brings it back if it was deleted", async () => {
   const made = {
     end: { dateTime: "2026-12-14T10:00:00-05:00" },
     id: "019c",
     start: { dateTime: "2026-12-14T09:00:00-05:00" },
+    summary: "Dentist",
   };
+  const newest = { ...made, summary: "Dentist, with Ana" };
   spyOn(Events.prototype, "create").mockRejectedValueOnce(
     new ConflictError(409, {}, "Already exists", new Headers())
   );
-  spyOn(Events.prototype, "retrieve").mockResolvedValueOnce(made);
+  spyOn(Events.prototype, "retrieve").mockResolvedValueOnce({
+    ...made,
+    guestsCanModify: true,
+    status: "cancelled",
+  });
+  const update = spyOn(Events.prototype, "update").mockResolvedValueOnce(
+    newest
+  );
   const google = makeGoogleCalendarService("test-token");
 
   expect(
-    await Effect.runPromise(google.createEvent("primary", made))
-  ).toMatchObject(made);
+    await Effect.runPromise(google.createEvent("primary", newest))
+  ).toMatchObject(newest);
+  expect(update).toHaveBeenLastCalledWith(made.id, {
+    ...newest,
+    calendarId: "primary",
+    guestsCanModify: true,
+    status: "confirmed",
+  });
 });
 
 test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {

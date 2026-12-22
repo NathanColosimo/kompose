@@ -6,6 +6,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
+import type { CreateGoogleEventVariables } from "./hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
 import { useGoogleEvents } from "./hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "./hooks/use-move-google-event-mutation";
@@ -64,13 +65,18 @@ async function render() {
   const orpc = {
     googleCal: {
       events: {
-        create: async ({ event }: { event: Event }) => {
+        create: async (input: { calendarId: string; event: Event }) => {
+          const { calendarId, event } = input;
           calls.push(`create ${event.summary}`);
           const { promise, resolve } = Promise.withResolvers<Answer>();
           answers.push(resolve);
           const answer = await promise;
-          if (answer !== "refused" && !stored.has(event.id)) {
-            save(event.id, event);
+          if (answer !== "refused") {
+            save(
+              event.id,
+              event,
+              stored.get(event.id)?.calendarId ?? calendarId
+            );
           }
           if (answer !== "made") {
             throw new Error("Google is down");
@@ -141,8 +147,17 @@ async function settle(action: () => void) {
   });
 }
 
-const make = () =>
-  settle(() => mutations.createEvent.mutate({ ...calendar, event: lunch }));
+const make = (variables?: Partial<CreateGoogleEventVariables>) =>
+  settle(() =>
+    mutations.createEvent.mutate({ ...calendar, event: lunch, ...variables })
+  );
+
+/** Makes "Lunch" on a phone, which says each failure with what adds it again. */
+async function makeAsking() {
+  const asked: CreateGoogleEventVariables[] = [];
+  await make({ onFail: (_error, newest) => asked.push(newest) });
+  return asked;
+}
 
 const rename = (summary: string, optimistic?: boolean) =>
   settle(() =>
@@ -210,34 +225,51 @@ test("an event deleted before the server has it stays gone", async () => {
   expect(titles).toEqual([]);
 });
 
-test("when the create fails, its changes aren't sent and only the create says so", async () => {
+test("an add that fails says so once, with what was changed since, and adding it again sends it all", async () => {
   const { answer, calls, told } = await render();
-  await make();
+  const asked = await makeAsking();
   await rename("Brunch");
   await moveHome();
-  await remove();
   await answer("refused");
-  expect(calls).toEqual(["create Lunch"]);
-  expect(told).toEqual(["Google is down"]);
+  expect(asked).toMatchObject([
+    { calendarId: home.calendarId, event: { id: "lunch", summary: "Brunch" } },
+  ]);
   expect(titles).toEqual([]);
 
-  // Its editor is still open, and saves again.
-  await rename("Brunch", false);
-  expect(calls).toEqual(["create Lunch", "create Lunch"]);
-  await answer("made");
-  expect(calls.at(-1)).toBe("update Brunch");
+  const [newest] = asked;
+  await make(newest);
   expect(titles).toEqual(["Brunch"]);
+  // Changed while it's sent again: still one add, and one failure.
+  await rename("Dinner");
+  await answer("refused");
+  expect(calls).toEqual(["create Lunch", "create Brunch"]);
+  expect(asked).toHaveLength(2);
+  await make(asked[1]);
+  await answer("made");
+  expect(calls.slice(2)).toEqual(["create Dinner"]);
+  expect(titles).toEqual(["Dinner"]);
+  expect(told).toEqual([]);
 });
 
-test("an event that couldn't be added shows at once when it's changed, until that fails too", async () => {
-  const { answer, told } = await render();
+test("an event deleted before its add failed is no news, and is deleted if Google made it after all", async () => {
+  const { answer, calls, told } = await render();
+  const asked = await makeAsking();
+  await rename("Brunch");
+  await remove();
+  await answer("lost");
+  expect(calls).toEqual(["create Lunch", "delete"]);
+  expect(titles).toEqual([]);
+  expect([...asked, ...told]).toEqual([]);
+});
+
+test("an editor still open on an event that couldn't be added adds it first", async () => {
+  const { answer, calls } = await render();
   await make();
   await answer("refused");
-  await rename("Brunch");
+  await rename("Brunch", false);
+  await answer("made");
+  expect(calls).toEqual(["create Lunch", "create Lunch", "update Brunch"]);
   expect(titles).toEqual(["Brunch"]);
-  await answer("refused");
-  expect(titles).toEqual([]);
-  expect(told).toHaveLength(2);
 });
 
 test("a move to another calendar waits for the create", async () => {
@@ -258,19 +290,18 @@ test("a save in one calendar doesn't hold back another's list", async () => {
   expect(titles).toEqual(["Lunch", "Dentist"]);
 });
 
-test("an event Google made whose answer was lost can be changed and deleted, and is sent again only once", async () => {
+test("an event Google made whose answer was lost is one event, however it's changed", async () => {
   const { answer, calls } = await render();
-  await make();
+  const asked = await makeAsking();
   await answer("lost");
   // The list brought it back.
   expect(titles).toEqual(["Lunch"]);
 
   shown = [];
+  await make(asked[0]);
+  await answer("lost");
   await rename("Brunch");
-  expect(titles).toEqual(["Brunch"]);
-  expect(calls).toEqual(["create Lunch", "create Lunch"]);
-  await answer("made");
   await remove();
-  expect(calls.slice(2)).toEqual(["update Brunch", "delete"]);
-  expect(shown).toEqual(["Brunch", ""]);
+  expect(calls.slice(1)).toEqual(["create Lunch", "update Brunch", "delete"]);
+  expect(shown).toEqual(["Lunch", "Brunch", ""]);
 });
