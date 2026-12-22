@@ -101,14 +101,12 @@ export function useTaskMutations() {
    * it, with this and every later write made again. No list from the server
    * can have landed since, so nothing else is lost.
    */
-  const redo = (
-    change: ListChange | undefined,
-    edit: ListChange["edit"] = (tasks) => tasks
-  ) => {
+  const redo = (change: ListChange | undefined, edit?: ListChange["edit"]) => {
     if (!change) {
       return;
     }
-    change.edit = edit;
+    // Not a default of the argument: React Compiler skips the hook over it.
+    change.edit = edit ?? ((listed) => listed);
     if (!change.before) {
       // An add joins the first load once that lands, doing this.
       return;
