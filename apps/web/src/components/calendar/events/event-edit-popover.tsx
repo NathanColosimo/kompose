@@ -911,6 +911,8 @@ export function EventEditPopover({
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
       setOpen(false);
+      // It can be left for another item while it asks which events to save.
+      dispatchDialog({ type: "set-scope-dialog-open", value: false });
     }
   }, [setOpen]);
 
