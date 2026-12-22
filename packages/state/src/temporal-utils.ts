@@ -296,24 +296,29 @@ export function formatScheduledAt(
   return `${formatPlannedDay(date, today, locale)}${gap}${clock}`;
 }
 
-/** When a task is planned for: "Sat 10:00 AM", or "Sat" with no time. */
+/**
+ * When a task is planned for: "Sat 10:00 AM", or "Sat" with no time. Null too
+ * if that's the day it's due, which a list says already.
+ */
 export function formatPlan(
   task: {
+    dueDate: Temporal.PlainDate | null;
     startDate: Temporal.PlainDate | null;
     startTime: Temporal.PlainTime | null;
   },
   today: Temporal.PlainDate,
   timeZone: string
 ): string | null {
-  if (!task.startDate) {
-    return null;
+  const { dueDate, startDate, startTime } = task;
+  if (startDate && startTime) {
+    return formatScheduledAt(
+      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
+      today
+    );
   }
-  return task.startTime
-    ? formatScheduledAt(
-        task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
-        today
-      )
-    : formatPlannedDay(task.startDate, today);
+  return startDate && !dueDate?.equals(startDate)
+    ? formatPlannedDay(startDate, today)
+    : null;
 }
 
 interface EventRange {
