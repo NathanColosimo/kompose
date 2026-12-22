@@ -21,24 +21,29 @@ function splitLine(
   if (!line.startsWith("RRULE:")) {
     return [line, line];
   }
-  const rule = new RRuleTemporal({
-    dtstart,
-    rruleString: line,
-    temporal: Temporal,
-  });
-  if (!rule.next(split, true)) {
-    return [line, null];
-  }
   // COUNT and UNTIL are mutually exclusive per RFC 5545 — strip COUNT before adding UNTIL.
   const uncounted = line.replace(COUNT_REGEX, "");
   const before = `${uncounted.replace(UNTIL_REGEX, "")};UNTIL=${until}`;
-  if (uncounted === line) {
+  try {
+    const rule = new RRuleTemporal({
+      dtstart,
+      rruleString: line,
+      temporal: Temporal,
+    });
+    if (!rule.next(split, true)) {
+      return [line, null];
+    }
+    if (uncounted === line) {
+      return [before, line];
+    }
+    const left = rule
+      .all()
+      .filter((day) => day.epochMilliseconds >= split.getTime());
+    return [before, `${uncounted};COUNT=${left.length}`];
+  } catch {
+    // One the library can't read still ends here, and goes on as it is.
     return [before, line];
   }
-  const left = rule
-    .all()
-    .filter((day) => day.epochMilliseconds >= split.getTime());
-  return [before, `${uncounted};COUNT=${left.length}`];
 }
 
 /**
