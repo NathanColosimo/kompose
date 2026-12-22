@@ -24,6 +24,18 @@ test("a timed split ends one second before the occurrence in UTC", () => {
   expect(ended).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261213T135959Z"]);
 });
 
+test("a rule the library can't read is still split", () => {
+  // UNTIL has to be in UTC, but a calendar can be imported without.
+  const local = "RRULE:FREQ=DAILY;UNTIL=20261220T090000";
+  const { ended, rest } = splitRecurrence(
+    [local],
+    newYork("2026-12-07T09:00:00-05:00"),
+    new Date("2026-12-13T09:00:00-05:00")
+  );
+  expect(ended).toEqual(["RRULE:FREQ=DAILY;UNTIL=20261213T135959Z"]);
+  expect(recurrenceAfterSplit([local], rest)).toEqual([local]);
+});
+
 test("a split ends every rule that still has dates, wherever Google lists it", () => {
   const exdate = "EXDATE;TZID=America/New_York:20261207T090000";
   const mondays = "RRULE:FREQ=WEEKLY;BYDAY=MO";
