@@ -1,6 +1,5 @@
 "use client";
 
-import { Autocomplete } from "@base-ui/react";
 import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import {
@@ -104,6 +103,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
+  Autocomplete,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
@@ -1737,7 +1737,7 @@ function EventLocationCombobox({
   mapsUrl: string | null;
   locationPopoverOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  onValueChange: Autocomplete.Root.Props<string>["onValueChange"];
+  onValueChange: (value: string, details: { reason: string }) => void;
   onFocusInput: () => void;
 }) {
   const locationId = useId();
@@ -1750,10 +1750,11 @@ function EventLocationCombobox({
         Location
       </Label>
       {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
-      <Autocomplete.Root
+      <Autocomplete
         onOpenChange={onOpenChange}
         onValueChange={onValueChange}
         open={locationPopoverOpen}
+        openOnInputClick
         value={location}
       >
         <div className="flex items-center gap-2">
@@ -1799,7 +1800,7 @@ function EventLocationCombobox({
             </ComboboxEmpty>
           </ComboboxList>
         </ComboboxContent>
-      </Autocomplete.Root>
+      </Autocomplete>
     </div>
   );
 }

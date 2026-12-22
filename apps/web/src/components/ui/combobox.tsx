@@ -1,6 +1,9 @@
 "use client";
 
-import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+import {
+  Autocomplete as AutocompletePrimitive,
+  Combobox as ComboboxPrimitive,
+} from "@base-ui/react";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +15,7 @@ import {
 } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
-const Combobox = ComboboxPrimitive.Root;
+const Autocomplete = AutocompletePrimitive.Root;
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
@@ -282,7 +285,7 @@ function useComboboxAnchor() {
 }
 
 export {
-  Combobox,
+  Autocomplete,
   ComboboxInput,
   ComboboxContent,
   ComboboxList,
