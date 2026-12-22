@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -9,7 +9,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { isNarrowViewportAtom, SIDEBAR_RIGHT_WIDTH } from "@/state/sidebar";
+import { isNarrowViewportAtom } from "@/state/sidebar";
 
 function SidebarProvider({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -26,26 +26,17 @@ function SidebarProvider({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-// React's CSSProperties omits custom properties. The left width is inherited
-// from the dashboard, and the docked right panel has its own width.
-const rightSidebarStyle = {
-  "--sidebar-width": SIDEBAR_RIGHT_WIDTH,
-} as CSSProperties;
-
 function Sidebar({
-  side,
   open,
   onToggle,
   children,
 }: {
-  side: "left" | "right";
   open: boolean;
   onToggle: () => void;
   children?: ReactNode;
 }) {
   // Keep the panel hidden below md until the dashboard measures the window.
   const isNarrow = useAtomValue(isNarrowViewportAtom);
-  const collapsible = side === "left" ? "icon" : "offcanvas";
 
   return (
     <div
@@ -53,46 +44,29 @@ function Sidebar({
         "group text-sidebar-foreground",
         isNarrow ? "block" : "hidden md:block"
       )}
-      data-collapsible={open ? "" : collapsible}
-      data-side={side}
+      data-collapsible={open ? "" : "icon"}
       data-slot="sidebar"
       data-state={open ? "expanded" : "collapsed"}
-      style={side === "right" ? rightSidebarStyle : undefined}
     >
       <div
-        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0"
+        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         data-slot="sidebar-gap"
       />
       <div
-        className={cn(
-          "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
-          side === "left"
-            ? "left-0 overflow-clip border-r group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
-            : "right-0 border-l group-data-[collapsible=offcanvas]:-right-(--sidebar-width)"
-        )}
+        className="fixed top-(--header-height,0) bottom-0 left-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) overflow-clip border-r transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         data-slot="sidebar-container"
       >
         <div
           // The 1px border stays outside the lists so text doesn't rewrap
           // during a fold. Clipping keeps scrollIntoView from moving the rail.
-          className={cn(
-            "bg-sidebar flex size-full",
-            side === "left"
-              ? "min-w-[calc(var(--sidebar-width)-1px)] flex-row"
-              : "flex-col"
-          )}
+          className="bg-sidebar flex size-full min-w-[calc(var(--sidebar-width)-1px)]"
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
         >
           {children}
           <button
             aria-label="Toggle Sidebar"
-            className={cn(
-              "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
-              side === "left"
-                ? "-right-4 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize"
-                : "hover:group-data-[collapsible=offcanvas]:bg-sidebar left-0 cursor-e-resize group-data-[collapsible=offcanvas]:-left-2 group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:cursor-w-resize group-data-[collapsible=offcanvas]:after:left-full"
-            )}
+            className="hover:after:bg-sidebar-border absolute inset-y-0 -right-4 z-20 hidden w-4 -translate-x-1/2 cursor-w-resize transition-all ease-linear group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex"
             data-sidebar="rail"
             data-slot="sidebar-rail"
             onClick={onToggle}

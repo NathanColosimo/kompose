@@ -540,7 +540,7 @@ export function SidebarLeft() {
   );
 
   return (
-    <Sidebar onToggle={toggleWidePanel} open={open} side="left">
+    <Sidebar onToggle={toggleWidePanel} open={open}>
       <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
         <SidebarContent>
           <SidebarGroup>

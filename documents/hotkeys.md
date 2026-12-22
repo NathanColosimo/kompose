@@ -16,8 +16,6 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `i`       | Switch sidebar to Inbox                |
 | `u`       | Switch sidebar to Upcoming             |
 | `l`       | Toggle left sidebar                    |
-| `r`       | Toggle right sidebar                   |
-| `s`       | Toggle both sidebars (synced)          |
 | `←`       | Navigate back by visible days count (a month in Month, nothing in the agenda) |
 | `→`       | Navigate forward by visible days count (a month in Month, nothing in the agenda) |
 | `Shift+←` | Navigate back 1 day (not in Week or Month) |
@@ -36,9 +34,8 @@ phone layout has none. The table is `KEYS` in
 `apps/native/components/workspace/shortcuts.tsx`. Where it differs from the
 web:
 
-- `r` and `s` have no right sidebar to toggle: the inspector opens with a
-  page. The phone layout offers 1 to 3 days, so it shows at most 3 of a
-  larger count.
+- The phone layout offers 1 to 3 days, so it shows at most 3 of a larger
+  count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda).
 - `Esc` closes the task or event composer as a tap outside it does, then
