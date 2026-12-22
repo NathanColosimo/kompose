@@ -16,8 +16,6 @@ interface CommandBarContentProps {
   selectionMode?: "desktop-popup" | "local";
 }
 
-const SELECTED_ITEM = '[cmdk-item][aria-selected="true"]';
-
 /** Shared by the dashboard dialog and desktop popup window. */
 export function CommandBarContent({
   onRequestClose,
@@ -27,56 +25,44 @@ export function CommandBarContent({
   const [view, setView] = useState<CommandBarView>("root");
   const [search, setSearch] = useState("");
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (view !== "root") {
-          e.preventDefault();
-          setView("root");
-          setSearch("");
-          return;
-        }
-
-        e.preventDefault();
-        onRequestClose();
-        return;
-      }
-
-      let item: HTMLElement | null = null;
-      if (e.key === "Tab" && view === "create-task") {
-        item = e.currentTarget.querySelector(SELECTED_ITEM);
-      } else if (
-        e.key === "Enter" &&
-        view === "search-tasks" &&
-        selectionMode === "desktop-popup" &&
-        // cmdk calls us before its IME check.
-        !e.nativeEvent.isComposing &&
-        e.keyCode !== 229 &&
-        !e.currentTarget.querySelector(SELECTED_ITEM)
-      ) {
-        // Opening Search with an empty query can leave all tasks unhighlighted.
-        item = e.currentTarget.querySelector("[cmdk-item]");
-      }
-
-      if (item) {
-        e.preventDefault();
-        item.click();
-      }
-    },
-    [onRequestClose, selectionMode, view]
-  );
+  // Cleared for each page, so its first row is highlighted as it appears.
+  const [selected, setSelected] = useState("");
 
   const inputRef = useRef<HTMLInputElement>(null);
   const navigateToView = useCallback(
     (targetView: CommandBarView, text = "") => {
       setView(targetView);
       setSearch(text);
+      setSelected("");
       // Choosing a view with the mouse moves focus to the item; typing then
       // has to land in the search field, not on the page's shortcuts.
       inputRef.current?.focus();
     },
     []
   );
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (view === "root") {
+          onRequestClose();
+        } else {
+          navigateToView("root");
+        }
+      } else if (e.key === "Tab" && view === "create-task") {
+        const item = e.currentTarget.querySelector<HTMLElement>(
+          '[cmdk-item][aria-selected="true"]'
+        );
+        if (item) {
+          e.preventDefault();
+          item.click();
+        }
+      }
+    },
+    [navigateToView, onRequestClose, view]
+  );
+
   const handleCreated = useCallback(() => setSearch(""), []);
 
   let placeholder = "Search or add a task…";
@@ -102,8 +88,10 @@ export function CommandBarContent({
       className={className}
       label={placeholder}
       onKeyDown={handleKeyDown}
+      onValueChange={setSelected}
       shouldFilter={false}
       size="lg"
+      value={selected}
     >
       <CommandInput
         autoFocus

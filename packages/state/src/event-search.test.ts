@@ -178,7 +178,7 @@ test("a repeating event is found once, at its next time", () => {
     recurringEventId: "gym",
     summary: "Gym",
   });
-  const rows = searchRows({
+  const listed = searchRows({
     calendars: [],
     events: sources([
       gym("2026-12-01"),
@@ -189,5 +189,5 @@ test("a repeating event is found once, at its next time", () => {
     timeZone: TIME_ZONE,
     today,
   });
-  expect(asText(eventsFound(rows, "TOWEL"))).toEqual(["gym-2026-12-03"]);
+  expect(asText(eventsFound(listed, "TOWEL"))).toEqual(["gym-2026-12-03"]);
 });

@@ -19,11 +19,11 @@ import type { TaskFields } from "@kompose/task-parser/fields";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import {
   CalendarIcon,
-  CheckIcon,
   ClockIcon,
   Link2Icon,
   Loader2Icon,
   PlayCircleIcon,
+  PlusCircleIcon,
   RepeatIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -270,7 +270,7 @@ export function CommandBarCreateTask({
       {isValid && (
         <CommandGroup heading="Create task">
           <CommandItem onSelect={handleCreate} value={createItemValue}>
-            <CheckIcon className="text-muted-foreground" />
+            <PlusCircleIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate font-medium">
                 {title || "New task from link"}
@@ -285,7 +285,7 @@ export function CommandBarCreateTask({
                   {parsed.description}
                 </span>
               )}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
                 {parsed.startDate && (
                   <PreviewBadge className={smartClassName}>
                     <PlayCircleIcon className="size-3.5" />
