@@ -25,8 +25,8 @@ and the task side of the calendar's create popover. It is
 ## Saving
 
 - Save, Mark done and task creation close the editor at once. The shared
-  task mutations are optimistic; a failure rolls back and shows the app's
-  error toast.
+  task mutations are optimistic; a failure rolls back, and a notice keeps
+  what was typed until **Try again** or **Discard**.
 - Repeated submits commit once per editor opening. The standalone Create
   Task dialog also closes on submit, so an old save can't reset a reopened
   draft.

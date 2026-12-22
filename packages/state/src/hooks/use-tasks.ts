@@ -25,7 +25,6 @@ import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
-import { reportHeldSaveFailure } from "../held-save";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
@@ -77,7 +76,14 @@ export function useTaskMutations() {
       ...task
     }: CreateTaskInput & HeldSave) => orpc.tasks.create(task),
     onError: (err, variables, context) => {
-      reportHeldSaveFailure(notifyError, err, variables);
+      const { description, failureMessage, title } = variables;
+      if (failureMessage !== null) {
+        notifyError?.(err, {
+          notes: description,
+          title: failureMessage ?? `Couldn't add “${title}”`,
+          tryAgain: () => createTask.mutate(variables),
+        });
+      }
       if (context?.optimisticId) {
         // Not the list from before: it can hold another add that failed since.
         queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
@@ -163,8 +169,19 @@ export function useTaskMutations() {
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
     mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
+    onError: (err, variables, context) => {
+      const { description, title } = variables.task;
+      notifyError?.(
+        err,
+        // Only an editor saves a title; a tick or a move holds no words.
+        title === undefined
+          ? undefined
+          : {
+              notes: description,
+              title: `Couldn't save “${title}”`,
+              tryAgain: () => updateTask.mutate(variables),
+            }
+      );
       if (context?.previousTasks) {
         queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
       }

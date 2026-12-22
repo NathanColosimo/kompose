@@ -12,6 +12,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import type { FailedSave, StateConfig } from "../config";
 import { stateConfigAtom } from "../config";
 import { useTaskMutations } from "./use-tasks";
 
@@ -26,16 +27,21 @@ afterEach(async () => {
 });
 
 let createTask: ReturnType<typeof useTaskMutations>["createTask"];
+let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
 function Row() {
-  ({ createTask } = useTaskMutations());
+  ({ createTask, updateTask } = useTaskMutations());
   return null;
 }
 
-async function renderRow(call: () => Promise<unknown>) {
+async function renderRow(
+  call: (path: readonly string[], input: unknown) => Promise<unknown>,
+  notifyError?: StateConfig["notifyError"]
+) {
   const client = new QueryClient();
   const store = createStore();
   store.set(queryClientAtom, client);
   store.set(stateConfigAtom, {
+    notifyError,
     orpc: createORPCClient<AppRouterClient>({ call }),
   });
   await act(() => {
@@ -109,4 +115,60 @@ describe("an add during the first load", () => {
     await act(() => loaded.resolve([]));
     expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual([]);
   });
+});
+
+const WORDS = { description: "Oil is in the garage", title: "Fix the door" };
+const SAVE = { id: "door", scope: "this", task: WORDS } as const;
+
+test.each([
+  {
+    send: () => updateTask.mutateAsync(SAVE),
+    sent: SAVE,
+    title: "Couldn't save “Fix the door”",
+  },
+  {
+    send: () => createTask.mutateAsync(WORDS),
+    sent: WORDS,
+    title: "Couldn't add “Fix the door”",
+  },
+])(
+  "a failure keeps the words and can be sent again: $title",
+  async ({ send, sent, title }) => {
+    const again = Promise.withResolvers<unknown>();
+    const call = mock(
+      (_path: readonly string[], _input: unknown): Promise<unknown> =>
+        Promise.reject(new Error("offline"))
+    );
+    const notifyError = mock(
+      (_error: Error, _failed?: FailedSave) => undefined
+    );
+    const client = await renderRow(call, notifyError);
+    client.setQueryData<Task[]>(TASKS_QUERY_KEY, []);
+    await act(async () => {
+      await send().catch(() => undefined);
+    });
+    const failed = notifyError.mock.lastCall?.[1];
+    expect(failed).toMatchObject({ notes: WORDS.description, title });
+
+    // Its editor has closed by the time anyone presses Try again.
+    await act(() => renderer?.unmount());
+    call.mockImplementation((_path, input) => {
+      again.resolve(input);
+      return Promise.resolve([]);
+    });
+    failed?.tryAgain();
+    expect(await again.promise).toEqual(sent);
+  }
+);
+
+test("a tick that fails has no words to keep", async () => {
+  const offline = new Error("offline");
+  const notifyError = mock();
+  await renderRow(() => Promise.reject(offline), notifyError);
+  await act(async () => {
+    await updateTask
+      .mutateAsync({ id: "door", scope: "this", task: { status: "done" } })
+      .catch(() => undefined);
+  });
+  expect(notifyError.mock.calls).toEqual([[offline, undefined]]);
 });
