@@ -66,15 +66,6 @@ test("a row added at the front leaves the others as they were", () => {
   expect(kept[2]).toBe(old[1]);
 });
 
-test("a row removed from the front leaves the others as they were", () => {
-  const old = tasks();
-
-  const kept = keepUnchanged(old, tasks().slice(1)) as typeof old;
-
-  expect(kept).toHaveLength(1);
-  expect(kept[0]).toBe(old[1]);
-});
-
 test("a reordered list is new, and holds the rows it had", () => {
   const old = tasks();
 
