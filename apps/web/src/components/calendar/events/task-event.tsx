@@ -37,10 +37,10 @@ export function taskMarkSwatch(task: Task) {
 }
 
 /**
- * A timed task block's surface: tinted like an event when a tag gives it a color,
- * otherwise a plain card.
+ * A task's surface in the hours and the all-day row: tinted like an event
+ * when a tag gives it a color, otherwise a plain card.
  */
-function taskSurface(task: Task) {
+export function taskSurface(task: Task) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {

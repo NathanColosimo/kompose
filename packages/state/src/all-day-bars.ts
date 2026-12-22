@@ -1,9 +1,32 @@
 import type { Temporal } from "temporal-polyfill";
-import type { AllDayItem, ByDay } from "./day-items";
+import type { AllDayItem, ByDay, ItemsByDay } from "./day-items";
 import { allDayKey } from "./day-items";
 
-/** All-day lanes shown before "+N more". */
+/** All-day lanes shown before "+N more", or before a third if that's all. */
 export const MAX_ALL_DAY_LANES = 2;
+
+/** What the all-day row shows each day: its events, then its tasks. */
+export function allDayRowItems({
+  allDay,
+  allDayTasks,
+}: Pick<ItemsByDay, "allDay" | "allDayTasks">): ByDay<AllDayItem> {
+  const byDay: ByDay<AllDayItem> = new Map(allDay);
+  for (const [day, tasks] of allDayTasks) {
+    byDay.set(day, [...(byDay.get(day) ?? []), ...tasks]);
+  }
+  return byDay;
+}
+
+/** The row's label for what it shows on `days` (YYYY-MM-DD). */
+export function allDayRowLabel(
+  days: string[],
+  { allDay, allDayTasks }: Pick<ItemsByDay, "allDay" | "allDayTasks">
+) {
+  if (!days.some((day) => allDayTasks.has(day))) {
+    return "All day";
+  }
+  return days.some((day) => allDay.has(day)) ? "All day\n+ tasks" : "Tasks";
+}
 
 /** An all-day item's part on one page: one bar over the days it covers there. */
 interface AllDayBar<T extends AllDayItem = AllDayItem> {
@@ -11,13 +34,14 @@ interface AllDayBar<T extends AllDayItem = AllDayItem> {
   continuesBefore: boolean;
   days: number;
   item: T;
-  /** Its row, from 0. Rows from `MAX_ALL_DAY_LANES` on are not drawn. */
+  /** Its row, from 0. */
   lane: number;
   /** The slot of its first day. */
   slot: number;
 }
 
 export interface AllDayLayout<T extends AllDayItem = AllDayItem> {
+  /** Those that have a row. */
   bars: AllDayBar<T>[];
   /** By slot: how many of the day's events have no row. */
   hidden: Record<number, number>;
@@ -110,8 +134,10 @@ export function allDayLayout<T extends AllDayItem>(
   const bars = pageBars(strip).sort(
     (a, b) => a.slot - b.slot || reach(b) - reach(a)
   );
+  const slotsOf = (bar: AllDayBar<T>) =>
+    Array.from({ length: bar.days }, (_, day) => bar.slot + day);
   for (const bar of bars) {
-    const slots = Array.from({ length: bar.days }, (_, day) => bar.slot + day);
+    const slots = slotsOf(bar);
     while (slots.some((slot) => taken.get(slot)?.has(bar.lane))) {
       bar.lane += 1;
     }
@@ -123,5 +149,18 @@ export function allDayLayout<T extends AllDayItem>(
       rows[slot] = Math.max(rows[slot] ?? 0, bar.lane + 1);
     }
   }
-  return { bars, hidden, rows };
+  const drawn = bars.filter(
+    (bar) =>
+      bar.lane < MAX_ALL_DAY_LANES ||
+      // A day's only hidden item goes where "+1 more" would.
+      slotsOf(bar).every((slot) => hidden[slot] === 1)
+  );
+  for (const bar of drawn) {
+    if (bar.lane === MAX_ALL_DAY_LANES) {
+      for (const slot of slotsOf(bar)) {
+        hidden[slot] = 0;
+      }
+    }
+  }
+  return { bars: drawn, hidden, rows };
 }

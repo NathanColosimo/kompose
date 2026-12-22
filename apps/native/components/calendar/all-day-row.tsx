@@ -23,7 +23,7 @@ import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { formatLongDay } from "@/lib/time-format";
-import { ALL_DAY_BAR_PT, ALL_DAY_MORE_PT, allDayBarTop } from "./all-day-bars";
+import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { EVENT_FROM_ROW_MINUTES } from "./block-drag";
 import type { BlockMenuOf, BlockMenuSpec } from "./block-menu";
@@ -302,9 +302,6 @@ export function AllDayRow({
   return (
     <DayStripRow
       over={layout.bars.map((bar) => {
-        if (bar.lane >= MAX_ALL_DAY_LANES) {
-          return null;
-        }
         // A bar that goes on past its page runs to the page's edge.
         const left = bar.continuesBefore ? 0 : inset.left;
         const right = bar.continuesAfter ? 0 : inset.right;
@@ -412,7 +409,7 @@ export function AllDayRow({
               onOpen={onOpen}
               onOpenTask={onOpenTask}
               style={{
-                height: ALL_DAY_MORE_PT * scale,
+                height: ALL_DAY_BAR_PT * scale,
                 left: inset.left,
                 top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
                 // The day's width, less its border and the bars' edges.
