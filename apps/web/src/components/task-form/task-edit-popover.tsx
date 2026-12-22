@@ -21,6 +21,7 @@ import {
 import {
   dedupeLinks,
   getLinkDurationMinutes,
+  getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
   URL_REGEX,
@@ -1225,6 +1226,7 @@ function LinkMetaPreview({
   meta: LinkMeta;
   onRemove?: () => void;
 }) {
+  const title = getLinkTitle(meta);
   const label = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
@@ -1233,7 +1235,7 @@ function LinkMetaPreview({
     <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
       {meta.thumbnailUrl && (
         <Image
-          alt={meta.title ?? "Link thumbnail"}
+          alt=""
           className="size-10 shrink-0 rounded object-cover"
           height={40}
           src={meta.thumbnailUrl}
@@ -1246,9 +1248,7 @@ function LinkMetaPreview({
         onClick={() => window.open(meta.url, "_blank", "noopener,noreferrer")}
         type="button"
       >
-        <p className="truncate text-xs font-medium">
-          {meta.title ?? "Untitled"}
-        </p>
+        <p className="truncate text-xs font-medium">{title}</p>
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span>{label}</span>
           {durationMinutes !== null && <span>{durationMinutes}m</span>}
@@ -1259,7 +1259,7 @@ function LinkMetaPreview({
       </button>
       {onRemove && (
         <button
-          aria-label={`Remove ${meta.title ?? "link"}`}
+          aria-label={`Remove ${title}`}
           className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           onClick={onRemove}
           type="button"

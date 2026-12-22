@@ -3,6 +3,7 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
+  getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
   URL_REGEX,
@@ -40,6 +41,7 @@ function isWebUrl(text: string): boolean {
 }
 
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
+  const title = getLinkTitle(meta);
   const providerLabel = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
@@ -50,7 +52,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
       <Pressable
         // Spoken as one link; "12m" would be read as meters.
         accessibilityLabel={[
-          meta.title ?? "Untitled",
+          title,
           providerLabel,
           durationMinutes === null ? null : spokenDuration(durationMinutes),
           words,
@@ -69,7 +71,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
         ) : null}
         <View className="min-w-0 flex-1">
           <Text className="text-base" numberOfLines={1}>
-            {meta.title ?? "Untitled"}
+            {title}
           </Text>
           <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
             {[
@@ -83,7 +85,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
         </View>
       </Pressable>
       <Pressable
-        accessibilityLabel={`Remove link ${meta.title ?? meta.url}`}
+        accessibilityLabel={`Remove link ${title}`}
         accessibilityRole="button"
         className="size-11 items-center justify-center active:opacity-50"
         onPress={onRemove}
