@@ -19,6 +19,7 @@ import {
   agendaListAtom,
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
+import { CalendarMissing } from "./calendar-missing";
 import { DayItemRow } from "./day-item-row";
 import { useDayItems } from "./use-day-items";
 
@@ -67,7 +68,7 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       ),
     [lastMonth, start, timeZone]
   );
-  const { isLoading, items } = useDayItems(windows);
+  const { items, missing } = useDayItems(windows);
   const sections = useMemo(
     () => daySections(agendaRows({ earlier: 0, items, later, start, today })),
     [items, later, start, today]
@@ -139,15 +140,6 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       ref={scrollRef}
     >
       <div className="relative mx-auto max-w-3xl px-2 pb-6">
-        {/* Beside the first heading, so rows don't move up when it goes. */}
-        {isLoading && later === AGENDA_PAGE_DAYS ? (
-          <p
-            className="text-muted-foreground absolute top-4 right-5 z-20 text-xs"
-            role="status"
-          >
-            Loading events…
-          </p>
-        ) : null}
         {sections.map(({ heading, rows }) => (
           <section data-day={heading.day.toString()} key={heading.key}>
             <DayHeading heading={heading} today={today} />
@@ -167,6 +159,7 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
             Show {AGENDA_PAGE_DAYS} more days
           </Button>
         </div>
+        <CalendarMissing className="sticky" missing={missing} />
       </div>
     </div>
   );

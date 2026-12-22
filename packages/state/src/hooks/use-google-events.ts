@@ -38,31 +38,45 @@ export function useGoogleEvents({
   // query's events keep their identity, and the result stays the same object
   // while nothing changed.
   const combine = useCallback(
-    (queries: UseQueryResult<GoogleEvent[]>[]) => ({
-      byQuery: Object.fromEntries(
-        sources.map(({ calendar, window }, index) => [
-          getGoogleEventsQueryKey(calendar, window).join("\u0000"),
-          {
-            accountId: calendar.accountId,
-            calendarId: calendar.calendarId,
-            events: queries[index]?.data,
-          },
-        ])
-      ),
-      failedMonths: windows
-        .map(({ timeMin }) => timeMin)
-        .filter((month) => {
-          const inMonth = queries.filter(
-            (_query, index) => sources[index]?.window.timeMin === month
+    (queries: UseQueryResult<GoogleEvent[]>[]) => {
+      const monthsWhere = (
+        test: (inMonth: UseQueryResult<GoogleEvent[]>[]) => boolean
+      ) =>
+        windows
+          .map(({ timeMin }) => timeMin)
+          .filter((month) =>
+            test(
+              queries.filter(
+                (_query, index) => sources[index]?.window.timeMin === month
+              )
+            )
           );
-          return inMonth.length > 0 && inMonth.every(hasFailedToLoad);
-        }),
-      isLoading: queries.some((query) => query.isLoading),
-    }),
+      return {
+        byQuery: Object.fromEntries(
+          sources.map(({ calendar, window }, index) => [
+            getGoogleEventsQueryKey(calendar, window).join("\u0000"),
+            {
+              accountId: calendar.accountId,
+              calendarId: calendar.calendarId,
+              events: queries[index]?.data,
+            },
+          ])
+        ),
+        failedMonths: monthsWhere(
+          (inMonth) => inMonth.length > 0 && inMonth.every(hasFailedToLoad)
+        ),
+        isLoading: queries.some((query) => query.isLoading),
+        loadingMonths: monthsWhere((inMonth) =>
+          inMonth.some(
+            (query) => query.data === undefined && !hasFailedToLoad(query)
+          )
+        ),
+      };
+    },
     [sources, windows]
   );
 
-  const { byQuery, failedMonths, isLoading } = useQueries({
+  const { byQuery, failedMonths, isLoading, loadingMonths } = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
       queryFn: async () =>
@@ -100,5 +114,7 @@ export function useGoogleEvents({
     /** The start of each month that none of the calendars could load. */
     failedMonths,
     isLoading,
+    /** Each month that waits for one or more of them. */
+    loadingMonths,
   };
 }

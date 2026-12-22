@@ -1,13 +1,20 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
 import { clientEnv } from "@kompose/env/client";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
+import { retryFailedQueries } from "@kompose/state/failed-queries";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { withTimeLimit } from "@kompose/state/time-limit";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
-import { notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
+import {
+  matchQuery,
+  notifyManager,
+  QueryCache,
+  QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 
@@ -44,19 +51,24 @@ export function createAppQueryClient({
           }
           return;
         }
-        if (suppressToasts) {
+        // Without a connection every query fails. The header says so, and the
+        // list and the calendar say what they couldn't load.
+        if (
+          suppressToasts ||
+          error instanceof TypeError ||
+          (matchQuery({ queryKey: TASKS_QUERY_KEY }, query) &&
+            query.state.data === undefined)
+        ) {
           return;
         }
-
-        const queryKey = query.queryKey;
-        toast.error(errorMessage(error), {
+        const message = errorMessage(error);
+        toast.error(message, {
           action: {
-            label: "retry",
-            onClick: () => {
-              // Retry only the failed query to avoid cascading refetches.
-              queryClient.invalidateQueries({ queryKey });
-            },
+            label: "Try again",
+            onClick: () => retryFailedQueries(queryClient),
           },
+          // Several that fail the same way say it once.
+          id: message,
         });
       },
     }),

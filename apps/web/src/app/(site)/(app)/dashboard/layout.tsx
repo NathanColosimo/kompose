@@ -12,6 +12,7 @@ import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
+import { ConnectionSign } from "@/components/connection-sign";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
@@ -183,7 +184,7 @@ export default function DashboardLayout({
       <AppHeader user={sessionUser} />
 
       <SidebarProvider
-        className="min-h-0 flex-1"
+        className="relative min-h-0 flex-1"
         style={
           {
             // Keep a stable left-sidebar width while the calendar region
@@ -208,6 +209,7 @@ export default function DashboardLayout({
             {children}
           </SidebarInset>
           <SidebarRight />
+          <ConnectionSign />
         </CalendarDndProvider>
       </SidebarProvider>
     </div>

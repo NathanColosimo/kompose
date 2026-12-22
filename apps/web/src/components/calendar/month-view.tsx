@@ -34,6 +34,7 @@ import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
+import { CalendarMissing } from "./calendar-missing";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
@@ -89,7 +90,7 @@ export function MonthView() {
     () => monthWindows(firstDay, lastDay, timeZone),
     [firstDay, lastDay, timeZone]
   );
-  const { items } = useDayItems(windows);
+  const { items, missing } = useDayItems(windows);
 
   // How many bars a day has room for, from the weeks' drawn height.
   const [weekHeight, setWeekHeight] = useState<number | null>(null);
@@ -162,7 +163,10 @@ export function MonthView() {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape from anywhere in the month, the grid or its list
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-    <div className="bg-background flex h-full flex-col" onKeyDown={closeList}>
+    <div
+      className="bg-background relative flex h-full flex-col"
+      onKeyDown={closeList}
+    >
       {/* Laid out as a flex column of 7-column grids, not as a table. One
           day is a Tab stop; the arrow keys move between them. */}
       <table
@@ -202,6 +206,7 @@ export function MonthView() {
           ))}
         </tbody>
       </table>
+      <CalendarMissing className="absolute inset-x-0" missing={missing} />
       {isListOpen ? (
         <DayList
           day={selected}

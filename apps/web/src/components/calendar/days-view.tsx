@@ -34,6 +34,7 @@ import {
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
 import { AllDayRow } from "./all-day-row";
+import { CalendarMissing } from "./calendar-missing";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
@@ -202,7 +203,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   }, []);
 
   const windows = useAtomValue(eventWindowsAtom);
-  const { items } = useDayItems(windows, visibleDays);
+  const { items, missing } = useDayItems(windows, visibleDays);
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
@@ -231,7 +232,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       : undefined;
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full">
+      <CalendarMissing className="absolute inset-x-0" missing={missing} />
       {/* Fixed time gutter column */}
       <div className="bg-background flex w-16 shrink-0 flex-col border-r">
         {/* Corner above the gutter: the time zone, and a label for the
