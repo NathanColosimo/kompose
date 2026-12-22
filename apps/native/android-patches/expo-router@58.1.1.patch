@@ -1,5 +1,5 @@
 diff --git a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
-index 751ee96650d9d5a4fba2d51a4a87e1d13d624052..55bc3977c1af7920592ee7c96264355632250c8f 100644
+index 751ee96..55bc397 100644
 --- a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
 +++ b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
 @@ -41,7 +41,8 @@ const NativeToolbarButton = (props)=>{
@@ -13,7 +13,7 @@ index 751ee96650d9d5a4fba2d51a4a87e1d13d624052..55bc3977c1af7920592ee7c962643556
              contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
          })
 diff --git a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
-index 88da15aa0e3a6086c42d24b1ad30e733a461ca51..913309ba33c0a3d7dae22ec6b61856fa2c2d7c17 100644
+index 88da15a..414f6cb 100644
 --- a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
 +++ b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
 @@ -38,6 +38,7 @@ function _react() {
@@ -34,14 +34,16 @@ index 88da15aa0e3a6086c42d24b1ad30e733a461ca51..913309ba33c0a3d7dae22ec6b61856fa
              size: 24,
              contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
          })
-@@ -286,6 +288,7 @@ const NativeToolbarMenuAction = (props)=>{
-         props.unstable_keepPresented,
-         closeMenu
-     ]);
+@@ -274,7 +276,8 @@ const NativeToolbarMenuAction = (props)=>{
+         count: 1
+     };
+     const toolbarColors = (0, _context.useToolbarColors)();
+-    const tintColor = props.destructive ? (0, _defaults.DEFAULT_DESTRUCTIVE_COLOR)() : toolbarColors.tintColor ?? (0, _defaults.DEFAULT_TOOLBAR_TINT_COLOR)();
 +    const { colors: theme } = (0, _useTheme.useTheme)();
-     const areChildrenString = typeof props.children === 'string';
-     const label = areChildrenString ? props.children : (0, _children.getFirstChildOfType)(props.children, _primitives.Label)?.props.children ?? '';
-     if (props.hidden) return null;
++    const tintColor = props.destructive ? theme.notification : toolbarColors.tintColor ?? (0, _defaults.DEFAULT_TOOLBAR_TINT_COLOR)();
+     const backgroundColor = toolbarColors.backgroundColor ?? (0, _defaults.DEFAULT_TOOLBAR_BACKGROUND_COLOR)();
+     const handleClick = (0, _react().useCallback)(()=>{
+         props.onPress?.();
 @@ -306,12 +309,10 @@ const NativeToolbarMenuAction = (props)=>{
              colors: {
                  textColor: tintColor,

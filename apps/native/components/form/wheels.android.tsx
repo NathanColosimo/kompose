@@ -68,11 +68,12 @@ export const FormWheel: typeof Ios.FormWheel = ({
   options,
   value,
 }) => {
-  const chosen = options.findIndex((option) => option.value === value);
-  // The list goes to a value set elsewhere, and stays put for one picked in it.
-  const [shown, setShown] = useState({ at: chosen, value });
+  const at = options.findIndex((option) => option.value === value);
+  // The list goes to a value set elsewhere, and stays put for one picked in
+  // it: a duration that isn't a step leaves `options` once another is picked.
+  const [shown, setShown] = useState({ at, options, value });
   if (value !== shown.value) {
-    setShown({ at: chosen, value });
+    setShown({ at, options, value });
   }
   return (
     <ScrollView
@@ -82,13 +83,13 @@ export const FormWheel: typeof Ios.FormWheel = ({
       // offset to that.
       style={{ flexShrink: 0, height: LIST_PT }}
     >
-      {options.map((option, index) => (
+      {shown.options.map((option) => (
         <Pressable
           accessibilityRole="radio"
-          accessibilityState={{ checked: index === chosen }}
+          accessibilityState={{ checked: option.value === value }}
           className={cn(
             "mx-2 flex-row items-center justify-between rounded-xl px-3",
-            index === chosen ? VALUE_FILL : "active:opacity-60"
+            option.value === value ? VALUE_FILL : "active:opacity-60"
           )}
           key={option.value}
           onPress={() => {
@@ -98,7 +99,7 @@ export const FormWheel: typeof Ios.FormWheel = ({
           style={{ height: ROW_PT }}
         >
           <Text className="text-[17px]">{option.label}</Text>
-          {index === chosen ? <Icon as={Check} size={18} /> : null}
+          {option.value === value ? <Icon as={Check} size={18} /> : null}
         </Pressable>
       ))}
     </ScrollView>
