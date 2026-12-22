@@ -215,15 +215,27 @@ export function TaskEditPopover({
     setOverId(null);
     setIsAddingSubtask(false);
   }, []);
-  const { isAsking, leave, question } = useDiscardQuestion();
   // Each form on show or underneath says whether it has unsaved changes.
   const taskChangedRef = useRef<(() => boolean) | null>(null);
   const overChangedRef = useRef<(() => boolean) | null>(null);
   const subtaskChangedRef = useRef<(() => boolean) | null>(null);
+  const { isAsking, leave, onLeave, question } = useDiscardQuestion({
+    discard: handleCancel,
+    hasChanges: () =>
+      [taskChangedRef, overChangedRef, subtaskChangedRef].some((ref) =>
+        ref.current?.()
+      ),
+  });
   const leaveSubtask = () =>
-    leave(subtaskChangedRef.current?.(), () => setIsAddingSubtask(false));
+    leave({
+      discard: () => setIsAddingSubtask(false),
+      hasChanges: () => subtaskChangedRef.current?.(),
+    });
   const leaveOver = (id: string) =>
-    leave(overChangedRef.current?.(), () => showTask(id));
+    leave({
+      discard: () => showTask(id),
+      hasChanges: () => overChangedRef.current?.(),
+    });
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   // Radix types the trigger as a button; the child here can be any element.
@@ -284,18 +296,10 @@ export function TaskEditPopover({
           } else if (over) {
             leaveOver(task.id);
           } else {
-            leave(taskChangedRef.current?.(), handleCancel);
+            leave();
           }
         }}
-        onInteractOutside={(e) => {
-          e.preventDefault();
-          leave(
-            [taskChangedRef, overChangedRef, subtaskChangedRef].some((ref) =>
-              ref.current?.()
-            ),
-            handleCancel
-          );
-        }}
+        onInteractOutside={onLeave}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
         // A phone has no room beside the task, and Radix only slides a side
@@ -336,6 +340,7 @@ export function TaskEditPopover({
                 { dueDate: null, startDate: today },
                 shown
               )}
+              isAsking={isAsking}
               onCreated={() => setIsAddingSubtask(false)}
               parent={shown}
             />
@@ -829,6 +834,7 @@ export function TaskCreateForm({
   createInteropRef,
   hasChangesRef,
   initialValues,
+  isAsking = false,
   submitRef,
   onCreated,
   parent,
@@ -836,6 +842,8 @@ export function TaskCreateForm({
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   hasChangesRef: Ref<() => boolean>;
   initialValues: Partial<TaskFormValues>;
+  /** "Discard changes?" is up, over the form. */
+  isAsking?: boolean;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
@@ -917,7 +925,7 @@ export function TaskCreateForm({
       e.preventDefault();
       submit();
     },
-    { enabled: Boolean(onCreated), enableOnFormTags: true },
+    { enabled: Boolean(onCreated) && !isAsking, enableOnFormTags: true },
     [submit]
   );
   useImperativeHandle(submitRef, () => submit);

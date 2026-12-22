@@ -144,6 +144,7 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
+  eventFormChanged,
   eventForScope,
   eventScopeSubject,
   eventStartDay,
@@ -912,12 +913,11 @@ export function EventEditPopover({
     }
   }, [setOpen]);
 
-  const { isAsking, leave, question } = useDiscardQuestion();
   const hasChangesRef = useRef<(() => boolean) | null>(null);
-  const handleLeave = (e: Event) => {
-    e.preventDefault();
-    leave(!isSaving && hasChangesRef.current?.(), handleCancel);
-  };
+  const { isAsking, onLeave, question } = useDiscardQuestion({
+    discard: handleCancel,
+    hasChanges: () => !isSaving && hasChangesRef.current?.(),
+  });
 
   const handleSave = useCallback(() => {
     if (savingRef.current) {
@@ -1033,13 +1033,13 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
-          onEscapeKeyDown={handleLeave}
+          onEscapeKeyDown={onLeave}
           // Clicks in the scope dialog over the editor land outside it.
           onInteractOutside={(e) => {
             if (scopeDialogOpen) {
               e.preventDefault();
             } else {
-              handleLeave(e);
+              onLeave(e);
             }
           }}
           // Editing, focus goes to the editor itself rather than its title
@@ -2559,29 +2559,13 @@ export function EventEditForm({
 
   // Against what the form opened with, so an edit put back is no change.
   // (Save counts any edit.)
-  useImperativeHandle(hasChangesRef, () => () => {
-    const values = getValues();
-    // The repeat is compared below, by what it means. The exact moments are
-    // gone once a time is edited, even one put back.
-    const shown = (form: EventFormValues) =>
-      JSON.stringify({
-        ...form,
-        endMoment: null,
-        recurrence: null,
-        startMoment: null,
-      });
-    return (
-      values.selectedCalendarId !== calendarId ||
+  useImperativeHandle(
+    hasChangesRef,
+    () => () =>
+      getValues("selectedCalendarId") !== calendarId ||
       pendingConference !== null ||
-      (hasUserEditedRef.current &&
-        (shown(values) !== shown(initialValues) ||
-          repeatChanged({
-            edited: true,
-            recurrence: values.recurrence,
-            source: initialValues.recurrence,
-          })))
-    );
-  });
+      (hasUserEditedRef.current && eventFormChanged(initialValues, getValues()))
+  );
 
   // The times handed to the Task tab: a reading that lands while it's open
   // isn't what the Task tab hands back.
