@@ -270,7 +270,9 @@
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     @apply overscroll-contain;
     position: fixed;
-    inset: auto 0 var(--keyboard);
+    /* Never above the screen: turned with the keyboard up, Safari reports
+       less room than the 3rem a sheet keeps. */
+    inset: auto 0 min(var(--keyboard), 100dvh - 3rem);
     width: 100%;
     /* !important: an editor can also limit itself inline, by the room beside
        its block. */
