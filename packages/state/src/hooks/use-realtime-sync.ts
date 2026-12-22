@@ -179,6 +179,7 @@ export function useRealtimeSync({
     let lostTimer: ReturnType<typeof setTimeout> | undefined;
     let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let connection: AbortController | undefined;
+    let keepsConnection = false;
 
     const disconnect = () => {
       clearTimeout(reconnectTimer);
@@ -191,7 +192,12 @@ export function useRealtimeSync({
       stopListening?.();
       stopListening = afterSilence(seconds, () => {
         failWaitingRequests();
-        renewConnections?.();
+        // Every second time at most: on a very slow line setting up a
+        // connection takes longer than a try, and the next one can use it.
+        if (!keepsConnection) {
+          renewConnections?.();
+        }
+        keepsConnection = !keepsConnection;
         disconnect();
       });
     };
@@ -251,6 +257,7 @@ export function useRealtimeSync({
 
     const handleEvent = async (event: SyncEvent, signal: AbortSignal) => {
       heardFromServer();
+      keepsConnection = false;
       disconnectAfterSilence(SILENCE_LIMIT_S);
       stopLostTimer();
       if (hasMissedChanges) {

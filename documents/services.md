@@ -254,7 +254,9 @@ The handlers' logic is `routers/google-cal/service.ts`.
   `timeoutIntervalForRequest` were tried, and don't. Expo's fetch has no way
   to replace its session, so `patches/expo@*.patch` adds
   `renewConnections`, which the app calls when it takes a connection for
-  dead. When Expo is updated, make the patch again with `bun patch`.
+  dead. When Expo is updated, make the patch again with `bun patch`, and
+  check that `expo` is still built from source. The test reads the source, so
+  it can't see that a ready-made build leaves the patch out.
 - **`publishToUser` is best effort:** a failure is logged as
   `SYNC_PUBLISH_ERROR` and never fails the caller.
 

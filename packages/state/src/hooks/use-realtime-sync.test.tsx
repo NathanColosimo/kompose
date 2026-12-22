@@ -434,6 +434,35 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   expect(call).toHaveBeenCalledTimes(4);
 });
 
+test("keeps a new connection for the try after it, as a slow line may still be setting it up", async () => {
+  const { advance, call, renewConnections, send, streams } = await setup();
+  const openStream = call.getMockImplementation();
+  call.mockImplementation(
+    (_path, _input, { signal }) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      })
+  );
+  await act(() => streams[0]?.close());
+  // Tries after 1, 2 and 4 seconds, each given up after 12.
+  for (const [wait, renewed] of [
+    [1, 1],
+    [2, 1],
+    [4, 2],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: each try follows the last.
+    await advance(wait * 1000);
+    await advance(12_000);
+    expect(renewConnections).toHaveBeenCalledTimes(renewed);
+  }
+
+  call.mockImplementation(openStream as NonNullable<typeof openStream>);
+  await advance(8000);
+  await send();
+  await advance(20_000);
+  expect(renewConnections).toHaveBeenCalledTimes(3);
+});
+
 test("waits longer each time a stream ends right after it opened", async () => {
   const { advance, call, send, streams } = await setup();
   for (const seconds of [1, 2, 4]) {
