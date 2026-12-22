@@ -5,6 +5,7 @@ import type {
   CreateTaskInput,
   DeleteScope,
   Task,
+  TaskChanges,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
@@ -17,9 +18,11 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
+import type { Mutation, QueryClient } from "@tanstack/react-query";
 import {
   keepPreviousData,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -34,8 +37,9 @@ import {
   TASKS_QUERY_KEY,
   tasksQueryOptions,
 } from "../atoms/tasks";
+import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
-import type { HeldSave } from "../held-save";
+import { errorMessage } from "../errors";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
@@ -52,6 +56,9 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
  */
 const IN_ORDER = { id: "task-update" };
 
+/** A notice's "Try again" can be pressed hours later, and sends it from here. */
+const KEPT = Number.POSITIVE_INFINITY;
+
 /** What a write does to the task list, and the list it did it to. */
 interface ListChange {
   before: Task[] | undefined;
@@ -62,7 +69,83 @@ interface ListChange {
  * A new task comes with its ID, so it can be changed before the server has
  * it, and sending it again never makes a second one.
  */
-type CreateTaskVariables = CreateTaskInput & HeldSave & { id: string };
+type CreateTaskVariables = CreateTaskInput & {
+  /** The notice's title, unless the task's own has changed since. */
+  failureMessage?: string;
+  id: string;
+  /** Says a failure in place of the app's notice. */
+  onFail?: StateConfig["notifyError"];
+};
+
+/** An edit, or without `task` a delete. */
+type TaskChange = Pick<TaskUpdateVariables, "id" | "scope"> & {
+  task?: TaskChanges;
+};
+
+/** A change to a task that couldn't be added. The add's failure says it. */
+class NeverAddedError extends Error {}
+
+const isListed = (queryClient: QueryClient, id: string) =>
+  queryClient
+    .getQueryData<Task[]>(TASKS_QUERY_KEY)
+    ?.some((task) => task.id === id);
+
+/** The add that makes the task, on its own or as a day of a new repeat. */
+const addOf = (queryClient: QueryClient, id: string) =>
+  queryClient.getMutationCache().find<Task[], Error, CreateTaskVariables>({
+    mutationKey: TASK_CREATE_KEY,
+    predicate: ({ state }) =>
+      isMadeWith(id, (state.variables as CreateTaskVariables).id),
+  });
+
+/** The edits and deletes of what an add makes, in order. */
+const changesSince = (queryClient: QueryClient, addId: string) =>
+  queryClient.getMutationCache().findAll({
+    mutationKey: TASK_WRITE_KEY,
+    predicate: ({ options, state }) => {
+      const { id } = state.variables as { id?: string };
+      return (
+        options.mutationKey !== TASK_CREATE_KEY &&
+        id !== undefined &&
+        isMadeWith(id, addId)
+      );
+    },
+  });
+
+/**
+ * Sends an add that failed again, and after it the changes made to the task
+ * since. Does nothing for a task that was added.
+ */
+function addAgain(queryClient: QueryClient, id: string) {
+  const add = addOf(queryClient, id);
+  if (!(add?.state.error && add.state.variables)) {
+    return;
+  }
+  const { id: addId, parentTaskId } = add.state.variables;
+  if (parentTaskId) {
+    addIfLost(queryClient, parentTaskId);
+  }
+  const cache = queryClient.getMutationCache();
+  // Also those still in the queue: they come after the older ones.
+  const changes = changesSince(queryClient, addId).filter(
+    ({ state }) => state.error || state.isPaused
+  );
+  for (const write of [add as Mutation, ...changes]) {
+    cache.remove(write);
+    cache
+      .build(queryClient, write.options)
+      .execute(write.state.variables)
+      // Each says its own failure.
+      .catch(() => undefined);
+  }
+}
+
+/** One that failed and is listed was made: only its answer was lost. */
+function addIfLost(queryClient: QueryClient, id: string) {
+  if (!isListed(queryClient, id)) {
+    addAgain(queryClient, id);
+  }
+}
 
 interface SubtaskOrder {
   parentTaskId: string;
@@ -90,6 +173,21 @@ export function useTasksQuery<T = Task[]>(
     placeholderData: keepPreviousData,
     ...options,
   });
+}
+
+/** Whether the task couldn't be added. A change to it adds it again. */
+export function useIsNeverAdded(id: string | undefined) {
+  const failed = useMutationState({
+    filters: {
+      mutationKey: TASK_CREATE_KEY,
+      predicate: ({ state }) =>
+        id !== undefined &&
+        isMadeWith(id, (state.variables as CreateTaskVariables).id),
+      status: "error",
+    },
+    select: ({ mutationId }) => mutationId,
+  });
+  return failed.length > 0;
 }
 
 /**
@@ -152,40 +250,68 @@ export function useTaskMutations() {
    * deletes are `IN_ORDER`, so they come after it. They would never end waiting
    * for one that's tried again behind them.
    */
-  const tasksMade = (ids: (string | null | undefined)[]) =>
-    Promise.allSettled(
-      queryClient
-        .getMutationCache()
-        .findAll({
-          mutationKey: TASK_CREATE_KEY,
-          predicate: ({ state }) => {
-            const { id } = state.variables as CreateTaskVariables;
-            return ids.some((each) => each && isMadeWith(each, id));
-          },
-          status: "pending",
+  const tasksMade = async (ids: (string | null | undefined)[]) => {
+    try {
+      await Promise.all(
+        ids.map(async (id) => {
+          const add = id && addOf(queryClient, id);
+          if (!add || (add.state.error && isListed(queryClient, id))) {
+            return;
+          }
+          await add.continue();
+          if (add.state.error) {
+            throw add.state.error;
+          }
         })
-        .map((making) => making.continue())
-    );
+      );
+    } catch (error) {
+      throw new NeverAddedError(errorMessage(error), { cause: error });
+    }
+  };
 
   const createTask = useMutation({
+    gcTime: KEPT,
     mutationKey: TASK_CREATE_KEY,
     mutationFn: async ({
       failureMessage: _failureMessage,
+      onFail: _onFail,
       ...task
     }: CreateTaskVariables) => {
+      if (task.parentTaskId) {
+        addIfLost(queryClient, task.parentTaskId);
+      }
       await tasksMade([task.parentTaskId]);
       return await orpc.tasks.create(task);
     },
     onError: (err, variables, context) => {
-      const { description, failureMessage, title } = variables;
-      if (failureMessage !== null) {
-        notifyError?.(err, {
-          notes: description,
-          title: failureMessage ?? `Couldn't add “${title}”`,
-          tryAgain: () => createTask.mutate(variables),
-        });
-      }
       redo(context);
+      const { failureMessage, id, onFail = notifyError } = variables;
+      const later = changesSince(queryClient, id)
+        .map(({ state }) => state.variables as TaskChange)
+        // A later day's own words aren't the task's.
+        .filter((change) => change.id === id);
+      if (
+        later.some(
+          ({ scope, task }) =>
+            !(task || (scope === "this" && variables.recurrence))
+        )
+      ) {
+        // Deleted since, so it's no news.
+        return;
+      }
+      const changes: TaskChanges = Object.assign(
+        {},
+        ...later.map(({ task }) => task)
+      );
+      const { description, title } = { ...variables, ...changes };
+      onFail?.(err, {
+        changes: later.length > 0 ? changes : undefined,
+        notes: description,
+        title:
+          (title === variables.title && failureMessage) ||
+          `Couldn't add “${title}”`,
+        tryAgain: () => addAgain(queryClient, id),
+      });
     },
     onMutate: (task: CreateTaskVariables) => {
       const now = Temporal.Now.instant();
@@ -249,6 +375,7 @@ export function useTaskMutations() {
   });
 
   const updateTask = useMutation({
+    gcTime: KEPT,
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
     mutationFn: async (input: TaskUpdateVariables) => {
@@ -257,6 +384,9 @@ export function useTaskMutations() {
     },
     onError: (err, variables, context) => {
       redo(context);
+      if (err instanceof NeverAddedError) {
+        return;
+      }
       const { id, task } = variables;
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
@@ -361,6 +491,7 @@ export function useTaskMutations() {
       if (question) {
         setQuestion(question);
       } else {
+        addIfLost(queryClient, update.id);
         sendUpdate(update);
       }
     },
@@ -372,12 +503,13 @@ export function useTaskMutations() {
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
     mutationFn: async (input: SubtaskOrder) => {
-      await tasksMade(input.subtaskIds);
+      // One that couldn't be added is no reason to drop the others' order.
+      await tasksMade(input.subtaskIds).catch(() => undefined);
       return await orpc.tasks.reorderSubtasks(input);
     },
     onError: (err, _variables, context) => {
-      notifyError?.(err);
       redo(context);
+      notifyError?.(err);
     },
     onMutate: ({ subtaskIds }: SubtaskOrder) =>
       changeList((tasks) =>
@@ -396,12 +528,17 @@ export function useTaskMutations() {
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
-      await tasksMade([id]);
-      return await orpc.tasks.delete({ id, scope });
+      // Sent even if the add failed, as only its answer may have been lost.
+      const failed = await tasksMade([id]).catch((error: Error) => error);
+      return await orpc.tasks.delete({ id, scope }).catch((error) => {
+        throw failed ?? error;
+      });
     },
     onError: (err, _variables, context) => {
-      notifyError?.(err);
       redo(context);
+      if (!(err instanceof NeverAddedError)) {
+        notifyError?.(err);
+      }
     },
     // What the server deletes.
     onMutate: ({ id, scope }: { id: string; scope: DeleteScope }) =>

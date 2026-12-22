@@ -1,7 +1,10 @@
 import { expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { stateConfigAtom } from "@kompose/state/config";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -23,16 +26,23 @@ mock.module("react-native", () => ({
 }));
 const back = mock();
 const push = mock();
+let page: { params: { id: string } } | undefined;
+const otherPage = { params: { id: "other" } };
 mock.module("expo-router", () => ({
   router: { back, push },
   useNavigationContainerRef: () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
+    getRootState: () => ({
+      routes: [{ state: { routes: page ? [page, otherPage] : [] } }],
+    }),
   }),
 }));
 const { newEventDraft, useEventEditor } = await import(
   "@/hooks/use-event-editor"
 );
-const { newTaskDraft, useTaskEditor } = await import("@/hooks/use-task-editor");
+const { draftFromTask, newTaskDraft, useTaskEditor } = await import(
+  "@/hooks/use-task-editor"
+);
 const { failedAddAtom } = await import("./failed-add");
 
 const day = Temporal.PlainDate.from("2026-11-09");
@@ -63,14 +73,35 @@ const task = {
   parentTaskId: "trip",
   without,
 };
-function NewTask({ onCreate }: { onCreate?: OnCreate }) {
+let changeTask: ReturnType<typeof useTaskMutations>["updateTaskOrAsk"];
+function NewTask({
+  failedId,
+  onCreate,
+}: {
+  failedId?: string;
+  onCreate?: OnCreate;
+}) {
+  ({ updateTaskOrAsk: changeTask } = useTaskMutations());
   ({ save } = useTaskEditor({
     ...task,
+    failedId,
     editsState: useState<TaskEdits>(task.edits),
     onClose: () => undefined,
     onCreate,
     reading,
     task: null,
+  }));
+  return null;
+}
+
+let hasChanges: boolean;
+function TaskPage({ task: opened }: { task: Task }) {
+  ({ hasChanges, save } = useTaskEditor({
+    editsState: useState<TaskEdits>({}),
+    initialDraft: draftFromTask(opened),
+    onClose: () => undefined,
+    reading: null,
+    task: opened,
   }));
   return null;
 }
@@ -93,32 +124,47 @@ function NewEvent({ onCreate }: { onCreate?: OnCreate }) {
   return null;
 }
 
+function draw(
+  {
+    client,
+    store,
+  }: { client: QueryClient; store: ReturnType<typeof createStore> },
+  editor: ReactElement
+) {
+  render(
+    <Provider store={store}>
+      <QueryClientProvider client={client}>{editor}</QueryClientProvider>
+    </Provider>
+  );
+}
+
 let save: () => void;
+let isOnline = false;
 /** Adds what an editor holds while every request fails. */
 function failToAdd(editor: ReactElement) {
-  const calls: (string | undefined)[] = [];
+  const calls: { input: { id: string }; name: string | undefined }[] = [];
+  const client = new QueryClient();
+  isOnline = false;
+  page = undefined;
   const notifyError = mock();
   const store = createStore();
   store.set(timezoneAtom, "UTC");
   store.set(stateConfigAtom, {
     notifyError,
     orpc: createORPCClient<AppRouterClient>({
-      call(path) {
-        calls.push(path.at(-1));
-        return Promise.reject(new Error("fetch failed: offline"));
+      call(path, input) {
+        const sent = input as { id: string };
+        calls.push({ input: sent, name: path.at(-1) });
+        return isOnline
+          ? Promise.resolve([{ ...sent, tags: [] }])
+          : Promise.reject(new Error("fetch failed: offline"));
       },
     }),
   });
   alert.mockReset();
-  render(
-    <Provider store={store}>
-      <QueryClientProvider client={new QueryClient()}>
-        {editor}
-      </QueryClientProvider>
-    </Provider>
-  );
+  draw({ client, store }, editor);
   save();
-  return { calls, notifyError, store };
+  return { calls, client, notifyError, store };
 }
 
 test.each([
@@ -132,21 +178,96 @@ test.each([
     back.mockClear();
     const { calls, notifyError, store } = failToAdd(<Editor />);
     for (const answer of ["Try again", "Keep editing"]) {
-      alert.mockImplementationOnce((_title, _message, buttons) =>
-        buttons?.find(({ text }) => text === answer)?.onPress?.()
-      );
+      alert.mockImplementationOnce((_title, _message, buttons) => {
+        // Nobody presses it before the add counts as failed.
+        setTimeout(() =>
+          buttons?.find(({ text }) => text === answer)?.onPress?.()
+        );
+      });
     }
     expect(await opened.promise).toBe("/failed-add");
-    expect(calls.filter((name) => name === "create")).toHaveLength(2);
+    expect(calls.filter(({ name }) => name === "create")).toHaveLength(2);
     expect(alert.mock.lastCall?.[1]).toBe(
       "Couldn't reach Kompose. Check your connection and try again."
     );
-    expect(store.get(failedAddAtom)).toEqual(typed);
+    expect(store.get(failedAddAtom)).toMatchObject(typed);
     // Said once, and not under the sheet that was open.
     expect(notifyError).not.toHaveBeenCalled();
     expect(back).toHaveBeenCalledTimes(1);
   }
 );
+
+test("a failed add opens with what was changed in the task since, and saving it never makes a second one", async () => {
+  const opened = Promise.withResolvers<string>();
+  push.mockImplementationOnce(opened.resolve);
+  const { calls, client, store } = failToAdd(<NewTask />);
+  alert.mockImplementationOnce((_title, _message, buttons) =>
+    buttons?.find(({ text }) => text === "Keep editing")?.onPress?.()
+  );
+  const [add] = client.getMutationCache().getAll();
+  const failedId =
+    (add?.state.variables as { id: string } | undefined)?.id ?? "";
+  const changes = {
+    startDate: day.add({ days: 1 }),
+    title: "Book the night ferry",
+  };
+  changeTask({
+    id: failedId,
+    scope: "this",
+    task: changes,
+  });
+  await opened.promise;
+  expect(store.get(failedAddAtom)).toEqual({
+    ...task,
+    edits: { ...task.edits, ...changes },
+    failedId,
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(alert.mock.calls.map(([title]) => title)).toEqual([
+    "Couldn't add “Book the night ferry”",
+  ]);
+
+  isOnline = true;
+  calls.length = 0;
+  draw({ client, store }, <NewTask failedId={failedId} />);
+  save();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(
+    calls.filter(({ name }) => name === "create").map(({ input }) => input.id)
+  ).toEqual([failedId]);
+});
+
+test("Keep editing stays on a task's page that's open, and saving adds it", async () => {
+  const answered = Promise.withResolvers<void>();
+  const { calls, client, store } = failToAdd(<NewTask />);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, []);
+  const created = () =>
+    calls.filter(({ name }) => name === "create").map(({ input }) => input);
+  alert.mockImplementationOnce((_title, _message, buttons) => {
+    page = { params: { id: created()[0]?.id ?? "" } };
+    setTimeout(() => {
+      buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
+      answered.resolve();
+    });
+  });
+  push.mockClear();
+  await answered.promise;
+  expect(push).not.toHaveBeenCalled();
+
+  isOnline = true;
+  draw(
+    { client, store },
+    <TaskPage task={{ ...(created()[0] as Task), tags: [] }} />
+  );
+  expect(hasChanges).toBe(true);
+  save();
+  await new Promise((resolve) => setTimeout(resolve));
+  const [first, again] = created();
+  expect(again).toEqual(first);
+  expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toMatchObject([
+    { id: first?.id, title: "Book the ferry" },
+  ]);
+});
 
 test.each([
   { Editor: NewTask, kind: "task" },

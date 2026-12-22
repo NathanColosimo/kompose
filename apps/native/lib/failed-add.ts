@@ -13,6 +13,7 @@ type Typed = { without: ReadonlySet<string> } & (
   | { edits: EventEdits; initialDraft: EventDraft; kind: "event" }
   | {
       edits: TaskEdits;
+      failedId?: string;
       initialDraft: TaskDraft;
       kind: "task";
       parentTaskId: string | null;
@@ -25,18 +26,20 @@ export const failedAddAtom = atom<Typed | null>(null);
 /**
  * Says a task or an event wasn't added. Its page or composer has closed, so
  * what was typed opens on a page of its own: the composer may hold the next
- * one by now.
+ * one by now. A task opened since is still on its page, with what's typed there.
  */
 export function useAskFailedAdd() {
   const setFailedAdd = useSetAtom(failedAddAtom);
   const navigation = useNavigationContainerRef();
   return ({
     error,
+    id,
     onRetry,
     title,
     typed,
   }: {
     error: Error;
+    id?: string;
     onRetry: () => void;
     title: string;
     typed: Typed;
@@ -44,6 +47,13 @@ export function useAskFailedAdd() {
     Alert.alert(`Couldn't add “${title}”`, errorMessage(error), [
       {
         onPress: () => {
+          // Another page can lie over it. Expo Router's own route holds them.
+          const pages = navigation.getRootState().routes[0]?.state?.routes as
+            | { params?: { id?: string } }[]
+            | undefined;
+          if (id && pages?.some(({ params }) => params?.id === id)) {
+            return;
+          }
           Keyboard.dismiss();
           setFailedAdd(typed);
           // The page would open under a sheet, unseen.

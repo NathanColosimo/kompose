@@ -357,12 +357,14 @@ export function TaskEditor({
 /** `without` is what was taken off the title's reading (`readingWithout`). */
 export function NewTaskEditor({
   edits,
+  failedId,
   initialDraft,
   parentTaskId,
   without,
 }: {
   /** What the page opens with already typed and set. */
   edits: TaskEdits;
+  failedId?: string;
   initialDraft: TaskDraft;
   parentTaskId: string | null;
   without: ReadonlySet<string>;
@@ -377,6 +379,7 @@ export function NewTaskEditor({
   return (
     <TaskForm
       editsState={editsState}
+      failedId={failedId}
       initialDraft={initialDraft}
       // With a title, the page is opened for the fields under it.
       opensTyping={!edits.title}
@@ -389,6 +392,7 @@ export function NewTaskEditor({
 
 function TaskForm({
   editsState,
+  failedId,
   initialDraft,
   opensTyping,
   parentTaskId,
@@ -396,6 +400,7 @@ function TaskForm({
   task,
 }: {
   editsState: [TaskEdits, React.Dispatch<React.SetStateAction<TaskEdits>>];
+  failedId?: string;
   initialDraft: TaskDraft;
   /** The page opens with its title focused and the keyboard up. */
   opensTyping: boolean;
@@ -425,6 +430,7 @@ function TaskForm({
     updateDraft,
   } = useTaskEditor({
     editsState,
+    failedId,
     initialDraft,
     onClose: () => leave(),
     parentTaskId,

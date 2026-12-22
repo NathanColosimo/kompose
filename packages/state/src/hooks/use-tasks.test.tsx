@@ -1,6 +1,10 @@
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
+import type {
+  CreateTaskInput,
+  Task,
+  TaskChanges,
+} from "@kompose/api/routers/task/contract";
 import { dayId } from "@kompose/api/routers/task/series";
 import { createORPCClient } from "@orpc/client";
 import {
@@ -239,14 +243,14 @@ test.each([
   }
 );
 
-test("an add with no message says nothing: its caller does", async () => {
+test("an add whose caller says it doesn't show the app's notice", async () => {
   const notifyError = mock();
+  const onFail = mock();
   await renderRow(() => Promise.reject(new Error("offline")), notifyError);
   await act(async () => {
-    await createTask
-      .mutateAsync({ ...ADD, failureMessage: null })
-      .catch(() => undefined);
+    await createTask.mutateAsync({ ...ADD, onFail }).catch(() => undefined);
   });
+  expect(onFail).toHaveBeenCalledTimes(1);
   expect(notifyError).not.toHaveBeenCalled();
 });
 
@@ -763,6 +767,143 @@ test("a repeat that failed can be tried again behind edits to its later days", a
   await act(() => saves[1]?.resolve([]));
   await act(() => saves[2]?.resolve([]));
   expect(saves).toHaveLength(4);
+});
+
+const naming = (id: string, title: string) =>
+  ({ id, scope: "this", task: { title } }) as const;
+/** Adds "mom" on a server that is offline until `isOnline`. */
+async function addOffline(more?: Partial<CreateTaskInput>) {
+  const server = { isOnline: false, sent: [] as unknown[] };
+  const notifyError = mock((_error: Error, _failed?: FailedSave) => undefined);
+  const client = await renderRow((path, input) => {
+    server.sent.push([path[1], input]);
+    return server.isOnline
+      ? new Promise(() => undefined)
+      : Promise.reject(new Error("offline"));
+  }, notifyError);
+  client.setQueryData(TASKS_QUERY_KEY, []);
+  createTask.mutate({ id: "mom", title: "mom", ...more });
+  return {
+    /** The add's answer was lost: the server has the task, and lists it. */
+    list: (...tasks: Task[]) => client.setQueryData(TASKS_QUERY_KEY, tasks),
+    notices: () => notifyError.mock.calls.map(([, failed]) => failed),
+    server,
+    shown: () =>
+      client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.map(describeTask),
+  };
+}
+
+test("an add that fails says so once, with what was changed since, and Try again sends it all", async () => {
+  const { notices, server, shown } = await addOffline();
+  await act(() => {
+    updateTask.mutate({
+      id: "mom",
+      scope: "this",
+      task: { description: "About Sunday", title: "Call mom" },
+    });
+    updateTask.mutate({ id: "mom", scope: "this", task: { status: "done" } });
+  });
+  expect(notices()).toMatchObject([
+    {
+      changes: { status: "done" },
+      notes: "About Sunday",
+      title: "Couldn't add “Call mom”",
+    },
+  ]);
+  expect(shown()).toEqual([]);
+  expect(server.sent).toEqual([["create", { id: "mom", title: "mom" }]]);
+
+  server.isOnline = true;
+  await act(() => notices()[0]?.tryAgain());
+  expect(shown()).toEqual(["Call mom done"]);
+});
+
+test("a task deleted before its add failed is no news, and is deleted if it was made after all", async () => {
+  const { notices, server } = await addOffline();
+  await act(() => {
+    deleteTask.mutate({ id: "mom", scope: "this" });
+  });
+  expect(notices()).toEqual([]);
+  expect(server.sent.at(-1)).toEqual(["delete", { id: "mom", scope: "this" }]);
+});
+
+test("one day deleted from a repeat doesn't hide that the repeat wasn't added", async () => {
+  const { notices } = await addOffline(DAILY);
+  await act(() => {
+    deleteTask.mutate({ id: "mom", scope: "this" });
+  });
+  expect(notices()).toMatchObject([{ title: "Couldn't add “mom”" }]);
+});
+
+test("a task whose add only lost its answer can be changed, without its old changes", async () => {
+  const { list, notices, server } = await addOffline();
+  await act(() => updateTask.mutate(naming("mom", "Call mom")));
+  expect(notices()).toHaveLength(1);
+  server.isOnline = true;
+  server.sent = [];
+  list(makeTask("mom"));
+  await act(() => updateTaskOrAsk(naming("mom", "Mom's day")));
+  expect(server.sent).toEqual([["update", naming("mom", "Mom's day")]]);
+});
+
+test("an add that fails again while another task is being saved says so again, with its changes", async () => {
+  const { list, notices, server, shown } = await addOffline();
+  await act(() => undefined);
+  list(makeTask("milk"));
+  server.isOnline = true;
+  await act(() => updateTask.mutate(naming("milk", "oat milk")));
+  server.isOnline = false;
+  await act(() => updateTaskOrAsk(naming("mom", "Call mom")));
+  await act(() => notices().at(-1)?.tryAgain());
+  expect(notices().map((failed) => failed?.title)).toEqual([
+    "Couldn't add “mom”",
+    "Couldn't add “Call mom”",
+    "Couldn't add “Call mom”",
+  ]);
+
+  server.isOnline = true;
+  await act(() => notices().at(-1)?.tryAgain());
+  expect(shown()).toEqual(["Call mom", "oat milk"]);
+});
+
+test("a new subtask of a task that couldn't be added adds that first", async () => {
+  const { server } = await addOffline();
+  await act(() => undefined);
+  server.isOnline = true;
+  server.sent = [];
+  await act(() => {
+    createTask.mutate({ id: "number", parentTaskId: "mom", title: "number" });
+  });
+  expect(server.sent).toMatchObject([["create", { id: "mom" }]]);
+});
+
+test("a change to a task whose add failed adds it first", async () => {
+  const { notices, server, shown } = await addOffline();
+  await act(() => undefined);
+  const change = () =>
+    act(() =>
+      updateTaskOrAsk({ id: "mom", scope: "this", task: { title: "Call mom" } })
+    );
+  await change();
+  expect(notices().map((failed) => failed?.title)).toEqual([
+    "Couldn't add “mom”",
+    "Couldn't add “Call mom”",
+  ]);
+
+  server.isOnline = true;
+  await change();
+  expect(shown()).toEqual(["Call mom"]);
+  expect(server.sent.at(-1)).toEqual(["create", { id: "mom", title: "mom" }]);
+});
+
+test("Try again on a subtask adds the task it's in first", async () => {
+  const { notices, server, shown } = await addOffline();
+  await act(() => {
+    createTask.mutate({ id: "number", parentTaskId: "mom", title: "number" });
+  });
+  server.isOnline = true;
+  await act(() => notices().at(-1)?.tryAgain());
+  expect(shown()).toEqual(["number", "mom"]);
 });
 
 test.each([

@@ -6,6 +6,7 @@ import type {
 import type { ChecklistItem } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
+  useIsNeverAdded,
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
@@ -127,6 +128,7 @@ export interface TitleReading {
 
 export function useTaskEditor({
   editsState: [edits, setEdits],
+  failedId,
   initialDraft,
   onClose,
   onCreate,
@@ -135,6 +137,11 @@ export function useTaskEditor({
   task,
 }: {
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
+  /**
+   * The add that failed, for a new task opened again. Saving it is a change to
+   * that one: when only its answer was lost, a second add would make two.
+   */
+  failedId?: string;
   initialDraft: TaskDraft;
   onClose: () => void;
   /**
@@ -202,8 +209,11 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
+  // Its page stays open when it couldn't be added, and ✓ adds it again.
+  const isLost =
+    useIsNeverAdded(task?.id) && !tasks.some((other) => other.id === task?.id);
   const hasChanges = task
-    ? scopeDecisionFor(draft, task).hasChanges
+    ? isLost || scopeDecisionFor(draft, task).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
 
@@ -236,44 +246,67 @@ export function useTaskEditor({
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
 
-  // React Compiler skips the hook if this is a `function`, as it names itself.
-  const create = (finalRead: ParsedTask | null, id: string) => {
+  function create(finalRead: ParsedTask | null) {
     const final = {
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
     };
     const fields = writtenFields(final, finalRead);
+    if (failedId) {
+      updateTaskOrAsk({
+        id: failedId,
+        scope: "this",
+        task: { ...fields, status: final.status },
+      });
+      return;
+    }
+    const id = uuidv7();
+    let isTakenBack = false;
     const created = createTask.mutateAsync({
       ...fields,
-      failureMessage: null,
       id,
       isException: false,
+      onFail: (error, failed) => {
+        if (isTakenBack || !failed) {
+          return;
+        }
+        const { changes, tryAgain } = failed;
+        askFailedAdd({
+          error,
+          id,
+          onRetry: tryAgain,
+          title: changes?.title ?? fields.title,
+          typed: {
+            // With what was changed in it since, which was typed too.
+            edits: changes
+              ? changedFields(initialDraft, {
+                  ...final,
+                  ...changes,
+                  // Null when the change emptied it.
+                  description:
+                    (changes.description === undefined
+                      ? final.description
+                      : changes.description) ?? "",
+                })
+              : edits,
+            // A repeat's days are made anew, as an edit would keep the old.
+            failedId: fields.recurrence || changes?.recurrence ? undefined : id,
+            initialDraft,
+            kind: "task",
+            parentTaskId,
+            without: reading?.without ?? new Set(),
+          },
+        });
+      },
       parentTaskId,
       seriesMasterId: null,
-      status: "todo",
+      status: final.status,
     });
-    let isTakenBack = false;
-    created.catch((error) => {
-      if (isTakenBack) {
-        return;
-      }
-      askFailedAdd({
-        error,
-        onRetry: () => create(finalRead, id),
-        title: fields.title,
-        typed: {
-          edits,
-          initialDraft,
-          kind: "task",
-          parentTaskId,
-          without: reading?.without ?? new Set(),
-        },
-      });
-    });
+    created.catch(() => null);
     onCreate?.(final, created, () => {
       isTakenBack = true;
     });
-  };
+  }
 
   function save() {
     if (!canSave) {
@@ -285,11 +318,11 @@ export function useTaskEditor({
     }
     onClose();
     if (!reading || reading.parse.status === "done") {
-      create(read, uuidv7());
+      create(read);
       return;
     }
     // ✓ can beat the model's first load; wait for its reading of the title.
-    reading.resolve().then((finalRead) => create(finalRead, uuidv7()));
+    reading.resolve().then(create);
   }
 
   function toggleDone() {

@@ -1,8 +1,7 @@
 /**
  * What a save says when it fails. An event's editor stays open until its
  * save succeeds, so a failure keeps the draft, and this message replaces the
- * server's error, kept as its cause. A new task's form has closed by then:
- * the message heads the notice with its words, above the server's error.
+ * server's error, kept as its cause.
  */
 export interface HeldSave {
   /** Null shows nothing: the caller says it. */
