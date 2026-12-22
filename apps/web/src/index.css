@@ -269,7 +269,8 @@
     inset: auto 0 var(--keyboard);
     width: 100%;
     max-width: 40rem !important;
-    max-height: calc(
+    max-height: max(
+      3rem,
       var(--visible) -
       clamp(0px, var(--room), 1.5rem)
     ) !important;
