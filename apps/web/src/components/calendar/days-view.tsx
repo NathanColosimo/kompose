@@ -104,12 +104,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   // Event creation context for click-and-drag
   const { actions, state } = useEventCreation();
-  // On a phone, room to scroll a late slot clear of its sheet. It shrinks as the
-  // sheet leaves, so the hours glide back.
+  // On a phone, room to scroll a late slot clear of its sheet: there at once
+  // (reduced motion gives everything else a brief transition), and shrinking as
+  // the sheet leaves, so the hours glide back.
   const roomForSheet = cn(
     "phone:after:block",
     state.popover
-      ? "phone:after:h-dvh"
+      ? "phone:after:h-dvh phone:after:transition-none"
       : "phone:after:h-0 phone:after:transition-[height] phone:after:duration-200"
   );
 
