@@ -430,6 +430,8 @@ export function useSidebar({
   );
   return {
     dragging,
+    /** Gives the calendar the list's place beside an open page. */
+    hideBesidePage: () => setShownTight(false),
     overlay: isOver || revealed,
     /** The column touched last, which is where a page is opened from. */
     setTouched,

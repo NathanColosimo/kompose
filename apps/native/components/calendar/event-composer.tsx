@@ -28,6 +28,7 @@ import {
 } from "@/components/composer";
 import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
+import { SidebarContext } from "@/components/workspace/workspace";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
@@ -37,6 +38,7 @@ import {
 } from "@/hooks/use-event-editor";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
+import { useInspectorOver, usePaneSize } from "@/lib/layout";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { formatPlainTime } from "@/lib/time-format";
 
@@ -54,6 +56,9 @@ interface Draft {
   edits: EventEdits;
   without: ReadonlySet<string>;
 }
+
+/** With less of the calendar in view beside an open page, the field has room for a word at most. */
+const MIN_ROOM_PT = 340;
 
 const EMPTY_DRAFT: Draft = { edits: {}, without: new Set() };
 
@@ -84,6 +89,8 @@ export function EventComposer({
   const { deleteEvent } = useGoogleEventMutations();
   const composer = useComposer();
   const added = useUndoNotice<Added>();
+  const sidebar = React.use(SidebarContext);
+  const room = usePaneSize().width - useInspectorOver();
 
   const [start, setStart] = React.useState<{
     day: Temporal.PlainDate;
@@ -164,6 +171,9 @@ export function EventComposer({
     setWithout(next.without);
     added.hide();
     setStart({ day, minutes });
+    if (room < MIN_ROOM_PT) {
+      sidebar?.hideBesidePage();
+    }
     composer.open();
   }
   React.useImperativeHandle(ref, () => ({
