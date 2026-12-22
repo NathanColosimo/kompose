@@ -64,7 +64,10 @@ export function CalendarHotkeys() {
     "meta+k",
     (e) => {
       e.preventDefault(); // Prevent browser's default cmd+k behavior
-      setCommandBarOpen(true);
+      // Over a question it would take the focus, and close again.
+      if (!document.querySelector('[role="alertdialog"]')) {
+        setCommandBarOpen(true);
+      }
     },
     { enableOnFormTags: true },
     [setCommandBarOpen]
