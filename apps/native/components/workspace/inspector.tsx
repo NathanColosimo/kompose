@@ -30,19 +30,19 @@ import {
   InspectorOpenContext,
   InspectorOverContext,
   PaneSizeContext,
+  SLIDE_MS,
 } from "@/lib/layout";
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
 import {
   afterDrawn,
-  isNarrowWindow,
   lifted,
+  MakeWayContext,
   SidebarContext,
   shiftFrom,
   sidebarWidth,
   useSidebar,
-  useSlideMs,
 } from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
@@ -81,7 +81,6 @@ function InspectorContent(
   const { id: openItem = null } = (inspected.routes[inspected.index]?.params ??
     {}) as { id?: string };
   const width = sidebarWidth(window.width);
-  const slideMs = useSlideMs();
   // The slide is the one it came in with: a new one, made as the window is
   // resized, would play again. A page already open as the window becomes
   // this wide is in its place from the start.
@@ -98,8 +97,7 @@ function InspectorContent(
     pageKey: page && isOpen ? drawnKey : page?.key,
     windowWidth: window.width,
   });
-  // Over the calendar in a narrow window, and beside the list.
-  const over = isNarrowWindow(window.width) || sidebar.shownTight;
+  const over = sidebar.pageOver;
   const top = over ? barHeight : 0;
   // A page opening is built off screen, with its shadow when it lies over
   // the calendar, and slides in with the calendar making room once it is
@@ -114,7 +112,9 @@ function InspectorContent(
         <InspectorOpenContext value={isOpen}>
           <InspectorOverContext value={isOpen && over ? width : 0}>
             <OpenItemContext value={openItem}>
-              <NativeStack {...props} state={base} />
+              <MakeWayContext value={sidebar.makeWay}>
+                <NativeStack {...props} state={base} />
+              </MakeWayContext>
             </OpenItemContext>
           </InspectorOverContext>
         </InspectorOpenContext>
@@ -129,19 +129,19 @@ function InspectorContent(
                   0: { transform: [{ translateX: 0 }] },
                   100: {
                     easing: EASE_IN_OUT,
-                    transform: [{ translateX: width }],
+                    transform: [{ translateX: offScreen }],
                   },
-                }).duration(slideMs)
+                }).duration(SLIDE_MS)
               : undefined
           }
           style={[
             {
-              animationDuration: slideMs,
+              animationDuration: SLIDE_MS,
               animationFillMode: "both",
               animationName: slideIn ?? undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               // As the list goes and the calendar slides over to its place.
-              transitionDuration: slideMs,
+              transitionDuration: SLIDE_MS,
               transitionProperty: "top",
               transitionTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,

@@ -123,11 +123,12 @@ from its route params and clears them:
 - **Today is in the bar**, as there is no tab bar. Where the bar has no room
   for it, the phone's round button shows in the calendar's corner.
 - **Inspector.** Root pages open in a column at the right.
-  - A page opened from the list leaves the list and lies over the
-    calendar's right side. One opened from the calendar takes the list's
+  - An open page leaves the list as it is and lies over the calendar's right
+    side. One opened from the calendar (`useCalendarPush`) takes the list's
     place. The calendar keeps its width in both: beside the two it had
     426 pt on an 11-inch iPad, and a new width is drawn in one frame, as a
-    jump. Where a page was opened from is the column touched last.
+    jump. A 13-inch iPad on its side has 592 pt left, so there the three
+    are side by side.
   - Every new root page must be listed in `INSPECTED`, or it covers the
     workspace. A page opened while one is open takes its place, unless the
     open page opens it itself; then it stacks.

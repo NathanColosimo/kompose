@@ -1,5 +1,9 @@
-import type { NavigatorContentProps } from "expo-router";
-import { createStandardRouterNavigator, TabRouter } from "expo-router";
+import type { Href, NavigatorContentProps } from "expo-router";
+import {
+  createStandardRouterNavigator,
+  TabRouter,
+  useRouter,
+} from "expo-router";
 // Expo Router's own tabs add the tabs not yet opened to the state this way,
 // so each column has its route before it is first navigated to.
 import {
@@ -30,7 +34,6 @@ import type { CSSAnimationKeyframes } from "react-native-reanimated";
 import Animated, {
   FadeIn,
   FadeOut,
-  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
@@ -73,6 +76,12 @@ const NARROW_LIST_WIDTH = 308;
  * upright iPad mini or 11-inch iPad), the sidebar is drawn over it.
  */
 const MIN_CALENDAR_BESIDE_SIDEBAR = 540;
+/**
+ * The least of the calendar in view between the sidebar and an open page.
+ * With less (an open iPhone Duo on its side), the page covered every button
+ * of the calendar's bar.
+ */
+const MIN_CALENDAR_BETWEEN = 200;
 /** The account row at the foot of the sidebar. */
 const FOOTER_HEIGHT = 57;
 /** The settings card, centred over the workspace. */
@@ -93,7 +102,7 @@ export function sidebarWidth(windowWidth: number) {
  * A window too narrow for the calendar beside the sidebar: the sidebar and
  * the inspector are drawn over the calendar.
  */
-export function isNarrowWindow(windowWidth: number) {
+function isNarrowWindow(windowWidth: number) {
   return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
 }
 
@@ -103,11 +112,6 @@ export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
     from: { transform: [{ translateX: from }] },
     to: { transform: [{ translateX: to }] },
   };
-}
-
-/** How long the workspace's slides take: with Reduce Motion on, they are cuts. */
-export function useSlideMs() {
-  return useReducedMotion() ? 0 : SLIDE_MS;
 }
 
 /**
@@ -134,7 +138,7 @@ function useCalendarOffset(left: number, width: number) {
     setSlide(shown);
   }
   return {
-    animationDuration: useSlideMs(),
+    animationDuration: SLIDE_MS,
     animationFillMode: "both" as const,
     animationName: shown?.keyframes,
     animationTimingFunction: EASE_IN_OUT_CSS,
@@ -161,11 +165,29 @@ export function useWorkspacePane() {
   return use(WorkspacePaneContext);
 }
 
+/**
+ * Gives the page opened next the sidebar's place; null on a phone. Not in
+ * the pane, whose changes would draw the calendar again as a slide starts.
+ */
+export const MakeWayContext = createContext<(() => void) | null>(null);
+
+/** Opens a page from the calendar: in the workspace, in the sidebar's place. */
+export function useCalendarPush() {
+  const router = useRouter();
+  const makeWay = use(MakeWayContext);
+  return useCallback(
+    (href: Href) => {
+      makeWay?.();
+      router.push(href);
+    },
+    [makeWay, router]
+  );
+}
+
 function Pane({
   children,
   height,
   left,
-  onTouchStart,
   pane,
   width,
 }: {
@@ -173,7 +195,6 @@ function Pane({
   height: number;
   /** Where it is in the workspace; in the flow of its parent without. */
   left?: number;
-  onTouchStart?: () => void;
   pane: WorkspacePane;
   width: number;
 }) {
@@ -184,7 +205,6 @@ function Pane({
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <Animated.View
-            onTouchStart={onTouchStart}
             style={[
               { height, width },
               left === undefined ? null : [{ position: "absolute" }, offset],
@@ -373,7 +393,7 @@ function useSidebarOffset({
   // frame, and showed as a jump.
   return {
     animationDelay: shown?.delay ?? 0,
-    animationDuration: useSlideMs(),
+    animationDuration: SLIDE_MS,
     animationFillMode: "both" as const,
     animationName: shown?.keyframes,
     animationTimingFunction: EASE_IN_OUT_CSS,
@@ -382,13 +402,13 @@ function useSidebarOffset({
 }
 
 /**
- * Whether the sidebar is shown, and where. With a page open, or in a narrow
- * window, there isn't room for it beside the whole calendar, so there it
- * keeps a choice of its own (`shownTight`): a page opened from the list
- * leaves the list and lies over the calendar's right side, and one opened
- * from the calendar takes the list's place. The calendar keeps its width in
- * both. A task carried to the calendar's left edge brings a hidden sidebar
- * out (`revealed`).
+ * Whether the sidebar is shown, and where, and whether an open page lies
+ * over the calendar. With a page open, or in a narrow window, the sidebar
+ * keeps a choice of its own (`shownTight`): an open page leaves it as it is
+ * and lies over the calendar's right side, and one opened from the calendar
+ * takes its place. The calendar keeps its width in both. Where all three fit
+ * side by side, they are. A task carried to the calendar's left edge brings
+ * a hidden sidebar out (`revealed`).
  */
 export function useSidebar({
   inspectorOpen,
@@ -400,17 +420,21 @@ export function useSidebar({
   pageKey: string | undefined;
   windowWidth: number;
 }) {
-  const isOver = isNarrowWindow(windowWidth);
-  const isTight = isOver || inspectorOpen;
+  const isNarrow = isNarrowWindow(windowWidth);
+  const between = windowWidth - 2 * sidebarWidth(windowWidth);
+  const isOver = isNarrow || (inspectorOpen && between < MIN_CALENDAR_BETWEEN);
+  const isTight = isNarrow || inspectorOpen;
   const [shownBeside, setShownBeside] = useState(true);
   const [shownTight, setShownTight] = useState(false);
   const chosen = isTight ? shownTight : shownBeside;
-  const [touched, setTouched] = useState<WorkspaceRole>("main");
+  const [makesWay, setMakesWay] = useState(false);
   const [lastKey, setLastKey] = useState(pageKey);
   if (lastKey !== pageKey) {
     setLastKey(pageKey);
-    if (isOver || pageKey) {
-      setShownTight(chosen && touched === "sidebar");
+    setMakesWay(false);
+    if (isNarrow || pageKey) {
+      const hasRoom = isOver || between >= MIN_CALENDAR_BETWEEN;
+      setShownTight(chosen && hasRoom && !makesWay);
     } else {
       setShownBeside(shownBeside || shownTight);
       setShownTight(false);
@@ -430,13 +454,13 @@ export function useSidebar({
   );
   return {
     dragging,
-    /** Gives the calendar the list's place beside an open page. */
-    hideBesidePage: () => setShownTight(false),
+    makeWay: () => setMakesWay(true),
     overlay: isOver || revealed,
-    /** The column touched last, which is where a page is opened from. */
-    setTouched,
+    /** An open page lies over the calendar, not beside it. */
+    pageOver:
+      isNarrow ||
+      (shownTight && !isOver && between < MIN_CALENDAR_BESIDE_SIDEBAR),
     shown: chosen || revealed,
-    shownTight,
     toggle,
   };
 }
@@ -663,7 +687,6 @@ function WorkspaceContent({
             <Pane
               height={window.height}
               left={besideWidth}
-              onTouchStart={() => sidebar.setTouched("main")}
               pane={panes.main}
               width={calendarWidth}
             >
@@ -695,7 +718,6 @@ function WorkspaceContent({
               ? "border-border bg-card"
               : "border-border bg-sidebar"
           }
-          onTouchStart={() => sidebar.setTouched("sidebar")}
           pointerEvents={sidebar.shown || sidebar.dragging ? "auto" : "none"}
           style={[
             {

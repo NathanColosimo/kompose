@@ -7,7 +7,6 @@ import { weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useDeferredValue, useMemo, useState } from "react";
-import type { ViewStyle } from "react-native";
 import { PixelRatio, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -22,7 +21,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
-import { useInspectorOver, usePaneSize } from "@/lib/layout";
+import { usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
@@ -259,31 +258,6 @@ export function useStripRowHeight(
   });
 }
 
-/**
- * A day of the strip. VoiceOver skips one that is out of view or under an
- * open page. A view of its own, so a page opening draws only this again.
- */
-function DaySlot({
-  children,
-  isHidden,
-  left,
-  style,
-}: {
-  children: ReactNode;
-  isHidden: boolean;
-  /** From the first day in view. */
-  left: number;
-  style: ViewStyle;
-}) {
-  const { width } = usePaneSize();
-  const isCovered = left + TIME_GUTTER_WIDTH_PT >= width - useInspectorOver();
-  return (
-    <View accessibilityElementsHidden={isHidden || isCovered} style={style}>
-      {children}
-    </View>
-  );
-}
-
 export function DayStripRow({
   children,
   over,
@@ -300,7 +274,6 @@ export function DayStripRow({
   const { count, days, dayWidth, stripStyle } = pager;
   const first = days[0]?.slot ?? 0;
   const last = days.at(-1)?.slot ?? 0;
-  const firstInView = days.find((day) => day.inView)?.slot ?? 0;
   return (
     // As wide as the days in view: days are whole pixels, so up to a pixel a
     // day is left over, where the next page showed.
@@ -320,10 +293,9 @@ export function DayStripRow({
           }}
         >
           {days.map((day, index) => (
-            <DaySlot
-              isHidden={!day.inView}
+            <View
+              accessibilityElementsHidden={!day.inView}
               key={day.key}
-              left={(day.slot - firstInView) * dayWidth}
               style={{
                 // Slots between drawn days stay empty after a jump.
                 marginLeft:
@@ -334,7 +306,7 @@ export function DayStripRow({
               }}
             >
               {children(day)}
-            </DaySlot>
+            </View>
           ))}
         </View>
         {over}
