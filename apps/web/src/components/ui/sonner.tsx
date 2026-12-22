@@ -22,9 +22,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="text-destructive size-4" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
-      offset={12}
-      // Over the sidebar's foot, as editors open beside it and in the calendar.
-      position="bottom-left"
+      // Over the sidebar's head, below the app's header: an editor's buttons are
+      // at its foot, and the day view's editors open over the sidebar.
+      offset={{ left: 12, top: "3.25rem" }}
+      position="top-left"
       style={
         {
           "--width": `calc(${SIDEBAR_LEFT_WIDTH} - 1.5rem)`,
