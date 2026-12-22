@@ -513,6 +513,8 @@ test.each([
     "Take up the skirt",
     "Back on the rack by half-hour",
   ],
+  // Read as a start, though no span is labelled one.
+  ["[T:leave] in [M:45 to 1 hour]", "Leave in 45 to 1 hour", null],
   // Read as a start for its two times, which can't be labelled back as one.
   ["[T:party] [R:8pm until 2am nov 31]", "Party 8pm until 2am nov 31", null],
 ])("words that turn out not to be a date stay: %s", (marked, title, note) => {

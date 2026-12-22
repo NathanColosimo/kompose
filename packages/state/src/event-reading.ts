@@ -181,7 +181,7 @@ export function readOnDay(
   now: Temporal.ZonedDateTime
 ): ParsedTask {
   const { text } = read;
-  const event = eventSpans(read.spans, text);
+  const event = eventSpans(read.modelSpans, text);
   const { spans } = event;
   const fields = resolveFields({
     now,

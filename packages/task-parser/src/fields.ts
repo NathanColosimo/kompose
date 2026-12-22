@@ -712,9 +712,18 @@ interface Labelled {
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields(given: Labelled): TaskFields {
-  // Prepared once: with "for a while" back in the title, "Call mom 5 for a
-  // while" would read its 5 as the title's too.
-  let spans = prepareSpans(given.spans, given.text);
+  return resolvePrepared({
+    ...given,
+    spans: prepareSpans(given.spans, given.text),
+  });
+}
+
+/**
+ * `resolveFields` for the spans it returned. Prepared again, with "for a while"
+ * back in the title, "Call mom 5 for a while" would read its 5 as the title's.
+ */
+export function resolvePrepared(given: Labelled): TaskFields {
+  let { spans } = given;
   let reading = readFields({ ...given, spans });
   while (reading.unread.length > 0) {
     spans = unreadAsProse(spans, reading.unread, reading.now, given.text);
@@ -726,7 +735,7 @@ export function resolveFields(given: Labelled): TaskFields {
 /** The fields of prepared spans, and the labels whose words say nothing. */
 function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
   const fields = collectFields(spans, reference, text);
-  const { prose, links, startPieces, duePieces, dueSpan } = fields;
+  const { hasStart, prose, links, startPieces, duePieces, dueSpan } = fields;
   const now = scheduleAnchor(fields, reference, defaultDay);
   const repeatText = cleanField(prose.R);
   const repeat = repeatText
@@ -757,11 +766,12 @@ function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
   const lengthText = cleanField(prose.M);
   const length = parseDuration(lengthText);
 
-  const readings: [label: Label, words: string, value: unknown][] = [
-    ["S", startPieces.text, anchor],
-    ["R", repeatText, repeat],
-    ["U", duePieces.text, due],
-    ["M", lengthText, length],
+  const readings: [labels: Label[], words: string, value: unknown][] = [
+    // Without a start of its own, "in 45 to 1 hour" is one made of a length.
+    [hasStart ? ["S"] : ["M", "R"], startPieces.text, anchor],
+    [["R"], repeatText, repeat],
+    [["U"], duePieces.text, due],
+    [["M"], lengthText, length],
   ];
   return {
     fields: {
@@ -778,7 +788,7 @@ function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
     now,
     unread: readings
       .filter(([, words, value]) => words && value === null)
-      .map(([label]) => label),
+      .flatMap(([labels]) => labels),
   };
 }
 

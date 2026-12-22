@@ -172,7 +172,9 @@ function assess(parse: Parse, c: Case) {
       closeEnough(c.expect[field], actual[field])
   );
   function failure() {
-    const spans = parsed.spans.map((s) => `[${s.label}:${s.text}]`).join(" ");
+    const spans = parsed.modelSpans
+      .map((s) => `[${s.label}:${s.text}]`)
+      .join(" ");
     return [
       `${c.id} ${JSON.stringify(c.text)} tags=${JSON.stringify(c.tags)}`,
       `  spans: ${spans}`,

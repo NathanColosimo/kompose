@@ -15,6 +15,11 @@ export interface TagOption {
 }
 
 export interface ParsedTask extends TaskFields {
+  /**
+   * The spans as the model labelled them. An event reads more from them than
+   * a task does ("8 or so").
+   */
+  modelSpans: Span[];
   /** Chosen tags, most confident first. */
   tags: (TagOption & { confidence: number })[];
   /** Exactly what the model read. Live previews can lag behind typing. */
@@ -110,8 +115,12 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  // The model's own spans: an event reads more from them than a task ("8 or so").
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
+  return {
+    ...resolveFields({ now, spans, text }),
+    modelSpans: spans,
+    tags: chosen,
+    text,
+  };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

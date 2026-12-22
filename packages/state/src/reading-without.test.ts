@@ -133,6 +133,8 @@ test("on a given day, a time with no day of its own lands on it", () => {
   const call = onDay("[T:Call teacher] [S:at 9am]");
   expect(call.startDate?.toString()).toBe("2026-12-07");
   expect(call.startTime?.toString()).toBe("09:00:00");
+  // Read again on the day, 45 is still a length and not the title's.
+  expect(onDay("[T:Gym] [M:45] [S:Toni]").durationMinutes).toBe(45);
   const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
 });

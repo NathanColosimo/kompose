@@ -1,5 +1,5 @@
 import { isAllDayWords } from "@kompose/state/event-title-spans";
-import { resolveFields, splitRepeatTime } from "@kompose/task-parser/fields";
+import { resolvePrepared, splitRepeatTime } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { tagKey } from "@kompose/task-parser/parser";
 import type { Label } from "@kompose/task-parser/spans";
@@ -34,7 +34,7 @@ export function readingWithout(
   const read = defaultDay
     ? {
         ...given,
-        ...resolveFields({ defaultDay, now, spans: given.spans, text }),
+        ...resolvePrepared({ defaultDay, now, spans: given.spans, text }),
       }
     : given;
   if (without.size === 0) {
@@ -80,15 +80,15 @@ export function readingWithout(
   });
   // A part taken off takes off only its own. Read again, "9am" left by a repeat
   // would be the next 9 AM, maybe on another day than the repeat's first.
-  const fields = resolveFields({ defaultDay, now, spans, text });
+  const fields = resolvePrepared({ defaultDay, now, spans, text });
   const start = without.has("start") ? fields : read;
   return {
+    ...read,
     ...fields,
     allDay: start.allDay,
     recurrence: without.has("repeat") ? null : start.recurrence,
     startDate: start.startDate,
     startTime: start.startTime,
     tags,
-    text,
   };
 }
