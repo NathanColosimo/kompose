@@ -2814,7 +2814,6 @@ export interface EventRetrieveParams {
 export interface EventPatchParams {
   calendarId: string;
   conferenceDataVersion?: number;
-  [field: string]: unknown;
 }
 
 export interface EventUpdateParams {
