@@ -271,22 +271,21 @@ export function useTaskEditor({
           return;
         }
         const { changes, tryAgain } = failed;
+        const newest = { ...final, ...changes };
         askFailedAdd({
           error,
-          id,
+          // An open page holds what's typed in it, not what was saved from it:
+          // that goes from it if only the answer was lost.
+          id: changes ? undefined : id,
           onRetry: tryAgain,
           title: changes?.title ?? fields.title,
           typed: {
             // With what was changed in it since, which was typed too.
             edits: changes
               ? changedFields(initialDraft, {
-                  ...final,
-                  ...changes,
+                  ...newest,
                   // Null when the change emptied it.
-                  description:
-                    (changes.description === undefined
-                      ? final.description
-                      : changes.description) ?? "",
+                  description: newest.description ?? "",
                 })
               : edits,
             // A repeat's days are made anew, as an edit would keep the old.

@@ -121,15 +121,14 @@ function addAgain(queryClient: QueryClient, id: string) {
   if (!(add?.state.error && add.state.variables)) {
     return;
   }
-  const { id: addId, parentTaskId } = add.state.variables;
-  if (parentTaskId) {
-    addIfLost(queryClient, parentTaskId);
-  }
   const cache = queryClient.getMutationCache();
-  // Also those still in the queue: they come after the older ones.
-  const changes = changesSince(queryClient, addId).filter(
-    ({ state }) => state.error || state.isPaused
-  );
+  const since = changesSince(queryClient, add.state.variables.id);
+  // None from before one that was saved, which is newer. Also those still in
+  // the queue: they come after the older ones.
+  const saved = since.findLastIndex(({ state }) => state.status === "success");
+  const changes = since
+    .slice(saved + 1)
+    .filter(({ state }) => state.error || state.isPaused);
   for (const write of [add as Mutation, ...changes]) {
     cache.remove(write);
     cache
@@ -287,6 +286,12 @@ export function useTaskMutations() {
       redo(context);
       const { failureMessage, id, onFail = notifyError } = variables;
       const later = changesSince(queryClient, id)
+        // A delete that's over came before this try.
+        .filter(
+          ({ state }) =>
+            state.status === "pending" ||
+            (state.variables as TaskChange).task !== undefined
+        )
         .map(({ state }) => state.variables as TaskChange)
         // A later day's own words aren't the task's.
         .filter((change) => change.id === id);
@@ -508,8 +513,8 @@ export function useTaskMutations() {
       return await orpc.tasks.reorderSubtasks(input);
     },
     onError: (err, _variables, context) => {
-      redo(context);
       notifyError?.(err);
+      redo(context);
     },
     onMutate: ({ subtaskIds }: SubtaskOrder) =>
       changeList((tasks) =>
@@ -529,16 +534,12 @@ export function useTaskMutations() {
     scope: IN_ORDER,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
       // Sent even if the add failed, as only its answer may have been lost.
-      const failed = await tasksMade([id]).catch((error: Error) => error);
-      return await orpc.tasks.delete({ id, scope }).catch((error) => {
-        throw failed ?? error;
-      });
+      await tasksMade([id]).catch(() => undefined);
+      return await orpc.tasks.delete({ id, scope });
     },
     onError: (err, _variables, context) => {
+      notifyError?.(err);
       redo(context);
-      if (!(err instanceof NeverAddedError)) {
-        notifyError?.(err);
-      }
     },
     // What the server deletes.
     onMutate: ({ id, scope }: { id: string; scope: DeleteScope }) =>

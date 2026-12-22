@@ -48,10 +48,16 @@ export function useAskFailedAdd() {
       {
         onPress: () => {
           // Another page can lie over it. Expo Router's own route holds them.
-          const pages = navigation.getRootState().routes[0]?.state?.routes as
-            | { params?: { id?: string } }[]
+          // Those after its `index` are only built, for a press.
+          const stack = navigation.getRootState().routes[0]?.state as
+            | { index: number; routes: { params?: { id?: string } }[] }
             | undefined;
-          if (id && pages?.some(({ params }) => params?.id === id)) {
+          if (
+            id &&
+            stack?.routes
+              .slice(0, stack.index + 1)
+              .some(({ params }) => params?.id === id)
+          ) {
             return;
           }
           Keyboard.dismiss();

@@ -26,14 +26,17 @@ mock.module("react-native", () => ({
 }));
 const back = mock();
 const push = mock();
-let page: { params: { id: string } } | undefined;
+let pages: { params: { id: string } }[] = [];
+let built: typeof pages = [];
 const otherPage = { params: { id: "other" } };
 mock.module("expo-router", () => ({
   router: { back, push },
   useNavigationContainerRef: () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
     getRootState: () => ({
-      routes: [{ state: { routes: page ? [page, otherPage] : [] } }],
+      routes: [
+        { state: { index: pages.length - 1, routes: [...pages, ...built] } },
+      ],
     }),
   }),
 }));
@@ -145,7 +148,8 @@ function failToAdd(editor: ReactElement) {
   const calls: { input: { id: string }; name: string | undefined }[] = [];
   const client = new QueryClient();
   isOnline = false;
-  page = undefined;
+  pages = [];
+  built = [];
   const notifyError = mock();
   const store = createStore();
   store.set(timezoneAtom, "UTC");
@@ -237,6 +241,30 @@ test("a failed add opens with what was changed in the task since, and saving it 
   ).toEqual([failedId]);
 });
 
+test.each([
+  { isBuilt: true, title: "its page is only built, for a press" },
+  { isBuilt: false, title: "a change was saved from its page" },
+])("Keep editing opens a page when $title", async ({ isBuilt }) => {
+  const opened = Promise.withResolvers<void>();
+  const { client, store } = failToAdd(<NewTask />);
+  const [add] = client.getMutationCache().getAll();
+  const { id } = (add?.state.variables ?? { id: "" }) as { id: string };
+  if (!isBuilt) {
+    changeTask({ id, scope: "this", task: { title: "Book the night ferry" } });
+  }
+  const itsPage = [{ params: { id } }];
+  pages = isBuilt ? [otherPage] : itsPage;
+  built = isBuilt ? itsPage : [];
+  alert.mockImplementationOnce((_title, _message, buttons) => {
+    buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
+    opened.resolve();
+  });
+  push.mockClear();
+  await opened.promise;
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(store.get(failedAddAtom)).toMatchObject({ failedId: id });
+});
+
 test("Keep editing stays on a task's page that's open, and saving adds it", async () => {
   const answered = Promise.withResolvers<void>();
   const { calls, client, store } = failToAdd(<NewTask />);
@@ -244,7 +272,7 @@ test("Keep editing stays on a task's page that's open, and saving adds it", asyn
   const created = () =>
     calls.filter(({ name }) => name === "create").map(({ input }) => input);
   alert.mockImplementationOnce((_title, _message, buttons) => {
-    page = { params: { id: created()[0]?.id ?? "" } };
+    pages = [{ params: { id: created()[0]?.id ?? "" } }, otherPage];
     setTimeout(() => {
       buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
       answered.resolve();

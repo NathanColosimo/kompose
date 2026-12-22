@@ -771,12 +771,19 @@ test("a repeat that failed can be tried again behind edits to its later days", a
 
 const naming = (id: string, title: string) =>
   ({ id, scope: "this", task: { title } }) as const;
-/** Adds "mom" on a server that is offline until `isOnline`. */
+/** Adds "mom" on a server that is offline until `isOnline`, or for adds. */
 async function addOffline(more?: Partial<CreateTaskInput>) {
-  const server = { isOnline: false, sent: [] as unknown[] };
+  const server = {
+    isOnline: false,
+    savesChanges: false,
+    sent: [] as [string | undefined, unknown][],
+  };
   const notifyError = mock((_error: Error, _failed?: FailedSave) => undefined);
   const client = await renderRow((path, input) => {
     server.sent.push([path[1], input]);
+    if (server.savesChanges && path[1] !== "create") {
+      return Promise.resolve([]);
+    }
     return server.isOnline
       ? new Promise(() => undefined)
       : Promise.reject(new Error("offline"));
@@ -818,17 +825,41 @@ test("an add that fails says so once, with what was changed since, and Try again
   expect(shown()).toEqual(["Call mom done"]);
 });
 
+test("Try again leaves out a change from before one that was saved", async () => {
+  const { list, notices, server } = await addOffline();
+  await act(() => {
+    updateTask.mutate(naming("mom", "Call mom"));
+  });
+  list(makeTask("mom"));
+  server.savesChanges = true;
+  await act(() => {
+    updateTask.mutate(naming("mom", "Call mom on Sunday"));
+  });
+  server.sent.length = 0;
+  await act(() => notices()[0]?.tryAgain());
+  expect(server.sent.filter(([name]) => name !== "list")).toEqual([
+    ["create", { id: "mom", title: "mom" }],
+  ]);
+});
+
 test("a task deleted before its add failed is no news, and is deleted if it was made after all", async () => {
   const { notices, server } = await addOffline();
+  server.savesChanges = true;
   await act(() => {
     deleteTask.mutate({ id: "mom", scope: "this" });
   });
   expect(notices()).toEqual([]);
-  expect(server.sent.at(-1)).toEqual(["delete", { id: "mom", scope: "this" }]);
+  expect(server.sent.map(([name]) => name)).toEqual(["create", "delete"]);
+
+  // Its page is still open.
+  server.savesChanges = false;
+  await act(() => updateTaskOrAsk(naming("mom", "Call mom")));
+  expect(notices()).toMatchObject([{ title: "Couldn't add “Call mom”" }]);
 });
 
 test("one day deleted from a repeat doesn't hide that the repeat wasn't added", async () => {
-  const { notices } = await addOffline(DAILY);
+  const { notices, server } = await addOffline(DAILY);
+  server.savesChanges = true;
   await act(() => {
     deleteTask.mutate({ id: "mom", scope: "this" });
   });
@@ -903,7 +934,7 @@ test("Try again on a subtask adds the task it's in first", async () => {
   });
   server.isOnline = true;
   await act(() => notices().at(-1)?.tryAgain());
-  expect(shown()).toEqual(["number", "mom"]);
+  expect(shown()).toEqual(["mom", "number"]);
 });
 
 test.each([
