@@ -1,4 +1,4 @@
-import { ContextMenu as ContextMenuPrimitive, Slot } from "radix-ui";
+import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -16,14 +16,7 @@ function ContextMenu({
 function openFromKeyboard(event: React.KeyboardEvent<HTMLElement>) {
   const isMenuKey =
     event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
-  // A key in the editor reaches here through React's tree, from its portal.
-  if (
-    !(
-      isMenuKey &&
-      event.target instanceof Element &&
-      event.currentTarget.contains(event.target)
-    )
-  ) {
+  if (!(isMenuKey && event.target instanceof Element)) {
     return;
   }
   event.preventDefault();
@@ -61,46 +54,15 @@ export function useContextMenuActions() {
   return { afterClose, onCloseAutoFocus };
 }
 
-/**
- * What happens in an editor opened from the trigger isn't on the trigger. React
- * bubbles it there from the editor's portal, and Radix would open the menu for
- * a finger held in the editor's text, and for a right click in it.
- */
-function OwnEvents({
-  onContextMenu,
-  onPointerDown,
-  ...props
-}: React.ComponentProps<typeof Slot.Root>) {
-  const own =
-    <E extends React.SyntheticEvent>(handle?: (event: E) => void) =>
-    (event: E) => {
-      if (event.currentTarget.contains(event.target as Node)) {
-        handle?.(event);
-      }
-    };
-  return (
-    <Slot.Root
-      {...props}
-      onContextMenu={own(onContextMenu)}
-      onPointerDown={own(onPointerDown)}
-    />
-  );
-}
-
-/** Its child takes the press, as with `asChild`. */
 function ContextMenuTrigger({
-  children,
   ...props
-}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Trigger>, "asChild">) {
+}: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
   return (
     <ContextMenuPrimitive.Trigger
-      asChild
       data-slot="context-menu-trigger"
       onKeyDown={openFromKeyboard}
       {...props}
-    >
-      <OwnEvents>{children}</OwnEvents>
-    </ContextMenuPrimitive.Trigger>
+    />
   );
 }
 

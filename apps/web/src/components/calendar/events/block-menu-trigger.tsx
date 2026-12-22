@@ -33,7 +33,7 @@ export function BlockMenuTrigger({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
   return (
     <ContextMenu>
-      <ContextMenuTrigger>
+      <ContextMenuTrigger asChild>
         <PopoverTrigger asChild ref={trigger}>
           {children}
         </PopoverTrigger>
