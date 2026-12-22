@@ -41,12 +41,12 @@ const TRAILING_PUNCTUATION_PATTERN = /[.,;:!?)]+$/u;
 const JOINER_PATTERN =
   /^(?:\s*[,;:.&+/\u2013\u2014-]+\s*|\s+(?:and|then|&|\+)\s+)$/iu;
 /**
- * Punctuation and linking words left dangling where a date or duration was
- * cut out ("stretch for [10 minutes]"). "in"/"on" stay: they're often part
- * of the verb ("check in", "follow up on").
+ * Punctuation and linking words left dangling where a date, a duration or a
+ * tag was cut out ("stretch for [10 minutes]") or is about to be typed.
+ * "in"/"on" stay: they're often part of the verb ("check in", "follow up on").
  */
 const TRAILING_JOINER_PATTERN =
-  /(?:[\s,;:&+/\u2013\u2014-]|\s(?:for|at|by|from|until|till|starting|due|every|before|and|or)\b)+$/iu;
+  /(?:[\s,;:&+/\u2013\u2014-]|\s(?:for|at|by|from|until|till|starting|due|every|before|and|or)\b|\s#)+$/iu;
 
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
@@ -480,7 +480,7 @@ function proseJoiner(span: Span, previous: Span | undefined, text: string) {
   return previous.label === span.label && JOINER_PATTERN.test(gap) ? gap : " ";
 }
 
-function cleanField(text: string) {
+export function cleanField(text: string) {
   return text.trim().replace(TRAILING_JOINER_PATTERN, "");
 }
 
