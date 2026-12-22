@@ -54,7 +54,7 @@ import {
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
-import { askDeleteTask } from "@/lib/scope-alert";
+import { useAskDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
@@ -618,7 +618,7 @@ export default function TasksScreen() {
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
 
-  const { deleteTask, tasksQuery, updateTask } = useTasks();
+  const { deleteTask, tasksQuery, updateTask, updateTaskOrAsk } = useTasks();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
   const { mutate: update } = updateTask;
@@ -754,6 +754,7 @@ export default function TasksScreen() {
 
   const { completeAll, completing, isNoticeShown, toggleDone, undoNotice } =
     useTaskTicks();
+  const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -792,9 +793,11 @@ export default function TasksScreen() {
   // would) has the compiler build it again on every render, and every row too.
   function moveTo(
     task: TaskSelectDecoded,
-    startDate: Temporal.PlainDate | null
+    startDate: Temporal.PlainDate | null,
+    // A parent's new day can leave subtasks outside it, which asks first.
+    send = updateTaskOrAsk
   ) {
-    update({
+    send({
       id: task.id,
       scope: "this",
       task: startDate ? { startDate } : { startDate: null, startTime: null },
@@ -994,8 +997,10 @@ export default function TasksScreen() {
           onPickDate={() => router.push("/pick-date")}
           onSchedule={(date) => {
             setSelected(null);
+            // One question can wait at a time, so tasks moved together
+            // don't ask: the server refuses a parent it would have asked for.
             for (const task of selectedTasks) {
-              moveTo(task, date);
+              moveTo(task, date, update);
             }
           }}
           onTag={tagSelected}

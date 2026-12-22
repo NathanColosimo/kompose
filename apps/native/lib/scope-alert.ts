@@ -4,6 +4,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
@@ -16,6 +17,8 @@ import {
   TASK_DELETE_SCOPE_OPTIONS,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import { useQueryClient } from "@tanstack/react-query";
+import React from "react";
 import { Alert } from "react-native";
 
 /**
@@ -81,8 +84,26 @@ export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
   });
 }
 
-export function askDeleteTask(
+/** Asks before a task is deleted, and says when its subtasks go with it. */
+export function useAskDeleteTask() {
+  const queryClient = useQueryClient();
+  return React.useCallback(
+    (
+      task: Pick<TaskSelectDecoded, "id" | "seriesMasterId">,
+      onDelete: (scope: DeleteScope) => void
+    ) => {
+      const hasSubtasks = queryClient
+        .getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY)
+        ?.some((other) => other.parentTaskId === task.id);
+      askDeleteTask(task, hasSubtasks ?? false, onDelete);
+    },
+    [queryClient]
+  );
+}
+
+function askDeleteTask(
   task: Pick<TaskSelectDecoded, "seriesMasterId">,
+  hasSubtasks: boolean,
   onDelete: (scope: DeleteScope) => void
 ) {
   if (task.seriesMasterId) {
@@ -96,7 +117,8 @@ export function askDeleteTask(
     return;
   }
   const { description, title } = SCOPE_DIALOG_COPY.deleteTaskAlone;
-  Alert.alert(title, description, [
+  const subtasks = hasSubtasks ? "Its subtasks are deleted with it. " : "";
+  Alert.alert(title, `${subtasks}${description}`, [
     { style: "cancel", text: "Cancel" },
     { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
   ]);

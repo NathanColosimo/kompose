@@ -84,7 +84,7 @@ function ScheduleTask({
   const today = useAtomValue(todayPlainDateAtom);
   const {
     tasksQuery: { data: tasks = [], isPending },
-    updateTask: { mutate },
+    updateTaskOrAsk,
   } = useTasks();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
@@ -113,7 +113,7 @@ function ScheduleTask({
   const place = (task: TaskSelectDecoded) => {
     selectionHaptic();
     const placeWith = (scope: UpdateScope) => {
-      mutate({
+      updateTaskOrAsk({
         id: task.id,
         scope,
         task: { startDate: day, startTime: time },

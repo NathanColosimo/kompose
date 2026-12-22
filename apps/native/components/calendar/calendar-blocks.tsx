@@ -3,6 +3,7 @@ import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { readChecklist } from "@kompose/state/checklist";
 import {
   formatClockRange,
@@ -591,20 +592,23 @@ function inlineDetails(
       {text}
     </Text>
   );
-  return details.flatMap(({ icon, label: text, needsLabel, short }) => {
+  return details.flatMap(({ icon, label: text, needsLabel, short, spoken }) => {
+    // "0/1" can be a checklist's and the subtasks', and a parent can share a
+    // tag's name.
+    const key = spoken ?? text;
     if (short || needsLabel) {
       return [
-        <View className="flex-row items-center gap-0.5" key={text}>
+        <View className="flex-row items-center gap-0.5" key={key}>
           <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
       ];
     }
     return [
-      <View key={`${text}-icon`}>
+      <View key={`${key}-icon`}>
         <Icon as={icon} className={meta} size={10 * scale} />
       </View>,
-      <View className="-ml-0.5" key={text}>
+      <View className="-ml-0.5" key={key}>
         {label(text)}
       </View>,
     ];
@@ -630,8 +634,11 @@ function BlockRest({
 }) {
   return (
     <>
-      {details.map(({ icon, label }) => (
-        <View className="mt-0.5 flex-row items-center gap-1" key={label}>
+      {details.map(({ icon, label, spoken }) => (
+        <View
+          className="mt-0.5 flex-row items-center gap-1"
+          key={spoken ?? label}
+        >
           <Icon as={icon} className={meta} size={10 * scale} />
           <Text
             allowFontScaling={false}
@@ -1816,6 +1823,7 @@ export function AllDayTaskBlock({
   done,
   onPress,
   onToggleDone,
+  subtasks,
   title,
   width,
 }: {
@@ -1823,9 +1831,17 @@ export function AllDayTaskBlock({
   done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
+  subtasks: SubtaskFacts | undefined;
   title: string;
   width: number;
 }) {
+  // After the title: a subtask's parent, or how many of its own are done.
+  let note: string | null = null;
+  if (subtasks?.parentTitle !== undefined) {
+    note = `In ${subtasks.parentTitle || "(No title)"}`;
+  } else if (subtasks?.total) {
+    note = `${subtasks.done}/${subtasks.total}`;
+  }
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
@@ -1866,6 +1882,9 @@ export function AllDayTaskBlock({
           numberOfLines={1}
         >
           {title}
+          {note && !widths.slim ? (
+            <Text className="text-muted-foreground">{` · ${note}`}</Text>
+          ) : null}
         </Text>
       </Pressable>
     </View>

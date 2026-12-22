@@ -12,6 +12,8 @@ import {
   shortCalories,
 } from "@kompose/state/atoms/day-data";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
+import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
+import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
@@ -41,10 +43,12 @@ import {
   Activity,
   CalendarDays,
   ChevronLeft,
+  CornerDownRight,
   Flame,
   Heart,
   HeartPulse,
   ListChecks,
+  ListTree,
   Moon,
   Mountain,
   Route,
@@ -441,12 +445,25 @@ function SleepBand({
   );
 }
 
-/** Given `today`, a due date before it on a task not done is `danger`. */
+/**
+ * A subtask's parent, the task's first tag, its due date, checklist and
+ * subtasks. Given `today`, a due date before it on a task not done is
+ * `danger`.
+ */
 export function taskDetails(
   task: TaskSelectDecoded,
+  subtasks: SubtaskFacts | undefined,
   today?: Temporal.PlainDate
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
+  if (subtasks?.parentTitle !== undefined) {
+    const parent = subtasks.parentTitle || "(No title)";
+    details.push({
+      icon: CornerDownRight,
+      label: parent,
+      spoken: `Subtask of ${parent}`,
+    });
+  }
   const [first, ...rest] = task.tags;
   if (first) {
     details.push({
@@ -472,6 +489,15 @@ export function taskDetails(
       label: `${checklist.done}/${checklist.total}`,
       needsLabel: true,
       spoken: `${checklist.done} of ${checklist.total} checklist items done`,
+    });
+  }
+  if (subtasks?.total) {
+    const { done, total } = subtasks;
+    details.push({
+      icon: ListTree,
+      label: `${done}/${total}`,
+      needsLabel: true,
+      spoken: `${done} of ${total} subtasks done`,
     });
   }
   return details;
@@ -870,6 +896,7 @@ export const DayColumn = memo(function DayColumnInner({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   const textScale = useCalendarTextScale();
+  const subtaskFacts = useAtomValue(subtaskFactsAtom);
   const workoutColor = isDarkColorScheme
     ? WORKOUT_COLOR.dark
     : WORKOUT_COLOR.light;
@@ -1183,7 +1210,7 @@ export const DayColumn = memo(function DayColumnInner({
             <TaskBlock
               color={taskTagSwatch(task.tags)}
               description={task.description}
-              details={taskDetails(task)}
+              details={taskDetails(task, subtaskFacts.get(task.id))}
               done={task.status === "done"}
               drag={dragOf(
                 task.id,

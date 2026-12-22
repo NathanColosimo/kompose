@@ -20,7 +20,7 @@ import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { usePaneSize } from "@/lib/layout";
-import { askDeleteTask } from "@/lib/scope-alert";
+import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
 
 /**
@@ -35,12 +35,12 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = getSystemTimeZone();
-  const { deleteTask, tasksQuery, updateTask } = useTasks();
-  const { mutate: update } = updateTask;
+  const { deleteTask, tasksQuery, updateTaskOrAsk } = useTasks();
   const { mutate: remove } = deleteTask;
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 
   const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
+  const askDeleteTask = useAskDeleteTask();
 
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [drawnRows, setDrawnRows] = React.useState(FIRST_ROWS);
@@ -58,7 +58,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
     onDelete: (task) =>
       askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
     onMoveTo: (task, startDate) =>
-      update({
+      updateTaskOrAsk({
         id: task.id,
         scope: "this",
         task: startDate ? { startDate } : { startDate: null, startTime: null },

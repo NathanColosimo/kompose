@@ -64,10 +64,13 @@ function readThrough(
 }
 
 export function useTitleReading({
+  day,
   isWanted,
   title,
   without,
 }: {
+  /** Where a time or repeat with no day of its own lands (`readingWithout`). */
+  day?: Temporal.PlainDate;
   isWanted?: boolean;
   title: string;
   without: ReadonlySet<string>;
@@ -81,7 +84,7 @@ export function useTitleReading({
       (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name })),
       isWanted
     ),
-    (task) => readingWithout(task, without, now)
+    (task) => readingWithout(task, without, now, day)
   );
   // Settled, so an address typed by hand isn't looked up letter by letter.
   const addresses = useSettled(reading.parse.task?.links.join("\n") ?? "", 500);

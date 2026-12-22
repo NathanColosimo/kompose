@@ -38,7 +38,8 @@ import {
   getGoogleEventsByCalendarQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
-import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { taskQuestionAtom, useTasks } from "@kompose/state/hooks/use-tasks";
+import { questionBeforeUpdate } from "@kompose/state/subtasks";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -633,6 +634,7 @@ export default function CalendarTab() {
     deleteTask: { mutate: removeTask },
     tasksQuery,
     updateTask: { mutate: mutateTask },
+    updateTaskOrAsk,
   } = useTasks();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
@@ -808,14 +810,15 @@ export default function CalendarTab() {
     ]
   );
 
+  // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
     (task: TaskSelectDecoded) =>
-      mutateTask({
+      updateTaskOrAsk({
         id: task.id,
         scope: "this",
         task: { status: task.status === "done" ? "todo" : "done" },
       }),
-    [mutateTask]
+    [updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -840,6 +843,7 @@ export default function CalendarTab() {
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
   const dragEvent = useEventDrag(lifted?.event ?? null);
+  const askTaskQuestion = useSetAtom(taskQuestionAtom);
   const dragTask = useCallback(
     (
       item: AllDayTask | TaskSegment,
@@ -859,9 +863,16 @@ export default function CalendarTab() {
         askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
         return;
       }
+      // As for a parent whose move would leave subtasks outside its dates.
+      const question = questionBeforeUpdate(tasksQuery.data ?? [], update);
+      if (question) {
+        putBack();
+        askTaskQuestion(question);
+        return;
+      }
       mutateTask(update, { onError: putBack });
     },
-    [mutateTask, timeZone]
+    [askTaskQuestion, mutateTask, tasksQuery.data, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();

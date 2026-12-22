@@ -9,7 +9,7 @@ import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 const COMPLETE_BEAT_MS = 100;
 
 export function useTaskTicks() {
-  const { updateTask } = useTasks();
+  const { tasksQuery, updateTask, updateTaskOrAsk } = useTasks();
   // A mutation is a new object on every render; its functions are not, and
   // the rows of a list are drawn again when what they call changes.
   const { mutate: update, mutateAsync: updateAndWait } = updateTask;
@@ -90,6 +90,14 @@ export function useTaskTicks() {
       hide();
     } else if (task.status === "done") {
       markTodo(task.id);
+    } else if (
+      tasksQuery.data?.some(
+        (other) => other.parentTaskId === task.id && other.status !== "done"
+      )
+    ) {
+      // Asks whether to finish its open subtasks too (`TaskQuestionAlerts`);
+      // the answer is the confirmation, so there's no beat or Undo.
+      updateTaskOrAsk({ id: task.id, scope: "this", task: { status: "done" } });
     } else {
       // Undo shows with the check; the row leaves after the beat.
       const hideNotice = offerUndo([task]);

@@ -3,8 +3,10 @@ import type {
   TaskSelectDecoded,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { ChecklistItem } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
+import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -16,7 +18,7 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
-import { askDeleteTask, askTaskSaveScope } from "@/lib/scope-alert";
+import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
@@ -121,6 +123,7 @@ export function useTaskEditor({
   initialDraft,
   onClose,
   onCreate,
+  parentTaskId = null,
   reading,
   task,
 }: {
@@ -135,14 +138,29 @@ export function useTaskEditor({
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
     created: Promise<TaskSelectDecoded[]>
   ) => void;
+  /** The task's parent; for a new task, the one it's added to. */
+  parentTaskId?: string | null;
   reading: TitleReading | null;
   task: TaskSelectDecoded | null;
 }) {
-  const { createTask, updateTask, deleteTask } = useTasks();
+  const { createTask, deleteTask, tasksQuery, updateTask, updateTaskOrAsk } =
+    useTasks();
+  const askDeleteTask = useAskDeleteTask();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
   const draft = { ...untouched, ...edits };
+
+  const tasks = tasksQuery.data ?? [];
+  const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
+  const scheduleError = parent ? outsideParent(draft, parent) : null;
+  // Subtasks are one level deep, and neither they nor their parent repeats.
+  const canNest =
+    task !== null &&
+    !(task.parentTaskId || task.seriesMasterId || draft.recurrence);
+  const canRepeat = !(
+    parent || tasks.some((other) => other.parentTaskId === task?.id)
+  );
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
     setEdits((current) => {
@@ -171,7 +189,8 @@ export function useTaskEditor({
   const canSave = Boolean(
     savedTitle &&
       draft.durationMinutes > 0 &&
-      (!draft.recurrence || draft.startDate)
+      (!draft.recurrence || draft.startDate) &&
+      !scheduleError
   );
   const hasChanges = task
     ? scopeDecisionFor(draft, task).hasChanges
@@ -186,7 +205,8 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
-    updateTask.mutate({
+    // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
+    updateTaskOrAsk({
       id: target.id,
       scope,
       task: {
@@ -214,6 +234,7 @@ export function useTaskEditor({
     const created = createTask.mutateAsync({
       ...writtenFields(final, finalRead),
       isException: false,
+      parentTaskId,
       seriesMasterId: null,
       status: "todo",
     });
@@ -245,7 +266,7 @@ export function useTaskEditor({
     }
     const status = draft.status === "done" ? "todo" : "done";
     if (!hasChanges) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { status } });
+      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
       onClose();
       return;
     }
@@ -275,12 +296,25 @@ export function useTaskEditor({
   }
 
   return {
+    canNest,
+    canRepeat,
     canSave,
     draft,
     hasChanges,
+    /** A checklist item becomes a subtask with its text. */
+    makeSubtask: canNest
+      ? (item: ChecklistItem) =>
+          createTask.mutate({
+            parentTaskId: task.id,
+            status: item.done ? "done" : "todo",
+            title: item.text,
+          })
+      : undefined,
+    parent,
     requestDelete,
     save,
     savedTitle,
+    scheduleError,
     arrangeChecklist,
     toggleDone,
     updateDraft,
