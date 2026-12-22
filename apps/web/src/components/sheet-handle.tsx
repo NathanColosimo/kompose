@@ -22,9 +22,10 @@ function listenToTouches(handle: HTMLElement | null) {
     return;
   }
   let start: Touch | undefined;
-  let pull: { at: number; by: number; speed: number } | undefined;
+  let startedAt = 0;
+  let pull: { at: number; by: number }[] = [];
 
-  const handleStart = ({ target, touches }: TouchEvent) => {
+  const handleStart = ({ target, timeStamp, touches }: TouchEvent) => {
     const touched = target as Element;
     // Not from down in the form or a list in it, where the finger scrolls; nor
     // pinched in, where it moves the view; nor on what is dragged by itself;
@@ -41,6 +42,7 @@ function listenToTouches(handle: HTMLElement | null) {
         '[aria-haspopup][aria-expanded="true"], button[role="combobox"][aria-expanded="true"]'
       );
     start = isFree ? touches[0] : undefined;
+    startedAt = timeStamp;
   };
 
   const handleMove = (event: TouchEvent) => {
@@ -50,12 +52,16 @@ function listenToTouches(handle: HTMLElement | null) {
     }
     const x = Math.abs(touch.clientX - start.clientX);
     const y = touch.clientY - start.clientY;
-    if (!pull) {
+    if (!pull.length) {
       if (Math.hypot(x, y) < 6) {
         // It may still be a tap: Safari drops the click once a move is stopped.
         return;
       }
-      if (x > y) {
+      // Held in a field, the finger moves the text cursor.
+      const isInText =
+        event.timeStamp - startedAt > 400 &&
+        (touch.target as Element).matches("input, textarea");
+      if (x > y || isInText) {
         start = undefined;
         return;
       }
@@ -63,21 +69,23 @@ function listenToTouches(handle: HTMLElement | null) {
     }
     event.preventDefault();
     const by = Math.max(touch.clientY - start.clientY, 0);
-    const at = event.timeStamp;
-    const speed = pull ? (by - pull.by) / (at - pull.at || 1) : 0;
-    pull = { at, by, speed };
+    pull.push({ at: event.timeStamp, by });
     sheet.style.transition = "none";
     sheet.style.transform = `translateY(${by}px)`;
   };
 
   const handleEnd = (event: TouchEvent) => {
-    if (!pull) {
+    const last = pull.at(-1);
+    if (!last) {
       return;
     }
-    // How far it would glide on, unless the finger had stopped.
-    const glide = event.timeStamp - pull.at < 50 ? pull.speed * 300 : 0;
-    const isClosing = pull.by + glide > Math.min(sheet.offsetHeight / 2, 250);
-    pull = undefined;
+    // How far it would glide on. A finger slows down as it lifts, so not at the
+    // speed of its last move alone.
+    const from = pull.find(({ at }) => event.timeStamp - at < 150) ?? last;
+    const speed = (last.by - from.by) / (event.timeStamp - from.at || 1);
+    const isClosing =
+      last.by + speed * 300 > Math.min(sheet.offsetHeight / 2, 250);
+    pull = [];
     // The stylesheet moves it on from where the finger left it. It would skip
     // two frames, as it does to show a sheet sooner.
     sheet.style.transition = "";
