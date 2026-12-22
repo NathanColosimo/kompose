@@ -30,11 +30,25 @@ type Case = [
 const casesAt = (reference: Temporal.ZonedDateTime, cases: Case[]): Case[] =>
   cases.map(([text, date, time, end]) => [text, date, time, end, reference]);
 
-test("a day or month still being typed reads as the whole word", () => {
-  for (const name of ["tomorrow", "wednesday", "saturday", "january"]) {
-    for (let length = 3; length < name.length; length += 1) {
-      expect(read(name.slice(0, length))).toEqual(read(name));
-    }
+test.each([
+  ["tom", "orrow"],
+  ["wed", "nesday"],
+  ["sat", "urday"],
+  ["jan", "uary"],
+  ["tonig", "ht"],
+  ["midn", "ight"],
+  ["friday morn", "ing"],
+  ["friday aftern", "oon"],
+  ["friday eveni", "ng"],
+  ["this weeke", "nd"],
+  ["next wee", "k"],
+  ["every weekd", "ay"],
+  ["every mont", "h"],
+])("%s(%s) reads the same at every letter", (typed, rest) => {
+  const whole = read(typed + rest);
+  expect(whole).not.toBeNull();
+  for (let length = 0; length < rest.length; length += 1) {
+    expect(read(typed + rest.slice(0, length))).toEqual(whole);
   }
 });
 
