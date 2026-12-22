@@ -4,12 +4,19 @@ import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
 import { useTasks } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
-import { CalendarCheck, ListChecks } from "lucide-react";
+import {
+  CalendarCheck,
+  CornerDownRight,
+  ListChecks,
+  ListTree,
+} from "lucide-react";
 import { memo, useCallback, useRef } from "react";
 
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -44,12 +51,22 @@ function taskSurface(task: TaskSelectDecoded) {
   return { className: "event-surface pl-2", style: eventColor(swatch) };
 }
 
-/** The task's first tag, plus a count of the rest, its due date and checklist. */
+/**
+ * A subtask's parent, the task's first tag plus a count of the rest, its due
+ * date, checklist and subtasks.
+ */
 export function taskDetails(
   task: TaskSelectDecoded,
-  checklist: ChecklistItem[]
+  checklist: ChecklistItem[],
+  subtasks: SubtaskFacts | undefined
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
+  if (subtasks?.parentTitle !== undefined) {
+    details.push({
+      icon: CornerDownRight,
+      label: subtasks.parentTitle || "(No title)",
+    });
+  }
   const [first, ...rest] = task.tags;
   if (first) {
     details.push({
@@ -69,6 +86,13 @@ export function taskDetails(
     details.push({
       icon: ListChecks,
       label: `${done}/${checklist.length}`,
+      needsLabel: true,
+    });
+  }
+  if (subtasks?.total) {
+    details.push({
+      icon: ListTree,
+      label: `${subtasks.done}/${subtasks.total}`,
       needsLabel: true,
     });
   }
@@ -128,20 +152,20 @@ export const TaskEvent = memo(function TaskEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const { updateTask } = useTasks();
+  const { updateTaskOrAsk } = useTasks();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusToggle = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
       const newStatus = task.status === "done" ? "todo" : "done";
-      updateTask.mutate({
+      updateTaskOrAsk({
         id: task.id,
         scope: "this",
         task: { status: newStatus },
       });
     },
-    [task.id, task.status, updateTask]
+    [task.id, task.status, updateTaskOrAsk]
   );
 
   const segmentDurationMinutes = Math.round(
@@ -149,6 +173,7 @@ export const TaskEvent = memo(function TaskEventInner({
   );
   const isDone = task.status === "done";
   const checklist = readChecklist(task.description ?? "");
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Under 30 minutes visible, the block is one centered line.
   const isShort = Math.min(segmentDurationMinutes, uncoveredMinutes) < 30;
   const surface = taskSurface(task);
@@ -214,7 +239,7 @@ export const TaskEvent = memo(function TaskEventInner({
             >
               <BlockContent
                 description={checklist.notes}
-                details={taskDetails(task, checklist.items)}
+                details={taskDetails(task, checklist.items, subtasks)}
                 end={segmentEnd}
                 shownEnd={taskEnd}
                 shownStart={taskStart}

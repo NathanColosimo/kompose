@@ -243,7 +243,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     })
   );
 
-  const { updateTask } = useTasks();
+  const { updateTask, updateTaskOrAsk } = useTasks();
   const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
 
   const clearPreview = useCallback(() => {
@@ -287,9 +287,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      updateTask.mutate(update);
+      updateTaskOrAsk(update);
     },
-    [updateTask, timeZone]
+    [updateTaskOrAsk, timeZone]
   );
 
   /** Today keeps a date without a time; other sidebar drops return the task to Inbox. */
@@ -305,10 +305,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         : null;
       const update = buildTaskUnscheduleUpdate(task, startDate);
       if (update) {
-        updateTask.mutate(update);
+        updateTaskOrAsk(update);
       }
     },
-    [updateTask, timeZone]
+    [updateTaskOrAsk, timeZone]
   );
 
   const handleTaskResizeDrop = useCallback(
@@ -335,9 +335,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      updateTask.mutate(update);
+      updateTaskOrAsk(update);
     },
-    [updateTask, timeZone]
+    [updateTaskOrAsk, timeZone]
   );
 
   const saveGoogleDrop = useCallback(

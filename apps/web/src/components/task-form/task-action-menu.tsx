@@ -47,7 +47,7 @@ export function TaskActionMenu({
   task: TaskSelectDecoded;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { deleteTask, updateTask } = useTasks();
+  const { deleteTask, updateTaskOrAsk } = useTasks();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -56,7 +56,7 @@ export function TaskActionMenu({
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskUpdateDecoded) =>
-    updateTask.mutate({ id: task.id, scope: "this", task: fields });
+    updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
 
   return (
     <>
@@ -116,6 +116,7 @@ export function TaskActionMenu({
             editorButtonRef.current?.focus();
           }}
           onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
+          taskId={task.id}
         />
       </AlertDialog>
     </>

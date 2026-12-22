@@ -125,3 +125,14 @@ test("a reading adds tags to the initial tag and preserves the chosen slot time"
   expect(draft.tagIds).toEqual(["home", "tag-work"]);
   expect(resolvedTitle(draft, read)).toBe("Call Sam");
 });
+
+test("on a given day, a time with no day of its own lands on it", () => {
+  const day = Temporal.PlainDate.from("2026-12-07");
+  const onDay = (marked: string) =>
+    readingWithout(reading(marked), new Set(), now, day);
+  const call = onDay("[T:Call teacher] [S:at 9am]");
+  expect(call.startDate?.toString()).toBe("2026-12-07");
+  expect(call.startTime?.toString()).toBe("09:00:00");
+  const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
+  expect(dated.startDate?.toString()).toBe("2026-12-19");
+});

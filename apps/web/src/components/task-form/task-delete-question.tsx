@@ -1,7 +1,9 @@
 "use client";
 
 import type { DeleteScope } from "@kompose/api/routers/task/contract";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { SCOPE_DIALOG_COPY } from "@kompose/state/recurrence-scope-options";
+import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
 import {
   AlertDialogAction,
@@ -15,24 +17,28 @@ import {
 
 /**
  * "Delete task?", in an `AlertDialog`: for a repeating task, this occurrence
- * or this and following.
+ * or this and following. A task's subtasks are deleted with it.
  */
 export function TaskDeleteQuestion({
   isRecurring,
   onCloseAutoFocus,
   onDelete,
+  taskId,
 }: {
   isRecurring: boolean;
+  taskId: string;
   onCloseAutoFocus: ComponentProps<
     typeof AlertDialogContent
   >["onCloseAutoFocus"];
   onDelete: (scope: DeleteScope) => void;
 }) {
+  const hasSubtasks = useAtomValue(subtaskFactsAtomFamily(taskId))?.total;
   return (
     <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>Delete task?</AlertDialogTitle>
         <AlertDialogDescription>
+          {hasSubtasks ? "Its subtasks are deleted with it. " : null}
           {isRecurring
             ? SCOPE_DIALOG_COPY.deleteTask.description
             : SCOPE_DIALOG_COPY.deleteTaskAlone.description}

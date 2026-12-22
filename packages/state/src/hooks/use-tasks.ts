@@ -4,24 +4,38 @@ import type {
   ClientTaskInsertDecoded,
   DeleteScope,
   TaskSelectDecoded,
-  TaskUpdateDecoded,
-  UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
+import {
+  isSubtaskInsideParent,
+  moveSubtaskInsideParent,
+} from "@kompose/api/routers/task/subtasks";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue, useSetAtom } from "jotai";
+import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { tagsDataAtom } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
+import { questionBeforeUpdate } from "../subtasks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
+
+/** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
+export const taskQuestionAtom = atom<TaskQuestion | null>(null);
+
+interface SubtaskOrder {
+  parentTaskId: string;
+  /** Every subtask of the parent, in the new order. */
+  subtaskIds: string[];
+}
 
 interface UseTasksOptions {
   refetchOnMount?: boolean | "always";
@@ -32,6 +46,7 @@ export function useTasks(options: UseTasksOptions = {}) {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
   const tags = useAtomValue(tagsDataAtom);
+  const setQuestion = useSetAtom(taskQuestionAtom);
 
   const tasksQuery = useQuery({
     ...tasksQueryOptions(orpc),
@@ -117,11 +132,7 @@ export function useTasks(options: UseTasksOptions = {}) {
     // checklist ticks landing out of order would drop the first.
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
-    mutationFn: (input: {
-      id: string;
-      task: TaskUpdateDecoded;
-      scope: UpdateScope;
-    }) => orpc.tasks.update(input),
+    mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {
@@ -129,14 +140,12 @@ export function useTasks(options: UseTasksOptions = {}) {
       }
     },
     onMutate: async ({
+      completeOpenSubtasks,
       id,
+      moveSubtasksInside,
       task,
       scope,
-    }: {
-      id: string;
-      task: TaskUpdateDecoded;
-      scope: UpdateScope;
-    }) => {
+    }: TaskUpdateVariables) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
         return { previousTasks: undefined };
@@ -146,27 +155,42 @@ export function useTasks(options: UseTasksOptions = {}) {
       const previousTasks =
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((t) => {
-          if (t.id !== id) {
+      const now = Temporal.Now.instant();
+      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) => {
+        const before = old?.find((t) => t.id === id);
+        if (!(old && before)) {
+          return old;
+        }
+        const updated: TaskSelectDecoded = {
+          ...before,
+          ...task,
+          ...completedAtChange(before.status, task.status, now),
+          createdAt: before.createdAt,
+          tags:
+            task.tagIds === undefined
+              ? before.tags
+              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id)),
+          updatedAt: task.updatedAt ?? now,
+        };
+        return old.map((t) => {
+          if (t.id === id) {
+            return updated;
+          }
+          if (t.parentTaskId !== id) {
             return t;
           }
-
-          const nextTags =
-            task.tagIds === undefined
-              ? t.tags
-              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id));
-
-          return {
-            ...t,
-            ...task,
-            ...completedAtChange(t.status, task.status, Temporal.Now.instant()),
-            createdAt: t.createdAt,
-            tags: nextTags,
-            updatedAt: task.updatedAt ?? Temporal.Now.instant(),
-          };
-        })
-      );
+          // What the server does with the two flags.
+          const moved =
+            moveSubtasksInside && !isSubtaskInsideParent(t, updated)
+              ? { ...t, ...moveSubtaskInsideParent(t, updated) }
+              : t;
+          return completeOpenSubtasks &&
+            updated.status === "done" &&
+            moved.status !== "done"
+            ? { ...moved, completedAt: now, status: "done" }
+            : moved;
+        });
+      });
 
       return { previousTasks };
     },
@@ -175,6 +199,56 @@ export function useTasks(options: UseTasksOptions = {}) {
       if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
         queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
       }
+    },
+  });
+
+  /**
+   * `updateTask.mutate`, unless `questionBeforeUpdate` has something to ask
+   * first: then the app's dialog sends the update, with the answer. Stable,
+   * as `mutate` is, for the memoized rows that call it.
+   */
+  const { mutate: sendUpdate } = updateTask;
+  const updateTaskOrAsk = useCallback(
+    (update: TaskUpdateVariables) => {
+      const question = questionBeforeUpdate(
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY) ?? [],
+        update
+      );
+      if (question) {
+        setQuestion(question);
+      } else {
+        sendUpdate(update);
+      }
+    },
+    [queryClient, sendUpdate, setQuestion]
+  );
+
+  /** Puts a parent's subtasks in the order of `subtaskIds`. */
+  const reorderSubtasks = useMutation({
+    mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
+    onError: (err, _variables, context) => {
+      notifyError?.(err);
+      if (context?.previousTasks) {
+        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+      }
+    },
+    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      const previousTasks =
+        queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
+      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
+        old?.map((task) => {
+          const index = subtaskIds.indexOf(task.id);
+          return index === -1
+            ? task
+            : // The positions the server writes.
+              { ...task, subtaskPosition: index - subtaskIds.length };
+        })
+      );
+      return { previousTasks };
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });
 
@@ -197,8 +271,10 @@ export function useTasks(options: UseTasksOptions = {}) {
       const previousTasks =
         queryClient.getQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<TaskSelectDecoded[]>(TASKS_QUERY_KEY, (old) =>
-        old?.filter((t) => t.id !== id)
+      queryClient.setQueryData<TaskSelectDecoded[]>(
+        TASKS_QUERY_KEY,
+        // The server deletes a task's subtasks with it.
+        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
       );
 
       return { previousTasks };
@@ -212,5 +288,13 @@ export function useTasks(options: UseTasksOptions = {}) {
     mutationFn: async (url: string) => await orpc.tasks.parseLink({ url }),
   });
 
-  return { createTask, deleteTask, parseLink, tasksQuery, updateTask };
+  return {
+    createTask,
+    deleteTask,
+    parseLink,
+    reorderSubtasks,
+    tasksQuery,
+    updateTask,
+    updateTaskOrAsk,
+  };
 }
