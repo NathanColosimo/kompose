@@ -249,9 +249,12 @@ The handlers' logic is `routers/google-cal/service.ts`.
 - **The client never gives up while it's on screen.** It tries every 30
   seconds, and at once when the app returns or the network changes.
 - **iOS keeps an HTTP/2 connection that died in silence for 2 to 3 minutes**
-  and sends every new request over it, so reconnecting doesn't help until
-  then. Connections that are cut, or that only stall for a while, are fine.
-  Nothing in JavaScript can make it open a new one.
+  and sends every new request over it. Only a new `URLSession` gets away
+  from it: `flush`, `reset`, cancelling every request and a shorter
+  `timeoutIntervalForRequest` were tried, and don't. Expo's fetch has no way
+  to replace its session, so `patches/expo@*.patch` adds
+  `renewConnections`, which the app calls when it takes a connection for
+  dead. When Expo is updated, make the patch again with `bun patch`.
 - **`publishToUser` is best effort:** a failure is logged as
   `SYNC_PUBLISH_ERROR` and never fails the caller.
 

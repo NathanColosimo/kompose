@@ -4,6 +4,8 @@ import { atom, useAtomValue } from "jotai";
 export interface StateConfig {
   notifyError?: (error: Error) => void;
   orpc: AppRouterClient;
+  /** Makes requests from now on use a new connection, where that's needed. */
+  renewConnections?: () => void;
 }
 
 export const stateConfigAtom = atom<StateConfig | null>(null);

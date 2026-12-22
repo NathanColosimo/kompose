@@ -7,6 +7,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
+import { requireOptionalNativeModule } from "expo";
 import type { FetchRequestInit as ExpoFetchInit } from "expo/fetch";
 import { fetch as expoFetch } from "expo/fetch";
 import { uuidv7 } from "uuidv7";
@@ -81,3 +82,16 @@ const link = new RPCLink({
 });
 
 export const orpc: AppRouterClient = createORPCClient(link);
+
+/** Added to Expo's fetch by `patches/`, on iOS. */
+const expoFetchModule = requireOptionalNativeModule<{
+  renewConnections?: () => Promise<void>;
+}>("ExpoFetchModule");
+
+/**
+ * Makes requests from now on use a new connection. iOS sends them all over
+ * one HTTP/2 connection, for minutes after it has died in silence.
+ */
+export function renewConnections() {
+  expoFetchModule?.renewConnections?.();
+}

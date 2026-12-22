@@ -1,0 +1,17 @@
+diff --git a/ios/Expo/Fetch/ExpoFetchModule.swift b/ios/Expo/Fetch/ExpoFetchModule.swift
+index 137068cca23751bb49cde3f39c130ae904945e9c..1caf8a762a5cd27834d86c91597fb86633364dea 100644
+--- a/ios/Expo/Fetch/ExpoFetchModule.swift
++++ b/ios/Expo/Fetch/ExpoFetchModule.swift
+@@ -24,6 +24,12 @@ public final class ExpoFetchModule: Module {
+       urlSession.invalidateAndCancel()
+     }
+ 
++    // Kompose: requests after this one use a new connection.
++    AsyncFunction("renewConnections") {
++      self.urlSession.finishTasksAndInvalidate()
++      self.urlSession = self.createURLSession()
++    }.runOnQueue(fetchRequestQueue)
++
+     // TODO(kudo,20260706): remove this when we install expo-blob as globalThis.Blob
+     AsyncFunction("unstable_createBlobData") { (data: Data) -> String in
+       guard let blobManager: NSObject = self.appContext?.nativeModule(named: "BlobModule") else {

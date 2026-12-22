@@ -97,9 +97,11 @@ async function setup(listTasks?: () => Promise<unknown>) {
       );
     }
   );
+  const renewConnections = mock();
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({ call }),
+    renewConnections,
   });
   const render = async (options: RealtimeSyncOptions = {}) => {
     const tree = (
@@ -127,7 +129,16 @@ async function setup(listTasks?: () => Promise<unknown>) {
     });
   };
   const lost = () => store.get(lostConnectionAtom);
-  return { advance, call, closed, lost, render, send, streams };
+  return {
+    advance,
+    call,
+    closed,
+    lost,
+    render,
+    renewConnections,
+    send,
+    streams,
+  };
 }
 
 const work = { accountId: "a", calendarId: "work" };
@@ -394,7 +405,7 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
 });
 
 test("times out stalled headers and restarts the timeout and backoff on a keepalive", async () => {
-  const { advance, call, send, streams } = await setup();
+  const { advance, call, renewConnections, send, streams } = await setup();
   call.mockImplementationOnce(
     (_path, _input, { signal }) =>
       new Promise((_, reject) => {
@@ -406,8 +417,10 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   const pending = call.mock.calls[1]?.[2].signal;
   await advance(11_999);
   expect(pending?.aborted).toBe(false);
+  expect(renewConnections).not.toHaveBeenCalled();
   await advance(1);
   expect(pending?.aborted).toBe(true);
+  expect(renewConnections).toHaveBeenCalledTimes(1);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(3);
 

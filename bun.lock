@@ -381,6 +381,9 @@
   "trustedDependencies": [
     "electron",
   ],
+  "patchedDependencies": {
+    "expo@58.1.4": "patches/expo@58.1.4.patch",
+  },
   "overrides": {
     "@effect/sql-pg": "4.2.1",
     "effect": "4.2.1",

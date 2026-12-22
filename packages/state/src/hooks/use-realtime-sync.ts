@@ -155,7 +155,7 @@ export function useRealtimeSync({
   userId,
 }: RealtimeSyncOptions) {
   const queryClient = useQueryClient();
-  const { orpc } = useStateConfig();
+  const { orpc, renewConnections } = useStateConfig();
   const setLostConnection = useSetAtom(lostConnectionAtom);
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
   const isForeground = React.useEffectEvent(
@@ -191,6 +191,7 @@ export function useRealtimeSync({
       stopListening?.();
       stopListening = afterSilence(seconds, () => {
         failWaitingRequests();
+        renewConnections?.();
         disconnect();
       });
     };
@@ -380,7 +381,7 @@ export function useRealtimeSync({
         );
       }
     };
-  }, [enabled, orpc, queryClient, setLostConnection, userId]);
+  }, [enabled, orpc, queryClient, renewConnections, setLostConnection, userId]);
 
   React.useEffect(() => {
     if (foreground !== undefined) {
