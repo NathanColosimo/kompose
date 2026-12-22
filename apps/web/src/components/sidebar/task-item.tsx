@@ -133,7 +133,7 @@ export const TaskItem = memo(function TaskItemInner({
           >
             <span
               className={cn(
-                "text-sm leading-snug",
+                "text-sm leading-snug wrap-anywhere",
                 isDone ? "text-muted-foreground line-through" : ""
               )}
             >
