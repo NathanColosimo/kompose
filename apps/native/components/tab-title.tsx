@@ -1,6 +1,7 @@
 import { Stack } from "expo-router/stack";
 import type { ReactElement } from "react";
 import { useWindowDimensions } from "react-native";
+import { MAX_TITLE_TEXT_SCALE } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import {
   useSidebarButton,
@@ -30,7 +31,7 @@ const MIN_TITLE_WIDTH = 45;
  * Whether a bar has room for `leadingCount` items before its title, and
  * how wide the title may be. Where they don't fit, the title and the bar's
  * own buttons come first; iOS would otherwise fold them all into a menu.
- * Without `showsTitle` the title has no room either, and the screen draws it.
+ * Without `showsTitle` the title has no room either: see `ListTitle`.
  */
 export function useTitleFit({
   buttons = 3,
@@ -129,5 +130,25 @@ export function TabTitle({
         ) : null}
       </Stack.Toolbar>
     </>
+  );
+}
+
+/**
+ * The first line of a list whose `TabTitle` its bar has no room for, as in
+ * the upright iPad's sidebar at larger text sizes.
+ */
+export function ListTitle({ children }: { children: string }) {
+  const { showsTitle } = useTitleFit({ leadingCount: 0, title: children });
+  if (showsTitle) {
+    return null;
+  }
+  return (
+    <Text
+      accessibilityRole="header"
+      className="font-sans-medium px-4 pt-3 pb-1 text-xl"
+      maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
+    >
+      {children}
+    </Text>
   );
 }
