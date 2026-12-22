@@ -177,12 +177,7 @@ function TaskItem({
       task={task}
     >
       <div className="relative">
-        <TaskEditPopover
-          align="start"
-          side="right"
-          surface="calendar"
-          task={task}
-        >
+        <TaskEditPopover surface="calendar" task={task}>
           <button
             aria-keyshortcuts="Space"
             className={ROW_CLASS}

@@ -90,6 +90,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useEditorSide } from "@/hooks/use-editor-side";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -98,7 +99,6 @@ import {
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -111,9 +111,7 @@ import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 
 interface TaskEditPopoverProps {
-  align?: "start" | "center" | "end";
   children: ReactElement;
-  side?: "top" | "right" | "bottom" | "left";
   surface: "calendar" | "sidebar";
   task: Task;
 }
@@ -185,11 +183,8 @@ export function TaskEditPopover({
   task,
   children,
   surface,
-  side = "right",
-  align = "start",
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
@@ -214,6 +209,10 @@ export function TaskEditPopover({
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const side = useEditorSide(
+    open || matchesOpenRequest,
+    () => triggerRef.current
+  );
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -257,8 +256,8 @@ export function TaskEditPopover({
         {children}
       </PopoverTrigger>
       <PopoverContent
-        align={align}
-        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
@@ -281,9 +280,7 @@ export function TaskEditPopover({
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
-        // A phone has no room beside the task, and Radix only slides a side
-        // placement up or down, so the editor opens below it instead.
-        side={isNarrow ? "bottom" : side}
+        side={side}
       >
         <TaskEditForm
           editorRef={contentRef}

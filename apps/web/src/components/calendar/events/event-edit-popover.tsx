@@ -127,13 +127,13 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
+import { useEditorSide } from "@/hooks/use-editor-side";
 import {
   formatPlainDate,
   formatTimeString,
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
@@ -155,7 +155,6 @@ import { useEventTitleReading } from "./use-event-title-reading";
 
 interface EventEditPopoverProps {
   accountId: string;
-  align?: "start" | "center" | "end";
   calendarId: string;
   children: ReactElement;
   end: Date;
@@ -166,7 +165,6 @@ interface EventEditPopoverProps {
   open?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string | null;
-  side?: "top" | "right" | "bottom" | "left";
   start: Date;
 }
 
@@ -695,8 +693,6 @@ export function EventEditPopover({
   start,
   end,
   children,
-  side = "right",
-  align = "start",
   mode: modeProp,
   readOnly = false,
   readOnlyReason,
@@ -760,7 +756,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const narrowWindow = useIsMobile();
+  const side = useEditorSide(open, () => trigger.current);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -1019,10 +1015,10 @@ export function EventEditPopover({
           </PopoverTrigger>
         )}
         <PopoverContent
-          align={narrowWindow ? "center" : align}
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
-          // Fits the space Radix measured and the window's width, scrolling
-          // long notes rather than running off screen.
+          align="start"
+          // Fits the space Radix measured, scrolling long notes rather than
+          // running off screen.
+          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
@@ -1054,10 +1050,7 @@ export function EventEditPopover({
             contentRef.current?.focus();
           }}
           ref={contentRef}
-          // Beside its event there's no room for it on a narrow window, and
-          // Radix only shifts a side placement up or down: below the event,
-          // it shifts sideways to fit.
-          side={narrowWindow ? "bottom" : side}
+          side={side}
         >
           <EventEditForm
             accountId={accountId}

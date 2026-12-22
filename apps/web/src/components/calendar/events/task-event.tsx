@@ -222,12 +222,7 @@ export const TaskEvent = memo(function TaskEventInner({
               onClick={handleStatusToggle}
             />
           </span>
-          <TaskEditPopover
-            align="start"
-            side="right"
-            surface="calendar"
-            task={task}
-          >
+          <TaskEditPopover surface="calendar" task={task}>
             <button
               // A column, so its text starts at the top as in any block (a
               // button centers its content); a short block centers its own.
