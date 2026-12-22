@@ -3,13 +3,14 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { readChecklist } from "@kompose/state/checklist";
 import {
   formatClockRange,
   formatClockTime,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
+import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import { Check, MapPin, Video } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
@@ -1819,22 +1820,20 @@ export function useTaskMarkColor(task: Task) {
 }
 
 export function AllDayTaskBlock({
-  color = TASK_MARK_COLOR,
-  done,
   onPress,
   onToggleDone,
-  subtasks,
-  title,
+  task,
   width,
 }: {
-  color: string | undefined;
-  done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
-  subtasks: SubtaskFacts | undefined;
-  title: string;
+  task: Task;
   width: number;
 }) {
+  const { title } = task;
+  const done = task.status === "done";
+  const color = taskMarkSwatch(task);
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // After the title: a subtask's parent, or how many of its own are done.
   let note: string | null = null;
   if (subtasks?.parentTitle !== undefined) {

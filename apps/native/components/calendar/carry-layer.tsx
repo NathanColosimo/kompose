@@ -158,12 +158,9 @@ function CarriedTask({
     <CarriedShape
       bar={(width) => (
         <AllDayTaskBlock
-          color={color}
-          done={done}
           onPress={noop}
           onToggleDone={noop}
-          subtasks={subtasks}
-          title={task.title}
+          task={task}
           width={width}
         />
       )}

@@ -13,7 +13,7 @@ import {
 } from "@kompose/state/atoms/day-data";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
-import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
+import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
@@ -91,6 +91,7 @@ import {
   useCalendarTextScale,
 } from "./calendar-blocks";
 import { MoreBlocks, MoreRow, MoreTaskRow } from "./more-blocks";
+import { sameDayProps } from "./same-props";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const EVENT_BLOCK_INSET_PX = 1;
@@ -327,6 +328,27 @@ function TimedGoogleEventBlock({
       details={eventDetails(source.event)}
       reply={eventReply(source.event)}
       title={eventTitle(source.event)}
+    />
+  );
+}
+
+/** Reads its own subtasks' counts, so a change to them draws no day again. */
+function TimedTaskBlock({
+  task,
+  ...block
+}: Omit<
+  ComponentProps<typeof TaskBlock>,
+  "color" | "description" | "details" | "done" | "title"
+> & { task: Task }) {
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
+  return (
+    <TaskBlock
+      {...block}
+      color={taskTagSwatch(task.tags)}
+      description={task.description}
+      details={taskDetails(task, subtasks)}
+      done={task.status === "done"}
+      title={task.title}
     />
   );
 }
@@ -804,29 +826,6 @@ export const HourLines = memo(function HourLinesInner({
   );
 });
 
-/**
- * The same props, with a day's lists compared item by item: they are new
- * arrays whenever any day's items change.
- */
-export function sameDayProps<Props extends object>(
-  previous: Props,
-  next: Props
-): boolean {
-  return (Object.keys({ ...previous, ...next }) as (keyof Props)[]).every(
-    (key) => {
-      const was = previous[key];
-      const is = next[key];
-      return (
-        was === is ||
-        (Array.isArray(was) &&
-          Array.isArray(is) &&
-          was.length === is.length &&
-          was.every((item, index) => item === is[index]))
-      );
-    }
-  );
-}
-
 /** Memoized: its props must stay the same while the calendar pages. */
 export const DayColumn = memo(function DayColumnInner({
   dayKey,
@@ -896,7 +895,6 @@ export const DayColumn = memo(function DayColumnInner({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   const textScale = useCalendarTextScale();
-  const subtaskFacts = useAtomValue(subtaskFactsAtom);
   const workoutColor = isDarkColorScheme
     ? WORKOUT_COLOR.dark
     : WORKOUT_COLOR.light;
@@ -1207,11 +1205,7 @@ export const DayColumn = memo(function DayColumnInner({
           const segment = shownPart(block.id, block.segment);
           const { end, start, task } = segment;
           return (
-            <TaskBlock
-              color={taskTagSwatch(task.tags)}
-              description={task.description}
-              details={taskDetails(task, subtaskFacts.get(task.id))}
-              done={task.status === "done"}
+            <TimedTaskBlock
               drag={dragOf(
                 task.id,
                 segment,
@@ -1223,7 +1217,7 @@ export const DayColumn = memo(function DayColumnInner({
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
               onToggleDone={() => onToggleTask(task)}
-              title={task.title}
+              task={task}
               {...placeOf(task.id, segment)}
             />
           );

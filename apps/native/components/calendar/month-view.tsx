@@ -62,7 +62,7 @@ import {
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
-import { sameDayProps, useGoogleEventColors } from "./day-column";
+import { useGoogleEventColors } from "./day-column";
 import { releasePage } from "./day-paging";
 import {
   LANDED_PT,
@@ -79,6 +79,7 @@ import {
   monthsBetween,
   monthsToLoad,
 } from "./month-grid";
+import { sameWeek } from "./same-props";
 import { visibleMonthsTitle } from "./visible-months";
 
 const WEEKDAY_ROW_PT = 28;
@@ -267,27 +268,6 @@ function DayNumber({
 
 function daysWide(days: number) {
   return `${(days * 100) / 7}%` as const;
-}
-
-/**
- * The same week: of `items`, only its own days are compared, and the day
- * after, which says what runs on past it (`weekBars`).
- */
-function sameWeek<Props extends { items: ItemsByDay; weekKey: string }>(
-  previous: Props,
-  next: Props
-): boolean {
-  const first = Temporal.PlainDate.from(next.weekKey);
-  const days = Array.from({ length: 8 }, (_, day) =>
-    first.add({ days: day }).toString()
-  );
-  const withItsDays = ({ items, ...props }: Props) => ({
-    ...props,
-    ...Object.values(items).flatMap((byDay) =>
-      days.map((day) => byDay.get(day))
-    ),
-  });
-  return sameDayProps(withItsDays(previous), withItsDays(next));
 }
 
 /**
