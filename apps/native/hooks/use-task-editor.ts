@@ -235,7 +235,8 @@ export function useTaskEditor({
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
 
-  function create(finalRead: ParsedTask | null) {
+  // React Compiler skips the hook if this is a `function`, as it names itself.
+  const create = (finalRead: ParsedTask | null) => {
     const final = {
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
@@ -270,7 +271,7 @@ export function useTaskEditor({
     onCreate?.(final, created, () => {
       isTakenBack = true;
     });
-  }
+  };
 
   function save() {
     if (!canSave) {
