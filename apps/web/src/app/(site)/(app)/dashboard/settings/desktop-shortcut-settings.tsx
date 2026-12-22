@@ -78,7 +78,7 @@ export function DesktopShortcutSettings() {
                 value={preset.id}
               />
               <Check className={cn("size-4", isSelected ? "" : "invisible")} />
-              <span className="flex-1">{preset.label}</span>
+              {preset.label}
             </label>
           );
         })}
