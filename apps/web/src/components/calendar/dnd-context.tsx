@@ -241,7 +241,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const { updateTask, updateTaskOrAsk } = useTaskMutations();
-  const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
+  const { saveEventDrag } = useGoogleEventMutations();
 
   const clearPreview = useCallback(() => {
     pendingPreviewRef.current = null;
@@ -352,9 +352,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         setScopeDialog("google");
         return;
       }
-      updateGoogleEventMutation.mutate(update);
+      saveEventDrag(update);
     },
-    [updateGoogleEventMutation]
+    [saveEventDrag]
   );
 
   const handleDragStart = useCallback(
@@ -754,7 +754,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       return;
     }
     const { occurrence, update } = pendingGoogleUpdate;
-    await updateGoogleEventMutation.mutateAsync({
+    await saveEventDrag({
       ...update,
       // Send only the edited details for a series.
       event: eventForScope({
@@ -765,7 +765,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
       recurrenceScope: googleScope,
     });
-  }, [googleScope, pendingGoogleUpdate, updateGoogleEventMutation]);
+  }, [googleScope, pendingGoogleUpdate, saveEventDrag]);
 
   return (
     <>

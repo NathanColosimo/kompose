@@ -171,6 +171,8 @@ before and after the update, so a new action needs no code of its own.
 - A deleted task comes back through `tasks.restore`, with its ID, times and
   subtasks: a create would stamp it anew. It takes no day of a series, as the
   series can have been changed since.
+- A Google event dragged in the calendar goes through `saveEventDrag`. Undo
+  puts back its times and nothing else.
 
 ## Subtasks
 
