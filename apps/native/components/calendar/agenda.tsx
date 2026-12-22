@@ -482,6 +482,8 @@ function StickyHeading({
 interface AgendaProps {
   /** How many days before `start` are listed. */
   earlier: number;
+  /** Something couldn't load, so a day with nothing on it may not be free. */
+  hasFailed: boolean;
   items: ItemsByDay;
   /** How many days from `start` on are listed. */
   later: number;
@@ -503,6 +505,7 @@ interface AgendaProps {
  */
 export function Agenda({
   earlier,
+  hasFailed,
   items,
   later,
   listRef,
@@ -560,10 +563,23 @@ export function Agenda({
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
-      return <DayHeading day={row.day} isEmpty={row.isEmpty} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={row.isEmpty && !hasFailed}
+          today={today}
+        />
+      );
     }
     if (row.type === "gap") {
-      return <DayHeading day={row.day} isEmpty last={row.last} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={!hasFailed}
+          last={row.last}
+          today={today}
+        />
+      );
     }
     return (
       <DayItemRow

@@ -325,6 +325,7 @@ function TrayChip({
 function TrayCard({
   dragging,
   grid,
+  hasFailed,
   height,
   onOpen,
   tasks,
@@ -333,6 +334,8 @@ function TrayCard({
   /** Something is being dragged, so the row holds still. */
   dragging: boolean;
   grid: TrayGrid;
+  /** The tasks couldn't load, so having none says nothing. */
+  hasFailed: boolean;
   height: SharedValue<number>;
   onOpen: (task: Task) => void;
   tasks: Task[];
@@ -415,7 +418,9 @@ function TrayCard({
           className="text-muted-foreground px-3 pb-3 text-[13px]"
           maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
         >
-          Every task still to do has a time.
+          {hasFailed
+            ? "Couldn't load your tasks."
+            : "Every task still to do has a time."}
         </Text>
       )}
       {/* A task over it: a drop here takes its day and time away. */}

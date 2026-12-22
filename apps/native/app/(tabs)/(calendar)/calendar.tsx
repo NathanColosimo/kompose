@@ -100,6 +100,10 @@ import {
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import {
+  CalendarLoadFailed,
+  useFailedParts,
+} from "@/components/calendar/calendar-load-failed";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -646,7 +650,7 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
-  const { events: googleEvents } = useGoogleEvents({
+  const { events: googleEvents, failedMonths } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
     windows: useDeferredValue(
       {
@@ -656,6 +660,8 @@ export default function CalendarTab() {
       }[view]
     ),
   });
+
+  const failed = useFailedParts(failedMonths, isAgenda);
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
@@ -1267,6 +1273,7 @@ export default function CalendarTab() {
       {isAgenda ? (
         <Agenda
           earlier={agendaDays.earlier}
+          hasFailed={failed !== ""}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
@@ -1321,7 +1328,7 @@ export default function CalendarTab() {
           {/* Shown once the first tasks are in: the all-day row grows to
               fit theirs, and drawn before, it moved every hour down. */}
           <View
-            className={tasksQuery.isPending ? "flex-1 opacity-0" : "flex-1"}
+            className={tasksQuery.isFetched ? "flex-1" : "flex-1 opacity-0"}
           >
             {/* Over the grid, for the fade under it. */}
             <Animated.View
@@ -1481,6 +1488,7 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
+          hasFailed={failed !== ""}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>
@@ -1507,10 +1515,12 @@ export default function CalendarTab() {
         // the bar has Today.
         way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
+      <CalendarLoadFailed trayHeight={trayHeight} what={failed} />
       <DragSessionContext value={dragSession}>
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
+          hasFailed={failed.includes("tasks")}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

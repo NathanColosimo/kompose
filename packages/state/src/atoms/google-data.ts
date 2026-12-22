@@ -8,6 +8,7 @@ import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
+import { hasFailedToLoad } from "../failed-queries";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
 import type { CalendarIdentifier } from "./visible-calendars";
@@ -161,6 +162,16 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
   }
 );
 
+/** Whether there are no calendars to list because they couldn't load. */
+export const googleCalendarsFailedAtom = atom(
+  (get) =>
+    get(googleCalendarsDataAtom).length === 0 &&
+    (hasFailedToLoad(get(pluginConnectionsQueryAtom)) ||
+      get(calendarAccountIdsAtom).some((accountId) =>
+        hasFailedToLoad(get(googleCalendarsAtomFamily(accountId)))
+      ))
+);
+
 export const calendarSelectionAtom = atom(
   (get) => {
     // A failed list keeps its saved IDs for events. Count only checked rows.
@@ -173,6 +184,13 @@ export const calendarSelectionAtom = atom(
       })
     );
     const visibleCount = calendars.filter(({ shown }) => shown).length;
+    const isLoading = get(googleCalendarsLoadingAtom);
+    let emptyText = "Connect a Google calendar in Settings";
+    if (get(googleCalendarsFailedAtom)) {
+      emptyText = "Couldn't load your calendars";
+    } else if (isLoading) {
+      emptyText = "Loading calendars…";
+    }
     return {
       accounts: get(googleAccountsDataAtom),
       allShown: visibleCount === calendars.length,
@@ -180,8 +198,9 @@ export const calendarSelectionAtom = atom(
         calendars.filter(
           ({ identifier }) => identifier.accountId === accountId
         ),
+      emptyText,
       hasCalendars: calendars.length > 0,
-      isLoading: get(googleCalendarsLoadingAtom),
+      isLoading,
       totalCount: calendars.length,
       visibleCount,
     };

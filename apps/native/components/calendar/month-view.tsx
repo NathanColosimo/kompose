@@ -449,6 +449,7 @@ const MonthPage = memo(function MonthPageInner({
 });
 
 export function MonthView({
+  hasFailed,
   items,
   onCreate,
   onOpenDay,
@@ -459,6 +460,8 @@ export function MonthView({
   tasks,
   today,
 }: {
+  /** Something couldn't load, so a day with nothing on it may not be free. */
+  hasFailed: boolean;
   items: ItemsByDay;
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
@@ -852,6 +855,7 @@ export function MonthView({
             bottomInset={tabBarHeight}
             day={date}
             dragDown={dragDown}
+            hasFailed={hasFailed}
             onClose={closeList}
             onCreate={onCreate}
             onOpenDay={onOpenDay}

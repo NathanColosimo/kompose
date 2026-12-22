@@ -1,5 +1,6 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -20,6 +21,7 @@ import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { Icon } from "@/components/ui/icon";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
@@ -82,7 +84,8 @@ function ScheduleTask({
 }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const { data: tasks = [], isPending } = useTasksQuery();
+  const tasksQuery = useTasksQuery();
+  const { data: tasks = [], isPending } = tasksQuery;
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
@@ -134,7 +137,9 @@ function ScheduleTask({
       </Text>
     </View>
   );
-  if (query) {
+  if (hasFailedToLoad(tasksQuery)) {
+    empty = <LoadFailed what="tasks" />;
+  } else if (query) {
     empty = (
       <NoResults
         message={`No unscheduled tasks match “${query}”`}

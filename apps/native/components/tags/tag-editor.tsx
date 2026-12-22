@@ -1,6 +1,8 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import React from "react";
@@ -26,7 +28,9 @@ function TagTasksRow({ tagId }: { tagId: string }) {
   const router = useRouter();
   const { overdueTasks, todoTasks } = useTagTaskSections(tagId);
   const toDo = overdueTasks.length + todoTasks.length;
-  const count = toDo === 0 ? "None to do" : `${toDo} to do`;
+  const hasFailed = hasFailedToLoad(useTasksQuery());
+  const none = hasFailed ? "Not loaded" : "None to do";
+  const count = toDo === 0 ? none : `${toDo} to do`;
   const overdue =
     overdueTasks.length > 0 ? `${overdueTasks.length} overdue` : null;
   return (
