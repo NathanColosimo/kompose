@@ -15,7 +15,7 @@ export const rootMetadata: Metadata = {
  * layouts is a full page load, so that stylesheet never stays attached.
  */
 export function RootDocument({ children }: { children: React.ReactNode }) {
-  // Every page uses Sentient, including docs titles. Fetch it with the HTML
+  // Every page's text is Sentient (index.css), so fetch it with the HTML
   // instead of after the CSS is parsed. The import resolves to the same
   // content-hashed, immutable URL the stylesheet uses.
   preload(sentientUprightUrl, {

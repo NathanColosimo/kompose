@@ -68,7 +68,7 @@ body {
 }
 
 #nd-page h1 {
-  font-family: var(--font-serif);
+  @apply font-sans;
   font-size: clamp(2.25rem, 3.6vw, 3.125rem);
   font-weight: 450;
   line-height: 1.12;
