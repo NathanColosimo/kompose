@@ -225,7 +225,11 @@ export const TaskEvent = memo(function TaskEventInner({
           <TaskEditPopover
             align="start"
             side="right"
-            surface="calendar"
+            surface={
+              task.startDate?.equals(segmentStart.toPlainDate())
+                ? "calendar"
+                : undefined
+            }
             task={task}
           >
             <button

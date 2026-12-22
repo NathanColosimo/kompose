@@ -180,7 +180,12 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface="calendar"
+          surface={
+            !segment ||
+            task.startDate?.equals(segment.segmentStart.toPlainDate())
+              ? "calendar"
+              : undefined
+          }
           task={task}
         >
           <button
