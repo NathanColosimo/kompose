@@ -141,7 +141,7 @@ function AllDayOverflow({
   timeZone: string;
 }) {
   return (
-    <Popover>
+    <Popover modal>
       <PopoverTrigger asChild>
         <button
           className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
