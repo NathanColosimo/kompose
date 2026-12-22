@@ -75,7 +75,11 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               const field = fieldRef.current;
-              (field?.isConnected ? field : openEditor())?.focus();
+              const next =
+                (field?.isConnected ? field : openEditor()) ??
+                // The command bar's, if the editor was opened from there.
+                document.querySelector<HTMLElement>("[cmdk-input]");
+              next?.focus();
             }}
           >
             <AlertDialogHeader>
