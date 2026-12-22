@@ -143,10 +143,11 @@ export const restartWaitAtom = atom(
       return;
     }
     const leaveOrWait = (left: number) => {
-      // What's open or dragged can belong to a row that would leave. The wait
-      // is a full one from when it's closed.
+      // What's open or dragged can belong to a row that would leave, and the
+      // rows hold still while some are selected. The wait is a full one from
+      // when it's closed.
       const isInUse = document.querySelector(
-        "[role=dialog], [role=alertdialog], [role=menu], [data-list-row]:active"
+        "[role=dialog], [role=alertdialog], [role=menu], [data-list-row]:active, [data-list-row][data-selected=true]"
       );
       if (isInUse || left > 0) {
         const next = isInUse ? STAY_MS : left - CHECK_MS;

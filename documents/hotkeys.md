@@ -29,6 +29,12 @@ one last used if the list was already open. There `↑`, `↓`, `Home` and `End`
 move from task to task, `Space` ticks one or takes its tick back, and `Enter`
 opens it. Tab stops at one task and then leaves the list.
 
+`x`, `⌘`-click or `Ctrl`-click selects a task or takes it off. `Shift` with
+`↑`, `↓`, `Home`, `End` or a click selects all from the last one selected to
+there, and `⌘A` / `Ctrl+A` selects the whole list. `Esc` or a click beside the
+tasks ends it. Until then a tap on a touch screen selects too, as a finger has
+no key to hold.
+
 In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
 Month, the arrow keys move the selected day by a day or a week once a day
 has focus; `Enter` lists its items under the grid, and on the day listed
