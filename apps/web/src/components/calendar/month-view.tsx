@@ -506,8 +506,13 @@ function MonthBar({
       {isDragging
         ? createPortal(
             <DragOverlay
-              className="rounded-[4px] shadow-lg [&_button]:cursor-grabbing"
+              // A filter, which leaves out the gap at the bar's sides.
+              className="drop-shadow-lg [&_button]:cursor-grabbing"
               dropAnimation={null}
+              style={{
+                paddingLeft: style.paddingLeft,
+                paddingRight: style.paddingRight,
+              }}
             >
               {drawn}
             </DragOverlay>,
