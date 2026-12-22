@@ -1,3 +1,4 @@
+import type { GuestEdit } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -31,6 +32,7 @@ export interface TemporalFormValues {
 export interface EventFormValues extends TemporalFormValues {
   colorId?: string;
   description: string;
+  guests: GuestEdit;
   location: string;
   recurrence: string[];
   selectedAccountId: string;

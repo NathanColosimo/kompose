@@ -4,6 +4,7 @@ import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
 import { withEventReply } from "./src/event-guests";
+import type { RecurrenceScope } from "./src/schema";
 import { EventSchema } from "./src/schema";
 
 afterEach(() => {
@@ -134,6 +135,66 @@ test("saving an event sends Google's own copy of the settings Kompose doesn't sh
     "dentist",
     expect.objectContaining({ ...settings, summary: "Dentist, moved" })
   );
+});
+
+test("a change of the guests is made to Google's own list, in each scope", async () => {
+  const leo = { email: "leo@example.com", responseStatus: "accepted" };
+  const ana = { additionalGuests: 1, email: "ana@example.com" };
+  const dates = {
+    end: { dateTime: "2026-12-14T15:00:00Z" },
+    start: { dateTime: "2026-12-14T14:00:00Z" },
+  };
+  const series = {
+    ...dates,
+    attendees: [leo, ana],
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+  };
+  const second = {
+    attendees: [leo, ana],
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "second",
+    recurringEventId: series.id,
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+  };
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+  const google = makeGoogleCalendarService("test-token");
+
+  const writes = async (scope: RecurrenceScope) => {
+    const update = spyOn(Events.prototype, "update").mockResolvedValue(second);
+    const create = spyOn(Events.prototype, "create").mockResolvedValue(second);
+    update.mockClear();
+    create.mockClear();
+    await Effect.runPromise(
+      google.updateEvent(
+        "primary",
+        second.id,
+        // An old list, from before Ana was invited.
+        { ...dates, attendees: [leo] },
+        scope,
+        second,
+        { add: ["sam@example.com"], remove: [leo.email], sendUpdates: "none" }
+      )
+    );
+    return [...update.mock.calls, ...create.mock.calls].map(([id, sent]) => ({
+      emails: sent?.sendUpdates,
+      guests: sent?.attendees,
+      id,
+    }));
+  };
+
+  const guests = [ana, { email: "sam@example.com" }];
+  expect(await writes("this")).toEqual([
+    { emails: "none", guests, id: "second" },
+  ]);
+  expect(await writes("all")).toEqual([
+    { emails: "none", guests, id: "series" },
+  ]);
+  // The old series ends with its own guests, and the new one has the change.
+  expect(await writes("following")).toEqual([
+    { emails: "none", guests: [leo, ana], id: "series" },
+    { emails: "none", guests, id: "primary" },
+  ]);
 });
 
 test("editing from the first occurrence reads and updates the series once", async () => {

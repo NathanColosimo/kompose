@@ -35,6 +35,17 @@ command bar.
 - **`sendUpdates: "all"`, always,** so Google tells the organizer, as its own
   apps do. Its default emails only guests who don't use Google Calendar.
 
+## Guests
+
+- **Only the organizer changes them.** A change to a guest's own copy of an
+  invitation stays on that copy.
+- **A save sends the guests added and removed (`guests`), never the list.**
+  Google replaces the whole list, so the server makes the changes to the one
+  Google has: a guest invited elsewhere since, an answer or a "+1" stays.
+- **It asks "Send invitations?" before the scope,** and each write of the save
+  carries the reply. Without `sendUpdates`, Google emails the guests who don't
+  use Google Calendar.
+
 ## Repeating events
 
 Save on a repeating event asks for the scope in a dialog over the editor:

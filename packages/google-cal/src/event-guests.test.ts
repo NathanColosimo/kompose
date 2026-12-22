@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  enterGuests,
   eventPeople,
   eventReply,
   guestAnswer,
   invitationAnswer,
   isInvitation,
+  NO_GUEST_EDIT,
+  readGuestEmails,
 } from "./event-guests";
 
 const organizer = { email: "priya@example.com", organizer: true };
@@ -63,4 +66,44 @@ test("a shared calendar's reply is not the viewer's, and the organizer takes pre
     "Organizer"
   );
   expect(guestAnswer({ email: "pat@example.com" })).toBe("Invited");
+});
+
+test("addresses are read from typed and pasted text, and the rest is kept to fix", () => {
+  const read = (text: string) => {
+    const { emails, rest } = readGuestEmails(text);
+    return [...emails, `rest: ${rest}`];
+  };
+  expect(read(" Jo.Lee@Example.com ")).toEqual([
+    "jo.lee@example.com",
+    "rest: ",
+  ]);
+  // From a mail app, a column, and a line with spaces.
+  expect(
+    read('"Chen, Maya" <maya@example.com>; Leo Martins <leo@example.com>')
+  ).toEqual(["maya@example.com", "leo@example.com", "rest: "]);
+  expect(read("a@example.com\nb@example.com c@example.com")).toEqual([
+    "a@example.com",
+    "b@example.com",
+    "c@example.com",
+    "rest: ",
+  ]);
+  // A slip isn't read as another person's address.
+  expect(read("jo lee@example.com, jo@example, sam@example.com")).toEqual([
+    "sam@example.com",
+    "rest: jo lee@example.com, jo@example",
+  ]);
+});
+
+test("entering guests skips those invited, and puts back one taken off", () => {
+  expect(
+    enterGuests(
+      { ...NO_GUEST_EDIT, add: ["new@example.com"], remove: [dana.email] },
+      "Priya@example.com, new@example.com, dana@example.com, sam@example.com",
+      [organizer, me, dana]
+    )
+  ).toEqual({
+    add: ["new@example.com", "sam@example.com"],
+    remove: [],
+    text: "",
+  });
 });

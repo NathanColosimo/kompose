@@ -1,0 +1,184 @@
+import type { GuestEdit } from "@kompose/google-cal/event-guests";
+import {
+  enterGuests,
+  eventPeople,
+  guestAnswer,
+  readGuestEmails,
+} from "@kompose/google-cal/event-guests";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { XIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+const ENDS_ADDRESS = /[,;]\s*$/u;
+const SEVERAL_WORDS = /[\s,;]/u;
+
+/** Only the organizer changes the guests, so on an invitation it's a list. */
+export function EventGuests({
+  edit,
+  event,
+  onEdit,
+  ownCalendar,
+}: {
+  edit: GuestEdit;
+  /** Undefined for a new event. */
+  event: GoogleEvent | undefined;
+  onEdit?: (edit: GuestEdit) => void;
+  ownCalendar: boolean;
+}) {
+  const problemId = useId();
+  const section = useRef<HTMLElement>(null);
+  // Not while an address is still being typed.
+  const [checked, setChecked] = useState(false);
+  const change = event && !event.organizer?.self ? undefined : onEdit;
+  const people = eventPeople(event?.attendees).filter(
+    ({ email }) => !(email && edit.remove.includes(email))
+  );
+  const count = people.length + edit.add.length;
+  if (!(count || change)) {
+    return null;
+  }
+  const problem = checked ? readGuestEmails(edit.text).rest : "";
+  const enter = (text: string) => {
+    change?.(enterGuests(edit, text, event?.attendees));
+    setChecked(true);
+  };
+  const takeOff = (next: Partial<GuestEdit>) => {
+    change?.({ ...edit, ...next });
+    // Its button is gone, and focus on the page would drop the shortcuts.
+    section.current?.focus();
+  };
+  return (
+    <section
+      className="space-y-2 text-xs outline-none"
+      ref={section}
+      tabIndex={-1}
+    >
+      {/* The problem goes beside the title: under the field it would move
+          Save away from the click that shows it. */}
+      <div className="flex justify-between gap-3">
+        <h3 className="text-muted-foreground shrink-0 font-medium">
+          Guests{count > 1 && ` · ${count}`}
+        </h3>
+        <p className="text-destructive truncate" id={problemId} role="alert">
+          {problem && `Not an email address: ${problem}`}
+        </p>
+      </div>
+      {change ? (
+        <Input
+          aria-describedby={problemId}
+          aria-invalid={Boolean(problem)}
+          aria-label="Add guests by email"
+          autoCapitalize="none"
+          autoComplete="off"
+          inputMode="email"
+          onBlur={() => setChecked(true)}
+          onChange={(e) => {
+            const text = e.target.value;
+            if (ENDS_ADDRESS.test(text)) {
+              enter(text);
+              return;
+            }
+            change({ ...edit, text });
+            setChecked(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              enter(edit.text);
+            }
+          }}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData("text").trim();
+            // The field itself would run a column's lines together.
+            if (SEVERAL_WORDS.test(pasted)) {
+              e.preventDefault();
+              enter(`${edit.text}\n${pasted}`);
+            }
+          }}
+          placeholder="Add guests by email"
+          spellCheck={false}
+          value={edit.text}
+        />
+      ) : null}
+      {count ? (
+        <ul className="space-y-2">
+          {edit.add.map((email) => (
+            <GuestRow
+              answer="New"
+              key={email}
+              name={email}
+              onRemove={() =>
+                takeOff({ add: edit.add.filter((added) => added !== email) })
+              }
+            />
+          ))}
+          {people.map((guest) => {
+            const { displayName, email } = guest;
+            const name = displayName ?? email ?? "Guest";
+            return (
+              <GuestRow
+                answer={guestAnswer(guest)}
+                detail={displayName && email}
+                key={email ?? guest.id ?? displayName}
+                name={guest.self && ownCalendar ? `${name} (you)` : name}
+                onRemove={
+                  change && email && !guest.organizer && !guest.self
+                    ? () => takeOff({ remove: [...edit.remove, email] })
+                    : undefined
+                }
+                spaced={Boolean(change)}
+              />
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function GuestRow({
+  answer,
+  detail,
+  name,
+  onRemove,
+  spaced,
+}: {
+  answer: string;
+  detail?: string;
+  name: string;
+  onRemove?: () => void;
+  /** Keeps a row without the button in line with those that have it. */
+  spaced?: boolean;
+}) {
+  return (
+    <li className="flex items-start justify-between gap-3">
+      <div className="min-w-0 wrap-anywhere">
+        <p>{name}</p>
+        {detail && <p className="text-muted-foreground">{detail}</p>}
+      </div>
+      <span
+        className={cn(
+          "text-muted-foreground flex shrink-0 items-center gap-1",
+          spaced && !onRemove && "pr-7"
+        )}
+      >
+        {answer}
+        {onRemove ? (
+          <Button
+            aria-label={`Remove ${name}`}
+            className="-my-1"
+            onClick={onRemove}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <XIcon />
+          </Button>
+        ) : null}
+      </span>
+    </li>
+  );
+}

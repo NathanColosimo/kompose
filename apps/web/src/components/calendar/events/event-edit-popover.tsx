@@ -5,12 +5,13 @@ import type {
   RespondToEventInput,
 } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
-import type { EventAnswer } from "@kompose/google-cal/event-guests";
-import { eventPeople, guestAnswer } from "@kompose/google-cal/event-guests";
+import type { EventAnswer, GuestEdit } from "@kompose/google-cal/event-guests";
+import { enterGuests, NO_GUEST_EDIT } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
   Event as GoogleEvent,
+  GuestChanges,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
@@ -151,9 +152,11 @@ import {
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
+import { EventGuests } from "./event-guests";
 import { InvitationAnswer } from "./invitation-answer";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 import { useEventTitleReading } from "./use-event-title-reading";
+import { useSendInvitations } from "./use-send-invitations";
 
 interface EventEditPopoverProps {
   accountId: string;
@@ -174,7 +177,10 @@ interface EventEditPopoverProps {
 
 export type CloseSaveRequest =
   | { type: "none" }
-  /** The form can't be saved as is (it ends before it starts): stay open. */
+  /**
+   * The form can't be saved as is (it ends before it starts, or a guest
+   * isn't an email address): stay open.
+   */
   | { type: "invalid" }
   | {
       type: "save";
@@ -914,7 +920,9 @@ export function EventEditPopover({
     }
   }, [setOpen]);
 
-  const handleSave = useCallback(() => {
+  const sendInvitations = useSendInvitations(contentRef);
+  const { ask: askToSend } = sendInvitations;
+  const handleSave = useCallback(async () => {
     if (savingRef.current) {
       return;
     }
@@ -938,28 +946,34 @@ export function EventEditPopover({
       return;
     }
 
-    if (request.type === "save") {
-      // A recurring event asks for the scope over the editor, which stays
-      // open: Cancel goes back to it with the edits.
-      if (request.isRecurring) {
-        // The preferred scope is kept as is: the dialog shows the nearest
-        // one available, and returns to it once it's on.
-        dispatchDialog({
-          pendingSave: {
-            calendarChanged: request.calendarChanged,
-            defaultScope: request.defaultScope,
-            hasDataEdits: request.hasDataEdits,
-            patternChanged: request.patternChanged,
-            variables: request.variables,
-          },
-          type: "open-scope-dialog",
-        });
+    const { guests } = request.variables;
+    if (guests) {
+      const sendUpdates = await askToSend();
+      if (!sendUpdates) {
         return;
       }
-
-      holdForSave(saveEdits(request, "this"));
+      guests.sendUpdates = sendUpdates;
     }
-  }, [createEvent, holdForSave, saveEdits, setOpen]);
+    // A recurring event asks for the scope over the editor, which stays
+    // open: Cancel goes back to it with the edits.
+    if (request.isRecurring) {
+      // The preferred scope is kept as is: the dialog shows the nearest
+      // one available, and returns to it once it's on.
+      dispatchDialog({
+        pendingSave: {
+          calendarChanged: request.calendarChanged,
+          defaultScope: request.defaultScope,
+          hasDataEdits: request.hasDataEdits,
+          patternChanged: request.patternChanged,
+          variables: request.variables,
+        },
+        type: "open-scope-dialog",
+      });
+      return;
+    }
+
+    holdForSave(saveEdits(request, "this"));
+  }, [askToSend, createEvent, holdForSave, saveEdits, setOpen]);
 
   /** The question which meetings an answer is for; its words stay as it fades. */
   const [answerScope, setAnswerScope] = useState<
@@ -989,7 +1003,10 @@ export function EventEditPopover({
   };
 
   const dialogOver =
-    scopeDialogOpen || simpleDeleteConfirmOpen || answerScope.open;
+    scopeDialogOpen ||
+    simpleDeleteConfirmOpen ||
+    answerScope.open ||
+    sendInvitations.asking;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -1112,6 +1129,8 @@ export function EventEditPopover({
         </PopoverContent>
       </Popover>
 
+      {sendInvitations.question}
+
       {/* Recurrence scope prompt over the editor (covers both save and move for recurring events). */}
       <RecurrenceScopeDialog
         // Says why each scope that's off is.
@@ -1208,6 +1227,9 @@ function buildCreatePayload(
       accountId: values.selectedAccountId,
       calendarId: values.selectedCalendarId,
       event: {
+        attendees: values.guests.add.length
+          ? values.guests.add.map((email) => ({ email }))
+          : undefined,
         colorId: values.colorId ?? undefined,
         conferenceData: conferenceData ?? undefined,
         description: values.description?.trim() || undefined,
@@ -1220,6 +1242,13 @@ function buildCreatePayload(
     },
     type: "create",
   };
+}
+
+function guestChanges({ add, remove }: GuestEdit): GuestChanges | undefined {
+  if (add.length || remove.length) {
+    // "none" until the user says.
+    return { add, remove, sendUpdates: "none" };
+  }
 }
 
 function buildEditPayload(
@@ -1296,6 +1325,7 @@ function buildEditPayload(
       summary: values.summary.trim(),
     },
     eventId: ctx.event?.id ?? "",
+    guests: guestChanges(values.guests),
   };
 
   return {
@@ -1858,7 +1888,9 @@ function EventLocationCombobox({
   );
 }
 
-function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
+function resolveWatchedDefaults(
+  watched: Partial<Omit<EventFormValues, "guests">>
+) {
   return {
     allDay: watched.allDay ?? false,
     colorId: watched.colorId,
@@ -1902,47 +1934,6 @@ function savedSubject(
     return;
   }
   return eventScopeSubject(edited, moved, timeZone);
-}
-
-function EventGuests({
-  event,
-  ownCalendar,
-}: {
-  event: GoogleEvent | undefined;
-  ownCalendar: boolean;
-}) {
-  const people = eventPeople(event?.attendees);
-  if (!people.length) {
-    return null;
-  }
-  return (
-    <section className="space-y-2 text-xs">
-      <h3 className="text-muted-foreground font-medium">
-        Guests{people.length > 1 && ` · ${people.length}`}
-      </h3>
-      <ul className="space-y-2">
-        {people.map((guest) => (
-          <li
-            className="flex items-start justify-between gap-3"
-            key={guest.email ?? guest.id ?? guest.displayName}
-          >
-            <div className="min-w-0 wrap-anywhere">
-              <p>
-                {guest.displayName ?? guest.email ?? "Guest"}
-                {guest.self && ownCalendar && " (you)"}
-              </p>
-              {guest.displayName && guest.email && (
-                <p className="text-muted-foreground">{guest.email}</p>
-              )}
-            </div>
-            <span className="text-muted-foreground shrink-0">
-              {guestAnswer(guest)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 /**
@@ -2292,6 +2283,7 @@ export function EventEditForm({
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
       endTime: isAllDay ? "" : formatTimeString(initialEndDate),
+      guests: NO_GUEST_EDIT,
       location: event?.location ?? "",
       recurrence: recurrenceSource,
       selectedAccountId: accountId,
@@ -2557,7 +2549,7 @@ export function EventEditForm({
     (values: EventFormValues): CloseSaveRequest => {
       // Every save path (Save, Cmd+Enter, Add Meet, the create popover)
       // comes through here, so none can write an end before the start.
-      if (endsBeforeStart(values)) {
+      if (endsBeforeStart(values) || values.guests.text) {
         return { type: "invalid" };
       }
       const resolvedConference =
@@ -2599,8 +2591,17 @@ export function EventEditForm({
 
   useImperativeHandle(
     closeSaveRequestRef,
-    () => () => buildCloseSaveRequest(getValues()),
-    [buildCloseSaveRequest, getValues]
+    () => () => {
+      const values = getValues();
+      // An address still in the field counts, as it reads there.
+      const guests = enterGuests(
+        values.guests,
+        values.guests.text,
+        event?.attendees
+      );
+      return buildCloseSaveRequest({ ...values, guests });
+    },
+    [buildCloseSaveRequest, event?.attendees, getValues]
   );
 
   // The times handed to the Task tab: a reading that lands while it's open
@@ -2672,7 +2673,6 @@ export function EventEditForm({
       ownCalendar={ownCalendar}
     />
   );
-  const guests = <EventGuests event={event} ownCalendar={ownCalendar} />;
   if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
@@ -2681,7 +2681,13 @@ export function EventEditForm({
         calendarLabel={source?.calendar.summary}
         description={watchedValues.description}
         event={event}
-        guests={guests}
+        guests={
+          <EventGuests
+            edit={NO_GUEST_EDIT}
+            event={event}
+            ownCalendar={ownCalendar}
+          />
+        }
         location={watchedValues.location}
         mapsUrl={mapsUrl}
         meetingLink={meetingLink}
@@ -2902,7 +2908,21 @@ export function EventEditForm({
         onValueChange={handleLocationValueChange}
         suggestions={locationSuggestions}
       />
-      {guests}
+      <Controller
+        control={control}
+        name="guests"
+        render={({ field }) => (
+          <EventGuests
+            edit={field.value}
+            event={event}
+            onEdit={(edit) => {
+              hasUserEditedRef.current = true;
+              field.onChange(edit);
+            }}
+            ownCalendar={ownCalendar}
+          />
+        )}
+      />
       {onCancel ? (
         <EventFormActionRow
           isCreateMode={isCreateMode}

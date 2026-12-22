@@ -1,4 +1,5 @@
-import type { Event as GoogleEvent } from "./schema";
+import type { Event as GoogleEvent, GuestChanges } from "./schema";
+import { GuestChangesSchema } from "./schema";
 
 export type EventGuest = NonNullable<GoogleEvent["attendees"]>[number];
 
@@ -51,6 +52,80 @@ export function isInvitation(
 ): boolean {
   // Google leaves `self` out of the organizer unless it is true.
   return eventReply(event) !== null && event.organizer?.self !== true;
+}
+
+const QUOTED_NAME = /"[^"]*"/gu;
+const BETWEEN_GUESTS = /[,;\n]/u;
+const SPACES = /\s+/u;
+
+/**
+ * The addresses in typed or pasted text, and the text that isn't one. A mail
+ * app copies people as `"Chen, Maya" <maya@example.com>`.
+ */
+export function readGuestEmails(text: string) {
+  const emails = new Set<string>();
+  const rest: string[] = [];
+  for (const part of text.replace(QUOTED_NAME, "").split(BETWEEN_GUESTS)) {
+    const words = part
+      .slice(part.lastIndexOf("<") + 1)
+      .replace(">", "")
+      .toLowerCase()
+      .split(SPACES)
+      .filter(Boolean);
+    const read = GuestChangesSchema.shape.add.safeParse(words);
+    if (read.success) {
+      for (const email of read.data) {
+        emails.add(email);
+      }
+    } else {
+      rest.push(part.trim());
+    }
+  }
+  return { emails: [...emails], rest: rest.join(", ") };
+}
+
+/** The guests as changed in a form that isn't saved yet. */
+export interface GuestEdit extends Pick<GuestChanges, "add" | "remove"> {
+  /** Typed but not entered. */
+  text: string;
+}
+
+export const NO_GUEST_EDIT: GuestEdit = { add: [], remove: [], text: "" };
+
+/** Enters the addresses in `text`; the rest stays in the field. */
+export function enterGuests(
+  edit: GuestEdit,
+  text: string,
+  attendees: GoogleEvent["attendees"]
+): GuestEdit {
+  const { emails, rest } = readGuestEmails(text);
+  const known = new Set([
+    ...edit.add,
+    ...(attendees ?? []).map(({ email }) => email?.toLowerCase()),
+  ]);
+  return {
+    add: [...edit.add, ...emails.filter((email) => !known.has(email))],
+    // One taken off and then typed again stays.
+    remove: edit.remove.filter(
+      (email) => !emails.includes(email.toLowerCase())
+    ),
+    text: rest,
+  };
+}
+
+/** The guests Google has, with the changes made to them. */
+export function withGuestChanges(
+  attendees: GoogleEvent["attendees"],
+  { add, remove }: Pick<GuestChanges, "add" | "remove">
+): EventGuest[] {
+  const kept = (attendees ?? []).filter(
+    ({ email }) => !(email && remove.includes(email))
+  );
+  const invited = new Set(kept.map(({ email }) => email?.toLowerCase()));
+  return [
+    ...kept,
+    ...add.filter((email) => !invited.has(email)).map((email) => ({ email })),
+  ];
 }
 
 /** Google lists rooms as guests too. */
