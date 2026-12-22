@@ -45,8 +45,10 @@ import { questionBeforeUpdate } from "../subtasks";
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
 /**
- * One at a time, in order: each sends a whole description or a whole order,
- * so two landing the other way round would drop the later one.
+ * Edits and deletes, one at a time, in order. Each edit sends a whole
+ * description or a whole order, so two landing the other way round would drop
+ * the later one. And an edit landing after its task's delete would fail, and
+ * say so about a task that's gone.
  */
 const IN_ORDER = { id: "task-update" };
 
@@ -146,27 +148,19 @@ export function useTaskMutations() {
 
   /**
    * The server can't change a task, or add to it, before it has made it, on its
-   * own or as a day of a new repeat. Only a delete has to wait for an edit's
-   * repeat (`TASK_WRITE_KEY`): edits are `IN_ORDER`, so one comes after it
-   * anyway, and would wait forever for one tried again behind it.
+   * own or as a day of a new repeat. An edit's repeat needs no wait: edits and
+   * deletes are `IN_ORDER`, so they come after it. They would never end waiting
+   * for one that's tried again behind them.
    */
-  const tasksMade = (
-    ids: (string | null | undefined)[],
-    writes: typeof TASK_WRITE_KEY | typeof TASK_CREATE_KEY = TASK_CREATE_KEY
-  ) =>
+  const tasksMade = (ids: (string | null | undefined)[]) =>
     Promise.allSettled(
       queryClient
         .getMutationCache()
         .findAll({
-          mutationKey: writes,
-          predicate: ({ options, state }) => {
-            const { id, newDaysId } = state.variables as Partial<
-              Record<"id" | "newDaysId", string>
-            >;
-            // Of the writes that aren't an add, only a new repeat makes tasks.
-            const isAdd = options.mutationKey === TASK_CREATE_KEY;
-            const makes = isAdd ? id : newDaysId;
-            return ids.some((each) => each && makes && isMadeWith(each, makes));
+          mutationKey: TASK_CREATE_KEY,
+          predicate: ({ state }) => {
+            const { id } = state.variables as CreateTaskVariables;
+            return ids.some((each) => each && isMadeWith(each, id));
           },
           status: "pending",
         })
@@ -400,8 +394,9 @@ export function useTaskMutations() {
 
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
-      await tasksMade([id], TASK_WRITE_KEY);
+      await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });
     },
     onError: (err, _variables, context) => {

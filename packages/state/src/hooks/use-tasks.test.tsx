@@ -4,6 +4,7 @@ import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { dayId } from "@kompose/api/routers/task/series";
 import { createORPCClient } from "@orpc/client";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
@@ -673,7 +674,7 @@ test.each([
     const sent: string[] = [];
     const { client, reads } = await renderList(([, name = ""]) => {
       sent.push(name);
-      return sent.length === 1 ? made.promise : new Promise(() => undefined);
+      return sent.length === 1 ? made.promise : Promise.resolve([]);
     });
     await act(() => reads[0]?.resolve([makeTask("milk")]));
     await act(repeat);
@@ -689,7 +690,53 @@ test.each([
     expect(sent).toHaveLength(1);
 
     await act(() => made.resolve([]));
-    expect(sent.slice(1).sort()).toEqual(["delete", "update"]);
+    expect(sent.slice(1)).toEqual(["update", "delete"]);
+  }
+);
+
+test.each([
+  { isOnline: true, line: "is slow" },
+  { isOnline: false, line: "is dead" },
+])(
+  "a parent changed and then deleted while the line $line is gone at once, and nothing is said",
+  async ({ isOnline }) => {
+    const first = Promise.withResolvers<unknown>();
+    const sent: string[] = [];
+    const notifyError = mock(() => undefined);
+    const call = (path: readonly string[], input: unknown) => {
+      const name = String(path[1]);
+      // What the server says of a task that's gone.
+      const isGone = name === "update" && sent.includes("delete milk");
+      sent.push(`${name} ${(input as { id: string }).id}`);
+      if (isGone) {
+        return Promise.reject(new Error("Task not found"));
+      }
+      return sent.length === 1 ? first.promise : Promise.resolve([]);
+    };
+    const client = await renderRow(call, notifyError);
+    client.setQueryData(TASKS_QUERY_KEY, [
+      makeTask("milk"),
+      makeTask("shop", { parentTaskId: "milk" }),
+      makeTask("mom"),
+    ]);
+    const seen = new Set<string | undefined>();
+    const shown = () =>
+      client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.map(describeTask).join();
+    onlineManager.setOnline(isOnline);
+    await act(() => {
+      updateTask.mutate({ id: "milk", scope: "this", task: { title: "oat" } });
+      updateTask.mutate({ id: "shop", scope: "this", task: { title: "bag" } });
+      deleteTask.mutate({ id: "milk", scope: "this" });
+      seen.add(shown());
+    });
+    client.getQueryCache().subscribe(() => seen.add(shown()));
+    expect(sent).toEqual(isOnline ? ["update milk"] : []);
+
+    await act(() => onlineManager.setOnline(true));
+    await act(() => first.resolve([]));
+    expect(sent).toEqual(["update milk", "update shop", "delete milk"]);
+    expect([...seen]).toEqual(["mom"]);
+    expect(notifyError).not.toHaveBeenCalled();
   }
 );
 
