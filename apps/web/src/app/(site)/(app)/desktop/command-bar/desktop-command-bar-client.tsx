@@ -1,15 +1,18 @@
 "use client";
 
+import type { CreateTaskInput } from "@kompose/api/routers/task/contract";
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
-import { focusManager } from "@tanstack/react-query";
+import { TASK_CREATE_KEY } from "@kompose/state/hooks/use-tasks";
+import { focusManager, useMutationState } from "@tanstack/react-query";
 import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useSonner } from "sonner";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
+import { AddedNotice } from "@/components/failed-save-notice";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
@@ -30,6 +33,12 @@ export default function DesktopCommandBarClient() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [open, setOpen] = useAtom(commandBarOpenAtom);
   const { toasts } = useSonner();
+  const lastAdd = useMutationState({
+    filters: { mutationKey: TASK_CREATE_KEY },
+    select: ({ state }) => state,
+  }).at(-1);
+  // Until the next letter, or the next time the window opens.
+  const [seenAt, setSeenAt] = useState(0);
   const {
     data: session,
     error: sessionError,
@@ -59,6 +68,7 @@ export default function DesktopCommandBarClient() {
     const handleFocus = () => {
       focusManager.setFocused(true);
       setOpen(true);
+      setSeenAt(Date.now());
     };
     const handleBlur = () => focusManager.setFocused(false);
     handleFocus();
@@ -131,6 +141,7 @@ export default function DesktopCommandBarClient() {
     <div
       className="inline-block"
       data-command-bar-surface
+      onInput={() => setSeenAt(Date.now())}
       ref={surfaceRef}
       style={{
         maxWidth: "100vw",
@@ -167,6 +178,18 @@ export default function DesktopCommandBarClient() {
             {jsx}
           </div>
         ))}
+        {lastAdd &&
+          lastAdd.status !== "error" &&
+          lastAdd.submittedAt > seenAt && (
+            // Only under an empty bar: an add that waited for its text to be
+            // read can come while the next one is being typed.
+            <div
+              className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
+              key={lastAdd.submittedAt}
+            >
+              <AddedNotice task={lastAdd.variables as CreateTaskInput} />
+            </div>
+          )}
       </div>
     </div>
   );

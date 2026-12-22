@@ -1,8 +1,24 @@
+import type { CreateTaskInput } from "@kompose/api/routers/task/contract";
+import {
+  timezoneAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import type { FailedSave } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
+import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
+import {
+  formatDayLabel,
+  formatScheduledAt,
+} from "@kompose/state/temporal-utils";
+import { useAtomValue } from "jotai";
+import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const CARD =
+  "bg-popover text-popover-foreground flex w-full flex-col rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]";
 
 /** A click leaves focus where it was, so typing carries on there. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -28,7 +44,7 @@ export function FailedSaveNotice({
     onClose();
   };
   return (
-    <div className="bg-popover text-popover-foreground flex w-full flex-col gap-3 rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]">
+    <div className={cn(CARD, "gap-3")}>
       <div className="flex max-h-40 flex-col gap-1 overflow-y-auto wrap-anywhere">
         <p className="font-medium">{failed.title}</p>
         <p className="text-muted-foreground">
@@ -62,6 +78,42 @@ export function FailedSaveNotice({
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * What the desktop command bar just added, and where to find it: that window
+ * has no list to show it in.
+ */
+export function AddedNotice({
+  task: { recurrence, startDate, startTime, title },
+}: {
+  task: CreateTaskInput;
+}) {
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+  let Icon = InboxIcon;
+  let where = "Inbox";
+  if (startDate && startTime) {
+    Icon = CalendarIcon;
+    where = formatScheduledAt(
+      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
+      today
+    );
+  } else if (startDate) {
+    Icon = CalendarClockIcon;
+    where = formatDayLabel(startDate, today);
+  }
+  return (
+    // Fades in, so an add that fails at once doesn't first flash as added.
+    <div className={cn(CARD, "fade-in-0 animate-in gap-1 duration-200")}>
+      <p className="line-clamp-2 font-medium wrap-anywhere">Added “{title}”</p>
+      <p className="text-muted-foreground flex items-center gap-1.5">
+        <Icon className="size-3.5" />
+        {where}
+        {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
+      </p>
     </div>
   );
 }
