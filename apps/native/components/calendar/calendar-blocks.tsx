@@ -1837,10 +1837,14 @@ export function AllDayTaskBlock({
 }) {
   // After the title: a subtask's parent, or how many of its own are done.
   let note: string | null = null;
+  let spokenNote = "";
   if (subtasks?.parentTitle !== undefined) {
-    note = `In ${subtasks.parentTitle || "(No title)"}`;
+    const parent = subtasks.parentTitle || "(No title)";
+    note = `In ${parent}`;
+    spokenNote = `, subtask of ${parent}`;
   } else if (subtasks?.total) {
     note = `${subtasks.done}/${subtasks.total}`;
+    spokenNote = `, ${subtasks.done} of ${subtasks.total} subtasks done`;
   }
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
@@ -1867,7 +1871,7 @@ export function AllDayTaskBlock({
       )}
       <Pressable
         accessibilityHint="Opens the task"
-        accessibilityLabel={`${title}, task, no time set${done ? ", done" : ""}`}
+        accessibilityLabel={`${title}, task, no time set${spokenNote}${done ? ", done" : ""}`}
         accessibilityRole="button"
         className={`h-full min-w-0 flex-1 flex-row items-center gap-0.5 ${held.isHeld ? "opacity-80" : "active:opacity-80"}`}
         onPress={() => {
