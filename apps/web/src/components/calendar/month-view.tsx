@@ -5,7 +5,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { itemKey } from "@kompose/state/agenda-rows";
+import { currentItems, itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -18,7 +18,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
 } from "@kompose/state/day-items";
-import { currentItems, dayItemsInOrder } from "@kompose/state/day-items";
+import { dayItemsInOrder } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
@@ -686,13 +686,13 @@ function DayList({
           (next) => Temporal.PlainDate.compare(next.day, lastLoaded) <= 0
         )
       : [];
-  const itemList = (dayRows: DayItem[]) => (
+  const itemList = (date: Temporal.PlainDate, dayRows: DayItem[]) => (
     <GridEditContext value={keep}>
       <ul className="py-1">
         {dayRows.map((row) => (
           <li key={itemKey(row)}>
             <DayItemRow
-              row={live?.get(itemKey(row)) ?? row}
+              row={live?.(itemKey(row), date.toString()) ?? row}
               timeZone={timeZone}
             />
           </li>
@@ -740,7 +740,7 @@ function DayList({
         key={day.toString()}
       >
         {rows.length > 0 ? (
-          itemList(rows)
+          itemList(day, rows)
         ) : (
           <>
             <p className="text-muted-foreground px-3 py-2 text-sm">
@@ -760,7 +760,7 @@ function DayList({
                   <h3 className="text-muted-foreground border-b px-3 pt-3 pb-1 text-xs font-medium">
                     {formatDayLabel(next.day, today)}
                   </h3>
-                  {itemList(next.rows)}
+                  {itemList(next.day, next.rows)}
                 </div>
               ))
             )}

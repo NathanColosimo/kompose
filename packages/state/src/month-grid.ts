@@ -1,7 +1,7 @@
 import { Temporal } from "temporal-polyfill";
-import { itemKey } from "./agenda-rows";
+import { currentItems, itemKey } from "./agenda-rows";
 import type { DayItem, ItemsByDay } from "./day-items";
-import { currentItems, dayItemsInOrder } from "./day-items";
+import { dayItemsInOrder } from "./day-items";
 import { weekOf } from "./temporal-utils";
 
 /** Every month is drawn as six weeks, so each month is the same height. */
@@ -196,7 +196,7 @@ export function weekBars(
       const isOutside = date.month !== month.month;
       if (open?.isOutside !== isOutside) {
         open = {
-          bar: live?.get(key) ?? bar,
+          bar: live?.(key, date.toString()) ?? bar,
           column,
           continuesAfter: false,
           continuesBefore: firstDayKey(bar) < date.toString(),

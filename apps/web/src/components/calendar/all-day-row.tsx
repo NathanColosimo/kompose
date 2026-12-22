@@ -3,7 +3,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
-import { itemKey } from "@kompose/state/agenda-rows";
+import { currentItems, itemKey } from "@kompose/state/agenda-rows";
 import {
   allDayLayout,
   allDayRowItems,
@@ -11,7 +11,7 @@ import {
 } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayItem, DayItem, ItemsByDay } from "@kompose/state/day-items";
-import { allDayKey, currentItems } from "@kompose/state/day-items";
+import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
@@ -73,8 +73,8 @@ export function AllDayRow({
     [byDay, days]
   );
   const live = pinned && currentItems(items);
-  const rowOf = (item: AllDayItem) =>
-    live?.get(allDayKey(item)) ??
+  const rowOf = (item: AllDayItem, day: string) =>
+    live?.(allDayKey(item), day) ??
     ("task" in item
       ? { item, type: "allDayTask" as const }
       : { item, type: "allDay" as const });
@@ -96,7 +96,7 @@ export function AllDayRow({
         }}
       >
         {bars.map((bar) => {
-          const row = rowOf(bar.item);
+          const row = rowOf(bar.item, String(days[bar.slot]));
           return (
             <div
               className="min-w-0"
@@ -136,7 +136,7 @@ export function AllDayRow({
                 count={count}
                 day={day}
                 onOpenChange={(open) => setOpenDay(open ? key : null)}
-                rows={(byDay.get(key) ?? []).map(rowOf)}
+                rows={(byDay.get(key) ?? []).map((item) => rowOf(item, key))}
                 timeZone={timeZone}
               />
             </div>
