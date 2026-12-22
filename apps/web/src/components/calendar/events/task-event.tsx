@@ -194,8 +194,8 @@ export const TaskEvent = memo(function TaskEventInner({
       <div
         className={cn(
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isMoving ? "opacity-0" : "",
-          isDone ? "opacity-60" : ""
+          isDone ? "opacity-60" : "",
+          isMoving ? "opacity-0" : ""
         )}
         ref={setNodeRef}
         title={task.title}
@@ -291,7 +291,8 @@ export function TaskEventPreview({
     segmentEnd.since(segmentStart).total({ unit: "minutes" }) < 30;
   const surface = taskSurface(task);
   return (
-    <div className={cn("h-full pt-px", isDone ? "opacity-60" : "")}>
+    // Solid even when done, as other blocks can be under it.
+    <div className="h-full pt-px">
       <div
         className={cn(
           "@container flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",

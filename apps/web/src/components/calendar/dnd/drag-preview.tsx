@@ -35,8 +35,8 @@ export function DragPreview({
       aria-hidden
       className={cn(
         // `before:` keeps the cursor where the pointer can be off the item: in
-        // the day's free strip, on the hour labels, half a slot up or down.
-        "pointer-events-auto absolute inset-x-px rounded-md shadow-lg before:absolute before:-inset-x-16 before:-inset-y-3",
+        // the day's free strip, and half a slot up or down.
+        "pointer-events-auto absolute inset-x-px rounded-md shadow-lg before:absolute before:-inset-x-4 before:-inset-y-3",
         "direction" in data ? "cursor-ns-resize" : "cursor-grabbing"
       )}
       data-dragged=""

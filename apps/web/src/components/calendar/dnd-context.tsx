@@ -293,17 +293,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     [store]
   );
 
-  const handleSidebarDrop = useCallback(
-    (data: DragData, sidebarData?: SidebarDropData) => {
-      if (data.type !== "task") {
-        return;
-      }
-
-      handleTaskUnschedule(data.task, sidebarData);
-    },
-    [handleTaskUnschedule]
-  );
-
   const handleSlotDrop = useCallback(
     (data: DragData, landing: TimeRange) => {
       switch (data.type) {
@@ -349,11 +338,14 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         handleSlotDrop(data, landing);
       } else if (landing && data.type === "google-event") {
         saveGoogleDrop(data, buildAllDayUpdate(data, landing.days));
-      } else if (over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID) {
-        handleSidebarDrop(data, over.data.current as SidebarDropData);
+      } else if (
+        over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
+        data.type === "task"
+      ) {
+        handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
       }
     },
-    [endDrag, handleSidebarDrop, handleSlotDrop, saveGoogleDrop, store]
+    [endDrag, handleSlotDrop, handleTaskUnschedule, saveGoogleDrop, store]
   );
 
   const confirmTaskScope = useCallback(() => {
