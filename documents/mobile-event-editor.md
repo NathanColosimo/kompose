@@ -48,7 +48,9 @@ three scopes. The web asks from the same shared functions.
   recurrence lines. Moving the start doesn't rewrite weekdays, month days,
   UNTIL, COUNT or exception dates.
 - Entire series applies edited times to the series' first event, keeping
-  its date. This and following ends the old series and starts a new one.
+  its date. This and following ends the old series and starts a new one, at
+  the series' own time unless the time was edited: an occurrence that was
+  moved before goes back to it.
 - A drag on the calendar asks the same question
   (`apps/native/components/calendar/event-drag.ts`), with all three scopes
   for a new length. Its series loads while the event is lifted; if it
