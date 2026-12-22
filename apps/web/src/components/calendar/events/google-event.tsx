@@ -2,6 +2,7 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
@@ -131,6 +132,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
 
   const eventColorStyle = eventColor(backgroundColor);
   const details = useMemo(() => eventDetails(event), [event]);
+  const reply = eventReply(event);
 
   const eventCard = (
     // biome-ignore lint/a11y/useSemanticElements: a button can't hold the lock tooltip (see openOnEnterOrSpace)
@@ -158,6 +160,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
           isEditable ? "" : "pr-5"
         )}
+        data-reply={reply}
         style={eventColorStyle}
       >
         <BlockContent
@@ -166,6 +169,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           shownEnd={shownEnd}
           shownStart={shownStart}
           start={start}
+          struck={reply === "declined"}
           title={event.summary || "(No title)"}
           uncoveredMinutes={uncoveredMinutes}
         />
@@ -251,6 +255,7 @@ export const GoogleCalendarEventPreview = memo(
       Math.round(end.since(start).total({ unit: "minutes" }))
     );
     const isShortEvent = durationMinutes <= 15;
+    const reply = eventReply(event);
     const shortEventHeight = (15 / 60) * PIXELS_PER_HOUR;
 
     return (
@@ -263,11 +268,13 @@ export const GoogleCalendarEventPreview = memo(
             "event-surface rounded-[5px] pr-1.5 pl-2",
             isShortEvent ? "h-full py-0" : "py-1"
           )}
+          data-reply={reply}
           style={eventColor(backgroundColor)}
         >
           <BlockContent
             end={end}
             start={start}
+            struck={reply === "declined"}
             title={event.summary || "(No title)"}
           />
         </div>

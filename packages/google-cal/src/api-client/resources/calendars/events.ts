@@ -115,6 +115,20 @@ export class Events extends APIResource {
   }
 
   /**
+   * Changes only the fields sent. Not in the generated code.
+   */
+  patch(
+    eventID: string,
+    { calendarId, sendUpdates, ...body }: EventPatchParams,
+    options?: RequestOptions,
+  ): APIPromise<Event> {
+    return this._client.patch(
+      path`/calendars/${calendarId}/events/${eventID}`,
+      { query: { sendUpdates }, body, ...options },
+    );
+  }
+
+  /**
    * Returns events on the specified calendar.
    */
   list(
@@ -2796,6 +2810,12 @@ export interface EventRetrieveParams {
    */
   userIp?: string;
 }
+
+export interface EventPatchParams
+  extends Pick<
+    EventUpdateParams,
+    "attendees" | "attendeesOmitted" | "calendarId" | "sendUpdates"
+  > {}
 
 export interface EventUpdateParams {
   /**

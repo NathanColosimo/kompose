@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
+import { withEventReply } from "./src/event-guests";
 import { EventSchema } from "./src/schema";
 
 afterEach(() => {
@@ -183,4 +184,80 @@ test("deleting a series uses the checked occurrence's series ID without another 
 
   expect(retrieve).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+});
+
+const invitation = EventSchema.parse({
+  attendees: [
+    { email: "maya@example.com", organizer: true, responseStatus: "accepted" },
+    { email: "me@example.com", responseStatus: "needsAction", self: true },
+  ],
+  end: { dateTime: "2026-12-14T10:00:00-05:00" },
+  id: "review-0114",
+  organizer: { email: "maya@example.com" },
+  recurringEventId: "review",
+  start: { dateTime: "2026-12-14T09:00:00-05:00" },
+  summary: "Design review",
+});
+
+const declined = withEventReply(invitation, "declined");
+
+test("an answer sends Google only the account's own entry, and emails the organizer", async () => {
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(declined);
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(declined);
+  const google = makeGoogleCalendarService("test-token");
+  const answer = {
+    attendees: [{ email: "me@example.com", responseStatus: "declined" }],
+    attendeesOmitted: true,
+    calendarId: "primary",
+    sendUpdates: "all" as const,
+  };
+
+  await Effect.runPromise(
+    google.respondToEvent("primary", invitation, "declined", "this")
+  );
+  await Effect.runPromise(
+    google.respondToEvent("primary", invitation, "declined", "all")
+  );
+
+  expect(patch.mock.calls).toEqual([
+    ["review-0114", answer],
+    ["review", answer],
+  ]);
+});
+
+test("an answer for the whole series also reaches the meeting it's given from", async () => {
+  // Answered on its own before, it keeps that answer when its series changes.
+  const accepted = withEventReply(invitation, "accepted");
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(declined);
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(accepted);
+  const google = makeGoogleCalendarService("test-token");
+
+  const saved = await Effect.runPromise(
+    google.respondToEvent("primary", accepted, "declined", "all")
+  );
+
+  expect(patch.mock.calls.map(([eventId]) => eventId)).toEqual([
+    "review",
+    "review-0114",
+  ]);
+  expect(saved).toEqual(declined);
+});
+
+test("an event the account isn't a guest of can't be answered", async () => {
+  const patch = spyOn(Events.prototype, "patch");
+  const google = makeGoogleCalendarService("test-token");
+
+  const result = await Effect.runPromise(
+    google
+      .respondToEvent(
+        "primary",
+        { ...invitation, attendees: invitation.attendees?.slice(0, 1) },
+        "accepted",
+        "this"
+      )
+      .pipe(Effect.catchTag("GoogleApiError", (error) => Effect.succeed(error)))
+  );
+
+  expect(result).toMatchObject({ _tag: "GoogleApiError" });
+  expect(patch).not.toHaveBeenCalled();
 });

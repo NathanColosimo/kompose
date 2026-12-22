@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
+import type { RespondToEventInput } from "@kompose/api/routers/google-cal/contract";
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import { eventReply, withEventReply } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -10,6 +12,7 @@ import type { GoogleEventWithSource } from "../atoms/google-data";
 import { stateConfigAtom } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
+import { useGoogleEventMutations } from "./use-google-event-mutations";
 import { useGoogleEvents } from "./use-google-events";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -32,6 +35,10 @@ const allDay = (id: string, date: string): GoogleEvent => ({
   id,
   start: { date },
 });
+
+const CALENDARS = [CALENDAR];
+const WINDOWS = [NOVEMBER];
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The events the harness last drew. */
 let events: GoogleEventWithSource[] = [];
@@ -80,5 +87,77 @@ test("a month loaded in front keeps the events already loaded", async () => {
   for (const [index, event] of december.entries()) {
     expect(events[index + 1]?.event).toBe(event);
   }
+  await act(() => renderer?.unmount());
+});
+
+let respondToEvent: ReturnType<
+  typeof useGoogleEventMutations
+>["respondToEvent"];
+/** The answers the harness drew, in order. */
+const repliesShown: unknown[] = [];
+
+function Invitation() {
+  ({ respondToEvent } = useGoogleEventMutations());
+  const { events: listed } = useGoogleEvents({
+    visibleCalendars: CALENDARS,
+    windows: WINDOWS,
+  });
+  const reply = listed[0] && eventReply(listed[0].event);
+  if (repliesShown.at(-1) !== reply) {
+    repliesShown.push(reply);
+  }
+  return null;
+}
+
+test("a change of mind isn't undone while the first answer is read back", async () => {
+  // Google's copy: each answer takes a while to reach it, a read is quick.
+  let inGoogle: GoogleEvent = {
+    ...allDay("dinner", "2026-11-20"),
+    attendees: [
+      { email: "me@example.com", responseStatus: "needsAction", self: true },
+    ],
+  };
+  const store = createStore();
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: async ([, , route], input) => {
+        if (route === "respond") {
+          await wait(20);
+          const { response } = input as RespondToEventInput;
+          inGoogle = withEventReply(inGoogle, response);
+          return inGoogle;
+        }
+        const listed = [inGoogle];
+        await wait(5);
+        return listed;
+      },
+    }),
+  });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={new QueryClient()}>
+          <Invitation />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
+  await act(async () => {
+    await wait(15);
+  });
+
+  const answer = { ...CALENDAR, eventId: "dinner", scope: "this" } as const;
+  await act(async () => {
+    respondToEvent.mutate({ ...answer, response: "accepted" });
+    await wait(5);
+  });
+  await act(async () => {
+    respondToEvent.mutate({ ...answer, response: "declined" });
+    await wait(100);
+  });
+
+  expect(eventReply(inGoogle)).toBe("declined");
+  expect(repliesShown).toEqual(["needsAction", "accepted", "declined"]);
   await act(() => renderer?.unmount());
 });
