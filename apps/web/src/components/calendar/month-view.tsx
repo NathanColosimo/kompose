@@ -253,7 +253,7 @@ function WeekRow({
       {lines > 0
         ? bars.map((bar) => (
             <div
-              className={cn("absolute", bar.isOutside && "opacity-40")}
+              className="absolute"
               key={bar.key}
               style={{
                 height: BAR_PX,
@@ -272,7 +272,7 @@ function WeekRow({
             <div
               className={cn(
                 "absolute flex justify-center gap-[3px]",
-                week[column]?.month !== month.month && "opacity-40"
+                week[column]?.month !== month.month && "opacity-70"
               )}
               key={week[column]?.toString()}
               style={{
@@ -290,10 +290,7 @@ function WeekRow({
         ? days.map(({ more, moreLine }, column) =>
             more > 0 ? (
               <span
-                className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]",
-                  week[column]?.month !== month.month && "opacity-40"
-                )}
+                className="text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]"
                 key={week[column]?.toString()}
                 style={{ left: daysWide(column), top: lineTop(moreLine) }}
               >
@@ -327,7 +324,7 @@ function WeekRow({
               className={cn(
                 "hover:bg-accent/40 focus-visible:ring-ring/60 flex size-full justify-center pt-1 outline-none focus-visible:ring-2 focus-visible:ring-inset",
                 isSelected && "bg-accent/60",
-                day.month !== month.month && "opacity-40"
+                day.month !== month.month && "text-muted-foreground"
               )}
               onClick={() => onPick(day)}
               onKeyDown={onMove}
@@ -378,7 +375,8 @@ const BAR_CLASS =
 function MonthBar({ bar }: { bar: WeekBar }) {
   const ends = cn(
     bar.continuesBefore && "rounded-l-none",
-    bar.continuesAfter && "rounded-r-none"
+    bar.continuesAfter && "rounded-r-none",
+    bar.isOutside && "opacity-70"
   );
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
@@ -391,7 +389,8 @@ function MonthBar({ bar }: { bar: WeekBar }) {
           BAR_CLASS,
           "event-surface pl-1",
           ends,
-          isDone && "line-through opacity-60"
+          // Struck and muted is faint enough outside the month.
+          isDone && "text-muted-foreground line-through opacity-100"
         )}
         style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
       >

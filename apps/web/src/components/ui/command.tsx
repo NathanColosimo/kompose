@@ -65,7 +65,7 @@ function CommandInput({
         />
         <InputGroupAddon className={cn(isLarge && "text-sm/relaxed")}>
           <SearchIcon
-            className={cn("size-3.5 shrink-0 opacity-50", isLarge && "size-4")}
+            className={cn("size-3.5 shrink-0", isLarge && "size-4")}
           />
         </InputGroupAddon>
       </InputGroup>
