@@ -53,7 +53,7 @@ function fallbackTitle(link: string): string {
   }
 }
 
-interface TaskDraft extends TaskFields {
+interface TaskDraft extends Omit<TaskFields, "spans"> {
   tags: TagOption[];
 }
 
