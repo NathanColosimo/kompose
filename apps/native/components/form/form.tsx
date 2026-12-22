@@ -339,10 +339,7 @@ export function FormTextArea({
   return (
     // The spare room overlaps the padding under the field.
     <View className={cn("-mb-2", fill && "grow")}>
-      <Text
-        accessibilityElementsHidden
-        className={cn(font, "pb-2 leading-[1.42] opacity-0")}
-      >
+      <Text aria-hidden className={cn(font, "pb-2 leading-[1.42] opacity-0")}>
         {/* The zero-width space gives an empty last line its height. */}
         {`${props.value || props.placeholder || ""}\u200b`}
       </Text>
@@ -457,10 +454,7 @@ export function FormTitleReading({
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pt-3">
       {showsExample ? (
         // The field's hint says it to VoiceOver.
-        <Text
-          accessibilityElementsHidden
-          className="text-muted-foreground text-[13px]"
-        >
+        <Text aria-hidden className="text-muted-foreground text-[13px]">
           {`Try “${example}”`}
         </Text>
       ) : null}
@@ -530,7 +524,7 @@ export function FormDrawer({
   React.useEffect(() => enqueue?.(() => setIsBuilt(true)), [enqueue]);
   return (
     <View
-      accessibilityElementsHidden={!open}
+      aria-hidden={!open}
       className="overflow-hidden"
       pointerEvents={open ? "auto" : "none"}
       style={open ? undefined : { height: 0 }}

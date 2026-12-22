@@ -643,7 +643,7 @@ function WorkspaceContent({
             carried out of it keeps it touchable, or the drag would end.
             Over the calendar in dark mode it is raised to the cards' grey. */}
         <Animated.View
-          accessibilityElementsHidden={!sidebar.shown}
+          aria-hidden={!sidebar.shown}
           className={
             sidebar.overlay && isDarkColorScheme
               ? "border-border bg-card"

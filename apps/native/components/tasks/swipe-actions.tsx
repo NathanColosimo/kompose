@@ -84,8 +84,8 @@ export function SwipeAction({
   );
   return (
     <Pressable
-      accessibilityElementsHidden
       accessible={false}
+      aria-hidden
       className="justify-center active:opacity-70"
       onPress={onPress}
       style={{ width: SWIPE_ACTION_WIDTH }}
@@ -177,7 +177,7 @@ export function FullSwipe({
   );
   return (
     <View
-      accessibilityElementsHidden
+      aria-hidden
       className={cn(
         "w-full justify-center",
         side === "left" ? "items-start" : "items-end"

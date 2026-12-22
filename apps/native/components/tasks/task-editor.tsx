@@ -146,7 +146,7 @@ function KeyboardRow({
   }));
   return (
     <Animated.View
-      accessibilityElementsHidden={!shown}
+      aria-hidden={!shown}
       className="border-border bg-background absolute inset-x-0 bottom-0"
       pointerEvents={shown ? "auto" : "none"}
       style={[

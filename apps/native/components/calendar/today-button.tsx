@@ -73,7 +73,7 @@ export function TodayButton({
   const Row = drawnWay === "left" || drawnWay === "right" ? HStack : VStack;
   return (
     <Animated.View
-      accessibilityElementsHidden={!isShown}
+      aria-hidden={!isShown}
       className="absolute"
       pointerEvents={isShown ? "box-none" : "none"}
       style={{

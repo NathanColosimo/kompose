@@ -294,7 +294,7 @@ export function DayStripRow({
         >
           {days.map((day, index) => (
             <View
-              accessibilityElementsHidden={!day.inView}
+              aria-hidden={!day.inView}
               key={day.key}
               style={{
                 // Slots between drawn days stay empty after a jump.

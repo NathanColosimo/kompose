@@ -372,7 +372,7 @@ export function DayPicker({
       </View>
       <View>
         <View
-          accessibilityElementsHidden={isChoosingMonth}
+          aria-hidden={isChoosingMonth}
           // Kept as a view: a form sheet gives a scroll view that is a
           // direct native child of its content the whole sheet's frame.
           collapsable={false}
@@ -380,7 +380,7 @@ export function DayPicker({
           style={{ opacity: isChoosingMonth ? 0 : 1 }}
         >
           <View
-            accessibilityElementsHidden
+            aria-hidden
             className="flex-row items-center"
             style={{ height: WEEKDAY_ROW_PT }}
           >
@@ -460,7 +460,7 @@ export function DayPicker({
                 return (
                   <View
                     // The months either side are off screen: VoiceOver skips them.
-                    accessibilityElementsHidden={offset !== 0}
+                    aria-hidden={offset !== 0}
                     className="absolute top-0"
                     key={page.toString()}
                     style={

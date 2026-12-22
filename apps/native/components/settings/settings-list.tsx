@@ -226,7 +226,7 @@ export function Avatar({
     // Decorative (the name is beside it) and a fixed size: the icon or
     // initials don't grow with the text, and VoiceOver skips them.
     <View
-      accessibilityElementsHidden
+      aria-hidden
       className="bg-muted items-center justify-center"
       style={circle}
     >

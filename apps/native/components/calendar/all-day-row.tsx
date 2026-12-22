@@ -165,7 +165,7 @@ function BarPlace({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        accessibilityElementsHidden={hidden}
+        aria-hidden={hidden}
         style={[
           style,
           {

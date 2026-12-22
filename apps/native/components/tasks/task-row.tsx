@@ -7,7 +7,7 @@ import {
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
-import { Link } from "expo-router";
+import type { Link } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -31,6 +31,7 @@ import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeabl
 import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { RowLink } from "@/components/tasks/row-link";
 import {
   FullSwipe,
   SWIPE_ACTION_WIDTH,
@@ -65,7 +66,7 @@ export const ROW_LEAVES = FadeOut.duration(ROW_MOVE_MS);
 
 /** An item of a row's or a block's menu, and what picking it does. */
 export type MenuAction = BlockMenuItem & {
-  icon: React.ComponentProps<typeof Link.MenuAction>["icon"];
+  icon: NonNullable<React.ComponentProps<typeof Link.MenuAction>["icon"]>;
   run: () => void;
 };
 
@@ -86,20 +87,6 @@ export function doneAction(isDone: boolean, run: () => void): MenuAction {
  */
 export const RowMenuContext =
   React.createContext<React.RefObject<BlockMenuHandle | null> | null>(null);
-
-/** One of a row's menu's items, as the phone's long-press menu lists it. */
-function linkAction(item: MenuAction) {
-  return (
-    <Link.MenuAction
-      destructive={item.destructive}
-      icon={item.icon}
-      key={item.id}
-      onPress={item.run}
-    >
-      {item.title}
-    </Link.MenuAction>
-  );
-}
 
 /**
  * A row's menu after its Mark as done: the moves to a day, which the
@@ -469,55 +456,54 @@ export const TaskRow = React.memo(function TaskRowInner({
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
       <View className={selected ? "bg-secondary" : surface}>
-        <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
-          <Link.Trigger>
-            <Pressable
-              accessibilityElementsHidden={selected !== null}
-              accessibilityRole="button"
+        <RowLink
+          id={task.id}
+          menu={
+            menuRef
+              ? null
+              : { days, done: doneAction(isDone, toggleDone), rest }
+          }
+          onPress={held.hold}
+        >
+          <Pressable
+            accessibilityRole="button"
+            aria-hidden={selected !== null}
+            className={cn(
+              "gap-1 pr-4 active:opacity-60",
+              size.padding,
+              held.isHeld && "opacity-60"
+            )}
+            onPressIn={() => prefetchPage(`/task/${task.id}`)}
+            onPressOut={endPagePress}
+            style={{ ...HOVER, paddingLeft: size.inset }}
+          >
+            <Text
               className={cn(
-                "gap-1 pr-4 active:opacity-60",
-                size.padding,
-                held.isHeld && "opacity-60"
+                size.title,
+                isDone && "text-muted-foreground line-through"
               )}
-              onPressIn={() => prefetchPage(`/task/${task.id}`)}
-              onPressOut={endPagePress}
-              style={{ ...HOVER, paddingLeft: size.inset }}
+              numberOfLines={2}
             >
-              <Text
-                className={cn(
-                  size.title,
-                  isDone && "text-muted-foreground line-through"
-                )}
-                numberOfLines={2}
-              >
-                <MatchText search={search} text={task.title} />
-              </Text>
-              <MatchedNotes search={search} task={task} />
-              <TaskDetails
-                isPastDue={isPastDue}
-                scheduled={scheduled}
-                search={search}
-                subtasks={subtasks}
-                tags={tags}
-                task={task}
-                today={today}
-              />
-            </Pressable>
-          </Link.Trigger>
-          {menuRef ? null : (
-            <Link.Menu>
-              {linkAction(doneAction(isDone, toggleDone))}
-              <Link.Menu inline>{days.map(linkAction)}</Link.Menu>
-              {rest.map(linkAction)}
-            </Link.Menu>
-          )}
-        </Link>
+              <MatchText search={search} text={task.title} />
+            </Text>
+            <MatchedNotes search={search} task={task} />
+            <TaskDetails
+              isPastDue={isPastDue}
+              scheduled={scheduled}
+              search={search}
+              subtasks={subtasks}
+              tags={tags}
+              task={task}
+              today={today}
+            />
+          </Pressable>
+        </RowLink>
         {/* Over the row, not inside it, so the row and the circle are each
             one thing to VoiceOver. The row's left padding is its space. */}
         <View style={{ left: 16, position: "absolute", top: size.circleTop }}>
           <Checkbox
-            accessibilityElementsHidden={selected !== null}
             accessibilityLabel={`Done: ${task.title}`}
+            aria-hidden={selected !== null}
             asks={selected === null && asksFirst}
             // While selecting, the circle is the selection mark.
             checked={selected ?? isDone}

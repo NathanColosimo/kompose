@@ -335,7 +335,7 @@ const WeekRow = memo(function WeekRowInner({
       ))}
       <Animated.View
         // The days say how much is on them: VoiceOver skips the bars.
-        accessibilityElementsHidden
+        aria-hidden
         className="absolute top-0 bottom-0"
         pointerEvents="none"
         style={[{ left: ROW_INSET_PT, right: ROW_INSET_PT }, barsStyle]}
@@ -385,7 +385,7 @@ const WeekRow = memo(function WeekRowInner({
         )}
       </Animated.View>
       <Animated.View
-        accessibilityElementsHidden
+        aria-hidden
         className="absolute flex-row"
         pointerEvents="none"
         style={[
@@ -803,7 +803,7 @@ export function MonthView({
                 const page = strip.origin.add({ months: slot }).toString();
                 return (
                   <View
-                    accessibilityElementsHidden={slot !== inView}
+                    aria-hidden={slot !== inView}
                     className="absolute top-0 bottom-0"
                     key={page}
                     style={{
@@ -840,7 +840,7 @@ export function MonthView({
           </View>
         </GestureDetector>
         <Animated.View
-          accessibilityElementsHidden={!isOpen}
+          aria-hidden={!isOpen}
           className="border-border bg-background absolute top-0 right-0 left-0 border-t"
           pointerEvents={isOpen ? "auto" : "none"}
           style={[

@@ -304,7 +304,7 @@ export function Composer({
     // keyboard to a field inside a view that takes no touches.
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <Animated.View
-        accessibilityElementsHidden
+        aria-hidden
         pointerEvents={isOpen ? "auto" : "none"}
         style={[
           StyleSheet.absoluteFill,
@@ -326,8 +326,8 @@ export function Composer({
             card's touches where the card was first laid out, off the screen. */}
         <GestureDetector gesture={pan}>
           <View
-            accessibilityElementsHidden={!isOpen}
             {...useCoversPage(isOpen)}
+            aria-hidden={!isOpen}
             className={cn(
               "border-border bg-card rounded-3xl px-2 py-2 shadow-lg shadow-black/20",
               isHandedOff && "opacity-0"
@@ -339,7 +339,7 @@ export function Composer({
                   hint, which stops at three lines; the field scrolls past that. */}
               <View className="flex-1 py-1.5 pl-2">
                 <Text
-                  accessibilityElementsHidden
+                  aria-hidden
                   className={cn(TITLE_FONT, !value && "font-sans", "opacity-0")}
                   numberOfLines={3}
                 >
