@@ -207,7 +207,11 @@ export const todayListDateAtom = atom(
       : get(currentDateAtom),
   (get, set, date: Temporal.PlainDate) => {
     set(currentDateAtom, date);
-    set(get(phoneListVisitAtom), date);
+    // Today itself isn't kept, or it would turn into Yesterday at midnight.
+    set(
+      get(phoneListVisitAtom),
+      date.equals(get(todayPlainDateAtom)) ? null : date
+    );
   }
 );
 

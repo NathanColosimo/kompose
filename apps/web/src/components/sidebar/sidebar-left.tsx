@@ -34,6 +34,7 @@ import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
   isPhoneAtom,
+  phoneLayoutAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
   todayListDateAtom,
@@ -361,7 +362,10 @@ function getSidebarContent({
   }
 }
 
-/** The ref of the open list's name, so it runs when another list opens. */
+/**
+ * The ref of the open list's name, so it runs when another list opens. The
+ * name's key runs it again when the phone turns.
+ */
 function scrollToName(name: HTMLButtonElement | null) {
   name?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
@@ -374,6 +378,7 @@ export function SidebarLeft() {
   const today = useAtomValue(todayPlainDateAtom);
   const [panelOpen, setOpen] = useAtom(sidebarLeftOpenAtom);
   const isPhone = useAtomValue(isPhoneAtom);
+  const phoneLayout = useAtomValue(phoneLayoutAtom);
   const showsTaskList = useShowsTaskList();
   const open = isPhone ? showsTaskList : panelOpen;
 
@@ -542,6 +547,7 @@ export function SidebarLeft() {
                   >
                     <SidebarMenuButton
                       isActive={activeItem?.id === item.id}
+                      key={phoneLayout}
                       onClick={() => {
                         // The open list's own icon hides the panel; any
                         // other icon, or a name on a phone, shows that list.
@@ -618,12 +624,10 @@ export function SidebarLeft() {
               />
             </div>
           </SidebarHeader>
-          <SidebarContent className="flex-1">
+          {/* It scrolls: its key opens each list at the top. */}
+          <SidebarContent className="flex-1" key={activeItem?.id ?? "inbox"}>
             <SidebarGroup className="flex-1 px-0">
-              <SidebarGroupContent
-                className="flex-1"
-                key={activeItem?.id ?? "inbox"}
-              >
+              <SidebarGroupContent className="flex-1">
                 {content}
               </SidebarGroupContent>
             </SidebarGroup>

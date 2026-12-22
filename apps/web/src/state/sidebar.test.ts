@@ -1,9 +1,10 @@
 /// <reference types="bun" />
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import {
   currentDateAtom,
   todayPlainDateAtom,
+  todayTickAtom,
 } from "@kompose/state/atoms/current-date";
 import { createStore } from "jotai";
 import {
@@ -52,6 +53,17 @@ describe("phone layout", () => {
     store.set(todayListDateAtom, later);
     store.set(sidebarLeftOpenAtom, true);
     expect(listDate()).toBe(today.toString());
+  });
+
+  test("Today stays today past midnight after search opens one of its tasks", () => {
+    const store = createStore();
+    store.set(phoneLayoutAtom, "upright");
+    setSystemTime(new Date("2026-03-10T12:00:00Z"));
+    store.set(todayListDateAtom, store.get(todayPlainDateAtom));
+    setSystemTime(new Date("2026-03-11T12:00:00Z"));
+    store.set(todayTickAtom, 1);
+    expect(store.get(todayListDateAtom).toString()).toBe("2026-03-11");
+    setSystemTime();
   });
 });
 
