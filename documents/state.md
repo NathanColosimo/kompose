@@ -66,8 +66,9 @@ file's own comments.
   a drag or an open editor points at the same event before and after Google
   has it. A change to an event waits for its earlier ones, the create
   included (`afterEarlierWrites`). If the create fails meanwhile, the change
-  isn't sent, and only the create's failure is told. Saving once more, from
-  an editor that stayed open, creates the event again first.
+  isn't sent, and only the create's failure is told. Any change after that
+  sends the create again first: Google may have made the event and only the
+  answer was lost, and the same ID makes no second one.
 - **A list read while one of the calendar's events is being saved is
   dropped** (`use-google-events.ts`): it can be from before the change, and
   would undo it on screen. So every write must read the list again once

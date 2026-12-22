@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
+import { NewEventInputSchema } from "@kompose/google-cal/schema";
 import {
   MutationObserver,
   onlineManager,
@@ -19,6 +20,7 @@ import type {
 import {
   createGoogleEventMutationOptions,
   deleteGoogleEventMutationOptions,
+  newGoogleEventId,
   updateGoogleEventMutationOptions,
 } from "./use-google-event-mutations";
 
@@ -330,6 +332,12 @@ async function create(params: {
     whileSent: server.whileSent,
   };
 }
+
+test("a new event's ID has the form Google takes", () => {
+  const { id } = NewEventInputSchema.shape;
+  expect(id.safeParse(newGoogleEventId()).success).toBe(true);
+  expect(id.safeParse("019b-4c1e").success).toBe(false);
+});
 
 test("a create sends the event, not the editor's options", async () => {
   const { sent } = await create({

@@ -19,7 +19,7 @@ export const GOOGLE_EVENT_CREATE_KEY = [
 type GoogleEventChange =
   DeleteEventInput | MoveEventInput | UpdateGoogleEventInput;
 
-/** A change to an event whose create failed, which has told the user so. */
+/** A change that waited for a create that failed, which has told the user so. */
 export class NeverCreatedError extends Error {}
 
 /** Whether a change to one of the calendar's events is being saved. */
@@ -66,11 +66,13 @@ export async function afterEarlierWrites(
     ({ options }) => options.mutationKey === GOOGLE_EVENT_CREATE_KEY
   );
   if (create?.state.status === "error") {
-    if (!("event" in change)) {
-      throw new NeverCreatedError();
-    }
-    // Saved again from an editor that stayed open: so is the event.
-    create.execute(create.state.variables).catch(() => undefined);
+    // Google may have made it, and only the answer was lost. Sent again, it's
+    // still one event.
+    await create.options.mutationFn?.(create.state.variables, {
+      client: queryClient,
+      meta: undefined,
+    });
+    queryClient.getMutationCache().remove(create);
   }
   const answers = await Promise.allSettled(
     earlier.map((write) => write.continue())

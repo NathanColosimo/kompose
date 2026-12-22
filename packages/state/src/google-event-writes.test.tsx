@@ -8,6 +8,7 @@ import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
 import { useGoogleEvents } from "./hooks/use-google-events";
+import { useMoveGoogleEventMutation } from "./hooks/use-move-google-event-mutation";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -15,7 +16,8 @@ afterAll(() => {
 });
 
 const calendar = { accountId: "acct", calendarId: "work" };
-const visibleCalendars = [calendar];
+const home = { accountId: "acct", calendarId: "home" };
+const visibleCalendars = [calendar, home];
 const windows = [
   { timeMax: "2026-12-01T05:00:00Z", timeMin: "2026-11-01T04:00:00Z" },
 ];
@@ -28,12 +30,14 @@ const lunch: Event = {
 
 let renderer: ReactTestRenderer | undefined;
 let mutations: ReturnType<typeof useGoogleEventMutations>;
+let moveEvent: ReturnType<typeof useMoveGoogleEventMutation>;
 let titles: (string | undefined)[];
 /** The titles of each render, without repeats. */
 let shown: string[];
 
 function Harness() {
   mutations = useGoogleEventMutations();
+  moveEvent = useMoveGoogleEventMutation();
   titles = useGoogleEvents({ visibleCalendars, windows }).events.map(
     ({ event }) => event.summary
   );
@@ -43,15 +47,18 @@ function Harness() {
   return null;
 }
 
-/** The calendar on a server that answers a create only when told to. */
+/** How a create ends. "lost": Google made it, and the app never heard. */
+type Answer = "made" | "lost" | "refused";
+
+/** The calendars on a server that answers a create only when told to. */
 async function render() {
   shown = [];
-  const stored = new Map<string, Event>();
+  const stored = new Map<string, Event & { calendarId: string }>();
   const calls: string[] = [];
   const told: string[] = [];
-  const answers: ((made: boolean) => void)[] = [];
-  const save = (id: string, event: Omit<Event, "id">) => {
-    stored.set(id, { ...event, id });
+  const answers: ((answer: Answer) => void)[] = [];
+  const save = (id: string, event: Omit<Event, "id">, calendarId = "work") => {
+    stored.set(id, { ...event, calendarId, id });
     return stored.get(id);
   };
   const orpc = {
@@ -59,22 +66,35 @@ async function render() {
       events: {
         create: async ({ event }: { event: Event }) => {
           calls.push(`create ${event.summary}`);
-          const { promise, resolve } = Promise.withResolvers<boolean>();
+          const { promise, resolve } = Promise.withResolvers<Answer>();
           answers.push(resolve);
-          if (!(await promise)) {
+          const answer = await promise;
+          if (answer !== "refused" && !stored.has(event.id)) {
+            save(event.id, event);
+          }
+          if (answer !== "made") {
             throw new Error("Google is down");
           }
-          return save(event.id, event);
+          return stored.get(event.id);
         },
         delete: ({ eventId }: { eventId: string }) => {
           calls.push("delete");
           stored.delete(eventId);
           return Promise.resolve(null);
         },
-        list: async () => {
-          const listed = [...stored.values()];
+        list: async ({ calendarId }: { calendarId: string }) => {
+          const listed = [...stored.values()].filter(
+            (event) => event.calendarId === calendarId
+          );
           await wait(0);
           return listed;
+        },
+        move: (input: { destinationCalendarId: string; eventId: string }) => {
+          calls.push("move");
+          const event = stored.get(input.eventId);
+          return Promise.resolve(
+            event && save(event.id, event, input.destinationCalendarId)
+          );
         },
         update: async (input: { event: Event; eventId: string }) => {
           calls.push(`update ${input.event.summary}`);
@@ -102,9 +122,10 @@ async function render() {
   });
   return {
     /** Answers the oldest create still out. */
-    answer: (made: boolean) => settle(() => answers.shift()?.(made)),
+    answer: (answer: Answer) => settle(() => answers.shift()?.(answer)),
     calls,
     client,
+    save,
     told,
   };
 }
@@ -133,6 +154,16 @@ const rename = (summary: string, optimistic?: boolean) =>
     })
   );
 
+const moveHome = () =>
+  settle(() =>
+    moveEvent.mutate({
+      ...calendar,
+      destinationCalendarId: home.calendarId,
+      eventId: lunch.id,
+      scope: "this",
+    })
+  );
+
 const remove = () =>
   settle(() =>
     mutations.deleteEvent.mutate({
@@ -155,7 +186,7 @@ test("changes to an event the server doesn't have yet show at once, and are sent
   expect(titles).toEqual(["Dinner"]);
   expect(calls).toEqual(["create Lunch"]);
 
-  await answer(true);
+  await answer("made");
   expect(calls).toEqual(["create Lunch", "update Brunch", "update Dinner"]);
   expect(shown).toEqual(["", "Lunch", "Brunch", "Dinner"]);
 });
@@ -165,7 +196,7 @@ test("a list read while a change is being saved doesn't undo it", async () => {
   await make();
   await settle(() => client.invalidateQueries());
   expect(titles).toEqual(["Lunch"]);
-  await answer(true);
+  await answer("made");
   expect(shown).toEqual(["", "Lunch"]);
 });
 
@@ -174,16 +205,18 @@ test("an event deleted before the server has it stays gone", async () => {
   await make();
   await remove();
   expect(titles).toEqual([]);
-  await answer(true);
+  await answer("made");
   expect(calls).toEqual(["create Lunch", "delete"]);
   expect(titles).toEqual([]);
 });
 
-test("when the create fails, a change isn't sent and only the create says so", async () => {
+test("when the create fails, its changes aren't sent and only the create says so", async () => {
   const { answer, calls, told } = await render();
   await make();
   await rename("Brunch");
-  await answer(false);
+  await moveHome();
+  await remove();
+  await answer("refused");
   expect(calls).toEqual(["create Lunch"]);
   expect(told).toEqual(["Google is down"]);
   expect(titles).toEqual([]);
@@ -191,18 +224,42 @@ test("when the create fails, a change isn't sent and only the create says so", a
   // Its editor is still open, and saves again.
   await rename("Brunch", false);
   expect(calls).toEqual(["create Lunch", "create Lunch"]);
-  await answer(true);
+  await answer("made");
   expect(calls.at(-1)).toBe("update Brunch");
   expect(titles).toEqual(["Brunch"]);
 });
 
-test("when the create fails, a delete is done", async () => {
-  const { answer, calls, told } = await render();
+test("a move to another calendar waits for the create", async () => {
+  const { answer, calls } = await render();
   await make();
-  await remove();
-  await answer(false);
-  await remove();
+  await moveHome();
   expect(calls).toEqual(["create Lunch"]);
-  expect(told).toEqual(["Google is down"]);
-  expect(titles).toEqual([]);
+  await answer("made");
+  expect(calls).toEqual(["create Lunch", "move"]);
+  expect(titles).toEqual(["Lunch"]);
+});
+
+test("a save in one calendar doesn't hold back another's list", async () => {
+  const { client, save } = await render();
+  await make();
+  save("dentist", { ...lunch, summary: "Dentist" }, home.calendarId);
+  await settle(() => client.invalidateQueries());
+  expect(titles).toEqual(["Lunch", "Dentist"]);
+});
+
+test("an event Google made whose answer was lost can be changed and deleted, and is sent again only once", async () => {
+  const { answer, calls } = await render();
+  await make();
+  await answer("lost");
+  // The list brought it back.
+  expect(titles).toEqual(["Lunch"]);
+
+  shown = [];
+  await rename("Brunch");
+  expect(titles).toEqual(["Brunch"]);
+  expect(calls).toEqual(["create Lunch", "create Lunch"]);
+  await answer("made");
+  await remove();
+  expect(calls.slice(2)).toEqual(["update Brunch", "delete"]);
+  expect(shown).toEqual(["Brunch", ""]);
 });
