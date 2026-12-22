@@ -5,6 +5,8 @@ import {
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
 import { useAtom, useSetAtom } from "jotai";
+import type { FocusEvent } from "react";
+import { useRef } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -26,6 +28,9 @@ export function TaskQuestionDialog() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
   const { updateTaskOrAsk } = useTaskMutations();
   const keepRows = useSetAtom(keepRowsAtom);
+  /** What last had the focus outside the question. */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   if (!question) {
     return null;
   }
@@ -37,17 +42,37 @@ export function TaskQuestionDialog() {
       keepRows(question.update.id);
     }
     updateTaskOrAsk({ ...question.update, [question.flag]: value });
+    // The next question can follow in the same dialog, where the focus would
+    // be on the button that agrees to it.
+    cancelRef.current?.focus();
+  };
+  const rememberOutside = (event: FocusEvent<HTMLElement>) => {
+    const other = event.relatedTarget;
+    if (other instanceof HTMLElement && !event.currentTarget.contains(other)) {
+      cameFrom.current = other;
+    }
   };
 
   return (
     <AlertDialog onOpenChange={() => setQuestion(null)} open>
-      <AlertDialogContent>
+      <AlertDialogContent
+        // A menu or an editor that closed for the question hands the focus
+        // to its row, and the question takes it back.
+        onBlur={rememberOutside}
+        // It has no trigger for Radix to give the focus back to.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          cameFrom.current?.focus({ preventScroll: true });
+          cameFrom.current = null;
+        }}
+        onFocus={rememberOutside}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{question.title}</AlertDialogTitle>
           <AlertDialogDescription>{question.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>
+          <AlertDialogCancel ref={cancelRef}>
             {isFinish ? "Cancel" : "Keep old dates"}
           </AlertDialogCancel>
           {isFinish ? (
