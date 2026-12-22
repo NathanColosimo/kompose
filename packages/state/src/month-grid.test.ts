@@ -265,3 +265,29 @@ test("an empty day lists the next days that have something, in order", () => {
     ["2026-12-28", ["next"]],
   ]);
 });
+
+test("bars kept in place hold their events as they are now", () => {
+  const week = [Temporal.PlainDate.from("2026-12-09")];
+  const drawn = itemsOf([allDay("trip", "2026-12-09")], []);
+  // Meanwhile it was given a time, two days on.
+  const moved = {
+    ...allDay("trip", "2026-12-11"),
+    event: {
+      end: { dateTime: "2026-12-11T16:00:00-05:00" },
+      id: "trip",
+      start: { dateTime: "2026-12-11T15:00:00-05:00" },
+    },
+  };
+  const { bars } = weekBars(week, drawn, 4, month("2026-12"), {
+    ...drawn,
+    ...googleEventsByDay(
+      [moved] as unknown as Parameters<typeof googleEventsByDay>[0],
+      [],
+      TIME_ZONE
+    ),
+  });
+  expect(bars.map(({ bar, column, line }) => [bar.type, column, line])).toEqual(
+    [["event", 0, 0]]
+  );
+  expect(bars[0]?.bar.item).toMatchObject({ source: { event: moved.event } });
+});
