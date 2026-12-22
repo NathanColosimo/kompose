@@ -28,7 +28,11 @@ export const SIDEBAR_LEFT_WIDTH = `clamp(${SIDEBAR_LEFT.minRem}rem, ${SIDEBAR_LE
  */
 const SIDEBAR_LEFT_ICON_WIDTH_PX = 48; // 3rem
 const CALENDAR_TIME_GUTTER_WIDTH_PX = 64; // w-16
-/** A full week fits the desktop app's first window (1280px) with the list open. */
+/**
+ * A full week fits the desktop app's first window (1280px, or 1264px inside a
+ * Windows frame) with the list open. A task then has about 79px for its text,
+ * just over where block-content.tsx cuts it short (4.875rem).
+ */
 const CALENDAR_DAY_MIN_WIDTH_PX = 130;
 
 function getInitialDashboardViewportWidth() {
