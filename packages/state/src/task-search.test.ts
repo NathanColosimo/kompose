@@ -54,7 +54,7 @@ test("ignores case, accents and spaces around the text", () => {
 test("finds a tag as it's typed, and an apostrophe of either kind", () => {
   expect(titles("#health")).toEqual(titles("health"));
   const kims = [task("Kim’s gift"), task("Kims")];
-  expect(searchTasks(kims, "kim's").todo).toEqual([kims[0]]);
+  expect(searchTasks(kims, "kim's").todo).toEqual(kims.slice(0, 1));
 });
 
 test("each word can be anywhere: any order, part of a word, title, notes or tag", () => {
