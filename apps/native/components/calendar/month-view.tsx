@@ -24,7 +24,7 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -78,6 +78,7 @@ import {
   monthStripSlots,
   monthsBetween,
   monthsToLoad,
+  withNextMonth,
 } from "./month-grid";
 import { visibleMonthsTitle } from "./visible-months";
 
@@ -498,6 +499,7 @@ export function MonthView({
 
   const [savedStrip, setStrip] = useState<MonthStrip>(() => ({
     center: month,
+    drawn: [month],
     month,
     origin: month,
   }));
@@ -506,7 +508,13 @@ export function MonthView({
     strip = jumpedMonthStrip(strip, month);
     setStrip(strip);
   }
-  const settled = useDeferredValue<MonthStrip | null>(strip, null);
+  // One month at a time: all four in one draw held the screen as Month opened,
+  // and with `useDeferredValue` React draws all that is waiting in one go.
+  useEffect(() => {
+    if (withNextMonth(strip) !== strip) {
+      startTransition(() => setStrip(withNextMonth));
+    }
+  }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
 
   /** The slot at the strip's left edge; between slots while it moves. */
@@ -799,12 +807,17 @@ export function MonthView({
         <GestureDetector gesture={gesture}>
           <View className="flex-1 overflow-hidden">
             <Animated.View className="flex-1" style={stripStyle}>
-              {monthStripSlots(strip, settled).map((slot) => {
+              {monthStripSlots(strip).map((slot) => {
                 const page = strip.origin.add({ months: slot }).toString();
                 return (
                   <View
                     accessibilityElementsHidden={slot !== inView}
                     className="absolute top-0 bottom-0"
+                    // Always a view of its own: React Native draws none for
+                    // the month in view, whose elements aren't hidden, so
+                    // each turn took both months' weeks out and put them
+                    // back, and an iPad searched them all for keyboard focus.
+                    collapsable={false}
                     key={page}
                     style={{
                       left: slot * width,
