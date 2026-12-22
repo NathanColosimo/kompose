@@ -860,7 +860,7 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    const title = resolvedTitle(values, read) || text;
+    const title = resolvedTitle(values, read);
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
