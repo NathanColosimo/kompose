@@ -152,8 +152,8 @@ export function googleDropScopes(
   const instant = (start: GoogleEvent["start"]) =>
     Date.parse(start.dateTime ?? start.date ?? "");
   const first = instant(original) <= instant(master.start);
-  // combineDateAndTime on the server keeps the date before the T. That
-  // date can change even when the drop stays on the same displayed day.
+  // The server keeps the series' date in the event's own zone. That can
+  // change even when the drop stays on the same displayed day.
   const seriesStart = first ? master.start : original;
   const seriesDayChanged =
     seriesStart.dateTime?.slice(0, 10) !== edited.start.dateTime?.slice(0, 10);
