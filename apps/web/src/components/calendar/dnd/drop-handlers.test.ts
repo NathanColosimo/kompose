@@ -5,18 +5,29 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
+  allDayDates,
   buildAllDayUpdate,
-  buildGoogleMoveUpdate,
-  buildGoogleResizeUpdate,
+  buildGoogleTimedUpdate,
   buildTaskMoveUpdate,
   buildTaskResizeUpdate,
   buildTaskUnscheduleUpdate,
+  draggedRange,
   googleDropScopes,
 } from "./drop-handlers";
+import type { ActiveGoogleEventData } from "./types";
 
 const zoned = (iso: string) => Temporal.ZonedDateTime.from(iso);
 
-describe("buildGoogleMoveUpdate", () => {
+/** What's saved for an event dragged to `target` in the hours. */
+function dropEvent(
+  data: ActiveGoogleEventData,
+  target: Temporal.ZonedDateTime
+) {
+  const range = draggedRange(data, target);
+  return range && buildGoogleTimedUpdate(data, range);
+}
+
+describe("an event dropped in the hours", () => {
   test("preserves duration and writes the event's time zone", () => {
     const occurrence: GoogleEvent = {
       end: {
@@ -35,7 +46,7 @@ describe("buildGoogleMoveUpdate", () => {
       },
     };
     const start = zoned("2026-11-10T19:30:00-05:00[America/New_York]");
-    const update = buildGoogleMoveUpdate(
+    const update = dropEvent(
       {
         accountId: "acct",
         calendarId: "cal",
@@ -49,6 +60,28 @@ describe("buildGoogleMoveUpdate", () => {
     expect(update?.event.end.dateTime).toBe("2026-11-11T20:30:00-05:00");
     expect(update?.event.start.timeZone).toBe("America/New_York");
     expect(update?.event.start.dateTime).toBe("2026-11-11T19:30:00-05:00");
+  });
+
+  test("moves an overnight event by its second day's part", () => {
+    const start = zoned("2026-11-10T23:00:00-05:00[America/New_York]");
+    const update = dropEvent(
+      {
+        accountId: "acct",
+        calendarId: "cal",
+        end: start.add({ hours: 3 }),
+        event: {
+          end: { dateTime: "2026-11-11T02:00:00-05:00" },
+          id: "party",
+          start: { dateTime: "2026-11-10T23:00:00-05:00" },
+        },
+        grabOffsetMinutes: 60,
+        start,
+        type: "google-event",
+      },
+      zoned("2026-11-12T00:00:00-05:00[America/New_York]")
+    );
+    expect(update?.event.start.dateTime).toBe("2026-11-11T23:00:00-05:00");
+    expect(update?.event.end.dateTime).toBe("2026-11-12T02:00:00-05:00");
   });
 });
 
@@ -71,14 +104,14 @@ test("a moved or resized event is sent with its guests", () => {
     },
     start,
   };
-  const moved = buildGoogleMoveUpdate(
+  const moved = dropEvent(
     { ...dragged, type: "google-event" },
     start.add({ hours: 2 })
   );
-  const resized = buildGoogleResizeUpdate({
-    data: { ...dragged, direction: "end", type: "google-event-resize" },
-    targetDateTime: start.add({ hours: 3 }),
-  });
+  const resized = dropEvent(
+    { ...dragged, direction: "end", type: "google-event-resize" },
+    start.add({ hours: 3 })
+  );
   expect(moved?.event.attendees).toEqual(attendees);
   expect(resized?.event.attendees).toEqual(attendees);
 });
@@ -104,6 +137,13 @@ describe("calendar drops", () => {
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
   } as Task;
+  const times = { end: start.add({ minutes: 30 }), start };
+  const resize = {
+    ...times,
+    direction: "end",
+    task,
+    type: "task-resize",
+  } as const;
 
   test("only a resize changes the duration of following occurrences", () => {
     const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));
@@ -112,34 +152,24 @@ describe("calendar drops", () => {
       startTime: Temporal.PlainTime.from("10:00"),
     });
 
-    const resized = buildTaskResizeUpdate({
-      direction: "end",
-      targetDateTime: start.add({ minutes: 45 }),
-      task,
-      timeZone: start.timeZoneId,
+    const resized = buildTaskResizeUpdate(resize, {
+      end: start.add({ minutes: 45 }),
+      start,
     });
     expect(resized?.task.durationMinutes).toBe(45);
   });
 
   test("drops back where they started build no update", () => {
-    expect(
-      buildGoogleMoveUpdate({ ...event, type: "google-event" }, start)
-    ).toBeNull();
-    expect(
-      buildGoogleResizeUpdate({
-        data: { ...event, direction: "end", type: "google-event-resize" },
-        targetDateTime: event.end,
-      })
-    ).toBeNull();
+    expect(dropEvent({ ...event, type: "google-event" }, start)).toBeNull();
     expect(buildTaskMoveUpdate(task, start)).toBeNull();
-    expect(
-      buildTaskResizeUpdate({
-        direction: "start",
-        targetDateTime: start,
-        task,
-        timeZone: "America/New_York",
-      })
-    ).toBeNull();
+    expect(buildTaskResizeUpdate(resize, times)).toBeNull();
+  });
+
+  test("on a day, a task loses its time, even on its own day", () => {
+    const day = start.toPlainDate();
+    const update = buildTaskMoveUpdate(task, day);
+    expect(update?.task).toEqual({ startDate: day, startTime: null });
+    expect(buildTaskMoveUpdate({ ...task, startTime: null }, day)).toBeNull();
   });
 
   test("on the sidebar list the task is already in, build no update", () => {
@@ -169,14 +199,14 @@ describe("all-day drops", () => {
     },
   };
   test("a shift across the clock change keeps the whole bar and exclusive end", () => {
-    expect(buildAllDayUpdate(bar, 1)?.event).toMatchObject({
+    expect(buildAllDayUpdate(bar, allDayDates(bar, 1))?.event).toMatchObject({
       start: { date: "2026-03-08" },
       end: { date: "2026-03-11" },
     });
-    expect(buildAllDayUpdate(bar, 0)).toBeNull();
+    expect(buildAllDayUpdate(bar, allDayDates(bar, 0))).toBeNull();
   });
   test("dropping into hours gives a bar one hour, even at its original midnight", () => {
-    const timed = buildGoogleMoveUpdate(bar, start)?.event;
+    const timed = dropEvent(bar, start)?.event;
     expect(timed?.start.dateTime).toBe("2026-03-07T00:00:00-05:00");
     expect(timed?.end.dateTime).toBe("2026-03-07T01:00:00-05:00");
     expect(timed?.start.date).toBeUndefined();
@@ -195,15 +225,15 @@ describe("all-day drops", () => {
         end: { dateTime: "2026-03-08T00:00:00-05:00" },
       },
     };
-    const same = buildAllDayUpdate(timed, 0);
+    const same = buildAllDayUpdate(timed, allDayDates(timed, 0));
     expect(same?.event.start).toEqual({
       date: "2026-03-07",
       timeZone: "America/New_York",
     });
     expect(same?.event.end).toEqual({ date: "2026-03-08" });
+    const longer = { ...timed, end: timed.end.add({ minutes: 1 }) };
     expect(
-      buildAllDayUpdate({ ...timed, end: timed.end.add({ minutes: 1 }) }, 1)
-        ?.event.end
+      buildAllDayUpdate(longer, allDayDates(longer, 1))?.event.end
     ).toEqual({ date: "2026-03-10" });
   });
 });

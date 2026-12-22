@@ -3,7 +3,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
@@ -25,22 +24,26 @@ import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
-import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
-import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
-import { GRIP_PROPS } from "../event-position";
+import {
+  PICKED_UP,
+  taskItemKey,
+  useIsItemHeld,
+  useIsItemMoving,
+} from "../dnd/moving-item";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
+import { ResizeGrip } from "./resize-grip";
 
 export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
 }
 
 /**
- * A timed task block's surface: tinted like an event when a tag gives it a color,
- * otherwise a plain card.
+ * A task's surface in the hours and the all-day row: tinted like an event
+ * when a tag gives it a color, otherwise a plain card.
  */
-function taskSurface(task: Task) {
+export function taskSurface(task: Task) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {
@@ -107,12 +110,17 @@ export const TaskEvent = memo(function TaskEventInner({
   end: taskEnd,
   uncoveredMinutes,
 }: TaskSegment & { uncoveredMinutes: number }) {
-  const isFirstSegment = segmentStart.equals(taskStart);
-  const isLastSegment = segmentEnd.equals(taskEnd);
+  const resized = {
+    end: taskEnd,
+    start: taskStart,
+    task,
+    type: "task-resize",
+  } as const;
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
   // task's two parts need their own.
   const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
   const isMoving = useIsItemMoving(taskItemKey(task.id));
+  const isHeld = useIsItemHeld(taskItemKey(task.id));
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
@@ -126,34 +134,9 @@ export const TaskEvent = memo(function TaskEventInner({
     id: dragId,
   });
 
-  const {
-    attributes: startAttributes,
-    listeners: startListeners,
-    setNodeRef: setStartHandleRef,
-  } = useDraggable({
-    data: {
-      direction: "start",
-      task,
-      type: "task-resize",
-    },
-    id: `${dragId}-resize-start`,
-  });
-
-  const {
-    attributes: endAttributes,
-    listeners: endListeners,
-    setNodeRef: setEndHandleRef,
-  } = useDraggable({
-    data: {
-      direction: "end",
-      task,
-      type: "task-resize",
-    },
-    id: `${dragId}-resize-end`,
-  });
-
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const openEditor = () => editorButtonRef.current?.click();
 
   const handleStatusToggle = useCallback(
     (e: React.MouseEvent) => {
@@ -191,10 +174,12 @@ export const TaskEvent = memo(function TaskEventInner({
     >
       <div
         className={cn(
-          "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isDragging || isMoving ? "opacity-0" : "",
-          isDone ? "opacity-60" : ""
+          "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px select-none",
+          isDragging ? PICKED_UP : "",
+          isDone ? "opacity-60" : "",
+          isMoving ? "opacity-0" : ""
         )}
+        data-held={isHeld || undefined}
         ref={setNodeRef}
         title={task.title}
         {...ownPresses(listeners)}
@@ -251,22 +236,18 @@ export const TaskEvent = memo(function TaskEventInner({
             </button>
           </TaskEditPopover>
         </div>
-        {isFirstSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setStartHandleRef}
-            {...startAttributes}
-            {...ownPresses(startListeners)}
-            {...GRIP_PROPS}
+        {segmentStart.equals(taskStart) ? (
+          <ResizeGrip
+            blockId={dragId}
+            data={{ ...resized, direction: "start" }}
+            onClick={openEditor}
           />
         ) : null}
-        {isLastSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setEndHandleRef}
-            {...endAttributes}
-            {...ownPresses(endListeners)}
-            {...GRIP_PROPS}
+        {segmentEnd.equals(taskEnd) ? (
+          <ResizeGrip
+            blockId={dragId}
+            data={{ ...resized, direction: "end" }}
+            onClick={openEditor}
           />
         ) : null}
       </div>
@@ -274,39 +255,52 @@ export const TaskEvent = memo(function TaskEventInner({
   );
 });
 
-export function TaskEventPreview({ task }: { task: Task }) {
-  const timeZone = useAtomValue(timezoneAtom);
+/** The dragged task (DragPreview), looking as its block does at rest. */
+export function TaskEventPreview({
+  end,
+  segmentEnd,
+  segmentStart,
+  start,
+  task,
+}: TaskSegment) {
+  const isDone = task.status === "done";
+  const checklist = readChecklist(task.description ?? "");
+  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
+  const isShort =
+    segmentEnd.since(segmentStart).total({ unit: "minutes" }) < 30;
   const surface = taskSurface(task);
-  const isShortTask = task.durationMinutes <= 15;
-  const shortTaskHeight = (15 / 60) * PIXELS_PER_HOUR;
-
-  const startZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
-
   return (
-    <div
-      className="w-48 cursor-grabbing rounded-md shadow-lg"
-      style={isShortTask ? { height: shortTaskHeight } : undefined}
-    >
+    // Solid even when done, as other blocks can be under it.
+    <div className="h-full pt-px">
       <div
         className={cn(
-          "rounded-[5px] pr-1.5",
+          "@container flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
           surface.className,
-          isShortTask ? "h-full py-0" : "py-1"
+          isShort ? "items-center py-0" : "items-start py-1"
         )}
         style={surface.style}
       >
-        {startZdt ? (
+        <Checkbox
+          checked={isDone}
+          className={cn(
+            // Hidden sooner than at rest (5.5rem), so the time always fits.
+            "border-foreground/60 size-3.5 @max-[8rem]:hidden",
+            isShort ? "" : "mt-px"
+          )}
+          tabIndex={-1}
+        />
+        <div className="h-full min-w-0 flex-1">
           <BlockContent
-            end={startZdt.add({ minutes: task.durationMinutes })}
-            start={startZdt}
+            description={checklist.notes}
+            details={taskDetails(task, checklist.items, subtasks)}
+            end={segmentEnd}
+            shownEnd={end}
+            shownStart={start}
+            start={segmentStart}
+            struck={isDone}
             title={task.title}
           />
-        ) : (
-          <div className="truncate text-xs font-medium">{task.title}</div>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
 import type { DraggableSyntheticListeners } from "@dnd-kit/core";
-import type { SyntheticEvent } from "react";
+import type { MouseEvent, PointerEvent, TouchEvent } from "react";
 import { Temporal } from "temporal-polyfill";
 import { clampZonedDateTime, getDayBoundsZoned } from "@/lib/temporal-utils";
-import type { DragDirection } from "./types";
+import type { DragDirection, TimeRange } from "./types";
 
 export const MINUTES_STEP = 15;
 
@@ -11,6 +11,10 @@ export const MINUTES_STEP = 15;
  * React bubbles a portal's events to its React parents, so a press inside
  * an editor opened from the element would otherwise start dragging it.
  * Control-click is left out: on a Mac it opens the context menu.
+ *
+ * A finger drags by a hold (`onTouchStart`), as its press may be a scroll,
+ * except on a handle no scroll can start from. The menu's own hold is off:
+ * letting go without moving opens it (`openHeldMenu`).
  */
 export function ownPresses(
   listeners: DraggableSyntheticListeners
@@ -18,20 +22,41 @@ export function ownPresses(
   if (!listeners) {
     return listeners;
   }
-  return Object.fromEntries(
-    Object.entries(listeners).map(([name, handler]) => [
-      name,
-      (event: SyntheticEvent) => {
-        // A press's target is always a node; the event type says less.
-        if (
-          event.currentTarget.contains(event.target as Node) &&
-          !("ctrlKey" in event && event.ctrlKey)
-        ) {
-          handler(event);
-        }
-      },
-    ])
-  );
+  const own = Object.entries(listeners).map(([name, handler]) => [
+    name,
+    (event: PointerEvent | TouchEvent) => {
+      // A press's target is always a node; the event type says less.
+      if (
+        !event.currentTarget.contains(event.target as Node) ||
+        event.ctrlKey
+      ) {
+        return;
+      }
+      if (
+        "pointerType" in event &&
+        event.pointerType === "touch" &&
+        getComputedStyle(event.currentTarget).touchAction !== "none"
+      ) {
+        // Radix leaves a prevented press alone. A tap still clicks.
+        event.preventDefault();
+        return;
+      }
+      handler(event);
+    },
+  ]);
+  return {
+    ...Object.fromEntries(own),
+    onContextMenu: ({ nativeEvent }: MouseEvent) => {
+      // Android's own long press.
+      if ("pointerType" in nativeEvent && nativeEvent.pointerType === "touch") {
+        nativeEvent.preventDefault();
+      }
+    },
+    // The browser took the touch for a pinch or a scroll. Chrome says so in
+    // the pointer events only, and a hold goes by the touch events.
+    onPointerCancel: ({ target }: PointerEvent) =>
+      target?.dispatchEvent(new Event("touchcancel")),
+  };
 }
 
 /** The day holding the edge being dragged; an end at midnight belongs to the day before. */
@@ -61,7 +86,7 @@ export function resizedRange({
   end: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
   target: Temporal.ZonedDateTime;
-}): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } | null {
+}): TimeRange | null {
   const day = edgeDay(direction, start, end);
   // An end target at midnight (dropped on 11:45 PM) belongs to the day before.
   if (!edgeDay(direction, target, target).equals(day)) {
@@ -83,18 +108,6 @@ export function resizedRange({
       dayEnd
     ),
     start,
-  };
-}
-
-/** The part of a range inside one day, for drawing it in that day's column. */
-export function clipToDay(
-  range: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
-  day: Temporal.PlainDate
-): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
-  const { dayEnd, dayStart } = getDayBoundsZoned(day, range.start.timeZoneId);
-  return {
-    end: clampZonedDateTime(range.end, dayStart, dayEnd),
-    start: clampZonedDateTime(range.start, dayStart, dayEnd),
   };
 }
 

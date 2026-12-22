@@ -167,6 +167,11 @@ export function formatAllDayWhen(
     : `${firstText} · All day`;
 }
 
+/** The day of a task with no time ("Thu, Nov 12 · No time"). */
+export function formatNoTimeWhen(day: Temporal.PlainDate): string {
+  return `${day.toLocaleString(undefined, WHEN_DAY)} · No time`;
+}
+
 /**
  * A compact time range in the locale's style, shared by web and mobile:
  * "10 AM – 12 PM" on the hour, "9:00 – 9:30 AM" within one half of the day,

@@ -1,11 +1,24 @@
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import * as React from "react";
+import { preventClick } from "@/lib/prevent-click";
 import { cn } from "@/lib/utils";
 
 function ContextMenu({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
+}
+
+/** Opens the menu `target` is in, as a right click at that point does. */
+export function openContextMenu(target: Element, x: number, y: number) {
+  target.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+    })
+  );
 }
 
 /**
@@ -28,14 +41,7 @@ function openFromKeyboard(event: React.KeyboardEvent<HTMLElement>) {
   }
   event.preventDefault();
   const { bottom, left } = event.target.getBoundingClientRect();
-  event.target.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: left,
-      clientY: bottom,
-    })
-  );
+  openContextMenu(event.target, left, bottom);
 }
 
 // Radix restores trigger focus on close. Open the next dialog at that
@@ -86,6 +92,13 @@ function ContextMenuContent({
           className
         )}
         data-slot="context-menu-content"
+        // The menu closes as a finger lands, so its click would press what
+        // was under the menu.
+        onPointerDownOutside={({ detail: { originalEvent } }) => {
+          if (originalEvent.pointerType === "touch") {
+            preventClick();
+          }
+        }}
         {...props}
       />
     </ContextMenuPrimitive.Portal>

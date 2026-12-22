@@ -482,6 +482,8 @@ export function SidebarLeft() {
           ? activeViewSelection.id
           : undefined,
     },
+    // Folded, the list still lies unseen under the first days.
+    disabled: !open,
     id: SIDEBAR_TASK_LIST_DROPPABLE_ID,
   });
 
