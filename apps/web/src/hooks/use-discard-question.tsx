@@ -39,6 +39,10 @@ export const leaveEditorAtom = atom(null, (get, _set, then: () => void) => {
   if (editor) {
     editor.leaveFor(then);
   } else {
+    // "Delete event?" and "Delete task?" have no editor under them.
+    document
+      .querySelector<HTMLElement>('[data-slot="alert-dialog-cancel"]')
+      ?.click();
     then();
   }
 });

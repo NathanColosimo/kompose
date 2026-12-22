@@ -188,6 +188,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           <Button
             aria-disabled={pending || undefined}
             className="aria-disabled:opacity-50"
+            data-slot="alert-dialog-cancel"
             onClick={() => {
               if (pendingRef.current) {
                 return;
