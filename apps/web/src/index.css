@@ -318,6 +318,7 @@
       transform: translateY(100%);
     }
     &[data-state="closed"] {
+      pointer-events: none;
       transform: translateY(100%);
       transition-duration: 200ms;
       animation: stays 200ms;

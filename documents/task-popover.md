@@ -67,7 +67,8 @@ and the task side of the calendar's create popover. It is
   or create popover is a sheet from the bottom. It is the same element, restyled
   by `.phone-sheet`, not a second component: turning the phone or narrowing the
   window swaps the layout under an open editor, and a remount would lose what
-  was typed.
+  was typed. A new one needs a `SheetHandle` inside, or a finger can't pull it
+  down.
 - Only a new task or event may focus a field as it opens. A field focused within
   the tap brings up the iPhone's keyboard, which would cover an item someone
   only wanted to read.

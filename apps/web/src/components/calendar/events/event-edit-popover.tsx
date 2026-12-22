@@ -91,6 +91,7 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import { SheetHandle } from "@/components/sheet-handle";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1056,6 +1057,7 @@ export function EventEditPopover({
           ref={contentRef}
           side={side}
         >
+          <SheetHandle />
           <EventEditForm
             accountId={accountId}
             calendarId={calendarId}

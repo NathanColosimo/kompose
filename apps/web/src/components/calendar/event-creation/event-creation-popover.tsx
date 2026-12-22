@@ -7,6 +7,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { SheetHandle } from "@/components/sheet-handle";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -49,18 +50,31 @@ function buildInitialSharedFields(start: Date, end: Date) {
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
   const { state, popoverTimes } = useEventCreation();
+  const isPhone = useAtomValue(isPhoneAtom);
   // Slot clicks remember the last explicit tab choice.
   const [mode, setMode] = useState<CreationMode>("event");
+  const isOpen = Boolean(state.popover && popoverTimes);
+  // What was open, for a phone's sheet to slide out with.
+  const [last, setLast] = useState({ isOpen, opening: 0, popoverTimes });
+  if (isOpen ? last.popoverTimes !== popoverTimes : last.isOpen) {
+    setLast({
+      isOpen,
+      opening: last.opening + Number(isOpen && !last.isOpen),
+      popoverTimes: popoverTimes ?? last.popoverTimes,
+    });
+  }
 
-  if (!(state.popover && popoverTimes)) {
+  if (!(last.popoverTimes && (isOpen || isPhone))) {
     return null;
   }
   // Mounted per opening, so each draft starts clean.
   return (
     <CreationChooser
+      isOpen={isOpen}
+      key={last.opening}
       mode={state.popover === "event" ? "event" : mode}
       onModeChange={setMode}
-      popoverTimes={popoverTimes}
+      popoverTimes={popoverTimes ?? last.popoverTimes}
     />
   );
 }
@@ -89,10 +103,12 @@ function showSlot(slot: HTMLElement | null, sheet: HTMLElement | null) {
 }
 
 function CreationChooser({
+  isOpen,
   mode,
   onModeChange,
   popoverTimes,
 }: {
+  isOpen: boolean;
   mode: CreationMode;
   onModeChange: (mode: CreationMode) => void;
   popoverTimes: NonNullable<
@@ -246,12 +262,12 @@ function CreationChooser({
       e.preventDefault();
       handleSave();
     },
-    { enableOnFormTags: true },
+    { enabled: isOpen, enableOnFormTags: true },
     [handleSave]
   );
 
   return (
-    <Popover open>
+    <Popover open={isOpen}>
       <PopoverTrigger asChild>
         <span
           style={{
@@ -289,6 +305,7 @@ function CreationChooser({
         ref={contentRef}
         side="right"
       >
+        <SheetHandle />
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
         <fieldset className="min-w-0" disabled={isSaving}>
