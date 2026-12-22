@@ -208,6 +208,14 @@ export function selectLocalTask(
     push("/dashboard");
   }
   store.set(applyCommandBarTaskOpenRequestAtom, request);
+}
+
+/** From the desktop popup, which starts afresh the next time it's opened. */
+export async function selectInMainWindow(
+  store: ReturnType<typeof useStore>,
+  request: CommandBarTaskOpenRequest
+) {
+  await desktopBridge().openTask(serializeCommandBarTaskOpenRequest(request));
   store.set(commandBarOpenAtom, false);
 }
 
@@ -243,9 +251,7 @@ export function useTaskSearch({
       const request = createCommandBarTaskOpenRequest({ taskId, destination });
 
       if (selectionMode === "desktop-popup" && isDesktopRuntime()) {
-        await desktopBridge().openTask(
-          serializeCommandBarTaskOpenRequest(request)
-        );
+        await selectInMainWindow(store, request);
         return;
       }
 

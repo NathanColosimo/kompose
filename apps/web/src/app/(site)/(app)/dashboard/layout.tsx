@@ -97,7 +97,7 @@ export default function DashboardLayout({
   const showsTaskList = isNarrow && narrowOpen;
   // The calendar or page takes over from that list whenever it's asked for:
   // on leaving the calendar (Settings shows), and on a request to create an
-  // event or open a task on the calendar, since their popovers anchor in it.
+  // event or open an item on the calendar, since their popovers anchor in it.
   // Those requests come from the command bar, the "c" key and the desktop
   // app. Arriving at the calendar keeps the list, which a request for an
   // Inbox task may just have opened.

@@ -43,16 +43,13 @@ export const TimedBlocks = memo(function TimedBlocksInner({
       front: rows.length + 1,
     };
   }, [day, items, maxColumns, pinned]);
-  // A task with a covered start can still have its own visible editor.
+  // An item with a covered start can still have its own visible editor.
   const request = useAtomValue(commandBarTaskOpenRequestAtom);
-  const requestedTask =
+  const requestedKey =
     request?.target === "calendar" &&
     request.date?.toString() === day &&
     !blocks.some(
-      (block) =>
-        "row" in block &&
-        block.row.type === "task" &&
-        block.row.item.task.id === request.taskId
+      (block) => "row" in block && itemKey(block.row) === request.taskId
     )
       ? request.taskId
       : undefined;
@@ -63,7 +60,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
           key={block.start}
           {...block}
           editing={!!pinned}
-          requestedTask={requestedTask}
+          requestedKey={requestedKey}
           zIndex={front + 1}
         />
       );
@@ -136,23 +133,21 @@ function MoreBlocks({
   start,
   end,
   rows,
-  requestedTask,
+  requestedKey,
 }: {
   zIndex: number;
   editing: boolean;
   start: number;
   end: number;
   rows: TimedRow[];
-  requestedTask?: string;
+  requestedKey?: string;
 }) {
   const height = ((end - start) * PIXELS_PER_HOUR) / 60;
   // Leave the title line clear whenever the hidden interval has room.
   const offset = height >= 40 ? 20 : 0;
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const requested = rows.some(
-    (row) => row.type === "task" && row.item.task.id === requestedTask
-  );
+  const requested = rows.some((row) => itemKey(row) === requestedKey);
   return (
     // The nested editor may refuse dismissal during a save. Closing this
     // list would unmount it and lose its draft if the request fails.
@@ -183,7 +178,7 @@ function MoreBlocks({
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
         onOpenAutoFocus={() => {
           if (requested) {
-            // The task editor scrolls its portaled row, outside the hours grid.
+            // The item's editor scrolls its portaled row, outside the hours grid.
             trigger.current?.scrollIntoView({
               block: "center",
               inline: "nearest",

@@ -113,6 +113,12 @@ export function CommandBarContent({
       <CommandList
         // Rows above the pinned one that creates a task stop clear of it.
         className="[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36"
+        // A click on a row, such as a tag, gives the list the focus.
+        onFocus={(e) => {
+          if (e.target === e.currentTarget) {
+            inputRef.current?.focus();
+          }
+        }}
       >
         {view === "root" && (
           <CommandBarRoot
@@ -134,6 +140,7 @@ export function CommandBarContent({
           <CommandBarSearchEvents
             onEditorClosed={onEditorClosed}
             search={search}
+            selectionMode={selectionMode}
           />
         )}
         {view === "create-task" && createTask}

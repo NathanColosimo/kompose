@@ -10,6 +10,7 @@ export interface CommandBarTaskOpenRequest {
   requestId: string;
   sidebarView?: TaskSearchSidebarView;
   target: "calendar" | "sidebar";
+  /** Or an event's `eventKey`, on the calendar. */
   taskId: string;
 }
 

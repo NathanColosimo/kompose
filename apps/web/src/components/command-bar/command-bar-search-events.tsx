@@ -17,8 +17,9 @@ import { comingRows } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
+import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -33,6 +34,7 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { formatTime } from "@/lib/temporal-utils";
+import { selectInMainWindow } from "./command-bar-search-tasks";
 
 /** The coming days an empty search lists, from today, as on the phone. */
 const COMING_DAYS = 14;
@@ -85,27 +87,35 @@ function dayGroups(rows: SearchRow[]) {
   return groups;
 }
 
+const startDay = ({ item, type }: EventRow) =>
+  type === "event" ? item.start.toPlainDate() : item.date;
+
 /** "Tomorrow, 8:30 AM", or the day alone if all day. */
-function startText({ item, type }: EventRow, today: Temporal.PlainDate) {
-  return type === "event"
-    ? `${formatDayLabel(item.start.toPlainDate(), today)}, ${formatTime(item.start)}`
-    : formatDayLabel(item.date, today);
+function startText(row: EventRow, today: Temporal.PlainDate) {
+  const day = formatDayLabel(startDay(row), today);
+  return row.type === "event" ? `${day}, ${formatTime(row.item.start)}` : day;
 }
 
-/** An event the search found. Picking it opens its editor beside the row. */
+/**
+ * An event the search found. Picking it opens its editor beside the row, or
+ * from the desktop popup, in the main window's calendar.
+ */
 export function EventResult({
   onEditorClosed,
   row,
   search,
+  selectionMode,
   today,
 }: {
   /** Gives the search field its focus back. */
   onEditorClosed: (key: string) => void;
   row: EventRow;
   search: string;
+  selectionMode: "desktop-popup" | "local";
   /** To end the row with its day and start, where no heading says the day. */
   today?: Temporal.PlainDate;
 }) {
+  const store = useStore();
   const timeZone = useAtomValue(timezoneAtom);
   const [open, setOpen] = useState(false);
   const { source } = row.item;
@@ -113,6 +123,35 @@ export function EventResult({
     source.event,
     source.accessRole
   );
+  const openInMainWindow = () => {
+    selectInMainWindow(
+      store,
+      createCommandBarTaskOpenRequest({
+        destination: { date: startDay(row), kind: "calendar" },
+        taskId: row.key,
+      })
+    ).catch((error) => {
+      console.warn("Failed to open event from command bar.", error);
+    });
+  };
+  const result = (
+    <CommandItem
+      onSelect={
+        selectionMode === "local" ? () => setOpen(true) : openInMainWindow
+      }
+      value={row.key}
+    >
+      <EventListRow row={row} search={search} time={today ? "" : undefined} />
+      {today ? (
+        <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+          {startText(row, today)}
+        </span>
+      ) : null}
+    </CommandItem>
+  );
+  if (selectionMode === "desktop-popup") {
+    return result;
+  }
   return (
     // The editor is rendered from the row, so its keys would reach the
     // command list's and move its selection or pick a row. Escape has
@@ -135,34 +174,21 @@ export function EventResult({
         readOnlyReason={readOnlyReason}
         {...editorTimes(row, timeZone)}
       >
-        <CommandItem onSelect={() => setOpen(true)} value={row.key}>
-          <EventListRow
-            row={row}
-            search={search}
-            time={today ? "" : undefined}
-          />
-          {today ? (
-            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-              {startText(row, today)}
-            </span>
-          ) : null}
-        </CommandItem>
+        {result}
       </EventEditPopover>
     </div>
   );
 }
 
-/**
- * Search events in the command bar. Enter or a click opens the event's
- * editor beside its row, over the results, which are there again when it
- * closes. See documents/command-bar.md.
- */
+/** Search events in the command bar. See documents/command-bar.md. */
 export function CommandBarSearchEvents({
   onEditorClosed,
   search,
+  selectionMode,
 }: {
   onEditorClosed: (key: string) => void;
   search: string;
+  selectionMode: "desktop-popup" | "local";
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const query = search.trim();
@@ -209,6 +235,7 @@ export function CommandBarSearchEvents({
               onEditorClosed={onEditorClosed}
               row={row}
               search={query}
+              selectionMode={selectionMode}
             />
           ))}
         </CommandGroup>

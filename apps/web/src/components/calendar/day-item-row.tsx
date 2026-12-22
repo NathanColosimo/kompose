@@ -9,6 +9,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
@@ -128,6 +129,7 @@ function EventItem({
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
+      requestKey={eventKey(source)}
       {...editorTimes(row, timeZone)}
     >
       <button className={ROW_CLASS} type="button">

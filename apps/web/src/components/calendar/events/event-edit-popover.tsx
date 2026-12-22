@@ -13,6 +13,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
@@ -60,7 +61,7 @@ import {
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
   Check,
@@ -166,6 +167,8 @@ interface EventEditPopoverProps {
   open?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string | null;
+  /** The event's `eventKey`, where a pick in the command bar opens this one. */
+  requestKey?: string;
   side?: "top" | "right" | "bottom" | "left";
   start: Date;
 }
@@ -700,6 +703,7 @@ export function EventEditPopover({
   mode: modeProp,
   readOnly = false,
   readOnlyReason,
+  requestKey = "",
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
 }: EventEditPopoverProps) {
@@ -707,7 +711,9 @@ export function EventEditPopover({
 
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
-  const open = isControlled ? controlledOpen : internalOpen;
+  const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
+  const isRequested = openRequest?.taskId === requestKey;
+  const open = isControlled ? controlledOpen : internalOpen || isRequested;
   const setOpen = useCallback(
     (nextOpen: boolean) => {
       if (isControlled) {
@@ -1058,6 +1064,14 @@ export function EventEditPopover({
               return;
             }
             contentRef.current?.focus();
+            if (isRequested) {
+              trigger.current?.scrollIntoView({
+                block: "center",
+                inline: "nearest",
+              });
+              setOpen(true);
+              setOpenRequest(null);
+            }
           }}
           ref={contentRef}
           // Beside its event there's no room for it on a narrow window, and
