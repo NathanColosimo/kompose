@@ -841,8 +841,7 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    const title = resolvedTitle(values, read) || text;
-    return { values, title };
+    return { values, title: resolvedTitle(values, read) };
   }
   const { values, title } = resolveDraft(magic.parse.task);
   const datesError = parent ? outsideParent(values, parent) : null;
