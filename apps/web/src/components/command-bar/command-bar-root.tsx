@@ -8,100 +8,125 @@ import {
   ListTodoIcon,
   PlusCircleIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import {
-  CommandEmpty,
   CommandGroup,
   CommandItem,
   CommandShortcut,
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-
 import type { CommandBarView } from "./command-bar-content";
+import { FoundEvents, FoundTasks } from "./command-bar-found";
 
 interface CommandBarRootProps {
-  /**
-   * False in the desktop popup, which is a separate window from the
-   * calendar: it has no event editor to open or create in.
-   */
-  hasCalendar: boolean;
-  onNavigate: (view: CommandBarView) => void;
+  /** The row that creates a task from what is typed. */
+  children: ReactNode;
+  onEditorClosed: () => void;
+  onNavigate: (view: CommandBarView, search?: string) => void;
+  search: string;
+  selectionMode: "desktop-popup" | "local";
 }
 
 interface Action {
   icon: React.ElementType;
-  id: string;
   label: string;
-  view: Exclude<CommandBarView, "root">;
+  needsCalendar?: boolean;
+  onSelect: () => void;
+  shortcut?: string;
 }
 
-const searchTasks: Action = {
-  icon: ListTodoIcon,
-  id: "search-tasks",
-  label: "Search tasks",
-  view: "search-tasks",
-};
-
-const searchEvents: Action = {
-  icon: CalendarSearchIcon,
-  id: "search-events",
-  label: "Search events",
-  view: "search-events",
-};
-
-const otherActions: Action[] = [
-  {
-    icon: PlusCircleIcon,
-    id: "create-task",
-    label: "Create task",
-    view: "create-task",
-  },
-];
-
+/** The actions, and with something typed, what it finds and would create. */
 export function CommandBarRoot({
-  hasCalendar,
+  children,
+  onEditorClosed,
   onNavigate,
+  search,
+  selectionMode,
 }: CommandBarRootProps) {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const requestCreateEvent = useRequestCreateEvent();
-  const handleSelect = (action: Action) => {
-    onNavigate(action.view);
-  };
+  // The desktop popup is a separate window from the calendar: it has no
+  // event editor to open or create in.
+  const hasCalendar = selectionMode === "local";
+
+  const actions: Action[] = [
+    {
+      icon: ListTodoIcon,
+      label: "Search tasks",
+      onSelect: () => onNavigate("search-tasks"),
+    },
+    {
+      icon: CalendarSearchIcon,
+      label: "Search events",
+      needsCalendar: true,
+      onSelect: () => onNavigate("search-events"),
+    },
+    {
+      icon: PlusCircleIcon,
+      label: "Create task",
+      onSelect: () => onNavigate("create-task"),
+    },
+    {
+      icon: CalendarPlusIcon,
+      label: "Create event",
+      needsCalendar: true,
+      onSelect: () => {
+        setCommandBarOpen(false);
+        requestCreateEvent();
+      },
+      shortcut: "C",
+    },
+  ];
+  // Each typed word starts one of the label's: "cre t" is Create task, and
+  // "tea" is no action.
+  const typed = search.trim().toLowerCase().split(" ");
+  const shown = actions.filter(({ label, needsCalendar }) => {
+    const words = label.toLowerCase().split(" ");
+    return (
+      (hasCalendar || !needsCalendar) &&
+      typed.every((start) => words.some((word) => word.startsWith(start)))
+    );
+  });
 
   return (
     <>
-      <CommandEmpty>No commands found.</CommandEmpty>
-      <CommandGroup heading="Actions">
-        {[
-          searchTasks,
-          ...(hasCalendar ? [searchEvents] : []),
-          ...otherActions,
-        ].map((action) => (
-          <CommandItem
-            key={action.id}
-            onSelect={() => handleSelect(action)}
-            value={action.label}
+      {shown.length > 0 && (
+        <CommandGroup heading="Actions">
+          {shown.map((action) => (
+            <CommandItem
+              key={action.label}
+              onSelect={action.onSelect}
+              value={`action:${action.label}`}
+            >
+              <action.icon className="text-muted-foreground" />
+              <span>{action.label}</span>
+              {action.shortcut && (
+                <CommandShortcut>
+                  <Kbd>{action.shortcut}</Kbd>
+                </CommandShortcut>
+              )}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      )}
+      <FoundTasks
+        onShowAll={() => onNavigate("search-tasks", search)}
+        search={search}
+        selectionMode={selectionMode}
+      >
+        {hasCalendar ? (
+          <FoundEvents
+            onEditorClosed={onEditorClosed}
+            onShowAll={() => onNavigate("search-events", search)}
+            search={search}
           >
-            <action.icon className="text-muted-foreground" />
-            <span>{action.label}</span>
-          </CommandItem>
-        ))}
-        {hasCalendar && (
-          <CommandItem
-            onSelect={() => {
-              setCommandBarOpen(false);
-              requestCreateEvent();
-            }}
-            value="Create event"
-          >
-            <CalendarPlusIcon className="text-muted-foreground" />
-            <span>Create event</span>
-            <CommandShortcut>
-              <Kbd>C</Kbd>
-            </CommandShortcut>
-          </CommandItem>
+            {children}
+          </FoundEvents>
+        ) : (
+          children
         )}
-      </CommandGroup>
+      </FoundTasks>
     </>
   );
 }

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { googleEventsByDay } from "./day-items";
 import type { SearchRow } from "./event-search";
-import { comingRows, foundBy, searchRows } from "./event-search";
+import { comingRows, eventsFound, foundBy, searchRows } from "./event-search";
 
 const TIME_ZONE = "America/New_York";
 const today = Temporal.PlainDate.from("2026-12-02");
@@ -169,4 +169,25 @@ test("what began before today and is still on is listed under today", () => {
       timed("overnight", "2026-12-01T22:00", "2026-12-02T14:00"),
     ])
   ).toEqual(["2026-12-02", "trip", "overnight"]);
+});
+
+test("a repeating event is found once, at its next time", () => {
+  const gym = (day: string) => ({
+    ...timed(`gym-${day}`, `${day}T07:00`, `${day}T08:00`),
+    description: "Bring the blue towel",
+    recurringEventId: "gym",
+    summary: "Gym",
+  });
+  const rows = searchRows({
+    calendars: [],
+    events: sources([
+      gym("2026-12-01"),
+      gym("2026-12-07"),
+      gym("2026-12-03"),
+      timed("standup", "2026-12-03T09:00", "2026-12-03T10:00"),
+    ]),
+    timeZone: TIME_ZONE,
+    today,
+  });
+  expect(asText(eventsFound(rows, "TOWEL"))).toEqual(["gym-2026-12-03"]);
 });

@@ -6,7 +6,7 @@ import type {
 } from "./atoms/google-data";
 import type { ByDay, DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder, eventKey, googleEventsByDay } from "./day-items";
-import { lineWith } from "./match-parts";
+import { fold, lineWith } from "./match-parts";
 import { startOfDayZoned } from "./temporal-utils";
 
 type FoundEvent = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -19,6 +19,8 @@ export type SearchRow = {
   | { type: "earlier" }
   | FoundEvent
 );
+
+export type EventRow = Extract<SearchRow, FoundEvent>;
 
 const NO_ITEMS: ByDay<never> = new Map();
 
@@ -34,6 +36,33 @@ export function foundBy(
     notes: place ? null : lineWith(event.description, query),
     place,
   };
+}
+
+/**
+ * The events of `rows` with `query` in their title, place or notes. A
+ * repeating event is listed once, by its first row: its next time.
+ */
+export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
+  const wanted = fold(query);
+  const found = new Map<string, EventRow>();
+  for (const row of rows) {
+    if (row.type === "day" || row.type === "earlier") {
+      continue;
+    }
+    const { source } = row.item;
+    const { description, id, location, recurringEventId, summary } =
+      source.event;
+    const key = `${source.calendarId}-${recurringEventId ?? id}`;
+    if (
+      !found.has(key) &&
+      [summary, location, description].some((text) =>
+        fold(text ?? "").includes(wanted)
+      )
+    ) {
+      found.set(key, row);
+    }
+  }
+  return [...found.values()];
 }
 
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {

@@ -7,6 +7,7 @@ import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-co
 import type { DayItem } from "@kompose/state/day-items";
 import { foundBy } from "@kompose/state/event-search";
 import {
+  formatDayLabel,
   formatTimeRange,
   startOfDayZoned,
 } from "@kompose/state/temporal-utils";
@@ -15,7 +16,7 @@ import { MapPin, TextAlignStart } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
-import { zonedDateTimeToDate } from "@/lib/temporal-utils";
+import { formatTime, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
 
@@ -24,11 +25,13 @@ export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 /**
  * A line of a calendar list (search results, the agenda): a mark column
  * (a colour bar, or room for a task's checkbox, which the row lays over
- * it), the time, then the title with a line of details under it.
+ * it), the time, then the title with a line of details under it. With
+ * `isTimeLast` the time ends the line.
  */
 export function ListRowBody({
   bar,
   details,
+  isTimeLast = false,
   struck = false,
   time,
   title,
@@ -36,10 +39,21 @@ export function ListRowBody({
   /** The colour bar's style (eventColor); none leaves its column empty. */
   bar?: CSSProperties;
   details?: ReactNode;
+  isTimeLast?: boolean;
   struck?: boolean;
   time: string;
   title: ReactNode;
 }) {
+  const timeText = (
+    <span
+      className={cn(
+        "text-muted-foreground shrink-0 text-xs tabular-nums",
+        !isTimeLast && "w-28"
+      )}
+    >
+      {time}
+    </span>
+  );
   return (
     <>
       <span
@@ -50,9 +64,7 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
-        {time}
-      </span>
+      {isTimeLast ? null : timeText}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
@@ -68,21 +80,33 @@ export function ListRowBody({
           </span>
         ) : null}
       </span>
+      {isTimeLast ? timeText : null}
     </>
   );
 }
 
+/** "Tomorrow, 8:30 AM", or the day alone if all day. */
+function startText({ item, type }: EventListItem, today: Temporal.PlainDate) {
+  return type === "event"
+    ? `${formatDayLabel(item.start.toPlainDate(), today)}, ${formatTime(item.start)}`
+    : formatDayLabel(item.date, today);
+}
+
 /**
  * An event as a line of a list: its calendar's colour, its time, its title
- * and its place, or with `search`, what it was found by.
+ * and its place, or with `search`, what it was found by. A list without day
+ * headings passes `today`, and the line ends with its day and start.
  */
 export function EventListRow({
-  row: { item, type },
+  row,
   search = "",
+  today,
 }: {
   row: EventListItem;
   search?: string;
+  today?: Temporal.PlainDate;
 }) {
+  const { item, type } = row;
   const { event } = item.source;
   const palette = useAtomValue(
     normalizedGoogleColorsAtomFamily(item.source.accountId)
@@ -96,6 +120,9 @@ export function EventListRow({
   const found = search ? foundBy(event, search) : null;
   const place = found ? found.place : event.location?.trim();
   const notes = found?.notes;
+
+  const times =
+    type === "event" ? formatTimeRange(item.start, item.end) : "All day";
 
   return (
     <ListRowBody
@@ -111,10 +138,9 @@ export function EventListRow({
           </>
         ) : null
       }
+      isTimeLast={today !== undefined}
       struck={eventReply(event) === "declined"}
-      time={
-        type === "event" ? formatTimeRange(item.start, item.end) : "All day"
-      }
+      time={today ? startText(row, today) : times}
       title={<MatchText search={search} text={eventTitle(event)} />}
     />
   );

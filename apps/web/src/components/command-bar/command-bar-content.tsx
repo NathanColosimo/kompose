@@ -67,30 +67,42 @@ export function CommandBarContent({
   );
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const navigateToView = useCallback((targetView: CommandBarView) => {
-    setView(targetView);
-    setSearch("");
-    // Choosing a view with the mouse moves focus to the item; typing then
-    // has to land in the search field, not on the page's shortcuts.
-    inputRef.current?.focus();
-  }, []);
+  const navigateToView = useCallback(
+    (targetView: CommandBarView, text = "") => {
+      setView(targetView);
+      setSearch(text);
+      // Choosing a view with the mouse moves focus to the item; typing then
+      // has to land in the search field, not on the page's shortcuts.
+      inputRef.current?.focus();
+    },
+    []
+  );
   const handleCreated = useCallback(() => setSearch(""), []);
 
-  let placeholder = "Type a command…";
+  let placeholder = "Search or add a task…";
   if (view === "search-tasks") {
     placeholder = "Search tasks…";
   } else if (view === "search-events") {
     placeholder = "Search events…";
   } else if (view === "create-task") {
-    placeholder = "Task title =duration >due ~start…";
+    placeholder = "Add a task…";
   }
+
+  const onEditorClosed = () => inputRef.current?.focus();
+  const createTask = (
+    <CommandBarCreateTask
+      onCreated={handleCreated}
+      onUpdateSearch={setSearch}
+      search={search}
+    />
+  );
 
   return (
     <Command
       className={className}
       label={placeholder}
       onKeyDown={handleKeyDown}
-      shouldFilter={view === "root"}
+      shouldFilter={false}
       size="lg"
     >
       <CommandInput
@@ -103,9 +115,13 @@ export function CommandBarContent({
       <CommandList>
         {view === "root" && (
           <CommandBarRoot
-            hasCalendar={selectionMode === "local"}
+            onEditorClosed={onEditorClosed}
             onNavigate={navigateToView}
-          />
+            search={search}
+            selectionMode={selectionMode}
+          >
+            {createTask}
+          </CommandBarRoot>
         )}
         {view === "search-tasks" && (
           <CommandBarSearchTasks
@@ -115,17 +131,11 @@ export function CommandBarContent({
         )}
         {view === "search-events" && (
           <CommandBarSearchEvents
-            onEditorClosed={() => inputRef.current?.focus()}
+            onEditorClosed={onEditorClosed}
             search={search}
           />
         )}
-        {view === "create-task" && (
-          <CommandBarCreateTask
-            onCreated={handleCreated}
-            onUpdateSearch={setSearch}
-            search={search}
-          />
-        )}
+        {view === "create-task" && createTask}
       </CommandList>
     </Command>
   );
