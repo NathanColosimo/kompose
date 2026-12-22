@@ -202,9 +202,10 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   list answered a third of a second after the check.
 - What an action did, with Undo (`documents/state.md`), is said by one notice
   (`undoNotice` in `components/ui/undo-notice.tsx`): above the tab bar on
-  every screen that has one, and once over the calendar in the workspace.
-  The lists keep its room at their end all the time, as a list scrolled to
-  its end moved when the room went. iOS's own undo gestures (a shake, three
+  every screen that has one, on a task's page if it came up there, and once
+  over the calendar in the workspace. On a phone the lists keep its room at
+  their end all the time, as a list scrolled to its end moved when the room
+  went. iOS's own undo gestures (a shake, three
   fingers) need an `UndoManager`, which nothing in the app gives JS; an iPad
   keyboard's ⌘Z works.
 - The done circle (`components/ui/checkbox.tsx`) is a gesture-handler tap,
