@@ -200,6 +200,18 @@ export function formatTimeRange(
   return `${startText} – ${endParts.text}`;
 }
 
+/** A start alone, as short as it reads on its own: "9 AM", "9:30 AM". */
+export function formatStart(
+  time: Temporal.ZonedDateTime,
+  locale?: string
+): string {
+  return dateTimeFormat(locale, {
+    hour: "numeric",
+    minute: time.minute === 0 ? undefined : "2-digit",
+    timeZone: time.timeZoneId,
+  }).format(time.epochMilliseconds);
+}
+
 /**
  * Hours and minutes without a trailing AM/PM ("10:25", "14:05"), for blocks
  * too narrow for the full time; the grid's hour labels give the half of day.

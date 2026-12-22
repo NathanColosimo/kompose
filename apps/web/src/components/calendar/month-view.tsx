@@ -24,10 +24,10 @@ import {
   nextPlannedDays,
   weekBars,
 } from "@kompose/state/month-grid";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { formatDayLabel, formatStart } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
@@ -43,6 +43,10 @@ import { useDayItems } from "./use-day-items";
 const NUMBER_ROW = 1.625;
 const BAR = 1.125;
 const BAR_GAP = 0.125;
+/** The narrowest day, in rem, with room for a "+N" beside its number. */
+const MORE_BESIDE_DAY = 5;
+/** And for the time before a bar's title. */
+const TIME_DAY = 7.5;
 /** The days after an empty one its list shows. */
 const NEXT_DAYS = 3;
 
@@ -91,17 +95,20 @@ export function MonthView() {
   );
   const { items } = useDayItems(windows);
 
-  // How many bars a day has room for, from the weeks' drawn height.
+  // What a day has room for, from the weeks' drawn size, in rem.
   const [weekHeight, setWeekHeight] = useState<number | null>(null);
-  const [rem, setRem] = useState(16);
+  const [dayWidth, setDayWidth] = useState(0);
   const measureWeeks = useCallback((weeksElement: HTMLElement | null) => {
     if (!weeksElement) {
       return;
     }
     const measure = () => {
-      setWeekHeight(weeksElement.getBoundingClientRect().height / MONTH_WEEKS);
-      const { fontSize } = getComputedStyle(document.documentElement);
-      setRem(Number.parseFloat(fontSize));
+      const { height, width } = weeksElement.getBoundingClientRect();
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      setWeekHeight(height / MONTH_WEEKS / rem);
+      setDayWidth(width / 7 / rem);
     };
     // Before the first paint, or its bars would come after it.
     measure();
@@ -113,7 +120,7 @@ export function MonthView() {
   const lines =
     weekHeight === null
       ? 0
-      : Math.floor((weekHeight / rem - NUMBER_ROW) / (BAR + BAR_GAP));
+      : Math.floor((weekHeight - NUMBER_ROW) / (BAR + BAR_GAP));
 
   // The selected day's button, for the arrow keys (once it is drawn, as it
   // may be in another month) and for Escape to come back to.
@@ -193,6 +200,7 @@ export function MonthView() {
         <tbody className="flex min-h-0 flex-1 flex-col" ref={measureWeeks}>
           {weeks.map((week) => (
             <WeekRow
+              dayWidth={dayWidth}
               items={items}
               key={week[0]?.toString()}
               lines={lines}
@@ -226,6 +234,7 @@ export function MonthView() {
 }
 
 function WeekRow({
+  dayWidth,
   items,
   lines,
   month,
@@ -236,6 +245,8 @@ function WeekRow({
   trackSelected,
   week,
 }: {
+  /** In rem. */
+  dayWidth: number;
   items: ItemsByDay;
   /** How many bars a day has room for; none draws dots. */
   lines: number;
@@ -247,7 +258,14 @@ function WeekRow({
   trackSelected: (button: HTMLButtonElement | null) => void;
   week: Temporal.PlainDate[];
 }) {
-  const { bars, days } = weekBars(week, items, lines, month);
+  // A "+N" that doesn't fit beside the day's number takes the last line.
+  const isMoreBeside = dayWidth >= MORE_BESIDE_DAY;
+  const { bars, days } = weekBars(
+    week,
+    items,
+    { all: lines, counted: isMoreBeside ? lines : lines - 1 },
+    month
+  );
   const lineTop = (line: number) => `${NUMBER_ROW + line * (BAR + BAR_GAP)}rem`;
   // Over the whole row (the row is its positioned parent), in its first
   // cell, as a row holds only cells. The days' labels count what is on
@@ -269,7 +287,7 @@ function WeekRow({
                 width: daysWide(bar.days),
               }}
             >
-              <MonthBar bar={bar} />
+              <MonthBar bar={bar} showsTime={dayWidth >= TIME_DAY} />
             </div>
           ))
         : days.map(({ dots }, column) => (
@@ -296,11 +314,16 @@ function WeekRow({
             more > 0 ? (
               <span
                 className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5",
+                  "text-muted-foreground absolute px-1.5 text-[0.6875rem] leading-4.5",
+                  isMoreBeside && "text-right",
                   week[column]?.month !== month.month && "opacity-40"
                 )}
                 key={week[column]?.toString()}
-                style={{ left: daysWide(column), top: lineTop(moreLine) }}
+                style={{
+                  left: daysWide(column),
+                  top: isMoreBeside ? "0.4375rem" : lineTop(moreLine),
+                  width: daysWide(1),
+                }}
               >
                 +{more}
               </span>
@@ -380,11 +403,23 @@ function openEnds({ continuesAfter, continuesBefore }: WeekBar): CSSProperties {
 const BAR_CLASS =
   "block h-full truncate rounded-[4px] pr-1 text-[0.6875rem] leading-4 font-medium";
 
-function MonthBar({ bar }: { bar: WeekBar }) {
+/** The time an item starts, before its title, on the bar it starts on. */
+function BarTime({ bar }: { bar: WeekBar }) {
+  const { item } = bar.bar;
+  if ("date" in item || bar.continuesBefore) {
+    return null;
+  }
+  return (
+    <span className="font-normal opacity-80">{formatStart(item.start)} </span>
+  );
+}
+
+function MonthBar({ bar, showsTime }: { bar: WeekBar; showsTime: boolean }) {
   const ends = cn(
     bar.continuesBefore && "rounded-l-none",
     bar.continuesAfter && "rounded-r-none"
   );
+  const time = showsTime ? <BarTime bar={bar} /> : null;
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
     const swatch = taskMarkSwatch(task);
@@ -408,21 +443,26 @@ function MonthBar({ bar }: { bar: WeekBar }) {
             borderColor: ink,
           }}
         />
+        {time}
         {task.title}
       </span>
     );
   }
-  return <EventBar bar={bar} ends={ends} source={bar.bar.item.source} />;
+  return (
+    <EventBar bar={bar} ends={ends} source={bar.bar.item.source} time={time} />
+  );
 }
 
 function EventBar({
   bar,
   ends,
   source,
+  time,
 }: {
   bar: WeekBar;
   ends: string;
   source: GoogleEventSource;
+  time: ReactNode;
 }) {
   const background = useEventBackground(source);
   return (
@@ -435,6 +475,7 @@ function EventBar({
       )}
       style={{ ...eventColor(background), ...openEnds(bar) }}
     >
+      {time}
       {eventTitle(source.event)}
     </span>
   );
