@@ -28,12 +28,12 @@ export function CreateTaskForm({
       <DialogTrigger asChild>
         <Button className="size-8" size="icon" variant="ghost">
           <Plus className="size-4" />
-          <span className="sr-only">Create Task</span>
+          <span className="sr-only">New task</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create Task</DialogTitle>
+          <DialogTitle>New task</DialogTitle>
         </DialogHeader>
         {open && (
           <TaskCreateForm
