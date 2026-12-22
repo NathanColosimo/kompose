@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { VALUE_FILL } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { cn } from "@/lib/utils";
@@ -46,16 +47,24 @@ function subscribe(onChange: () => void) {
   };
 }
 
+function ask(question: Question) {
+  // Back pressed twice asks twice, before the first question is on screen.
+  const { message, title } = question;
+  if (
+    questions.some((each) => each.title === title && each.message === message)
+  ) {
+    return;
+  }
+  setQuestions([...questions, question]);
+}
+
 /**
  * React Native's own alert draws three buttons at most on Android and drops
  * the rest, Cancel among them. It has no `prompt` there.
  */
 export const Alert = {
   alert(title: string, message?: string, buttons?: Button[]) {
-    setQuestions([
-      ...questions,
-      { buttons: buttons ?? [{ text: "OK" }], message, title },
-    ]);
+    ask({ buttons: buttons ?? [{ text: "OK" }], message, title });
   },
   prompt(
     title: string,
@@ -63,12 +72,11 @@ export const Alert = {
     buttons: Button[],
     prompt: Question["prompt"]
   ) {
-    setQuestions([...questions, { buttons, message, prompt, title }]);
+    ask({ buttons, message, prompt, title });
   },
 };
 
-const FIELD =
-  "bg-secondary text-foreground h-12 rounded-2xl px-4 font-sans text-[16px]";
+const FIELD = "text-foreground h-12 rounded-2xl px-4 font-sans text-[16px]";
 
 function QuestionCard({
   onAnswer,
@@ -78,11 +86,15 @@ function QuestionCard({
   question: Question;
 }) {
   const placeholderColor = useColor("textMuted");
-  const firstField = useRef<TextInputInstance>(null);
+  const loginField = useRef<TextInputInstance>(null);
+  const passwordField = useRef<TextInputInstance>(null);
   // Only a window with the focus gets a keyboard, and nothing says when this
   // one has it: up to 400 ms after it opens, on an emulator.
   useEffect(() => {
-    const timer = setTimeout(() => firstField.current?.focus(), 500);
+    const timer = setTimeout(
+      () => (loginField.current ?? passwordField.current)?.focus(),
+      500
+    );
     return () => clearTimeout(timer);
   }, []);
   const [login, setLogin] = useState("");
@@ -95,7 +107,7 @@ function QuestionCard({
   const send = buttons.find(({ style }) => style !== "cancel");
   return (
     <View
-      className="border-border bg-card max-h-full w-full max-w-[360px] rounded-[28px]"
+      className="border-border bg-card dark:bg-secondary max-h-full w-full max-w-[360px] rounded-[28px]"
       style={{ borderWidth: StyleSheet.hairlineWidth }}
     >
       <ScrollView
@@ -121,24 +133,27 @@ function QuestionCard({
                 accessibilityLabel="Email"
                 autoCapitalize="none"
                 autoComplete="email"
-                className={FIELD}
+                className={cn(VALUE_FILL, FIELD)}
                 keyboardType="email-address"
                 onChangeText={setLogin}
+                onSubmitEditing={() => passwordField.current?.focus()}
                 placeholder="Email"
                 placeholderTextColor={placeholderColor}
-                ref={firstField}
+                ref={loginField}
+                returnKeyType="next"
+                submitBehavior="submit"
               />
             ) : null}
             <TextInput
               accessibilityLabel="Password"
               autoCapitalize="none"
               autoComplete="current-password"
-              className={FIELD}
+              className={cn(VALUE_FILL, FIELD)}
               onChangeText={setPassword}
               onSubmitEditing={() => send && answer(send)}
               placeholder="Password"
               placeholderTextColor={placeholderColor}
-              ref={prompt === "secure-text" ? firstField : undefined}
+              ref={passwordField}
               secureTextEntry
             />
           </View>
@@ -151,7 +166,8 @@ function QuestionCard({
               accessibilityRole="button"
               accessibilityState={{ disabled: button.disabled }}
               className={cn(
-                "bg-secondary min-h-12 grow items-center justify-center rounded-full px-4 py-2 active:opacity-60",
+                VALUE_FILL,
+                "min-h-12 grow items-center justify-center rounded-full px-4 py-2 active:opacity-60",
                 button.disabled && "opacity-40"
               )}
               disabled={button.disabled}
@@ -194,7 +210,7 @@ export function AlertHost() {
       press();
     });
   }
-  // Back and a tap outside answer as Cancel does.
+  // Back answers as Cancel does, and a tap outside if nothing can be typed.
   const cancel = () =>
     answer(question.buttons.find(({ style }) => style === "cancel"));
   return (
@@ -212,7 +228,7 @@ export function AlertHost() {
         <Pressable
           className="absolute inset-0 bg-black/40"
           importantForAccessibility="no"
-          onPress={cancel}
+          onPress={question.prompt ? undefined : cancel}
         />
         <QuestionCard
           key={question.title}
