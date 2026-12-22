@@ -126,7 +126,9 @@ export function EventResult({
         event={source.event}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) {
+          // Not while another row's editor is open: it would lose the focus
+          // and close. One can be opened while this one saves.
+          if (!next && document.querySelectorAll("[data-editor]").length < 2) {
             onEditorClosed(row.key);
           }
         }}
