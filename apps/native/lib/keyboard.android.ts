@@ -1,5 +1,10 @@
-import { useEffect } from "react";
 import { Dimensions, Keyboard, useWindowDimensions } from "react-native";
+import {
+  KeyboardState,
+  useAnimatedKeyboard,
+  useAnimatedReaction,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { usePaneSize } from "@/lib/layout";
 import type * as Ios from "./keyboard";
 
@@ -21,15 +26,23 @@ export const keyboardHeight: typeof Ios.keyboardHeight = ({
 export const useKeyboardBelow: typeof Ios.useKeyboardBelow = () =>
   useWindowDimensions().height - usePaneSize().height;
 
-/** Back hides the keyboard and leaves its field focused. */
+const blurField = () => Keyboard.dismiss();
+
+/**
+ * Back hides the keyboard and leaves its field focused. Read from the
+ * animation: React Native's event waits for the next layout, and none comes
+ * while a question is open.
+ */
 export const useBlurWithKeyboard: typeof Ios.useBlurWithKeyboard = (
   isFocused
 ) => {
-  useEffect(() => {
-    if (!isFocused) {
-      return;
+  const { state } = useAnimatedKeyboard();
+  useAnimatedReaction(
+    () => state.get() === KeyboardState.CLOSED,
+    (isClosed, wasClosed) => {
+      if (isFocused && isClosed && wasClosed === false) {
+        scheduleOnRN(blurField);
+      }
     }
-    const hides = Keyboard.addListener(KEYBOARD_HIDES, Keyboard.dismiss);
-    return () => hides.remove();
-  }, [isFocused]);
+  );
 };
