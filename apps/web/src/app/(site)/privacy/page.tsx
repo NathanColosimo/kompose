@@ -61,7 +61,7 @@ export default function PrivacyPage() {
         if (isHeading) {
           return (
             <section className="space-y-3" key={text}>
-              <h2 className="font-serif text-2xl">{text}</h2>
+              <h2 className="text-2xl font-semibold tracking-tight">{text}</h2>
             </section>
           );
         }

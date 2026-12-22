@@ -55,7 +55,7 @@ export function ConsentForm({ client, scopes, userEmail }: ConsentFormProps) {
             {client.name.slice(0, 2).toUpperCase()}
           </AvatarFallback>
         </Avatar>
-        <h1 className="font-serif text-2xl text-balance">
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">
           Allow {client.name} to use Kompose?
         </h1>
         {client.host ? (

@@ -48,16 +48,16 @@ struct TodayRing: View {
           }
         VStack(alignment: .leading, spacing: 0) {
           Text("\(open.count)").font(.label(24, .semibold))
-          Text(open.count == 1 ? "task left" : "tasks left").font(.serif(11.5)).foregroundStyle(theme.muted)
+          Text(open.count == 1 ? "task left" : "tasks left").font(.kompose(11.5)).foregroundStyle(theme.muted)
         }
       }
       .padding(.top, 8)
       Spacer(minLength: 4)
       if let next = open.first {
-        Text("Next").font(.serif(11.5)).foregroundStyle(theme.muted)
+        Text("Next").font(.kompose(11.5)).foregroundStyle(theme.muted)
         TaskRow(task: next).padding(.top, 3)
       } else {
-        Text(total == 0 ? "Nothing planned." : "All done for today.").font(.serif(13)).foregroundStyle(theme.muted)
+        Text(total == 0 ? "Nothing planned." : "All done for today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
     }
   }
@@ -81,7 +81,7 @@ struct TodayHeader: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 6) {
-      Text("Today").font(.serif(15, medium: true))
+      Text("Today").font(.kompose(15, medium: true))
       Text(agenda.openTasks.isEmpty ? "· all done" : "· \(agenda.openTasks.count) left")
         .font(.label(12)).foregroundStyle(theme.muted)
       Spacer()
@@ -136,7 +136,7 @@ struct NextCard: View {
       HStack(spacing: 10) {
         VStack(alignment: .leading, spacing: 0) {
           Eyebrow(text: isNow ? "Now" : "Up next", color: theme.ink.opacity(0.75))
-          Text(block.title).font(.serif(15, medium: true)).lineLimit(1).padding(.top, 4)
+          Text(block.title).font(.kompose(15, medium: true)).lineLimit(1).padding(.top, 4)
           detail(isNow: isNow).font(.label(11.5)).foregroundStyle(theme.muted).lineLimit(1).padding(.top, 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +191,7 @@ struct PlanView: View {
       Eyebrow(text: "To plan", symbol: "tray")
       Text("\(unplanned)").font(.label(40, .semibold)).kerning(-1).padding(.top, 4)
       Text(unplanned == 1 ? "task without a time" : "tasks without a time")
-        .font(.serif(13)).foregroundStyle(theme.muted)
+        .font(.kompose(13)).foregroundStyle(theme.muted)
       Spacer(minLength: 4)
       HStack {
         if overdue > 0 {
@@ -200,7 +200,7 @@ struct PlanView: View {
         Spacer()
         Text("\(agenda.count(.planned)) scheduled").foregroundStyle(theme.muted)
       }
-      .font(.serif(11.5))
+      .font(.kompose(11.5))
     }
   }
 }

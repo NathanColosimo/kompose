@@ -4,12 +4,20 @@ import type { StateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Provider as JotaiProvider } from "jotai";
 import React from "react";
-import { Alert, View } from "react-native";
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import ridge from "@/assets/images/ridge.webp";
 import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { Button } from "@/components/ui/button";
@@ -49,20 +57,45 @@ function SessionGateScreen({
   title: string;
 }) {
   const { isDarkColorScheme } = useColorScheme();
+  const { height, width } = useWindowDimensions();
   return (
-    <View
-      className="bg-background flex-1 items-center justify-center p-6"
+    <ScrollView
+      className="bg-background flex-1"
+      contentContainerStyle={{ flexGrow: 1 }}
       onLayout={SplashScreen.hide}
     >
       <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
-      <View className="gap-6">
-        <View className="items-center gap-2">
-          <Text className="text-foreground text-2xl font-bold">{title}</Text>
-          <Text className="text-muted-foreground text-center">{message}</Text>
+      <View className="grow items-center justify-center px-6 pt-20 pb-8">
+        <View className="w-full max-w-sm gap-7">
+          <View className="items-center gap-2">
+            <Text className="font-sans-semibold text-center text-3xl tracking-tight">
+              {title}
+            </Text>
+            <Text className="text-muted-foreground text-center">{message}</Text>
+          </View>
+          {children}
         </View>
-        {children}
       </View>
-    </View>
+      <View
+        pointerEvents="none"
+        style={{
+          height: Math.min(height * 0.28, width * 0.6),
+          isolation: "isolate",
+        }}
+      >
+        <Image
+          contentPosition={{ left: "82%", top: "40%" }}
+          source={ridge}
+          style={StyleSheet.absoluteFill}
+        />
+        {isDarkColorScheme ? null : (
+          <View
+            className="absolute inset-0 bg-white"
+            style={{ mixBlendMode: "difference" }}
+          />
+        )}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -155,8 +188,8 @@ function RootLayoutContent({
 
   return (
     <SessionGateScreen
-      message="Sign in to access your calendar and tasks"
-      title="Welcome to Kompose"
+      message="Your calendar and tasks in one place."
+      title="Sign in to Kompose"
     >
       <SocialAuthButtons />
     </SessionGateScreen>

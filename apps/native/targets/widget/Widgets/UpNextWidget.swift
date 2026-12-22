@@ -58,8 +58,8 @@ struct NextBlock: View {
     } else {
       VStack(alignment: .leading, spacing: 0) {
         Eyebrow(text: "Up next")
-        Text("All clear").font(.serif(19, medium: true)).padding(.top, 8)
-        Text("Nothing on your calendar this week.").font(.serif(12)).foregroundStyle(theme.muted).padding(.top, 4)
+        Text("All clear").font(.kompose(19, medium: true)).padding(.top, 8)
+        Text("Nothing on your calendar this week.").font(.kompose(12)).foregroundStyle(theme.muted).padding(.top, 4)
         Spacer(minLength: 0)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,7 +69,7 @@ struct NextBlock: View {
   private func content(_ block: Snapshot.Block, after: Snapshot.Block?) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       Eyebrow(text: "Up next", dot: theme.dot(block.color))
-      Text(block.title).font(.serif(19, medium: true)).lineLimit(2).lineSpacing(-2).padding(.top, 8)
+      Text(block.title).font(.kompose(19, medium: true)).lineLimit(2).lineSpacing(-2).padding(.top, 8)
         .fixedSize(horizontal: false, vertical: true)
       if agenda.isToday(block.start) {
         Agenda.relative(to: block.start).font(.label(11.5, .semibold)).lineLimit(1).padding(.top, 4)
@@ -78,7 +78,7 @@ struct NextBlock: View {
       Spacer(minLength: 6)
       if let after {
         Text("Then \(after.title) at \(agenda.time(after.start))")
-          .font(.serif(11.5)).foregroundStyle(theme.muted).lineLimit(1)
+          .font(.kompose(11.5)).foregroundStyle(theme.muted).lineLimit(1)
       }
       if let meeting = block.meeting {
         Button(intent: OpenLinkIntent(url: meeting.url)) {
@@ -128,7 +128,7 @@ struct TaskList: View {
     let tasks = agenda.tasks.prefix(rows)
     VStack(alignment: .leading, spacing: spacing) {
       if tasks.isEmpty {
-        Text("Nothing planned for today.").font(.serif(13)).foregroundStyle(theme.muted)
+        Text("Nothing planned for today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
       ForEach(tasks) { task in
         TaskRow(task: task, meta: showsMeta ? meta(task) : nil)

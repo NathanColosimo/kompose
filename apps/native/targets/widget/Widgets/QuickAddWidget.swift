@@ -38,8 +38,8 @@ struct QuickAdd: View {
     VStack(alignment: .leading, spacing: 0) {
       AddButton(size: 46)
       Spacer(minLength: 0)
-      Text("Add task").font(.serif(19, medium: true))
-      Text(left).font(.serif(12)).foregroundStyle(theme.muted).padding(.top, 2)
+      Text("Add task").font(.kompose(19, medium: true))
+      Text(left).font(.kompose(12)).foregroundStyle(theme.muted).padding(.top, 2)
     }
   }
 
@@ -58,7 +58,7 @@ struct CaptureBar: View {
       // The widget's own link: a tap anywhere else opens the same sheet.
       HStack(spacing: 8) {
         Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
-        Text("Add a task…").font(.serif(15))
+        Text("Add a task…").font(.kompose(15))
         Spacer()
       }
       .foregroundStyle(theme.muted)
@@ -66,7 +66,7 @@ struct CaptureBar: View {
       .frame(height: 44)
       .background(theme.soft, in: .capsule)
       Spacer(minLength: 0)
-      Text("Add straight to").font(.serif(11.5)).foregroundStyle(theme.muted)
+      Text("Add straight to").font(.kompose(11.5)).foregroundStyle(theme.muted)
       HStack(spacing: 6) {
         Link(destination: AppLink.newInboxTask) {
           Chip(title: "Inbox", symbol: "tray", color: nil)

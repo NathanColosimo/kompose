@@ -53,7 +53,7 @@ function CloseCountdown({ onStay }: { onStay: () => void }) {
   const secondsLeft = Math.max(0, Math.ceil((closeAt - now) / 1000));
   return (
     <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-      <h1 className="font-serif text-2xl">Kompose is open</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Kompose is open</h1>
       <p className="text-muted-foreground text-sm" role="status">
         {secondsLeft > 0
           ? `You can carry on in the desktop app. This tab will close in ${secondsLeft} ${secondsLeft === 1 ? "second" : "seconds"}.`

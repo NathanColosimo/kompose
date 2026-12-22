@@ -217,9 +217,9 @@ test("larger text needs wider lanes", () => {
 });
 
 test("measures a title in the titles' face", () => {
-  // Sentient Medium's advances, as iOS sets them.
-  expect(titleTextWidth("Roadmap", 10)).toBeCloseTo(46.5, 1);
-  expect(titleTextWidth("Standup", 9)).toBeCloseTo(36.9, 1);
+  // Geist Medium's advances, as iOS sets them.
+  expect(titleTextWidth("Roadmap", 10)).toBeCloseTo(45, 1);
+  expect(titleTextWidth("Standup", 9)).toBeCloseTo(36.2, 1);
 });
 
 test("a lane fits a title whose first word it shows whole", () => {

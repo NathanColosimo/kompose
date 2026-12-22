@@ -33,7 +33,7 @@ struct CurrentBlock: View {
         Spacer()
         Eyebrow(text: "Until \(agenda.time(block.end))")
       }
-      Text(block.title).font(.serif(16, medium: true)).lineLimit(2).lineSpacing(-1.5).padding(.top, 8)
+      Text(block.title).font(.kompose(16, medium: true)).lineLimit(2).lineSpacing(-1.5).padding(.top, 8)
       Spacer(minLength: 6)
       // Both count from the real clock, so they move between timeline entries.
       Agenda.timeLeft(until: block.end)
@@ -76,11 +76,11 @@ struct FreeNow: View {
         Eyebrow(text: "Free until", symbol: "clock")
         Text(agenda.time(next.start)).font(.label(30, .semibold)).kerning(-0.6).padding(.top, 6)
         Text("\(next.title) \(Agenda.relative(to: next.start))")
-          .font(.serif(13)).foregroundStyle(theme.muted).lineLimit(2)
+          .font(.kompose(13)).foregroundStyle(theme.muted).lineLimit(2)
       } else {
         Eyebrow(text: "Free now", symbol: "clock")
         Text("All day").font(.label(30, .semibold)).kerning(-0.6).padding(.top, 6)
-        Text("Nothing else on today.").font(.serif(13)).foregroundStyle(theme.muted)
+        Text("Nothing else on today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
       Spacer(minLength: 6)
       Pill(title: "Plan a task", symbol: "plus")

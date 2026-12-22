@@ -15,9 +15,9 @@ The iPhone app's colours and fonts, and what to change together.
 - **`lib/color-scheme-context.tsx`** wraps Uniwind's theme state and saves
   the choice in SecureStore; `restoreColorScheme()` applies it once from the
   root layout at launch.
-- **Fonts:** Sentient, bundled as static `.ttf` files through the
-  `expo-font` plugin (the web self-hosts variable `.woff2`). `--font-sans` is
-  `Sentient-Regular` and `--font-serif` is `Sentient-Italic`.
+- **Fonts** use static Geist faces from the `geist` package on native.
+  The web serves a variable WOFF2. The widget extension has its own font
+  registration and links to the same native files.
 - **Shadows** are React Native style props; there are no CSS shadow tokens
   on mobile.
 
@@ -29,7 +29,10 @@ Changing a colour:
 2. Copy the HSL values to `apps/native/global.css`, under both
    `@variant light` and `@variant dark`.
 3. Update `THEME` in `apps/native/lib/theme.ts` with the rounded values.
-   `theme/colors.ts` follows from it.
+   `theme/colors.ts` follows from it. Keep HSL strings here because
+   the scroll fades insert opacity into them.
+4. Match the full-colour widget palette in `targets/widget/Design/Theme.swift`.
+   iOS controls the hue in Tinted and Clear modes.
 
 Changing a font:
 
@@ -37,4 +40,8 @@ Changing a font:
 2. List them in `app.json` under the `expo-font` plugin. This changes the
    app's fingerprint, so it ships in a new binary
    ([ci-cd.md](./ci-cd.md#what-changed-means)).
-3. Update the font families in `global.css`'s `@theme`.
+3. Use the PostScript names in Uniwind, navigation and the widget. Keep
+   widget font links and the extension's `UIAppFonts` entries together.
+4. Recalculate the medium face's advances in `block-fit.ts` from the font's
+   horizontal metrics, in thousandths of an em. Calendar lanes use them
+   before iOS lays out any text.

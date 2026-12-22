@@ -90,7 +90,7 @@ struct DayGrid: View {
               .font(.system(size: fontSize - 0.5))
               .foregroundStyle(theme.muted)
           }
-          Text(block.title).font(.serif(fontSize, medium: true)).foregroundStyle(theme.ink).lineLimit(1)
+          Text(block.title).font(.kompose(fontSize, medium: true)).foregroundStyle(theme.ink).lineLimit(1)
         }
         if oneLine {
           // The start time rides along only when the whole title fits too.

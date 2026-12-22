@@ -5,12 +5,12 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
-import { Text, TextClassContext } from "@/components/ui/text";
+import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { CORNERS, FONT_SIZE, HEIGHT } from "@/theme/globals";
 
 interface ButtonProps {
-  children: React.ReactNode;
+  children: string;
   disabled?: boolean;
   loading?: boolean;
   onPress: () => void;
@@ -72,27 +72,6 @@ export function Button({
     opacity: brightness.value * (disabled ? 0.5 : 1),
   }));
 
-  let content: React.ReactNode;
-  if (loading) {
-    content = <ActivityIndicator color={labelColor} size={24} />;
-  } else if (typeof children === "string") {
-    content = (
-      <Text
-        style={{ fontSize: FONT_SIZE, fontWeight: "500", color: labelColor }}
-      >
-        {children}
-      </Text>
-    );
-  } else {
-    content = (
-      <TextClassContext.Provider
-        value={outline ? undefined : "text-primary-foreground"}
-      >
-        {children}
-      </TextClassContext.Provider>
-    );
-  }
-
   return (
     <Pressable
       accessibilityRole="button"
@@ -117,7 +96,13 @@ export function Button({
             : { backgroundColor: primaryColor },
         ]}
       >
-        {content}
+        {loading ? (
+          <ActivityIndicator color={labelColor} size={24} />
+        ) : (
+          <Text className="font-sans-medium" style={{ fontSize: FONT_SIZE, color: labelColor }}>
+            {children}
+          </Text>
+        )}
       </Animated.View>
     </Pressable>
   );

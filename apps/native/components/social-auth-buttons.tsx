@@ -3,7 +3,6 @@ import { createURL } from "expo-linking";
 import { AlertCircle } from "lucide-react-native";
 import { View } from "react-native";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
@@ -17,6 +16,7 @@ type SocialProvider = (typeof providers)[number];
 
 export function SocialAuthButtons() {
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
+  const lastUsed = providers.find(({ id }) => id === lastUsedMethod);
   const signIn = useMutation<void, unknown, SocialProvider>({
     mutationFn: async (provider) => {
       // Expo resolves normally on cancellation, without a session.
@@ -52,16 +52,14 @@ export function SocialAuthButtons() {
           onPress={() => signIn.mutate(provider)}
           variant={provider.variant}
         >
-          <View className="flex-row items-center gap-2">
-            <Text>Continue with {provider.name}</Text>
-            {lastUsedMethod === provider.id ? (
-              <Badge style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-                Last used
-              </Badge>
-            ) : null}
-          </View>
+          {`Continue with ${provider.name}`}
         </Button>
       ))}
+      {lastUsed ? (
+        <Text className="text-muted-foreground text-center text-sm">
+          You last signed in with {lastUsed.name}.
+        </Text>
+      ) : null}
     </View>
   );
 }

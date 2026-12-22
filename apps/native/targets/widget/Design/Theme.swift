@@ -34,19 +34,19 @@ struct Theme {
       fillAmount = 0
       borderAmount = 0
     } else if isDark {
-      background = Color(hue: 0, saturation: 0, lightness: 0.11)
-      ink = Color(hue: 39, saturation: 0.23, lightness: 0.88)
-      muted = Color(hue: 38, saturation: 0.05, lightness: 0.58)
-      line = Color(hue: 0, saturation: 0, lightness: 0.21)
+      background = Color(white: 0.063)
+      ink = Color(white: 0.97)
+      muted = Color(white: 0.686)
+      line = Color(white: 0.14)
       danger = Color(hue: 0, saturation: 0.84, lightness: 0.66)
       now = Color(hue: 5, saturation: 0.72, lightness: 0.59)
       fillAmount = 0.24
       borderAmount = 0.32
     } else {
-      background = Color(hue: 41, saturation: 0.42, lightness: 0.94)
-      ink = Color(hue: 0, saturation: 0, lightness: 0.12)
-      muted = Color(hue: 40, saturation: 0.07, lightness: 0.4)
-      line = Color(hue: 42, saturation: 0.22, lightness: 0.84)
+      background = Color(white: 1)
+      ink = Color(white: 0.082)
+      muted = Color(white: 0.35)
+      line = Color(white: 0.89)
       danger = Color(hue: 0, saturation: 0.72, lightness: 0.42)
       now = Color(hue: 5, saturation: 0.72, lightness: 0.59)
       fillAmount = 0.4
@@ -112,9 +112,9 @@ extension Color {
 }
 
 extension Font {
-  /// Sentient, the app's typeface, for titles and task names.
-  static func serif(_ size: CGFloat, medium: Bool = false) -> Font {
-    .custom(medium ? "Sentient-Medium" : "Sentient-Regular", fixedSize: size)
+  /// Geist, the app's typeface, for titles and task names.
+  static func kompose(_ size: CGFloat, medium: Bool = false) -> Font {
+    .custom(medium ? "Geist-Medium" : "Geist-Regular", fixedSize: size)
   }
 
   /// The system face with even-width digits, for labels, times and counts.

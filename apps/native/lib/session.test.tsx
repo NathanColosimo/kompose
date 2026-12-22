@@ -65,8 +65,10 @@ mock.module("react-native", () => ({
   Alert: { alert: mock() },
   AppState: { addEventListener: () => ({ remove: mock() }) },
   Platform: { OS: "ios" },
+  ScrollView: childrenOnly,
+  StyleSheet: { absoluteFill: {} },
   View: childrenOnly,
-  useWindowDimensions: () => ({ width: 400 }),
+  useWindowDimensions: () => ({ height: 800, width: 400 }),
 }));
 mock.module("react-native-gesture-handler", () => ({
   GestureHandlerRootView: childrenOnly,
@@ -78,7 +80,7 @@ const Button = mock((_props: ComponentProps<typeof NativeButton>) => null);
 mock.module("expo-linking", () => ({ createURL: (path: string) => path }));
 mock.module("lucide-react-native", () => ({ AlertCircle: null }));
 mock.module("@/components/ui/button", () => ({ Button }));
-mock.module("@/components/ui/badge", () => ({ Badge: mock() }));
+mock.module("expo-image", () => ({ Image: mock() }));
 mock.module("@/components/ui/alert", () => ({
   Alert: mock(),
   AlertDescription: mock(),

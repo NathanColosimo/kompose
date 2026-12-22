@@ -62,7 +62,7 @@ export function SocialAccountButtons() {
     <div className="flex flex-col gap-2.5">
       {PROVIDERS.map(({ id, name, variant }) => (
         <Button
-          className="h-10 w-full text-sm"
+          className="h-11 w-full rounded-xl text-sm"
           disabled={busy}
           key={id}
           onClick={() => signIn.mutate(id)}

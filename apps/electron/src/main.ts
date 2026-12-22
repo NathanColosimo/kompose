@@ -28,6 +28,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeTheme,
   screen,
   session,
   shell,
@@ -213,10 +214,45 @@ app.on("web-contents-created", (_event, contents) => {
 
 function offlinePage(retryURL: string, reason: string) {
   const html = `<!doctype html><meta charset="utf-8"><title>Kompose</title>
-<style>body{font:14px system-ui;display:grid;place-items:center;height:100vh;margin:0;color:#666}button{font:inherit;margin-top:8px}</style>
-<div style="text-align:center"><p>Kompose can't reach the server (${reason}).</p>
-<button onclick="location.replace(${JSON.stringify(retryURL)})">Try again</button></div>
-<script>addEventListener("online", () => location.replace(${JSON.stringify(retryURL)}))</script>`;
+<style>
+  :root { color-scheme: light dark }
+  body {
+    margin: 0;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    font: 14px/1.5 system-ui, sans-serif;
+    letter-spacing: -.012em;
+    text-align: center;
+    color: light-dark(#151515, #f7f7f7);
+    background: light-dark(#fdfdfd, #000);
+  }
+  p { margin: 0 0 16px; color: light-dark(#595959, #afafaf) }
+  button {
+    font: inherit;
+    font-weight: 500;
+    background: light-dark(#151515, #f7f7f7);
+    color: light-dark(#fff, #000);
+    border: none;
+    border-radius: 10px;
+    padding: 9px 18px;
+    cursor: pointer;
+  }
+  @media (max-height: 160px) {
+    main { display: flex; align-items: center; gap: 12px }
+    p { margin: 0 }
+    button { flex: none }
+  }
+</style>
+<main>
+  <p>Kompose can't reach the server (${reason}).</p>
+  <button>Try again</button>
+</main>
+<script>
+  function retry() { location.replace(${JSON.stringify(retryURL)}) }
+  document.querySelector("button").addEventListener("click", retry)
+  addEventListener("online", retry)
+</script>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -258,6 +294,7 @@ function createMainWindow() {
   const window = createAppWindow(
     {
       ...MAIN_WINDOW,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#fdfdfd",
       ...(saved
         ? fitOnScreen(saved.bounds, MAIN_WINDOW.minHeight, MAIN_WINDOW.minWidth)
         : {}),

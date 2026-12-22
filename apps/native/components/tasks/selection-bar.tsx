@@ -25,7 +25,7 @@ import { usePaneSize } from "@/lib/layout";
 /** The bar's margin from each side of the screen, with the glass's own. */
 const SIDE_MARGIN = 26;
 const HEIGHT = 44;
-const LABEL_FONT = font({ family: "Sentient-Medium", size: 16 });
+const LABEL_FONT = font({ family: "Geist-Medium", size: 16 });
 // So that the room between the words is about the same: "Tag" is a third
 // as long as "Complete".
 const SHARES = { complete: 1.2, delete: 0.95, schedule: 1.15, tag: 0.7 };

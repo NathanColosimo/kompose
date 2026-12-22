@@ -22,7 +22,9 @@ export function LegalShell({
       <main>
         <article className="mx-auto max-w-3xl px-6 pt-10 pb-20 sm:pt-16">
           <header className="flex flex-col gap-3 border-b pb-8">
-            <h1 className="font-serif text-4xl sm:text-5xl">{title}</h1>
+            <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
+              {title}
+            </h1>
             <p className="text-muted-foreground max-w-2xl text-lg text-pretty">
               {summary}
             </p>

@@ -8,7 +8,7 @@ export function SiteHeader() {
         className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6"
         data-window-controls-inset
       >
-        <Link className="font-serif text-lg font-medium" href="/">
+        <Link className="text-xl font-semibold tracking-tight" href="/">
           Kompose
         </Link>
         <nav aria-label="Main" className="flex items-center gap-5 text-sm">
