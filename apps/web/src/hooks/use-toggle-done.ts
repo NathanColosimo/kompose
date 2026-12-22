@@ -5,6 +5,7 @@ import { keptRowsAtom, taskAtomFamily } from "@kompose/state/atoms/kept-rows";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { atom, useSetAtom } from "jotai";
+import type { KeyboardEvent } from "react";
 import { useCallback } from "react";
 import { flushSync } from "react-dom";
 
@@ -26,13 +27,10 @@ const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Slides every row and heading that `letGo` moves to its new place. */
 function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
-  const before = listRows();
   const places = new Map(
-    before.map((row) => [row.dataset.listRow, row.getBoundingClientRect()])
+    listRows().map((row) => [row.dataset.listRow, row.getBoundingClientRect()])
   );
-  const focused = before.findIndex((row) =>
-    row.querySelector(":focus-visible")
-  );
+  const focused = document.activeElement;
   flushSync(letGo);
 
   // For now a press is still one for the list as it was.
@@ -40,19 +38,16 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
   // Counted from the first frame that has the rows move.
   requestAnimationFrame(() => setTimeout(() => aiming.abort(), AIM_MS));
 
-  if (before[focused]?.isConnected === false) {
-    const isTask = (row: HTMLElement) =>
-      row.isConnected && row.querySelector("button") !== null;
-    const next =
-      before.slice(focused).find(isTask) ??
-      before.slice(0, focused).findLast(isTask);
-    const button = next?.querySelector("button");
-    // The list may have been scrolled since the tick, and stays there.
-    button?.focus({ preventScroll: true });
-    // Space was for the row that left.
-    button?.addEventListener(
+  if (focused?.isConnected === false) {
+    // Space was for the row that left, not for the one `useListKeys` went to.
+    document.querySelector<HTMLElement>(":focus")?.addEventListener(
       "keydown",
-      (event) => event.key === " " && event.preventDefault(),
+      (event) => {
+        if (event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
       { signal: aiming.signal }
     );
   }
@@ -204,6 +199,20 @@ export const keepRowsAtom = atom(null, (get, set, taskId: string) => {
   set(restartWaitAtom);
   return kept.get(taskId);
 });
+
+/**
+ * For both keys events of a button that opens a task: Space runs `tick`. On
+ * its own a button's Space is a click, on keyup, and would open the editor.
+ */
+export const onSpace = (tick: () => void) => (event: KeyboardEvent) => {
+  if (event.key !== " ") {
+    return;
+  }
+  event.preventDefault();
+  if (event.type === "keydown" && !event.repeat) {
+    tick();
+  }
+};
 
 /**
  * Ticks a task, or takes its tick back. It's saved on the press: the phone

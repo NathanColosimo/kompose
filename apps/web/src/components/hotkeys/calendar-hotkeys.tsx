@@ -2,7 +2,9 @@
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { flushSync } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
+import { focusTaskList } from "@/hooks/use-list-keys";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
   chooseDayCountAtom,
@@ -11,6 +13,7 @@ import {
   turnPageAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
@@ -56,6 +59,11 @@ export function CalendarHotkeys() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const showList = (id: SidebarLeftBaseViewId) => {
+    // Drawn at once, so the list is there to take the focus.
+    flushSync(() => setSidebarLeftViewSelection({ id, type: "base" }));
+    focusTaskList();
+  };
 
   useHotkeys(
     "meta+k",
@@ -90,24 +98,30 @@ export function CalendarHotkeys() {
     "t",
     () => {
       goToToday();
-      setSidebarLeftViewSelection({ id: "today", type: "base" });
+      showList("today");
     },
     hotkeyOptions,
-    [goToToday, setSidebarLeftViewSelection]
+    [goToToday, showList]
   );
 
   useHotkeys(
     "i",
-    () => setSidebarLeftViewSelection({ id: "inbox", type: "base" }),
+    () => {
+      setSidebarLeftOpen(true);
+      showList("inbox");
+    },
     hotkeyOptions,
-    [setSidebarLeftViewSelection]
+    [setSidebarLeftOpen, showList]
   );
 
   useHotkeys(
     "u",
-    () => setSidebarLeftViewSelection({ id: "upcoming", type: "base" }),
+    () => {
+      setSidebarLeftOpen(true);
+      showList("upcoming");
+    },
     hotkeyOptions,
-    [setSidebarLeftViewSelection]
+    [setSidebarLeftOpen, showList]
   );
 
   useHotkeys("l", () => setSidebarLeftOpen((prev) => !prev), hotkeyOptions, [

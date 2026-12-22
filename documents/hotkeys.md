@@ -13,8 +13,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `1` - `6` | Show 1 to 6 days from the selected date (also leaves the agenda or month) |
 | `7`, `w`  | Week, Sunday to Saturday around the selected date |
 | `t`       | Go to today and switch sidebar to Today |
-| `i`       | Switch sidebar to Inbox                |
-| `u`       | Switch sidebar to Upcoming             |
+| `i`       | Switch sidebar to Inbox, opening it    |
+| `u`       | Switch sidebar to Upcoming, opening it |
 | `l`       | Toggle left sidebar                    |
 | `r`       | Toggle right sidebar                   |
 | `s`       | Toggle both sidebars (synced)          |
@@ -22,6 +22,11 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `→`       | Navigate forward by visible days count (a month in Month, nothing in the agenda) |
 | `Shift+←` | Navigate back 1 day (not in Week or Month) |
 | `Shift+→` | Navigate forward 1 day (not in Week or Month) |
+
+`t`, `i` and `u` also put the focus in that list: on its first task, or the
+one last used if the list was already open. There `↑`, `↓`, `Home` and `End`
+move from task to task, `Space` ticks one or takes its tick back, and `Enter`
+opens it. Tab stops at one task and then leaves the list.
 
 In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
 Month, the arrow keys move the selected day by a day or a week once a day
@@ -41,6 +46,7 @@ web:
   larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda).
+- `t`, `i` and `u` only show their list.
 - `Esc` closes the task or event composer as a tap outside it does, then
   the open page, Settings or the Calendars popover. `⌘↩` adds from a
   composer too.
