@@ -28,8 +28,8 @@ export const launchReadsAsked = new Promise<unknown>((resolve) => {
     queryClient.prefetchQuery(pluginConnectionsQueryOptions(orpc));
     asked = { queryClient, userId: data.user.id };
     // Each request first reads the cookie, and reads wait in line. Once this
-    // one is done, theirs are too.
-    setTimeout(() => resolve(authClient.getCookie()), 0);
+    // one is done, theirs are too. If it fails, the app still has to open.
+    setTimeout(() => authClient.getCookie().then(resolve, resolve), 0);
   });
 });
 

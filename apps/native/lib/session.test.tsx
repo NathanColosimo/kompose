@@ -20,6 +20,7 @@ import type { Button as NativeButton } from "@/components/ui/button";
 let user: string | null;
 const browser = Promise.withResolvers<{ error: null }>();
 let readSession: (session: unknown) => void;
+const getCookie = mock(() => Promise.resolve(""));
 mock.module("@/lib/auth-client", () => ({
   authClient: {
     $store: {
@@ -33,7 +34,7 @@ mock.module("@/lib/auth-client", () => ({
       },
     },
     useSession: () => ({ data: user && { user: { id: user } } }),
-    getCookie: () => "",
+    getCookie,
     getLastUsedLoginMethod: () => null,
     signIn: { social: () => browser.promise },
   },
@@ -142,8 +143,9 @@ afterEach(async () => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("asks before anything is drawn, and another account asks for itself", async () => {
+test("asks before anything is drawn, opens if the next cookie read fails, and another account asks for itself", async () => {
   const asked = () => rpc.mock.calls.map(([url]) => new URL(url).pathname);
+  setTimeout(() => getCookie.mockRejectedValueOnce(new Error("locked")), 0);
   readSession({ data: { user: { id: "A" } } });
   await new Promise((resolve) => {
     setTimeout(resolve, 0);
