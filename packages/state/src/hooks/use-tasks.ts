@@ -297,7 +297,14 @@ export function useTaskMutations() {
         if (scope === "following" && isDatedSeriesTask(before)) {
           return editFollowing(old, before, edit, common);
         }
-        const updated: Task = { ...before, ...edit, ...common };
+        const updated: Task = {
+          ...before,
+          ...edit,
+          ...common,
+          // The server's rule. An edit to its series leaves such a day alone,
+          // also one made before this save is answered.
+          isException: before.isException || Object.keys(edit).length > 0,
+        };
         return old.map((t) => {
           if (t.id === id) {
             return updated;
