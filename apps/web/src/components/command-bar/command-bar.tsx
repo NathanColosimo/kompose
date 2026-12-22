@@ -31,7 +31,7 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
   const added = useLastAdd(seenAt);
   return (
     <div className="group/bar min-w-0" onInput={() => setSeenAt(Date.now())}>
-      <CommandBarContent onRequestClose={onRequestClose} />
+      <CommandBarContent className="h-auto" onRequestClose={onRequestClose} />
       <div aria-live="polite">
         {added && (
           <AddedNotice
