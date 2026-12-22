@@ -1,6 +1,7 @@
 import { linkMetaSchema } from "@kompose/db/schema/link";
 import {
   taskInsertSchema,
+  taskRecurrenceSchema,
   taskSelectSchema,
   taskStatusEnum,
   taskUpdateSchema,
@@ -15,10 +16,8 @@ import { tagSelectSchemaWithIcon } from "../tag/contract";
 export type { LinkMeta } from "@kompose/db/schema/link";
 export type { TaskRecurrence } from "@kompose/db/schema/task";
 
-// ============================================================================
-// SCOPE ENUMS (for recurring task operations)
-// ============================================================================
-
+// =====================================================================// SCOPE ENUMS (for recurring task operations)
+// =====================================================================
 /** Scope for updating recurring tasks */
 export const updateScopeSchema = z.enum(["this", "following"]);
 export type UpdateScope = z.infer<typeof updateScopeSchema>;
@@ -75,6 +74,10 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   });
 
 export type TaskUpdateDecoded = z.output<typeof clientTaskUpdateSchema>;
+export const datedRecurrenceSchema = taskRecurrenceSchema.refine(
+  (rule) =>
+    rule.until === undefined || z.iso.date().safeParse(rule.until).success
+);
 
 type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 
