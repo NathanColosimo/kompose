@@ -27,6 +27,7 @@ import type {
 } from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
+  eventTimeZone,
   GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   parseGoogleEventRecurrenceRule,
@@ -1143,7 +1144,7 @@ function buildCreatePayload(
     e: Date | null
   ) => { start: Date | null; end: Date | null },
   conferenceData: GoogleEvent["conferenceData"] | null | undefined,
-  calendarTimeZone?: string
+  seriesTimeZone: string
 ): CloseSaveRequest {
   const trimmedTitle = values.summary.trim();
   if (!trimmedTitle) {
@@ -1151,7 +1152,7 @@ function buildCreatePayload(
   }
 
   const temporalPayload = buildTemporalPayload(values, clampToStartIfNeeded, {
-    timeZone: values.recurrence?.length ? calendarTimeZone : undefined,
+    timeZone: values.recurrence?.length ? seriesTimeZone : undefined,
   });
   if (!temporalPayload) {
     return { type: "none" };
@@ -1188,15 +1189,14 @@ function buildEditPayload(
     ) => { start: Date | null; end: Date | null };
     /** Asked for in the editor. */
     conferenceData: GoogleEvent["conferenceData"] | null;
-    calendarTimeZone?: string;
     event: GoogleEvent | undefined;
     masterRecurrence: string[] | null | undefined;
     /** The user used the Repeat control. */
     recurrenceEdited: boolean;
     /** The form with no edits. */
     shown: EventFormValues;
-    /** The zone the editor shows days in. */
-    timeZone: string;
+    /** The zone the editor shows a repeat's days in. */
+    seriesTimeZone: string;
   }
 ): CloseSaveRequest {
   const calendarChanged = values.selectedCalendarId !== ctx.calendarId;
@@ -1217,12 +1217,10 @@ function buildEditPayload(
     defaultScope = patternChanged ? "following" : "this";
   }
 
-  const seriesZone =
-    (isRecurring && ctx.event?.start.timeZone) ||
-    (ctx.calendarTimeZone ?? ctx.timeZone);
   const fieldsOf = (form: EventFormValues) => {
     const times = buildTemporalPayload(form, ctx.clampToStartIfNeeded, {
-      timeZone: isRecurring || form.recurrence.length ? seriesZone : undefined,
+      timeZone:
+        isRecurring || form.recurrence.length ? ctx.seriesTimeZone : undefined,
     });
     return (
       times && {
@@ -2210,8 +2208,7 @@ export function EventEditForm({
     enabled: open,
     event: event ?? (null as GoogleEvent | null),
   });
-  // Use the event zone for displaying the repeat end date.
-  const seriesTimeZone = event?.start.timeZone ?? timeZone;
+  const seriesTimeZone = eventTimeZone(event, timeZone);
 
   const isAllDay = Boolean(event?.start?.date);
   // All-day dates go to the pickers as local dates. (new Date("2026-11-12")
@@ -2523,13 +2520,12 @@ export function EventEditForm({
           { ...values, summary: savedTitle(values.summary) },
           clampToStartIfNeeded,
           resolvedConference,
-          calendar?.calendar.timeZone
+          seriesTimeZone
         );
       }
       return buildEditPayload(values, {
         accountId,
         calendarId,
-        calendarTimeZone: calendar?.calendar.timeZone,
         clampToStartIfNeeded,
         conferenceData: resolvedConference,
         event,
@@ -2542,18 +2538,17 @@ export function EventEditForm({
           location: opened.location,
           summary: opened.summary,
         },
-        timeZone,
+        seriesTimeZone,
       });
     },
     [
-      timeZone,
+      seriesTimeZone,
       accountId,
       calendarId,
       clampToStartIfNeeded,
       event,
       initialValues,
       isCreateMode,
-      calendar?.calendar.timeZone,
       masterQuery.data,
       opened,
       pendingConference,

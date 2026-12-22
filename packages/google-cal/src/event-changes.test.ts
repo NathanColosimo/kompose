@@ -51,6 +51,16 @@ test("a new repeat from an older app brings the zone its days are in", () => {
   for (const event of [standup, { ...standup, ...inZone("UTC") }]) {
     expect(changesFromEvent(weekly, "this", event)).toMatchObject(weekly);
   }
+  // Its own zone is the one the editor showed the days in.
+  const abroad = { ...standup, ...inZone("America/Los_Angeles") };
+  expect(changesFromEvent(weekly, "this", abroad)).not.toHaveProperty("start");
+  expect(
+    changesFromEvent(
+      { ...weekly, ...inZone("America/New_York", later) },
+      "this",
+      abroad
+    )
+  ).toMatchObject({ ...inZone("America/Los_Angeles", later), recurrence });
 });
 
 test("a zone from an older app alone isn't a new time", () => {
