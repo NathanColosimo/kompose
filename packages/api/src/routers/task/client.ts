@@ -102,17 +102,22 @@ const dbSelectById = (userId: string, taskId: string) =>
 
 /**
  * The task, locked until the transaction ends: an update sent twice at once
- * would otherwise make the days of a new repeat twice. "no key" still lets a
- * subtask be added to it.
+ * would otherwise make the days of a new repeat twice. "share" is for a task
+ * that is only read: it waits for an update and holds one off, but not another
+ * "share".
  */
-const dbLockById = (userId: string, taskId: string) =>
+const dbLockById = (
+  userId: string,
+  taskId: string,
+  strength: "no key update" | "share" = "no key update"
+) =>
   Effect.gen(function* () {
     const db = yield* Database;
     return yield* db
       .select()
       .from(taskTable)
       .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
-      .for("no key update")
+      .for(strength)
       .pipe(Effect.orDie);
   });
 
@@ -542,6 +547,7 @@ const checkSubtask = Effect.fn("checkSubtask")(function* (
   userId: string,
   parentTaskId: string,
   subtask: {
+    currentParentId: string | null;
     dueDate: Temporal.PlainDate | null;
     hasSubtasks: boolean;
     id?: string;
@@ -549,7 +555,12 @@ const checkSubtask = Effect.fn("checkSubtask")(function* (
     startDate: Temporal.PlainDate | null;
   }
 ) {
-  const [parent] = yield* dbSelectById(userId, parentTaskId);
+  // Locked if it's a new parent, or it could be deleted or start to repeat
+  // before the subtask is saved. Not on other edits of a subtask: marking a
+  // parent done with its subtasks locks them the other way round.
+  const [parent] = yield* parentTaskId === subtask.currentParentId
+    ? dbSelectById(userId, parentTaskId)
+    : dbLockById(userId, parentTaskId, "share");
   let message: string | undefined;
   if (!parent || parent.id === subtask.id) {
     message = "Parent task not found.";
@@ -576,7 +587,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   next: Pick<
     TaskSelect,
     "dueDate" | "id" | "parentTaskId" | "startDate" | "status"
-  >,
+  > & { currentParentId: string | null },
   repeats: boolean,
   options: { completeOpenSubtasks?: boolean; moveSubtasksInside?: boolean }
 ) {
@@ -669,6 +680,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       if (taskInput.parentTaskId) {
         yield* checkSubtask(userId, taskInput.parentTaskId, {
+          currentParentId: null,
           dueDate: taskInput.dueDate ?? null,
           hasSubtasks: false,
           repeats: Boolean(taskInput.recurrence),
@@ -688,15 +700,10 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const rows = [{ ...task, ...change }, ...later];
 
       const ids = rows.map((row) => row.id);
-      // Together, as a create sent again returns the tasks it finds.
-      yield* inTransaction(
-        Effect.andThen(
-          dbInsert(rows),
-          insertTaskTagsForTasks(ids, normalizedTagIds ?? [])
-        )
-      );
+      yield* dbInsert(rows);
+      yield* insertTaskTagsForTasks(ids, normalizedTagIds ?? []);
       return yield* dbSelectByIdsWithTags(userId, ids);
-    });
+    }, inTransaction);
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
       userId: string,
@@ -735,7 +742,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         (yield* changesSeriesRecurrence(userId, task, dbInput));
       const changedSubtaskIds = yield* applySubtaskRules(
         userId,
-        { ...task, ...dbInput, id: taskId },
+        {
+          ...task,
+          ...dbInput,
+          currentParentId: task.parentTaskId,
+          id: taskId,
+        },
         Boolean(task.seriesMasterId || dbInput.recurrence),
         options
       );
