@@ -255,7 +255,7 @@ function CreationChooser({
         // running off screen, as the edit popover does.
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
-        data-editor=""
+        data-editor="new-event"
         onEscapeKeyDown={onLeave}
         onInteractOutside={onLeave}
         onOpenAutoFocus={(e) => {

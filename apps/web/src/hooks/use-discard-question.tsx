@@ -97,6 +97,7 @@ export function useDiscardQuestion(close: Exit) {
  * While an editor with changes is open, a click on the page behind it asks,
  * and does nothing else. Radix reports a click outside only once the page has
  * acted on it, and another list or week takes the editor away with it.
+ * Without changes, only a click on an empty hour does nothing but close it.
  * `fieldRef` is the field last in use, which a way out can take focus from.
  */
 function EditorGuard({
@@ -109,15 +110,22 @@ function EditorGuard({
   leave: () => void;
 }) {
   const stop = useEffectEvent((e: Event) => {
+    const target = e.target as Element;
     if (!(openEditor() && close.hasChanges())) {
+      // Canceled, it sends no "mousedown", which would start an event. The
+      // new event's own form moves to that hour instead.
+      if (
+        e.type === "pointerdown" &&
+        target.closest("[data-calendar-slot]") &&
+        openEditor()?.dataset.editor !== "new-event"
+      ) {
+        e.preventDefault();
+      }
       return;
     }
     // A press opens a menu. On anything else it can start a drag, which
     // leaves the editor open.
-    if (
-      e.type === "pointerdown" &&
-      !(e.target as Element).closest('[aria-haspopup="menu"]')
-    ) {
+    if (e.type === "pointerdown" && !target.closest('[aria-haspopup="menu"]')) {
       return;
     }
     e.preventDefault();
