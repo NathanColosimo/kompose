@@ -1,6 +1,7 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
+import type { StateConfig } from "@kompose/state/config";
 import { useStateConfig } from "@kompose/state/config";
 import {
   useTaskMutations,
@@ -64,6 +65,32 @@ function Action({
   );
 }
 
+/**
+ * Saves each task on its own, as one step for Undo. Says once which ones
+ * failed, and offers to send only those again.
+ */
+async function saveAll(
+  notifyError: StateConfig["notifyError"],
+  verb: string,
+  sent: Task[],
+  save: (task: Task) => Promise<unknown>
+) {
+  const results = await Promise.allSettled(sent.map(save));
+  const failed = sent.filter((_, at) => results[at]?.status === "rejected");
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) {
+    const names = failed.map(({ title }) => `“${title || "(No title)"}”`);
+    notifyError?.(failure.reason, {
+      title: `Couldn't ${verb} ${
+        failed.length > MAX_NAMED
+          ? `${failed.length} of ${sent.length} tasks`
+          : names.join(", ")
+      }`,
+      tryAgain: () => saveAll(notifyError, verb, failed, save),
+    });
+  }
+}
+
 /** In the list's heading while tasks are selected, for all of them at once. */
 export function SelectedTaskActions() {
   const { notifyError } = useStateConfig();
@@ -88,31 +115,6 @@ export function SelectedTaskActions() {
   useHotkeys("escape", end, hotkeyOptions);
   useHotkeys("mod+a", selectAll, { ...hotkeyOptions, preventDefault: true });
 
-  /**
-   * Saves each task on its own, as one step for Undo. Says once which ones
-   * failed, and offers to send only those again.
-   */
-  async function saveAll(
-    verb: string,
-    sent: Task[],
-    save: (task: Task) => Promise<unknown>
-  ) {
-    const results = await Promise.allSettled(sent.map(save));
-    const failed = sent.filter((_, at) => results[at]?.status === "rejected");
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure) {
-      const names = failed.map(({ title }) => `“${title || "(No title)"}”`);
-      notifyError?.(failure.reason, {
-        title: `Couldn't ${verb} ${
-          failed.length > MAX_NAMED
-            ? `${failed.length} of ${sent.length} tasks`
-            : names.join(", ")
-        }`,
-        tryAgain: () => saveAll(verb, failed, save),
-      });
-    }
-  }
-
   function toggleDone() {
     end();
     const together = uuidv7();
@@ -120,14 +122,18 @@ export function SelectedTaskActions() {
     for (const { id } of changing) {
       keepRows(id);
     }
-    saveAll(isAllDone ? "change" : "complete", changing, ({ id }) =>
-      updateTask.mutateAsync({
-        failureMessage: null,
-        id,
-        offersUndo: together,
-        scope: "this",
-        task: { status: isAllDone ? "todo" : "done" },
-      })
+    saveAll(
+      notifyError,
+      isAllDone ? "change" : "complete",
+      changing,
+      ({ id }) =>
+        updateTask.mutateAsync({
+          failureMessage: null,
+          id,
+          offersUndo: together,
+          scope: "this",
+          task: { status: isAllDone ? "todo" : "done" },
+        })
     );
   }
 
@@ -137,7 +143,7 @@ export function SelectedTaskActions() {
     for (const { id } of tasks) {
       dropRows(id);
     }
-    saveAll("delete", tasks, ({ id }) =>
+    saveAll(notifyError, "delete", tasks, ({ id }) =>
       deleteTask.mutateAsync({
         failureMessage: null,
         id,
