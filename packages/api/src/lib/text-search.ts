@@ -4,14 +4,26 @@ type Texts = readonly (string | null | undefined)[];
 const COMBINING_MARKS = /[\u0300-\u036F]/gu;
 const SPACES = /\s+/u;
 const BETWEEN_WORDS = /[^\p{L}\p{N}]+/gu;
+/** "#health" looks for the tag, whose name is "Health". */
+const TAG_SIGN = /^#(?=\p{L})/u;
 
-/** Lower case and without accents, so "Café" and "cafe" are the same text. */
+/**
+ * Lower case, without accents and with a plain apostrophe, so "Café" and
+ * "cafe" are the same text, and so are "Kim’s", as phones type it, and "kim's".
+ */
 export function fold(text: string): string {
-  return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+  return text
+    .normalize("NFD")
+    .replace(COMBINING_MARKS, "")
+    .replaceAll("’", "'")
+    .toLowerCase();
 }
 
 export function searchWords(search: string): string[] {
-  return fold(search).split(SPACES).filter(Boolean);
+  return fold(search)
+    .split(SPACES)
+    .filter(Boolean)
+    .map((word) => word.replace(TAG_SIGN, ""));
 }
 
 /** The words of `search` that none of `texts` has, even inside another word. */
@@ -29,10 +41,13 @@ function spaced(text: string): string {
 
 function rank([title, ...rest]: Texts, search: string): number {
   const inTitle = !missingWords([title], search);
-  const text = spaced((inTitle ? [title] : [title, ...rest]).join(" "));
+  const text = `${spaced((inTitle ? [title] : [title, ...rest]).join(" "))} `;
+  const words = searchWords(search).map(spaced);
   const matches = [
+    text.includes(`${spaced(search)} `),
     text.includes(spaced(search)),
-    searchWords(search).every((word) => text.includes(spaced(word))),
+    words.every((word) => text.includes(`${word} `)),
+    words.every((word) => text.includes(word)),
     true,
   ];
   return (inTitle ? 0 : matches.length) + matches.indexOf(true);
@@ -41,8 +56,8 @@ function rank([title, ...rest]: Texts, search: string): number {
 /**
  * The items with every word of `search`, in any order, the best match first.
  * All in the title is better than some in the other texts. After that, the
- * search as typed comes before its words apart, and those before a word that
- * is only inside another.
+ * search as typed comes before its words apart, whole words before the start
+ * of one, and those before a word that is only inside another.
  */
 export function bestFirst<T>(
   items: readonly T[],

@@ -51,6 +51,12 @@ test("ignores case, accents and spaces around the text", () => {
   expect(titles("Zoe").done).toEqual(["Café with Zoë"]);
 });
 
+test("finds a tag as it's typed, and an apostrophe of either kind", () => {
+  expect(titles("#health")).toEqual(titles("health"));
+  const kims = [task("Kim’s gift"), task("Kims")];
+  expect(searchTasks(kims, "kim's").todo).toEqual([kims[0]]);
+});
+
 test("each word can be anywhere: any order, part of a word, title, notes or tag", () => {
   expect(titles("pass").todo).toEqual(["Renew passport"]);
   expect(titles("passport renew").todo).toEqual(["Renew passport"]);
@@ -69,6 +75,8 @@ test("the best match is first: in the title, then at the start of a word", () =>
         task("(Deep) clean"),
         task("Clean the oven, deep"),
         task("Deep clean"),
+        task("Moment of silence"),
+        task("Mom: call the doctor"),
       ],
       text
     ).todo.map(({ title }) => title);
@@ -85,6 +93,7 @@ test("the best match is first: in the title, then at the start of a word", () =>
     "Deep clean",
     "Clean the oven, deep",
   ]);
+  expect(found("mom")).toEqual(["Mom: call the doctor", "Moment of silence"]);
 });
 
 test("blank text and text nothing contains find nothing", () => {
