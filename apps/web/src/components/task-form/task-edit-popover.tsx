@@ -55,7 +55,6 @@ import Image from "next/image";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import {
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -113,6 +112,7 @@ import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
+import { useSyncedFields } from "./use-synced-fields";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -333,27 +333,6 @@ export function TaskEditPopover({
   );
 }
 
-/**
- * What changes elsewhere while the editor is open, such as a tag set on the
- * phone, shows in every field not edited here. Save writes all the fields,
- * so it would put the old values back.
- */
-function useSyncedFields(
-  saved: TaskFormValues,
-  { getValues, setValue }: UseFormReturn<TaskFormValues>
-) {
-  const lastSaved = useRef(saved);
-  useEffect(() => {
-    const last = lastSaved.current;
-    lastSaved.current = saved;
-    for (const name of Object.keys(saved) as (keyof TaskFormValues)[]) {
-      if (keepUnchanged(last[name], getValues(name)) === last[name]) {
-        setValue(name, saved[name]);
-      }
-    }
-  }, [getValues, saved, setValue]);
-}
-
 /** Cancel and Save. */
 function TaskEditorCloseActions({
   onCancel,
@@ -453,7 +432,6 @@ function TaskEditForm({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
-  const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
   const pendingStatusRef = useRef<"done" | "todo" | null>(null);
   const askScope = useCallback((defaultScope: UpdateScope) => {
@@ -514,13 +492,7 @@ function TaskEditForm({
     [resolvedRecurrence, task]
   );
   const form = useForm<TaskFormValues>({ defaultValues: saved });
-  const {
-    control,
-    setValue,
-    handleSubmit,
-    getValues,
-    formState: { isDirty },
-  } = form;
+  const { control, setValue, handleSubmit, getValues } = form;
 
   useSyncedFields(saved, form);
 
@@ -613,7 +585,6 @@ function TaskEditForm({
       }
       const decision = scopeDecisionFor(values);
       if (decision.action === "prompt") {
-        pendingUpdateRef.current = values;
         askScope(decision.defaultScope);
         return;
       }
@@ -631,7 +602,10 @@ function TaskEditForm({
     }
     const status = task.status === "done" ? "todo" : "done";
     const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
+    // Against what's saved now, not when the editor opened: another device
+    // can have changed a field that was then set back here.
+    const isEdited = keepUnchanged(saved, values) !== saved;
+    const decision = isEdited ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
       toggleDone(task);
@@ -639,7 +613,6 @@ function TaskEditForm({
       return;
     }
     if (decision.action === "prompt") {
-      pendingUpdateRef.current = values;
       pendingStatusRef.current = status;
       askScope(decision.defaultScope);
       return;
@@ -648,8 +621,8 @@ function TaskEditForm({
   }, [
     commitUpdate,
     getValues,
-    isDirty,
     onClose,
+    saved,
     scopeDecisionFor,
     task,
     toggleDone,
@@ -779,18 +752,12 @@ function TaskEditForm({
         confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
-          const pendingUpdate = pendingUpdateRef.current;
-          if (!pendingUpdate) {
-            return;
-          }
           const status = pendingStatusRef.current;
-          pendingUpdateRef.current = null;
           pendingStatusRef.current = null;
-          commitUpdate(pendingUpdate, tagScope, status ? { status } : {});
+          commitUpdate(getValues(), tagScope, status ? { status } : {});
         }}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            pendingUpdateRef.current = null;
             pendingStatusRef.current = null;
           }
           setShowTagScopeDialog(nextOpen);
