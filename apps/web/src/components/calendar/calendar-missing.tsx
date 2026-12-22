@@ -1,15 +1,20 @@
+import { useAtomValue } from "jotai";
 import { LoadFailed } from "@/components/load-failed";
 import { cn } from "@/lib/utils";
+import { sidebarLeftOpenAtom } from "@/state/sidebar";
 import type { MissingItems } from "./use-day-items";
 
 /** Over the calendar, whose days look free without what's missing. */
 export function CalendarMissing({
   className,
-  missing: { events, isLoading, tasks },
+  missing: { events, isLoading, tasks: haveTasksFailed },
 }: {
   className: string;
   missing: MissingItems;
 }) {
+  const isListOpen = useAtomValue(sidebarLeftOpenAtom);
+  // The open list says it of the tasks.
+  const tasks = haveTasksFailed && !isListOpen;
   const hasFailed = events || tasks;
   if (!(hasFailed || isLoading)) {
     return null;
