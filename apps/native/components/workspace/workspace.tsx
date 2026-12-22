@@ -39,6 +39,7 @@ import {
   SidebarRightContext,
 } from "@/components/calendar/drag-session";
 import { carriedOverTrayAtom } from "@/components/calendar/task-tray";
+import { MAX_TIGHT_TEXT_SCALE } from "@/components/form/form";
 import { Avatar } from "@/components/settings/settings-list";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
@@ -246,7 +247,7 @@ function SidebarFooter({ onPress }: { onPress: () => void }) {
       <Text
         className="flex-1 text-[15px]"
         // The footer's height is fixed.
-        maxFontSizeMultiplier={1.6}
+        maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
         numberOfLines={1}
       >
         {user?.name ?? "Settings"}

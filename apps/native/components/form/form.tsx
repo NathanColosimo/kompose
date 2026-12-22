@@ -297,8 +297,8 @@ export function FormItem({
 
 /** Any larger, and an iPhone's line has no room for a title's longer words. */
 export const MAX_TITLE_TEXT_SCALE = 2;
-/** The composer has only an iPad's narrow list, or what a keyboard leaves. */
-export const MAX_COMPOSER_TEXT_SCALE = 1.6;
+/** For text in a fixed room: the composer over a keyboard, a weekday's circle. */
+export const MAX_TIGHT_TEXT_SCALE = 1.6;
 
 /**
  * A hidden copy of the text sets the field's height: sized by its own
@@ -450,7 +450,7 @@ export function FormTitleReading({
         <Text
           accessibilityElementsHidden
           className="text-muted-foreground text-[13px]"
-          maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
+          maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
         >
           {`Try “${example}”`}
         </Text>
@@ -458,7 +458,7 @@ export function FormTitleReading({
       {savesAs ? (
         <Text
           className="text-muted-foreground text-[13px]"
-          maxFontSizeMultiplier={MAX_COMPOSER_TEXT_SCALE}
+          maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
         >
           {`Saves as “${saved}”`}
         </Text>
@@ -472,7 +472,7 @@ export function FormTitleReading({
  * Past iOS's standard text sizes, a row's values go under its label, and a
  * long one takes more lines.
  */
-const STACKED_ROW_FONT_SCALE = 1.4;
+const STACKED_FORM_ROW_FONT_SCALE = 1.4;
 
 /** `children` go under the row, inside it: the place for its `FormDrawer`s. */
 export function FormRow({
@@ -486,7 +486,8 @@ export function FormRow({
 }) {
   const reveal = React.useContext(RevealContext);
   const row = React.useRef<HostInstance>(null);
-  const stacked = useWindowDimensions().fontScale > STACKED_ROW_FONT_SCALE;
+  const stacked =
+    useWindowDimensions().fontScale >= STACKED_FORM_ROW_FONT_SCALE;
   return (
     <FormItem>
       {/* Clipped: a picker is uncovered as its row grows. */}
@@ -657,7 +658,8 @@ export function FormMenu<TValue extends string>({
   value: TValue;
 }) {
   const chosen = options.find((option) => option.value === value);
-  const stacked = useWindowDimensions().fontScale > STACKED_ROW_FONT_SCALE;
+  const stacked =
+    useWindowDimensions().fontScale >= STACKED_FORM_ROW_FONT_SCALE;
   return (
     <ChoiceMenu onChange={onChange} options={options} value={value}>
       <View
@@ -755,7 +757,7 @@ export function FormWeekdays({
             <Text
               className={cn("text-[15px]", on && "text-background")}
               // The seven circles fill the row, so they can't grow.
-              maxFontSizeMultiplier={1.6}
+              maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
             >
               {day.short}
             </Text>

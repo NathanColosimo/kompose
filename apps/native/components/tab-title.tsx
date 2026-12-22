@@ -13,10 +13,10 @@ import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
 // buttons into a menu when a title leaves them less.
 const BAR_MARGINS_WIDTH = 50;
 const BUTTON_WIDTH = 50;
-// The buttons grow a little with the text size, to a limit. Both measured: a
-// few points less, and a long title folded them.
-const LARGE_TEXT_BUTTON_WIDTH = 56;
-const LARGE_TEXT_PANE_BUTTON_WIDTH = 53;
+// The buttons grow a little with the text size, to a limit. Both measured with
+// Bold Text on: a few points less, and a long title folded them.
+const LARGE_TEXT_BUTTON_WIDTH = 58;
+const LARGE_TEXT_PANE_BUTTON_WIDTH = 55;
 /** And for the workspace's sidebar button, before the title. */
 const SIDEBAR_BUTTON_WIDTH = 60;
 /** And for a small iPad window's own buttons, before the title. */
@@ -42,14 +42,15 @@ export function useTitleFit({
   title: string;
 }) {
   const { width } = usePaneSize();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width: windowWidth } = useWindowDimensions();
   const pane = useWorkspacePane();
   const sidebarButton = useSidebarButton();
   const hasWindowButtons =
     Platform.OS === "ios" &&
     Platform.isPad &&
-    !pane &&
-    width < Dimensions.get("screen").width;
+    windowWidth < Dimensions.get("screen").width &&
+    (!pane ||
+      (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown)));
   const largeButtonWidth = pane
     ? LARGE_TEXT_PANE_BUTTON_WIDTH
     : LARGE_TEXT_BUTTON_WIDTH;
@@ -114,7 +115,9 @@ export function TabTitle({
             <Text
               accessibilityRole="header"
               adjustsFontSizeToFit
-              className="font-sans-medium text-xl"
+              // No `text-xl`: it keeps its line height as the title shrinks,
+              // which set the title lower than the buttons.
+              className="font-sans-medium text-[20px]"
               maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
               numberOfLines={1}
               style={{ maxWidth: titleWidth, paddingLeft: inset }}

@@ -7,7 +7,7 @@ import { useColor } from "@/hooks/use-color";
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
 
-/** iOS's bar and its buttons don't grow with the text size, so what is drawn in it grows no further than this. */
+/** iOS's bar doesn't grow with the text size and its buttons barely do, so what is drawn in it grows no further than this. */
 export const MAX_BAR_TEXT_SCALE = 1.2;
 
 /**
