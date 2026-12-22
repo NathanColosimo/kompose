@@ -1,0 +1,128 @@
+import { expect, test } from "bun:test";
+import type { TaskSelectDecoded } from "@kompose/api/routers/task/contract";
+import { Temporal } from "temporal-polyfill";
+import {
+  outsideParent,
+  questionBeforeUpdate,
+  subtasksOf,
+  subtaskTotals,
+} from "./subtasks";
+
+const day = (date: string) => Temporal.PlainDate.from(date);
+const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
+
+function makeTask(overrides: Partial<TaskSelectDecoded>): TaskSelectDecoded {
+  return {
+    completedAt: null,
+    createdAt: created,
+    description: null,
+    dueDate: null,
+    durationMinutes: 30,
+    id: "task",
+    isException: false,
+    links: [],
+    parentTaskId: null,
+    recurrence: null,
+    seriesMasterId: null,
+    startDate: null,
+    startTime: null,
+    status: "todo",
+    subtaskPosition: 0,
+    tags: [],
+    title: "Task",
+    updatedAt: created,
+    userId: "user",
+    ...overrides,
+  };
+}
+
+const project = makeTask({
+  dueDate: day("2026-12-20"),
+  durationMinutes: 60,
+  id: "project",
+  startDate: day("2026-12-10"),
+  title: "English project 4",
+});
+const outline = makeTask({
+  dueDate: day("2026-12-18"),
+  id: "outline",
+  parentTaskId: "project",
+  startDate: day("2026-12-12"),
+  status: "done",
+  title: "Outline",
+});
+const call = makeTask({
+  durationMinutes: 60,
+  id: "call",
+  parentTaskId: "project",
+  startDate: day("2026-12-19"),
+  title: "Call teacher",
+});
+const tasks = [project, outline, call];
+
+test("subtasks are in their set order, then the order they were added", () => {
+  const added = (id: string, hour: number, subtaskPosition: number) =>
+    makeTask({
+      createdAt: created.add({ hours: hour }),
+      id,
+      parentTaskId: "project",
+      subtaskPosition,
+    });
+  const ordered = subtasksOf(
+    [added("new", 3, 0), added("second", 1, -1), added("first", 2, -2)],
+    "project"
+  );
+  expect(ordered.map((task) => task.id)).toEqual(["first", "second", "new"]);
+});
+
+test("dates outside the parent's name the parent and the ends it has", () => {
+  const late = { dueDate: null, startDate: day("2026-12-21") };
+  expect(outsideParent(call, project)).toBeNull();
+  expect(outsideParent(late, project)).toBe(
+    "Outside English project 4 range: start Dec 10 - due Dec 20"
+  );
+  expect(outsideParent(late, { ...project, startDate: null })).toBe(
+    "Outside English project 4 range: due Dec 20"
+  );
+});
+
+test("totals count the task and its subtasks, and the done ones", () => {
+  expect(subtaskTotals(project, [outline, call])).toBe("30m of 2h 30m done");
+});
+
+test("marking a task done asks about its open subtasks, once", () => {
+  const update = {
+    id: "project",
+    scope: "this",
+    task: { status: "done" },
+  } as const;
+  expect(questionBeforeUpdate(tasks, update)).toMatchObject({
+    flag: "completeOpenSubtasks",
+    title: "Also finish 1 open subtask?",
+  });
+  expect(
+    questionBeforeUpdate(tasks, { ...update, completeOpenSubtasks: false })
+  ).toBeNull();
+  expect(questionBeforeUpdate(tasks, { ...update, id: "outline" })).toBeNull();
+});
+
+test("new dates that leave subtasks outside ask to move them, naming them", () => {
+  const update = {
+    id: "project",
+    scope: "this",
+    task: { dueDate: day("2026-12-15") },
+  } as const;
+  expect(questionBeforeUpdate(tasks, update)).toMatchObject({
+    flag: "moveSubtasksInside",
+    message: "The new dates leave these outside them: Outline, Call teacher.",
+  });
+  expect(
+    questionBeforeUpdate(tasks, { ...update, moveSubtasksInside: true })
+  ).toBeNull();
+  expect(
+    questionBeforeUpdate(tasks, {
+      ...update,
+      task: { dueDate: day("2026-12-19") },
+    })
+  ).toBeNull();
+});

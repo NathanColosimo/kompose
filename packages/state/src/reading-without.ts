@@ -21,16 +21,25 @@ export type ReadField = keyof typeof FIELD_LABELS;
 
 /**
  * `without` holds `ReadField`s and tag IDs, whose words are title again.
+ * With `defaultDay`, a time that names no day of its own ("at 9am") lands
+ * on it instead of today.
  */
 export function readingWithout(
-  read: ParsedTask,
+  given: ParsedTask,
   without: ReadonlySet<string>,
-  now: Temporal.ZonedDateTime
+  now: Temporal.ZonedDateTime,
+  defaultDay?: Temporal.PlainDate
 ): ParsedTask {
+  const { text } = given;
+  const read = defaultDay
+    ? {
+        ...given,
+        ...resolveFields({ defaultDay, now, spans: given.spans, text }),
+      }
+    : given;
   if (without.size === 0) {
     return read;
   }
-  const { text } = read;
   const labels = new Set<Label>(
     Object.entries(FIELD_LABELS).flatMap(([field, each]) =>
       without.has(field) ? each : []
@@ -71,7 +80,7 @@ export function readingWithout(
   });
   // A part taken off takes off only its own. Read again, "9am" left by a repeat
   // would be the next 9 AM, maybe on another day than the repeat's first.
-  const fields = resolveFields({ now, spans, text });
+  const fields = resolveFields({ defaultDay, now, spans, text });
   const start = without.has("start") ? fields : read;
   return {
     ...fields,
