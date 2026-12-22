@@ -1,6 +1,6 @@
 import { dayMetricsByDayAtom } from "@kompose/state/atoms/day-data";
 import { dayMetricGroups } from "@kompose/state/day-metrics";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import {
@@ -18,6 +18,7 @@ import { ScrollView, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { recoveryColor } from "@/components/calendar/day-column";
 import { FormItem, FormSection } from "@/components/form/form";
+import { SheetClose } from "@/components/sheet-close";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
@@ -37,7 +38,6 @@ const ICONS = {
 
 export default function DayNumbersScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
-  const navigation = useNavigation();
   const metrics = useAtomValue(dayMetricsByDayAtom).get(date) ?? {};
   // In the calendar's stack the content starts under the title bar, so the
   // padding `useShortSheetScrollProps` adds for the bar isn't taken.
@@ -101,13 +101,7 @@ export default function DayNumbersScreen() {
           title: formatLongDay(Temporal.PlainDate.from(date)),
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Close"
-          icon="xmark"
-          onPress={() => navigation.goBack()}
-        />
-      </Stack.Toolbar>
+      <SheetClose label="Close" />
     </>
   );
 }

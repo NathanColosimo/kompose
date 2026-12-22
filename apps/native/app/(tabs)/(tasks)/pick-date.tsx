@@ -8,6 +8,7 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
+import { SheetClose } from "@/components/sheet-close";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 
 export default function PickDateScreen() {
@@ -30,13 +31,7 @@ export default function PickDateScreen() {
               : `Schedule ${tasks.length} tasks`,
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Cancel"
-          icon="xmark"
-          onPress={() => navigation.goBack()}
-        />
-      </Stack.Toolbar>
+      <SheetClose label="Cancel" />
       <DayPicker
         onChange={(startDate) => {
           for (const task of tasks) {
