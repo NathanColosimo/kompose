@@ -164,14 +164,12 @@ export function useTaskEditor({
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const tasks = tasksQuery.data ?? [];
-  // The list has a tick, and loses one that failed, a moment before `task` and
-  // `initialDraft` are drawn again.
-  const listed = tasks.find((other) => other.id === task?.id) ?? task;
-  const saved = task && { ...task, description: listed?.description ?? null };
+  // The list has a change, and loses one that failed, a moment before `task`
+  // and `initialDraft` are drawn again.
+  const listed = tasks.find((other) => other.id === task?.id);
+  const saved = task && { ...task, ...listed, recurrence: task.recurrence };
   const untouched = withReading(
-    saved
-      ? { ...initialDraft, description: saved.description ?? "" }
-      : initialDraft,
+    saved ? draftFromTask(saved) : initialDraft,
     read,
     linkMeta
   );
