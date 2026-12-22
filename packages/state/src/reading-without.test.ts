@@ -103,28 +103,33 @@ test("a repeat taken off keeps a time read as part of it, on the repeat's day", 
   expect(read.durationMinutes).toBe(15);
 });
 
+const slotTask = {
+  checklist: [],
+  description: "",
+  dueDate: null,
+  durationMinutes: 45,
+  links: [],
+  recurrence: null,
+  startDate: now.toPlainDate(),
+  startTime: now.toPlainTime(),
+  tagIds: ["home"],
+  title: "Call Sam tomorrow #work",
+};
+
 test("a reading adds tags to the initial tag and preserves the chosen slot time", () => {
   const read = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
-  const draft = withReading(
-    {
-      checklist: [],
-      description: "",
-      dueDate: null,
-      durationMinutes: 45,
-      links: [],
-      recurrence: null,
-      startDate: now.toPlainDate(),
-      startTime: now.toPlainTime(),
-      tagIds: ["home"],
-      title: "Call Sam tomorrow #work",
-    },
-    read,
-    {}
-  );
+  const draft = withReading(slotTask, read, {});
   expect(draft.startDate?.toString()).toBe("2026-12-03");
   expect(draft.startTime).toEqual(now.toPlainTime());
   expect(draft.tagIds).toEqual(["home", "tag-work"]);
   expect(resolvedTitle(draft, read)).toBe("Call Sam");
+});
+
+test("a text read as only a tag is saved as typed", () => {
+  const read = reading("[G:#work]");
+  const draft = withReading({ ...slotTask, title: "#work " }, read, {});
+  expect(draft.tagIds).toEqual(["home", "tag-work"]);
+  expect(resolvedTitle(draft, read)).toBe("#work");
 });
 
 test("on a given day, a time with no day of its own lands on it", () => {
