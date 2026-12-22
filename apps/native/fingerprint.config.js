@@ -1,3 +1,5 @@
+const { patchedDependencies = {} } = require("../../package.json");
+
 /**
  * The iOS fingerprint (runtimeVersion) decides between an OTA update and a
  * new App Store binary (documents/ci-cd.md). These are the default
@@ -10,6 +12,9 @@
  * The widget extension's Swift (targets/) is compiled into the binary by
  * @bacons/apple-targets, which only tells the fingerprint about each
  * target's config file.
+ * A package counts by its package.json alone, and Bun keeps patches in the
+ * repo's root, where the fingerprint doesn't look. Without them here, a patch
+ * to native code would go out over the air, without that code.
  * @type {import('@expo/fingerprint').Config}
  */
 module.exports = {
@@ -20,6 +25,11 @@ module.exports = {
       type: "file",
     },
     { filePath: "targets", reasons: ["appleTargets"], type: "dir" },
+    ...Object.values(patchedDependencies).map((patch) => ({
+      filePath: `../../${patch}`,
+      reasons: ["patchedDependencies"],
+      type: "file",
+    })),
   ],
   sourceSkips: [
     "AutolinkingConfigPaths",
