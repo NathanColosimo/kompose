@@ -3,11 +3,7 @@ import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { matchedNotes } from "@kompose/state/task-search";
-import {
-  formatDuration,
-  formatPlannedDay,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDuration, formatPlan } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -220,29 +216,6 @@ export const tagDetails = (
     </View>
   ));
 
-/** When it's planned for: its day and time, or its day if that's news here. */
-function plannedText(
-  { dueDate, startDate, startTime, status }: Task,
-  isDayListed: boolean,
-  timeZone: string,
-  today: Temporal.PlainDate
-) {
-  if (!startDate) {
-    return null;
-  }
-  if (startTime) {
-    return formatScheduledAt(
-      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
-      today
-    );
-  }
-  // Two dates and a tag can take a second line, and a day alone on a finished
-  // task would read as the day it was finished.
-  return isDayListed || dueDate || status === "done"
-    ? null
-    : formatPlannedDay(startDate, today);
-}
-
 function TaskDetails({
   isDone,
   isOverdue,
@@ -387,7 +360,11 @@ export const TaskRow = React.memo(function TaskRowInner({
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
   const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
-  const planned = plannedText(task, isDayListed, timeZone, today);
+  // A day alone on a finished task would read as the day it was finished.
+  const planned =
+    task.startTime || !(isDayListed || task.status === "done")
+      ? formatPlan(task, today, timeZone)
+      : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Finishing a parent with open subtasks asks first (`useTaskTicks`), and
