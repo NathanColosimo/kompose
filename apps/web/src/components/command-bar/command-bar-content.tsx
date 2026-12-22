@@ -93,7 +93,9 @@ export function CommandBarContent({
     <Command
       className={className}
       // A new list for each page, so its first row is highlighted and the
-      // search field has the focus, also after a click.
+      // search field has the focus, also after a click. Don't set `value`
+      // for that: cmdk then scrolls to the row before the highlighted one,
+      // and names that row to screen readers.
       key={view}
       label={placeholder}
       onKeyDown={handleKeyDown}
