@@ -129,7 +129,8 @@ function SearchButton() {
     >
       <Search className="size-3.5 shrink-0" />
       <span className="flex-1 truncate text-left">Type a command…</span>
-      <Kbd>⌘K</Kbd>
+      {/* Which of the two "mod+k" is (calendar-hotkeys.tsx). */}
+      <Kbd>{navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl+K"}</Kbd>
     </button>
   );
 }
