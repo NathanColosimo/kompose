@@ -163,8 +163,8 @@ export function TaskChecklist({
   /** As `onChange`, for an item ticked or dragged to another place. */
   onArrange: (description: string) => void;
   onChange: (description: string) => void;
-  /** Make a subtask titled as an item, which then leaves the list. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  /** Make a subtask titled as an item, which leaves the list: `description`. */
+  onMakeSubtask?: (item: ChecklistItem, description: string) => void;
 }) {
   const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
@@ -220,11 +220,11 @@ export function TaskChecklist({
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
-  function remove(row: Row) {
+  function remove(row: Row, tell = onArrange) {
     change(
       rows.filter((each) => each.key !== row.key),
       adding,
-      onArrange
+      tell
     );
     setIsClosingUp(true);
   }
@@ -308,13 +308,13 @@ export function TaskChecklist({
                 onDelete={() => remove(row)}
                 onMakeSubtask={
                   onMakeSubtask && row.text.trim()
-                    ? () => {
-                        onMakeSubtask({
-                          done: row.done,
-                          text: row.text.trim(),
-                        });
-                        remove(row);
-                      }
+                    ? () =>
+                        remove(row, (left) =>
+                          onMakeSubtask(
+                            { done: row.done, text: row.text.trim() },
+                            left
+                          )
+                        )
                     : undefined
                 }
                 onTick={() =>

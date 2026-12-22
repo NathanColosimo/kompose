@@ -6,6 +6,9 @@ import {
   oneLine,
   readChecklist,
   sameItems,
+  takenItem,
+  withItem,
+  withoutItem,
   writeChecklist,
   writtenItems,
 } from "./checklist";
@@ -132,6 +135,16 @@ test("pasted line breaks in an item become spaces", () => {
   expect(oneLine("  Book\n  flights\r\nto Lisbon")).toBe(
     "Book flights to Lisbon"
   );
+});
+
+test("items taken out go back where they were, whichever is first", () => {
+  const list = "- [ ] Tent\n- [x] Stove\n- [ ] Rope\n\nFrom Ana";
+  const tent = takenItem(list, { done: false, text: "Tent" });
+  const stove = takenItem(list, { done: true, text: "Stove" });
+  const rope = withoutItem(withoutItem(list, "Tent"), "Stove");
+  expect(rope).toBe("- [ ] Rope\n\nFrom Ana");
+  expect(withItem(withItem(rope, tent), stove)).toBe(list);
+  expect(withItem(withItem(rope, stove), tent)).toBe(list);
 });
 
 test("the same items are the same text, ticks and order", () => {
