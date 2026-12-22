@@ -499,7 +499,9 @@ test("an app that was away says nothing before it has tried again", async () => 
   await advance(40_000);
   expect(lost()).toBeNull();
   await render({ foreground: true });
-  await advance(0);
+  // On a slow line its first try takes longer than the 5 seconds.
+  await advance(6000);
+  expect(lost()).toBeNull();
   await send();
   expect(lost()).toBeNull();
 });
@@ -524,9 +526,14 @@ test("keeps saying so while the tasks fail, and asks for them once at each sign 
   await send();
   expect(lost()).not.toBeNull();
   call.mockClear();
+  const failures = () =>
+    queryClient.getQueryState(TASKS_QUERY_KEY)?.errorUpdateCount;
+  const before = failures();
   await send();
   await send();
   expect(lost()).not.toBeNull();
+  // Each failure of the query is a toast on the web.
+  expect(failures()).toBe(before);
   expect(call.mock.calls.map(([path]) => path)).toEqual([
     ["tasks", "list"],
     ["tasks", "list"],
@@ -544,5 +551,5 @@ test("keeps saying so while the tasks fail, and asks for them once at each sign 
   fails = false;
   await send();
   await send();
-  expect(call).toHaveBeenCalledTimes(5);
+  expect(call).toHaveBeenCalledTimes(4);
 });

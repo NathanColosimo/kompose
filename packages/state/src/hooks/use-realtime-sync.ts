@@ -10,7 +10,7 @@ import { Temporal } from "temporal-polyfill";
 import { lostConnectionAtom } from "../atoms/connection";
 import { refreshDayData } from "../atoms/day-data";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
-import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { retryFailedQueries } from "../failed-queries";
 import {
@@ -169,6 +169,7 @@ export function useRealtimeSync({
 
     let cancelled = false;
     let hasMissedChanges = false;
+    let askingForTasks: Promise<unknown> | undefined;
     let lastHeardAt = 0;
     let upToDateAt: Temporal.Instant | null = null;
     let reconnectAttempts = 0;
@@ -262,12 +263,17 @@ export function useRealtimeSync({
         if (!haveTasksFailed()) {
           return;
         }
-        // Asked once: the next sign of life is the retry.
-        await queryClient.prefetchQuery({
-          ...tasksQueryOptions(orpc),
-          retry: false,
-          staleTime: 0,
-        });
+        // Asked outside the query, whose every failure is a toast on the web.
+        askingForTasks ??= orpc.tasks
+          .list()
+          .then(
+            () => refreshQueries(queryClient, TASKS_QUERY_KEY, "all"),
+            () => undefined
+          )
+          .finally(() => {
+            askingForTasks = undefined;
+          });
+        await askingForTasks;
       }
       // Until the tasks are here, what's shown is still from before. Only
       // they count, or one broken Google account would keep this up.
