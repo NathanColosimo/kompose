@@ -7,10 +7,15 @@ import {
   eventSaveDescription,
   eventSaveDisabledScopes,
 } from "@kompose/state/recurrence-scope-options";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
 import { durationInMinutes, edgeDay, resizedRange } from "./helpers";
-import type { ActiveGoogleEventData, DragData, TimeRange } from "./types";
+import type {
+  ActiveGoogleEventData,
+  DayRange,
+  DragData,
+  TimeRange,
+} from "./types";
 
 export interface TaskDropUpdate {
   id: string;
@@ -19,18 +24,24 @@ export interface TaskDropUpdate {
     /** Only a resize sets the length of following occurrences. */
     durationMinutes?: number;
     startDate: Temporal.PlainDate;
-    startTime: Temporal.PlainTime;
+    startTime: Temporal.PlainTime | null;
   };
 }
 
-/** A drop back where the task already was changes nothing, so it returns null. */
+/**
+ * A move to a time, or to a day without one. A drop back where the task
+ * already was changes nothing, so it returns null.
+ */
 export function buildTaskMoveUpdate(
   task: Task,
-  targetDateTime: Temporal.ZonedDateTime
+  to: Temporal.ZonedDateTime | Temporal.PlainDate
 ): TaskDropUpdate | null {
+  const isDay = to instanceof Temporal.PlainDate;
+  const startDate = isDay ? to : to.toPlainDate();
+  const startTime = isDay ? null : to.toPlainTime();
   if (
-    task.startDate?.equals(targetDateTime.toPlainDate()) &&
-    task.startTime?.equals(targetDateTime.toPlainTime())
+    task.startDate?.equals(startDate) &&
+    (startTime ? task.startTime?.equals(startTime) : !task.startTime)
   ) {
     return null;
   }
@@ -38,10 +49,7 @@ export function buildTaskMoveUpdate(
     id: task.id,
     // Default scope; CalendarDndProvider asks for scope on recurring tasks.
     scope: "this",
-    task: {
-      startDate: targetDateTime.toPlainDate(),
-      startTime: targetDateTime.toPlainTime(),
-    },
+    task: { startDate, startTime },
   };
 }
 
@@ -186,7 +194,7 @@ function googleUpdate(
 }
 
 /** Shift the whole span, even when only its middle is on screen. */
-export function allDayDates(data: EventMove, days: number) {
+export function allDayDates(data: EventMove, days: number): DayRange {
   const first = data.start.toPlainDate();
   const last = data.end.equals(data.start)
     ? first
@@ -194,11 +202,10 @@ export function allDayDates(data: EventMove, days: number) {
   return { first: first.add({ days }), last: last.add({ days }) };
 }
 
-export function buildAllDayUpdate(data: EventMove, days: number) {
-  if (data.event.start.date && days === 0) {
+export function buildAllDayUpdate(data: EventMove, { first, last }: DayRange) {
+  if (data.event.start.date === first.toString()) {
     return null;
   }
-  const { first, last } = allDayDates(data, days);
   // Google ends are exclusive.
   return googleUpdate(data, {
     start: { date: first.toString() },

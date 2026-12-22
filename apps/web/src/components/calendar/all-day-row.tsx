@@ -29,7 +29,12 @@ import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
-import { googleItemKey, PICKED_UP, useIsItemMoving } from "./dnd/moving-item";
+import {
+  googleItemKey,
+  PICKED_UP,
+  taskItemKey,
+  useIsItemMoving,
+} from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
@@ -131,7 +136,7 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
   const id = `all-day-${date}`;
   const { isOver, setNodeRef } = useDroppable({
     id,
-    data: { type: "all-day" },
+    data: { type: "all-day", date },
     // When the row grows or shrinks during a drag, dnd-kit takes the hours'
     // scrolling with it (days-view.tsx) for the hours having moved.
     resizeObserverConfig: {
@@ -203,12 +208,18 @@ function AllDayOverflow({
   );
 }
 
-/** One line of a timed task's block (`TaskEvent`). It can't be dragged. */
+/** One line of a timed task's block (`TaskEvent`). */
 function AllDayTaskChip({ task }: { task: Task }) {
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const isDone = task.status === "done";
   const surface = taskSurface(task);
+  const key = taskItemKey(task.id);
+  const isMoving = useIsItemMoving(key);
+  const { attributes, isDragging, listeners, setNodeRef } = useDraggable({
+    id: `bar-${key}`,
+    data: { type: "task", task } satisfies DragData,
+  });
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
@@ -217,12 +228,16 @@ function AllDayTaskChip({ task }: { task: Task }) {
     >
       <div
         className={cn(
-          "@container relative flex items-center gap-1.5 rounded-[4px] py-0.5 pr-1.5",
+          "@container relative flex cursor-grab items-center gap-1.5 rounded-[4px] py-0.5 pr-1.5 select-none",
           surface.className,
-          isDone && "opacity-60"
+          isDragging && PICKED_UP,
+          isDone && "opacity-60",
+          isMoving && "opacity-0"
         )}
+        ref={setNodeRef}
         style={surface.style}
         title={task.title}
+        {...ownPresses(listeners)}
       >
         {/* Narrow days give its room to the title; the editor has Done too. */}
         <Checkbox
@@ -239,8 +254,9 @@ function AllDayTaskChip({ task }: { task: Task }) {
         />
         <TaskEditPopover surface="calendar" task={task}>
           <button
+            aria-describedby={attributes["aria-describedby"]}
             className={cn(
-              "focus-visible:after:ring-ring/60 min-w-0 flex-1 cursor-pointer truncate text-left text-[11px] leading-4 font-medium after:absolute after:inset-0 after:rounded-[4px] focus-visible:outline-none focus-visible:after:ring-2",
+              "focus-visible:after:ring-ring/60 min-w-0 flex-1 cursor-grab truncate text-left text-[11px] leading-4 font-medium after:absolute after:inset-0 after:rounded-[4px] focus-visible:outline-none focus-visible:after:ring-2",
               isDone && "line-through"
             )}
             ref={editorButtonRef}
