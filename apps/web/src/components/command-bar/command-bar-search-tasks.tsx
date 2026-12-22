@@ -3,7 +3,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
-import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
@@ -204,7 +203,6 @@ export function selectLocalTask(
     push("/dashboard");
   }
   store.set(applyCommandBarTaskOpenRequestAtom, request);
-  store.set(commandBarOpenAtom, false);
 }
 
 /** See documents/command-bar.md for search destinations and desktop task opening. */
