@@ -27,9 +27,12 @@ afterEach(async () => {
 });
 
 let createTask: ReturnType<typeof useTaskMutations>["createTask"];
+let deleteTask: ReturnType<typeof useTaskMutations>["deleteTask"];
+let reorderSubtasks: ReturnType<typeof useTaskMutations>["reorderSubtasks"];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
 function Row() {
-  ({ createTask, updateTask } = useTaskMutations());
+  ({ createTask, deleteTask, reorderSubtasks, updateTask } =
+    useTaskMutations());
   return null;
 }
 
@@ -218,4 +221,97 @@ test("a tick that fails has no words to keep", async () => {
       .catch(() => undefined);
   });
   expect(notifyError.mock.calls).toEqual([[offline, undefined]]);
+});
+
+const rename = (id: string, title: string) =>
+  updateTask.mutateAsync({ id, scope: "this", task: { title } });
+
+test.each([
+  {
+    name: "an edit, with another task edited meanwhile",
+    fails: () => rename("milk", "Buy oat milk"),
+    meanwhile: () => rename("mom", "Call mom at 5"),
+    shows: ["Buy milk", "Pick a shop", "Find a bag", "Call mom at 5"],
+  },
+  {
+    name: "an edit, with the same task ticked meanwhile",
+    fails: () => rename("milk", "Buy oat milk"),
+    meanwhile: () =>
+      updateTask.mutateAsync({
+        id: "milk",
+        scope: "this",
+        task: { status: "done" },
+      }),
+    shows: ["Buy milk, done", "Pick a shop", "Find a bag", "Call mom"],
+  },
+  {
+    name: "an edit, with the same words changed again meanwhile",
+    fails: () => rename("milk", "Buy oat milk"),
+    meanwhile: () => rename("milk", "Buy soy milk"),
+    shows: ["Buy soy milk", "Pick a shop", "Find a bag", "Call mom"],
+  },
+  {
+    name: "an edit, with another task deleted meanwhile",
+    fails: () => rename("milk", "Buy oat milk"),
+    meanwhile: () => deleteTask.mutateAsync({ id: "mom", scope: "this" }),
+    shows: ["Buy milk", "Pick a shop", "Find a bag"],
+  },
+  {
+    name: "a parent finished with its subtasks, one renamed meanwhile",
+    fails: () =>
+      updateTask.mutateAsync({
+        completeOpenSubtasks: true,
+        id: "milk",
+        scope: "this",
+        task: { status: "done" },
+      }),
+    meanwhile: () => rename("shop", "Pick a market"),
+    shows: ["Buy milk", "Pick a market", "Find a bag", "Call mom"],
+  },
+  {
+    name: "a delete, with another task edited meanwhile",
+    fails: () => deleteTask.mutateAsync({ id: "milk", scope: "this" }),
+    meanwhile: () => rename("mom", "Call mom at 5"),
+    shows: ["Buy milk", "Pick a shop", "Find a bag", "Call mom at 5"],
+  },
+  {
+    name: "a new order, with one of the subtasks renamed meanwhile",
+    fails: () =>
+      reorderSubtasks.mutateAsync({
+        parentTaskId: "milk",
+        subtaskIds: ["bag", "shop"],
+      }),
+    meanwhile: () => rename("shop", "Pick a market"),
+    shows: ["Buy milk", "Pick a market", "Find a bag", "Call mom"],
+  },
+])("a write that fails undoes only itself: $name", async (writes) => {
+  const answer = Promise.withResolvers<unknown>();
+  const call = mock((): Promise<unknown> => new Promise(() => undefined));
+  call.mockImplementationOnce(() => answer.promise);
+  const client = await renderRow(call);
+  const task = (id: string, title: string, parentTaskId: string | null) =>
+    ({ id, parentTaskId, status: "todo", subtaskPosition: 0, title }) as Task;
+  client.setQueryData(TASKS_QUERY_KEY, [
+    task("milk", "Buy milk", null),
+    task("shop", "Pick a shop", "milk"),
+    task("bag", "Find a bag", "milk"),
+    task("mom", "Call mom", null),
+  ]);
+
+  await act(() => {
+    writes.fails().catch(() => undefined);
+  });
+  await act(() => {
+    writes.meanwhile();
+  });
+  await act(() => answer.reject(new Error("offline")));
+  expect(
+    client
+      .getQueryData<Task[]>(TASKS_QUERY_KEY)
+      ?.map(({ status, subtaskPosition, title }) =>
+        [title, status === "done" && "done", subtaskPosition && "moved"]
+          .filter(Boolean)
+          .join(", ")
+      )
+  ).toEqual([...writes.shows]);
 });

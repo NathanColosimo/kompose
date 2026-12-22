@@ -35,6 +35,47 @@ const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
+/** The task list just before a write changed it, and just after. */
+interface ListChange {
+  after: Task[] | undefined;
+  before: Task[] | undefined;
+}
+
+/**
+ * `tasks` without what one failed write did. The tasks it removed are back,
+ * and a value it changed is the old one again, unless something has changed
+ * that value since.
+ */
+function undoChange(
+  tasks: Task[],
+  { after = [], before = [] }: ListChange
+): Task[] {
+  const oldById = new Map(before.map((task) => [task.id, task]));
+  const writtenById = new Map(after.map((task) => [task.id, task]));
+  const undone = tasks.map((task) => {
+    const old = oldById.get(task.id);
+    const written: Record<string, unknown> | undefined = writtenById.get(
+      task.id
+    );
+    if (!(old && written) || old === written) {
+      return task;
+    }
+    const current: Record<string, unknown> = task;
+    const values = Object.entries(old).filter(
+      ([key, value]) => written[key] !== value && written[key] === current[key]
+    );
+    return { ...task, ...Object.fromEntries(values) };
+  });
+  for (const [index, task] of before.entries()) {
+    if (
+      !(writtenById.has(task.id) || undone.some(({ id }) => id === task.id))
+    ) {
+      undone.splice(index, 0, task);
+    }
+  }
+  return undone;
+}
+
 interface SubtaskOrder {
   parentTaskId: string;
   /** Every subtask of the parent, in the new order. */
@@ -71,6 +112,28 @@ export function useTaskMutations() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
   const setQuestion = useSetAtom(taskQuestionAtom);
+
+  /** Shows a write in the list before the server answers. */
+  const changeList = async (
+    edit: (tasks: Task[]) => Task[]
+  ): Promise<ListChange> => {
+    await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+    const before = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+    const after = queryClient.setQueryData<Task[]>(
+      TASKS_QUERY_KEY,
+      (tasks) => tasks && edit(tasks)
+    );
+    return { after, before };
+  };
+
+  const undo = (change: ListChange | undefined) => {
+    if (change) {
+      queryClient.setQueryData<Task[]>(
+        TASKS_QUERY_KEY,
+        (tasks) => tasks && undoChange(tasks, change)
+      );
+    }
+  };
 
   const createTask = useMutation({
     mutationFn: ({
@@ -172,9 +235,7 @@ export function useTaskMutations() {
     scope: { id: "task-update" },
     mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
     onError: (err, variables, context) => {
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
+      undo(context);
       const { id, task } = variables;
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
@@ -184,7 +245,7 @@ export function useTaskMutations() {
         return [...Object.keys(task), "tags"].map((key) => current?.[key]);
       };
       const before = written(
-        context?.previousTasks ?? queryClient.getQueryData(TASKS_QUERY_KEY)
+        context?.before ?? queryClient.getQueryData(TASKS_QUERY_KEY)
       );
       notifyError?.(
         err,
@@ -209,17 +270,14 @@ export function useTaskMutations() {
     }: TaskUpdateVariables) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
-        return { previousTasks: undefined };
+        return;
       }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
-        const before = old?.find((t) => t.id === id);
-        if (!(old && before)) {
+      return await changeList((old) => {
+        const before = old.find((t) => t.id === id);
+        if (!before) {
           return old;
         }
         const updated: Task = {
@@ -252,8 +310,6 @@ export function useTaskMutations() {
             : moved;
         });
       });
-
-      return { previousTasks };
     },
     onSettled: () => {
       // A refetch before the last queued save lands would undo its tick.
@@ -289,24 +345,18 @@ export function useTaskMutations() {
     mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
     onError: (err, _variables, context) => {
       notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
+      undo(context);
     },
-    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => {
+    onMutate: ({ subtaskIds }: SubtaskOrder) =>
+      changeList((tasks) =>
+        tasks.map((task) => {
           const index = subtaskIds.indexOf(task.id);
           return index === -1
             ? task
             : // The positions the server writes.
               { ...task, subtaskPosition: index - subtaskIds.length };
         })
-      );
-      return { previousTasks };
-    },
+      ),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
@@ -317,26 +367,17 @@ export function useTaskMutations() {
       await orpc.tasks.delete({ id, scope }),
     onError: (err, _variables, context) => {
       notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
+      undo(context);
     },
     onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
-        return { previousTasks: undefined };
+        return;
       }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-
-      queryClient.setQueryData<Task[]>(
-        TASKS_QUERY_KEY,
-        // The server deletes a task's subtasks with it.
-        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
+      // The server deletes a task's subtasks with it.
+      return await changeList((tasks) =>
+        tasks.filter((t) => t.id !== id && t.parentTaskId !== id)
       );
-
-      return { previousTasks };
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
