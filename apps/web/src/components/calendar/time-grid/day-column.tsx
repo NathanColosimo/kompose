@@ -74,8 +74,8 @@ export const DayColumn = memo(function DayColumnInner({
           stacking order stays
           inside this layer (isolate), so a busy day's blocks never rise
           above the overlay, the now line, or the grid's header. */}
-      {/* The now line runs under the blocks, so it never strikes through a
-          title; its dot stays on top at the column's edge. */}
+      {/* The now line runs under the blocks. Over them it is a hair, so that
+          it shows in an event and a title it crosses can still be read. */}
       <CurrentTimeIndicator date={date} part="line" />
       <div
         className="pointer-events-none absolute inset-y-0 left-0 isolate"
@@ -89,7 +89,7 @@ export const DayColumn = memo(function DayColumnInner({
       >
         {overlay}
       </div>
-      <CurrentTimeIndicator date={date} part="dot" />
+      <CurrentTimeIndicator date={date} part="over" />
     </div>
   );
 });
@@ -138,7 +138,7 @@ function CurrentTimeIndicator({
   part,
 }: {
   date: Temporal.PlainDate;
-  part: "dot" | "line";
+  part: "line" | "over";
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   if (!now.toPlainDate().equals(date)) {
@@ -151,8 +151,11 @@ function CurrentTimeIndicator({
       className="pointer-events-none absolute right-0 left-0 flex items-center"
       style={{ top: `${topPosition}px`, transform: "translateY(-50%)" }}
     >
-      {part === "dot" ? (
-        <div className="bg-now size-2.5 shrink-0 rounded-full" />
+      {part === "over" ? (
+        <>
+          <div className="bg-now size-2.5 shrink-0 rounded-full" />
+          <div className="bg-now/60 h-px flex-1" />
+        </>
       ) : (
         <div className="bg-now h-0.5 flex-1" />
       )}
