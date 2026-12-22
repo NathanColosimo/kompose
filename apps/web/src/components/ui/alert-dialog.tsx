@@ -41,6 +41,18 @@ function AlertDialogOverlay({
   );
 }
 
+/**
+ * For the `onOpenAutoFocus` of a question about just what was asked for, like
+ * "Delete event?": Enter says yes. Radix's own start is on Cancel, for a
+ * question about something else that would be lost.
+ */
+function startOnAction(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement)
+    .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')
+    ?.focus();
+}
+
 function AlertDialogContent({
   className,
   size = "default",
@@ -58,16 +70,6 @@ function AlertDialogContent({
         )}
         data-size={size}
         data-slot="alert-dialog-content"
-        onOpenAutoFocus={(event) => {
-          // Enter says yes, as you've just asked for it. Radix focuses Cancel.
-          const action = (
-            event.currentTarget as HTMLElement
-          ).querySelector<HTMLElement>('[data-slot="alert-dialog-action"]');
-          if (action) {
-            event.preventDefault();
-            action.focus();
-          }
-        }}
         {...props}
       />
     </AlertDialogPortal>
@@ -209,4 +211,5 @@ export {
   AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
+  startOnAction,
 };
