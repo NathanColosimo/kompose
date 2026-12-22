@@ -631,7 +631,10 @@ function TaskEditForm({
     }
     const status = task.status === "done" ? "todo" : "done";
     const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
+    // One typed just now is nowhere else until its subtask is in.
+    const isItemMoving =
+      withMovingItems(values.description) !== values.description;
+    const decision = isDirty || isItemMoving ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
       updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
@@ -654,6 +657,7 @@ function TaskEditForm({
     task,
     updateTaskOrAsk,
     askScope,
+    withMovingItems,
   ]);
 
   const handleSaveClick = useCallback(
