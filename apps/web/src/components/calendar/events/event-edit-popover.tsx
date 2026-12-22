@@ -1572,6 +1572,7 @@ function EventAllDayAndRecurrenceRow({
   recurrenceWaitReason,
   onRetryRecurrence,
   recurrenceRule,
+  repeats,
   seriesStart,
   seriesTimeZone,
   endFrom,
@@ -1590,6 +1591,8 @@ function EventAllDayAndRecurrenceRow({
   recurrenceWaitReason?: string;
   onRetryRecurrence?: () => void;
   recurrenceRule: string | undefined;
+  /** The event repeats as saved, whatever is chosen here since. */
+  repeats: boolean;
   /**
    * The series' start day in its own zone, for the rule's words and the
    * editor's defaults.
@@ -1647,13 +1650,11 @@ function EventAllDayAndRecurrenceRow({
         </div>
         All day
       </Button>
-      {/* A repeat has a row to itself from the start: wrapping only once a long
-          rule has loaded would move everything around it. */}
+      {/* An event that repeats has a row for it from the start: wrapping only
+          once a long rule has loaded would move everything around it. A repeat
+          that's being chosen doesn't make the row, or its picker would move. */}
       <div
-        className={cn(
-          "contents",
-          (ruleLabel || recurrenceLoading) && "order-last flex w-full gap-2"
-        )}
+        className={cn("contents", repeats && "order-last flex w-full gap-2")}
       >
         {/* A known rule stays, dimmed, while it can't be used; with none
           known, the wait or the retry stands in for the chip. */}
@@ -2728,6 +2729,7 @@ export function EventEditForm({
         recurrenceWaitReason={
           masterQuery.rulePaused ? "Repeat loads when you're online" : undefined
         }
+        repeats={recurrenceLoading || recurrenceSource.length > 0}
         seriesStart={formStartDay}
         seriesTimeZone={seriesTimeZone}
       />
