@@ -68,8 +68,9 @@ const longDay = (day: Temporal.PlainDate) =>
 /**
  * The selected date's month, in place of the hours grid: six weeks from
  * Sunday, each day's items as bars with "+N" for the rest. A click (or
- * Enter) on a day lists its items under the grid; on the day listed, it
- * opens that day. Arrow keys move the day, Escape closes the list.
+ * Enter) on a day lists its items beside it (under the grid, where that is
+ * narrow); on the day listed, it opens that day. Arrow keys move the day,
+ * Escape closes the list.
  */
 export function MonthView() {
   const [selected, setSelected] = useAtom(currentDateAtom);
@@ -162,7 +163,10 @@ export function MonthView() {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape from anywhere in the month, the grid or its list
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-    <div className="bg-background flex h-full flex-col" onKeyDown={closeList}>
+    <div
+      className="bg-background @container relative flex h-full flex-col"
+      onKeyDown={closeList}
+    >
       {/* Laid out as a flex column of 7-column grids, not as a table. One
           day is a Tab stop; the arrow keys move between them. */}
       <table
@@ -212,6 +216,10 @@ export function MonthView() {
             selectedButton.current?.focus();
           }}
           onOpenDay={() => openDay(selected)}
+          place={besideDay(
+            weeks.flat().findIndex((day) => day.equals(selected)),
+            weekHeight ?? 0
+          )}
           timeZone={timeZone}
           today={today}
         />
@@ -462,8 +470,27 @@ function EventDot({ source }: { source: GoogleEventSource }) {
 }
 
 /**
- * The selected day's items, under the grid. An empty day lists the next
- * days with something, up to the last day loaded.
+ * Beside a day of the grid, on the side with more columns (three at least,
+ * which the list fits in) and, along it, in the direction with more weeks.
+ */
+function besideDay(index: number, weekHeight: number) {
+  const column = index % 7;
+  const week = Math.floor(index / 7);
+  const isLeft = column > 3;
+  const isUp = week >= MONTH_WEEKS / 2;
+  const weeks = isUp ? week + 1 : MONTH_WEEKS - week;
+  return {
+    "--room": `${weeks * weekHeight - 8}px`,
+    bottom: isUp ? (MONTH_WEEKS - weeks) * weekHeight : undefined,
+    left: isLeft ? undefined : daysWide(column + 1),
+    right: isLeft ? daysWide(7 - column) : undefined,
+    top: isUp ? undefined : `calc(100% - ${weeks * weekHeight}px)`,
+  } as CSSProperties;
+}
+
+/**
+ * The selected day's items. An empty day lists the next days with
+ * something, up to the last day loaded.
  */
 function DayList({
   day,
@@ -471,6 +498,7 @@ function DayList({
   lastLoaded,
   onClose,
   onOpenDay,
+  place,
   timeZone,
   today,
 }: {
@@ -479,6 +507,8 @@ function DayList({
   lastLoaded: Temporal.PlainDate;
   onClose: () => void;
   onOpenDay: () => void;
+  /** Where it goes beside its day. */
+  place: CSSProperties;
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
@@ -501,7 +531,8 @@ function DayList({
   return (
     <section
       aria-label={longDay(day)}
-      className="flex h-2/5 shrink-0 flex-col border-t"
+      className="@2xl:bg-popover @2xl:animate-in @2xl:fade-in-0 flex h-2/5 shrink-0 flex-col border-t @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(20rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md"
+      style={place}
     >
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
@@ -528,7 +559,10 @@ function DayList({
           <X />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+        key={day.toString()}
+      >
         {rows.length > 0 ? (
           itemList(rows)
         ) : (
