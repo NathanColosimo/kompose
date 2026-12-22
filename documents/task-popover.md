@@ -32,8 +32,13 @@ and the task side of the calendar's create popover. It is
   draft.
 - Mark done includes unsaved edits in the same write, after choosing scope
   when needed.
-- Moving or resizing the task while its editor is open updates its date,
-  time and duration and keeps the other unsaved edits.
+- Save writes every field. A change from elsewhere while the editor is open
+  (another device, the assistant) therefore shows in each field not edited
+  here; an edited field keeps the edit.
+- The editor is part of its row or block and is lost with it. While it is
+  open, the lists keep the row where it was (`keepRowsAtom`) and the hours
+  grid keeps its layout (`GridEditContext`). A new place that shows tasks
+  needs the same.
 
 ## Repeating tasks
 

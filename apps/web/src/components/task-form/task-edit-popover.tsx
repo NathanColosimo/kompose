@@ -18,6 +18,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -61,11 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type {
-  FieldPathValue,
-  UseFormReturn,
-  UseFormSetValue,
-} from "react-hook-form";
+import type { FieldPathValue, UseFormReturn } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
@@ -91,7 +88,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { keepRowsAtom, useToggleDone } from "@/hooks/use-toggle-done";
+import { useMountEffect } from "@/hooks/use-mount-effect";
+import {
+  keepRowsAtom,
+  restartWaitAtom,
+  useToggleDone,
+} from "@/hooks/use-toggle-done";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -332,24 +334,24 @@ export function TaskEditPopover({
 }
 
 /**
- * A move or resize while the editor is open updates its times, keeping any
- * other unsaved edits, so Save can't write the old times back.
+ * What changes elsewhere while the editor is open, such as a tag set on the
+ * phone, shows in every field not edited here. Save writes all the fields,
+ * so it would put the old values back.
  */
-function useSyncedSchedule(
-  task: Task,
-  setValue: UseFormSetValue<TaskFormValues>
+function useSyncedFields(
+  saved: TaskFormValues,
+  { getValues, setValue }: UseFormReturn<TaskFormValues>
 ) {
-  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
+  const lastSaved = useRef(saved);
   useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
-      return;
+    const last = lastSaved.current;
+    lastSaved.current = saved;
+    for (const name of Object.keys(saved) as (keyof TaskFormValues)[]) {
+      if (keepUnchanged(last[name], getValues(name)) === last[name]) {
+        setValue(name, saved[name]);
+      }
     }
-    lastScheduleKeyRef.current = scheduleKey;
-    setValue("startDate", task.startDate ?? null);
-    setValue("startTime", task.startTime ?? null);
-    setValue("durationMinutes", task.durationMinutes);
-  }, [scheduleKey, setValue, task]);
+  }, [getValues, saved, setValue]);
 }
 
 /** Cancel and Save. */
@@ -422,12 +424,19 @@ function TaskEditForm({
   /** Open and shown, so its keys work. */
   open: boolean;
 }) {
+  // The editor is part of its block or row, and would leave with it when
+  // another device ticks the task.
   useKeepGridLayout();
+  const keepRows = useSetAtom(keepRowsAtom);
+  const restartWait = useSetAtom(restartWaitAtom);
+  useMountEffect(() => {
+    keepRows(initialTask.id);
+    return restartWait;
+  });
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
-  const keepRows = useSetAtom(keepRowsAtom);
   const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
@@ -500,9 +509,11 @@ function TaskEditForm({
     [open, showDeleteConfirm, showTagScopeDialog]
   );
 
-  const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
-  });
+  const saved = useMemo(
+    () => buildTaskEditValues(task, resolvedRecurrence),
+    [resolvedRecurrence, task]
+  );
+  const form = useForm<TaskFormValues>({ defaultValues: saved });
   const {
     control,
     setValue,
@@ -511,7 +522,7 @@ function TaskEditForm({
     formState: { isDirty },
   } = form;
 
-  useSyncedSchedule(task, setValue);
+  useSyncedFields(saved, form);
 
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
@@ -539,9 +550,6 @@ function TaskEditForm({
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
-      if (extra.status) {
-        keepRows(task.id);
-      }
       updateTaskOrAsk({
         id: task.id,
         scope,
@@ -562,7 +570,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [keepRows, onClose, task, updateTaskOrAsk]
+    [onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */

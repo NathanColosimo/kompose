@@ -1,6 +1,9 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
+import type { Temporal } from "temporal-polyfill";
+import { nowZonedDateTimeAtom } from "./current-date";
 import { tasksQueryAtom } from "./tasks";
 
 const tasksByIdAtom = atom(
@@ -30,3 +33,16 @@ export const listedTasksAtom = atom((get) => {
     ? tasks
     : tasks.map((task) => kept.get(task.id) ?? task);
 });
+
+/**
+ * The time the lists go by. It stands still while a row is kept, or a planned
+ * task would turn overdue, and move, when it ends.
+ */
+export const listedNowAtom = selectAtom(
+  atom((get) => ({
+    isKept: get(keptRowsAtom).size > 0,
+    now: get(nowZonedDateTimeAtom),
+  })),
+  ({ isKept, now }, before?: Temporal.ZonedDateTime) =>
+    (isKept && before) || now
+);
