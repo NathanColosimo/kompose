@@ -76,7 +76,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
             Add tags
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-60 p-0">
+        <PopoverContent align="start" className="p-0">
           <Command
             label="Tags"
             onKeyDown={(event) => {
