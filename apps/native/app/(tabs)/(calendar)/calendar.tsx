@@ -923,11 +923,14 @@ export default function CalendarTab() {
   const isGridShown = view === "days";
   useEffect(() => {
     if (isWorkspaceMain) {
-      store.set(sidebarTrayAtom, {
-        enabled: isGridShown,
-        grid: trayGrid,
-        session: dragSession,
-      });
+      // Every row of the sidebar takes it, so the calendar is drawn first.
+      startTransition(() =>
+        store.set(sidebarTrayAtom, {
+          enabled: isGridShown,
+          grid: trayGrid,
+          session: dragSession,
+        })
+      );
     }
   }, [dragSession, isGridShown, isWorkspaceMain, store, trayGrid]);
   useEffect(() => () => store.set(sidebarTrayAtom, null), [store]);
