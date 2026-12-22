@@ -789,6 +789,11 @@ function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
   const lengthText = cleanField(prose.M);
   const length = parseDuration(lengthText);
 
+  // Nothing was cut out after a title that comes last, so its last word is its
+  // own: "Ask what this is for".
+  const title =
+    spans.at(-1)?.label === "T" ? prose.T.trim() : cleanField(prose.T);
+
   const readings: [labels: Label[], words: string, value: unknown][] = [
     // Without a start of its own, "in 45 to 1 hour" is one made of a length.
     [hasStart ? ["S"] : ["M"], startPieces.text, startSays],
@@ -806,7 +811,7 @@ function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
       recurrence: anchor?.recurrence ?? null,
       startDate: anchor?.date ?? null,
       startTime: repeat?.time ?? start?.time ?? null,
-      title: sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, "")),
+      title: sentence(title.replace(LEADING_TO_PATTERN, "")),
     },
     now,
     unread: readings

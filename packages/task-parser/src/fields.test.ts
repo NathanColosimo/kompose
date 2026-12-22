@@ -535,6 +535,11 @@ test.each([
   }
 );
 
+test("a title keeps a last word that looks like a date's cue", () => {
+  expect(fields("[T:Ask what this is for]").title).toBe("Ask what this is for");
+  expect(fields("[T:Ask Sam] by [U:friday]").title).toBe("Ask Sam");
+});
+
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
   expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
