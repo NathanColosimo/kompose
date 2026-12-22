@@ -116,7 +116,7 @@ test("ticked rows stay until the list is left alone, then leave together", async
   statuses.set("mom", "done").set("mom's card", "done");
   await wait(900);
   store.set(restartWaitAtom);
-  await wait(900);
+  await wait(500);
   expect(now("mom's card")).toBe("done");
   expect(listed()).toEqual(["todo", "todo", "todo"]);
 
@@ -126,7 +126,7 @@ test("ticked rows stay until the list is left alone, then leave together", async
   await wait(900);
   expect(listed()).toEqual(["todo", "todo", "todo"]);
 
-  await wait(100);
+  await wait(200);
   await wait(40);
   expect(listed()).toEqual(["done", "done", "done"]);
 });

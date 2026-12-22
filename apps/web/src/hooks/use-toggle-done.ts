@@ -10,11 +10,12 @@ import { flushSync } from "react-dom";
 
 /** Ticked rows stay put until the list has been left alone for this long. */
 const STAY_MS = 1000;
+const CHECK_MS = 100;
 // Then they're gone in about the time a row on the phone takes
 // (`ROW_MOVE_MS`), with a frame or two before each part starts.
 const FADE_MS = 40;
 const SLIDE_MS = 110;
-/** People take about this long to see the rows move and aim anew. */
+/** People take about this long to see the list move and aim anew. */
 const AIM_MS = 300;
 
 const listRows = () => [
@@ -34,14 +35,26 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
   );
   flushSync(letGo);
 
+  // For now a press is still one for the list as it was.
+  const aiming = new AbortController();
+  // Counted from the first frame that has the rows move.
+  requestAnimationFrame(() => setTimeout(() => aiming.abort(), AIM_MS));
+
   if (before[focused]?.isConnected === false) {
     const isTask = (row: HTMLElement) =>
       row.isConnected && row.querySelector("button") !== null;
     const next =
       before.slice(focused).find(isTask) ??
       before.slice(0, focused).findLast(isTask);
+    const button = next?.querySelector("button");
     // The list may have been scrolled since the tick, and stays there.
-    next?.querySelector("button")?.focus({ preventScroll: true });
+    button?.focus({ preventScroll: true });
+    // Space was for the row that left.
+    button?.addEventListener(
+      "keydown",
+      (event) => event.key === " " && event.preventDefault(),
+      { signal: aiming.signal }
+    );
   }
 
   // All read before the first one moves, or each would lay out the list again.
@@ -51,12 +64,16 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     const from = leaving.has(id) ? undefined : places.get(id);
     return { from, row, to: row.getBoundingClientRect().top };
   });
-  // For now a press goes to the row that was there when it was aimed,
-  // wherever that row is. Where a row has left, it goes to the one that took
-  // its place, once that's there.
+  // A press goes to the row that was there when it was aimed, wherever that
+  // row is. Where a row has left, it goes to the one that took its place, once
+  // that's there.
   const movedAt = performance.now();
   const handOver = (event: MouseEvent, pressedAt: number) => {
-    const { clientX, clientY } = event;
+    const { clientX, clientY, detail } = event;
+    // A key's click, not the press's own.
+    if (detail === 0) {
+      return;
+    }
     const aimed = moves.find(
       ({ from }) => from && from.top <= clientY && clientY < from.bottom
     );
@@ -77,20 +94,20 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
   const list = moves[0]?.row.closest<HTMLElement>(
     "[data-slot=sidebar-content]"
   );
-  const onPress = ({ timeStamp }: PointerEvent) =>
-    list?.addEventListener("click", (event) => handOver(event, timeStamp), {
-      capture: true,
-      once: true,
-      // Not every press ends in a click: a finger can scroll.
-      signal: AbortSignal.timeout(1000),
-    });
-  list?.addEventListener("pointerdown", onPress, true);
-  // Counted from the first frame that has them move.
-  requestAnimationFrame(() =>
-    setTimeout(
-      () => list?.removeEventListener("pointerdown", onPress, true),
-      AIM_MS
-    )
+  list?.addEventListener(
+    "pointerdown",
+    ({ timeStamp }) => {
+      const press = new AbortController();
+      const once = { capture: true, once: true, signal: press.signal };
+      list.addEventListener(
+        "click",
+        (event) => handOver(event, timeStamp),
+        once
+      );
+      // One that became a scroll has no click, and mustn't take the next's.
+      list.addEventListener("pointerdown", () => press.abort(), once);
+    },
+    { capture: true, signal: aiming.signal }
   );
 
   if (isStill()) {
@@ -130,14 +147,15 @@ export const restartWaitAtom = atom(
     if (get(keptRowsAtom).size === 0 || isTooLate) {
       return;
     }
-    const leaveOrWait = () => {
-      // What's open or dragged can belong to a row that would leave.
-      if (
-        document.querySelector(
-          "[role=dialog], [role=alertdialog], [role=menu], [data-list-row]:active"
-        )
-      ) {
-        leave = setTimeout(leaveOrWait, STAY_MS);
+    const leaveOrWait = (left: number) => {
+      // What's open or dragged can belong to a row that would leave. The wait
+      // is a full one from when it's closed.
+      const isInUse = document.querySelector(
+        "[role=dialog], [role=alertdialog], [role=menu], [data-list-row]:active"
+      );
+      if (isInUse || left > 0) {
+        const next = isInUse ? STAY_MS : left - CHECK_MS;
+        leave = setTimeout(leaveOrWait, CHECK_MS, next);
         return;
       }
       const leaving = new Set(
@@ -162,7 +180,7 @@ export const restartWaitAtom = atom(
     };
     clearTimeout(leave);
     stopFades();
-    leave = setTimeout(leaveOrWait, STAY_MS);
+    leave = setTimeout(leaveOrWait, CHECK_MS, STAY_MS - CHECK_MS);
   }
 );
 
