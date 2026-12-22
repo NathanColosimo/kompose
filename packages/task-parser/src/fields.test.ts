@@ -508,6 +508,7 @@ test.each([
   ["[T:Call May] at [S:ext 2310] for [M:10 min]", "Call May at ext 2310", null],
   ["[T:gym] [R:every shift]", "Gym every shift", null],
   ["[T:rest] [M:a while] [S:tomorrow]", "Rest a while", null],
+  ["[T:standup] [S:Toni] [R:every monday]", "Standup Toni", null],
   [
     "[T:take up the skirt], [D:back on the rack] by [U:half-hour]",
     "Take up the skirt",

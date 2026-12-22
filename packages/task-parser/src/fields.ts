@@ -732,22 +732,45 @@ export function resolvePrepared(given: Labelled): TaskFields {
   return { ...reading.fields, spans };
 }
 
+/** The repeat, the start, and what the start's words say. */
+function readStart(
+  { dueSpan, duePieces, prose, startPieces }: ReturnType<typeof collectFields>,
+  text: string,
+  now: Temporal.ZonedDateTime
+) {
+  const repeatText = cleanField(prose.R);
+  if (!repeatText) {
+    const repeat = weekdayList(startPieces, now);
+    const start = repeat ? null : resolvePieces(startPieces, now);
+    return { repeat, repeatText, start, startSays: repeat ?? start };
+  }
+  const repeatFrom = (startText: string) =>
+    resolveRepeat(
+      repeatText,
+      startText,
+      duePieces,
+      repeatEndCue(dueSpan, text),
+      now
+    );
+  const repeat = repeatFrom(startPieces.text);
+  const start = resolvePieces(startPieces, now);
+  // "Monthly on the last day" needs its start, which can't be read alone.
+  // "Toni" beside "every monday" changes nothing.
+  const usesStart = JSON.stringify(repeatFrom("")) !== JSON.stringify(repeat);
+  return {
+    repeat,
+    repeatText,
+    start,
+    startSays: start ?? (usesStart ? repeat : null),
+  };
+}
+
 /** The fields of prepared spans, and the labels whose words say nothing. */
 function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
   const fields = collectFields(spans, reference, text);
-  const { hasStart, prose, links, startPieces, duePieces, dueSpan } = fields;
+  const { hasStart, prose, links, startPieces, duePieces } = fields;
   const now = scheduleAnchor(fields, reference, defaultDay);
-  const repeatText = cleanField(prose.R);
-  const repeat = repeatText
-    ? resolveRepeat(
-        repeatText,
-        startPieces.text,
-        duePieces,
-        repeatEndCue(dueSpan, text),
-        now
-      )
-    : weekdayList(startPieces, now);
-  const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
+  const { repeat, repeatText, start, startSays } = readStart(fields, text, now);
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
   // time cannot move the deadline to a different day.
@@ -768,7 +791,7 @@ function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
 
   const readings: [labels: Label[], words: string, value: unknown][] = [
     // Without a start of its own, "in 45 to 1 hour" is one made of a length.
-    [hasStart ? ["S"] : ["M", "R"], startPieces.text, anchor],
+    [hasStart ? ["S"] : ["M"], startPieces.text, startSays],
     [["R"], repeatText, repeat],
     [["U"], duePieces.text, due],
     [["M"], lengthText, length],
