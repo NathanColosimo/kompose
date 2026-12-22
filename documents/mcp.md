@@ -1,6 +1,6 @@
 # MCP Server
 
-Lets the user's own AI agents (ChatGPT, Claude, any MCP client) search and manage their Kompose tasks. The agent connects to `https://kompose.dev/api/mcp`, signs the user in with OAuth, and gets six tools.
+Lets the user's own AI agents (ChatGPT, Claude, any MCP client) search and manage their Kompose tasks. The agent connects to `https://kompose.dev/api/mcp`, signs the user in with OAuth, and gets seven tools.
 
 ## How it works
 
@@ -46,7 +46,7 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 
 `packages/api/src/mcp/tools.ts` exposes the app's own procedures as tools: `tool(procedure, meta)` copies a procedure from `taskRouter` / `tagRouter` and adds `mcp.tool()` meta (name, description, annotations). `McpRegistrar` from `@orpc/mcp` registers them on each request's `McpServer`. Inputs, outputs, validation, recurrence handling, realtime sync events, and rate limits are the apps' own; there are no MCP-specific schemas. `/api/mcp` puts the token's user in the context, so the procedures' `requireAuth` works unchanged.
 
-The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task` and `list_tags`.
+The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task`, `reorder_subtasks` and `list_tags`.
 
 - `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
 - `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
   index,
@@ -91,6 +92,11 @@ export const taskTable = pgTable(
     isException: boolean("is_exception").default(false).notNull(),
 
     links: jsonb("links").$type<LinkMeta[]>().notNull().default([]),
+    /** One level only; the rules are in documents/state.md ("Subtasks"). */
+    parentTaskId: uuid("parent_task_id").references(
+      (): AnyPgColumn => taskTable.id,
+      { onDelete: "cascade" }
+    ),
     /** Stored on the series master only. */
     recurrence: jsonb("recurrence").$type<TaskRecurrence | null>(),
 
@@ -101,6 +107,11 @@ export const taskTable = pgTable(
     /** Local HH:mm:ss, combined with startDate for calendar scheduling. */
     startTime: plainTime("start_time"),
     status: taskStatusEnum("status").default("todo").notNull(),
+    /**
+     * Where a subtask sits in its parent's list: lowest first, then oldest
+     * first. Only `tasks.reorderSubtasks` writes it.
+     */
+    subtaskPosition: integer("subtask_position").notNull().default(0),
     title: text("title").notNull(),
     updatedAt: instant("updated_at")
       .notNull()
@@ -120,6 +131,8 @@ export const taskTable = pgTable(
     ),
     // Recurring series edits and regeneration look up occurrences by master.
     index("task_series_master_idx").on(table.seriesMasterId),
+    // Subtask checks and listing a task's subtasks look them up by parent.
+    index("task_parent_task_idx").on(table.parentTaskId),
   ]
 );
 

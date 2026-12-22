@@ -127,6 +127,28 @@ catch-up. On the first event of each replacement stream the client refreshes
 tasks, calendars and day data to cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+## Subtasks
+
+A subtask is an ordinary task whose `parentTaskId` points at another task.
+Checklist items are something else: Markdown lines at the start of the
+notes (`checklist.ts`), with no dates or status of their own.
+
+- **One level, never repeating, same user.** Recurrence would copy one
+  parent's subtasks into every occurrence, so it is refused both ways.
+- **Dates:** a subtask's start and due dates each fall within the parent's,
+  inclusive, and an end the parent leaves unset doesn't bound. The rule is in
+  `@kompose/api/routers/task/subtasks`, which the server and both apps
+  import, so an editor can refuse what the server would.
+- **A write never moves or completes subtasks unless it asks.** A parent's
+  new dates that leave subtasks outside are refused unless the update sends
+  `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update
+  that leaves the parent done finishes its open subtasks. The apps ask the
+  user first, from the cached tasks. A subtask's status never changes its
+  parent's.
+- **Order:** `subtaskPosition`, then `createdAt`. A new subtask keeps the
+  default 0 and `tasks.reorderSubtasks` writes positions below zero, so
+  subtasks added after a reorder follow the reordered ones.
+
 ## Task presentation rules
 
 `deriveTaskPresentation(task, ctx)` is the one

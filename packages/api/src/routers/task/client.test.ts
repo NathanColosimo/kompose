@@ -30,6 +30,7 @@ const occurrence = (
   id,
   isException: false,
   links: [],
+  parentTaskId: null,
   // In the key order Postgres returns jsonb in.
   recurrence:
     id === "first"
@@ -39,6 +40,7 @@ const occurrence = (
   startDate: Temporal.PlainDate.from(startDate),
   startTime: Temporal.PlainTime.from("09:00"),
   status,
+  subtaskPosition: 0,
   title: "Before",
   updatedAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),
   userId: "user",
@@ -113,13 +115,14 @@ async function saveFollowing(
         findMany: ({
           where,
         }: {
-          where: { id: { in: string[] }; userId: string };
+          // The lookup of a task's subtasks has no `id`, and finds none.
+          where: { id?: { in: string[] }; userId: string };
         }) =>
           Effect.sync(() =>
             rows
               .filter(
                 (row) =>
-                  where.id.in.includes(row.id) && row.userId === where.userId
+                  where.id?.in.includes(row.id) && row.userId === where.userId
               )
               .map((row) => ({ ...row, tags: [] }))
           ),
@@ -137,7 +140,8 @@ async function saveFollowing(
           ...(status === "unchanged" ? {} : { status }),
           title: "After",
         },
-        "following"
+        "following",
+        {}
       );
     }).pipe(
       // The fake implements only the Drizzle operations used by these service paths.
