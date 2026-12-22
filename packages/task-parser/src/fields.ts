@@ -258,8 +258,7 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
     span?.label !== "R" &&
     BARE_NUMBER.test(span?.text.trim() ?? "") &&
     // A "#tag" kept in the title isn't one of its words.
-    (!previous ||
-      (previous.label === "T" && !HASHTAG.test(previous.text))) &&
+    (!previous || (previous.label === "T" && !HASHTAG.test(previous.text))) &&
     ONLY_SPACE.test(text.slice(previous?.end ?? 0, span?.start)) &&
     !saysWhen(spans[index + 1])
   );
