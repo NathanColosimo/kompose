@@ -58,6 +58,16 @@ function AlertDialogContent({
         )}
         data-size={size}
         data-slot="alert-dialog-content"
+        onOpenAutoFocus={(event) => {
+          // Enter says yes, as you've just asked for it. Radix focuses Cancel.
+          const action = (
+            event.currentTarget as HTMLElement
+          ).querySelector<HTMLElement>('[data-slot="alert-dialog-action"]');
+          if (action) {
+            event.preventDefault();
+            action.focus();
+          }
+        }}
         {...props}
       />
     </AlertDialogPortal>
@@ -156,6 +166,12 @@ function AlertDialogAction({
       <AlertDialogPrimitive.Action
         className={cn(className)}
         data-slot="alert-dialog-action"
+        onKeyDown={(event) => {
+          // An Enter still held from the button that asked isn't an answer.
+          if (event.repeat) {
+            event.preventDefault();
+          }
+        }}
         {...props}
       />
     </Button>
