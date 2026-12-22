@@ -694,16 +694,29 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
     );
   }
 
+  const occurrenceDates = generateOccurrences(
+    input.recurrence,
+    seriesStartDate
+  );
+  // What's done stays on the day it was done, before the pattern's days. So
+  // does a task whose pattern has no day left.
+  const isDone = (input.status ?? task.status) === "done";
+  if (
+    !occurrenceDates[0] ||
+    (isDone && !occurrenceDates[0].equals(seriesStartDate))
+  ) {
+    occurrenceDates.unshift(seriesStartDate);
+  }
   const [first, ...later] = buildOccurrenceRowsFromTask({
     input,
-    occurrenceDates: generateOccurrences(input.recurrence, seriesStartDate),
+    occurrenceDates,
     seriesMasterId: task.id,
     seriesStartDate,
     task,
     userId,
   });
 
-  // The task becomes the series master, on the pattern's first day.
+  // The task becomes the series master, on the first of those days.
   const updatedMaster = yield* dbUpdate(userId, task.id, {
     ...input,
     ...(first && { dueDate: first.dueDate, startDate: first.startDate }),
@@ -733,7 +746,7 @@ const changeRepeat = Effect.fn("changeRepeat")(function* (
   );
   return input.recurrence
     ? yield* convertToRecurring(userId, task, input)
-    : yield* dbUpdate(userId, task.id, input);
+    : yield* dbUpdate(userId, task.id, { ...input, seriesMasterId: null });
 });
 
 /** Handle scope=following update for recurring task */

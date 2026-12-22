@@ -10,7 +10,7 @@ import { getTableName } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
-import type { TaskChanges } from "./contract";
+import type { TaskChanges, UpdateScope } from "./contract";
 
 // Exercise the real service against an in-memory database boundary.
 class MemoryDatabase extends Context.Service<MemoryDatabase, unknown>()(
@@ -57,8 +57,8 @@ const occurrence = (
 let stored = (): TaskSelect[] => [];
 
 /** Edits the first occurrence and every later one; "unchanged" sends no status for a done first occurrence. */
-async function saveFollowing(
-  recurrence: TaskRecurrence | undefined,
+const saveFollowing = (
+  recurrence: TaskRecurrence | null | undefined,
   status: "todo" | "done" | "unchanged" = "done",
   before = [
     occurrence("first", "2026-11-10", status === "done" ? "todo" : "done"),
@@ -66,8 +66,38 @@ async function saveFollowing(
     occurrence("third", "2026-11-12", "done"),
   ],
   changes: TaskChanges = {}
+) =>
+  saveEdit(before, "first", {
+    ...changes,
+    recurrence,
+    ...(status === "unchanged" ? {} : { status }),
+    title: "After",
+  });
+
+/** The tasks after an edit to the one with `editedId`. */
+const saveEdit = (
+  before: TaskSelect[],
+  editedId: string,
+  changes: TaskChanges,
+  // As the apps send it.
+  scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this"
+) =>
+  withTasks(before, (service) =>
+    service.updateTask("user", editedId, changes, scope, {})
+  );
+
+/** The tasks after `act`. The first one has a tag. */
+async function withTasks(
+  before: TaskSelect[],
+  act: (
+    service: Effect.Success<typeof TaskService.make>
+  ) => Effect.Effect<
+    unknown,
+    unknown,
+    Context.Service.Identifier<typeof Database>
+  >
 ) {
-  let rows = before;
+  let rows = [...before];
   stored = () => rows;
   let taskTags = [{ tagId: "home", taskId: "first" }];
   const withTags = (row: TaskSelect) => ({
@@ -138,7 +168,14 @@ async function saveFollowing(
           }),
       }),
     }),
-    transaction: (save: () => Effect.Effect<unknown>) => save(),
+    transaction: (save: () => Effect.Effect<unknown>) => {
+      const kept = [...rows];
+      return Effect.onError(save(), () =>
+        Effect.sync(() => {
+          rows = kept;
+        })
+      );
+    },
     query: {
       taskTable: {
         findMany: ({
@@ -161,19 +198,7 @@ async function saveFollowing(
   await Effect.runPromise(
     Effect.gen(function* () {
       const service = yield* TaskService.make;
-      yield* service.updateTask(
-        "user",
-        "first",
-        {
-          ...changes,
-          recurrence,
-          ...(status === "unchanged" ? {} : { status }),
-          title: "After",
-        },
-        // As the apps send it.
-        before[0]?.seriesMasterId ? "following" : "this",
-        {}
-      );
+      yield* act(service);
     }).pipe(
       // The fake implements only the Drizzle operations used by these service paths.
       Effect.provideService(
@@ -343,6 +368,116 @@ test("A single task given a pattern moves to its first day, and its days get its
     "2026-11-14",
     "2026-11-19",
   ]);
+});
+
+/** A Tuesday. */
+const gym = {
+  ...occurrence("first", "2026-11-10", "done"),
+  dueDate: Temporal.PlainDate.from("2026-11-11"),
+  isException: true,
+};
+const threeTimes = (...byDay: ("MO" | "TH" | "WE")[]): TaskRecurrence => ({
+  byDay,
+  count: 3,
+  freq: "WEEKLY",
+  interval: 1,
+});
+test.each<{ before: TaskSelect[]; what: string }>([
+  {
+    before: [gym, occurrence("second", "2026-11-12", "todo")],
+    what: "of a series",
+  },
+  {
+    before: [{ ...gym, recurrence: null, seriesMasterId: null }],
+    what: "on its own",
+  },
+])(
+  "A done task $what stays on its day when it gets a pattern of other days",
+  async ({ before }) => {
+    const rows = await saveFollowing(
+      threeTimes("MO", "WE"),
+      "unchanged",
+      before
+    );
+    expect(lines(rows)).toEqual([
+      "2026-11-10 After done home",
+      "2026-11-11 After todo home",
+      "2026-11-16 After todo home",
+      "2026-11-18 After todo home",
+    ]);
+    expect(rows[0]).toMatchObject({ dueDate: gym.dueDate, id: "first" });
+  }
+);
+
+/** Its day isn't one of the pattern's. */
+const doneFirst = () =>
+  saveEdit([gym], "first", { recurrence: threeTimes("MO", "WE") });
+const later = ["2026-11-11 todo", "2026-11-16 todo", "2026-11-18 todo"];
+const days = (rows: TaskSelect[]) =>
+  rows.map(({ startDate, status }) => `${startDate} ${status}`).sort();
+
+test.each<{
+  after: string[];
+  changes: TaskChanges;
+  scope: UpdateScope;
+  what: string;
+}>([
+  {
+    after: ["2026-11-10 todo", ...later],
+    changes: { status: "todo" },
+    scope: "this",
+    what: "stays there when it's unticked",
+  },
+  {
+    after: ["2026-11-10 done", ...later],
+    changes: { recurrence: threeTimes("MO", "WE"), title: "After" },
+    scope: "following",
+    what: "leaves every day where it is when all get other words",
+  },
+  {
+    after: [
+      "2026-11-10 done",
+      "2026-11-12 todo",
+      "2026-11-19 todo",
+      "2026-11-26 todo",
+    ],
+    changes: { recurrence: threeTimes("TH") },
+    scope: "following",
+    what: "stays there when the pattern changes again",
+  },
+  {
+    after: ["2026-11-12 todo", "2026-11-19 todo", "2026-11-26 todo"],
+    changes: { recurrence: threeTimes("TH"), status: "todo" },
+    scope: "following",
+    what: "is the first of the days when it's unticked and the pattern changes",
+  },
+])(
+  "A done task that leads a series $what",
+  async ({ after, changes, scope }) => {
+    const rows = await saveEdit(await doneFirst(), "first", changes, scope);
+    expect(days(rows)).toEqual(after);
+  }
+);
+
+test("Deleting only the done task that leads a series leaves the later days, which still change together", async () => {
+  const left = await withTasks(await doneFirst(), (service) =>
+    service.deleteTask("user", "first", "this")
+  );
+  expect(days(left)).toEqual(later);
+  // The editors find no pattern any more, and send none.
+  const changes = { recurrence: null, title: "After" };
+  const rows = await saveEdit(left, String(left[0]?.id), changes, "following");
+  expect(lines(rows)).toEqual(
+    later.map((day) => `${day.replace(" ", " After ")} `)
+  );
+});
+
+test("A cleared pattern takes a task sent back whole out of its series", async () => {
+  const [first] = await saveFollowing(null, "todo", undefined, {
+    isException: false,
+    seriesMasterId: "first",
+  });
+  expect(first).toMatchObject({ recurrence: null, seriesMasterId: null });
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
