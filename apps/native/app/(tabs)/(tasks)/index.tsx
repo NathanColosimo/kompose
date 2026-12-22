@@ -29,6 +29,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -47,7 +48,7 @@ import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
-import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { UNDO_NOTICE_HEIGHT, UndoNotice } from "@/components/ui/undo-notice";
 import { listName } from "@/components/workspace/list-rail";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import {
@@ -304,7 +305,7 @@ function TaskRows({
   today,
 }: {
   actions: TaskRowActions;
-  completing: ReadonlySet<string>;
+  completing: ReadonlyMap<string, Task>;
   hiddenTagId: string | null;
   isShown: boolean;
   items: TaskListItem[];
@@ -326,7 +327,7 @@ function TaskRows({
   const row = (task: Task) => (
     <TaskRow
       actions={actions}
-      completing={completing.has(task.id)}
+      completing={completing.get(task.id) === task}
       hiddenTagId={hiddenTagId}
       onShowButtons={onShowButtons}
       search={search}
@@ -434,7 +435,7 @@ function TaskList({
   swap,
 }: {
   actions: TaskRowActions;
-  completing: ReadonlySet<string>;
+  completing: ReadonlyMap<string, Task>;
   isShown: boolean;
   /** "inbox", "today", "upcoming", or a tag's ID. */
   list: string;
@@ -756,8 +757,7 @@ export default function TasksScreen() {
     });
   }
 
-  const { completeAll, completing, isNoticeShown, toggleDone, undoNotice } =
-    useTaskTicks();
+  const { completeAll, completing, toggleDone } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
@@ -799,10 +799,12 @@ export default function TasksScreen() {
     task: Task,
     startDate: Temporal.PlainDate | null,
     // A parent's new day can leave subtasks outside it, which asks first.
-    send = updateTaskOrAsk
+    send = updateTaskOrAsk,
+    offersUndo: string | true = true
   ) {
     send({
       id: task.id,
+      offersUndo,
       scope: "this",
       task: startDate ? { startDate } : { startDate: null, startTime: null },
     });
@@ -810,7 +812,9 @@ export default function TasksScreen() {
 
   const actions: TaskRowActions = {
     onDelete: (task) =>
-      askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
+      askDeleteTask(task, (scope) =>
+        remove({ id: task.id, offersUndo: true, scope })
+      ),
     onMoveTo: moveTo,
     onSelect: (task) => {
       rowShowingButtons.current?.close();
@@ -829,6 +833,7 @@ export default function TasksScreen() {
   // render has the compiler build `actions` again on every render.
   function tagSelected(tagId: string, isOnAll: boolean) {
     setSelected(null);
+    const offersUndo = uuidv7();
     for (const task of selectedTasks) {
       const others = task.tags.flatMap((tag) =>
         tag.id === tagId ? [] : [tag.id]
@@ -837,6 +842,7 @@ export default function TasksScreen() {
       if (isOnAll || others.length === task.tags.length) {
         update({
           id: task.id,
+          offersUndo,
           scope: "this",
           task: { tagIds: isOnAll ? others : [...others, tagId] },
         });
@@ -846,18 +852,25 @@ export default function TasksScreen() {
 
   function deleteSelected() {
     const count = selectedTasks.length;
+    const repeating = selectedTasks.filter((task) => task.seriesMasterId);
+    let message = "You can undo this right after.";
+    if (repeating.length > 0) {
+      message =
+        repeating.length === count
+          ? "This can't be undone. A repeating task loses this occurrence only."
+          : "You can undo this right after, except for repeating tasks, which lose this occurrence only.";
+    }
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
-      selectedTasks.some((task) => task.seriesMasterId)
-        ? "This can't be undone. A repeating task loses this occurrence only."
-        : "This can't be undone.",
+      message,
       [
         { style: "cancel", text: "Cancel" },
         {
           onPress: () => {
             setSelected(null);
+            const offersUndo = uuidv7();
             for (const task of selectedTasks) {
-              remove({ id: task.id, scope: "this" });
+              remove({ id: task.id, offersUndo, scope: "this" });
             }
           },
           style: "destructive",
@@ -873,7 +886,8 @@ export default function TasksScreen() {
       <ScrollView
         automaticallyAdjustKeyboardInsets={isSearchOpen}
         contentContainerStyle={{
-          paddingBottom: 24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+          // Kept with no notice shown, or its leaving would move the list.
+          paddingBottom: 24 + UNDO_NOTICE_HEIGHT,
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -969,7 +983,7 @@ export default function TasksScreen() {
 
       <TaskComposer list={list} onShowList={setPicked} ref={composer} />
 
-      {undoNotice}
+      {selected ? null : <UndoNotice />}
 
       <TasksHeader
         isAllSelected={isAllSelected}
@@ -1003,8 +1017,9 @@ export default function TasksScreen() {
             setSelected(null);
             // One question can wait at a time, so tasks moved together
             // don't ask: the server refuses a parent it would have asked for.
+            const offersUndo = uuidv7();
             for (const task of selectedTasks) {
-              moveTo(task, date, update);
+              moveTo(task, date, update, offersUndo);
             }
           }}
           onTag={tagSelected}

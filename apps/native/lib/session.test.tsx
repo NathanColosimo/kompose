@@ -90,6 +90,7 @@ mock.module("@/components/ui/alert", () => ({
   AlertTitle: mock(),
 }));
 mock.module("@/components/ui/text", () => ({ Text: () => null }));
+mock.module("@/components/ui/undo-notice", () => ({ undoNotice: {} }));
 mock.module("@/components/workspace/inspector", () => ({
   InspectorStack: Stack,
 }));

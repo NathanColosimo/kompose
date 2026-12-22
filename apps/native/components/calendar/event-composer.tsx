@@ -27,7 +27,7 @@ import {
   useComposer,
 } from "@/components/composer";
 import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
-import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
+import { undoNotice } from "@/components/ui/undo-notice";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
@@ -56,15 +56,6 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = { edits: {}, without: new Set() };
 
-/** What the notice after an Add says, and what Undo and a tap on it need. */
-interface Added {
-  calendar: CalendarIdentifier;
-  created: Promise<GoogleEvent | null>;
-  detail: string;
-  message: string;
-  takeBack: () => void;
-}
-
 const DELETE_FAILED = "Couldn't take the event back.";
 
 /** Mounted with the calendar and hidden, so opening it builds nothing. */
@@ -83,7 +74,6 @@ export function EventComposer({
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
   const { deleteEvent } = useGoogleEventMutations();
   const composer = useComposer();
-  const added = useUndoNotice<Added>();
 
   const [start, setStart] = React.useState<{
     day: Temporal.PlainDate;
@@ -127,19 +117,24 @@ export function EventComposer({
       onCreate: (event, title, created, takeBack) => {
         const day = formatDayLabel(event.startDate, today);
         const next = {
-          calendar: event.calendar,
-          created,
           detail:
             event.allDay || !event.startTime
               ? day
               : `${day} ${formatPlainTime(event.startTime)}`,
+          isKeyboardLeaving: true,
           message: `Added “${title}”`,
-          takeBack,
+          onOpen: () => openAdded(event.calendar, created),
+          openHint: "Opens the event",
+          undo: () => {
+            takeBack();
+            undo(event.calendar, created);
+          },
+          undoHint: "Deletes the event",
         };
-        added.show(next);
+        undoNotice.show(next);
         created.then((made) => {
           if (!made) {
-            added.hide(next);
+            undoNotice.hide(next);
           }
         });
         onAdded(event);
@@ -169,7 +164,6 @@ export function EventComposer({
     at.current = slot;
     setEdits(next.edits);
     setWithout(next.without);
-    added.hide();
     setStart({ day, minutes });
     composer.open();
   }
@@ -178,14 +172,13 @@ export function EventComposer({
     openAtSlot: (day, minutes) => open(day, minutes, `${day} ${minutes}`),
   }));
 
-  function undo(event: Added) {
-    added.hide();
+  function undo(from: CalendarIdentifier, made: Promise<GoogleEvent | null>) {
+    undoNotice.hide();
     isAdded.current = false;
-    event.takeBack();
-    event.created.then((created) => {
+    made.then((created) => {
       if (created) {
         deleteEvent.mutate({
-          ...event.calendar,
+          ...from,
           eventId: created.id,
           failureMessage: DELETE_FAILED,
           // A repeating event goes with every time it would have come.
@@ -195,12 +188,15 @@ export function EventComposer({
     });
   }
 
-  function openAdded(event: Added) {
-    added.hide();
-    event.created.then((created) => {
+  function openAdded(
+    from: CalendarIdentifier,
+    made: Promise<GoogleEvent | null>
+  ) {
+    undoNotice.hide();
+    made.then((created) => {
       if (created) {
         setEventEditorDraft(
-          draftFromEvent({ ...event.calendar, event: created }, timeZone)
+          draftFromEvent({ ...from, event: created }, timeZone)
         );
         router.push("/event");
       }
@@ -245,91 +241,77 @@ export function EventComposer({
         )
     );
   const repeatWords = repeat.read && repeat.words;
-  const { notice } = added;
   const calendarChoice = calendarMenu.options.find(
     (option) => option.value === calendarMenu.value
   );
 
   return (
-    <>
-      {notice ? (
-        <UndoNotice
-          isKeyboardLeaving
-          notice={notice}
-          onDismiss={added.hide}
-          onOpen={() => openAdded(notice)}
-          onUndo={() => undo(notice)}
-          openHint="Opens the event"
-          undoHint="Deletes the event"
-        />
-      ) : null}
-      <Composer
-        addLabel="Add event"
-        canAdd={canSave}
-        composer={composer}
-        fieldLabel="New event"
-        onAdd={save}
-        onChangeText={(text) => {
-          setEdits((current) => ({ ...current, summary: text }));
-          // An emptied field starts a new event: what was taken off the
-          // last one's reading is read again.
-          if (!text.trim()) {
-            setWithout(new Set());
-          }
-        }}
-        onExpand={expand}
-        onExpandPressIn={prepareExpand}
-        placeholder={EVENT_TITLE_EXAMPLE}
-        value={summary}
-      >
-        <FormTitleReading saved={savedTitle} typed={summary}>
-          <ComposerChips>
+    <Composer
+      addLabel="Add event"
+      canAdd={canSave}
+      composer={composer}
+      fieldLabel="New event"
+      onAdd={save}
+      onChangeText={(text) => {
+        setEdits((current) => ({ ...current, summary: text }));
+        // An emptied field starts a new event: what was taken off the
+        // last one's reading is read again.
+        if (!text.trim()) {
+          setWithout(new Set());
+        }
+      }}
+      onExpand={expand}
+      onExpandPressIn={prepareExpand}
+      placeholder={EVENT_TITLE_EXAMPLE}
+      value={summary}
+    >
+      <FormTitleReading saved={savedTitle} typed={summary}>
+        <ComposerChips>
+          <ComposerChip
+            label={describeWhen(draft, timeZone)}
+            leading={<ComposerChipIcon as={CalendarClock} />}
+            onRemove={
+              readsWhen
+                ? () =>
+                    setWithout((current) =>
+                      new Set(current).add("start").add("duration")
+                    )
+                : undefined
+            }
+          />
+          {repeatWords ? (
             <ComposerChip
-              label={describeWhen(draft, timeZone)}
-              leading={<ComposerChipIcon as={CalendarClock} />}
-              onRemove={
-                readsWhen
-                  ? () =>
-                      setWithout((current) =>
-                        new Set(current).add("start").add("duration")
-                      )
-                  : undefined
+              label={repeatWords}
+              leading={<ComposerChipIcon as={Repeat} />}
+              onRemove={() =>
+                setWithout((current) => new Set(current).add("repeat"))
               }
             />
-            {repeatWords ? (
-              <ComposerChip
-                label={repeatWords}
-                leading={<ComposerChipIcon as={Repeat} />}
-                onRemove={() =>
-                  setWithout((current) => new Set(current).add("repeat"))
-                }
-              />
-            ) : null}
-            {calendarChoice ? (
-              <ChoiceMenu {...calendarMenu}>
-                <View
-                  accessibilityLabel="Calendar"
-                  accessibilityRole="button"
-                  accessibilityValue={{ text: calendarChoice.label }}
-                  accessible
-                  className={COMPOSER_CHIP}
-                >
-                  <ComposerChipFace
-                    label={calendarChoice.label}
-                    leading={
-                      <View
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: calendarChoice.color }}
-                      />
-                    }
-                    trailing={ChevronsUpDown}
-                  />
-                </View>
-              </ChoiceMenu>
-            ) : null}
-          </ComposerChips>
-        </FormTitleReading>
-      </Composer>
-    </>
+          ) : null}
+          {calendarChoice ? (
+            <ChoiceMenu {...calendarMenu}>
+              <View
+                accessibilityLabel="Calendar"
+                accessibilityRole="button"
+                accessibilityValue={{ text: calendarChoice.label }}
+                accessible
+                className={COMPOSER_CHIP}
+              >
+                <ComposerChipFace
+                  label={calendarChoice.label}
+                  leading={
+                    <View
+                      className="size-2.5 rounded-full"
+                      style={{ backgroundColor: calendarChoice.color }}
+                    />
+                  }
+                  trailing={ChevronsUpDown}
+                />
+              </View>
+            </ChoiceMenu>
+          ) : null}
+        </ComposerChips>
+      </FormTitleReading>
+    </Composer>
   );
 }

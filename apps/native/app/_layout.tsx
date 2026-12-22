@@ -23,6 +23,7 @@ import { SocialAuthButtons } from "@/components/social-auth-buttons";
 import { TaskQuestionAlerts } from "@/components/tasks/task-question-alerts";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { undoNotice } from "@/components/ui/undo-notice";
 import { InspectorStack } from "@/components/workspace/inspector";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { useWidgetSync } from "@/hooks/use-widget-sync";
@@ -204,6 +205,7 @@ const stateConfig: StateConfig = {
     Alert.alert(errorMessage(error));
   },
   orpc,
+  undoNotice,
 };
 
 function SessionProviders({ children }: { children: React.ReactNode }) {

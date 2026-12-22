@@ -23,6 +23,8 @@ const KEYS: Record<string, Key[]> = {
   today: [["t"]],
   inbox: [["i"]],
   sidebar: [["l"]],
+  // Not while typing: the field has its own.
+  undo: [["z", "command"]],
   previous: [["left"]],
   next: [["right"]],
   "previous-day": [["left", "shift"]],

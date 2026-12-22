@@ -1,3 +1,4 @@
+import { undoLastAtom } from "@kompose/state/atoms/undo";
 import type { NavigatorContentProps } from "expo-router";
 import { createStandardRouterNavigator, TabRouter } from "expo-router";
 // Expo Router's own tabs add the tabs not yet opened to the state this way,
@@ -43,7 +44,7 @@ import { Avatar } from "@/components/settings/settings-list";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { NoticeHost } from "@/components/ui/undo-notice";
+import { UndoNotice } from "@/components/ui/undo-notice";
 import { authClient } from "@/lib/auth-client";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT_CSS } from "@/lib/easing";
@@ -77,7 +78,7 @@ const FOOTER_HEIGHT = 57;
 const CARD_MAX_WIDTH = 620;
 const CARD_MAX_HEIGHT = 660;
 /** How wide a notice is over the calendar, at most. */
-const NOTICE_MAX_WIDTH = 480;
+const NOTICE_MAX_WIDTH = 448;
 
 /** The sidebar's width, the rail's included; the inspector is as wide. */
 export function sidebarWidth(windowWidth: number) {
@@ -482,6 +483,7 @@ function useWorkspaceShortcuts(
 ) {
   const setPicked = useSetAtom(pickedListAtom);
   const setTaskSearch = useSetAtom(taskSearchAtom);
+  const undoLast = useSetAtom(undoLastAtom);
   // As the rail picks a list: a search left in the sidebar ends.
   const showList = (list: string) => () => {
     setPicked(list);
@@ -497,6 +499,7 @@ function useWorkspaceShortcuts(
     },
     sidebar: sidebar.toggle,
     today: showList("today"),
+    undo: undoLast,
   });
   useShortcuts(
     settings.isOpen ? { close: settings.close } : {},
@@ -578,7 +581,7 @@ function WorkspaceContent({
     window.width - inspectorWidth - 64
   );
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
-  const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
+  const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth - 32);
   useWorkspaceShortcuts(sidebar, {
     close: closeCard,
     isOpen: focused === "(settings)",
@@ -603,12 +606,7 @@ function WorkspaceContent({
   ]);
 
   return (
-    <NoticeHost
-      style={{
-        left: besideWidth + (shownWidth - noticeWidth) / 2,
-        width: noticeWidth,
-      }}
-    >
+    <>
       {/* The sidebar comes after the calendar, so it is drawn over it
           where it overlays it. */}
       <View className="bg-background flex-1">
@@ -693,7 +691,13 @@ function WorkspaceContent({
         ) : null}
         <CalendarsPopover />
       </View>
-    </NoticeHost>
+      <UndoNotice
+        column={{
+          left: besideWidth + (shownWidth - noticeWidth) / 2,
+          width: noticeWidth,
+        }}
+      />
+    </>
   );
 }
 

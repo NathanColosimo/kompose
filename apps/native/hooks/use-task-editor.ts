@@ -194,6 +194,8 @@ export function useTaskEditor({
     updateTaskOrAsk({
       ...edited,
       id: target.id,
+      // Done closes the page, and can take the task off its list.
+      offersUndo: statusChanged,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
@@ -274,7 +276,12 @@ export function useTaskEditor({
     }
     const status = draft.status === "done" ? "todo" : "done";
     if (!hasChanges) {
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
+      updateTaskOrAsk({
+        id: task.id,
+        offersUndo: true,
+        scope: "this",
+        task: { status },
+      });
       onClose();
       return;
     }
@@ -298,7 +305,7 @@ export function useTaskEditor({
     }
     const { id } = task;
     askDeleteTask(task, (scope) => {
-      deleteTask.mutate({ id, scope });
+      deleteTask.mutate({ id, offersUndo: true, scope });
       onClose();
     });
   }
