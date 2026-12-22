@@ -267,7 +267,13 @@ function WeekRow({
     setKept((current) => [...current, layout]);
     return () => setKept((current) => current.filter((it) => it !== layout));
   };
-  const { bars, days } = weekBars(week, drawn.items, drawn.lines, month);
+  const { bars, days } = weekBars(
+    week,
+    drawn.items,
+    drawn.lines,
+    month,
+    kept[0] && items
+  );
   const lineTop = (line: number) =>
     NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
   // Over the whole row (the row is its positioned parent), in its first
