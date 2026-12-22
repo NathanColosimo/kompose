@@ -18,6 +18,7 @@ import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
 } from "@kompose/state/task-search-routing";
+import { formatPlannedDay } from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
 import {
   CalendarClockIcon,
@@ -36,7 +37,6 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
@@ -68,10 +68,7 @@ function TaskLocationIndicator({
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
         <CalendarIcon className="size-3.5" />
-        {formatPlainDate(destination.date, {
-          day: "numeric",
-          month: "short",
-        })}
+        {formatPlannedDay(destination.date, today)}
       </span>
     );
   }
@@ -79,7 +76,7 @@ function TaskLocationIndicator({
   if (destination.kind === "sidebar" && destination.view === "today") {
     // An overdue task opens in Today, whatever day it was planned for.
     const date = task.status === "done" ? destination.date : task.startDate;
-    const label = date ? formatSidebarDateLabel(date, today) : "Today";
+    const label = date ? formatPlannedDay(date, today) : "Today";
 
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
@@ -175,28 +172,6 @@ function TaskSearchResult({
       />
     </CommandItem>
   );
-}
-
-function formatSidebarDateLabel(
-  date: Temporal.PlainDate,
-  today: Temporal.PlainDate
-) {
-  const dayOffset = today.until(date, { largestUnit: "day" }).days;
-
-  if (dayOffset === 0) {
-    return "Today";
-  }
-  if (dayOffset === 1) {
-    return "Tomorrow";
-  }
-  if (dayOffset === -1) {
-    return "Yesterday";
-  }
-
-  return formatPlainDate(date, {
-    day: "numeric",
-    month: "short",
-  });
 }
 
 export function selectLocalTask(

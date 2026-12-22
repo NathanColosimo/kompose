@@ -17,8 +17,9 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 ## Search Tasks Behavior
 
 - An empty search shows open tasks. Typing also finds completed tasks. Both exclude recurring tasks so a series cannot fill the results.
-- Each result shows where it opens: the calendar (with its date), Today (or
-  Tomorrow, Yesterday, a date), or Inbox.
+- Each result shows where it opens: the calendar or the day's list, with the
+  day as the task lists write it, or Inbox. An overdue task opens in Today, but
+  shows the day it was planned for.
 - Selecting a task resolves one destination before opening anything
   (`deriveTaskPresentation`; the rules are in
   [state.md](./state.md#task-presentation-rules)). A task on the calendar

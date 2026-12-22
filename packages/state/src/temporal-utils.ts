@@ -259,7 +259,7 @@ function relativeDayWord(daysAway: 0 | 1, locale?: string): string {
  * within the coming week ("Sat"), else the date ("Nov 21"), so tasks a week
  * apart never read the same.
  */
-function formatPlannedDay(
+export function formatPlannedDay(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate,
   locale?: string
