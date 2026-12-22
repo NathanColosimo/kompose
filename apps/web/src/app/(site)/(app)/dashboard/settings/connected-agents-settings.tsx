@@ -6,6 +6,7 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  RemoveButton,
   SettingsEmpty,
   SettingsRow,
   SettingsRowSkeleton,
@@ -53,19 +54,19 @@ export function ConnectedAgentsSettings() {
       {agents.map((agent) => (
         <SettingsRow
           action={
-            <Button
-              className="hover:bg-destructive/10 hover:text-destructive"
+            <RemoveButton
+              description="It will immediately lose access to your tasks."
               disabled={revokeAgent.isPending}
-              onClick={() => revoke(agent.clientId, agent.name)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {revokeAgent.isPending && revokeAgent.variables === agent.clientId
-                ? "Removing…"
-                : "Remove"}
-              <span className="sr-only"> {agent.name}</span>
-            </Button>
+              label="Remove"
+              name={agent.name}
+              onConfirm={() => revoke(agent.clientId, agent.name)}
+              pendingLabel={
+                revokeAgent.isPending &&
+                revokeAgent.variables === agent.clientId
+                  ? "Removing…"
+                  : null
+              }
+            />
           }
           detail={`Connected ${new Date(agent.connectedAt).toLocaleDateString()}`}
           image={agent.icon}
