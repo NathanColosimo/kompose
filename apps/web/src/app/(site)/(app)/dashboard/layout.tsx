@@ -14,6 +14,7 @@ import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
+import { ShortcutsDialog } from "@/components/hotkeys/shortcuts-dialog";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
@@ -198,6 +199,7 @@ export default function DashboardLayout({
         <CalendarDndProvider>
           <CalendarHotkeys />
           <CommandBar />
+          <ShortcutsDialog />
           <TaskQuestionDialog />
           <TaskParserPreload />
           <SidebarLeft />

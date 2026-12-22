@@ -7,6 +7,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { SHORTCUTS } from "@/components/hotkeys/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -217,7 +218,7 @@ function CreationChooser({
       ?.focus({ preventScroll: true });
 
   useHotkeys(
-    "mod+enter",
+    SHORTCUTS.Editing.save.keys,
     (e) => {
       e.preventDefault();
       handleSave();
