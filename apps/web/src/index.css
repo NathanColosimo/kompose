@@ -270,6 +270,9 @@
     &:has(.phone-sheet-actions:first-child) {
       scroll-padding-block: 4rem 0.5rem;
     }
+    /* Over a keyboard, Safari leaves a strip of page in sight for its address
+       bar. The sheet's own color fills it. */
+    --tw-ring-offset-shadow: 0 min(100px, var(--keyboard)) 0 var(--popover);
     cursor: auto;
     border-radius: 1rem 1rem 0 0;
     translate: none;
@@ -297,6 +300,9 @@
     &[data-state="closed"] {
       transition: none;
       animation: sheet-out 200ms var(--sheet-ease) forwards;
+      @media (prefers-reduced-motion: reduce) {
+        animation-name: none;
+      }
     }
   }
 }

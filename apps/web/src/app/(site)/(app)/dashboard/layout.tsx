@@ -106,18 +106,28 @@ export default function DashboardLayout({
     if (!(isPhone && viewport)) {
       return;
     }
+    // Safari also scrolls the page to show the field, which would lift the
+    // sheet twice. Pinched, its scrolling is someone looking around.
+    const holdPage = () => {
+      if (viewport.scale === 1 && document.querySelector(".phone-sheet")) {
+        window.scrollTo(0, 0);
+      }
+    };
     const updateHeight = () => {
       // Pinching shrinks the viewport too; its scale makes up for that.
       const height = Math.round(viewport.height * viewport.scale);
       document.body.style.setProperty("--visible-height", `${height}px`);
+      holdPage();
       // The field typed in can end up under the keyboard or the buttons.
       document
         .querySelector(".phone-sheet :focus")
         ?.scrollIntoView({ block: "nearest" });
     };
     viewport.addEventListener("resize", updateHeight);
+    viewport.addEventListener("scroll", holdPage);
     return () => {
       viewport.removeEventListener("resize", updateHeight);
+      viewport.removeEventListener("scroll", holdPage);
       document.body.style.removeProperty("--visible-height");
     };
   }, [isPhone]);
