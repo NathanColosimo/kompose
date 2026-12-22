@@ -48,11 +48,16 @@ export function useDiscardQuestion(close: Exit) {
     leave,
     /** For Radix's `onEscapeKeyDown` and `onInteractOutside`. */
     onLeave(e: Event) {
-      e.preventDefault();
       // The first Escape on an open list of places closes only the list.
       const isListOpen =
+        e instanceof KeyboardEvent &&
         document.activeElement?.hasAttribute("data-popup-open");
-      if (!(e instanceof KeyboardEvent && isListOpen)) {
+      // Prevented when nothing is asked, Radix would take focus back from
+      // what a click or Cmd+K has just given it to.
+      if (isListOpen || close.hasChanges()) {
+        e.preventDefault();
+      }
+      if (!isListOpen) {
         leave();
       }
     },
