@@ -59,6 +59,7 @@ import {
   sidebarDraggingAtom,
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { useWorkspaceRole } from "@/lib/layout";
@@ -745,6 +746,7 @@ export default function TasksScreen() {
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectionBarRoom = useSelectionBarRoom(selected !== null);
+  useBack(selected !== null, () => setSelected(null));
   const selectedTasks = selected
     ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
     : [];
