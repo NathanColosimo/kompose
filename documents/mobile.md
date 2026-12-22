@@ -357,6 +357,8 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   not a `Platform.OS` branch in shared code. Its exports are typed
   `typeof Ios.X`, so the two take the same props, except where iOS's is
   React Native's own.
+  The two need the same extension: given `x.ts` and `x.android.tsx`, Metro
+  takes `x.ts` on Android too.
 - **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
   a file that has an `.android.tsx` next to it.
 - **A text field is `components/ui/text-input`'s,** not React Native's:

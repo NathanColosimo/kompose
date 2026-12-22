@@ -11,7 +11,7 @@ import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import { Plus, Smartphone, Utensils } from "lucide-react-native";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { z } from "zod";
 import { FormSection } from "@/components/form/form";
 import {
@@ -25,6 +25,7 @@ import {
   SettingsRow,
 } from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
+import { Alert } from "@/lib/alert";
 import { orpc } from "@/utils/orpc";
 
 type Connections = ReturnType<typeof usePluginConnections>;

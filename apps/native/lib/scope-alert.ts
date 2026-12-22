@@ -19,7 +19,7 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert } from "@/lib/alert";
 
 /**
  * An alert can't grey a button out, so pass only the scopes the action can

@@ -1,0 +1,225 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { TextInputInstance } from "react-native";
+import {
+  AppState,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { Text } from "@/components/ui/text";
+import { useColor } from "@/hooks/use-color";
+import { cn } from "@/lib/utils";
+
+interface Button {
+  disabled?: boolean;
+  /** Gets what was typed, in the shape iOS gives it for each `prompt`. */
+  onPress?: (typed?: unknown) => void;
+  style?: "cancel" | "default" | "destructive";
+  text: string;
+}
+
+interface Question {
+  buttons: Button[];
+  message?: string;
+  /** The fields to fill in, by iOS's name for them. */
+  prompt?: "login-password" | "secure-text";
+  title: string;
+}
+
+/** The last one is on screen. */
+let questions: readonly Question[] = [];
+let redraw: (() => void) | null = null;
+
+function setQuestions(next: readonly Question[]) {
+  questions = next;
+  redraw?.();
+}
+
+function subscribe(onChange: () => void) {
+  redraw = onChange;
+  return () => {
+    redraw = null;
+  };
+}
+
+/**
+ * React Native's own alert draws three buttons at most on Android and drops
+ * the rest, Cancel among them. It has no `prompt` there.
+ */
+export const Alert = {
+  alert(title: string, message?: string, buttons?: Button[]) {
+    setQuestions([
+      ...questions,
+      { buttons: buttons ?? [{ text: "OK" }], message, title },
+    ]);
+  },
+  prompt(
+    title: string,
+    message: string,
+    buttons: Button[],
+    prompt: Question["prompt"]
+  ) {
+    setQuestions([...questions, { buttons, message, prompt, title }]);
+  },
+};
+
+const FIELD =
+  "bg-secondary text-foreground h-12 rounded-2xl px-4 font-sans text-[16px]";
+
+function QuestionCard({
+  onAnswer,
+  question: { buttons, message, prompt, title },
+}: {
+  onAnswer: (button: Button, typed?: unknown) => void;
+  question: Question;
+}) {
+  const placeholderColor = useColor("textMuted");
+  const firstField = useRef<TextInputInstance>(null);
+  // Only a window with the focus gets a keyboard, and nothing says when this
+  // one has it: up to 400 ms after it opens, on an emulator.
+  useEffect(() => {
+    const timer = setTimeout(() => firstField.current?.focus(), 500);
+    return () => clearTimeout(timer);
+  }, []);
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const answer = (button: Button) =>
+    onAnswer(
+      button,
+      prompt === "login-password" ? { login, password } : password
+    );
+  const send = buttons.find(({ style }) => style !== "cancel");
+  return (
+    <View
+      className="border-border bg-card max-h-full w-full max-w-[360px] rounded-[28px]"
+      style={{ borderWidth: StyleSheet.hairlineWidth }}
+    >
+      <ScrollView
+        className="grow-0"
+        contentContainerClassName="gap-5 p-5"
+        keyboardShouldPersistTaps="handled"
+      >
+        <View className="gap-1.5 px-1">
+          <Text
+            accessibilityRole="header"
+            className="font-sans-medium text-[19px]"
+          >
+            {title}
+          </Text>
+          {message ? (
+            <Text className="text-muted-foreground text-[15px]">{message}</Text>
+          ) : null}
+        </View>
+        {prompt ? (
+          <View className="gap-2">
+            {prompt === "login-password" ? (
+              <TextInput
+                accessibilityLabel="Email"
+                autoCapitalize="none"
+                autoComplete="email"
+                className={FIELD}
+                keyboardType="email-address"
+                onChangeText={setLogin}
+                placeholder="Email"
+                placeholderTextColor={placeholderColor}
+                ref={firstField}
+              />
+            ) : null}
+            <TextInput
+              accessibilityLabel="Password"
+              autoCapitalize="none"
+              autoComplete="current-password"
+              className={FIELD}
+              onChangeText={setPassword}
+              onSubmitEditing={() => send && answer(send)}
+              placeholder="Password"
+              placeholderTextColor={placeholderColor}
+              ref={prompt === "secure-text" ? firstField : undefined}
+              secureTextEntry
+            />
+          </View>
+        ) : null}
+        <View
+          className={cn("gap-2", buttons.length <= 2 && "flex-row flex-wrap")}
+        >
+          {buttons.map((button) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: button.disabled }}
+              className={cn(
+                "bg-secondary min-h-12 grow items-center justify-center rounded-full px-4 py-2 active:opacity-60",
+                button.disabled && "opacity-40"
+              )}
+              disabled={button.disabled}
+              key={button.text}
+              onPress={() => answer(button)}
+            >
+              <Text
+                className={cn(
+                  "font-sans-medium text-center text-[16px]",
+                  button.style === "destructive" && "text-destructive"
+                )}
+              >
+                {button.text}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+export function AlertHost() {
+  const question = useSyncExternalStore(subscribe, () => questions.at(-1));
+  if (!question) {
+    return null;
+  }
+  function answer(button: Button | undefined, typed?: unknown) {
+    const press = () => button?.onPress?.(typed);
+    const others = questions.filter((each) => each !== question);
+    setQuestions(others);
+    if (others.length > 0) {
+      press();
+      return;
+    }
+    // The question has a window of its own. Until the app's has the focus
+    // back, a field the answer opens gets no keyboard.
+    const focus = AppState.addEventListener("focus", () => {
+      focus.remove();
+      press();
+    });
+  }
+  // Back and a tap outside answer as Cancel does.
+  const cancel = () =>
+    answer(question.buttons.find(({ style }) => style === "cancel"));
+  return (
+    <Modal
+      animationType="fade"
+      navigationBarTranslucent
+      onRequestClose={cancel}
+      statusBarTranslucent
+      transparent
+    >
+      <KeyboardAvoidingView
+        behavior="padding"
+        className="flex-1 items-center justify-center p-8"
+      >
+        <Pressable
+          className="absolute inset-0 bg-black/40"
+          importantForAccessibility="no"
+          onPress={cancel}
+        />
+        <QuestionCard
+          key={question.title}
+          onAnswer={answer}
+          question={question}
+        />
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
