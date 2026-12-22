@@ -79,12 +79,11 @@ export function useComposer() {
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
   const keyboard = useAnimatedKeyboard();
-  const keyboardBelow = useKeyboardBelow();
   useAnimatedReaction(
     () => rides.get() && keyboard.state.get() === KeyboardState.OPEN,
     (isUp) => {
       if (isUp) {
-        lift.set(keyboard.height.get() - keyboardBelow);
+        lift.set(keyboard.height.get());
         rides.set(false);
       }
     }
@@ -107,7 +106,7 @@ export function useComposer() {
 
   React.useEffect(() => {
     const shows = Keyboard.addListener(KEYBOARD_SHOWS, (event) => {
-      lastKeyboardHeight = keyboardHeight(event.endCoordinates) - keyboardBelow;
+      lastKeyboardHeight = keyboardHeight(event.endCoordinates);
       // On the tab bar, the card rides the keyboard up; ahead of it, the
       // keyboard's height corrects the last one's.
       lift.set(
@@ -126,7 +125,7 @@ export function useComposer() {
       shows.remove();
       hides.remove();
     };
-  }, [keyboardBelow, lift]);
+  }, [lift]);
 
   function open() {
     setIsHandedOff(false);
@@ -188,7 +187,6 @@ export function useComposer() {
     isHandedOff,
     isOpen,
     keyboard,
-    keyboardBelow,
     lift,
     open,
     rides,
@@ -236,7 +234,6 @@ export function Composer({
     isHandedOff,
     isOpen,
     keyboard,
-    keyboardBelow,
     lift,
     rides,
     shown,
@@ -252,25 +249,22 @@ export function Composer({
   // Each tab's safe area ends at the top of the tab bar, so until the
   // keyboard is higher than the bar the card rests on the bar.
   const rest = insets.bottom;
+  const keyboardBelow = useKeyboardBelow();
   const riding = useAnimatedStyle(() => {
     const isRiding = rides.get();
-    const height = isRiding
-      ? keyboard.height.get() - keyboardBelow
-      : lift.get();
+    const height = isRiding ? keyboard.height.get() : lift.get();
     return {
       // Solid from the first frame, and faded only at the end of closing: a
       // fade in would stop half way while the keyboard is set up.
       opacity:
-        isRiding && keyboard.height.get() === 0
-          ? 0
-          : Math.min(1, shown.get() / DRAWN_AT),
+        isRiding && height === 0 ? 0 : Math.min(1, shown.get() / DRAWN_AT),
       transform: [
         {
           translateY:
             shown.get() === 0
               ? OFF_SCREEN
               : drag.get() -
-                (isRiding ? height : Math.max(height, rest)) -
+                Math.max(height - keyboardBelow, isRiding ? 0 : rest) -
                 MARGIN,
         },
       ],
