@@ -7,13 +7,13 @@ import undo from "@expo/material-symbols/undo.xml";
 import sunrise from "@expo/material-symbols/wb_twilight.xml";
 import { Link } from "expo-router";
 import { useState } from "react";
-import type { MenuAction } from "@/components/tasks/task-row";
+import type { RowAction } from "@/components/tasks/task-row";
 import { PopupMenu } from "@/components/ui/popup-menu";
 import { impactHaptic } from "@/lib/haptics";
 import type * as Ios from "./row-link";
 
 /** Android's icon for each of the menu's SF Symbols. */
-const ICONS: Record<string, number> = {
+const ICONS: Record<RowAction["icon"], number> = {
   "arrow.uturn.backward.circle": undo,
   "checkmark.circle": checkCircle,
   checklist,
@@ -23,7 +23,7 @@ const ICONS: Record<string, number> = {
   tray: inbox,
 };
 
-const popupItem = (item: MenuAction) => ({ ...item, icon: ICONS[item.icon] });
+const popupItem = (item: RowAction) => ({ ...item, icon: ICONS[item.icon] });
 
 export const RowLink: typeof Ios.RowLink = ({
   children,

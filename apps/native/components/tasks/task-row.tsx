@@ -70,8 +70,20 @@ export type MenuAction = BlockMenuItem & {
   run: () => void;
 };
 
+/** An item of a row's menu. `RowLink` has an Android icon for each name. */
+export type RowAction = MenuAction & {
+  icon:
+    | "arrow.uturn.backward.circle"
+    | "checklist"
+    | "checkmark.circle"
+    | "sun.max"
+    | "sunrise"
+    | "trash"
+    | "tray";
+};
+
 /** A task's Mark as done, or as not done, in a row's or a block's menu. */
-export function doneAction(isDone: boolean, run: () => void): MenuAction {
+export function doneAction(isDone: boolean, run: () => void): RowAction {
   return {
     icon: isDone ? "arrow.uturn.backward.circle" : "checkmark.circle",
     id: "done",
@@ -99,11 +111,11 @@ function rowMenu(
   today: Temporal.PlainDate
 ) {
   const tomorrow = today.add({ days: 1 });
-  const days: MenuAction[] = [];
+  const days: RowAction[] = [];
   const move = (
     id: string,
     title: string,
-    icon: MenuAction["icon"],
+    icon: RowAction["icon"],
     day: Temporal.PlainDate | null
   ) => days.push({ icon, id, run: () => actions.onMoveTo(task, day), title });
   if (canMove && !task.startDate?.equals(today)) {
@@ -115,7 +127,7 @@ function rowMenu(
   if (canMove && task.startDate !== null) {
     move("inbox", "Move to Inbox", "tray", null);
   }
-  const rest: MenuAction[] = [];
+  const rest: RowAction[] = [];
   const { onSelect } = actions;
   if (onSelect) {
     rest.push({

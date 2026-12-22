@@ -1,9 +1,9 @@
 import { Link } from "expo-router";
 import type { ReactNode } from "react";
-import type { MenuAction } from "@/components/tasks/task-row";
+import type { RowAction } from "@/components/tasks/task-row";
 
 /** One of the menu's items. */
-function linkAction(item: MenuAction) {
+function linkAction(item: RowAction) {
   return (
     <Link.MenuAction
       destructive={item.destructive}
@@ -26,7 +26,7 @@ export function RowLink({
   children: ReactNode;
   /** The task's. */
   id: string;
-  menu: { days: MenuAction[]; done: MenuAction; rest: MenuAction[] } | null;
+  menu: { days: RowAction[]; done: RowAction; rest: RowAction[] } | null;
   onPress: () => void;
 }) {
   return (
