@@ -15,7 +15,7 @@ AppState.addEventListener("focus", () => {
 });
 
 /** Runs it now, or once the app's window has the focus back. */
-function whenWindowFocused(run: () => void) {
+export function whenWindowFocused(run: () => void) {
   if (hasFocus) {
     run();
     return;
