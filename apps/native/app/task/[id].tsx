@@ -4,6 +4,7 @@ import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
+import { LeaveButton } from "@/components/form/form";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { Text } from "@/components/ui/text";
 import { draftFromTask } from "@/hooks/use-task-editor";
@@ -23,15 +24,18 @@ export default function EditTaskScreen() {
 
   if (!task) {
     return (
-      <View className="flex-1 items-center justify-center p-6">
-        {tasksQuery.isPending ? (
-          <ActivityIndicator />
-        ) : (
-          <Text className="text-muted-foreground text-center">
-            This task no longer exists.
-          </Text>
-        )}
-      </View>
+      <>
+        <LeaveButton />
+        <View className="flex-1 items-center justify-center p-6">
+          {tasksQuery.isPending ? (
+            <ActivityIndicator />
+          ) : (
+            <Text className="text-muted-foreground text-center">
+              This task no longer exists.
+            </Text>
+          )}
+        </View>
+      </>
     );
   }
 
