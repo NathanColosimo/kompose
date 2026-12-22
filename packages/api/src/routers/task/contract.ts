@@ -196,6 +196,12 @@ export const updateTask = oc
           "When new dates would leave subtasks outside the task's dates, move those subtasks' dates to the nearest day inside instead of refusing the update."
         )
         .optional(),
+      newDaysId: z
+        .uuidv7()
+        .describe(
+          "Leave out. The apps send a new one with each repeat, so that they know the IDs of its days before the answer."
+        )
+        .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
       scope: updateScopeSchema,
       task: clientTaskUpdateSchema,

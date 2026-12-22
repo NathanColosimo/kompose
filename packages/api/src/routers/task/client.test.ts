@@ -1,62 +1,23 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
 import {
   taskInsertSchema,
   taskSelectSchema,
   taskUpdateSchema,
 } from "@kompose/db/schema/task";
-import type { SQL, Table } from "drizzle-orm";
-import { getTableName } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
-import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import type { TaskChanges, UpdateScope } from "./contract";
-import { completedAtChange } from "./contract";
-import { editFollowing, isDatedSeriesTask } from "./series";
-
-// Exercise the real service against an in-memory database boundary.
-class MemoryDatabase extends Context.Service<MemoryDatabase, unknown>()(
-  "Database"
-) {}
-mock.module("@kompose/db", () => ({
-  Database: MemoryDatabase,
-  DatabaseLive: Layer.empty,
-}));
-const { Database } = await import("@kompose/db");
-const { TaskService } = await import("./client");
-
-const occurrence = (
-  id: string,
-  startDate: string,
-  status: TaskSelect["status"]
-): TaskSelect => ({
-  completedAt:
-    status === "done" ? Temporal.Instant.from(`${startDate}T18:00:00Z`) : null,
-  createdAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),
-  description: null,
-  dueDate: null,
-  durationMinutes: 30,
-  id,
-  isException: false,
-  links: [],
-  parentTaskId: null,
-  // In the key order Postgres returns jsonb in.
-  recurrence:
-    id === "first"
-      ? { freq: "WEEKLY", byDay: ["TU", "WE", "TH"], count: 3, interval: 1 }
-      : null,
-  seriesMasterId: "first",
-  startDate: Temporal.PlainDate.from(startDate),
-  startTime: Temporal.PlainTime.from("09:00"),
-  status,
-  subtaskPosition: 0,
-  title: "Before",
-  updatedAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),
-  userId: "user",
-});
-
-/** What the last save left, also when it failed. */
-let stored = (): TaskSelect[] => [];
+import {
+  november,
+  occurrence,
+  series,
+  single,
+  stored,
+  twiceAWeek,
+  withTasks,
+} from "./in-memory";
+import { dayId } from "./series";
 
 /** Edits the first occurrence and every later one; "unchanged" sends no status for a done first occurrence. */
 const saveFollowing = (
@@ -76,141 +37,20 @@ const saveFollowing = (
     title: "After",
   });
 
+const NEW_DAYS_ID = "019b4000-0000-7000-8000-0123456789ab";
+
 /** The tasks after an edit to the one with `editedId`. */
 const saveEdit = (
   before: TaskSelect[],
   editedId: string,
   changes: TaskChanges,
   // As the apps send it.
-  scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this"
+  scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this",
+  newDaysId = NEW_DAYS_ID
 ) =>
   withTasks(before, (service) =>
-    service.updateTask("user", editedId, changes, scope, {})
+    service.updateTask("user", editedId, changes, scope, { newDaysId })
   );
-
-/** The tasks after `act`. The first one has a tag. */
-async function withTasks(
-  before: TaskSelect[],
-  act: (
-    service: Effect.Success<typeof TaskService.make>
-  ) => Effect.Effect<
-    unknown,
-    unknown,
-    Context.Service.Identifier<typeof Database>
-  >
-) {
-  let rows = [...before];
-  stored = () => rows;
-  let taskTags = [{ tagId: "home", taskId: "first" }];
-  const withTags = (row: TaskSelect) => ({
-    ...row,
-    tags: taskTags
-      .filter(({ taskId }) => taskId === row.id)
-      .map(({ tagId }) => ({ id: tagId })),
-  });
-  const isTags = (table: Table) => getTableName(table) === "task_tag";
-  const matching = (condition: SQL) => {
-    const [id, userId, date, isException] = new PgDialect().sqlToQuery(
-      condition
-    ).params;
-    return rows.filter(
-      (row) =>
-        row.userId === userId &&
-        (date === undefined
-          ? row.id === id
-          : row.seriesMasterId === id &&
-            row.startDate !== null &&
-            Temporal.PlainDate.compare(row.startDate, String(date)) >= 0 &&
-            (isException === undefined || row.isException === isException))
-    );
-  };
-  const db = {
-    select: () => ({
-      from: () => ({
-        where: (condition: SQL) => {
-          const selected = Effect.sync(() => matching(condition));
-          return Object.assign(selected, { orderBy: () => selected });
-        },
-      }),
-    }),
-    update: () => ({
-      set: (input: Partial<TaskSelect>) => ({
-        where: (condition: SQL) => ({
-          returning: () =>
-            Effect.sync(() => {
-              const ids = new Set(matching(condition).map((row) => row.id));
-              rows = rows.map((row) =>
-                ids.has(row.id) ? { ...row, ...input } : row
-              );
-              return rows.filter((row) => ids.has(row.id));
-            }),
-        }),
-      }),
-    }),
-    delete: (table: Table) => ({
-      where: (condition: SQL) =>
-        Effect.sync(() => {
-          if (isTags(table)) {
-            const { params } = new PgDialect().sqlToQuery(condition);
-            taskTags = taskTags.filter(
-              ({ taskId }) => !params.includes(taskId)
-            );
-            return;
-          }
-          const ids = new Set(matching(condition).map((row) => row.id));
-          rows = rows.filter((row) => !ids.has(row.id));
-        }),
-    }),
-    insert: (table: Table) => ({
-      values: (input: never[]) => ({
-        returning: () =>
-          Effect.sync(() => {
-            (isTags(table) ? taskTags : rows).push(...input);
-            return input;
-          }),
-      }),
-    }),
-    transaction: (save: () => Effect.Effect<unknown>) => {
-      const kept = [...rows];
-      return Effect.onError(save(), () =>
-        Effect.sync(() => {
-          rows = kept;
-        })
-      );
-    },
-    query: {
-      taskTable: {
-        findMany: ({
-          where,
-        }: {
-          // The lookup of a task's subtasks has no `id`, and finds none.
-          where: { id?: { in: string[] }; userId: string };
-        }) =>
-          Effect.sync(() =>
-            rows
-              .filter(
-                (row) =>
-                  where.id?.in.includes(row.id) && row.userId === where.userId
-              )
-              .map(withTags)
-          ),
-      },
-    },
-  };
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const service = yield* TaskService.make;
-      yield* act(service);
-    }).pipe(
-      // The fake implements only the Drizzle operations used by these service paths.
-      Effect.provideService(
-        Database,
-        db as unknown as Context.Service.Shape<typeof Database>
-      )
-    )
-  );
-  return rows.map(withTags);
-}
 
 const lines = (rows: Awaited<ReturnType<typeof saveFollowing>>) =>
   rows
@@ -389,18 +229,7 @@ test.each<{
 );
 
 test("A single task given a pattern moves to its first day, and its days get its tags", async () => {
-  // A Tuesday.
-  const single = {
-    ...occurrence("first", "2026-11-10", "todo"),
-    dueDate: Temporal.PlainDate.from("2026-11-11"),
-    recurrence: null,
-    seriesMasterId: null,
-  };
-  const rows = await saveFollowing(
-    { freq: "WEEKLY", byDay: ["WE", "FR"], count: 3, interval: 1 },
-    "todo",
-    [single]
-  );
+  const rows = await saveFollowing(twiceAWeek, "todo", [single]);
   expect(lines(rows)).toEqual([
     "2026-11-11 After todo home",
     "2026-11-13 After todo home",
@@ -497,7 +326,13 @@ test.each<{
 ])(
   "A done task that leads a series $what",
   async ({ after, changes, scope }) => {
-    const rows = await saveEdit(await doneFirst(), "first", changes, scope);
+    const rows = await saveEdit(
+      await doneFirst(),
+      "first",
+      changes,
+      scope,
+      uuidv7()
+    );
     expect(days(rows)).toEqual(after);
   }
 );
@@ -523,59 +358,73 @@ test("A cleared pattern takes a task sent back whole out of its series", async (
   expect(first).toMatchObject({ recurrence: null, seriesMasterId: null });
 });
 
-const november = (day: number) => new Temporal.PlainDate(2026, 11, day);
-test.each<{ changes: TaskChanges; id?: string; what: string }>([
-  { changes: { description: "Notes", title: "After" }, what: "words" },
-  { changes: { status: "done", title: "After" }, what: "a tick with words" },
-  { changes: { startDate: november(14) }, what: "a later day" },
-  {
-    changes: { dueDate: november(16), startDate: november(9) },
-    what: "both dates",
-  },
-  { changes: { dueDate: null, startTime: null }, what: "cleared fields" },
-  {
-    changes: { startTime: Temporal.PlainTime.from("08:15") },
-    what: "an earlier time",
-  },
-  { changes: { recurrence: null, title: "Once" }, what: "no repeat" },
-  {
-    changes: { recurrence: null, status: "done" },
-    id: "first",
-    what: "no repeat on the first day",
-  },
-  {
-    changes: {
-      recurrence: occurrence("first", "2026-11-10", "todo").recurrence,
-      title: "After",
-    },
-    what: "the repeat it has",
-  },
-])(
-  "The apps show $what for this and following as the server saves it",
-  async ({ changes, id = "second" }) => {
-    const before = ["first", "second", "third", "fourth"].map((day, index) => ({
-      ...occurrence(day, `2026-11-1${index}`, index === 3 ? "done" : "todo"),
-      dueDate: november(12 + index),
-      isException: index === 3,
-    }));
-    const task = before.find((day) => day.id === id);
-    if (!(task && isDatedSeriesTask(task))) {
-      throw new Error("Not a day of the series");
-    }
-    const edit = {
-      ...changes,
-      ...completedAtChange(task.status, changes.status, Temporal.Now.instant()),
-    };
-    const plain = (rows: TaskSelect[]) =>
-      rows.map((row) =>
-        JSON.stringify({ ...row, completedAt: !!row.completedAt })
-      );
-    const saved = await saveEdit(before, id, changes);
-    expect(plain(editFollowing(before, task, edit, {}))).toEqual(
-      plain(saved.map(({ tags: _tags, ...row }) => row))
+test.each<{
+  before: TaskSelect[];
+  id: string;
+  scope: UpdateScope;
+  what: string;
+}>([
+  { before: series, id: "second", scope: "following", what: "another repeat" },
+  { before: [single], id: "first", scope: "this", what: "a first repeat" },
+])("Sending $what again changes nothing", async ({ before, id, scope }) => {
+  // A Thursday, so the repeat's first day is the 13th.
+  const changes = { recurrence: twiceAWeek, startDate: november(12) };
+  const untagged = async (rows: TaskSelect[]) =>
+    (await saveEdit(rows, id, changes, scope)).map(
+      ({ tags: _tags, ...row }) => row
     );
-  }
-);
+  const once = await untagged(before);
+  expect(await untagged(once)).toEqual(once);
+
+  // Another device gives the last new day a repeat of its own in between.
+  const between = await saveEdit(
+    once,
+    dayId(NEW_DAYS_ID, november(20)),
+    { recurrence: { count: 2, freq: "DAILY", interval: 1 } },
+    "following",
+    "019b4000-0000-7000-8000-abcdefabcdef"
+  );
+  const changed = between
+    .map(({ tags: _tags, ...row }) => row)
+    // The database may come to any of the new days first.
+    .reverse();
+  expect(await untagged(changed)).toEqual(changed);
+});
+
+test("A task made with a repeat keeps its days from start to due", async () => {
+  const rows = await withTasks([], (service) =>
+    service.createTask("user", {
+      dueDate: single.dueDate,
+      recurrence: twiceAWeek,
+      startDate: single.startDate,
+      title: "New",
+      userId: "user",
+    })
+  );
+  expect(rows.map((row) => `${row.startDate} ${row.dueDate}`)).toEqual([
+    "2026-11-11 2026-11-12",
+    "2026-11-13 2026-11-14",
+    "2026-11-18 2026-11-19",
+  ]);
+});
+
+test("Days whose IDs are taken by another task get IDs of their own", async () => {
+  const other = {
+    ...occurrence(dayId(NEW_DAYS_ID, november(13)), "2026-11-13", "todo"),
+    seriesMasterId: null,
+    userId: "someone else",
+  };
+  const rows = await saveEdit([single, other], "first", {
+    recurrence: twiceAWeek,
+  });
+  expect(rows.map((row) => String(row.startDate))).toEqual([
+    "2026-11-11",
+    "2026-11-13",
+    "2026-11-13",
+    "2026-11-18",
+  ]);
+  expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+});
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {
   const rows = await saveFollowing(undefined, "todo");

@@ -11,6 +11,7 @@ import {
   editFollowing,
   isDatedSeriesTask,
   isFollowing,
+  isMadeWith,
 } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
@@ -25,6 +26,7 @@ import {
 import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
   TASK_CREATE_KEY,
@@ -43,8 +45,10 @@ import { questionBeforeUpdate } from "../subtasks";
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
 /**
- * One at a time, in order: each sends a whole description or a whole order,
- * so two landing the other way round would drop the later one.
+ * Edits and deletes, one at a time, in order. Each edit sends a whole
+ * description or a whole order, so two landing the other way round would drop
+ * the later one. And an edit landing after its task's delete would fail, and
+ * say so about a task that's gone.
  */
 const IN_ORDER = { id: "task-update" };
 
@@ -142,15 +146,22 @@ export function useTaskMutations() {
     }
   };
 
-  /** The server can't change a task, or add to it, before it has made it. */
+  /**
+   * The server can't change a task, or add to it, before it has made it, on its
+   * own or as a day of a new repeat. An edit's repeat needs no wait: edits and
+   * deletes are `IN_ORDER`, so they come after it. They would never end waiting
+   * for one that's tried again behind them.
+   */
   const tasksMade = (ids: (string | null | undefined)[]) =>
     Promise.allSettled(
       queryClient
         .getMutationCache()
         .findAll({
           mutationKey: TASK_CREATE_KEY,
-          predicate: ({ state }) =>
-            ids.includes((state.variables as CreateTaskVariables).id),
+          predicate: ({ state }) => {
+            const { id } = state.variables as CreateTaskVariables;
+            return ids.some((each) => each && isMadeWith(each, id));
+          },
           status: "pending",
         })
         .map((making) => making.continue())
@@ -177,10 +188,6 @@ export function useTaskMutations() {
       redo(context);
     },
     onMutate: (task: CreateTaskVariables) => {
-      if (task.recurrence) {
-        return changeList((tasks) => tasks);
-      }
-
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const optimisticTags =
@@ -210,11 +217,16 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
+      const added = editFollowing(
+        [optimisticTask],
+        // Already of its series, as on the server.
+        { ...optimisticTask, seriesMasterId: task.id },
+        { recurrence: task.recurrence },
+        { newDaysId: task.id, now }
+      );
       const change = changeList((tasks) =>
         // Sent again, it can be there already: only an answer was lost.
-        tasks.some(({ id }) => id === task.id)
-          ? tasks
-          : [optimisticTask, ...tasks]
+        tasks.some(({ id }) => id === task.id) ? tasks : [...added, ...tasks]
       );
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
@@ -274,6 +286,7 @@ export function useTaskMutations() {
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
+      newDaysId,
       task: { tagIds, ...fields },
       scope,
     }: TaskUpdateVariables) => {
@@ -288,22 +301,24 @@ export function useTaskMutations() {
           ...fields,
           ...completedAtChange(before.status, fields.status, now),
         };
-        const common = {
-          updatedAt: fields.updatedAt ?? now,
-          ...(tagIds && {
-            tags: tags.filter((tag) => tagIds.includes(tag.id)),
-          }),
-        };
-        if (scope === "following" && isDatedSeriesTask(before)) {
-          return editFollowing(old, before, edit, common);
+        const newTags = tagIds && tags.filter((tag) => tagIds.includes(tag.id));
+        const isFollowingEdit =
+          scope === "following" && isDatedSeriesTask(before);
+        if (isFollowingEdit || (fields.recurrence && !before.seriesMasterId)) {
+          return editFollowing(old, before, edit, {
+            newDaysId,
+            now,
+            tags: newTags,
+          });
         }
         const updated: Task = {
           ...before,
           ...edit,
-          ...common,
           // The server's rule. An edit to its series leaves such a day alone,
           // also one made before this save is answered.
           isException: before.isException || Object.keys(edit).length > 0,
+          tags: newTags ?? before.tags,
+          updatedAt: fields.updatedAt ?? now,
         };
         return old.map((t) => {
           if (t.id === id) {
@@ -335,7 +350,10 @@ export function useTaskMutations() {
    */
   const { mutate: sendUpdate } = updateTask;
   const updateTaskOrAsk = useCallback(
-    (update: TaskUpdateVariables) => {
+    (edited: TaskUpdateVariables) => {
+      const update = edited.task.recurrence
+        ? { ...edited, newDaysId: uuidv7() }
+        : edited;
       const question = questionBeforeUpdate(
         queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update
@@ -376,6 +394,7 @@ export function useTaskMutations() {
 
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
       await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });

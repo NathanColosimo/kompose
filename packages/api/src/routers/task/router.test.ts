@@ -9,6 +9,7 @@ import {
 } from "bun:test";
 import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import type z from "zod";
 import type {
   CreateTaskInput,
@@ -16,6 +17,7 @@ import type {
   Task,
   TaskChanges,
 } from "./contract";
+import { dayId } from "./series";
 
 /** As a caller sends them: an agent gives a date or time as text. */
 type ListParams = z.input<typeof listTasksParamsSchema>;
@@ -28,7 +30,11 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
-  let updateFollowing: (id: string, task: TaskChanges) => Promise<Task[]>;
+  let updateFollowing: (
+    id: string,
+    task: TaskChanges,
+    newDaysId?: string
+  ) => Promise<Task[]>;
   let search: (query: string) => Promise<Task[]>;
   let cleanUp: () => Promise<void>;
 
@@ -104,10 +110,10 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         })
         .where(eq(taskTable.id, taskId));
     };
-    updateFollowing = (taskId, task) =>
+    updateFollowing = (taskId, task, newDaysId) =>
       call(
         taskRouter.update,
-        { id: taskId, scope: "following", task },
+        { id: taskId, newDaysId, scope: "following", task },
         { context }
       );
     search = (query) =>
@@ -299,6 +305,45 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
           dueDate: null,
           startTime: null,
         });
+      }
+    });
+
+    test("gives its days the IDs the apps show them with", async () => {
+      const [first, ...later] = await days();
+      expect(later.map(({ id }) => id)).toEqual(
+        ["02", "03", "04", "05"].map((day) =>
+          dayId(String(first?.id), Temporal.PlainDate.from(`2026-12-${day}`))
+        )
+      );
+    });
+
+    test("makes the days of a new repeat once when it's sent twice at once", async () => {
+      const { id } = on("2026-12-03", await days());
+      const newDaysId = uuidv7();
+      const send = () =>
+        updateFollowing(
+          id,
+          { recurrence: { count: 3, freq: "DAILY", interval: 2 } },
+          newDaysId
+        );
+      const answers = await Promise.all([send(), send()]);
+
+      const after = await days();
+      expect(dates(after)).toEqual([
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-05",
+        "2026-12-07",
+      ]);
+      const made = [
+        id,
+        dayId(newDaysId, Temporal.PlainDate.from("2026-12-05")),
+        dayId(newDaysId, Temporal.PlainDate.from("2026-12-07")),
+      ];
+      expect(after.slice(2).map((task) => task.id)).toEqual(made);
+      for (const answer of answers) {
+        expect(answer.map((task) => task.id).sort()).toEqual(made.sort());
       }
     });
   });
