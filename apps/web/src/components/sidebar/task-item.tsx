@@ -98,10 +98,11 @@ export const TaskItem = memo(function TaskItemInner({
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
   // A plan for today is late only if the due date isn't what makes it overdue.
+  // One just moved to a later day isn't, though its row waits under Overdue.
   const isPlanPast =
     isOverdue &&
     task.startDate !== null &&
-    (!isPastDue || Temporal.PlainDate.compare(task.startDate, today) < 0);
+    Temporal.PlainDate.compare(task.startDate, today) < (isPastDue ? 0 : 1);
 
   // The row drags (pointer only); its checkbox and the button that opens
   // the editor sit side by side, so neither control holds the other. The
