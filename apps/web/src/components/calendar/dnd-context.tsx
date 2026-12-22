@@ -402,7 +402,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragEnd = useCallback(
-    ({ activatorEvent, active, over }: DragEndEvent) => {
+    ({ activatorEvent, active, collisions, over }: DragEndEvent) => {
       const drag = store.get(dragAtom);
       endDrag();
       const held = isHold(activatorEvent);
@@ -415,10 +415,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         }
         return;
       }
-      const { landing } = drag;
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
-      if (landing?.type === "hours") {
+      const landing = landingOn(data, collisions, activatorEvent);
+      if (landing && landing.type !== "all-day") {
         handleSlotDrop(data, landing);
       } else if (landing && data.type === "task") {
         handleTaskMoveDrop(data.task, landing.first);

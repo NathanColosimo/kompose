@@ -257,16 +257,15 @@ export function movedByDays(
   }
   if (data.type === "task") {
     const { startDate, startTime } = data.task;
-    // A row of the list has no day here yet, and gets no time.
-    if (data.isRow || !(startDate && startTime)) {
+    if (!startTime) {
       return { type: "all-day", first: date, last: date };
     }
-    const start = startDate
-      .add({ days })
-      .toZonedDateTime({ plainTime: startTime, timeZone });
-    return { type: "hours", ...movedRange(data, start) };
+    // A row of the list wasn't grabbed on a day.
+    const day = data.isRow || !startDate ? date : startDate.add({ days });
+    const start = day.toZonedDateTime({ plainTime: startTime, timeZone });
+    return { type: "month", ...movedRange(data, start) };
   }
-  return { type: "hours", ...movedRange(data, data.start.add({ days })) };
+  return { type: "month", ...movedRange(data, data.start.add({ days })) };
 }
 
 /** A drop back where the event already was changes nothing, so it returns null. */

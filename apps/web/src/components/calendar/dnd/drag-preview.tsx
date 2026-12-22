@@ -1,6 +1,7 @@
 import { daySegment, segmentEndMinutes } from "@kompose/state/day-items";
 import {
   formatAllDayWhen,
+  formatEventWhen,
   formatNoTimeWhen,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
@@ -96,6 +97,8 @@ export function DragChip() {
   let when: string | undefined;
   if (landing?.type === "hours") {
     when = formatTimeRange(landing.start, landing.end);
+  } else if (landing?.type === "month") {
+    when = formatEventWhen(landing.start, landing.end);
   } else if (landing) {
     when =
       "task" in data

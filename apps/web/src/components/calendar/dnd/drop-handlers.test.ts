@@ -401,7 +401,7 @@ describe("a drag across the month", () => {
     expect(movedByDays(event, 3, day("2026-11-02"))).toEqual({
       end: zoned("2026-11-03T02:00:00-05:00[America/New_York]"),
       start: zoned("2026-11-02T23:00:00-05:00[America/New_York]"),
-      type: "hours",
+      type: "month",
     });
     expect(
       movedByDays(
@@ -412,22 +412,24 @@ describe("a drag across the month", () => {
     ).toEqual({
       end: zoned("2026-11-02T10:30:00-05:00[America/New_York]"),
       start: zoned("2026-11-02T09:00:00-05:00[America/New_York]"),
-      type: "hours",
+      type: "month",
     });
   });
 
-  test("gives a row from the list the day alone, whatever its time was", () => {
+  test("puts a row from the list on the day under the pointer, at its own time", () => {
+    const dropped = (startTime: string | null) =>
+      movedByDays(
+        { isRow: true, task: task("2026-10-30", startTime), type: "task" },
+        -40,
+        day("2026-11-02")
+      );
+    expect(dropped("09:00")).toEqual({
+      end: zoned("2026-11-02T10:30:00-05:00[America/New_York]"),
+      start: zoned("2026-11-02T09:00:00-05:00[America/New_York]"),
+      type: "month",
+    });
     const { date } = day("2026-11-02");
-    const landing = { first: date, last: date, type: "all-day" };
-    for (const startTime of [null, "09:00"]) {
-      expect(
-        movedByDays(
-          { isRow: true, task: task("2026-10-30", startTime), type: "task" },
-          -40,
-          day("2026-11-02")
-        )
-      ).toEqual(landing as never);
-    }
+    expect(dropped(null)).toEqual({ first: date, last: date, type: "all-day" });
   });
 
   test("shifts every date of an all-day event, grabbed anywhere", () => {

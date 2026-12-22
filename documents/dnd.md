@@ -30,9 +30,9 @@ navigation and re-renders on every hovered-slot change.
 - The all-day row takes any move. A task gets the day under the pointer and
   loses its time; an event shifts by the days the pointer crossed.
 - A day of the month takes any move. An item shifts by the days between the
-  one grabbed and the one under the pointer, and keeps its time. A row of the
-  list gets the day and no time. The month never turns mid-drag, so only the
-  weeks in sight are in reach.
+  one grabbed and the one under the pointer, and keeps its time. So does a row
+  of the list, which gets the day under the pointer. The month never turns
+  mid-drag, so only the weeks in sight are in reach.
 - Only a task on the calendar can land on the task list, where it loses its
   time. A row dropped back on its own list, often a click that slipped, keeps
   it.

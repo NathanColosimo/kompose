@@ -5,6 +5,8 @@ import type { DayRange, DragData, TimeRange } from "./types";
 /** Where the dragged item goes if it's let go now. */
 export type Landing =
   | ({ type: "hours" } & TimeRange)
+  /** A day of the month, at its own time. */
+  | ({ type: "month" } & TimeRange)
   /** The all-day row, from its first day to its last. */
   | ({ type: "all-day" } & DayRange);
 
