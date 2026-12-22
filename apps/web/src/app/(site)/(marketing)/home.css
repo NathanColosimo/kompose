@@ -73,9 +73,7 @@
     margin-inline: auto;
   }
   @supports (text-wrap: balance) {
-    .command h2,
-    .editors h2,
-    .training h2 {
+    :is(.command, .editors, .training) h2 {
       text-wrap: balance;
     }
   }

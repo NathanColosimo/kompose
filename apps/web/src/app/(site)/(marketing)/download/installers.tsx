@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import type { getDownloads } from "./downloads";
 import type { DownloadLinks, Platform } from "./platform";
 import { detectPlatform } from "./platform";
 
@@ -21,90 +22,89 @@ const platforms = [
   { id: "ios", name: "iPhone", details: "iOS · App Store", icon: Smartphone },
 ] as const;
 
-interface Installer {
-  details: string;
-  label: string;
-  url: string;
-}
+type Downloads = Awaited<ReturnType<typeof getDownloads>>;
 
-function useInstaller(links: DownloadLinks): Installer | null {
+function useInstallerLink(links: DownloadLinks) {
   const [platform, setPlatform] = useState<Platform | null>(null);
   useMountEffect(() =>
     setPlatform(detectPlatform(navigator.userAgent, navigator.maxTouchPoints))
   );
   const selected = platforms.find(({ id }) => id === platform);
-  const url = platform && links[platform];
-  if (!(selected && url)) {
+  const href = platform && links[platform];
+  if (!(selected && href)) {
     return null;
   }
-  return {
-    url,
-    label:
-      selected.id === "ios"
-        ? "Get the iPhone app"
-        : `Download for ${selected.name}`,
-    details: selected.details,
-  };
-}
-
-function InstallerLink({ installer }: { installer: Installer }) {
   return (
-    <a className="btn" href={installer.url}>
+    <a className="btn" href={href}>
       <Download size={18} />
       <span>
-        {installer.label}
-        <small>{installer.details}</small>
+        {platform === "ios"
+          ? "Get the iPhone app"
+          : `Download for ${selected.name}`}
+        <small>{selected.details}</small>
       </span>
     </a>
   );
 }
 
 export function DownloadActions({ links }: { links: DownloadLinks }) {
-  const installer = useInstaller(links);
+  const installer = useInstallerLink(links);
   return (
     <div className="actions">
-      {installer ? (
-        <>
-          <InstallerLink installer={installer} />
-          <Link href="/download">
-            All platforms <ArrowUpRight size={15} />
-          </Link>
-        </>
-      ) : (
-        <>
-          <Link className="btn" href="/download">
-            <Download size={18} />
-            Download Kompose
-          </Link>
-          <Link href="/login">
-            Open web app <ArrowUpRight size={15} />
-          </Link>
-        </>
+      {installer ?? (
+        <Link className="btn" href="/download">
+          <Download size={18} />
+          Download Kompose
+        </Link>
       )}
+      <Link href={installer ? "/download" : "/login"}>
+        {installer ? "All platforms" : "Open web app"}{" "}
+        <ArrowUpRight size={15} />
+      </Link>
     </div>
   );
 }
 
-export function Installers({
-  links,
-  releasesUrl,
-  desktopUnavailable,
-  storeUnavailable,
-}: {
-  links: DownloadLinks;
-  releasesUrl: string;
-  desktopUnavailable: boolean;
-  storeUnavailable: boolean;
-}) {
-  const installer = useInstaller(links);
+function platformLink(
+  { id, name }: (typeof platforms)[number],
+  downloads: Downloads
+) {
+  const { links, desktopUnavailable, releasesUrl, storeUnavailable } =
+    downloads;
+  const href = links[id];
+  if (id === "ios") {
+    return href ? (
+      <a aria-label="Kompose on the App Store" href={href}>
+        App Store <ArrowUpRight size={16} />
+      </a>
+    ) : (
+      <span>{storeUnavailable ? "Check back later" : "Coming soon"}</span>
+    );
+  }
+  if (href) {
+    return (
+      <a aria-label={`Download for ${name}`} href={href}>
+        Download <Download size={16} />
+      </a>
+    );
+  }
+  return desktopUnavailable ? (
+    <a href={releasesUrl}>
+      GitHub <ArrowUpRight size={16} />
+    </a>
+  ) : (
+    <span>Coming soon</span>
+  );
+}
+
+export function Installers(downloads: Downloads) {
+  const installer = useInstallerLink(downloads.links);
   return (
     <>
       <section className="hero">
         <div className="hero-copy">
           <h1>Download Kompose</h1>
-          {installer ? (
-            <InstallerLink installer={installer} />
-          ) : (
+          {installer ?? (
             <Link className="btn" href="/login">
               Open the web app <ArrowUpRight size={18} />
             </Link>
@@ -120,12 +120,8 @@ export function Installers({
         </div>
         <div>
           <ul>
-            {platforms.map(({ id, name, details, icon: Icon }) => {
-              const href = links[id];
-              const fallback =
-                id === "ios" && storeUnavailable
-                  ? "Check back later"
-                  : "Coming soon";
+            {platforms.map((platform) => {
+              const { id, icon: Icon, name, details } = platform;
               return (
                 <li key={id}>
                   <Icon aria-hidden size={22} />
@@ -133,46 +129,19 @@ export function Installers({
                     <h3>{name}</h3>
                     <p>{details}</p>
                   </div>
-                  {href && (
-                    <a
-                      aria-label={
-                        id === "ios"
-                          ? "Kompose on the App Store"
-                          : `Download for ${name}`
-                      }
-                      href={href}
-                    >
-                      {id === "ios" ? (
-                        <>
-                          App Store <ArrowUpRight size={16} />
-                        </>
-                      ) : (
-                        <>
-                          Download <Download size={16} />
-                        </>
-                      )}
-                    </a>
-                  )}
-                  {!href &&
-                    (id !== "ios" && desktopUnavailable ? (
-                      <a href={releasesUrl}>
-                        GitHub <ArrowUpRight size={16} />
-                      </a>
-                    ) : (
-                      <span>{fallback}</span>
-                    ))}
+                  {platformLink(platform, downloads)}
                 </li>
               );
             })}
           </ul>
-          {links.linux && (
+          {downloads.links.linux && (
             <p>
               On Linux, integrate the AppImage with your desktop using
               AppImageLauncher so your browser can return to Kompose after
               sign-in.
             </p>
           )}
-          <a className="releases" href={releasesUrl}>
+          <a className="releases" href={downloads.releasesUrl}>
             Release notes and earlier versions <ArrowUpRight size={16} />
           </a>
         </div>
