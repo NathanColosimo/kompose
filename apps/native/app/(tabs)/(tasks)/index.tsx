@@ -36,6 +36,7 @@ import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
+import { SelectionHeader } from "@/components/tasks/selection-header";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -58,7 +59,6 @@ import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
-import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -540,33 +540,12 @@ function TasksHeader({
   }
   if (selectedCount !== null) {
     return (
-      <>
-        <Stack.Screen
-          options={{
-            headerTitle:
-              selectedCount === 0
-                ? "Select Tasks"
-                : `${selectedCount} Selected`,
-          }}
-        />
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button
-            disabled={onToggleAll === null}
-            onPress={() => onToggleAll?.()}
-            style={BAR_BUTTON_FONT}
-          >
-            {isAllSelected ? "Deselect All" : "Select All"}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            onPress={onDoneSelecting}
-            style={BAR_BUTTON_FONT}
-          >
-            Done
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      </>
+      <SelectionHeader
+        isAllSelected={isAllSelected}
+        onDoneSelecting={onDoneSelecting}
+        onToggleAll={onToggleAll}
+        selectedCount={selectedCount}
+      />
     );
   }
   // A redrawn workspace's buttons wait for the window (`useButtonsSettled`).

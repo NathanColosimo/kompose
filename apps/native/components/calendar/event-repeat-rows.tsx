@@ -21,8 +21,8 @@ import {
   FormRow,
   FormStepper,
   FormWeekdays,
-  FormWheel,
 } from "@/components/form/form";
+import { FormWheel } from "@/components/form/wheels";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
 

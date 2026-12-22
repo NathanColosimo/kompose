@@ -33,13 +33,12 @@ import {
   FormScroll,
   FormSection,
   FormTextArea,
-  FormTimePicker,
   FormTitleReading,
-  FormWheel,
   titleExampleHint,
   VALUE_FILL,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
+import { FormTimePicker, FormWheel } from "@/components/form/wheels";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { defaultStartTime } from "@/components/tasks/schedule-days";
 import { TaskChecklist } from "@/components/tasks/task-checklist";

@@ -15,8 +15,8 @@ import {
   FormChip,
   FormDrawer,
   FormRow,
-  FormTimePicker,
 } from "@/components/form/form";
+import { FormTimePicker } from "@/components/form/wheels";
 import { useColor } from "@/hooks/use-color";
 import { formatPlainTime } from "@/lib/time-format";
 
