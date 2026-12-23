@@ -30,13 +30,12 @@ import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
-import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
-import { taskMarkSwatch } from "./events/task-event";
+import { taskInk, taskSurface } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
 
 /** The day number's row, above the bars. */
@@ -382,18 +381,19 @@ function MonthBar({ bar }: { bar: WeekBar }) {
   );
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
-    const swatch = taskMarkSwatch(task);
-    const ink = tagInk(swatch);
+    const surface = taskSurface(task);
+    const ink = taskInk(task);
     const isDone = task.status === "done";
     return (
       <span
         className={cn(
           BAR_CLASS,
-          "event-surface pl-1",
+          surface.className,
+          "pl-1",
           ends,
           isDone && "line-through opacity-60"
         )}
-        style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
+        style={{ ...surface.style, ...openEnds(bar), boxShadow: "none" }}
       >
         <span
           aria-hidden
@@ -441,7 +441,7 @@ function Dot({ item }: { item: DayItem }) {
     return (
       <span
         className="size-[5px] rounded-[1px]"
-        style={{ backgroundColor: tagInk(taskMarkSwatch(item.item.task)) }}
+        style={{ backgroundColor: taskInk(item.item.task) }}
       />
     );
   }
