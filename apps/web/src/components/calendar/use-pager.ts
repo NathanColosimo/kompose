@@ -32,12 +32,15 @@ export function usePager() {
   const [slot, setSlot] = useState(FIRST_SLOT);
   // The scroll can report the same page again before React draws the turn.
   const turnedTo = useRef(FIRST_SLOT);
-  // Pages are added and dropped around the one the strip last came to rest on.
   const [restSlot, setRestSlot] = useState(FIRST_SLOT);
+  // Pages are added and dropped around the one the strip last came close to.
+  // Safari takes half a second for the rest of the way, and the next swipe
+  // would find no page.
+  const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
   const drawsAround = useDeferredValue(isPhone, false);
   const around = drawsAround ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
-    const pageSlot = (drawsAround ? restSlot : slot) - around + index;
+    const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
     // How many pages it is from the one in view.
     return { offset: pageSlot - slot, slot: pageSlot };
   });
@@ -70,6 +73,9 @@ export function usePager() {
       turnPage(page.slot - turnedTo.current);
       turnedTo.current = page.slot;
       setSlot(page.slot);
+    }
+    if (offsets[index] < width / 6) {
+      setNearSlot(page.slot);
     }
     if (offsets[index] < 1) {
       setRestSlot(page.slot);

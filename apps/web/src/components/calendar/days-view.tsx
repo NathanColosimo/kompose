@@ -219,18 +219,19 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   /** Brings the days waiting to either side level with the hours in view. */
   function alignPages() {
+    const strip = stripRef.current;
     const hours = scrollRef.current;
-    // Not in mid-swipe, where the days just left would jump.
-    if (!(hours && isAtRest)) {
+    if (!(strip && hours)) {
       return;
     }
+    const { left, width } = strip.getBoundingClientRect();
     const { top } = hours.getBoundingClientRect();
-    for (const other of stripRef.current?.querySelectorAll(
-      "[data-hours-scroller]"
-    ) ?? []) {
-      if (other !== hours) {
-        other.scrollTop =
-          hours.scrollTop + other.getBoundingClientRect().top - top;
+    for (const other of strip.querySelectorAll("[data-hours-scroller]")) {
+      const rect = other.getBoundingClientRect();
+      // In mid-swipe the days just left are still in sight, and would jump.
+      const isInSight = Math.abs(rect.left - left) < width;
+      if (other !== hours && (isAtRest || !isInSight)) {
+        other.scrollTop = hours.scrollTop + rect.top - top;
       }
     }
   }
