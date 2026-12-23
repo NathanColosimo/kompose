@@ -362,8 +362,17 @@ describe("whole days and ranges", () => {
     "[T:gym] [R:fri 7-8am until march]",
     "[T:gym] [S:fri 7-8am] [R:for 6 weeks]",
     "[T:gym] [S:friday mornings from 7] [R:till 8]",
-  ])("%s repeats without a word for it", (marked) => {
+    "[T:gym] [R:recurring friday till 2pm]",
+  ])("%s repeats without saying how often", (marked) => {
     expect(fields(marked).recurrence).toMatchObject({ byDay: ["FR"] });
+  });
+
+  test("a time and a range of days repeat on those days", () => {
+    const result = fields("[T:gym] from [S:1 to 3] [R:mon - fri]");
+    expect(result.recurrence).toMatchObject({
+      byDay: ["MO", "TU", "WE", "TH", "FR"],
+    });
+    expect(result.durationMinutes).toBe(120);
   });
 
   test("a start and a deadline on two days stay a start and a deadline", () => {

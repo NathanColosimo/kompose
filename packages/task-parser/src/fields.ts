@@ -276,6 +276,9 @@ export function oneOffRepeat(spans: Span[]) {
   return when.phrase.repeat ? null : when;
 }
 
+/** Says that it repeats, though not how often. */
+const REPEATS_PATTERN =
+  /\b(?:recurring|repeat(?:s|ing)?|ongoing|per week|most weeks|all (?:semester|term))\b/iu;
 const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
 
 /**
@@ -284,21 +287,27 @@ const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
  * model reads it as a repeat, or only its end ("[S:friday 10pm] [R:till 1am]").
  */
 function onceNotRepeat(spans: Span[]) {
-  if (!oneOffRepeat(spans)) {
+  if (
+    !oneOffRepeat(spans) ||
+    spans.some((span) => REPEATS_PATTERN.test(span.text))
+  ) {
     return spans;
   }
   const words = spans.flatMap((span) =>
     span.label === "S" || span.label === "R" ? [span.text] : []
   );
+  const parts = words.map(readWhen);
   const { phrase, tokens, text } = readWhen(words.join(" "));
   const { day, lastDay } = phrase;
   const { repeat } = parsePhrase(tokens, true);
   const end = UNTIL_PATTERN.exec(text)?.groups?.end;
   // "fri 7am through dec 18" and "fri 1-3 for 6 weeks" still repeat.
   const once = lastDay
-    ? lastDay.type === day?.type
+    ? lastDay.type === day?.type &&
+      // "1 to 3" and "mon - fri" are a time, and the days it repeats on.
+      (parts.length === 1 || !parts.some((part) => hasWeekdayList(part.tokens)))
     : (end ? readWhen(end).phrase.time : phrase.end) &&
-      words.filter((each) => readWhen(each).phrase.day).length === 1 &&
+      parts.filter((part) => part.phrase.day).length === 1 &&
       !(
         repeat?.until ||
         repeat?.count ||
