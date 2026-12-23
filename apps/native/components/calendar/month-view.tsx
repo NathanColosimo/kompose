@@ -1,4 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import type { EventReply } from "@kompose/google-cal/event-guests";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { itemKey } from "@kompose/state/agenda-rows";
@@ -129,40 +130,42 @@ function Bar({
   color,
   continuesAfter,
   continuesBefore,
+  done = false,
   height,
-  struck,
+  reply,
   task = false,
   title,
 }: {
   color: string | undefined;
   continuesAfter: boolean;
   continuesBefore: boolean;
+  /** A task's: its title is crossed out. */
+  done?: boolean;
   height: number;
-  struck: boolean;
+  reply?: EventReply | null;
   task?: boolean;
   title: string;
 }) {
-  const surface = useEventSurface(color);
+  const surface = useEventSurface(color, reply);
   const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
+  const corners = {
+    borderBottomLeftRadius: startRadius,
+    borderBottomRightRadius: endRadius,
+    borderTopLeftRadius: startRadius,
+    borderTopRightRadius: endRadius,
+  };
   return (
     <View
-      className={`flex-row overflow-hidden ${task ? "pl-0.5" : ""} ${struck ? "opacity-60" : ""}`}
-      style={{
-        backgroundColor: surface.fill,
-        borderBottomLeftRadius: startRadius,
-        borderBottomRightRadius: endRadius,
-        borderTopLeftRadius: startRadius,
-        borderTopRightRadius: endRadius,
-        height,
-      }}
+      className={`flex-row overflow-hidden ${task ? "pl-0.5" : ""} ${done ? "opacity-60" : ""}`}
+      style={{ ...corners, backgroundColor: surface.fill, height }}
     >
-      {task ? <TaskMark color={surface.bar} done={struck} /> : null}
-      {continuesBefore || task ? null : (
+      {task ? <TaskMark color={surface.bar} done={done} /> : null}
+      {continuesBefore || surface.declined || task ? null : (
         <View style={{ backgroundColor: surface.bar, width: 2 }} />
       )}
       <Text
-        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${struck ? "line-through" : ""}`}
+        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${done || surface.declined ? "line-through" : ""} ${surface.declined ? "opacity-60" : ""} ${surface.hollow ? "pr-0.5" : ""}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         numberOfLines={1}
         // The system scales the line as it scales the text.
@@ -170,6 +173,20 @@ function Bar({
       >
         {title}
       </Text>
+      {surface.hollow ? (
+        // Over the text, which stays in line with the other bars'. An open end
+        // is cut off: Android dashes only a border with four equal sides.
+        <View
+          className="absolute inset-y-0 border"
+          style={{
+            ...corners,
+            borderColor: surface.border,
+            borderStyle: surface.dashed ? "dashed" : "solid",
+            left: continuesBefore ? -1 : 0,
+            right: continuesAfter ? -1 : 0,
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -186,7 +203,7 @@ function EventBar({
     <Bar
       color={background}
       height={height}
-      struck={eventReply(source.event) === "declined"}
+      reply={eventReply(source.event)}
       title={eventTitle(source.event)}
       {...ends}
     />
@@ -356,8 +373,8 @@ const WeekRow = memo(function WeekRowInner({
             {"task" in bar.item ? (
               <Bar
                 color={taskMarkSwatch(bar.item.task)}
+                done={bar.item.task.status === "done"}
                 height={barHeight}
-                struck={bar.item.task.status === "done"}
                 task
                 title={bar.item.task.title}
                 {...ends}

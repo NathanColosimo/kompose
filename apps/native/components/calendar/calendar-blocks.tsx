@@ -926,16 +926,19 @@ export function useEventSurface(
   const base = color ?? theme.foreground;
   const hollow = reply != null && reply !== "accepted";
   const declined = reply === "declined";
+  const bar = isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55);
   return {
-    bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55),
+    bar,
+    // A hollow one has only its line, and in light the color is too pale for it.
     border: hollow
-      ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
+      ? mixColor(bar, theme.background, declined ? 0.45 : 0.9)
       : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
     dashed: reply === "tentative",
     declined,
     fill: hollow
       ? theme.background
       : mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
+    hollow,
   };
 }
 

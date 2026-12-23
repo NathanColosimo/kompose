@@ -82,8 +82,8 @@ function fromOklab([lightness, a, b]: Rgb): Rgb {
 }
 
 /**
- * `amount` of `color` over `base`, as an rgb() string. Falls back to `base`
- * when either color can't be parsed.
+ * `amount` of `color` over `base`, as a hex color, which can be mixed again.
+ * Falls back to `base` when either color can't be parsed.
  */
 export function mixColor(color: string, base: string, amount: number): string {
   const top = parseColor(color);
@@ -96,6 +96,11 @@ export function mixColor(color: string, base: string, amount: number): string {
   const mixed = fromOklab(
     a.map((channel, index) => channel * amount + b[index] * (1 - amount)) as Rgb
   );
-  const [r, g, bl] = mixed.map((c) => Math.round(c * 255));
-  return `rgb(${r}, ${g}, ${bl})`;
+  return `#${mixed
+    .map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
 }

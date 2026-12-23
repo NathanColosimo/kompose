@@ -70,14 +70,3 @@ export function guestAnswer(guest: EventGuest) {
     ? "Organizer"
     : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
 }
-
-/** On a shared calendar the reply belongs to its owner. */
-export function invitationAnswer(
-  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined,
-  ownCalendar: boolean
-) {
-  if (!(ownCalendar && event && isInvitation(event))) {
-    return null;
-  }
-  return ANSWERED[eventReply(event) ?? ""] ?? "Not answered";
-}

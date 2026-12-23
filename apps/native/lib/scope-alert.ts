@@ -1,8 +1,10 @@
+import type { RespondToEventInput } from "@kompose/api/routers/google-cal/contract";
 import type {
   DeleteScope,
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type {
@@ -10,6 +12,7 @@ import type {
   RecurrenceScopeOption,
 } from "@kompose/state/recurrence-scope-options";
 import {
+  ANSWER_SCOPE_OPTIONS,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -73,6 +76,19 @@ export function askEventSaveScope(
         ]
       : undefined
   );
+}
+
+export function askAnswerScope(
+  answer: EventAnswer,
+  onPick: (scope: RespondToEventInput["scope"]) => void
+) {
+  const { description, title } = SCOPE_DIALOG_COPY.answerEvent;
+  askScope({
+    message: description(answer),
+    onPick,
+    options: ANSWER_SCOPE_OPTIONS,
+    title,
+  });
 }
 
 export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
