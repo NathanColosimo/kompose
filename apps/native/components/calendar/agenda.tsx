@@ -591,6 +591,7 @@ export function Agenda({
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => row.key}
         // The end is reached once for each height the list has, and days
         // with nothing on them add none: this lists the days after them.
