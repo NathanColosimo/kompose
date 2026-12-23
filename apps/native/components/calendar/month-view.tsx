@@ -1,3 +1,4 @@
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -65,7 +66,6 @@ import { usePaneSize } from "@/lib/layout";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   TaskMark,
-  taskMarkSwatch,
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
@@ -150,6 +150,11 @@ function Bar({
 }) {
   const surface = useEventSurface(color);
   const task = "task" in bar.bar.item;
+  const isPlain = task && !color;
+  let look = task ? "pl-3" : "pl-[3px]";
+  if (isPlain) {
+    look = `border-foreground/20 bg-card border pl-[11px] ${bar.continuesBefore ? "border-l-0" : ""} ${bar.continuesAfter ? "border-r-0" : ""}`;
+  }
   const startRadius = bar.continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = bar.continuesAfter ? 0 : BAR_RADIUS_PT;
   const place = {
@@ -163,20 +168,20 @@ function Bar({
   return (
     <>
       <Text
-        className={`font-sans-medium text-foreground absolute text-[10px] ${task ? "pl-3" : "pl-[3px]"} ${struck ? "line-through" : ""}`}
+        className={`font-sans-medium text-foreground absolute text-[10px] ${look} ${struck ? "line-through" : ""}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         numberOfLines={1}
         style={{
           ...place,
-          backgroundColor: surface.fill,
+          backgroundColor: isPlain ? undefined : surface.fill,
           borderBottomLeftRadius: startRadius,
           borderBottomRightRadius: endRadius,
-          borderColor: surface.bar,
-          borderLeftWidth: bar.continuesBefore || task ? 0 : 2,
+          borderColor: isPlain ? undefined : surface.bar,
+          borderLeftWidth: bar.continuesBefore || task ? undefined : 2,
           borderTopLeftRadius: startRadius,
           borderTopRightRadius: endRadius,
           // The system scales the line as it scales the text.
-          lineHeight: BAR_PT,
+          lineHeight: isPlain ? BAR_PT - 2 : BAR_PT,
           marginRight: bar.continuesAfter ? 0 : CELL_INSET_PT,
           right: daysWide(7 - bar.column - bar.days),
         }}
@@ -185,7 +190,7 @@ function Bar({
       </Text>
       {task ? (
         <View className="absolute flex-row pl-0.5" style={place}>
-          <TaskMark color={surface.bar} done={struck} />
+          <TaskMark color={surface.mark} done={struck} />
         </View>
       ) : null}
     </>
@@ -220,7 +225,11 @@ function Dot({
   return (
     <View
       className={task ? "rounded-[1px]" : "rounded-full"}
-      style={{ backgroundColor: surface.bar, height: DOT_PT, width: DOT_PT }}
+      style={{
+        backgroundColor: task ? surface.mark : surface.bar,
+        height: DOT_PT,
+        width: DOT_PT,
+      }}
     />
   );
 }
@@ -360,7 +369,7 @@ const WeekRow = memo(function WeekRowInner({
           "task" in bar.bar.item ? (
             <Bar
               bar={bar}
-              color={taskMarkSwatch(bar.bar.item.task)}
+              color={taskTagSwatch(bar.bar.item.task.tags)}
               height={barHeight}
               key={bar.key}
               struck={bar.bar.item.task.status === "done"}
@@ -415,7 +424,7 @@ const WeekRow = memo(function WeekRowInner({
             {dots.map((dot) =>
               "task" in dot.item ? (
                 <Dot
-                  color={taskMarkSwatch(dot.item.task)}
+                  color={taskTagSwatch(dot.item.task.tags)}
                   key={itemKey(dot)}
                   task
                 />
