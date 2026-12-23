@@ -6,17 +6,16 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { buttonVariants } from "@/components/ui/button";
 import { isPhoneAtom } from "@/state/sidebar";
 
 /**
- * Sonner's own styles are in no layer, so what differs is `!important`. It
- * keeps the height a notice came with, so one that's opened grows out of it:
- * upwards from the bottom.
+ * One row, as high as the header; opened, it grows. `!important` is against
+ * Sonner's own rules, which are in no layer.
  */
 const NOTICE =
-  "data-[y-position=bottom]:data-[styled=false]:flex data-[y-position=bottom]:data-[styled=false]:items-end [&_button]:tap-row [-webkit-app-region:no-drag] sm:max-w-full sm:data-[styled=true]:w-fit! data-[styled=true]:min-h-9 phone:data-[styled=true]:min-h-12 data-[styled=true]:gap-2! data-[styled=true]:py-0.5! data-[styled=true]:pr-3! data-[styled=true]:pl-3! data-[styled=true]:text-xs! data-[styled=true]:has-[button]:pr-1! data-[expanded=true]:pointer-events-auto! data-[expanded=true]:opacity-100!";
+  "bg-popover text-popover-foreground [&_button]:tap-row phone:min-h-12 flex min-h-9 w-full items-center gap-2 rounded-md border py-0.5 px-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag] has-[button]:pr-1 data-[front=false]:data-[expanded=false]:*:invisible data-[expanded=true]:pointer-events-auto! data-[expanded=true]:h-auto! data-[expanded=true]:opacity-100!";
 
 /**
  * In the app's header, left of its search field: the one place no editor opens
@@ -25,13 +24,14 @@ const NOTICE =
  * phone has no header; its notices are above its bar.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
   const isPhone = useAtomValue(isPhoneAtom);
   const offset = { bottom: 9, left: 12, right: 12, top: 1 };
 
   return (
     <Sonner
-      className="toaster group desktop-app:ml-(--window-controls-width)! phone:mb-14! phone:ml-0! phone-sideways:mb-0! phone-sideways:ml-14!"
+      // All as wide as the header has room beside its search field, so none
+      // sticks out behind another.
+      className="md:desktop-app:ml-(--window-controls-width)! phone:mb-14! phone-sideways:mb-0! phone-sideways:ml-14! md:desktop-app:[--width:clamp(16rem,50vw-18rem-var(--window-controls-width),24rem)]! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,24rem)]!"
       gap={6}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -43,23 +43,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
       mobileOffset={offset}
       offset={offset}
       position={isPhone ? "bottom-left" : "top-left"}
-      style={
-        {
-          "--width": "clamp(24rem, 31vw, 28rem)",
-          fontFamily: "inherit",
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius-md)",
-        } as React.CSSProperties
-      }
-      theme={theme as ToasterProps["theme"]}
+      style={{ fontFamily: "inherit" }}
       toastOptions={{
         classNames: {
-          description: "leading-4! text-muted-foreground!",
-          title: "leading-4!",
+          actionButton: buttonVariants({ size: "sm", variant: "outline" }),
+          content: "min-w-0 flex-1",
+          description: "text-muted-foreground",
           toast: NOTICE,
         },
+        unstyled: true,
       }}
       {...props}
     />

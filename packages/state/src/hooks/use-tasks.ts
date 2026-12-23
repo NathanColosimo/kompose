@@ -56,12 +56,15 @@ function named(
   id: string
 ) {
   const task = tasks?.find((other) => other.id === id);
-  return task
-    ? new Error(
-        `Couldn't ${verb} “${task.title || "(No title)"}”. ${errorMessage(error)}`,
-        { cause: error }
-      )
-    : error;
+  if (!task) {
+    return error;
+  }
+  const all = task.title || "(No title)";
+  // A long one would push the reason out of the notice's two lines.
+  const title = all.length > 40 ? `${all.slice(0, 40)}…` : all;
+  return new Error(`Couldn't ${verb} “${title}”. ${errorMessage(error)}`, {
+    cause: error,
+  });
 }
 
 /** What a write does to the task list, and the list it did it to. */

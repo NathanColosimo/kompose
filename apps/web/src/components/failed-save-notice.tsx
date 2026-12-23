@@ -41,15 +41,14 @@ export function FailedSaveNotice({
   return (
     <div
       className={cn(
-        "bg-popover text-popover-foreground phone:min-h-12 flex min-h-9 w-full min-w-0 items-center gap-1 rounded-md border py-0.5 pr-1 pl-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag]",
-        isOpen && "flex-wrap justify-end gap-y-2 pb-1",
-        isWhole && "rounded-lg p-4 text-sm"
+        "flex items-center gap-1",
+        isOpen && "flex-wrap justify-end gap-y-2 py-1"
       )}
     >
       <div
         className={cn(
           "min-w-0 flex-1",
-          isOpen && "max-h-40 basis-full overflow-y-auto pt-1.5 wrap-anywhere"
+          isOpen && "max-h-40 basis-full overflow-y-auto wrap-anywhere"
         )}
       >
         <p className={cn("font-medium", line)}>{failed.title}</p>
@@ -74,9 +73,16 @@ export function FailedSaveNotice({
           <ChevronDownIcon className={cn(isOpen && "rotate-180")} />
         </Button>
       )}
-      <Button onClick={close} onMouseDown={keepFocus} size="sm" variant="ghost">
-        Discard
-      </Button>
+      {isOpen ? (
+        <Button
+          onClick={close}
+          onMouseDown={keepFocus}
+          size="sm"
+          variant="ghost"
+        >
+          Discard
+        </Button>
+      ) : null}
       {hasChanged ? null : (
         <Button
           onClick={(event) => {

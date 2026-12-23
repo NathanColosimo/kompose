@@ -163,7 +163,10 @@ export default function DesktopCommandBarClient() {
       )}
       <div aria-live="polite">
         {toasts.map(({ id, jsx }) => (
-          <div className="mt-2" key={id}>
+          <div
+            className="bg-popover text-popover-foreground mt-2 rounded-lg border p-4 text-sm shadow-lg"
+            key={id}
+          >
             {jsx}
           </div>
         ))}

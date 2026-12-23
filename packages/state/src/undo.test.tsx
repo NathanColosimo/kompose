@@ -356,3 +356,15 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     "Marked “Trip” as not done"
   );
 });
+
+test("a second press of the same Undo does nothing", async () => {
+  await settle(finishAll);
+  const first = notice;
+  await settle(() => {
+    first?.undo?.();
+    first?.undo?.();
+  });
+  expect(sent.filter(({ task }) => task.status === "todo")).toHaveLength(2);
+  expect(notice?.message).toBe("Undone: Completed “Trip”");
+  expect(errors).toEqual([]);
+});

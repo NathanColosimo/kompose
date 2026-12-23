@@ -93,11 +93,7 @@ export default function AppProviders({
               />
             ),
             // Not even a swipe drops it: it holds what was typed.
-            {
-              className: "w-(--width)",
-              dismissible: false,
-              duration: Number.POSITIVE_INFINITY,
-            }
+            { dismissible: false, duration: Number.POSITIVE_INFINITY }
           );
         } else if (!isCommandBarRoute) {
           toast.error(errorMessage(error));
