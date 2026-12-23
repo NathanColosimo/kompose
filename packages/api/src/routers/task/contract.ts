@@ -7,7 +7,7 @@ import {
 } from "@kompose/db/schema/task";
 import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 
@@ -95,7 +95,7 @@ type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export function completedAtChange(
   status: TaskStatus,
   nextStatus: TaskStatus | undefined,
-  now: Temporal.Instant
+  now: Temporal.Instant = Temporal.Now.instant()
 ): { completedAt?: Temporal.Instant | null } {
   if (nextStatus === undefined || nextStatus === status) {
     return {};

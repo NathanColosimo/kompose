@@ -79,6 +79,18 @@ interface UseTasksQueryOptions<T> {
   select?: (tasks: Task[]) => T;
 }
 
+/**
+ * One time for all tasks changed together, as lists sort by it and the server
+ * would give each its own. Their shared ID is a UUIDv7, which starts with the
+ * milliseconds it was made at.
+ */
+const stepTime = (offersUndo: TaskUpdateVariables["offersUndo"]) =>
+  typeof offersUndo === "string"
+    ? Temporal.Instant.fromEpochMilliseconds(
+        Number.parseInt(offersUndo.replace("-", "").slice(0, 12), 16)
+      )
+    : undefined;
+
 export function useTasksQuery<T = Task[]>(
   options: UseTasksQueryOptions<T> = {}
 ) {
@@ -280,12 +292,16 @@ export function useTaskMutations() {
     scope: IN_ORDER,
     mutationFn: async ({
       failureMessage: _failureMessage,
-      offersUndo: _offersUndo,
+      offersUndo,
+      task,
       undoes: _undoes,
       ...input
     }: TaskUpdateVariables) => {
       await tasksMade([input.id]);
-      return await orpc.tasks.update(input);
+      return await orpc.tasks.update({
+        ...input,
+        task: { updatedAt: stepTime(offersUndo), ...task },
+      });
     },
     onError: (err, variables, context) => {
       redo(context);
@@ -348,7 +364,8 @@ export function useTaskMutations() {
       const { tagIds, ...fields }: TaskUpdateVariables["task"] =
         scope === "this" ? task : { status };
 
-      const now = Temporal.Now.instant();
+      const now =
+        task.updatedAt ?? stepTime(offersUndo) ?? Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const change = changeList((old) => {
         const before = old.find((t) => t.id === id);
@@ -363,7 +380,7 @@ export function useTaskMutations() {
           tags: tagIds
             ? tags.filter((tag) => tagIds.includes(tag.id))
             : before.tags,
-          updatedAt: fields.updatedAt ?? now,
+          updatedAt: now,
         };
         return old.map((t) => {
           if (t.id === id) {

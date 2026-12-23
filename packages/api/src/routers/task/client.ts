@@ -26,11 +26,22 @@ type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
   tagIds?: string[];
   updatedAt?: never;
 };
-/** An `updatedAt` given here is written as is; without one the column's `$onUpdate` stamps now. */
+/** Without an `updatedAt` the column's `$onUpdate` stamps now. */
 type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
   createdAt?: never;
   tagIds?: string[];
 };
+
+/**
+ * A device can send when it made a change, and its clock can be ahead. Then
+ * the time is left out, or a task would be done tomorrow. A minute is let
+ * through: clocks are never quite equal, and tasks changed together need the
+ * one time they were sent with.
+ */
+function timeOfChange(sent: Temporal.Instant | undefined) {
+  const latest = Temporal.Now.instant().add({ minutes: 1 });
+  return sent && Temporal.Instant.compare(sent, latest) > 0 ? undefined : sent;
+}
 
 function stripSystemManagedTaskFields<
   T extends Partial<Record<SystemManagedTaskField, unknown>>,
@@ -1020,9 +1031,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
+      const updatedAt = timeOfChange(rest.updatedAt);
       const dbInput = {
-        ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
+        ...completedAtChange(task.status, rest.status, updatedAt),
         ...rest,
+        updatedAt,
       };
       // New tags count too, though they're in a table of their own.
       const isEdited = Object.values(input).some(
