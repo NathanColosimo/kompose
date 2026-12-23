@@ -65,14 +65,16 @@ interface BlockContentProps {
 
 /**
  * Title lines by height. A narrow block (under 5.5rem) gives the title one
- * more line from an hour, with its start time under it from 45 minutes.
+ * more line from an hour, with its start time under it from 45 minutes. From
+ * then the narrowest has room for a task's title under its checkbox.
  */
 function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
+  const underCheckbox = "@max-[4rem]/task:pt-4 @max-[4rem]/task:indent-0";
   if (isTall) {
-    return "@max-[5.5rem]:line-clamp-3 line-clamp-2";
+    return cn("line-clamp-2 @max-[5.5rem]:line-clamp-3", underCheckbox);
   }
   if (hasTwoTitleLines) {
-    return "line-clamp-2";
+    return cn("line-clamp-2", underCheckbox);
   }
   return "@max-[5.5rem]:line-clamp-2 truncate @max-[5.5rem]:whitespace-normal";
 }
@@ -162,7 +164,14 @@ export function BlockContent({
             isCovered ? "sticky top-1 mt-px self-start" : "self-center"
           )}
         >
-          <span className={cn(titleClass, "max-w-full truncate")}>{title}</span>
+          <span
+            className={cn(
+              titleClass,
+              "max-w-full truncate @max-[5.5rem]/task:pl-5"
+            )}
+          >
+            {title}
+          </span>
           <span className={cn("shrink-0 tabular-nums", META)}>
             {formatTime(shownStart ?? start)}
           </span>
@@ -189,8 +198,8 @@ export function BlockContent({
   ));
 
   // In a narrow block (side by side on a busy day) the title is what
-  // matters: it takes the checkbox's room and hyphenates long words, and
-  // the time shortens to the start ("10:25"). The full range and done are
+  // matters: it takes the room under a task's checkbox and hyphenates long
+  // words, and the time shortens to the start ("10:25"). The full range is
   // in the editor a click opens.
   return (
     <div className="@container flex h-full min-w-0">
@@ -203,6 +212,7 @@ export function BlockContent({
             // split ordinary words like "re-view"). A word that still can't
             // fit breaks anywhere rather than being clipped.
             "[overflow-wrap:break-word] hyphens-manual",
+            "@max-[5.5rem]/task:indent-5",
             titleClampClass(isTall, hasTwoTitleLines)
           )}
         >
