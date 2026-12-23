@@ -25,7 +25,7 @@ export function CreateTaskForm({
 }) {
   const [open, setOpen] = useState(false);
   const hasChangesRef = useRef<(() => boolean) | null>(null);
-  const { isAsking, leave, question } = useDiscardQuestion({
+  const { isAsking, leave, question } = useDiscardQuestion(open, {
     discard: () => setOpen(false),
     hasChanges: () => hasChangesRef.current?.(),
   });

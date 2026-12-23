@@ -167,7 +167,7 @@ function CreationChooser({
   const taskChangedRef = useRef<(() => boolean) | null>(null);
   const shownChangedRef =
     shownMode === "event" ? eventChangedRef : taskChangedRef;
-  const { isAsking, onLeave, question } = useDiscardQuestion({
+  const { isAsking, onLeave, question } = useDiscardQuestion(true, {
     discard: handleCancel,
     hasChanges: () => !isSaving && shownChangedRef.current?.(),
   });
