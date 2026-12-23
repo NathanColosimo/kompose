@@ -1,4 +1,11 @@
-import { useFocusEffect, usePreventRemove, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useNavigation,
+  usePreventRemove,
+  useRoute,
+  useRouter,
+} from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import { Alert } from "react-native";
 import { useKeptState } from "@/hooks/use-kept-state";
@@ -42,6 +49,8 @@ export function useIsLeaving() {
  */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
+  const navigation = useNavigation();
+  const { name, params } = useRoute();
   const [isLeaving, setIsLeaving] = useIsLeaving();
   // An answer can put another page over this one instead (the window got
   // narrow under the question). Back in view, it asks again.
@@ -52,6 +61,12 @@ export function useLeaveGuard(hasChanges: boolean) {
       if (isLeaving) {
         repeat();
         return;
+      }
+      // Asked about a page under another: the one over it has nothing to lose
+      // or was just let go, and goes first. Left open, it was no longer
+      // guarded, and "Keep editing" seemed to be about it.
+      if (!(isAsking || navigation.isFocused())) {
+        navigation.dispatch(StackActions.popTo(name, params));
       }
       askDiscard(() => {
         setIsLeaving(true);
