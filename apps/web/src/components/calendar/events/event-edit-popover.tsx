@@ -2436,8 +2436,6 @@ export function EventEditForm({
     editWhen(() => applyMovedStart(getValues(), setValue, next, timeZone));
   };
 
-  /** The end's day was moved below, not picked: only then does it move back. */
-  const endDayMovedRef = useRef(false);
   const handleTimeChange = (field: "startTime" | "endTime", value: string) => {
     if (!value) {
       editWhen(() => setValue(field, "", { shouldDirty: true }));
@@ -2454,24 +2452,23 @@ export function EventEditForm({
     }
     const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
     editWhen(() => {
+      const { endDate, endTime, startDate, startTime } = getValues();
       setValue(field, time, { shouldDirty: true });
-      const { endDate, startDate, startTime } = getValues();
       if (!(endDate && startDate && startTime)) {
         return;
       }
-      // "1am" from 11 PM is the next morning.
-      const isNextDay = time <= startTime;
+      // From 11 PM, "1am" is the next morning and "11:30pm" the same evening.
+      // From 8:30, "8am" is neither: its start moves next.
+      const isNextMorning = (clock: string) =>
+        Temporal.PlainTime.from(startTime).until(clock).total("hours") <= -12;
       const startDay = pickerDateToTemporal(startDate);
-      if (
-        isNextDay
-          ? pickerDateToTemporal(endDate).equals(startDay)
-          : endDayMovedRef.current
-      ) {
-        endDayMovedRef.current = isNextDay;
+      const { days } = startDay.until(pickerDateToTemporal(endDate));
+      // Any other day was picked, and stays.
+      if (days === 0 || (days === 1 && endTime && isNextMorning(endTime))) {
         setValue(
           "endDate",
           temporalToPickerDate(
-            isNextDay ? startDay.add({ days: 1 }) : startDay
+            startDay.add({ days: isNextMorning(time) ? 1 : 0 })
           ),
           { shouldDirty: true }
         );
@@ -2823,7 +2820,6 @@ export function EventEditForm({
                       watchedValues.startDate ?? null,
                       next
                     );
-                    endDayMovedRef.current = false;
                     editWhen(() => {
                       field.onChange(clamped.end);
                       setValue("startDate", clamped.start, {
