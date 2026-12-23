@@ -42,6 +42,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCancel,
   onCloseAutoFocus,
   onConfirm,
+  onRetry,
   disabledScopes,
   needsPlainEnter,
   options,
@@ -61,6 +62,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCancel?: () => void;
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void | Promise<void>;
+  /** Set when the series failed to load: the button loads it again. */
+  onRetry?: () => void;
   disabledScopes?: Partial<Record<S, boolean>>;
   /** For a delete: the shortcut that saves doesn't confirm it. */
   needsPlainEnter?: boolean;
@@ -79,8 +82,13 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
     },
   });
   const pending = confirmation.isPending;
-  const chosenOff = Boolean(disabledScopes?.[value]);
+  const chosenOff = Boolean(disabledScopes?.[value]) && !onRetry;
+  const confirmWords = pending ? pendingLabel : confirmLabel;
   const confirm = () => {
+    if (onRetry) {
+      onRetry();
+      return;
+    }
     if (pendingRef.current || chosenOff) {
       return;
     }
@@ -223,7 +231,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             }}
             type="button"
           >
-            {pending ? pendingLabel : confirmLabel}
+            {onRetry ? "Try again" : confirmWords}
           </Button>
         </DialogFooter>
         <Button

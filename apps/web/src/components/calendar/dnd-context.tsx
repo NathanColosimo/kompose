@@ -817,6 +817,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         disabledScopes={googleDialog.disabled}
         onConfirm={confirmGoogleScope}
         onOpenChange={(open) => setScopeDialog(open ? "google" : null)}
+        onRetry={pendingMaster.ruleFailed ? pendingMaster.retry : undefined}
         onValueChange={setGooglePick}
         open={scopeDialog === "google"}
         options={RECURRENCE_SCOPE_OPTIONS}
