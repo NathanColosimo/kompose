@@ -204,8 +204,11 @@ export function MonthView() {
               })}
               className={cn(
                 PAGE_CLASS,
-                // The shadow is the line between two months in mid-swipe.
-                "phone:relative phone:col-start-1 phone:row-start-1 phone:shadow-[-1px_0_var(--border)] flex min-h-0 flex-1 flex-col"
+                "phone:relative phone:col-start-1 phone:row-start-1 flex min-h-0 flex-1 flex-col",
+                // The line between two months in mid-swipe. At rest it is just
+                // outside the strip.
+                inView &&
+                  "phone:shadow-[1px_0_var(--border),-1px_0_var(--border)]"
               )}
               inert={!inView}
               key={pageSlot}
