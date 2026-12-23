@@ -176,7 +176,9 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
                   // A circle that stands out on the paper (3:1), dimmed
                   // once with its row when off, not twice.
                   className="border-muted-foreground disabled:opacity-100"
-                  disabled={isDisabled}
+                  // The chosen one stays on while the series loads, or it
+                  // would drop the focus. Save waits all the same.
+                  disabled={isDisabled && value !== opt.value}
                   id={id}
                   value={opt.value}
                 />
@@ -202,11 +204,11 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           >
             {cancelLabel}
           </Button>
-          {/* Not disabled while it runs, which would drop focus to the
-              page; `confirm` ignores a second press. */}
+          {/* Not disabled while it runs or the series loads, which would drop
+              focus to the page; `confirm` ignores the press. */}
           <Button
-            aria-disabled={pending || undefined}
-            disabled={chosenOff}
+            aria-disabled={pending || chosenOff || undefined}
+            className={cn(chosenOff && "opacity-50")}
             onClick={() => {
               confirm();
             }}
