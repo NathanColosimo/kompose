@@ -262,7 +262,8 @@ export const moveEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.destinationCalendarId,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.sendUpdates
     )
     .pipe(
       Effect.ensuring(

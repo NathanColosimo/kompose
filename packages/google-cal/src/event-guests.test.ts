@@ -81,6 +81,14 @@ test("addresses are read from typed and pasted text, and the rest is kept to fix
   expect(
     read('"Chen, Maya" <maya@example.com>; Leo Martins <leo@example.com>')
   ).toEqual(["maya@example.com", "leo@example.com", "rest: "]);
+  expect(
+    read("Chen, Maya <maya@example.com>, Martins, Leo <leo@example.com>")
+  ).toEqual(["maya@example.com", "leo@example.com", "rest: "]);
+  expect(read('"maya@example.com","leo@example.com"')).toEqual([
+    "maya@example.com",
+    "leo@example.com",
+    "rest: ",
+  ]);
   expect(read("a@example.com\nb@example.com c@example.com")).toEqual([
     "a@example.com",
     "b@example.com",
@@ -91,6 +99,10 @@ test("addresses are read from typed and pasted text, and the rest is kept to fix
   expect(read("jo lee@example.com, jo@example, sam@example.com")).toEqual([
     "sam@example.com",
     "rest: jo lee@example.com, jo@example",
+  ]);
+  expect(read("Maya Chen\tmaya@example.com")).toEqual([
+    "maya@example.com",
+    "rest: Maya Chen",
   ]);
 });
 

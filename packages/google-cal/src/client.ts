@@ -166,13 +166,15 @@ function logGoogleEventUpdateFailure(params: {
 }
 
 /**
- * Settings Kompose doesn't show. An update replaces the whole event in Google,
- * which resets each of these it isn't sent, so a save sends Google's own copy:
- * the client's may be older, or from before it carried them.
+ * The guests, and settings Kompose doesn't show. An update replaces the whole
+ * event in Google, which resets each of these it isn't sent, so a save sends
+ * Google's own copy: the client's may be older, or from before it carried them.
  */
 function settingsKeptInGoogle(event: Event, guests: GuestChanges | undefined) {
   return {
-    ...(guests && { attendees: withGuestChanges(event.attendees, guests) }),
+    attendees: guests
+      ? withGuestChanges(event.attendees, guests)
+      : event.attendees,
     guestsCanInviteOthers: event.guestsCanInviteOthers,
     guestsCanModify: event.guestsCanModify,
     guestsCanSeeOtherGuests: event.guestsCanSeeOtherGuests,
@@ -277,7 +279,8 @@ export interface GoogleCalendarService {
     eventId: string,
     destinationCalendarId: string,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    sendUpdates?: SendUpdates
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   /**
    * Answers the account's invitation to an event, or to its whole series.
@@ -1004,7 +1007,8 @@ export function makeGoogleCalendarService(
     function* (
       calendarId: string,
       eventId: string,
-      destinationCalendarId: string
+      destinationCalendarId: string,
+      sendUpdates: SendUpdates | undefined
     ) {
       yield* Effect.annotateCurrentSpan("calendarId", calendarId);
       yield* Effect.annotateCurrentSpan("eventId", eventId);
@@ -1017,6 +1021,7 @@ export function makeGoogleCalendarService(
           client.calendars.events.move(eventId, {
             calendarId,
             destination: destinationCalendarId,
+            sendUpdates,
           }),
         catch: (cause) => new GoogleApiError({ cause }),
       });
@@ -1030,7 +1035,8 @@ export function makeGoogleCalendarService(
     eventId: string,
     destinationCalendarId: string,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    sendUpdates?: SendUpdates
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan("eventId", eventId);
@@ -1040,7 +1046,12 @@ export function makeGoogleCalendarService(
     );
     yield* Effect.annotateCurrentSpan("scope", scope);
     if (scope === "this") {
-      return yield* moveSingleEvent(calendarId, eventId, destinationCalendarId);
+      return yield* moveSingleEvent(
+        calendarId,
+        eventId,
+        destinationCalendarId,
+        sendUpdates
+      );
     }
 
     yield* requireRecurringEvent(currentEvent);
@@ -1048,7 +1059,8 @@ export function makeGoogleCalendarService(
       return yield* moveSingleEvent(
         calendarId,
         currentEvent.recurringEventId || currentEvent.id,
-        destinationCalendarId
+        destinationCalendarId,
+        sendUpdates
       );
     }
 
@@ -1094,6 +1106,7 @@ export function makeGoogleCalendarService(
               recurrence: truncatedRecurrence,
             }),
             calendarId,
+            sendUpdates,
           }),
         catch: (cause) => new GoogleApiError({ cause }),
       });
@@ -1115,6 +1128,7 @@ export function makeGoogleCalendarService(
               recurrence: originalRecurrence,
             }),
             calendarId,
+            sendUpdates,
           }),
         catch: (restoreCause) => new GoogleApiError({ cause: restoreCause }),
       }).pipe(
@@ -1124,10 +1138,10 @@ export function makeGoogleCalendarService(
 
       const createResponse = yield* Effect.tryPromise({
         try: () =>
-          client.calendars.events.create(
-            destinationCalendarId,
-            newSeriesPayload
-          ),
+          client.calendars.events.create(destinationCalendarId, {
+            ...newSeriesPayload,
+            sendUpdates,
+          }),
         catch: (cause) => new GoogleApiError({ cause }),
       }).pipe(
         Effect.catch((createError) =>

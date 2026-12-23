@@ -7,13 +7,24 @@ import {
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { XIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 const ENDS_ADDRESS = /[,;]\s*$/u;
 const SEVERAL_WORDS = /[\s,;]/u;
+/** In an address, not in a name beside it. */
+const NOT_ASCII = /[^ -~](?=\S*@)|(?<=@\S*)[^ -~]/u;
+
+function problemWith(text: string) {
+  const { rest } = readGuestEmails(text);
+  const letter = NOT_ASCII.exec(rest);
+  if (letter) {
+    return `Can't use “${letter[0]}” in an address: ${rest}`;
+  }
+  return rest && `Not an email address: ${rest}`;
+}
 
 /** Only the organizer changes the guests, so on an invitation it's a list. */
 export function EventGuests({
@@ -29,7 +40,6 @@ export function EventGuests({
   ownCalendar: boolean;
 }) {
   const problemId = useId();
-  const section = useRef<HTMLElement>(null);
   // Not while an address is still being typed.
   const [checked, setChecked] = useState(false);
   const change = event && !event.organizer?.self ? undefined : onEdit;
@@ -40,22 +50,13 @@ export function EventGuests({
   if (!(count || change)) {
     return null;
   }
-  const problem = checked ? readGuestEmails(edit.text).rest : "";
+  const problem = checked ? problemWith(edit.text) : "";
   const enter = (text: string) => {
     change?.(enterGuests(edit, text, event?.attendees));
     setChecked(true);
   };
-  const takeOff = (next: Partial<GuestEdit>) => {
-    change?.({ ...edit, ...next });
-    // Its button is gone, and focus on the page would drop the shortcuts.
-    section.current?.focus();
-  };
   return (
-    <section
-      className="space-y-2 text-xs outline-none"
-      ref={section}
-      tabIndex={-1}
-    >
+    <section className="space-y-2 text-xs">
       {/* The problem goes beside the title: under the field it would move
           Save away from the click that shows it. */}
       <div className="flex justify-between gap-3">
@@ -63,7 +64,7 @@ export function EventGuests({
           Guests{count > 1 && ` · ${count}`}
         </h3>
         <p className="text-destructive truncate" id={problemId} role="alert">
-          {problem && `Not an email address: ${problem}`}
+          {problem}
         </p>
       </div>
       {change ? (
@@ -111,7 +112,10 @@ export function EventGuests({
               key={email}
               name={email}
               onRemove={() =>
-                takeOff({ add: edit.add.filter((added) => added !== email) })
+                change?.({
+                  ...edit,
+                  add: edit.add.filter((added) => added !== email),
+                })
               }
             />
           ))}
@@ -126,7 +130,7 @@ export function EventGuests({
                 name={guest.self && ownCalendar ? `${name} (you)` : name}
                 onRemove={
                   change && email && !guest.organizer && !guest.self
-                    ? () => takeOff({ remove: [...edit.remove, email] })
+                    ? () => change({ ...edit, remove: [...edit.remove, email] })
                     : undefined
                 }
                 spaced={Boolean(change)}
@@ -137,6 +141,18 @@ export function EventGuests({
       ) : null}
     </section>
   );
+}
+
+/** A guest's button goes with the guest, and a key pressed next must work. */
+function focusBeside(button: HTMLButtonElement) {
+  const section = button.closest("section");
+  const buttons = [...(section?.querySelectorAll("button") ?? [])];
+  const at = buttons.indexOf(button);
+  (
+    buttons[at + 1] ??
+    buttons[at - 1] ??
+    section?.querySelector("input")
+  )?.focus();
 }
 
 function GuestRow({
@@ -154,7 +170,7 @@ function GuestRow({
   spaced?: boolean;
 }) {
   return (
-    <li className="flex items-start justify-between gap-3">
+    <li className="flex items-start justify-between gap-3 pointer-coarse:items-center">
       <div className="min-w-0 wrap-anywhere">
         <p>{name}</p>
         {detail && <p className="text-muted-foreground">{detail}</p>}
@@ -162,15 +178,19 @@ function GuestRow({
       <span
         className={cn(
           "text-muted-foreground flex shrink-0 items-center gap-1",
-          spaced && !onRemove && "pr-7"
+          spaced && !onRemove && "pr-7 pointer-coarse:pr-9.5"
         )}
       >
         {answer}
         {onRemove ? (
           <Button
             aria-label={`Remove ${name}`}
-            className="-my-1"
-            onClick={onRemove}
+            // A finger needs 44px, and the next one starts where it ends.
+            className="-my-1 pointer-coarse:-mr-2.5 pointer-coarse:size-11"
+            onClick={(e) => {
+              onRemove();
+              focusBeside(e.currentTarget);
+            }}
             size="icon-sm"
             type="button"
             variant="ghost"

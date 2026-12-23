@@ -54,21 +54,27 @@ export function isInvitation(
   return eventReply(event) !== null && event.organizer?.self !== true;
 }
 
-const QUOTED_NAME = /"[^"]*"/gu;
-const BETWEEN_GUESTS = /[,;\n]/u;
+const QUOTED = /"[^"]*"/gu;
+const LAST_NAME_FIRST = /(?<=^|[,;>\t\n])[^,;<>@\t\n]*,[^,;<>@\t\n]*(?=<)/gu;
+const BETWEEN_GUESTS = /[,;>\t\n]/u;
 const SPACES = /\s+/u;
 
 /**
  * The addresses in typed or pasted text, and the text that isn't one. A mail
- * app copies people as `"Chen, Maya" <maya@example.com>`.
+ * app copies people as `"Chen, Maya" <maya@example.com>`, some without the
+ * quotes. A spreadsheet can put the address itself in quotes.
  */
 export function readGuestEmails(text: string) {
   const emails = new Set<string>();
   const rest: string[] = [];
-  for (const part of text.replace(QUOTED_NAME, "").split(BETWEEN_GUESTS)) {
+  const withoutNames = text
+    .replace(QUOTED, (quoted) =>
+      quoted.includes("@") ? quoted.slice(1, -1) : ""
+    )
+    .replace(LAST_NAME_FIRST, "");
+  for (const part of withoutNames.split(BETWEEN_GUESTS)) {
     const words = part
       .slice(part.lastIndexOf("<") + 1)
-      .replace(">", "")
       .toLowerCase()
       .split(SPACES)
       .filter(Boolean);

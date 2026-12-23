@@ -820,6 +820,7 @@ export function EventEditPopover({
             ? SAVED_NOT_MOVED_MESSAGE
             : SAVE_FAILURE_MESSAGE,
           scope,
+          sendUpdates: edits.variables.guests?.sendUpdates,
         });
       }
     },

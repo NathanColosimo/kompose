@@ -91,8 +91,9 @@ test("listCalendars returns calendars from every page", async () => {
   });
 });
 
-test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {
+test("saving an event sends Google's own copy of its guests and of settings Kompose doesn't show", async () => {
   const settings = {
+    attendees: [{ email: "leo@example.com" }, { email: "ana@example.com" }],
     guestsCanInviteOthers: false,
     guestsCanModify: true,
     guestsCanSeeOtherGuests: false,
@@ -121,7 +122,8 @@ test("saving an event sends Google's own copy of the settings Kompose doesn't sh
       inGoogle.id,
       {
         end: inGoogle.end,
-        // An older copy than Google's, and none of the other settings.
+        // Older copies than Google's, and none of the other settings.
+        attendees: [{ email: "leo@example.com" }],
         reminders: { useDefault: true },
         start: inGoogle.start,
         summary: "Dentist, moved",
@@ -194,6 +196,44 @@ test("a change of the guests is made to Google's own list, in each scope", async
   expect(await writes("following")).toEqual([
     { emails: "none", guests: [leo, ana], id: "series" },
     { emails: "none", guests, id: "primary" },
+  ]);
+});
+
+test("each write of a move to another calendar says whether to email the guests", async () => {
+  const series = {
+    end: { dateTime: "2026-12-14T15:00:00Z" },
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+    start: { dateTime: "2026-12-14T14:00:00Z" },
+  };
+  const second = {
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "second",
+    recurringEventId: series.id,
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+  };
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+  const writes = (["move", "update", "create"] as const).map((method) =>
+    spyOn(Events.prototype, method).mockResolvedValue(second).mockClear()
+  );
+  const google = makeGoogleCalendarService("test-token");
+
+  await Promise.all(
+    (["this", "all", "following"] as const).map((scope) =>
+      Effect.runPromise(
+        google.moveEvent("primary", second.id, "work", scope, second, "none")
+      )
+    )
+  );
+
+  const sent = writes.flatMap(({ mock: { calls } }) =>
+    calls.map(([id, params]) => [id, params?.sendUpdates])
+  );
+  expect(sent).toEqual([
+    ["second", "none"],
+    ["series", "none"],
+    ["series", "none"],
+    ["work", "none"],
   ]);
 });
 

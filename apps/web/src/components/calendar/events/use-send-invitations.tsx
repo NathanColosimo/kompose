@@ -40,7 +40,7 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Send invitations?</AlertDialogTitle>
+          <AlertDialogTitle>Email the guests?</AlertDialogTitle>
           <AlertDialogDescription>
             Google Calendar can email the guests about this change.
           </AlertDialogDescription>

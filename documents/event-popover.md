@@ -39,12 +39,12 @@ command bar.
 
 - **Only the organizer changes them.** A change to a guest's own copy of an
   invitation stays on that copy.
-- **A save sends the guests added and removed (`guests`), never the list.**
-  Google replaces the whole list, so the server makes the changes to the one
-  Google has: a guest invited elsewhere since, an answer or a "+1" stays.
-- **It asks "Send invitations?" before the scope,** and each write of the save
-  carries the reply. Without `sendUpdates`, Google emails the guests who don't
-  use Google Calendar.
+- **A save changes guests only by those added and removed (`guests`).** Google
+  replaces the whole list, so every save sends back the one Google has, with
+  those changes: a guest invited elsewhere since, an answer or a "+1" stays.
+- **It asks "Email the guests?" before the scope,** and each write of the save
+  carries the reply, a move to another calendar too. Without `sendUpdates`,
+  Google emails the guests who don't use Google Calendar.
 
 ## Repeating events
 

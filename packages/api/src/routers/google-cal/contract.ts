@@ -133,6 +133,8 @@ export const MoveEventInputSchema = z.object({
   destinationCalendarId: z.string(),
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
+  /** Google emails the guests about the new calendar unless told not to. */
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const moveEvent = googleEventEdit
