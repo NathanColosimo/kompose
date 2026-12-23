@@ -119,7 +119,7 @@ function describeChange(
   what: string,
   isOnly: boolean,
   now: Temporal.ZonedDateTime
-): Words {
+): Words & { isDueToday?: boolean } {
   if (!after) {
     return { message: `Deleted ${what}` };
   }
@@ -155,17 +155,29 @@ function describeChange(
       deriveTaskPresentation(task, { now, timeZone: now.timeZoneId, today })
         .section === "overdue"
   );
-  const reason =
-    dueDate && today.until(dueDate).sign < 0
-      ? `it was due ${dayLabel(dueDate, today)}`
-      : "its time is over";
+  // Today lists it for that, whatever day it's planned for.
+  const isDueToday =
+    after.status !== "done" &&
+    dueDate !== null &&
+    dueDate.equals(today) &&
+    !startDate?.equals(today);
+  let detail: string | undefined;
+  if (isStillOverdue) {
+    detail =
+      dueDate && today.until(dueDate).sign < 0
+        ? `Still overdue: it was due ${dayLabel(dueDate, today)}`
+        : "Still overdue: its time is over";
+  } else if (isDueToday) {
+    detail = "Still in Today: it's due today";
+  }
   // Several keep each their own.
   const clock =
     isOnly && startTime
       ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
       : "";
   return {
-    detail: isStillOverdue ? `Still overdue: ${reason}` : undefined,
+    detail,
+    isDueToday,
     message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
   };
 }
@@ -189,17 +201,19 @@ export function describeAction(
   );
   const [first, ...others] = words;
   const staying = words.filter(({ detail }) => detail).length;
-  const stillOverdue =
-    staying === 0
-      ? undefined
-      : `${staying} still overdue: past ${staying === 1 ? "its" : "their"} due date or time`;
+  const dueToday = words.filter(({ isDueToday }) => isDueToday).length;
+  const why =
+    dueToday === 0
+      ? `still overdue: past ${staying === 1 ? "its" : "their"} due date or time`
+      : `still in Today: due today${dueToday === staying ? "" : " or overdue"}`;
+  const stillThere = staying === 0 ? undefined : `${staying} ${why}`;
   const subtasks = all.length - tasks.length;
   const withSubtasks =
     subtasks === 0
       ? undefined
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
-    detail: (only ? first?.detail : stillOverdue) ?? withSubtasks,
+    detail: (only ? first?.detail : stillThere) ?? withSubtasks,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message

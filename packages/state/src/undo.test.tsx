@@ -484,6 +484,17 @@ test("the notice says where a task went, and why a late one is still overdue", (
       }
     ).replaceAll("\u202f", " ")
   ).toBe("Moved “Trip” to today at 10:00 AM / Still overdue: its time is over");
+  // Today lists what is due today, so its row stays.
+  const dueToday = { dueDate: today, startDate: today };
+  expect(say({ startDate: today.add({ days: 1 }) }, dueToday)).toBe(
+    "Moved “Trip” to tomorrow / Still in Today: it's due today"
+  );
+  expect(say({ startDate: null }, dueToday)).toBe(
+    "Moved “Trip” to the Inbox / Still in Today: it's due today"
+  );
+  expect(say({ startDate: today }, { ...dueToday, startDate: null })).toBe(
+    "Moved “Trip” to today"
+  );
   expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
   expect(
     say({
@@ -504,9 +515,10 @@ test("the notice says where a task went, and why a late one is still overdue", (
   );
 });
 
-test("the notice of several moved names their day, and how many are still overdue", () => {
+test("the notice of several moved names their day, and how many are still in Today", () => {
   const tomorrow = today.add({ days: 1 });
-  const moved = [null, "2026-12-20", "2026-12-21"].map((due, at) => {
+  const dueDates = [null, "2026-12-20", "2026-12-21", "2026-12-22"];
+  const moved = dueDates.map((due, at) => {
     const before: Task = {
       ...trip,
       dueDate: due ? day(due) : null,
@@ -515,8 +527,15 @@ test("the notice of several moved names their day, and how many are still overdu
     };
     return { after: { ...before, startDate: tomorrow }, before };
   });
-  expect(describeAction(moved, now)).toEqual({
+  expect(describeAction(moved.slice(0, 3), now)).toEqual({
     detail: "2 still overdue: past their due date or time",
     message: "Moved 3 tasks to tomorrow",
   });
+  expect(describeAction(moved, now).detail).toBe(
+    "3 still in Today: due today or overdue"
+  );
+  const noneLate = [...moved.slice(0, 1), ...moved.slice(3)];
+  expect(describeAction(noneLate, now).detail).toBe(
+    "1 still in Today: due today"
+  );
 });
