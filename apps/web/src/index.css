@@ -193,6 +193,15 @@
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
 }
 
+/* Radix puts this on the body as a dialog or menu opens and takes it off as it
+   closes. Nothing we use reads it, but a property that's inherited makes the
+   browser style the whole page again each time. */
+/* biome-ignore lint/suspicious/useBaseline: a browser without it is only slower */
+@property --removed-body-scroll-bar-size {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
