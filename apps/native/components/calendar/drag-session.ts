@@ -75,6 +75,8 @@ interface Frame {
 }
 
 export interface Grab {
+  /** The gesture that takes it, by its `useId`: as it unmounts, it lets go. */
+  by: string;
   /** Minutes from midnight to the block's bottom on its day. */
   endMinutes: number;
   /** Whether it was taken from the all-day row: a bar, with days and no time. */
@@ -124,7 +126,7 @@ interface Bounds {
   rowTop: number;
 }
 
-export interface DragListener {
+interface DragListener {
   /** The finger let go, or the system took the touch away (`canceled`). */
   onDrop: (change: BlockChange, canceled: boolean) => void;
   onStep: (change: BlockChange) => void;
@@ -508,6 +510,10 @@ export function useDragSession({
         return timeTagTop(top - scroll, height, gridBottom - gridTop);
       },
       isLanded,
+      /** The block's gesture, on the JS thread, hears of this drag. */
+      listen: (next: DragListener) => {
+        listener.current = next;
+      },
       /**
        * The drop is told once the days have stopped turning, so the block
        * lands on a day that is where it shows. An event let go of over the
@@ -632,26 +638,20 @@ export function useDragSession({
       carriedStyle,
       grab: session.grab,
       /**
-       * The block's gesture, on the JS thread, hears of this drag. A block
-       * that unmounts calls the answer, which lets go of it if it is held.
-       * Gesture Handler cancels its gesture too, but only after Reanimated
-       * has stopped listening.
+       * The gesture `by` unmounts, and lets go of its block if it holds one:
+       * Gesture Handler cancels it too, but only after Reanimated has stopped
+       * listening. Asked on the UI thread, as a block can go before the JS
+       * thread has heard of its hold.
        */
-      listen: (next: DragListener) => {
-        listener.current = next;
-        return () => {
-          if (listener.current !== next) {
-            return;
+      leave: (by: string) =>
+        scheduleOnUI(() => {
+          "worklet";
+          const block = held.get();
+          if (block?.by === by) {
+            session.release(block.part, true);
           }
-          scheduleOnUI(() => {
-            "worklet";
-            const block = held.get();
-            if (block) {
-              session.release(block.part, true);
-            }
-          });
-        };
-      },
+        }),
+      listen: session.listen,
       /** The finger that has `part` moved to `at`, in window points. */
       move: (part: Grab["part"], at: Point) => {
         "worklet";
