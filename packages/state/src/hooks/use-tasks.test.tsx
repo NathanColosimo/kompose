@@ -6,6 +6,7 @@ import { createStore, Provider } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { useTaskMutations } from "./use-tasks";
 
@@ -19,13 +20,13 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
 });
 
+let mutations: ReturnType<typeof useTaskMutations>;
 function Row() {
-  useTaskMutations();
+  mutations = useTaskMutations();
   return null;
 }
 
-// A row that read a list would be drawn again whenever any task or tag changed.
-test("a row that only changes its task reads no list", async () => {
+async function mountRow() {
   const client = new QueryClient();
   const store = createStore();
   store.set(queryClientAtom, client);
@@ -41,10 +42,35 @@ test("a row that only changes its task reads no list", async () => {
       </Provider>
     );
   });
+  return client;
+}
+
+// A row that read a list would be drawn again whenever any task or tag changed.
+test("a row that only changes its task reads no list", async () => {
+  const client = await mountRow();
   expect(
     client
       .getQueryCache()
       .getAll()
       .map((query) => query.queryKey)
   ).toEqual([]);
+});
+
+// Opened without its repeat, a day would be saved without it too, which ends
+// the series.
+test("the other days have the repeat as soon as a series' first is deleted", async () => {
+  const client = await mountRow();
+  const recurrence = { freq: "DAILY", interval: 1 };
+  client.setQueryData(TASKS_QUERY_KEY, [
+    { id: "first", recurrence, seriesMasterId: "first" },
+    { id: "second", recurrence: null, seriesMasterId: "first" },
+    { id: "single", recurrence: null, seriesMasterId: null },
+  ]);
+  await act(async () => {
+    await mutations.deleteTask.mutateAsync({ id: "first", scope: "this" });
+  });
+  expect(client.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual([
+    { id: "second", recurrence, seriesMasterId: "first" },
+    { id: "single", recurrence: null, seriesMasterId: null },
+  ]);
 });

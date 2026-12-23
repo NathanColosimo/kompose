@@ -87,7 +87,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Only the first occurrence of a series holds its recurrence, and the others show null. Passing recurrence null with "following" ends the series: the given task stays as a single task and later occurrences are deleted. Returns every task that changed, including subtasks it moved or completed. ' +
+      'Update a task. Only the fields given in "task" change; pass null to clear one. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Only the first occurrence of a series holds its recurrence, and the others show null; once the first is deleted, they all hold it. Passing recurrence null with "following" ends the series: the given task stays as a single task and later occurrences are deleted. Returns every task that changed, including subtasks it moved or completed. ' +
       SUBTASKS +
       " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
     name: "update_task",

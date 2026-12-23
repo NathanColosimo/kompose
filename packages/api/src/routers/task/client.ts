@@ -159,6 +159,7 @@ const dbDelete = (userId: string, taskId: string) =>
     return yield* db
       .delete(taskTable)
       .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+      .returning()
       .pipe(Effect.orDie);
   });
 
@@ -178,6 +179,7 @@ const dbDeleteBySeriesFrom = (
           gte(taskTable.startDate, fromDate)
         )
       )
+      .returning()
       .pipe(Effect.orDie);
   });
 
@@ -1094,21 +1096,38 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return;
       }
 
-      // Non-recurring or scope=this: delete single task
+      let deleted: TaskSelect[] = [];
       if (!task.seriesMasterId || scope === "this") {
-        yield* dbDelete(userId, taskId);
-        return;
-      }
-
-      // scope=following: delete this task and all future tasks in series
-      if (scope === "following" && task.startDate) {
-        yield* dbDeleteBySeriesFrom(
+        deleted = yield* dbDelete(userId, taskId);
+      } else if (task.startDate) {
+        // scope=following: delete this task and all future tasks in series
+        deleted = yield* dbDeleteBySeriesFrom(
           userId,
           task.seriesMasterId,
           task.startDate
         );
       }
-    });
+
+      const master = deleted.find((row) => row.id === row.seriesMasterId);
+      if (master?.recurrence) {
+        // It held the pattern for the days that stay, so they take it over.
+        const db = yield* Database;
+        yield* db
+          .update(taskTable)
+          .set({
+            recurrence: master.recurrence,
+            // Kept, as nobody edited them.
+            updatedAt: sql`${taskTable.updatedAt}`,
+          })
+          .where(
+            and(
+              eq(taskTable.seriesMasterId, master.id),
+              eq(taskTable.userId, userId)
+            )
+          )
+          .pipe(Effect.orDie);
+      }
+    }, inTransaction);
 
     /** Puts the parent's subtasks in the order of `subtaskIds`. */
     const reorderSubtasks = Effect.fn("TaskService.reorderSubtasks")(function* (
