@@ -390,6 +390,27 @@ body:has(> .phone-sheet, > * > .phone-sheet) {
   }
 }
 
+/* An upright phone's notices lie on the end of the search's list, so it can be
+   scrolled on until its last result is clear of them. Always, or the list would
+   jump as a notice goes, and not by padding, which would make a short list
+   higher. */
+@media (width < 48rem) and (orientation: portrait) {
+  [data-slot="dialog-content"] [data-slot="command-list"] {
+    scroll-padding-bottom: 4rem;
+
+    & [cmdk-list-sizer] {
+      position: relative;
+      &::after {
+        position: absolute;
+        top: 100%;
+        width: 1px;
+        height: 4rem;
+        content: "";
+      }
+    }
+  }
+}
+
 /* A sheet's buttons stay in sight as the form scrolls: at the top when they
    come first, otherwise at the bottom. With little left above the keyboard they
    slide off, and in two lines the one with Save goes last. */
