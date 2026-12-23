@@ -432,8 +432,9 @@
   ):not([role="checkbox"], [role="radio"], [role="tab"]) {
   @variant phone {
     /* A date picker's days and arrows are narrower where 7 of 44px don't fit.
-       No %: it counts as 0 in a group's own width, and they'd stick out. */
-    min-width: min(2.75rem, var(--cell-size, 2.75rem));
+       No %: it counts as 0 in a group's own width, and they'd stick out. No
+       rem either: at large text, two short words need no more width than now. */
+    min-width: min(44px, var(--cell-size, 44px));
     min-height: 2.75rem;
   }
 }
