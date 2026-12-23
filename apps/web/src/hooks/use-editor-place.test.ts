@@ -21,6 +21,19 @@ test("beside a block with room there, right first", () => {
   ).toEqual({ maxWidth: 341, side: "left" });
 });
 
+test("a new event's form keeps the later days in view where it can", () => {
+  const tuesday = at(683, 400, 151, 80);
+  expect(editorPlace(tuesday, laptop, true).side).toBe("left");
+  // Over the task list only, a little narrower.
+  const sunday = at(381, 400, 151, 80);
+  expect(editorPlace(sunday, laptop, true)).toEqual({
+    maxWidth: 369,
+    side: "left",
+  });
+  const sundayWithoutTheList = at(113, 400, 189, 80);
+  expect(editorPlace(sundayWithoutTheList, laptop, true).side).toBe("right");
+});
+
 test("below or above a block with no room beside it, scrolling to fit", () => {
   expect(editorPlace(at(112, 200, 1314, 40), laptop).side).toBe("bottom");
   expect(editorPlace(at(113, 700, 124, 40), phone).side).toBe("top");

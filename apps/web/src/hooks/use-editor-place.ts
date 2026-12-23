@@ -27,12 +27,15 @@ const NAME_WIDTH = 100;
  */
 export function editorPlace(
   block: Pick<DOMRect, "bottom" | "left" | "right" | "top">,
-  view: { height: number; width: number }
+  view: { height: number; width: number },
+  /** Left even where the editor gets narrower, to keep the right in view. */
+  prefersLeft = false
 ): Place {
   const left = block.left - MARGINS;
   const right = view.width - block.right - MARGINS;
   if (Math.max(left, right) >= SMALLEST_EDITOR.width) {
-    return right >= Math.min(left, EDITOR.width)
+    const goesLeft = prefersLeft && left >= SMALLEST_EDITOR.width;
+    return !goesLeft && right >= Math.min(left, EDITOR.width)
       ? { maxWidth: right, side: "right" }
       : { maxWidth: left, side: "left" };
   }
@@ -62,7 +65,11 @@ const within = (room: number | undefined, size: "height" | "width") =>
  * was as it opened. Both are kept until it closes: an editor mustn't jump
  * while someone is in it.
  */
-export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
+export function useEditorPlace(
+  open: boolean,
+  getBlock: () => Element | null,
+  prefersLeft?: boolean
+) {
   const [opened, setOpened] = useState<Place & { block: DOMRect | null }>({
     block: null,
     side: "right",
@@ -71,7 +78,10 @@ export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
   if (element) {
     const block = element.getBoundingClientRect();
     const { innerHeight: height, innerWidth: width } = window;
-    setOpened({ block, ...editorPlace(block, { height, width }) });
+    setOpened({
+      block,
+      ...editorPlace(block, { height, width }, prefersLeft),
+    });
   } else if (!open && opened.block) {
     // The place stays while the editor fades out.
     setOpened({ ...opened, block: null });
