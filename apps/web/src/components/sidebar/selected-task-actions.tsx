@@ -5,6 +5,7 @@ import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { StateConfig } from "@kompose/state/config";
 import { useStateConfig } from "@kompose/state/config";
+import { errorMessage, isRefused } from "@kompose/state/errors";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useTaskMutations,
@@ -104,7 +105,7 @@ function Action({
 
 /**
  * Saves each task on its own, as one step for Undo. Says once which ones
- * failed, and offers to send only those again.
+ * failed, and offers to send those again that can still go through.
  */
 async function saveAll(
   notifyError: StateConfig["notifyError"],
@@ -113,18 +114,34 @@ async function saveAll(
   save: (task: Task) => Promise<unknown>
 ) {
   const results = await Promise.allSettled(sent.map(save));
-  const failed = sent.filter((_, at) => results[at]?.status === "rejected");
-  const failure = results.find((result) => result.status === "rejected");
-  if (failure) {
-    const names = failed.map(({ title }) => `“${title || "(No title)"}”`);
-    notifyError?.(failure.reason, {
-      title: `Couldn't ${verb} ${
-        failed.length > MAX_NAMED
-          ? `${failed.length} of ${sent.length} tasks`
-          : names.join(", ")
-      }`,
-      tryAgain: () => saveAll(notifyError, verb, failed, save),
+  const failed = results.flatMap((result, at) => {
+    const task = sent[at];
+    return task && result.status === "rejected"
+      ? [{ reason: result.reason, task }]
+      : [];
+  });
+  const [first] = failed;
+  if (!first) {
+    return;
+  }
+  const { reason } = first;
+  const title = `Couldn't ${verb} ${
+    failed.length > MAX_NAMED
+      ? `${failed.length} of ${sent.length} tasks`
+      : failed.map(({ task }) => `“${task.title || "(No title)"}”`).join(", ")
+  }`;
+  // What the server refused, it would refuse again.
+  const again = failed.filter((failure) => !isRefused(failure.reason));
+  if (again.length > 0) {
+    const tasks = again.map(({ task }) => task);
+    notifyError?.(reason, {
+      title,
+      tryAgain: () => saveAll(notifyError, verb, tasks, save),
     });
+  } else {
+    notifyError?.(
+      new Error(`${title}. ${errorMessage(reason)}`, { cause: reason })
+    );
   }
 }
 
@@ -367,7 +384,6 @@ export function SelectedTaskActions() {
                 className="justify-between font-normal"
                 key={label}
                 onClick={() => schedule(date)}
-                size="sm"
                 variant="ghost"
               >
                 {label}

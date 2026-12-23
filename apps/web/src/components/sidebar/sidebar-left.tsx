@@ -204,12 +204,19 @@ interface TaskSection {
 
 /** Tab passes it, as it stops once in the list: there, X and Shift select. */
 function SelectSection({ label, tasks }: TaskSection) {
-  const setSelected = useSetAtom(selectedTaskIdsAtom);
+  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   return (
     <Button
       aria-label={`Select all in ${label}`}
-      className="text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-      onClick={() => setSelected(tasks.map(({ id }) => id))}
+      className={cn(
+        "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
+        // A finger can't point at the section first, so there it waits for
+        // the first task to be selected.
+        selected.size > 0
+          ? "pointer-coarse:opacity-100"
+          : "pointer-coarse:invisible"
+      )}
+      onClick={() => setSelected([...tasks.map(({ id }) => id), ...selected])}
       size="sm"
       tabIndex={-1}
       variant="ghost"
