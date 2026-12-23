@@ -206,6 +206,15 @@ function Pane({
   const size = useMemo(() => ({ height, width }), [height, width]);
   const offset = useCalendarOffset(left ?? 0, width);
   const { foot, onSlideEnd } = useLayoutAfterSlide();
+  // Buttons set in a bar that already had its size still folded into one
+  // "•••" now and then, and stayed so until the bar's width changed. So a pane
+  // is a hairline narrower until its buttons are drawn.
+  const [buttonsDrawn, setButtonsDrawn] = useState(pane.buttonsSettled);
+  useEffect(() => {
+    if (pane.buttonsSettled) {
+      afterDrawn(() => setButtonsDrawn(true));
+    }
+  }, [pane.buttonsSettled]);
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
@@ -214,7 +223,13 @@ function Pane({
             <Animated.View
               onCSSAnimationEnd={onSlideEnd}
               style={[
-                { height: height + foot, width: width + right },
+                {
+                  height: height + foot,
+                  width:
+                    width +
+                    right -
+                    (buttonsDrawn ? 0 : StyleSheet.hairlineWidth),
+                },
                 left === undefined ? null : [{ position: "absolute" }, offset],
               ]}
             >
