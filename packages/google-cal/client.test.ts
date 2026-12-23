@@ -207,20 +207,24 @@ test("deleting a series uses the checked occurrence's series ID without another 
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")
   );
-  const remove = spyOn(Events.prototype, "delete").mockResolvedValue(undefined);
+  const remove = spyOn(Events.prototype, "delete")
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(
+      APIError.generate(410, undefined, undefined, new Headers())
+    );
   const google = makeGoogleCalendarService("test-token");
+  const deleteSeries = google.deleteEvent("primary", "first", "all", {
+    start: { date: "2026-12-14" },
+    end: { date: "2026-12-15" },
+    id: "first",
+    recurringEventId: "series",
+  });
 
-  await Effect.runPromise(
-    google.deleteEvent("primary", "first", "all", {
-      start: { date: "2026-12-14" },
-      end: { date: "2026-12-15" },
-      id: "first",
-      recurringEventId: "series",
-    })
-  );
-
+  await Effect.runPromise(deleteSeries);
   expect(retrieve).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+  // Already deleted, on a try whose answer was lost.
+  await Effect.runPromise(deleteSeries);
 });
 
 test("a deleted event comes back by its status alone, unless Google no longer has it", async () => {

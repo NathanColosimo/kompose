@@ -148,11 +148,9 @@ export const deleteEvent = googleEventEdit
   .input(DeleteEventInputSchema)
   .output(z.null());
 
-export const RestoreEventInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-  /** A series comes back by its own ID. */
-  eventId: z.string(),
+/** A series comes back by its own ID. */
+export const RestoreEventInputSchema = DeleteEventInputSchema.omit({
+  scope: true,
 });
 export type RestoreEventInput = z.infer<typeof RestoreEventInputSchema>;
 

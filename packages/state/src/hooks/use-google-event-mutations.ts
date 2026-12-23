@@ -167,20 +167,14 @@ export function useGoogleEventMutations() {
     const { accountId, calendarId, scope } = input;
     const id = uuidv7();
     const removed = copiesToDelete(queryClient, input);
-    let isDeleted = false;
     let isUndone = false;
     const deleted = deleteEvent.mutateAsync({ ...input, failureMessage: null });
-    deleted.then(
-      () => {
-        isDeleted = true;
-      },
-      (error) => {
-        store.set(withdrawUndoStepAtom, id);
-        if (!(isUndone || error instanceof NeverCreatedError)) {
-          reportHeldSaveFailure(notifyError, error, input);
-        }
+    deleted.catch((error) => {
+      store.set(withdrawUndoStepAtom, id);
+      if (!(isUndone || error instanceof NeverCreatedError)) {
+        reportHeldSaveFailure(notifyError, error, input);
       }
-    );
+    });
     if (scope !== "following") {
       const step = {
         detail:
@@ -203,8 +197,10 @@ export function useGoogleEventMutations() {
             .catch((error) => {
               undoNotice?.hide(undone);
               if (
-                isDeleted &&
-                !(error instanceof ORPCError && error.code === "GONE")
+                !(
+                  error instanceof NeverCreatedError ||
+                  (error instanceof ORPCError && error.code === "GONE")
+                )
               ) {
                 store.set(offerUndoStepAtom, step);
               }
@@ -589,15 +585,13 @@ function restoreGoogleEventMutationOptions(
       removed: _removed,
       ...input
     }: RestoreGoogleEventVariables) => {
-      try {
-        await deleted;
-      } catch (error) {
+      // Sent after a failed delete too: Google can have done it all the same,
+      // with only its answer lost, as when a phone sleeps.
+      await deleted.catch((error) => {
         if (error instanceof NeverCreatedError) {
           throw error;
         }
-        // Google still has it.
-        return;
-      }
+      });
       await orpc.googleCal.events.restore(input);
     },
     onMutate: async (variables: RestoreGoogleEventVariables) => {
@@ -606,8 +600,15 @@ function restoreGoogleEventMutationOptions(
       });
       putBackOnLists(queryClient, variables.removed);
     },
-    onError: (err: Error, variables: RestoreGoogleEventVariables) => {
-      takeOffLists(queryClient, variables, variables.removed);
+    onError: async (err: Error, variables: RestoreGoogleEventVariables) => {
+      // After a failed delete only the next refetch can say.
+      const isGone = await variables.deleted.then(
+        () => true,
+        (error) => error instanceof NeverCreatedError
+      );
+      if (isGone) {
+        takeOffLists(queryClient, variables, variables.removed);
+      }
       if (!(err instanceof NeverCreatedError)) {
         notifyError?.(err);
       }

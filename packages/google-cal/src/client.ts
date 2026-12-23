@@ -934,7 +934,14 @@ export function makeGoogleCalendarService(
               { calendarId }
             ),
           catch: (cause) => new GoogleApiError({ cause }),
-        }).pipe(Effect.asVoid);
+        }).pipe(
+          // Gone: deleted on a try whose answer was lost.
+          Effect.catchIf(
+            ({ cause }) => cause instanceof APIError && cause.status === 410,
+            () => Effect.void
+          ),
+          Effect.asVoid
+        );
       case "following":
         return yield* deleteEventFollowing(calendarId, currentEvent);
       default:

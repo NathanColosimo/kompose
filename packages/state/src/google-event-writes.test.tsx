@@ -66,6 +66,7 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
   const told: string[] = [];
   let notice: string | null = null;
   let isDown = false;
+  let areAnswersLost = false;
   const answers: ((answer: Answer) => void)[] = [];
   const save = (id: string, event: Omit<Event, "id">, calendarId = "work") => {
     stored.set(id, { ...event, calendarId, id });
@@ -105,6 +106,9 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
               bin.set(id, event);
             }
           }
+          if (areAnswersLost) {
+            throw new TypeError("Failed to fetch");
+          }
           return null;
         },
         list: async ({ calendarId }: { calendarId: string }) => {
@@ -136,6 +140,9 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           }
           for (const [id, event] of deleted) {
             stored.set(id, event);
+          }
+          if (areAnswersLost) {
+            throw new TypeError("Failed to fetch");
           }
           return null;
         },
@@ -185,6 +192,9 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
     client,
     notice: () => notice,
     save,
+    setAnswersLost: (lost: boolean) => {
+      areAnswersLost = lost;
+    },
     setDown: (down: boolean) => {
       isDown = down;
     },
@@ -471,15 +481,28 @@ test("an undone delete shows at once, and is sent after the delete", async () =>
   expect(titles).toEqual(["Brunch"]);
 });
 
-test("a delete that Google refuses after its undo changes and says nothing", async () => {
+test("an undo is sent after a failed delete too, and leaves the event where it is if it fails", async () => {
   const app = await renderLunch();
   app.setDown(true);
   await discardAndUndo(app);
-  expect(app.calls).toEqual(["delete"]);
+  expect(app.calls).toEqual(["delete", "restore lunch"]);
   expect(shown).toEqual(["", "Lunch"]);
-  expect(app.told).toEqual([]);
+  expect(app.told).toEqual(["Google is down"]);
+});
+
+test("a delete of which only the answer is lost is undone, and can be until the undo is answered", async () => {
+  const app = await renderLunch();
+  app.setAnswersLost(true);
+  await discardAndUndo(app);
+  expect(app.calls).toEqual(["delete", "restore lunch"]);
+  expect(shown).toEqual(["", "Lunch"]);
+  expect(app.notice()).toBe("Deleted “Lunch”");
+
+  app.setAnswersLost(false);
   await app.undo();
-  expect(app.calls).toEqual(["delete"]);
+  expect(app.calls).toEqual(["delete", "restore lunch", "restore lunch"]);
+  expect(titles).toEqual(["Lunch"]);
+  expect(app.notice()).toBe("Undone: Deleted “Lunch”");
 });
 
 test("a deleted event that isn't brought back is off the calendar, and can be undone again until Google has thrown it away", async () => {
