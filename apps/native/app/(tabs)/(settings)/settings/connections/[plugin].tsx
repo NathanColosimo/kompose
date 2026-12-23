@@ -1,5 +1,6 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
 import type { Plugin, PluginId } from "@kompose/plugins";
+import { errorMessage } from "@kompose/state/errors";
 import {
   canLinkAccount,
   describeConnection,
@@ -75,7 +76,7 @@ function ConnectDeviceRow({
       await orpc.plugins.connect({ pluginId: plugin.id });
     },
     onError: (error) =>
-      Alert.alert(`Couldn't connect ${plugin.name}`, error.message),
+      Alert.alert(`Couldn't connect ${plugin.name}`, errorMessage(error)),
     onSuccess: onConnected,
   });
   return (
@@ -93,7 +94,7 @@ const SIGN_IN_NOTE =
 const loginPromptSchema = z.object({ login: z.string(), password: z.string() });
 
 const couldNotConnectCronometer = (error: Error) =>
-  Alert.alert("Couldn't connect Cronometer", error.message);
+  Alert.alert("Couldn't connect Cronometer", errorMessage(error));
 
 function ConnectCronometerRow({
   connect,
@@ -203,7 +204,7 @@ function ConnectionRow({
           onPress: () =>
             unlink.mutate(connection, {
               onError: (error) =>
-                Alert.alert("Failed to unlink account", error.message),
+                Alert.alert("Failed to unlink account", errorMessage(error)),
             }),
           style: "destructive",
           text: "Unlink",
