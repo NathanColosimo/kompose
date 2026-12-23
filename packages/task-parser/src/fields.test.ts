@@ -403,6 +403,22 @@ describe("English words in the shipped parser", () => {
     );
   });
 
+  test.each([
+    ["Task for Sam to review", "Task for Sam to review"],
+    ["Task to buy milk", "Buy milk"],
+    [
+      "A task with a name that goes on past the end of the line and has to be cut",
+      "A task with a name that goes on past the end of the line and has to be cut",
+    ],
+    [
+      "buy spare school leggings Ava navy size 6 Mia navy size 6 before Monday",
+      "Buy spare school leggings Ava navy size 6 Mia navy size 6",
+    ],
+  ])("keeps the words the title needs in %s", (input, title) => {
+    const result = parse(input, { now, tags: TAGS });
+    expect([result.title, result.description]).toEqual([title, null]);
+  });
+
   test("anchors a clock qualified by early tonight to the same day", () => {
     const evening = Temporal.ZonedDateTime.from(
       "2026-12-04T19:41:00-05:00[America/New_York]"

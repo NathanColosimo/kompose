@@ -260,6 +260,40 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
   );
 }
 
+const TASK_NOUN_PATTERN =
+  /^(?:(?:an?|another|new|the)\s+)*(?:item|reminder|task|to-?do)\b/iu;
+const NOUN_GOES_ON_PATTERN =
+  /^\s*(?:about|for|from|of|that|which|with|without)\b/iu;
+const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b/iu;
+const SAME_LINE_PATTERN = /^[^\S\n]*$/u;
+
+/**
+ * Words the title makes no sense without: the noun in "[F:A task] for Sam to
+ * look at", and a note that only finishes the title's sentence ("the door
+ * [D:that sticks]") or stands in the middle of it.
+ */
+function completesTitle(spans: Span[], index: number, text: string) {
+  const span = spans[index];
+  const previous = spans[index - 1];
+  const next = spans[index + 1];
+  if (span?.label === "F") {
+    const noun = TASK_NOUN_PATTERN.exec(span.text)?.[0];
+    return (
+      next?.label === "T" &&
+      noun &&
+      NOUN_GOES_ON_PATTERN.test(text.slice(span.start + noun.length))
+    );
+  }
+  return (
+    span?.label === "D" &&
+    previous?.label === "T" &&
+    SAME_LINE_PATTERN.test(text.slice(previous.end, span.start)) &&
+    (CLAUSE_PATTERN.test(span.text) ||
+      (next?.label === "T" &&
+        SAME_LINE_PATTERN.test(text.slice(span.end, next.start))))
+  );
+}
+
 /** "Fridays", "tuesday nights": the tokenizer reads some plurals as one day. */
 const PLURAL_DAY_PATTERN = /(?:day|night|morning|evening|afternoon)s\b/iu;
 
@@ -344,7 +378,7 @@ function joinRanges(spans: Span[], text: string) {
 }
 
 /**
- * The model's spans as the fields read them: ranges joined, a number that
+ * The model's spans as the fields read them: ranges joined, whatever
  * is the title's put back in it, a stretch the model read as a repeat made
  * a start.
  */
@@ -359,7 +393,10 @@ export function prepareSpans(original: Span[], text: string) {
   const spans = joinRanges(onceNotRepeat(ordered), text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
-    if (span && isTitleNumber(spans, i, text)) {
+    if (
+      span &&
+      (isTitleNumber(spans, i, text) || completesTitle(spans, i, text))
+    ) {
       spans[i] = { ...span, label: "T" };
       continue;
     }
