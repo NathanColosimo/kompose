@@ -63,7 +63,8 @@ const DOTTED_CUE_PATTERN = new RegExp(
   "iu"
 );
 const RANGE_CUE_PATTERN = /(?:^|\s)(?<cue>from|between)\s+$/iu;
-const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
+const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till?|through|[-–—])\s*$/iu;
+const RANGE_LEAD_PATTERN = /^(?:until|till?|through|thru)\s/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
@@ -275,22 +276,36 @@ export function oneOffRepeat(spans: Span[]) {
   return when.phrase.repeat ? null : when;
 }
 
+const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
+
 /**
- * A day repeats only with a word for it ("every", "weekly", "fridays"). The
- * model also reads one day with an end as a repeat ("friday till 2pm",
- * "10:30pm til 1am fri", "fri 6pm through sun 6pm").
+ * One day with a time as its end and no word for a repeat happens once:
+ * "friday till 2pm", "10:30pm til 1am fri", "fri 6pm through sun 6pm". The
+ * model reads it as a repeat, or only its end ("[S:friday 10pm] [R:till 1am]").
  */
 function onceNotRepeat(spans: Span[]) {
-  const when = oneOffRepeat(spans);
-  const day = when?.phrase.day;
-  if (!day) {
+  if (!oneOffRepeat(spans)) {
     return spans;
   }
-  const { lastDay } = when.phrase;
-  // "fri 7am through dec 18" still repeats until the 18th.
+  const words = spans.flatMap((span) =>
+    span.label === "S" || span.label === "R" ? [span.text] : []
+  );
+  const { phrase, tokens, text } = readWhen(words.join(" "));
+  const { day, lastDay } = phrase;
+  const { repeat } = parsePhrase(tokens, true);
+  const end = UNTIL_PATTERN.exec(text)?.groups?.end;
+  // "fri 7am through dec 18" and "fri 1-3 for 6 weeks" still repeat.
   const once = lastDay
-    ? lastDay.type === day.type
-    : !hasWeekdayList(when.tokens);
+    ? lastDay.type === day?.type
+    : (end ? readWhen(end).phrase.time : phrase.end) &&
+      words.filter((each) => readWhen(each).phrase.day).length === 1 &&
+      !(
+        repeat?.until ||
+        repeat?.count ||
+        repeat?.span ||
+        hasWeekdayList(tokens) ||
+        PLURAL_DAY_PATTERN.test(text)
+      );
   return once
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
@@ -318,7 +333,10 @@ function joinRanges(spans: Span[], text: string) {
   const joined: Span[] = [];
   for (const span of spans) {
     const previous = joined.at(-1);
-    const gap = previous && text.slice(previous.end, span.start);
+    const gap =
+      previous &&
+      text.slice(previous.end, span.start) +
+        (RANGE_LEAD_PATTERN.exec(span.text)?.[0] ?? "");
     const range = previous && text.slice(previous.start, span.end);
     if (
       previous?.label === "S" &&
