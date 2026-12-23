@@ -378,6 +378,8 @@ describe("clock context across field boundaries", () => {
     ["[T:work] from [S:10 to 4 friday]", "10:00:00", 360],
     ["[T:work] from [R:ten to four every friday]", "10:00:00", 360],
     ["[T:work] [S:10 to 4 friday]", "15:50:00", null],
+    ["[T:work] from [S:ten to four until six friday]", "15:50:00", 130],
+    ["[T:vacation] from [S:5 to 7 jan]", null, null],
   ])('"from" makes a range of "10 to 4" in %s', (marked, start, minutes) => {
     const { durationMinutes, startTime } = fields(marked);
     expect([startTime, durationMinutes]).toEqual([start, minutes]);
