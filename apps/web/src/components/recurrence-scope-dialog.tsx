@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
 /** A moved event and its new time: "Retro" → "Mon, Nov 9 · 4 – 4:45 PM". */
@@ -100,9 +101,10 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         // it saves the editor behind.
         onKeyDown={(e) => {
           const isOnChoice = (e.target as HTMLElement).role === "radio";
+          const isAnswer = !(isTypedOn(e) || e.repeat);
           if (e.key === "Enter" && (isOnChoice || e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            if (!e.repeat) {
+            if (isAnswer) {
               confirm();
             }
           }
