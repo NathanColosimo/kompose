@@ -14,9 +14,8 @@ class RedisRateLimiter extends BaseRedisRateLimiter {
 }
 
 /**
- * Baseline protection against runaway clients or compromised accounts. All of
- * a person's devices and agents share it. documents/services.md has the
- * reason for the number.
+ * Baseline protection against runaway clients or compromised accounts.
+ * documents/services.md has the reason for the number.
  */
 const globalLimiter = new RedisRateLimiter({
   maxRequests: 600,

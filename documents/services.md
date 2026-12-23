@@ -308,12 +308,11 @@ A webhook subscription keeps both, and they are not interchangeable
 
 - `globalRateLimit`: 600 requests a minute, on every authenticated
   procedure, MCP's tools included. All of a person's devices and agents share
-  it. Opening the desktop app takes 28 requests, and each month a calendar
-  view loads takes one per calendar. At 200, the eighth launch in a minute
-  was refused, or the 19th month with 10 calendars. 600 is also what Google's
-  Calendar API allows one user of a project in a minute, so for events that
-  aren't cached, a higher number would only move the refusal to Google.
+  it. The calendar asks once per calendar and month, so with 10 calendars
+  200 ran out after about 18 new months, and saves were then refused too. It
+  isn't higher because Google's Calendar API refuses an account after 600 a
+  minute, and the apps don't wait that refusal out.
 - `mapsRateLimit`: 20 a minute, on Maps search, on top of the global one.
 
-A refused request, a save too, isn't told as failed at once: the apps wait as
-long as `Retry-After` says, up to the full minute, and send it once more.
+The apps wait as long as `Retry-After` says, up to the full minute, before
+they ask again. A refused save looks saved until then.
