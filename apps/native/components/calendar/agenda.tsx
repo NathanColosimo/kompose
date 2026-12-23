@@ -628,6 +628,7 @@ export function Agenda({
           isLoading ? (
             <ActivityIndicator
               accessibilityLabel="Loading later days"
+              accessible
               className="py-4"
             />
           ) : (
