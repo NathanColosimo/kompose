@@ -1,12 +1,14 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
+import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import {
   googleCalendarsDataAtom,
   googleCalendarsFailedAtom,
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
+import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import {
   googleEventsByDay,
@@ -22,12 +24,29 @@ import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 
 export interface MissingItems {
-  /** They couldn't be loaded. */
-  events: boolean;
+  /** What of them couldn't be loaded, in words. */
+  events: string | null;
   /** Something hasn't come in yet. */
   isLoading: boolean;
   /** They couldn't be loaded. */
   tasks: boolean;
+}
+
+/** One calendar by its name, so a broken one can be found and hidden. */
+function someEvents(
+  failed: CalendarIdentifier[],
+  calendars: CalendarWithSource[]
+) {
+  const [first] = failed;
+  if (!first) {
+    return null;
+  }
+  const isFirst = (accountId: string, calendarId: string) =>
+    accountId === first.accountId && calendarId === first.calendarId;
+  const only = failed.every((one) => isFirst(one.accountId, one.calendarId))
+    ? calendars.find((one) => isFirst(one.accountId, one.calendar.id))
+    : undefined;
+  return only?.calendar.summary ?? "some of your events";
 }
 
 // Avoid expanding the whole task history into zoned segments on every page
@@ -72,10 +91,7 @@ export function useDayItems(
   const tasksQuery = useTasksQuery();
   const calendarsFailed = useAtomValue(googleCalendarsFailedAtom);
   const calendarsLoading = useAtomValue(googleCalendarsLoadingAtom);
-  const { events, failedMonths, loadingMonths } = useGoogleEvents({
-    visibleCalendars,
-    windows,
-  });
+  const { events, unloaded } = useGoogleEvents({ visibleCalendars, windows });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];
     const last = visibleDays?.at(-1);
@@ -100,17 +116,22 @@ export function useDayItems(
   const first = visibleDays?.[0];
   const last = visibleDays?.at(-1);
   const shown = first && last ? monthWindows(first, last, timeZone) : windows;
-  const isShown = (month: string) =>
-    shown.some(({ timeMin }) => timeMin === month);
+  const waitedFor = unloaded.filter(({ month }) =>
+    shown.some(({ timeMin }) => timeMin === month)
+  );
+  const failed = waitedFor.filter(({ hasFailed }) => hasFailed);
   // A saved choice of calendars loads their events without the list.
   const hasCalendars = visibleCalendars.length > 0;
+  const haveAllFailed = hasCalendars
+    ? failed.length === visibleCalendars.length * shown.length
+    : calendarsFailed;
   return {
     items,
     missing: {
-      events: hasCalendars ? failedMonths.some(isShown) : calendarsFailed,
+      events: haveAllFailed ? "your events" : someEvents(failed, calendars),
       isLoading:
         tasksQuery.isPending ||
-        (hasCalendars ? loadingMonths.some(isShown) : calendarsLoading),
+        (hasCalendars ? waitedFor.length > failed.length : calendarsLoading),
       tasks: hasFailedToLoad(tasksQuery),
     },
   };

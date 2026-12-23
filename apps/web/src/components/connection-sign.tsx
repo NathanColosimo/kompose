@@ -31,7 +31,7 @@ export function ConnectionSign() {
     >
       {lost ? (
         // Not for a line that's back within a second.
-        <div className="bg-background flex flex-wrap justify-center gap-x-3 border-t px-2 py-0.5 transition-opacity delay-1000 duration-200 xl:h-[calc(var(--header-height)-1px)] xl:flex-col xl:items-end xl:border-0 xl:p-0 starting:opacity-0">
+        <div className="bg-background flex flex-wrap justify-center gap-x-3 border-t px-2 py-0.5 transition-[opacity,visibility] delay-1000 duration-200 xl:h-[calc(var(--header-height)-1px)] xl:flex-col xl:items-end xl:border-0 xl:p-0 starting:invisible starting:opacity-0">
           <p>
             <span className="text-foreground font-medium">{lost.problem}</span>
             {lost.asOf ? ` · ${lost.asOf}` : null}

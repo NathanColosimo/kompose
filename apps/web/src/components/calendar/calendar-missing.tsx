@@ -28,7 +28,7 @@ export function CalendarMissing({
     >
       <div
         className={cn(
-          "bg-popover text-popover-foreground rounded-lg border px-4 py-2 text-sm shadow-lg transition-opacity duration-200 starting:opacity-0",
+          "bg-popover text-popover-foreground rounded-lg border px-4 py-2 text-sm shadow-lg transition-[opacity,visibility] duration-200 starting:invisible starting:opacity-0",
           // On a good line they come in before this would show.
           hasFailed ? "pointer-events-auto" : "delay-1000"
         )}

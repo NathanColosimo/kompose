@@ -10,13 +10,13 @@ import { cn } from "@/lib/utils";
 /** In place of what has nothing to show because it couldn't load. */
 export function LoadFailed({
   className,
-  events = false,
+  events = null,
   tasks = false,
 }: {
   className?: string;
-  /** The events are among what couldn't load. */
-  events?: boolean;
-  /** The tasks are. */
+  /** What of the events couldn't load, in words. */
+  events?: string | null;
+  /** The tasks couldn't. */
   tasks?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -32,10 +32,10 @@ export function LoadFailed({
       className={cn("flex items-center gap-3 text-sm", className)}
       role="alert"
     >
-      <p>
+      <p className="wrap-anywhere">
         {reconnects
           ? "Reconnect Google in Settings."
-          : `Couldn't load your ${[events && "events", tasks && "tasks"].filter(Boolean).join(" and ")}.`}
+          : `Couldn't load ${[events, tasks && "your tasks"].filter(Boolean).join(" and ")}.`}
       </p>
       {reconnects ? (
         <Button asChild size="lg" variant="outline">

@@ -38,10 +38,10 @@ const allDay = (id: string, date: string): GoogleEvent => ({
   start: { date },
 });
 
-/** The events the harness last drew, and the months without them. */
+/** The events the harness last drew, and what is without them. */
 let events: GoogleEventWithSource[] = [];
 let failedMonths: string[] = [];
-let loadingMonths: string[] = [];
+let unloaded: ReturnType<typeof useGoogleEvents>["unloaded"] = [];
 
 function Harness({
   calendars = [CALENDAR],
@@ -50,7 +50,7 @@ function Harness({
   calendars?: CalendarIdentifier[];
   windows: GoogleEventsWindow[];
 }) {
-  ({ events, failedMonths, loadingMonths } = useGoogleEvents({
+  ({ events, failedMonths, unloaded } = useGoogleEvents({
     visibleCalendars: calendars,
     windows,
   }));
@@ -161,19 +161,14 @@ test("a month never loaded is loading, or has failed if the browser is offline",
       );
     });
     await act(() => renderer?.unmount());
-    return { failedMonths, loadingMonths };
+    return unloaded;
   };
+  const december = { ...CALENDAR, month: DECEMBER.timeMin };
 
-  expect(await show()).toEqual({
-    failedMonths: [],
-    loadingMonths: [DECEMBER.timeMin],
-  });
+  expect(await show()).toEqual([{ ...december, hasFailed: false }]);
   onlineManager.setOnline(false);
   try {
-    expect(await show()).toEqual({
-      failedMonths: [DECEMBER.timeMin],
-      loadingMonths: [],
-    });
+    expect(await show()).toEqual([{ ...december, hasFailed: true }]);
   } finally {
     onlineManager.setOnline(true);
   }

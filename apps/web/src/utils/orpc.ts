@@ -1,9 +1,11 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
 import { clientEnv } from "@kompose/env/client";
+import { lostConnectionAtom } from "@kompose/state/atoms/connection";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
 import { retryFailedQueries } from "@kompose/state/failed-queries";
+import { GOOGLE_EVENTS_QUERY_KEY } from "@kompose/state/google-calendar-query-keys";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { withTimeLimit } from "@kompose/state/time-limit";
 import { createORPCClient } from "@orpc/client";
@@ -15,6 +17,7 @@ import {
   QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
+import { getDefaultStore } from "jotai";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 
@@ -43,21 +46,24 @@ export function createAppQueryClient({
     },
     queryCache: new QueryCache({
       onError: (error, query) => {
+        const session = authClient.$store.atoms.session.get();
         if (isUnauthorized(error)) {
           // Refetch cancels the current check, so a burst of 401s must share one.
-          const session = authClient.$store.atoms.session.get();
           if (session.data && !session.isRefetching) {
             session.refetch();
           }
           return;
         }
-        // The list says when it couldn't load. Without a connection every
-        // query fails, and the header says so.
-        const isSaidInPlace =
-          error instanceof TypeError ||
-          (matchQuery({ queryKey: TASKS_QUERY_KEY }, query) &&
-            query.state.data === undefined);
-        if (suppressToasts || isSaidInPlace) {
+        // The header says when the server is out of reach, and the page when
+        // there's no session. The list and the calendar say what they miss.
+        const isSaidElsewhere =
+          getDefaultStore().get(lostConnectionAtom) !== null ||
+          !session.data ||
+          (query.state.data === undefined &&
+            [TASKS_QUERY_KEY, GOOGLE_EVENTS_QUERY_KEY].some((queryKey) =>
+              matchQuery({ queryKey }, query)
+            ));
+        if (suppressToasts || isSaidElsewhere) {
           return;
         }
         const message = errorMessage(error);

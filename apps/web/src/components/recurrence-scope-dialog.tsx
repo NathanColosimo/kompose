@@ -2,6 +2,7 @@
 
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
+import { SAVES_NOTHING } from "@kompose/state/unsaved-changes";
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import { useId, useRef } from "react";
@@ -67,6 +68,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   // would otherwise send the change twice while the first is running.
   const pendingRef = useRef(false);
   const confirmation = useMutation({
+    // What it runs is a change of its own.
+    meta: SAVES_NOTHING,
     networkMode: "always",
     mutationFn: async () => onConfirm(),
     onSuccess: () => onOpenChange(false),
