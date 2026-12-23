@@ -246,6 +246,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         ref={stripRef}
       >
         {pages.map((page) => {
+          const left = `${page.slot * 100}%`;
+          if (!page.isDrawn) {
+            return (
+              <div
+                className="absolute inset-y-0 w-full snap-start snap-always"
+                key={page.slot}
+                style={{ left }}
+              />
+            );
+          }
           const inView = page.slot === slot;
           return (
             <DaysPage
@@ -257,7 +267,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={items}
               key={page.slot}
-              left={`${page.slot * 100}%`}
+              left={left}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {

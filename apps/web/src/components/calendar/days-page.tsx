@@ -125,7 +125,10 @@ export function DaysPage({
             {allDayRowLabel(days.map(String), pinnedRow ?? items)}
           </span>
         </div>
-        <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
+        <div
+          className="phone:isolate min-w-0 flex-1 overflow-hidden"
+          ref={headerRef}
+        >
           <div className="flex">
             {days.map((day) => {
               const dayKey = day.toString();
