@@ -150,6 +150,9 @@ export function BlockContent({
     <InlineDetail key={detailKey(detail)} {...detail} />
   ));
 
+  // --now-top counts from the block's top. The now line's -mt is what the
+  // blocks put above the text: their border and pt-px (2px), and py-1 from
+  // 30 minutes (6px).
   if (minutes < 30) {
     return (
       <div className="in-data-on-now:now-behind-words @container flex h-full min-w-0 in-data-on-now:after:-mt-0.5">
@@ -258,7 +261,8 @@ export function BlockContent({
             >
               {isTall ? detailRows : null}
               {description && !isCovered ? (
-                <span className="[overflow-wrap:anywhere] whitespace-pre-line">
+                // As wide as its words, for the now line (now-behind-words).
+                <span className="w-fit [overflow-wrap:anywhere] whitespace-pre-line">
                   {description}
                 </span>
               ) : null}

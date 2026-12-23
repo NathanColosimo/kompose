@@ -268,17 +268,18 @@
 
 /*
  * The now line in a block that's on now, --now-top below its top. It runs
- * behind the words, each with a rim of the block's color, like the name of a
- * street on a map.
+ * behind the text and stops short of each piece of it.
  */
 @utility now-behind-words {
   position: relative;
-  -webkit-text-stroke: 3px var(--block-fill, var(--card));
   isolation: isolate;
-  paint-order: stroke fill;
 
-  & svg {
+  & svg,
+  & span:not(:has(span)) {
     background-color: var(--block-fill, var(--card));
+    box-shadow:
+      -3px 0 var(--block-fill, var(--card)),
+      3px 0 var(--block-fill, var(--card));
   }
 
   /* As wide as the block, which cuts it off. */
