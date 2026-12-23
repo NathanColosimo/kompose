@@ -75,7 +75,7 @@ recurrence back (best effort).
   due date and repeat on the task).
 - An event needs a title to save.
 - **The Event tab reads its title** with the command bar's parser
-  ([command-bar.md](./command-bar.md#create-task)): "Lunch Friday 1pm",
+  ([command-bar.md](./command-bar.md#new-task)): "Lunch Friday 1pm",
   "Offsite tomorrow all day", "Standup every weekday 9:30" set the day,
   time, all day and repeat, and the event saves without those words. A
   time, day, all-day or repeat the user sets by hand wins over the title,

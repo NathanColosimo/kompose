@@ -365,7 +365,7 @@ server. What is sent and when is in
 
 The app parses quick-add text ("call mom tomorrow 3pm for 20m #home") with
 the same model as the web's command bar
-([command-bar.md](./command-bar.md#create-task)), on the phone, with no
+([command-bar.md](./command-bar.md#new-task)), on the phone, with no
 network (`hooks/use-magic-task.ts`).
 
 - **The model's math is C** (`packages/task-parser/src/model/kernel.c`),

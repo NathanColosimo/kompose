@@ -34,6 +34,8 @@ interface Action {
   needsCalendar?: boolean;
   onSelect: () => void;
   shortcut?: string;
+  /** Words that find it, too. */
+  synonyms?: string;
 }
 
 /** The actions, and with something typed, what it finds and would create. */
@@ -53,12 +55,14 @@ export function CommandBarRoot({
   const actions: Action[] = [
     {
       icon: PlusCircleIcon,
-      label: "Create task",
+      label: "New task",
+      synonyms: "create add",
       onSelect: () => onNavigate("create-task"),
     },
     {
       icon: CalendarPlusIcon,
-      label: "Create event",
+      label: "New event",
+      synonyms: "create add",
       needsCalendar: true,
       onSelect: () => {
         setCommandBarOpen(false);
@@ -78,11 +82,11 @@ export function CommandBarRoot({
       onSelect: () => onNavigate("search-events"),
     },
   ];
-  // Each typed word starts one of the label's: "cre t" is Create task, and
-  // "tea" is no action.
+  // Each typed word starts one of an action's: "cre t" is New task, and "tea"
+  // is no action.
   const typed = search.trim().toLowerCase().split(" ");
-  const shown = actions.filter(({ label, needsCalendar }) => {
-    const words = label.toLowerCase().split(" ");
+  const shown = actions.filter(({ label, needsCalendar, synonyms = "" }) => {
+    const words = `${label.toLowerCase()} ${synonyms}`.split(" ");
     return (
       (hasCalendar || !needsCalendar) &&
       typed.every((start) => words.some((word) => word.startsWith(start)))

@@ -8,10 +8,10 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 | ------ | ----------- |
 | Search tasks | Search titles, notes, checklist items and tags. Select one to go to it and open its editor. |
 | Search events | Search the visible calendars' events. Select one to open its editor. In the in-page bar only. |
-| Create task | Quick task creation from free text, read by an on-device model |
-| Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
+| New task | Quick task creation from free text, read by an on-device model |
+| New event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
 
-Picking Search tasks or Create task with the mouse keeps typing in the
+Picking Search tasks or New task with the mouse keeps typing in the
 search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ## Typing on the First Page
@@ -53,7 +53,7 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 ### Narrow windows
 
 Below 768px an open task list fills the view and the calendar behind it is
-inert (see [task-popover.md](./task-popover.md#phone-widths)). "Create
+inert (see [task-popover.md](./task-popover.md#phone-widths)). "New
 event", the **c** key, and opening a task on the calendar (from search or
 the desktop popup) fold the list first, so their popovers anchor on screen.
 Opening an Inbox or Today task opens that list.
@@ -82,7 +82,7 @@ The phone's event search (`packages/state/src/event-search.ts` and
 - The desktop popup has no Search events: it has no editor to open, and
   sends only tasks to the main window.
 
-## Create Task
+## New Task
 
 Type the task as you'd say it: "call mom tomorrow at 4 for 30m #family",
 "pay rent every month on the 1st", "standup notes https://… due fri".
@@ -132,7 +132,7 @@ platform passes it the query that loads its model.
 
 `⌘K` opens the bar over the workspace
 (`apps/native/components/workspace/command-bar.tsx`). A task found opens as
-its page in the inspector. Create task opens the sidebar's composer, the
+its page in the inspector. New task opens the sidebar's composer, the
 quick-add above, instead of a second one inside the bar.
 
 ### URL detection
@@ -158,7 +158,7 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
   matching popover.
 - Electron creates the popup hidden at startup and keeps it loaded. A global
   shortcut toggles it, and a click outside hides it.
-- Esc from Search or Create returns to the root list; Esc from the root
+- Esc from Search or New task returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.
 - The popup sizes itself to the dialog's content with a `ResizeObserver`,
