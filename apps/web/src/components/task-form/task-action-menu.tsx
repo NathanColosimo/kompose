@@ -29,8 +29,8 @@ import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
- * offers the quick moves on an unfinished task, of a repeating one only for
- * its day; a block offers Open. Delete asks first, as the editor does.
+ * offers the quick moves on an unfinished task; one that repeats moves only
+ * that day. A block offers Open. Delete asks first, as the editor does.
  */
 export function TaskActionMenu({
   children,
