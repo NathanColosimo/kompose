@@ -117,7 +117,9 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             e.repeat ||
             (needsPlainEnter && !isPlainEnter(e))
           );
-          if (e.key === "Enter" && (isOnChoice || e.metaKey || e.ctrlKey)) {
+          // Held on "Try again", it would press Save once the series is there.
+          const isOurs = e.repeat || isOnChoice || e.metaKey || e.ctrlKey;
+          if (e.key === "Enter" && isOurs) {
             e.preventDefault();
             if (isAnswer) {
               confirm();
