@@ -55,6 +55,8 @@ test("offline, the desktop popup keeps new tasks, shows them again, and sends th
   openPopup(0);
   createTask.mutate({ title: "Buy milk" });
   createTask.mutate({ title: "Call mom" });
+  // Until both wait. Before that, they'd just be sent, without having waited.
+  await new Promise((resolve) => setTimeout(resolve));
   focusManager.setFocused(false);
   openPopup(Date.now() + 1);
   expect(last).toMatchObject({

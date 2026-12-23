@@ -27,7 +27,8 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
     <div className="group/bar min-w-0" onInput={() => setSeenAt(Date.now())}>
       <CommandBarContent className="h-auto" onRequestClose={onRequestClose} />
       <div aria-live="polite">
-        {last && (
+        {/* What still waits from before is in the lists behind the bar. */}
+        {last && last.addedAt > seenAt && (
           <AddedNotice
             added={last.added}
             // As on the desktop, only under an empty bar.
