@@ -654,8 +654,8 @@ interface EventEditDialogState {
   scopeDialogOpen: boolean;
   /** The user's own pick in the scope dialog; null until they pick. */
   selectedScope: RecurrenceScope | null;
-  /** The answer about emails in the scope dialog: all, each time it opens. */
-  sendUpdates: SendUpdates;
+  /** The answer about emails: all, each time it's asked. Unset without guests. */
+  sendUpdates: SendUpdates | undefined;
   simpleDeleteConfirmOpen: boolean;
 }
 
@@ -693,7 +693,7 @@ function eventEditDialogReducer(
         pendingSave: action.pendingSave,
         scopeDialogOpen: true,
         selectedScope: null,
-        sendUpdates: "all",
+        sendUpdates: action.pendingSave?.variables.guests ? "all" : undefined,
       };
     case "set-scope-dialog-open":
       return { ...state, scopeDialogOpen: action.value };
@@ -874,18 +874,20 @@ export function EventEditPopover({
     pendingSave?.defaultScope ?? "this",
     saveDialog.disabled
   );
-  const saveEmails = asksToEmailGuests(pendingSave, event, saveScope)
-    ? sendUpdates
-    : undefined;
+  const saveAsks = asksToEmailGuests(pendingSave, event, saveScope);
   const commitPendingSave = useCallback(() => {
     if (!pendingSave) {
       return;
     }
-    const save = saveEdits(pendingSave, saveScope, saveEmails ?? "none");
+    const save = saveEdits(
+      pendingSave,
+      saveScope,
+      (saveAsks && sendUpdates) || "none"
+    );
     // The save stays pending until the next one replaces it, so the
     // dialog's words don't change as it fades.
     holdForSave(save);
-  }, [holdForSave, pendingSave, saveEdits, saveEmails, saveScope]);
+  }, [holdForSave, pendingSave, saveAsks, saveEdits, saveScope, sendUpdates]);
 
   const restoreTriggerFocus = useCallback((e: Event) => {
     e.preventDefault();
@@ -1177,10 +1179,12 @@ export function EventEditPopover({
         value={saveScope}
       >
         <EmailGuestsBox
+          // For a color, only "This and following" asks.
+          invisible={!saveAsks}
           onValueChange={(value) =>
             dispatchDialog({ type: "set-send-updates", value })
           }
-          value={saveEmails}
+          value={sendUpdates}
         />
       </RecurrenceScopeDialog>
 
