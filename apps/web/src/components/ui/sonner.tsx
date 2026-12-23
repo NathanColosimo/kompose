@@ -1,3 +1,4 @@
+import { useAtomValue } from "jotai";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -7,13 +8,20 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { draggedDataAtom } from "@/components/calendar/dnd/moving-item";
+import { cn } from "@/lib/utils";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+  // On a phone they lie over the last hour in sight, where a block can go.
+  const isDragging = useAtomValue(draggedDataAtom) !== undefined;
 
   return (
     <Sonner
-      className="toaster group"
+      className={cn(
+        "toaster group transition-opacity",
+        isDragging && "max-md:opacity-0"
+      )}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
