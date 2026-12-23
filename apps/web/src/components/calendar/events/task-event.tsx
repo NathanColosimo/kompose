@@ -215,7 +215,16 @@ export const TaskEvent = memo(function TaskEventInner({
           )}
           style={surface.style}
         >
-          <span className={cn(CHECKBOX, isShort ? "" : "mt-px")}>
+          <span
+            className={cn(
+              CHECKBOX,
+              isShort ? "" : "mt-px",
+              // Beside its title, not under what covers the rest of the block.
+              isShort && uncoveredMinutes < segmentDurationMinutes
+                ? "mt-0.5 self-start"
+                : ""
+            )}
+          >
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
