@@ -1,6 +1,11 @@
 /** The finger that's down now won't click when it lifts. */
 export function preventClick() {
   const lifted = new AbortController();
+  // A pen lifts without a touchend, and the next tap must click.
+  document.addEventListener("pointerdown", () => lifted.abort(), {
+    capture: true,
+    signal: lifted.signal,
+  });
   for (const end of ["touchend", "touchcancel"]) {
     document.addEventListener(
       end,

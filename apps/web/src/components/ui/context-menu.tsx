@@ -78,6 +78,8 @@ function ContextMenuTrigger({
   const holdRef = React.useRef({ timer: 0, x: 0, y: 0 });
 
   function startHold(event: React.PointerEvent) {
+    // A second finger on it pinches: only the last timer could be ended.
+    endHold();
     const { clientX: x, clientY: y, target } = event;
     if (
       event.pointerType === "mouse" ||
