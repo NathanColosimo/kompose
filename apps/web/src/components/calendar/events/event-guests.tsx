@@ -191,6 +191,12 @@ function GuestRow({
               onRemove();
               focusBeside(e.currentTarget);
             }}
+            // A held Enter would take the next guests too.
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && e.repeat) {
+                e.preventDefault();
+              }
+            }}
             size="icon-sm"
             type="button"
             variant="ghost"
