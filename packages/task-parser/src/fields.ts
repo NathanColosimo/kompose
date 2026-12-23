@@ -350,6 +350,7 @@ const MEAL_CUE_PATTERN = new RegExp(
   "iu"
 );
 const MEAL_TIME_PATTERN = /^[\s-]+(?:time|break|hour)\b/iu;
+const ORDINAL_PATTERN = /\b(?:first|second|third)\s*$/iu;
 const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
 /**
@@ -371,20 +372,30 @@ function splitMeal(
   ) {
     return [span];
   }
-  const lead = readWhen(span.text.slice(0, meal.index)).phrase;
+  const before = span.text.slice(0, meal.index);
+  const after = span.text.slice(meal.index + meal[0].length);
+  const lead = readWhen(before).phrase;
+  // "First lunch friday" isn't on the 1st.
+  const day = ORDINAL_PATTERN.test(before) ? undefined : lead.day;
+  const twoDays = day && readWhen(after).phrase.day;
   // "[S:Business lunch]": what says no time before it is the title's too.
   const start =
-    titleBefore || lead.day || lead.repeat || isClockOnly(lead)
+    titleBefore || day || lead.repeat || isClockOnly(lead)
       ? span.start + meal.index
       : span.start;
   const end = span.start + meal.index + meal[0].length;
   const title: Span = { end, label: "T", start, text: text.slice(start, end) };
-  // The 1 in "friday lunch 1" would be the title's without its cue.
-  const rest = without(span, start, end).map((each) =>
-    BARE_NUMBER.test(each.text) && readWhen(`at ${each.text}`).phrase.time
+  const rest = without(span, start, end).map((each, i) => {
+    // A day on each side is one: "Tuesday lunch jan 5", "Next week lunch friday".
+    if (twoDays) {
+      return { ...each, text: i === 0 ? before + after : "" };
+    }
+    // The 1 in "friday lunch 1" would be the title's without its cue.
+    return BARE_NUMBER.test(each.text) &&
+      readWhen(`at ${each.text}`).phrase.time
       ? { ...each, text: `at ${each.text}` }
-      : each
-  );
+      : each;
+  });
   // The rest can be a start of its own: "[S:lunch] at [S:1:30 friday]".
   const upToNext = next?.label === "S" ? text.slice(end, next.end) : "";
   const saysStart = [...rest.map((each) => each.text), upToNext].some(

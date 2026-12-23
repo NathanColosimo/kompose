@@ -379,6 +379,9 @@ test.each([
   ["[S:Lunch tomorrow 1pm]", "Lunch", "2026-10-24", "13:00:00", null],
   ["[S:Lunch tomorrow until 2pm]", "Lunch", "2026-10-24", "12:00:00", 120],
   ["[S:tomorrow lunch 1]", "Lunch", "2026-10-24", "13:00:00", null],
+  ["[S:Tuesday lunch nov 3]", "Lunch", "2026-11-03", "12:00:00", null],
+  ["[S:Next week lunch friday at 1]", "Lunch", "2026-10-30", "13:00:00", null],
+  ["[S:First lunch tomorrow]", "First lunch", "2026-10-24", "12:00:00", null],
   [
     "[S:tomorrow lunch] & [T:learn]",
     "Lunch & learn",
