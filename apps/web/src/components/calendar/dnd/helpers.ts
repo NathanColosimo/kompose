@@ -41,7 +41,16 @@ export function ownPresses(
 export function ignoreRelease() {
   const released = new AbortController();
   const options = { capture: true, signal: released.signal };
-  window.addEventListener("click", (event) => event.stopPropagation(), options);
+  window.addEventListener(
+    "click",
+    (event) => {
+      // Enter, Space and `.click()` count no presses.
+      if (event.detail > 0) {
+        event.stopPropagation();
+      }
+    },
+    options
+  );
   // The click follows the release at once. A lost release ends with a press.
   for (const type of ["pointerup", "pointerdown"]) {
     window.addEventListener(
