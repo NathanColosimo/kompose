@@ -1,7 +1,11 @@
 "use client";
 
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
-import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { changesForDay } from "@kompose/api/routers/task/presentation";
+import {
+  timezoneAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
@@ -44,6 +48,7 @@ export function TaskActionMenu({
   task: Task;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
@@ -75,7 +80,9 @@ export function TaskActionMenu({
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
           {canMove && !task.startDate?.equals(today) ? (
-            <ContextMenuItem onSelect={() => update({ startDate: today })}>
+            <ContextMenuItem
+              onSelect={() => update(changesForDay(task, today, timeZone))}
+            >
               <Sun />
               Do today
             </ContextMenuItem>

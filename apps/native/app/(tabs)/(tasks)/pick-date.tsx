@@ -1,8 +1,10 @@
+import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
@@ -43,7 +45,7 @@ export default function PickDateScreen() {
             updateTask.mutate({
               id: task.id,
               scope: "this",
-              task: { startDate },
+              task: changesForDay(task, startDate, getSystemTimeZone()),
             });
           }
           setSelected(null);
