@@ -292,7 +292,7 @@ export function useTaskMutations() {
             ?.filter((t) => t.id !== id && t.parentTaskId !== id)
             // And gives a deleted first day's repeat to the others.
             .map((t) =>
-              deleted && t.seriesMasterId === id
+              deleted?.recurrence && t.seriesMasterId === id
                 ? { ...t, recurrence: deleted.recurrence }
                 : t
             )

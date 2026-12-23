@@ -32,6 +32,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let remove: (id: string, scope: DeleteScope) => Promise<unknown>;
   /** As "Only this occurrence" once left a series' first day. */
   let loseRepeat: (id: string) => Promise<unknown>;
+  /** As deleting a series' first day once did: its repeat went with it. */
+  let loseFirst: (id: string) => Promise<unknown>;
   let search: (query: string) => Promise<Task[]>;
   let cleanUp: () => Promise<void>;
 
@@ -116,6 +118,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         .update(taskTable)
         .set({ recurrence: null })
         .where(eq(taskTable.id, taskId));
+    loseFirst = (taskId) =>
+      db.delete(taskTable).where(eq(taskTable.id, taskId));
     remove = (taskId, scope) =>
       call(taskRouter.delete, { id: taskId, scope }, { context });
     search = (query) =>
@@ -268,6 +272,18 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       });
       expect((await days()).map((task) => task.durationMinutes)).toEqual([
         30, 30, 45, 45, 45,
+      ]);
+    });
+
+    test("keeps every day when one is edited after the first took the repeat with it", async () => {
+      const before = await days();
+      await loseFirst(on("2026-12-01", before).id);
+      await updateFollowing(on("2026-12-03", before).id, {
+        durationMinutes: 45,
+        recurrence: null,
+      });
+      expect((await days()).map((task) => task.durationMinutes)).toEqual([
+        30, 45, 45, 45,
       ]);
     });
 
