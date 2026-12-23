@@ -906,7 +906,7 @@ export default function CalendarTab() {
    * of the day set with it, which a scroll command could miss by one.
    */
   const scrollToNow = (glides: boolean) => {
-    if (dragging || lifted) {
+    if (dragging) {
       return;
     }
     const now = Temporal.Now.plainTimeISO(timeZone)
@@ -919,7 +919,8 @@ export default function CalendarTab() {
     if (glides) {
       scrollRef.current?.scrollTo({ animated: true, y });
     } else {
-      // The offset last set does nothing again; this differs by under a pixel.
+      // Early and late, `y` is held at the day's end, so it can be the offset
+      // last set, which does nothing again. This differs by under a pixel.
       setGridOffset(y + now / 1000);
     }
   };
