@@ -190,9 +190,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       // The hours stay where they are on screen when the all-day row or the
       // toolbar above them grows or shrinks: an observer runs before the frame
       // is drawn. Not from `grid.scrollTop`, which a taller grid can have cut
-      // already.
+      // already. Days drawn only as a quick swipe reaches them start at midnight.
       const moved = topOnPage(grid) - lastScroll.gridTop;
-      if (moved !== 0) {
+      if (moved !== 0 || grid.scrollTop === 0) {
         scrollHours(grid, lastScroll.top + moved);
       }
     };
