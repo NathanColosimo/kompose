@@ -92,7 +92,8 @@ export interface Phrase {
   /** "all day": the whole day, so no time. */
   allDay?: boolean;
   businessShift: number;
-  /** "fri 4pm to mon", "mon until fri 5pm": the clock is one day's alone. */
+  /** "fri 4pm to mon", "tonight to sun", "mon until fri 5pm": the time is one
+   * day's alone. */
   clockOnOneDay?: boolean;
   day?: DaySpec;
   /** "9am mon to 5pm wed": each clock has its own day. */
@@ -1520,11 +1521,13 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
 
 /** Whose clock it is, by what was read `before` it. */
 function noteClockOrder(phrase: Phrase, before: Phrase) {
-  const { day, end, lastDay, time } = phrase;
+  const { day, end, lastDay, part, time } = phrase;
   if (time && !end && (day !== before.day || lastDay !== before.lastDay)) {
     phrase.dayBetweenClocks = true;
   }
-  if (time && !before.time && day && !lastDay) {
+  // "tonight to sunday", "jan 11 evening to jan 15"
+  const isNew = !(before.time || before.part);
+  if ((time || part) && isNew && day && !lastDay) {
     phrase.clockOnOneDay = true;
   }
 }
