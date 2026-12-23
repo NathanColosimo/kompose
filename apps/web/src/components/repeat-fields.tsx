@@ -81,7 +81,7 @@ export function RepeatWeekdays({
           Mon–Fri
         </Button>
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap justify-between gap-0.5">
         {WEEKDAYS.map((day) => {
           const active = days.includes(day.value);
           return (

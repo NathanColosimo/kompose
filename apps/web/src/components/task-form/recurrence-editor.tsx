@@ -68,7 +68,7 @@ export function RecurrenceEditor(props: RecurrenceEditorProps) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-1rem)] overflow-y-auto p-4"
         collisionPadding={8}
       >
         <RecurrenceForm {...props} />
@@ -79,10 +79,17 @@ export function RecurrenceEditor(props: RecurrenceEditorProps) {
 
 function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
   const [untilOpen, setUntilOpen] = useState(false);
-  const state = getTaskRecurrenceEditorState(value, start);
+  // Its own while the panel is open: a rule keeps only its own kind's fields,
+  // so the days would be gone after a look at "Monthly".
+  const [state, setState] = useState(() =>
+    getTaskRecurrenceEditorState(value, start)
+  );
   const { byDay, byMonthDay, count, endType, freq, interval, until } = state;
-  const update = (changed: Partial<TaskRecurrenceEditorState>) =>
-    onChange(buildTaskRecurrence({ ...state, ...changed }));
+  const update = (changed: Partial<TaskRecurrenceEditorState>) => {
+    const next = { ...state, ...changed };
+    setState(next);
+    onChange(buildTaskRecurrence(next));
+  };
 
   return (
     <>
@@ -153,7 +160,10 @@ function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
               setUntilOpen(end === "until");
               if (end !== endType) {
                 // Three months on, opened to change at once.
-                update({ endType: end, until: start.add({ months: 3 }) });
+                update({
+                  endType: end,
+                  until: until ?? start.add({ months: 3 }),
+                });
               }
             }}
             value={endType}

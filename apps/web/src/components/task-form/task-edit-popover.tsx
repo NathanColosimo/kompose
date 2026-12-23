@@ -581,7 +581,6 @@ function TaskEditForm({
           },
         }),
         isRecurring,
-        isSeriesMaster: task.seriesMasterId === task.id,
         nextRecurrence: values.recurrence,
         nextTagIds: values.tagIds,
         previousRecurrence: resolvedRecurrence,
@@ -969,6 +968,7 @@ function TaskFields({
 }) {
   const { parseLink } = useTaskMutations();
   const today = useAtomValue(todayPlainDateAtom);
+  const [startIsRepeats, setStartIsRepeats] = useState(false);
   const setDescription = (next: string) => setField("description", next);
   const {
     description,
@@ -1045,6 +1045,7 @@ function TaskFields({
               onSelect={(date) => {
                 const start = date ? pickerDateToTemporal(date) : null;
                 setField("startDate", start);
+                setStartIsRepeats(false);
                 if (!start) {
                   setField("startTime", null);
                 }
@@ -1145,9 +1146,13 @@ function TaskFields({
           <RecurrenceEditor
             onChange={(value) => {
               setField("recurrence", value);
-              // A repeat needs a day to count from.
+              // A repeat needs a day to count from; "None" takes it back.
               if (value && !startDate) {
                 setField("startDate", today);
+                setStartIsRepeats(true);
+              } else if (!value && startIsRepeats) {
+                setField("startDate", null);
+                setStartIsRepeats(false);
               }
             }}
             start={startDate ?? today}

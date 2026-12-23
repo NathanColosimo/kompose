@@ -4,7 +4,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 
-export const TASK_RECURRENCE_DAYS = [
+const TASK_RECURRENCE_DAYS = [
   { label: "Mon", value: "MO" },
   { label: "Tue", value: "TU" },
   { label: "Wed", value: "WE" },
@@ -334,7 +334,6 @@ export type TaskUpdateScopeDecision =
 
 export function getTaskUpdateScopeDecision(params: {
   isRecurring: boolean;
-  isSeriesMaster: boolean;
   hasCoreFieldChanges: boolean;
   previousRecurrence: TaskRecurrence | null | undefined;
   nextRecurrence: TaskRecurrence | null | undefined;
@@ -360,12 +359,9 @@ export function getTaskUpdateScopeDecision(params: {
     return { action: "apply", scope: "this" };
   }
 
-  if (params.isSeriesMaster) {
-    return { action: "prompt", defaultScope: "this" };
-  }
-
   return {
     action: "prompt",
+    // Only the days to come can follow a new rule, from the first day too.
     defaultScope: recurrenceChanged ? "following" : "this",
   };
 }
