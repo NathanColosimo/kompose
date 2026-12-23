@@ -27,5 +27,5 @@ the name, not the hex, lets the swatches be retuned without a migration.
 - Which tasks a tag's list holds, and their order:
   [state.md](./state.md#task-presentation-rules).
 - Reading tags from typed text, and `#` suggestions:
-  [command-bar.md](./command-bar.md#create-task).
+  [command-bar.md](./command-bar.md#new-task).
 

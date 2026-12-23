@@ -82,7 +82,7 @@ The phone's event search (`packages/state/src/event-search.ts` and
 - The desktop popup has no Search events: it has no editor to open, and
   sends only tasks to the main window.
 
-## Create Task
+## New Task
 
 Type the task as you'd say it: "call mom tomorrow at 4 for 30m #family",
 "pay rent every month on the 1st", "standup notes https://… due fri".
@@ -158,7 +158,7 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
   matching popover.
 - Electron creates the popup hidden at startup and keeps it loaded. A global
   shortcut toggles it, and a click outside hides it.
-- Esc from Search or Create returns to the root list; Esc from the root
+- Esc from Search or New task returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.
 - The popup sizes itself to the dialog's content with a `ResizeObserver`,
