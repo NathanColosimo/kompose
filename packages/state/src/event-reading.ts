@@ -1,4 +1,8 @@
-import { deadlineEndsRepeat, resolveFields } from "@kompose/task-parser/fields";
+import {
+  deadlineEndsRepeat,
+  resolveFields,
+  sentence,
+} from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { TaskRecurrence } from "@kompose/task-parser/recurrence";
 import type { Label } from "@kompose/task-parser/spans";
@@ -245,9 +249,6 @@ function endOf(
     : start.add(slot);
 }
 
-/** The first letter of a name, unless its word is an address or like "iPhone". */
-const LOWER_START_PATTERN = /^\p{Ll}(?!\S*(?:\p{Lu}|:\/\/|\.\p{L}))/u;
-
 /**
  * `initial` with the day, time, length and repeat read from its title, and
  * the title without them. A reading that leaves no title isn't one, and `title` is null: "Lunch"
@@ -272,12 +273,9 @@ export function readEventTitle<Draft extends EventTimes>(
       dropped.add("U");
     }
   }
-  const title = titleWithoutSpans(
-    read,
-    dropped,
-    initial.startDate,
-    timeZone
-  ).replace(LOWER_START_PATTERN, (letter) => letter.toUpperCase());
+  const title = sentence(
+    titleWithoutSpans(read, dropped, initial.startDate, timeZone)
+  );
   if (!title) {
     return { draft: initial, title: null };
   }

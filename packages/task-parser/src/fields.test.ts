@@ -419,7 +419,7 @@ describe("English words in the shipped parser", () => {
     ["Buy stamps 1", "Buy stamps 1", null, null, null],
     ["email bob 2", "Email bob 2", null, null, null],
     ["Chapter 3", "Chapter 3", null, null, null],
-    ["iPhone 17", "IPhone 17", null, null, null],
+    ["iPhone 17", "iPhone 17", null, null, null],
     ["Buy 2 lightbulbs", "Buy 2 lightbulbs", null, null, null],
     ["Q3 review", "Q3 review", null, null, null],
     ["Review chapter 4", "Review chapter 4", null, null, null],

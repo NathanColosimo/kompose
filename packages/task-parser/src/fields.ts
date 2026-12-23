@@ -188,8 +188,11 @@ function resolvePieces(
   return later?.time ? { ...date, end: later.end, time: later.time } : date;
 }
 
-function sentence(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** The first letter of a name, unless its word is an address or like "iPhone". */
+const LOWER_START_PATTERN = /^\p{Ll}(?!\S*(?:\p{Lu}|:\/\/|\.\p{L}))/u;
+
+export function sentence(text: string) {
+  return text.replace(LOWER_START_PATTERN, (letter) => letter.toUpperCase());
 }
 
 function toLink(text: string) {
