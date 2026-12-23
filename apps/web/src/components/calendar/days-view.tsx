@@ -220,7 +220,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   function alignPages() {
     const strip = stripRef.current;
     const hours = scrollRef.current;
-    if (!(strip && hours)) {
+    if (!(strip && hours && pages.length > 1)) {
       return;
     }
     const { left, width } = strip.getBoundingClientRect();
