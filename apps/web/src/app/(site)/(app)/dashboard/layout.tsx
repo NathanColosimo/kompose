@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
+import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { CommandBar } from "@/components/command-bar/command-bar";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
@@ -199,6 +200,7 @@ export default function DashboardLayout({
           <CalendarHotkeys />
           <CommandBar />
           <TaskQuestionDialog />
+          <RecurringDeleteDialog />
           <TaskParserPreload />
           <SidebarLeft />
           <SidebarInset

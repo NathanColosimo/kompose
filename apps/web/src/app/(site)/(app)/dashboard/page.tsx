@@ -8,7 +8,6 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { AgendaView } from "@/components/calendar/agenda-view";
 import { DaysView } from "@/components/calendar/days-view";
-import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
 import { MonthView } from "@/components/calendar/month-view";
 import { ViewMenu } from "@/components/calendar/view-menu";
@@ -130,19 +129,11 @@ function DashboardCalendarToolbar() {
 
 function DashboardCalendarGrid() {
   const view = useAtomValue(calendarViewAtom);
-  return (
-    <>
-      {
-        {
-          agenda: <AgendaView />,
-          days: <DaysView />,
-          month: <MonthView />,
-        }[view]
-      }
-      {/* Deleting a repeating event asks which ones, from either view. */}
-      <RecurringDeleteDialog />
-    </>
-  );
+  return {
+    agenda: <AgendaView />,
+    days: <DaysView />,
+    month: <MonthView />,
+  }[view];
 }
 
 function CalendarGridPlaceholder() {
