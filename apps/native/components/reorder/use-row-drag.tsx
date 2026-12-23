@@ -47,7 +47,7 @@ const DROP_MS = 220;
  * code stops short of where a finger can scroll, by the bottom bar's height.
  */
 export interface RowScroll {
-  /** Points of the screen the page's bars cover, at its top and bottom. */
+  /** Points of the page its bars cover, at its top and bottom. */
   bars: { bottom: number; top: number };
   offset: SharedValue<number>;
   ref: AnimatedRef<Animated.ScrollView>;
@@ -96,9 +96,7 @@ export function useRowDrag({
   scroll: RowScroll;
 }) {
   // The rows' pane, which in the workspace is shorter than the window.
-  const { height: screenHeight } = usePaneSize();
-  const viewTop = scroll.bars.top;
-  const viewBottom = screenHeight - scroll.bars.bottom;
+  const { height: paneHeight } = usePaneSize();
 
   const containerRef = useAnimatedRef<Animated.View>();
   const layouts = useRef(new Map<string, { height: number; y: number }>());
@@ -320,6 +318,9 @@ export function useRowDrag({
   function scrollAtEdge(row: Held, y: number, ms: number) {
     "worklet";
     const from = start.get();
+    // In window points, as the finger: a pane can start below the window's top.
+    const viewTop = from.scrollerTop + scroll.bars.top;
+    const viewBottom = from.scrollerTop + paneHeight - scroll.bars.bottom;
     const pull = edgeScrollSpeed({ bottom: viewBottom, top: viewTop, y });
     if (!isHeadedTo(pull, y - from.fingerY)) {
       return;
@@ -328,7 +329,7 @@ export function useRowDrag({
     const rowsBottom = from.containerTop + (row.tops.at(-1) ?? 0) + row.height;
     const least = Math.max(
       from.scroll + Math.min(0, rowsTop - viewTop),
-      from.scrollerTop - viewTop
+      -scroll.bars.top
     );
     const most = from.scroll + Math.max(0, rowsBottom - viewBottom);
     const now = scrolled.get();
