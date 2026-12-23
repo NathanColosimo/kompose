@@ -1236,7 +1236,7 @@ function buildEditPayload(
       : [],
   });
   let defaultScope: RecurrenceScope = "all";
-  if (ctx.event?.recurringEventId) {
+  if (ctx.event?.recurringEventId && !calendarChanged) {
     defaultScope = patternChanged ? "following" : "this";
   }
 
