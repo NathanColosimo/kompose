@@ -1358,6 +1358,7 @@ function EventColorAndTitleRow({
               return (
                 <button
                   aria-label={`Color ${colorKey}`}
+                  aria-pressed={isSelected}
                   className={cn(
                     "size-7 rounded-full border-2 transition",
                     isSelected ? "ring-primary ring-2 ring-offset-2" : ""
@@ -1377,6 +1378,7 @@ function EventColorAndTitleRow({
             })}
             <Button
               aria-label="The calendar's color"
+              aria-pressed={!selectedColorId}
               className="size-7 p-0 text-[10px]"
               onClick={() => onSelectColor(undefined)}
               type="button"
