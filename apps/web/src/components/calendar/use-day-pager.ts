@@ -26,12 +26,15 @@ export function useDayPager(days: Temporal.PlainDate[]) {
   const setDate = useSetAtom(currentDateAtom);
   const stripRef = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState(FIRST_SLOT);
-  // Pages are added and dropped around the one the strip last came to rest on.
   const [restSlot, setRestSlot] = useState(FIRST_SLOT);
+  // Pages are added and dropped around the one the strip last came close to.
+  // Safari takes half a second for the rest of the way, and the next swipe
+  // would find no page.
+  const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
   const drawsAround = useDeferredValue(isPhone, false);
   const around = drawsAround ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
-    const pageSlot = (drawsAround ? restSlot : slot) - around + index;
+    const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
     const offset = (pageSlot - slot) * days.length;
     return {
       days: offset ? days.map((day) => day.add({ days: offset })) : days,
@@ -66,6 +69,9 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     if (page.slot !== slot) {
       setSlot(page.slot);
       setDate(page.days[0]);
+    }
+    if (offsets[index] < width / 6) {
+      setNearSlot(page.slot);
     }
     if (offsets[index] < 1) {
       setRestSlot(page.slot);
