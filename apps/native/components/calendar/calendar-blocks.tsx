@@ -1126,7 +1126,7 @@ function useBlockDrag(
     latestDrag.current = drag;
   });
   const holdHandle = () => {
-    carried.listen({
+    session.listen({
       onDrop: (next, canceled) => {
         const dropped = canceled || next.lengthen === 0 ? null : next;
         setResized(dropped);
@@ -1160,7 +1160,7 @@ function useBlockDrag(
             edge,
             onGrab: (at) => {
               "worklet";
-              if (session.grab({ ...taken, part: edge }, at)) {
+              if (session.grab({ ...taken, by: carried.by, part: edge }, at)) {
                 scheduleOnRN(holdHandle);
               }
             },
