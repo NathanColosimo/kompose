@@ -10,11 +10,14 @@ import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
 import { nowScrollTop } from "./time-grid";
 
 /**
- * iOS's bars, without the status bar and the home indicator. A screen is told
- * of them only once it's shown, and moving the hours then showed for 0.1 s.
+ * iOS's bars, under the status bar and over the home indicator. A screen is
+ * told of them only once it's shown, and moving the hours then showed for
+ * 0.1 s. Where these don't fit, the hours open some points off.
  */
 const HEADER_PT = 54;
 const TAB_BAR_PT = 49;
+/** All of a Duo's header: its status bar is beside it, or at the side. */
+const DUO_HEADER_PT = 82;
 
 const noTimeAtom = atom(null);
 
@@ -43,17 +46,18 @@ export function useOpeningOffset({
   const [isUnseen, setIsUnseen] = useState(true);
   const now = useAtomValue(isUnseen ? nowZonedDateTimeAtom : noTimeAtom);
   const { height } = usePaneSize();
-  const { bottom, top } = useSafeAreaInsets();
-  const isTab = useWorkspaceRole() === null;
+  const { top } = useSafeAreaInsets();
+  const isDuo = top === 0 || top === DUO_HEADER_PT;
+  // A folded Duo has its tabs at the side.
+  const hasTabBar = useWorkspaceRole() === null && top > 0;
   const offset =
     now && showsToday
       ? nowScrollTop(
           now.toPlainTime().since("00:00").total("hours"),
           hourHeight,
-          height - top - HEADER_PT - rowsHeight,
-          isTab
-            ? (initialWindowMetrics?.insets.bottom ?? 0) + TAB_BAR_PT
-            : bottom
+          height - (isDuo ? DUO_HEADER_PT : top + HEADER_PT) - rowsHeight,
+          (initialWindowMetrics?.insets.bottom ?? 0) +
+            (hasTabBar ? TAB_BAR_PT : 0)
         )
       : gridOffset;
   useFocusEffect(
