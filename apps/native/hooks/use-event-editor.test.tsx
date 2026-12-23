@@ -119,14 +119,14 @@ test("a move after an edit uses the saved ID and reports partial success", async
   );
 });
 
-const lunch = {
-  description: "Table for two",
-  end: { dateTime: "2026-11-09T12:00:00Z" },
-  id: "lunch",
+const course = {
+  description: "Ten weeks",
+  end: { dateTime: "2027-01-18T12:00:00Z" },
+  id: "course",
   start: { dateTime: "2026-11-09T11:00:00Z" },
-  summary: "Lunch",
+  summary: "Course",
 };
-const opened = draftFromEvent({ ...source, event: lunch }, "UTC");
+const opened = draftFromEvent({ ...source, event: course }, "UTC");
 let editor: ReturnType<typeof useEventEditor> | undefined;
 function OpenPage() {
   editor = useEventEditor({
@@ -140,17 +140,18 @@ function OpenPage() {
 
 test("an open event takes what changes elsewhere, and keeps what was edited", async () => {
   const client = new QueryClient();
-  const [october, november] = monthWindows(
+  // It began in November, and the calendar shows January.
+  const [october, , , january] = monthWindows(
     opened.startDate.subtract({ months: 1 }),
-    opened.startDate,
+    opened.endDate,
     "UTC"
   );
-  const show = (now: GoogleEvent, month = november, updatedAt = Date.now()) =>
+  const show = (now: GoogleEvent, month = january, updatedAt = Date.now()) =>
     client.setQueryData(getGoogleEventsQueryKey(source, month), [now], {
       updatedAt,
     });
   // Moved here from October, which was read before and still lists it.
-  show({ ...lunch, summary: "Old lunch" }, october, opened.readAt - 1);
+  show({ ...course, summary: "Old course" }, october, opened.readAt - 1);
   const requests: string[] = [];
   const store = createStore();
   store.set(timezoneAtom, "UTC");
@@ -180,29 +181,29 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
       </Provider>
     )
   );
-  expect(editor?.draft.summary).toBe("Lunch");
-  await edit({ endTime: Temporal.PlainTime.from("12:30"), location: "Cafe" });
-  await edit({ summary: "Lunch with" });
-  await edit({ summary: "Lunch" });
+  expect(editor?.draft.summary).toBe("Course");
+  await edit({ endTime: Temporal.PlainTime.from("12:30"), location: "Room 3" });
+  await edit({ summary: "Course with" });
+  await edit({ summary: "Course" });
   await act(async () => {
     show({
-      ...lunch,
-      description: "Table for four",
-      end: { dateTime: "2026-11-09T15:00:00Z" },
+      ...course,
+      description: "Twelve weeks",
+      end: { dateTime: "2027-01-18T15:00:00Z" },
       start: { dateTime: "2026-11-09T14:00:00Z" },
-      summary: "Team lunch",
+      summary: "Evening course",
     });
     await setTimeout(1);
   });
 
   expect(JSON.parse(JSON.stringify(editor?.draft))).toMatchObject({
-    description: "Table for four",
-    // The time is one field: a start at 14:00 would pass the edited end.
+    description: "Twelve weeks",
+    // The time is one field: the start stays with the edited end.
     endTime: "12:30:00",
-    location: "Cafe",
+    location: "Room 3",
     startTime: "11:00:00",
     // Edited, then put back.
-    summary: "Team lunch",
+    summary: "Evening course",
   });
   expect(requests).not.toContain("googleCal.events.list");
   await act(() => root.unmount());
