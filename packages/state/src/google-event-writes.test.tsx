@@ -1,5 +1,6 @@
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -32,6 +33,8 @@ const lunch: Event = {
 let renderer: ReactTestRenderer | undefined;
 let mutations: ReturnType<typeof useGoogleEventMutations>;
 let moveEvent: ReturnType<typeof useMoveGoogleEventMutation>;
+/** How many calls the server is working on, but for creates. */
+let working = 0;
 let titles: (string | undefined)[];
 /** The titles of each render, without repeats. */
 let shown: string[];
@@ -78,8 +81,11 @@ async function render() {
               stored.get(event.id)?.calendarId ?? calendarId
             );
           }
-          if (answer !== "made") {
-            throw new Error("Google is down");
+          if (answer === "lost") {
+            throw new TypeError("Failed to fetch");
+          }
+          if (answer === "refused") {
+            throw new ORPCError("BAD_GATEWAY", { message: "Google is down" });
           }
           return stored.get(event.id);
         },
@@ -92,7 +98,7 @@ async function render() {
           const listed = [...stored.values()].filter(
             (event) => event.calendarId === calendarId
           );
-          await wait(0);
+          await work(0);
           return listed;
         },
         move: (input: { destinationCalendarId: string; eventId: string }) => {
@@ -105,7 +111,7 @@ async function render() {
         update: async (input: { event: Event; eventId: string }) => {
           calls.push(`update ${input.event.summary}`);
           // Of two sent together, the first lands last.
-          await wait(calls.length === 2 ? 10 : 0);
+          await work(calls.length === 2 ? 10 : 0);
           return save(input.eventId, input.event);
         },
       },
@@ -126,11 +132,17 @@ async function render() {
       </Provider>
     );
   });
+  /** Answers the oldest create still out. */
+  const answer = (given: Answer) => settle(() => answers.shift()?.(given));
   return {
-    /** Answers the oldest create still out. */
-    answer: (answer: Answer) => settle(() => answers.shift()?.(answer)),
+    answer,
     calls,
     client,
+    /** Loses the answer to an add, and to the second try. */
+    lose: async () => {
+      await answer("lost");
+      await answer("lost");
+    },
     save,
     told,
   };
@@ -138,13 +150,26 @@ async function render() {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function work(ms: number) {
+  working += 1;
+  await wait(ms);
+  working -= 1;
+}
+
+async function serverIsDone() {
+  await wait(1);
+  if (working > 0) {
+    await serverIsDone();
+  }
+  // The queries tell React in a timer of their own.
+  await wait(1);
+}
+
 /** Runs `action`, and lets everything it starts finish. */
 async function settle(action: () => void) {
   // Effects, like a first read of the list, run as an `act` ends.
   await act(async () => action());
-  await act(async () => {
-    await wait(25);
-  });
+  await act(serverIsDone);
 }
 
 const make = (variables?: Partial<CreateGoogleEventVariables>) =>
@@ -252,12 +277,12 @@ test("an add that fails says so once, with what was changed since, and adding it
 });
 
 test("an event deleted before its add failed is no news, and is deleted if Google made it after all", async () => {
-  const { answer, calls, told } = await render();
+  const { calls, lose, told } = await render();
   const asked = await makeAsking();
   await rename("Brunch");
   await remove();
-  await answer("lost");
-  expect(calls).toEqual(["create Lunch", "delete"]);
+  await lose();
+  expect(calls).toEqual(["create Lunch", "create Lunch", "delete"]);
   expect(titles).toEqual([]);
   expect([...asked, ...told]).toEqual([]);
 });
@@ -290,27 +315,49 @@ test("a save in one calendar doesn't hold back another's list", async () => {
   expect(titles).toEqual(["Lunch", "Dentist"]);
 });
 
-test("an event Google made whose answer was lost is one event, however it's changed", async () => {
+test("an add whose answer was lost is sent again, and the event stays", async () => {
+  const { answer, calls, told } = await render();
+  const asked = await makeAsking();
+  await answer("lost");
+  await answer("made");
+  expect(calls).toEqual(["create Lunch", "create Lunch"]);
+  expect(shown).toEqual(["", "Lunch"]);
+  expect([...asked, ...told]).toEqual([]);
+});
+
+test("an add that lost its answer long ago isn't sent again", async () => {
   const { answer, calls } = await render();
   const asked = await makeAsking();
-  await rename("Brunch");
+  // The app was in the background meanwhile.
+  setSystemTime(Date.now() + 3_600_000);
   await answer("lost");
+  setSystemTime();
+  expect(calls).toEqual(["create Lunch"]);
+  expect(asked).toHaveLength(1);
+});
+
+test("an event Google made whose answer was lost is one event, however it's changed", async () => {
+  const { calls, lose } = await render();
+  const asked = await makeAsking();
+  await rename("Brunch");
+  await lose();
   // The list brought it back.
   expect(titles).toEqual(["Lunch"]);
 
-  shown = [];
   await make(asked[0]);
-  await answer("lost");
+  await lose();
+  expect(titles).toEqual(["Brunch"]);
+  shown = [];
   await rename("Dinner");
   await remove();
-  expect(calls.slice(1)).toEqual(["create Brunch", "update Dinner", "delete"]);
-  expect(shown).toEqual(["Brunch", "Dinner", ""]);
+  expect(calls.slice(3)).toEqual(["create Brunch", "update Dinner", "delete"]);
+  expect(shown).toEqual(["Dinner", ""]);
 });
 
 test("an event whose answer was lost isn't added again once it's in another calendar", async () => {
-  const { answer, calls } = await render();
+  const { calls, lose } = await render();
   await make();
-  await answer("lost");
+  await lose();
   await moveHome();
   await settle(() =>
     mutations.updateEvent.mutate({
@@ -319,5 +366,5 @@ test("an event whose answer was lost isn't added again once it's in another cale
       eventId: lunch.id,
     })
   );
-  expect(calls).toEqual(["create Lunch", "move", "update Brunch"]);
+  expect(calls.slice(2)).toEqual(["move", "update Brunch"]);
 });

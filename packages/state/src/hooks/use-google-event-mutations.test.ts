@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
 import { NewEventInputSchema } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import {
   MutationObserver,
   onlineManager,
@@ -71,7 +72,8 @@ function stubbedServer(
   return { orpc, sent, whileSent };
 }
 
-const failed = () => Promise.reject(new Error("failed"));
+const failed = () =>
+  Promise.reject(new ORPCError("BAD_GATEWAY", { message: "failed" }));
 
 // --- delete ---
 
@@ -120,7 +122,7 @@ test("a failed delete otherwise says what failed, in the dialog's words", async 
     failureMessage: "Couldn't delete it.",
   });
   expect(told.map((error) => error.message)).toEqual(["Couldn't delete it."]);
-  expect(told[0]?.cause).toEqual(new Error("failed"));
+  expect(told[0]?.cause).toBeInstanceOf(ORPCError);
 });
 
 test("the event leaves the list at once, and comes back on failure", async () => {
@@ -225,7 +227,7 @@ test("a failed update says what failed, in the editor's words", async () => {
     variables: { failureMessage: "Couldn't save it." },
   });
   expect(told.map((error) => error.message)).toEqual(["Couldn't save it."]);
-  expect(told[0]?.cause).toEqual(new Error("failed"));
+  expect(told[0]?.cause).toBeInstanceOf(ORPCError);
 });
 
 test("a failed held update leaves the list as it's since been refreshed", async () => {
@@ -353,7 +355,7 @@ test("a failed create says what failed, in the editor's words", async () => {
     held: { failureMessage: "Couldn't create it." },
   });
   expect(told.map((error) => error.message)).toEqual(["Couldn't create it."]);
-  expect(told[0]?.cause).toEqual(new Error("failed"));
+  expect(told[0]?.cause).toBeInstanceOf(ORPCError);
 });
 
 test("a failed create takes back only the event it added", async () => {

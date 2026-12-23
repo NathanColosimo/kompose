@@ -236,11 +236,12 @@ function failToSave(editor: ReactElement) {
 }
 
 test.each([
-  { Editor: NewTask, typed: task },
-  { Editor: NewEvent, typed: event },
+  { Editor: NewTask, sent: 2, typed: task },
+  // Each add without an answer is sent twice.
+  { Editor: NewEvent, sent: 4, typed: event },
 ])(
   "a failed add asks, and Keep editing opens it as typed: $typed.kind",
-  async ({ Editor, typed }) => {
+  async ({ Editor, sent, typed }) => {
     const opened = Promise.withResolvers<string>();
     push.mockImplementationOnce(opened.resolve);
     back.mockClear();
@@ -251,7 +252,7 @@ test.each([
       );
     }
     expect(await opened.promise).toBe("/failed-save");
-    expect(calls.filter((name) => name === "create")).toHaveLength(2);
+    expect(calls.filter((name) => name === "create")).toHaveLength(sent);
     expect(alert.mock.lastCall?.[1]).toBe(
       "Couldn't reach Kompose. Check your connection and try again."
     );
@@ -301,7 +302,11 @@ test("a failed add of an event changed since asks once, and opens with the chang
   isOnline = true;
   saveIn(<EditEvent edits={{}} failedId={added.id} />);
   await new Promise((resolve) => setTimeout(resolve));
-  expect(created.map(({ event: { id } }) => id)).toEqual([added.id, added.id]);
+  expect(created.map(({ event: { id } }) => id)).toEqual([
+    added.id,
+    added.id,
+    added.id,
+  ]);
 });
 
 test("Keep editing after a second refusal still has what was changed", async () => {
@@ -341,8 +346,8 @@ test("Keep editing stays on a new event's page that's open, and saving adds it, 
   saveIn(<EditEvent edits={{ calendar: home }} opened={added} />);
   expect(hasChanges).toBe(true);
   await new Promise((resolve) => setTimeout(resolve));
-  expect(calls).toEqual(["create", "create"]);
-  expect(created[1]).toMatchObject({
+  expect(calls).toEqual(["create", "create", "create"]);
+  expect(created[2]).toMatchObject({
     calendarId: "home",
     event: { id: added.id, summary: "Standup" },
   });

@@ -6,6 +6,7 @@ import type {
 } from "@kompose/api/routers/google-cal/contract";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   replaceEqualDeep,
@@ -180,6 +181,12 @@ function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
 }
 
 /**
+ * How soon an add has to lose its answer to be sent again. iOS can suspend
+ * the app for hours in between, and the event be changed elsewhere since.
+ */
+const SEND_AGAIN_WITHIN_MS = 10_000;
+
+/**
  * A create: a one-off event shows in the grid at once. Failures use the
  * app's error toast.
  */
@@ -196,11 +203,28 @@ export function createGoogleEventMutationOptions(
       failureMessage: _failureMessage,
       onFail: _onFail,
       ...variables
-    }: CreateGoogleEventVariables) =>
-      orpc.googleCal.events.create({
-        ...variables,
-        event: eventWithRecurrenceEnd(variables.event),
-      }),
+    }: CreateGoogleEventVariables) => {
+      const create = () =>
+        orpc.googleCal.events.create({
+          ...variables,
+          event: eventWithRecurrenceEnd(variables.event),
+        });
+      const sentAt = Date.now();
+      try {
+        return await create();
+      } catch (error) {
+        if (
+          error instanceof ORPCError ||
+          Date.now() - sentAt > SEND_AGAIN_WITHIN_MS
+        ) {
+          throw error;
+        }
+        // No answer, so Google may have made it. Under the same ID it stays
+        // one event, and it shows all the while. Not through `retry`, which
+        // waits for as long as the tab isn't focused.
+        return await create();
+      }
+    },
     onMutate: async (variables: CreateGoogleEventVariables) => {
       if (variables.event.recurrence?.length) {
         return;
