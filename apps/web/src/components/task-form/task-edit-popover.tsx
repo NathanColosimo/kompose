@@ -1147,6 +1147,7 @@ function TaskFields({
 
         {canRepeat ? (
           <RecurrenceEditor
+            error={datesError}
             onChange={(value) => {
               setField("recurrence", value);
               // A repeat needs a day to count from; "None" takes it back.

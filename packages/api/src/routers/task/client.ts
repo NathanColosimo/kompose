@@ -779,7 +779,11 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 ) {
   // Without a start date there is no "following"; edit this occurrence alone.
   if (!isDatedSeriesTask(task)) {
-    return yield* dbUpdate(userId, task.id, { ...input, isException: true });
+    return yield* dbUpdate(userId, task.id, {
+      ...input,
+      isException: true,
+      recurrence: task.recurrence,
+    });
   }
 
   if (recurrenceChanged) {

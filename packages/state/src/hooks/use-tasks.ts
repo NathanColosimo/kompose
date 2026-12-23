@@ -179,6 +179,8 @@ export function useTaskMutations() {
           ...task,
           ...completedAtChange(before.status, task.status, now),
           createdAt: before.createdAt,
+          // One day of a series can't change its pattern, as on the server.
+          ...(before.seriesMasterId && { recurrence: before.recurrence }),
           tags:
             task.tagIds === undefined
               ? before.tags

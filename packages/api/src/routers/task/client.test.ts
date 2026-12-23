@@ -554,13 +554,20 @@ test("A pattern may have 1000 days up to its end date, and not one more", async 
   expect(stored()).toEqual(before);
 });
 
-test("An edit to one occurrence alone leaves the series' pattern", async () => {
-  const [first] = await saveEdit(
-    [occurrence("first", "2026-11-10", "todo")],
-    "first",
-    { recurrence: null, title: "After" },
-    "this"
-  );
-  expect(first?.title).toBe("After");
-  expect(first?.recurrence?.freq).toBe("WEEKLY");
-});
+test.each([
+  { scope: "this", startDate: Temporal.PlainDate.from("2026-11-10") },
+  // Without a date there's nothing after it.
+  { scope: "following", startDate: null },
+] as const)(
+  "An edit to one occurrence alone leaves the series' pattern: $scope",
+  async ({ scope, startDate }) => {
+    const [first] = await saveEdit(
+      [{ ...occurrence("first", "2026-11-10", "todo"), startDate }],
+      "first",
+      { recurrence: null, title: "After" },
+      scope
+    );
+    expect(first?.title).toBe("After");
+    expect(first?.recurrence?.freq).toBe("WEEKLY");
+  }
+);
