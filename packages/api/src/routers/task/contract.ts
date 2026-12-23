@@ -78,7 +78,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
       "Leave out, so it follows the status. Undoing a change passes the time the task had before it."
     ),
     updatedAt: taskUpdateSchema.shape.updatedAt.describe(
-      "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
+      "Leave out, so the task counts as updated now. A new status takes its completedAt from it. Undoing a change passes the time the task had before it."
     ),
   });
 

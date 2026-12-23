@@ -141,6 +141,23 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     // Undo: the time the client read comes back exactly as it was stored.
     const undone = await update(task.id, { completedAt, status: "done" });
     expect(undone.completedAt?.equals(completedAt)).toBe(true);
+
+    // Several done together: the one time they're given.
+    const updatedAt = Temporal.Instant.from("2026-12-01T09:00:00Z");
+    await update(task.id, { status: "todo" });
+    const together = await update(task.id, { status: "done", updatedAt });
+    expect(together.completedAt?.equals(updatedAt)).toBe(true);
+
+    // From a device whose clock is ahead.
+    const now = Temporal.Now.instant();
+    await update(task.id, { status: "todo" });
+    const ahead = await update(task.id, {
+      status: "done",
+      updatedAt: now.add({ hours: 1 }),
+    });
+    for (const time of [ahead.completedAt, ahead.updatedAt]) {
+      expect(time?.since(now).total("minutes")).toBeLessThan(1);
+    }
   });
 
   test("a task created done is stamped", async () => {

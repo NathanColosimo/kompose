@@ -143,6 +143,8 @@ const move = (startDate: Temporal.PlainDate | null) =>
   });
 const undoLast = () => store.set(undoLastAtom);
 const picked = [trip, pack, packed, taxes];
+const PICKED_AT = Temporal.Instant.from("2026-12-01T09:00:00Z");
+const PICKED = "01a230d5-1280-7000-8000-000000000000";
 /** Does the same to three tasks picked in a list. */
 const changeThree = (task: TaskChanges) => {
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, picked);
@@ -150,7 +152,7 @@ const changeThree = (task: TaskChanges) => {
     update({
       id,
       moveSubtasksInside: true,
-      offersUndo: "picked",
+      offersUndo: PICKED,
       scope: "this",
       task,
     });
@@ -334,6 +336,15 @@ test("several updates with one ID are one step", async () => {
     detail: "And their 2 subtasks",
     message: expect.stringContaining("Moved 2 tasks to "),
   });
+  // Lists sort by it, so a time of its own for each would reorder them.
+  // `toMatchObject` takes any two times for equal.
+  const times = [PICKED_AT, PICKED_AT, PICKED_AT];
+  expect(
+    list()?.flatMap(({ id, updatedAt }) =>
+      id === packed.id ? [] : [updatedAt]
+    )
+  ).toEqual(times);
+  expect(sent.map(({ task }) => task?.updatedAt)).toEqual(times);
   await settle(undoLast);
   expect(list()).toEqual(picked);
   expect(sent).toHaveLength(3 + 4);

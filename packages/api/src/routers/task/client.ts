@@ -26,11 +26,24 @@ type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
   tagIds?: string[];
   updatedAt?: never;
 };
-/** An `updatedAt` given here is written as is; without one the column's `$onUpdate` stamps now. */
+/** Without an `updatedAt` the column's `$onUpdate` stamps now. */
 type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
   createdAt?: never;
   tagIds?: string[];
 };
+
+/**
+ * When a change was made: a device can say so, and its clock can be ahead.
+ * Then it's now, or a task would be done tomorrow. A minute is let through:
+ * clocks are never quite equal, and tasks changed together need the one time
+ * they were sent with.
+ */
+function timeOfChange(sent: Temporal.Instant | undefined) {
+  const now = Temporal.Now.instant();
+  return sent && Temporal.Instant.compare(sent, now.add({ minutes: 1 })) <= 0
+    ? sent
+    : now;
+}
 
 function stripSystemManagedTaskFields<
   T extends Partial<Record<SystemManagedTaskField, unknown>>,
@@ -866,7 +879,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   userId: string,
   next: Pick<
     TaskSelect,
-    "dueDate" | "id" | "parentTaskId" | "startDate" | "status"
+    "dueDate" | "id" | "parentTaskId" | "startDate" | "status" | "updatedAt"
   >,
   repeats: boolean,
   options: { completeOpenSubtasks?: boolean; moveSubtasksInside?: boolean }
@@ -903,12 +916,15 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
       ...(outside.includes(subtask) && moveSubtaskInsideParent(subtask, next)),
       ...(finish &&
         subtask.status !== "done" && {
-          completedAt: Temporal.Now.instant(),
+          completedAt: next.updatedAt,
           status: "done",
         }),
     };
     if (Object.keys(edit).length > 0) {
-      yield* dbUpdate(userId, subtask.id, edit);
+      yield* dbUpdate(userId, subtask.id, {
+        ...edit,
+        updatedAt: next.updatedAt,
+      });
       changed.push(subtask.id);
     }
   }
@@ -1020,9 +1036,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
+      const updatedAt = timeOfChange(rest.updatedAt);
       const dbInput = {
-        ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
+        ...completedAtChange(task.status, rest.status, updatedAt),
         ...rest,
+        updatedAt,
       };
       // New tags count too, though they're in a table of their own.
       const isEdited = Object.values(input).some(

@@ -151,7 +151,9 @@ before and after the update, so a new action needs no code of its own.
 - A task that no longer has what the action gave it is left alone: a late
   undo would overwrite what another device did since.
 - The same action on several tasks is one step when each update has the same
-  ID as its `offersUndo`. One that isn't saved leaves the step.
+  UUIDv7 as its `offersUndo`. One that isn't saved leaves the step. They also
+  get one `updatedAt`, the time in that ID: lists sort by it, and with a time
+  of its own for each the rows changed places once they were saved.
 - Of a Done saved with other edits, only the tick is undone, as the notice
   names only that.
 - Of "This and following" only a tick can be undone: the list doesn't show
