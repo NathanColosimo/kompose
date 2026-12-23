@@ -6,7 +6,11 @@ import type {
 } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import type { EventAnswer, GuestEdit } from "@kompose/google-cal/event-guests";
-import { enterGuests, NO_GUEST_EDIT } from "@kompose/google-cal/event-guests";
+import {
+  enterGuests,
+  hasGuestsToEmail,
+  NO_GUEST_EDIT,
+} from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
@@ -149,6 +153,7 @@ import {
   eventScopeSubject,
   eventStartDay,
   eventWhen,
+  guestsSeeSave,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -948,7 +953,7 @@ export function EventEditPopover({
     }
 
     const { guests } = request.variables;
-    if (guests) {
+    if (guests && event && guestsSeeSave(request, event)) {
       const sendUpdates = await askToSend();
       if (!sendUpdates) {
         return;
@@ -974,7 +979,7 @@ export function EventEditPopover({
     }
 
     holdForSave(saveEdits(request, "this"));
-  }, [askToSend, createEvent, holdForSave, saveEdits, setOpen]);
+  }, [askToSend, createEvent, event, holdForSave, saveEdits, setOpen]);
 
   /** The question which meetings an answer is for; its words stay as it fades. */
   const [answerScope, setAnswerScope] = useState<
@@ -1245,8 +1250,15 @@ function buildCreatePayload(
   };
 }
 
-function guestChanges({ add, remove }: GuestEdit): GuestChanges | undefined {
-  if (add.length || remove.length) {
+/**
+ * Sent when there is anyone to email, also with nobody added or removed: with
+ * no `sendUpdates`, Google emails the guests who don't use Google Calendar.
+ */
+function guestChanges(
+  { add, remove }: GuestEdit,
+  event: GoogleEvent | undefined
+): GuestChanges | undefined {
+  if (add.length || (event && hasGuestsToEmail(event))) {
     // "none" until the user says.
     return { add, remove, sendUpdates: "none" };
   }
@@ -1326,7 +1338,7 @@ function buildEditPayload(
       summary: values.summary.trim(),
     },
     eventId: ctx.event?.id ?? "",
-    guests: guestChanges(values.guests),
+    guests: guestChanges(values.guests, ctx.event),
   };
 
   return {

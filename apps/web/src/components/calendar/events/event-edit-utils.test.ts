@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import {
   buildTemporalPayload,
   eventForScope,
+  guestsSeeSave,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -108,6 +109,37 @@ describe("eventForScope", () => {
     };
     expect(forScope(tuesday, "following", onSlot).recurrence).toBeUndefined();
   });
+});
+
+test("guests see every change but the color", () => {
+  // As the form sends them back: the same moments in UTC, texts never missing.
+  const unchanged = {
+    ...onSlot,
+    description: "",
+    end: { ...onSlot.end, dateTime: "2026-11-16T15:30:00.000Z" },
+    location: "",
+    start: { ...onSlot.start, dateTime: "2026-11-16T15:00:00.000Z" },
+  };
+  const seen = (edits: Partial<GoogleEvent>, add: string[] = []) =>
+    guestsSeeSave(
+      {
+        patternChanged: false,
+        variables: {
+          event: { ...unchanged, ...edits },
+          guests: { add, remove: [], sendUpdates: "none" },
+        },
+      },
+      onSlot
+    );
+
+  expect(seen({ colorId: "5" })).toBe(false);
+  expect(seen({ colorId: "5" }, ["leo@example.com"])).toBe(true);
+  expect(seen({ summary: "Planning" })).toBe(true);
+  expect(seen({ location: "Room 2" })).toBe(true);
+  expect(seen({ end: at("2026-11-16T11:00:00-05:00") })).toBe(true);
+  expect(
+    seen({ end: { date: "2026-11-17" }, start: { date: "2026-11-16" } })
+  ).toBe(true);
 });
 
 describe("saveFacts", () => {

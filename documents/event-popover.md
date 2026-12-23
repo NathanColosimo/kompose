@@ -42,9 +42,12 @@ command bar.
 - **A save changes guests only by those added and removed (`guests`).** Google
   replaces the whole list, so every save sends back the one Google has, with
   those changes: a guest invited elsewhere since, an answer or a "+1" stays.
-- **It asks "Email the guests?" before the scope,** and each write of the save
-  carries the reply, a move to another calendar too. Without `sendUpdates`,
-  Google emails the guests who don't use Google Calendar.
+- **It asks "Email the guests?" before the scope,** when guests can see the
+  change, and each write of the save carries the reply, a move to another
+  calendar too. A color is only the user's own, so that save sends "none".
+- **Without `sendUpdates`, Google emails the guests who don't use Google
+  Calendar.** Drags and the phone don't ask and leave it out: those guests have
+  no other way to hear of a new time.
 
 ## Repeating events
 

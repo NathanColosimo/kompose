@@ -4,6 +4,7 @@ import {
   eventPeople,
   eventReply,
   guestAnswer,
+  hasGuestsToEmail,
   invitationAnswer,
   isInvitation,
   NO_GUEST_EDIT,
@@ -46,6 +47,24 @@ test("an invitation is someone else's event the user is a guest of", () => {
   // On someone's calendar the user can see, without being invited.
   expect(
     isInvitation({ attendees: [organizer, dana], organizer: theirs })
+  ).toBe(false);
+});
+
+test("only the user's own event with someone else invited has guests to email", () => {
+  const own = { email: me.email, self: true };
+  const room = { email: "room@resource.calendar.google.com", resource: true };
+  expect(hasGuestsToEmail({ attendees: [me, dana], organizer: own })).toBe(
+    true
+  );
+  expect(hasGuestsToEmail({ attendees: [me, room], organizer: own })).toBe(
+    false
+  );
+  expect(hasGuestsToEmail({ organizer: own })).toBe(false);
+  expect(
+    hasGuestsToEmail({
+      attendees: [organizer, me, dana],
+      organizer: { email: organizer.email },
+    })
   ).toBe(false);
 });
 

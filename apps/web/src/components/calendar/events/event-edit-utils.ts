@@ -3,6 +3,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
 import {
@@ -198,6 +199,40 @@ export function eventForScope({
       ? {}
       : { recurrence: edited.recurrence }),
   };
+}
+
+/** A color is the user's own; guests see everything else a save changes. */
+export function guestsSeeSave(
+  {
+    calendarChanged,
+    patternChanged,
+    variables: { event: edited, guests },
+  }: {
+    calendarChanged?: object;
+    patternChanged: boolean;
+    variables: Pick<UpdateGoogleEventInput, "event" | "guests">;
+  },
+  event: GoogleEvent
+) {
+  const {
+    colorId: _color,
+    end,
+    start,
+    ...details
+  } = seriesEditFields({
+    edited: { ...edited, summary: edited.summary ?? "" },
+    occurrence: event,
+  });
+  const at = ({ date, dateTime }: GoogleEvent["start"]) =>
+    date ?? Date.parse(dateTime ?? "");
+  return (
+    calendarChanged !== undefined ||
+    patternChanged ||
+    Boolean(guests?.add.length || guests?.remove.length) ||
+    at(start) !== at(event.start) ||
+    at(end) !== at(event.end) ||
+    Object.values(details).some((detail) => detail !== undefined)
+  );
 }
 
 /** The same time or date range in the editor and the drop's scope question. */

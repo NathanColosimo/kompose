@@ -139,6 +139,16 @@ export function eventPeople(attendees: GoogleEvent["attendees"]): EventGuest[] {
   return (attendees ?? []).filter((guest) => !guest.resource);
 }
 
+/** The user's own event, with someone else invited. */
+export function hasGuestsToEmail(
+  event: Pick<GoogleEvent, "attendees" | "organizer">
+): boolean {
+  return (
+    event.organizer?.self === true &&
+    eventPeople(event.attendees).some((guest) => !guest.self)
+  );
+}
+
 /** Google's `responseStatus` values, in words. */
 const ANSWERED: Record<string, string> = {
   accepted: "Going",
