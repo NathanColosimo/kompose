@@ -411,10 +411,16 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       task: { startDate: null },
     });
     const before = await api.list({});
+    const undated = byId(before, first.id);
     await api.delete(first.id);
-    await api.restore([byId(before, first.id)]);
-    expect(byId(await api.list({}), first.id)).toEqual(byId(before, first.id));
+    await api.restore([undated]);
+    expect(byId(await api.list({}), first.id)).toEqual(undated);
     expect(await api.list({})).toHaveLength(3);
+    const parentTaskId = (await api.create({ title: "Garden" })).id;
+    const asSubtask = { ...undated, id: uuidv7(), parentTaskId };
+    expect(await failure(api.restore([asSubtask]))).toMatchObject({
+      message: "Repeating tasks can't have subtasks or be one.",
+    });
   });
 
   test("a restore puts back nothing when one of the tasks can't be", async () => {
