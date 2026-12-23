@@ -203,18 +203,18 @@
     @apply bg-background text-foreground font-sans;
   }
 
-  @supports (overscroll-behavior-y: none) {
-    html:has([data-dashboard-layout]),
-    body:has([data-dashboard-layout]) {
-      overscroll-behavior-y: none;
-    }
-  }
-
   /* An open menu takes touches off the page. Safari ends its own long press
      after the finger lifts, finds nothing there and selects the first word. */
   body:has([data-slot="context-menu-content"]) {
     @variant pointer-coarse {
       @apply select-none;
+    }
+  }
+
+  @supports (overscroll-behavior-y: none) {
+    html:has([data-dashboard-layout]),
+    body:has([data-dashboard-layout]) {
+      overscroll-behavior-y: none;
     }
   }
 }
