@@ -1,6 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
+import { isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
 function AlertDialog({
@@ -51,7 +52,8 @@ const enterAgrees = {
   onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
     const isOnQuestion = event.target === event.currentTarget;
     // An Enter still held from the button that asked isn't an answer.
-    if (event.key === "Enter" && isOnQuestion && !event.repeat) {
+    const isAnswer = !(isTypedOn(event) || event.repeat);
+    if (event.key === "Enter" && isOnQuestion && isAnswer) {
       event.preventDefault();
       event.currentTarget
         .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')

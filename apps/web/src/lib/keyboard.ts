@@ -13,3 +13,19 @@ export function openOnEnterOrSpace(event: React.KeyboardEvent<HTMLElement>) {
   event.preventDefault();
   event.currentTarget.click();
 }
+
+/**
+ * Call this on every key in a question that Enter agrees to. Whether you're
+ * typing on past it, as in a new event's title: that ends with an Enter, too,
+ * so from the first letter only the question's buttons answer. Space isn't
+ * typing, as it picks a choice.
+ */
+export function isTypedOn({
+  currentTarget: { dataset },
+  key,
+}: React.KeyboardEvent<HTMLElement>) {
+  if (key.length === 1 && key !== " ") {
+    dataset.typed = "true";
+  }
+  return Boolean(dataset.typed);
+}
