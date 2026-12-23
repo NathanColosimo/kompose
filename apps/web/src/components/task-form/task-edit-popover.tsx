@@ -9,7 +9,10 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import {
+  commandBarOpenAtom,
+  commandBarTaskOpenRequestAtom,
+} from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
@@ -873,13 +876,16 @@ export function TaskCreateForm({
     return true;
   }
 
+  // The command bar opens over the new-task dialog, and its keys aren't for
+  // the form under it. A subtask's form can be in the bar itself.
+  const isUnderBar = useAtomValue(commandBarOpenAtom) && !parent;
   useHotkeys(
     "mod+enter",
     (e) => {
       e.preventDefault();
       submit();
     },
-    { enabled: Boolean(onCreated), enableOnFormTags: true },
+    { enabled: Boolean(onCreated) && !isUnderBar, enableOnFormTags: true },
     [submit]
   );
   useImperativeHandle(submitRef, () => submit);
