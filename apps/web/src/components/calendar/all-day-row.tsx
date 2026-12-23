@@ -130,7 +130,12 @@ export function AllDayRow({
           const key = day.toString();
           return count > 0 || openDay === key ? (
             <div
-              className={cn("min-w-0 pl-px", count === 0 && "invisible")}
+              // On a phone as high as a bar, so its days' hours stand level
+              // with those of a day that has a bar there.
+              className={cn(
+                "phone:h-5.5 min-w-0 pl-px",
+                count === 0 && "invisible"
+              )}
               key={`${key}-more`}
               style={{ gridColumn: slot + 1, gridRow: MAX_ALL_DAY_LANES + 1 }}
             >
