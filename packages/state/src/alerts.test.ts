@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Event } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
-import { alertNotices, alertsOf, dueAlerts } from "./alerts";
+import { alertNotices, alertsOf, dueAlerts, startAlertClock } from "./alerts";
 
 const timeZone = "America/New_York";
 const work = { accountId: "acct", calendarId: "work" };
@@ -140,4 +140,42 @@ test("a notice says how long there is left", () => {
     )[0]?.body.replaceAll("\u202f", " ");
   expect(body("13:00", "12:50")).toBe("In 10m · Today 1:00 PM · Room 4B");
   expect(body("13:00", "13:00")).toBe("Today 1:00 PM · Room 4B");
+});
+
+test("the next page tells only the alerts a page gave back", () => {
+  const now = Date.now();
+  let mark = now - 10 * 60_000;
+  const toldUpTo = {
+    read: () => mark,
+    save: (time: number) => {
+      mark = time;
+    },
+  };
+  const alerts = [5, 3].map((minutesAgo) => ({
+    at: now - minutesAgo * 60_000,
+    itemKey: `${minutesAgo} minutes ago`,
+    startsAt: now + 10 * 60_000,
+    title: "Review",
+  }));
+  /** What a page opened now is handed, and how it gives that back. */
+  const openPage = () => {
+    const handed: string[] = [];
+    let giveBack: (() => void) | undefined;
+    startAlertClock({
+      alerts,
+      tell: (due, back) => {
+        handed.push(...due.map(({ itemKey }) => itemKey));
+        giveBack = back;
+      },
+      toldUpTo,
+    })();
+    return { giveBack, handed };
+  };
+
+  const closed = openPage();
+  expect(closed.handed).toEqual(["5 minutes ago", "3 minutes ago"]);
+  expect(openPage().handed).toEqual([]);
+  closed.giveBack?.();
+  expect(openPage().handed).toEqual(closed.handed);
+  expect(openPage().handed).toEqual([]);
 });

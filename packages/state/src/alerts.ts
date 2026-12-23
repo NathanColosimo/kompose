@@ -185,7 +185,12 @@ export function startAlertClock({
   toldUpTo,
 }: {
   alerts: Alert[];
-  tell: (due: Alert[]) => void;
+  /**
+   * Alerts count as told once they're handed over, so no second tab tells
+   * them. A page that goes away before it did calls `giveBack`: the next one
+   * tells them then.
+   */
+  tell: (due: Alert[], giveBack: () => void) => void;
   /** Kept on the device, so starting again repeats none and skips none. */
   toldUpTo: { read: () => number; save: (time: number) => void };
 }) {
@@ -195,7 +200,8 @@ export function startAlertClock({
     const due = dueAlerts(alerts, toldUpTo.read(), now);
     toldUpTo.save(now);
     if (due.length > 0) {
-      tell(due);
+      const before = Math.min(...due.map(({ at }) => at)) - 1;
+      tell(due, () => toldUpTo.save(Math.min(before, toldUpTo.read())));
     }
     const next =
       alerts.find(({ at }) => at > now)?.at ?? Number.POSITIVE_INFINITY;

@@ -22,13 +22,13 @@ import { invalidateGoogleEventQueries } from "../google-calendar-query-keys";
 import { refreshQueries } from "../refresh-queries";
 import { useGoogleEvents } from "./use-google-events";
 
-/** An event further off than its reminder's week alerts once it's this close. */
-const DAYS_AHEAD = 7;
+/** Google's longest reminder is four weeks before the event. */
+const DAYS_AHEAD = 28;
 
 /**
- * The alerts of the tasks, and of the shown calendars' events up to a week
- * from today. Null until all are loaded. Whatever the calendar shows, it
- * keeps those events loaded, with the calendar's own queries.
+ * The alerts of the tasks, and of the shown calendars' events up to four
+ * weeks from today. Null until all are loaded. Whatever the calendar shows,
+ * it keeps those events loaded, with the calendar's own queries.
  */
 export function useAlerts(): Alert[] | null {
   const timeZone = useAtomValue(timezoneAtom);

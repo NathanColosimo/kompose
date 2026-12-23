@@ -47,8 +47,11 @@ function RunningAlerts() {
     }
   };
 
-  const tell = useEffectEvent(async (due: Alert[]) => {
+  const tell = useEffectEvent(async (due: Alert[], giveBack: () => void) => {
+    // Closed or reloaded during the check, this page can't tell them.
+    window.addEventListener("pagehide", giveBack);
     const current = await check(due);
+    window.removeEventListener("pagehide", giveBack);
     const now = Temporal.Now.zonedDateTimeISO(timeZone);
     for (const { alert, body, title } of alertNotices(current, now)) {
       const notice = new Notification(title, { body, icon: "/favicon.ico" });
