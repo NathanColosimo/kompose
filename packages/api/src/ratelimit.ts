@@ -14,10 +14,12 @@ class RedisRateLimiter extends BaseRedisRateLimiter {
 }
 
 /**
- * Baseline protection against runaway clients or compromised accounts.
+ * Baseline protection against runaway clients or compromised accounts. All of
+ * a person's devices and agents share it. documents/services.md has the
+ * reason for the number.
  */
 const globalLimiter = new RedisRateLimiter({
-  maxRequests: 200,
+  maxRequests: 600,
   prefix: "orpc:ratelimit:global:",
   window: 60_000,
 });

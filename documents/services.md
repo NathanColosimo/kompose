@@ -306,6 +306,14 @@ A webhook subscription keeps both, and they are not interchangeable
 
 `ratelimit.ts`, Redis-backed through `@orpc/ratelimit`, per user:
 
-- `globalRateLimit`: 200 requests a minute, on every authenticated
-  procedure.
+- `globalRateLimit`: 600 requests a minute, on every authenticated
+  procedure, MCP's tools included. All of a person's devices and agents share
+  it. Opening the desktop app takes 28 requests, and each month a calendar
+  view loads takes one per calendar. At 200, the eighth launch in a minute
+  was refused, or the 19th month with 10 calendars. 600 is also what Google's
+  Calendar API allows one user of a project in a minute, so for events that
+  aren't cached, a higher number would only move the refusal to Google.
 - `mapsRateLimit`: 20 a minute, on Maps search, on top of the global one.
+
+A refused request, a save too, isn't told as failed at once: the apps wait as
+long as `Retry-After` says, up to the full minute, and send it once more.
