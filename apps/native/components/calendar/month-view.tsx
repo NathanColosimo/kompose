@@ -24,7 +24,14 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, startTransition, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -550,6 +557,9 @@ export function MonthView({
     }
   }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
+  // A day's list is hidden until a day is pressed, so when Month opens without
+  // one it's drawn right after what shows.
+  const hasList = useDeferredValue(true, isOpen) || isOpen;
 
   /** The slot at the strip's left edge; between slots while it moves. */
   const position = useSharedValue(0);
@@ -895,23 +905,25 @@ export function MonthView({
             listStyle,
           ]}
         >
-          <MonthDayList
-            bottomInset={tabBarHeight}
-            day={date}
-            dragDown={dragDown}
-            onClose={closeList}
-            onCreate={onCreate}
-            onOpenDay={onOpenDay}
-            onOpenEvent={onOpenEvent}
-            onOpenTask={onOpenTask}
-            onOpenWorkout={onOpenWorkout}
-            onToggleTask={onToggleTask}
-            planned={planned}
-            plannedThrough={lastLoadedDay(date)}
-            rows={dayRows}
-            today={today}
-            undated={undated}
-          />
+          {hasList ? (
+            <MonthDayList
+              bottomInset={tabBarHeight}
+              day={date}
+              dragDown={dragDown}
+              onClose={closeList}
+              onCreate={onCreate}
+              onOpenDay={onOpenDay}
+              onOpenEvent={onOpenEvent}
+              onOpenTask={onOpenTask}
+              onOpenWorkout={onOpenWorkout}
+              onToggleTask={onToggleTask}
+              planned={planned}
+              plannedThrough={lastLoadedDay(date)}
+              rows={dayRows}
+              today={today}
+              undated={undated}
+            />
+          ) : null}
         </Animated.View>
       </View>
     </Animated.View>
