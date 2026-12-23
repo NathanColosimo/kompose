@@ -54,7 +54,8 @@ const serverURL = app.isPackaged
   ? "https://kompose.dev"
   : (process.env.KOMPOSE_SERVER_URL ?? "https://local.kompose.dev");
 const serverOrigin = new URL(serverURL).origin;
-const MAIN_WINDOW = { height: 840, minHeight: 480, minWidth: 720, width: 1280 };
+// Wide enough that a week's columns hold a task with its checkbox and times.
+const MAIN_WINDOW = { height: 960, minHeight: 480, minWidth: 720, width: 1536 };
 const COMMAND_BAR = { height: 80, minHeight: 56, width: 480 };
 
 app.setName("Kompose");
@@ -291,13 +292,20 @@ function fitOnScreen(bounds: Rectangle, minHeight: number, minWidth: number) {
 
 function createMainWindow() {
   const saved = settings.get("mainWindow");
+  const { height, minHeight, minWidth, width } = MAIN_WINDOW;
+  const area = screen.getPrimaryDisplay().workArea;
+  const centered = {
+    height,
+    width,
+    x: area.x + (area.width - width) / 2,
+    y: area.y + (area.height - height) / 2,
+  };
   const window = createAppWindow(
     {
-      ...MAIN_WINDOW,
+      ...fitOnScreen(saved?.bounds ?? centered, minHeight, minWidth),
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#fdfdfd",
-      ...(saved
-        ? fitOnScreen(saved.bounds, MAIN_WINDOW.minHeight, MAIN_WINDOW.minWidth)
-        : {}),
+      minHeight,
+      minWidth,
       title: "Kompose",
       ...(isMac ? { titleBarStyle: "hiddenInset" } : {}),
     },
