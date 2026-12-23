@@ -97,6 +97,7 @@ and then, so the rule is applied to its labels (`isTitleNumber` in
   loaded model. If the worker's script can't load, its `error` event fails the
   load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing. If the save fails, the typed text goes to a notice with **Try again**, not back into the input, which can hold the next task by then. The desktop popup shows it under the bar, since that window has no toasts.
+- Offline, a new task waits in memory, in the window it was typed in, and is sent when the connection is back. The main window can't list what waits in the desktop popup, so the popup itself shows it each time it opens.
 
 ### On the phone
 

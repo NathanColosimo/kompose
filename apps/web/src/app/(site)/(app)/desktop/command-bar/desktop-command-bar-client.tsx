@@ -212,6 +212,7 @@ export default function DesktopCommandBarClient() {
                 // It starts afresh the next time it's opened.
                 setOpen(false);
               }}
+              waiting={last.waiting}
             />
           </div>
         )}

@@ -36,6 +36,7 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
             onOpen={(request) =>
               selectLocalTask(store, request, pathname, push)
             }
+            waiting={last.waiting}
           />
         )}
       </div>

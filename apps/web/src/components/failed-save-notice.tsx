@@ -129,10 +129,13 @@ export function AddedNotice({
   added,
   className,
   onOpen,
+  waiting,
 }: {
   added: Added;
   className?: string;
   onOpen: (request: CommandBarTaskOpenRequest) => void;
+  /** How many tasks wait for the connection, with this one. */
+  waiting: number;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -157,6 +160,13 @@ export function AddedNotice({
           <Icon className="size-3.5 shrink-0" />
           {facts.filter(Boolean).join(" · ")}
         </p>
+        {waiting > 0 && (
+          <p>
+            {waiting === 1
+              ? "Not saved yet. It will be once you're back online."
+              : `${waiting} tasks aren't saved yet. They will be once you're back online.`}
+          </p>
+        )}
       </div>
       {added.kind === "task" && (
         <OpenAddedTask id={added.savedId} onOpen={onOpen} />

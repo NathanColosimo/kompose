@@ -9,16 +9,23 @@ export type Added =
   | { event: CreateEventInput["event"]; kind: "event" }
   | { kind: "task"; savedId: string | undefined; task: CreateTaskInput };
 
-/** The last task or event added after `seenAt`. An add that failed has its own notice. */
+/**
+ * The last task or event added after `seenAt`, or one from before it that
+ * still waits for the connection. An add that failed has its own notice.
+ */
 export function useLastAdd(seenAt: number) {
-  const last = useMutationState({
+  const adds = useMutationState({
     filters: {
       predicate: ({ options: { mutationKey } }) =>
         mutationKey === TASK_CREATE_KEY || mutationKey === EVENT_CREATE_KEY,
     },
     select: ({ options, state }) => ({ ...state, key: options.mutationKey }),
-  }).at(-1);
-  if (!last || last.status === "error" || last.submittedAt <= seenAt) {
+  });
+  const last = adds.findLast(
+    ({ isPaused, status, submittedAt }) =>
+      isPaused || (status !== "error" && submittedAt > seenAt)
+  );
+  if (!last) {
     return null;
   }
   const added: Added =
@@ -29,5 +36,9 @@ export function useLastAdd(seenAt: number) {
           savedId: (last.data as Task[] | undefined)?.at(0)?.id,
           task: last.variables as CreateTaskInput,
         };
-  return { added, addedAt: last.submittedAt };
+  return {
+    added,
+    addedAt: last.submittedAt,
+    waiting: adds.filter(({ isPaused }) => isPaused).length,
+  };
 }
