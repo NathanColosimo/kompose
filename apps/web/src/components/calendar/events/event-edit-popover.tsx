@@ -99,7 +99,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  startOnAction,
+  enterAgrees,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -1114,7 +1114,7 @@ export function EventEditPopover({
       >
         <AlertDialogContent
           onCloseAutoFocus={restoreTriggerFocus}
-          onOpenAutoFocus={startOnAction}
+          {...enterAgrees}
         >
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
