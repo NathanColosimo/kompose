@@ -100,7 +100,13 @@ function ContextMenuTrigger({
       // Not if it left the page with the finger still on it.
       if (target.isConnected) {
         openContextMenu(target, x, y);
-        preventClick();
+        // The open menu takes touches off the page. Safari no longer finds the
+        // row under the finger, and would select the page's first word.
+        const { classList } = document.body;
+        classList.add("select-none");
+        preventClick().addEventListener("abort", () =>
+          classList.remove("select-none")
+        );
       }
     }, HOLD_MS);
     holdRef.current = { timer, x, y };
