@@ -1,0 +1,10 @@
+language js(typescript, jsx)
+
+// Hermes 260318099.0.5, measured in a Release build. Our tests run in Bun,
+// which has it.
+or {
+  `$_.toSorted($...)`,
+  `$_?.toSorted($...)`
+} as $call where {
+  register_diagnostic(span=$call, message="The phone app's engine has no toSorted, so this call closes the app. Use [...array].sort().")
+}

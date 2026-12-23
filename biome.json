@@ -39,6 +39,16 @@
       "enabled": false
     }
   },
+  "plugins": [
+    {
+      "path": "./no-to-sorted.grit",
+      "includes": [
+        "apps/native/**",
+        "packages/**",
+        "!packages/task-parser/training/**"
+      ]
+    }
+  ],
   "overrides": [
     {
       "includes": ["**/global.css"],

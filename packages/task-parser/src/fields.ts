@@ -353,7 +353,7 @@ export function prepareSpans(original: Span[], text: string) {
   const ordered = original.some(
     (span, i) => span.start < (original[i - 1]?.start ?? 0)
   )
-    ? original.toSorted((a, b) => a.start - b.start)
+    ? [...original].sort((a, b) => a.start - b.start)
     : original;
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
   const spans = joinRanges(onceNotRepeat(ordered), text);
