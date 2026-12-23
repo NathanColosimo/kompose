@@ -1,12 +1,12 @@
 "use client";
 
-import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
+import type {
+  CreateEventInput,
+  RespondToEventInput,
+} from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
-import {
-  eventPeople,
-  guestAnswer,
-  invitationAnswer,
-} from "@kompose/google-cal/event-guests";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
+import { eventPeople, guestAnswer } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
@@ -53,6 +53,7 @@ import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
+  ANSWER_SCOPE_OPTIONS,
   chosenScope,
   eventSaveDescription,
   eventSaveDisabledScopes,
@@ -150,6 +151,7 @@ import {
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
+import { InvitationAnswer } from "./invitation-answer";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 import { useEventTitleReading } from "./use-event-title-reading";
 
@@ -719,7 +721,8 @@ export function EventEditPopover({
     [isControlled, controlledOnOpenChange]
   );
 
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
+  const { createEvent, updateEvent, deleteEvent, respondToEvent } =
+    useGoogleEventMutations();
   const setRecurringDelete = useSetAtom(recurringDeleteAtom);
   const moveEvent = useMoveGoogleEventMutation();
   const [dialogState, dispatchDialog] = useReducer(
@@ -958,7 +961,35 @@ export function EventEditPopover({
     }
   }, [createEvent, holdForSave, saveEdits, setOpen]);
 
-  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen;
+  /** The question which meetings an answer is for; its words stay as it fades. */
+  const [answerScope, setAnswerScope] = useState<
+    Pick<RespondToEventInput, "response" | "scope"> & { open: boolean }
+  >({ open: false, response: "accepted", scope: "this" });
+  const sendAnswer = (
+    response: EventAnswer,
+    scope: RespondToEventInput["scope"]
+  ) => {
+    if (event) {
+      const eventId = event.id;
+      respondToEvent.mutate({
+        accountId,
+        calendarId,
+        eventId,
+        response,
+        scope,
+      });
+    }
+  };
+  const handleAnswer = (response: EventAnswer) => {
+    if (event?.recurringEventId) {
+      setAnswerScope({ open: true, response, scope: "this" });
+    } else {
+      sendAnswer(response, "this");
+    }
+  };
+
+  const dialogOver =
+    scopeDialogOpen || simpleDeleteConfirmOpen || answerScope.open;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -1029,10 +1060,10 @@ export function EventEditPopover({
             e.preventDefault();
             handleCancel();
           }}
-          // Clicks in the scope dialog over the editor land outside it.
+          // Clicks in a scope dialog over the editor land outside it.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!scopeDialogOpen) {
+            if (!dialogOver) {
               handleCancel();
             }
           }}
@@ -1069,6 +1100,7 @@ export function EventEditPopover({
             isSaving={isSaving}
             key={event?.id ?? "create-event"}
             mode={mode}
+            onAnswer={handleAnswer}
             onCancel={handleCancel}
             onDelete={handleDelete}
             onSave={handleSave}
@@ -1102,6 +1134,26 @@ export function EventEditPopover({
         )}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
+      />
+
+      <RecurrenceScopeDialog
+        description={SCOPE_DIALOG_COPY.answerEvent.description(
+          answerScope.response
+        )}
+        // Nothing in Radix's tree opened it, so back to the editor by hand.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          contentRef.current?.focus();
+        }}
+        onConfirm={() => sendAnswer(answerScope.response, answerScope.scope)}
+        onOpenChange={(value) =>
+          setAnswerScope({ ...answerScope, open: value })
+        }
+        onValueChange={(scope) => setAnswerScope({ ...answerScope, scope })}
+        open={answerScope.open}
+        options={ANSWER_SCOPE_OPTIONS}
+        title={SCOPE_DIALOG_COPY.answerEvent.title}
+        value={answerScope.scope}
       />
 
       {/* Simple delete confirmation for non-recurring events */}
@@ -1863,26 +1915,11 @@ function EventGuests({
   if (!people.length) {
     return null;
   }
-  const answer = invitationAnswer(event, ownCalendar);
-  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
   return (
     <section className="space-y-2 text-xs">
       <h3 className="text-muted-foreground font-medium">
         Guests{people.length > 1 && ` · ${people.length}`}
       </h3>
-      {answer && (
-        <div>
-          <div className="flex justify-between">
-            <span>Your answer</span>
-            <span>{answer}</span>
-          </div>
-          {organizer && (
-            <p className="text-muted-foreground wrap-anywhere">
-              Invited by {organizer}
-            </p>
-          )}
-        </div>
-      )}
       <ul className="space-y-2">
         {people.map((guest) => (
           <li
@@ -1914,6 +1951,7 @@ function EventGuests({
  * time, joining the call, the place on a map, the notes to copy).
  */
 function ReadOnlyEventDetails({
+  answer,
   guests,
   calendarColor,
   calendarLabel,
@@ -1930,6 +1968,7 @@ function ReadOnlyEventDetails({
   start,
   summary,
 }: {
+  answer: ReactNode;
   guests: ReactNode;
   calendarColor: string | undefined;
   calendarLabel: string | undefined;
@@ -1970,6 +2009,7 @@ function ReadOnlyEventDetails({
           <p className="text-muted-foreground">{reason}</p>
         </div>
       ) : null}
+      {answer}
       <div className="space-y-1">
         <p className="text-base font-medium">{summary || "(No title)"}</p>
         <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
@@ -2143,6 +2183,7 @@ export function EventEditForm({
   mode,
   closeSaveRequestRef,
   isSaving = false,
+  onAnswer,
   onSave,
   onCancel,
   onDelete,
@@ -2162,6 +2203,8 @@ export function EventEditForm({
   closeSaveRequestRef: React.Ref<() => CloseSaveRequest>;
   /** A save is running: the fields are read-only and Save says "Saving…". */
   isSaving?: boolean;
+  /** Answers an invitation at once. */
+  onAnswer?: (answer: EventAnswer) => void;
   /** Trigger the save flow (builds close-save request and processes it). */
   onSave: () => void;
   /** Close without saving. When provided, the form shows its own Save/Cancel buttons. */
@@ -2621,15 +2664,19 @@ export function EventEditForm({
   const source = calendars.find(
     (c) => c.accountId === accountId && c.calendar.id === calendarId
   );
-  const guests = (
-    <EventGuests
+  const ownCalendar = source?.calendar.accessRole === "owner";
+  const answer = (
+    <InvitationAnswer
       event={event}
-      ownCalendar={source?.calendar.accessRole === "owner"}
+      onAnswer={onAnswer}
+      ownCalendar={ownCalendar}
     />
   );
+  const guests = <EventGuests event={event} ownCalendar={ownCalendar} />;
   if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
+        answer={answer}
         calendarColor={source?.calendar.backgroundColor ?? undefined}
         calendarLabel={source?.calendar.summary}
         description={watchedValues.description}
@@ -2652,6 +2699,7 @@ export function EventEditForm({
   return (
     <fieldset className="min-w-0 space-y-3" disabled={isSaving}>
       {headerContent ? <div>{headerContent}</div> : null}
+      {answer}
       <EventColorAndTitleRow
         calendarFallbackColor={calendarFallbackColor}
         colorEntries={colorEntries}
