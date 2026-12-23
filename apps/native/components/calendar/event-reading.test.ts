@@ -72,6 +72,13 @@ describe("readEventTitle", () => {
     });
   });
 
+  test("takes a time alone, without a slot's day, as the next time it comes", () => {
+    const { spans, text } = parseMarkup("[T:Dentist] [S:8am]");
+    const task = parsedTask(text, now, spans, [], []);
+    const { startDate } = readOnDay(task, { startTime: null }, now);
+    expect(String(startDate)).toBe("2026-12-03");
+  });
+
   test("keeps the slot's time for a day alone, and its length for a time alone", () => {
     expect(reading("[T:Team offsite] [S:next tuesday]")).toMatchObject({
       end: "2026-12-08 15:30:00",

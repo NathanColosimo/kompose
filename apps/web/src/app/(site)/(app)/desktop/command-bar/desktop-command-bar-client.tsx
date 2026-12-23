@@ -3,10 +3,12 @@
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
+import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { visibleCalendarsAtom } from "@kompose/state/atoms/visible-calendars";
 import { serializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { focusManager } from "@tanstack/react-query";
-import { useAtom, useAtomValue } from "jotai";
+import { focusManager, useQueryClient } from "@tanstack/react-query";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useSonner } from "sonner";
@@ -30,6 +32,8 @@ export default function DesktopCommandBarClient() {
   useAtomValue(tasksQueryAtom);
   // So Create event knows its calendar as it opens.
   useAtomValue(googleCalendarsDataAtom);
+  const setVisibleCalendars = useSetAtom(visibleCalendarsAtom);
+  const queryClient = useQueryClient();
   // Read after mount: rendering the surface during hydration would mismatch
   // the server HTML, and React's client re-render drops the preload's
   // data-desktop-runtime attribute that enables the drag styles.
@@ -69,17 +73,27 @@ export default function DesktopCommandBarClient() {
     const handleFocus = () => {
       focusManager.setFocused(true);
       setOpen(true);
+      // A calendar can have been connected in the main window since.
+      queryClient.invalidateQueries({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY });
     };
     const handleBlur = () => {
       focusManager.setFocused(false);
       setSeenAt(Date.now());
     };
+    // The main window's choice of calendars, which is read only once.
+    const handleStorage = ({ key, newValue }: StorageEvent) => {
+      if (key === "visible-calendars" && newValue) {
+        setVisibleCalendars(JSON.parse(newValue));
+      }
+    };
     handleFocus();
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("storage", handleStorage);
       focusManager.setFocused(undefined);
     };
   });
