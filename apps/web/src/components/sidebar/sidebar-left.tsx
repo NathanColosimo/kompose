@@ -209,7 +209,22 @@ function SectionActions({ label, tasks, tone }: TaskSection) {
   const className =
     "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100";
   return (
-    <div className="flex">
+    // A narrow list has no room for both: "Select all" wraps out of sight.
+    // "Reschedule" selects them too, and Escape leaves them selected.
+    <div className="flex h-6 flex-1 flex-row-reverse flex-wrap overflow-hidden">
+      {tone === "overdue" ? (
+        <RescheduleButton
+          aria-label={`Reschedule all in ${label}`}
+          className={cn(
+            className,
+            "aria-expanded:opacity-100 pointer-coarse:opacity-100"
+          )}
+          onOpen={() => setSelected(ids)}
+          size="sm"
+          tabIndex={-1}
+          variant="ghost"
+        />
+      ) : null}
       {tasks.length > 1 ? (
         <Button
           aria-label={`Select all in ${label}`}
@@ -228,19 +243,6 @@ function SectionActions({ label, tasks, tone }: TaskSection) {
         >
           Select all
         </Button>
-      ) : null}
-      {tone === "overdue" ? (
-        <RescheduleButton
-          aria-label={`Reschedule all in ${label}`}
-          className={cn(
-            className,
-            "aria-expanded:opacity-100 pointer-coarse:opacity-100"
-          )}
-          onOpen={() => setSelected(ids)}
-          size="sm"
-          tabIndex={-1}
-          variant="ghost"
-        />
       ) : null}
     </div>
   );
