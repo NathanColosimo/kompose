@@ -353,10 +353,16 @@ function showTray() {
   tray.on("click", showMain);
   if (!settings.get("hasSaidItKeepsRunning")) {
     settings.set("hasSaidItKeepsRunning", true);
-    notify(
-      "Kompose is still running",
-      "Open or quit it from its icon in the tray. You can change this in Settings.",
-      showMain
+    // Showing a notice holds up the app until the system answers. Sent at once,
+    // a slow answer would also keep the closed window on the screen.
+    setTimeout(
+      () =>
+        notify(
+          "Kompose is still running",
+          "Open or quit it from its icon in the tray. You can change this in Settings.",
+          showMain
+        ),
+      500
     );
   }
 }
