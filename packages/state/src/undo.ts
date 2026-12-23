@@ -148,20 +148,17 @@ function describeChange(
     };
   }
   const { dueDate, startDate, startTime } = after;
-  // An overdue task stays there whatever day it's planned for.
-  const isStillToday =
-    after.status !== "done" &&
-    dueDate &&
-    today.until(dueDate).sign < 0 &&
-    !startDate?.equals(today);
+  // Whatever day it's planned for.
+  const isStillOverdue =
+    after.status !== "done" && dueDate && today.until(dueDate).sign < 0;
   // Several keep each their own.
   const clock =
     isOnly && startTime
       ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
       : "";
   return {
-    detail: isStillToday
-      ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
+    detail: isStillOverdue
+      ? `Still overdue: it was due ${dayLabel(dueDate, today)}`
       : undefined,
     message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
   };
@@ -186,17 +183,17 @@ export function describeAction(
   );
   const [first, ...others] = words;
   const staying = words.filter(({ detail }) => detail).length;
-  const stillToday =
+  const stillOverdue =
     staying === 0
       ? undefined
-      : `${staying} still in Today: past ${staying === 1 ? "its" : "their"} due date`;
+      : `${staying} still overdue: past ${staying === 1 ? "its" : "their"} due date`;
   const subtasks = all.length - tasks.length;
   const withSubtasks =
     subtasks === 0
       ? undefined
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
-    detail: (only ? first?.detail : stillToday) ?? withSubtasks,
+    detail: (only ? first?.detail : stillOverdue) ?? withSubtasks,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message

@@ -452,7 +452,7 @@ test("a task moved again elsewhere stays there", async () => {
   ]);
 });
 
-test("the notice says where a task went, and why an overdue one is still in Today", () => {
+test("the notice says where a task went, and why a late one is still overdue", () => {
   const today = day("2026-12-22");
   const say = (after: Partial<Task>, before: Partial<Task> = {}) => {
     const { detail, message } = describeAction(
@@ -470,11 +470,8 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     "Moved “Trip” to tomorrow"
   );
   expect(
-    say(
-      { startDate: today.add({ days: 1 }) },
-      { dueDate: today.subtract({ days: 2 }) }
-    )
-  ).toBe("Moved “Trip” to tomorrow / Still in Today: it was due Sun, Dec 20");
+    say({ startDate: today }, { dueDate: today.subtract({ days: 2 }) })
+  ).toBe("Moved “Trip” to today / Still overdue: it was due Sun, Dec 20");
   expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
   expect(
     say({
@@ -495,7 +492,7 @@ test("the notice says where a task went, and why an overdue one is still in Toda
   );
 });
 
-test("the notice of several moved names their day, and how many are still in Today", () => {
+test("the notice of several moved names their day, and how many are still overdue", () => {
   const today = day("2026-12-22");
   const tomorrow = today.add({ days: 1 });
   const moved = [null, "2026-12-20", "2026-12-21"].map((due, at) => {
@@ -508,7 +505,7 @@ test("the notice of several moved names their day, and how many are still in Tod
     return { after: { ...before, startDate: tomorrow }, before };
   });
   expect(describeAction(moved, today)).toEqual({
-    detail: "2 still in Today: past their due date",
+    detail: "2 still overdue: past their due date",
     message: "Moved 3 tasks to tomorrow",
   });
 });

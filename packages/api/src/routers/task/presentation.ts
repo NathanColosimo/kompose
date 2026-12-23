@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-import type { Task } from "./contract";
+import type { Task, TaskChanges } from "./contract";
 
 export type TaskSearchSidebarView = "inbox" | "today";
 
@@ -75,6 +75,42 @@ function getSearchDestination(
   };
 }
 
+/** A task without a time is never over. */
+function isTimeOver(
+  {
+    durationMinutes,
+    startDate,
+    startTime,
+  }: Pick<Task, "durationMinutes" | "startDate" | "startTime">,
+  now: Temporal.ZonedDateTime
+) {
+  return (
+    startDate !== null &&
+    startTime !== null &&
+    Temporal.ZonedDateTime.compare(
+      startDate
+        .toZonedDateTime({ plainTime: startTime, timeZone: now.timeZoneId })
+        .add({ minutes: durationMinutes }),
+      now
+    ) < 0
+  );
+}
+
+/**
+ * What planning a task for a day changes; null is the Inbox. It keeps its
+ * time, unless that's over by now: it would stay under Overdue.
+ */
+export function changesForDay(
+  task: Task,
+  startDate: Temporal.PlainDate | null,
+  timeZone: string
+): TaskChanges {
+  const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  return startDate && !isTimeOver({ ...task, startDate }, now)
+    ? { startDate }
+    : { startDate, startTime: null };
+}
+
 /** Date-view membership and search routing share these rules; see documents/state.md. */
 export function deriveTaskPresentation(
   task: Task,
@@ -90,14 +126,7 @@ export function deriveTaskPresentation(
     !done &&
     ((task.dueDate !== null &&
       Temporal.PlainDate.compare(task.dueDate, today) < 0) ||
-      (task.startDate !== null &&
-        task.startTime !== null &&
-        Temporal.ZonedDateTime.compare(
-          task.startDate
-            .toZonedDateTime({ plainTime: task.startTime, timeZone })
-            .add({ minutes: task.durationMinutes }),
-          now
-        ) < 0));
+      isTimeOver(task, now.withTimeZone(timeZone)));
   const completedDate = localCompletionDate(task, timeZone);
   const isTargetToday = targetDate.equals(today);
 

@@ -2,7 +2,11 @@
 
 import { useDndContext } from "@dnd-kit/core";
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
-import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { changesForDay } from "@kompose/api/routers/task/presentation";
+import {
+  timezoneAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import type { StateConfig } from "@kompose/state/config";
 import { useStateConfig } from "@kompose/state/config";
 import { errorMessage, isRefused } from "@kompose/state/errors";
@@ -152,6 +156,7 @@ function useSelectedTaskActions() {
   const [selectedIds, setSelected] = useAtom(selectedTaskIdsAtom);
   const dropRows = useSetAtom(dropRowsAtom);
   const keepRows = useSetAtom(keepRowsAtom);
+  const timeZone = useAtomValue(timezoneAtom);
 
   const tasks = allTasks.filter(({ id }) => selectedIds.has(id));
   const todo = tasks.filter(({ status }) => status !== "done");
@@ -200,8 +205,8 @@ function useSelectedTaskActions() {
       (a, b) =>
         Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
     );
-    updateAll("move", inOrder, () =>
-      startDate ? { startDate } : { startDate, startTime: null }
+    updateAll("move", inOrder, (task) =>
+      changesForDay(task, startDate, timeZone)
     );
   }
 

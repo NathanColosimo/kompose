@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type {
   TaskPresentation,
   TaskSearchDestination,
 } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  changesForDay,
+  deriveTaskPresentation,
+} from "@kompose/api/routers/task/presentation";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
@@ -389,6 +392,23 @@ describe("time boundaries", () => {
     expect(
       destinationKey(deriveTaskPresentation(task, context).destination)
     ).toBe(todayCalendar);
+  });
+
+  test("moving a task to today drops a time that's over", () => {
+    setSystemTime(now.epochMilliseconds);
+    const moved = (time: string, day: Temporal.PlainDate) => {
+      const task = makeTask({
+        startDate: past,
+        startTime: Temporal.PlainTime.from(time),
+      });
+      return { ...task, ...changesForDay(task, day, timeZone) };
+    };
+    const section = (task: Task) =>
+      deriveTaskPresentation(task, context).section;
+    expect(section(moved("10:00", today))).toBe("unplanned");
+    expect(section(moved("16:00", today))).toBe("planned");
+    expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
+    setSystemTime();
   });
 
   test("an overnight task is overdue only after its full duration", () => {
