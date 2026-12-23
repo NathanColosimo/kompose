@@ -5,6 +5,17 @@ export interface TextPart {
   text: string;
 }
 
+const LETTER = /[\p{L}\p{N}]/u;
+
+/** One or two letters count only where a word starts: "e" is in most words. */
+function indexOfWord(text: string, word: string, start: number): number {
+  let at = text.indexOf(word, start);
+  while (word.length < 3 && at > 0 && LETTER.test(text.charAt(at - 1))) {
+    at = text.indexOf(word, at + 1);
+  }
+  return at;
+}
+
 /**
  * Marks `search` where the text has it as typed, else each of its words.
  * The parts join back into `text`.
@@ -27,10 +38,16 @@ export function matchParts(text: string, search: string): TextPart[] {
   }
   from.push(text.length);
 
-  const wanted = folded.includes(typed) ? [typed] : searchWords(search);
+  const isAsTyped = folded.includes(typed);
+  const wanted = isAsTyped ? [typed] : searchWords(search);
   const nextMatch = (start: number) =>
     wanted
-      .map((word) => ({ at: folded.indexOf(word, start), word }))
+      .map((word) => ({
+        at: isAsTyped
+          ? folded.indexOf(word, start)
+          : indexOfWord(folded, word, start),
+        word,
+      }))
       .filter(({ at }) => at !== -1)
       .sort((a, b) => a.at - b.at || b.word.length - a.word.length)[0];
 
