@@ -50,18 +50,24 @@ export function TaskDeleteQuestion({
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         {isRecurring ? (
           <>
-            <AlertDialogAction onClick={() => onDelete("this")}>
+            <AlertDialogAction
+              onClick={() => onDelete("this")}
+              variant="destructive"
+            >
               Only this occurrence
             </AlertDialogAction>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => onDelete("following")}
+              variant="destructive"
             >
               This and following
             </AlertDialogAction>
           </>
         ) : (
-          <AlertDialogAction onClick={() => onDelete("this")}>
+          <AlertDialogAction
+            onClick={() => onDelete("this")}
+            variant="destructive"
+          >
             Delete
           </AlertDialogAction>
         )}

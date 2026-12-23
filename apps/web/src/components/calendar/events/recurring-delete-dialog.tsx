@@ -86,6 +86,7 @@ function DeleteScopeDialog({
   return (
     <RecurrenceScopeDialog
       confirmLabel="Delete"
+      confirmVariant="destructive"
       description={description}
       onCloseAutoFocus={target.onCloseAutoFocus}
       onConfirm={confirm}

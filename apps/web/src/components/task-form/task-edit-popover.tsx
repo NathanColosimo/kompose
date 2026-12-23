@@ -760,7 +760,6 @@ function TaskEditForm({
       </div>
 
       <RecurrenceScopeDialog
-        confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
           const pendingUpdate = pendingUpdateRef.current;
