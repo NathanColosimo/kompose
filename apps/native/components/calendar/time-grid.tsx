@@ -114,20 +114,23 @@ export function TimeGrid({
           offset - furthestScrollTop(hourHeight, openingHeight, tabBarHeight)
         );
   // Under 10 points is as near as `useOpeningOffset` gets with large text.
-  if (!isUnseen && openingHeight !== null && openingRoom < 10) {
+  const hasOpened = openingHeight === null;
+  if (!(isUnseen || hasOpened) && openingRoom < 10) {
     setOpeningHeight(null);
   }
   useScrollOffset(scrollRef, scrollTop);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
+  // Again once there's no room: iOS takes it away before it makes the grid as
+  // small as the bars and rows leave it, and scrolls the hours back.
   useLayoutEffect(() => {
     scrollTop.set(offset);
-    if (offset !== firstOffset.current) {
+    if (hasOpened || offset !== firstOffset.current) {
       // Stops a fling, which a new `contentOffset` doesn't.
       scrollRef.current?.scrollTo({ animated: false, y: offset });
     }
-  }, [offset, scrollRef, scrollTop]);
+  }, [hasOpened, offset, scrollRef, scrollTop]);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
