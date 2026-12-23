@@ -1493,9 +1493,11 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       marker = clause.value;
       i += clause.length;
     } else {
-      // Date markers reach past prose ("until my exam on Dec 8").
+      // Date markers reach past prose ("until my exam on Dec 8"), but not past
+      // an hour ("9 until 5 next week").
       if (
         is(token, "before", "after", "dinner", "breakfast") ||
+        (marker === "until" && bareHour(token)) ||
         (marker === "range" &&
           token?.kind !== "symbol" &&
           !FILLER_WORDS.has(word(token) ?? ""))
@@ -1511,13 +1513,15 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
 
 /**
  * "every evening this week", "mon-fri next week": in that week alone. "Every
- * friday next week" only starts there.
+ * friday next week" and "every other mon and wed next week" only start there.
  */
 function endRepeatWithWeek({ day, repeat }: Phrase) {
   if (
     repeat &&
     isWholeWeek(day) &&
-    (day.offset === 0 || repeat.freq === "DAILY" || repeat.byDay.length > 1)
+    (day.offset === 0 ||
+      repeat.freq === "DAILY" ||
+      (repeat.byDay.length > 1 && repeat.interval === 1))
   ) {
     repeat.until ??= week("end", day.offset);
   }

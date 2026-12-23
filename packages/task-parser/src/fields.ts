@@ -788,13 +788,17 @@ function rangeMinutes(when: ReturnType<typeof resolveWhen>) {
 }
 
 const FROM_WEEK_PATTERN =
-  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|from|as of)\s+(?:this|next|following|coming)\s+week\b/iu;
+  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|effective|from|as of|first(?: \w+)?)(?: (?:of|on|with))?\s+(?:this|next|following|coming)\s+week\b|\bweek (?:and )?onwards?\b/iu;
 
 /** Where a repeat starts. "next week" alone is its only week, not its first. */
 function repeatStart({ phrase, text: start }: SchedulePiece, text: string) {
-  return !start || (isWholeWeek(phrase.day) && !FROM_WEEK_PATTERN.test(text))
-    ? start
-    : `starting ${start}`;
+  if (!start) {
+    return "";
+  }
+  // The comma keeps "until friday" and "next week" apart.
+  return isWholeWeek(phrase.day) && !FROM_WEEK_PATTERN.test(text)
+    ? `, ${start}`
+    : ` starting ${start}`;
 }
 
 /**
@@ -816,9 +820,12 @@ function resolveRepeat(
   const resolve = (text: string) =>
     resolveWhen(text, { now, repeating: true, repeatCutoff });
   return (
-    (startText ? resolve(`${base} ${startText}`) : null) ??
+    (startText ? resolve(base + startText) : null) ??
     (!endCue && due.text && !clockDeadline
-      ? resolve(`${base} on ${due.text}`)
+      ? resolve(
+          // "By next week" doesn't start there.
+          `${base} ${isWholeWeek(due.phrase.day) ? "until end of" : "on"} ${due.text}`
+        )
       : null) ??
     resolve(base)
   );

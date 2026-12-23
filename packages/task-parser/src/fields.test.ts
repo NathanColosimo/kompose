@@ -336,6 +336,28 @@ describe("whole days and ranges", () => {
     ["[T:gym] [S:next week monday and wednesday]", "2026-10-26", "2026-11-01"],
     ["[T:gym] [R:mon and wed] starting [S:next week]", "2026-10-26", undefined],
     ["[T:gym] [R:weekly] [S:next week]", "2026-10-26", undefined],
+    [
+      "[T:gym] [R:every other mon and wed] [S:next week]",
+      "2026-10-26",
+      undefined,
+    ],
+    [
+      "[T:gym] [R:mon and wed] effective [S:next week]",
+      "2026-10-26",
+      undefined,
+    ],
+    ["[T:gym] [R:mon and wed] [S:next week] onwards", "2026-10-26", undefined],
+    [
+      "[T:work] [R:every day 9 until 5] [S:next week]",
+      "2026-10-26",
+      "2026-11-01",
+    ],
+    [
+      "[T:gym] [R:every day] [S:next week] [R:until nov 4]",
+      "2026-10-26",
+      "2026-11-04",
+    ],
+    ["[T:report] [R:every day] by [U:next week]", "2026-10-23", "2026-11-01"],
   ])("%s ends with the week it names", (marked, start, until) => {
     const { recurrence, startDate } = fields(marked);
     expect([startDate, recurrence?.until]).toEqual([start, until]);
