@@ -241,9 +241,11 @@ describe("a weekly series from October, at eight in the evening", () => {
   });
 
   // The writes of a save from the moved meeting on, when one is refused.
-  const refused = async (write: "create" | "patch") => {
+  const refused = async (write: "create" | "patch", after = series) => {
     spyOn(console, "error").mockReturnValue();
-    spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+    spyOn(Events.prototype, "retrieve")
+      .mockResolvedValueOnce(series)
+      .mockResolvedValue(after);
     const create = spyOn(Events.prototype, "create");
     const patch = spyOn(Events.prototype, "patch");
     const remove = spyOn(Events.prototype, "delete");
@@ -274,6 +276,14 @@ describe("a weekly series from October, at eight in the evening", () => {
     expect(await refused("patch")).toEqual({
       changed: ["series"],
       deleted: ["new"],
+    });
+  });
+
+  test("keeps the one that follows it when it ended without an answer", async () => {
+    const recurrence = ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"];
+    expect(await refused("patch", { ...series, recurrence })).toEqual({
+      changed: ["series"],
+      deleted: [],
     });
   });
 

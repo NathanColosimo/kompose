@@ -153,7 +153,7 @@ export interface GoogleCalendarService {
    *
    * - `this`: moves just the instance/eventId
    * - `all`: moves the series master
-   * - `following`: truncates the original series and creates a new series in the destination
+   * - `following`: an error; Google moves a series only as a whole
    *
    * If `scope !== \"this\"` and the event is not recurring, this returns an error.
    */
@@ -614,10 +614,19 @@ export function makeGoogleCalendarService(
         ),
       }).pipe(
         Effect.tapError(() =>
-          // Best effort: the error to report is why the old one didn't end.
-          Effect.tryPromise(() =>
-            client.calendars.events.delete(created.id, { calendarId })
-          ).pipe(Effect.ignore)
+          // Best effort, and only if the old one still goes on: Google may have
+          // ended it and just its answer got lost.
+          getEvent(calendarId, master.id).pipe(
+            Effect.filterOrFail(
+              (now) => `${now.recurrence}` === `${master.recurrence}`
+            ),
+            Effect.andThen(
+              Effect.tryPromise(() =>
+                client.calendars.events.delete(created.id, { calendarId })
+              )
+            ),
+            Effect.ignore
+          )
         )
       );
       return created;

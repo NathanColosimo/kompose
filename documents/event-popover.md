@@ -56,8 +56,9 @@ The differences here:
 Google can't make both writes at once, so the server
 (`packages/google-cal/src/client.ts`) creates the new series before it ends
 the old one: a new series Google refuses changes nothing and emails nobody.
-If the old one then can't be ended, it deletes the new one (best effort). At
-worst meetings show twice; the other way round they would be gone.
+If ending the old one then fails and it still goes on, it deletes the new one
+(best effort). At worst meetings show twice; the other way round they would be
+gone.
 
 ## Create mode
 
