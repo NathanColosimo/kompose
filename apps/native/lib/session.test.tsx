@@ -67,6 +67,7 @@ mock.module("react-native", () => ({
   ActivityIndicator: mock(),
   Alert: { alert: mock() },
   AppState: { addEventListener: () => ({ remove: mock() }) },
+  Keyboard: { addListener: mock() },
   Platform: { OS: "ios" },
   ScrollView: childrenOnly,
   StyleSheet: { absoluteFill: {} },

@@ -2,6 +2,7 @@ import "../global.css";
 
 import type { StateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { StateProvider } from "@kompose/state/state-provider";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -11,6 +12,7 @@ import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 import {
   Alert,
+  Keyboard,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -41,6 +43,8 @@ import { NAV_THEME } from "@/lib/theme";
 import { createQueryClient, orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
+// A link can open the app with a field to type in.
+Keyboard.addListener("keyboardWillShow", SplashScreen.hide);
 const appearanceReady = restoreColorScheme();
 
 export const unstable_settings = {
@@ -100,6 +104,12 @@ function SessionGateScreen({
   );
 }
 
+/** Takes the start screen away in the frame that shows the first tasks. */
+function StartScreenEnd() {
+  const { isPending } = useTasksQuery();
+  return isPending ? null : <View onLayout={SplashScreen.hide} />;
+}
+
 function RootLayoutContent({
   data: session,
   error: sessionError,
@@ -132,7 +142,11 @@ function RootLayoutContent({
     // the active scheme instead of always for light.
     return (
       <ThemeProvider value={theme}>
-        <View className="bg-background flex-1" onLayout={SplashScreen.hide}>
+        <View
+          className="bg-background flex-1"
+          // On a slow connection the app shows before its tasks.
+          onLayout={() => setTimeout(SplashScreen.hide, 1000)}
+        >
           {/* iOS asks the root stack's top page for the status bar's style
             (not a tab's own stack, and not `StatusBar`), and left unset it
             follows iOS's appearance, not the app's. */}
@@ -161,6 +175,7 @@ function RootLayoutContent({
             />
           </RootStack>
           <TaskQuestionAlerts />
+          <StartScreenEnd />
         </View>
       </ThemeProvider>
     );
