@@ -1221,7 +1221,10 @@ export function EventEditPopover({
         open={simpleDeleteConfirmOpen}
       >
         <AlertDialogContent onCloseAutoFocus={restoreTriggerFocus}>
-          <AlertDialogHeader>
+          <AlertDialogHeader
+            // Beside the box, on a phone too.
+            className={sendUpdates && "place-items-start text-left"}
+          >
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone.
