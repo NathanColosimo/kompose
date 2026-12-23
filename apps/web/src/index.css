@@ -353,9 +353,9 @@
     @apply backdrop-blur-none;
     position: fixed;
     inset: 0;
-    cursor: pointer;
     /* Over a dialog, Radix lets taps through to its buttons. */
     pointer-events: auto;
+    cursor: pointer;
     background: rgb(0 0 0 / 35%);
     transition: opacity 200ms ease-out;
     animation: none;
