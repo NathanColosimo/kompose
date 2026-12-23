@@ -45,6 +45,10 @@ export function readingWithout(
       without.has(field) ? each : []
     )
   );
+  // "Team lunch until 2": no deadline, so its words say when it is.
+  if (without.has("start") && read.startDate && !read.dueDate) {
+    labels.add("U");
+  }
   const tags = read.tags.filter((tag) => !without.has(tag.id));
   const offTags = new Set(
     read.tags

@@ -419,6 +419,36 @@ test.each([
     "12:30:00",
     null,
   ],
+  // Only its end.
+  [
+    "[T:Team lunch] [S:tomorrow until 2]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Team lunch] until [U:1:30 tomorrow]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    90,
+  ],
+  ["[S:Lunch until 2]", "Lunch", "2026-10-23", "12:00:00", 120],
+  [
+    "[T:Team lunch] [R:every saturday until 2]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Team lunch] at [S:1 tomorrow] until [U:2]",
+    "Team lunch",
+    "2026-10-24",
+    "13:00:00",
+    60,
+  ],
   // Only a time.
   [
     "[S:tomorrow at lunch] [T:call Bob]",
