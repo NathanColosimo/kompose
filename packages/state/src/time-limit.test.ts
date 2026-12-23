@@ -113,3 +113,44 @@ test("a live stream that has opened has no limit here, and its caller can still 
   caller.abort();
   expect(signal?.aborted).toBe(true);
 });
+
+test("a request its caller stops fails with the caller's reason, not as a lost connection", async () => {
+  const caller = new AbortController();
+  const fetch = withTimeLimit(
+    (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        // As Expo's fetch fails, whatever the reason.
+        signal?.addEventListener("abort", () =>
+          reject(new Error("fetch failed: canceled"))
+        );
+      })
+  );
+  let failure: unknown;
+  fetch(TASKS_URL, { signal: caller.signal }).catch((error) => {
+    failure = error;
+  });
+  caller.abort();
+  await pass(5);
+  expect(failure).toBe(caller.signal.reason);
+});
+
+test("a request already stopped by its caller is never sent", async () => {
+  const send = vi.fn(() => Promise.resolve(new Response("[]")));
+  const signal = AbortSignal.abort();
+  await expect(withTimeLimit(send)(TASKS_URL, { signal })).rejects.toBe(
+    signal.reason
+  );
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a finished request no longer listens to its caller", async () => {
+  let signal: AbortSignal | null | undefined;
+  const fetch = withTimeLimit((_url, init) => {
+    signal = init.signal;
+    return Promise.resolve(new Response("[]"));
+  });
+  const caller = new AbortController();
+  await fetch(TASKS_URL, { signal: caller.signal });
+  caller.abort();
+  expect(signal?.aborted).toBe(false);
+});
