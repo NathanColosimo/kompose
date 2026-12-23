@@ -71,7 +71,6 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
-import { SheetHandle } from "@/components/sheet-handle";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -257,7 +256,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="phone-sheet max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
@@ -282,7 +281,6 @@ export function TaskEditPopover({
         ref={contentRef}
         side={side}
       >
-        <SheetHandle />
         <TaskEditForm
           editorRef={contentRef}
           hidden={over !== undefined || isAddingSubtask}

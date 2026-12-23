@@ -35,7 +35,9 @@ function listenToTouches(handle: HTMLElement | null) {
       handle.offsetParent &&
       touches.length === 1 &&
       !sheet.scrollTop &&
-      !touched.closest("textarea, [cmdk-list]")?.scrollTop &&
+      !touched.closest(
+        "textarea, [cmdk-list], [data-slot=scroll-area-viewport]"
+      )?.scrollTop &&
       getPinch() < 1.01 &&
       !touched.closest(".touch-none") &&
       !sheet.querySelector(

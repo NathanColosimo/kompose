@@ -247,10 +247,10 @@
 }
 
 /*
- * On a phone an editor is a sheet from the bottom edge. It's the same element
- * as the popover beside its block, so turning the phone or resizing the window
- * keeps what was typed. Radix places a popover with inline styles on a wrapper,
- * which take `!important` to override.
+ * On a phone a popover, such as an editor or a date picker, is a sheet from the
+ * bottom edge. It's the same element as the popover beside its block, so
+ * turning the phone or resizing the window keeps what was typed. Radix places
+ * it with inline styles on a wrapper, which take `!important` to override.
  */
 .phone-sheet {
   /* Or a popover would stretch to its place as the window goes wide. */
@@ -286,6 +286,9 @@
     padding-bottom: var(--sheet-end);
     margin-inline: auto;
     scroll-padding-bottom: var(--covered);
+    > [data-slot="calendar"] {
+      align-self: center;
+    }
     &:has(.phone-sheet-actions:first-child) {
       scroll-padding-block: var(--covered) 0.5rem;
     }
