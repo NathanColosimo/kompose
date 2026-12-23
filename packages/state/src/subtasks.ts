@@ -149,7 +149,10 @@ export function questionBeforeUpdate(
         ? {
             ...update,
             moveSubtasksInside: false,
-            task: sameDay ? { ...rest, startTime } : rest,
+            task:
+              sameDay && startTime !== undefined
+                ? { ...rest, startTime }
+                : rest,
           }
         : null,
       title: "Move subtasks inside the new dates?",

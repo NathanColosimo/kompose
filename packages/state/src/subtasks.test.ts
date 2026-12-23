@@ -192,6 +192,10 @@ test("Cancel keeps the words of an editor, without what it refuses", () => {
     ...words,
     ...newTime,
   });
+  // An `undefined` time would take the task's own away.
+  expect(rest({ ...words, dueDate: day("2026-12-15") })?.task).toStrictEqual(
+    words
+  );
   expect(rest({ ...words, status: "done" })).toEqual({
     id: "project",
     scope: "this",
