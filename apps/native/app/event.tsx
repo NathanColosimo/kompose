@@ -34,6 +34,6 @@ export default function EventScreen() {
       without={new Set(params.without?.split(","))}
     />
   ) : (
-    <EventEditor initialDraft={draft} key={draft.eventId} />
+    <EventEditor initialDraft={draft} key={draft.openedId} />
   );
 }

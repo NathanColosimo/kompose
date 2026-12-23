@@ -39,6 +39,8 @@ export interface CreateEventDraft extends EventDraftBase {
 export interface EditEventDraft extends EventDraftBase {
   eventId: string;
   mode: "edit";
+  /** Its id as its page opened: a series that moves gives its events others. */
+  openedId: string;
   /** When `sourceEvent` was the event as the calendar showed it. */
   readAt: number;
   sourceCalendar: CalendarIdentifier;

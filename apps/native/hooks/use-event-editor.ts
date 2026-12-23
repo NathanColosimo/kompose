@@ -42,7 +42,11 @@ import {
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
-import { queryOptions, useQueries } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutationState,
+  useQueries,
+} from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -140,6 +144,7 @@ export function draftFromEvent(
     eventId: event.id,
     location: event.location ?? "",
     mode: "edit",
+    openedId: event.id,
     readAt: Date.now(),
     recurrence: event.recurrence ?? [],
     sourceCalendar: calendar,
@@ -184,6 +189,37 @@ export function draftFromEvent(
 }
 
 /**
+ * `opened` once its whole series has moved, which gives each event in it a new
+ * id: the one on the same day. "This and following" starts a new series,
+ * which is `saved`, on the day it was moved to.
+ */
+function findInSeries(
+  events: GoogleEvent[],
+  { eventId, sourceCalendar, sourceEvent }: EditEventDraft,
+  saved: GoogleEvent | undefined,
+  timeZone: string
+) {
+  // Its day in the series: one moved to another day isn't that day's own.
+  const dayOf = (event: GoogleEvent) => {
+    const start = event.originalStartTime ?? event.start;
+    // Not its own end, which has no time if a timed one was made all-day.
+    return draftFromEvent(
+      { ...sourceCalendar, event: { ...event, end: start, start } },
+      timeZone
+    ).startDate;
+  };
+  const isNewSeries =
+    saved && ![eventId, sourceEvent.recurringEventId].includes(saved.id);
+  const series = isNewSeries ? saved.id : sourceEvent.recurringEventId;
+  const day = dayOf(isNewSeries ? saved : sourceEvent);
+  return series
+    ? events.find(
+        (event) => event.recurringEventId === series && dayOf(event).equals(day)
+      )
+    : undefined;
+}
+
+/**
  * `draft` as its event is now, which can change while its page is open. Read
  * from the months already loaded, without a request. An event that's in none
  * of them keeps `draft`.
@@ -191,15 +227,40 @@ export function draftFromEvent(
 export function useLatestDraft(draft: EventDraft | null) {
   const timeZone = useAtomValue(timezoneAtom);
   const opened = draft?.mode === "edit" ? draft : null;
+  // What a drag of the event saved, or its series.
+  const [saved] = useMutationState({
+    filters: {
+      predicate: ({ state }) => {
+        // An answer to its invitation has the event's id too, but a `scope`.
+        const sent = state.variables as ReturnType<
+          typeof useGoogleEventMutations
+        >["updateEvent"]["variables"];
+        return (
+          opened !== null &&
+          sent?.eventId === opened.eventId &&
+          sent.recurrenceScope !== undefined
+        );
+      },
+      status: "success",
+    },
+    select: ({ state }) => state.data as GoogleEvent | undefined,
+  }).slice(-1);
   const event = useQueries({
     // The newest copy, if it's newer than `draft`: a month that's no longer
     // shown isn't read again, and can still list the event as it was.
-    combine: (months) =>
-      months
-        .filter(({ dataUpdatedAt }) => dataUpdatedAt >= (opened?.readAt ?? 0))
+    combine: (months) => {
+      if (!opened) {
+        return;
+      }
+      const events = months
+        .filter(({ dataUpdatedAt }) => dataUpdatedAt >= opened.readAt)
         .sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt)
-        .flatMap(({ data = [] }) => data)
-        .find(({ id }) => id === opened?.eventId),
+        .flatMap(({ data = [] }) => data);
+      return (
+        events.find(({ id }) => id === opened.eventId) ??
+        findInSeries(events, opened, saved, timeZone)
+      );
+    },
     // The months around its own too, as it can move over a month's end.
     queries: opened
       ? monthWindows(
@@ -215,7 +276,10 @@ export function useLatestDraft(draft: EventDraft | null) {
       : [],
   });
   return opened && event && event !== opened.sourceEvent
-    ? draftFromEvent({ ...opened.sourceCalendar, event }, timeZone)
+    ? {
+        ...draftFromEvent({ ...opened.sourceCalendar, event }, timeZone),
+        openedId: opened.openedId,
+      }
     : draft;
 }
 
