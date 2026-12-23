@@ -42,7 +42,7 @@ class SlideView: ExpoView {
     let size = bounds.size
     bounds.size.height += 1
     bounds.size = size
-    guard slideMs > 0, window != nil else {
+    guard slideMs > 0, window != nil, !UIAccessibility.isReduceMotionEnabled else {
       layer.removeAnimation(forKey: "slide")
       return
     }

@@ -38,7 +38,7 @@ export function usePaneSize(): PaneSize {
 }
 
 /** How long the sidebar's and the inspector's slides take. */
-export const SLIDE_MS = 280;
+export const SLIDE_MS = 230;
 
 /** True in the workspace while a page is open in the inspector. */
 export const InspectorOpenContext = createContext(false);
