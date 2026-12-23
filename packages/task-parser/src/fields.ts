@@ -349,39 +349,69 @@ const MEAL_CUE_PATTERN = new RegExp(
   `(?:^|\\s)(?:${CLOCK_CUE}|b4|with|over|during|until|'?till?)\\s*$`,
   "iu"
 );
+const MEAL_TIME_PATTERN = /^[\s-]+(?:time|break|hour)\b/iu;
+const ORDINAL_PATTERN = /\b(?:first|second|third)\s*$/iu;
 const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
 /**
- * "Lunch friday" in one start: the meal is the title. Lunch says noon too,
- * unless the rest says when it starts. Only a time: "at lunch", and a lunch
- * after the title ("Call Bob lunch friday").
+ * "Lunch friday" in one start: the meal is the title, or the end of the one
+ * right before it ("Team lunch friday"). Lunch says noon too, unless the rest
+ * says when it starts. Only a time: "at lunch", "lunch break" after a title,
+ * and a lunch apart from the title ("Call Bob friday lunch").
  */
-function splitMeal(span: Span, hasTitle: boolean, text: string): Span[] {
+function splitMeal(
+  span: Span,
+  titleBefore: Span | undefined,
+  next: Span | undefined,
+  text: string
+): Span[] {
   const meal = MEAL_PATTERN.exec(span.text);
-  const start = span.start + (meal?.index ?? 0);
   if (
     !(meal && (span.label === "S" || span.label === "R")) ||
-    MEAL_CUE_PATTERN.test(text.slice(0, start))
+    MEAL_CUE_PATTERN.test(text.slice(0, span.start + meal.index))
   ) {
     return [span];
   }
-  const end = start + meal[0].length;
-  const title: Span = { end, label: "T", start, text: meal[0] };
-  // The 1 in "friday lunch 1" would be the title's without its cue.
-  const rest = without(span, start, end).map((each) =>
-    BARE_NUMBER.test(each.text) && readWhen(`at ${each.text}`).phrase.time
+  const before = span.text.slice(0, meal.index);
+  const after = span.text.slice(meal.index + meal[0].length);
+  const lead = readWhen(before).phrase;
+  // "First lunch friday" isn't on the 1st.
+  const day = ORDINAL_PATTERN.test(before) ? undefined : lead.day;
+  const twoDays = day && readWhen(after).phrase.day;
+  // "[S:Business lunch]": what says no time before it is the title's too.
+  const start =
+    titleBefore || day || lead.repeat || isClockOnly(lead)
+      ? span.start + meal.index
+      : span.start;
+  const end = span.start + meal.index + meal[0].length;
+  const title: Span = { end, label: "T", start, text: text.slice(start, end) };
+  const rest = without(span, start, end).map((each, i) => {
+    // A day on each side is one: "Tuesday lunch jan 5", "Next week lunch friday".
+    if (twoDays) {
+      return { ...each, text: i === 0 ? before + after : "" };
+    }
+    // The 1 in "friday lunch 1" would be the title's without its cue.
+    return BARE_NUMBER.test(each.text) &&
+      readWhen(`at ${each.text}`).phrase.time
       ? { ...each, text: `at ${each.text}` }
-      : each
-  );
-  const saysStart = rest.some(
-    (each) => readWhen(each.text.replace(ENDING_PATTERN, "")).phrase.time
+      : each;
+  });
+  // The rest can be a start of its own: "[S:lunch] at [S:1:30 friday]".
+  const upToNext = next?.label === "S" ? text.slice(end, next.end) : "";
+  const saysStart = [...rest.map((each) => each.text), upToNext].some(
+    (each) => readWhen(each.replace(ENDING_PATTERN, "")).phrase.time
   );
   if (readWhen(meal[0]).phrase.time && !saysStart) {
-    if (hasTitle || !rest.length) {
+    const endsTitle =
+      titleBefore &&
+      ONLY_SPACE.test(text.slice(titleBefore.end, start)) &&
+      !MEAL_TIME_PATTERN.test(text.slice(end));
+    if (!endsTitle && (titleBefore || meal[0] === span.text)) {
       return [span];
     }
-    // Right before the words it's read with: "noon until 2", "noon friday".
-    const at = end < span.end ? end : span.start;
+    // Right before the words it's read with: "noon until 2", "noon friday",
+    // also when those are a start of their own.
+    const at = end === span.end && rest.length ? span.start : end;
     rest.unshift({ end: at, label: "S", start: at, text: "noon" });
   }
   return [title, ...rest].sort((a, b) => a.start - b.start);
@@ -404,7 +434,8 @@ export function prepareSpans(original: Span[], text: string) {
     (span, index, all) =>
       splitMeal(
         span,
-        all.slice(0, index).some(({ label }) => label === "T"),
+        all.slice(0, index).findLast(({ label }) => label === "T"),
+        all[index + 1],
         text
       )
   );
