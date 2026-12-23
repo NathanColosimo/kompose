@@ -375,6 +375,15 @@ describe("clock context across field boundaries", () => {
   });
 
   test.each([
+    ["[T:work] from [S:10 to 4 friday]", "10:00:00", 360],
+    ["[T:work] from [R:ten to four every friday]", "10:00:00", 360],
+    ["[T:work] [S:10 to 4 friday]", "15:50:00", null],
+  ])('"from" makes a range of "10 to 4" in %s', (marked, start, minutes) => {
+    const { durationMinutes, startTime } = fields(marked);
+    expect([startTime, durationMinutes]).toEqual([start, minutes]);
+  });
+
+  test.each([
     "[T:backup] [R:every day at 10pm] by [U:2am]",
     "[T:backup] [R:every day] [S:at 10pm] by [U:2am]",
   ])("a repeating start can have an overnight deadline in %s", (marked) => {
