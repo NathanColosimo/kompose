@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { isDesktopRuntime } from "@/lib/desktop";
+import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { alertPermission } from "@/state/alerts";
 import { AlertSettings } from "./alert-settings";
 import { ConnectedAgentsSettings } from "./connected-agents-settings";
 import { DesktopShortcutSettings } from "./desktop-shortcut-settings";
+import { KeepRunningSettings } from "./keep-running-settings";
 import { PluginConnectionsSettings } from "./plugin-connections-settings";
 import { SourcePriorities } from "./source-priorities";
 
@@ -21,6 +22,12 @@ export default function SettingsPageClient() {
     setIsDesktop(isDesktopRuntime());
     setCanAlert(alertPermission() !== null);
   });
+
+  // macOS keeps every app running. The page can be newer than the app around it.
+  const canKeepRunning =
+    isDesktop &&
+    !navigator.userAgent.includes("Macintosh") &&
+    "getKeepRunning" in desktopBridge();
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -54,6 +61,7 @@ export default function SettingsPageClient() {
 
           {canAlert ? <AlertSettings /> : null}
           {isDesktop ? <DesktopShortcutSettings /> : null}
+          {canKeepRunning ? <KeepRunningSettings /> : null}
         </div>
       </div>
     </div>

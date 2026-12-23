@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
@@ -30,12 +31,15 @@ import {
   ipcMain,
   Menu,
   Notification,
+  nativeImage,
   nativeTheme,
   screen,
   session,
   shell,
+  Tray,
 } from "electron";
 import type { AppUpdater } from "electron-updater";
+import iconPath from "../build/icons/icon.png?asset";
 import { calendarLinkDate, calendarLinkFromArgs } from "./calendar-link";
 
 /**
@@ -75,6 +79,7 @@ app.setAppUserModelId("com.nathancolosimo.kompose");
 
 let mainWindow: BrowserWindow | null = null;
 let commandWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
 let quitting = false;
 let mainWasFocused = false;
 // Set when the popup opened over a hidden app and kept the main window out.
@@ -94,12 +99,14 @@ let commandBarPlaced: Point | undefined;
 let commandBarDragged = false;
 const settings = new Conf<{
   commandBarPosition?: Point;
+  hasSaidItKeepsRunning?: boolean;
+  keepRunning: boolean;
   mainWindow?: { bounds: Rectangle; maximized: boolean };
   shortcut: DesktopCommandBarShortcutPresetId;
 }>({
   configName: "settings",
   cwd: app.getPath("userData"),
-  defaults: { shortcut: "cmd_or_ctrl_shift_k" },
+  defaults: { keepRunning: true, shortcut: "cmd_or_ctrl_shift_k" },
 });
 
 function appURL(route: string) {
@@ -298,6 +305,62 @@ function fitOnScreen(bounds: Rectangle, minHeight: number, minWidth: number) {
   };
 }
 
+/**
+ * Whether the desktop shows tray icons. On Linux some don't, such as GNOME,
+ * and Electron doesn't say.
+ */
+function hasTray() {
+  if (process.platform !== "linux") {
+    return true;
+  }
+  try {
+    const answer = execFileSync(
+      "dbus-send",
+      [
+        "--session",
+        "--print-reply",
+        "--dest=org.kde.StatusNotifierWatcher",
+        "/StatusNotifierWatcher",
+        "org.freedesktop.DBus.Properties.Get",
+        "string:org.kde.StatusNotifierWatcher",
+        "string:IsStatusNotifierHostRegistered",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1000 }
+    );
+    return answer.includes("boolean true");
+  } catch {
+    return false;
+  }
+}
+
+/** Only while the window is closed: the way back to it, and how to quit. */
+function showTray() {
+  // Without the wide edge around the mark, which is small enough in a tray.
+  const icon = nativeImage
+    .createFromPath(iconPath)
+    .crop({ height: 376, width: 376, x: 56, y: 76 })
+    .resize({ height: 32, width: 32 });
+  tray = new Tray(icon);
+  tray.setToolTip("Kompose");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { click: showMain, label: "Open Kompose" },
+      { click: toggleCommandBar, label: "Open Command Bar" },
+      { type: "separator" },
+      { click: () => app.quit(), label: "Quit Kompose" },
+    ])
+  );
+  tray.on("click", showMain);
+  if (!settings.get("hasSaidItKeepsRunning")) {
+    settings.set("hasSaidItKeepsRunning", true);
+    notify(
+      "Kompose is still running",
+      "Open or quit it from its icon in the tray. You can change this in Settings.",
+      showMain
+    );
+  }
+}
+
 function createMainWindow() {
   const saved = settings.get("mainWindow");
   const window = createAppWindow(
@@ -328,6 +391,10 @@ function createMainWindow() {
     if (isMac && !quitting) {
       event.preventDefault();
       window.hide();
+    } else if (!quitting && settings.get("keepRunning") && hasTray()) {
+      event.preventDefault();
+      window.hide();
+      showTray();
     }
   });
   window.on("closed", () => {
@@ -415,6 +482,11 @@ function placeCommandBar(window: BrowserWindow, height: number) {
 
 function showMain() {
   restoreMainOnActivate = false;
+  if (tray) {
+    // Later, because this can be the icon's own click.
+    setImmediate((icon: Tray) => icon.destroy(), tray);
+    tray = null;
+  }
   if (!mainWindow) {
     // Shown on ready-to-show, avoiding a blank frame.
     mainWindow = createMainWindow();
@@ -553,9 +625,9 @@ function deliverSelection() {
 }
 
 // A notification that is garbage-collected no longer hears its click.
-const shownAlerts = new Set<Notification>();
+const shownNotices = new Set<Notification>();
 /** macOS asks for permission at the first one, and drops that one. */
-function showAlert({ body, opens, title }: DesktopAlert) {
+function notify(title: string, body: string, onClick: () => void) {
   const notice = new Notification({
     // Linux draws a notification's body as markup.
     body:
@@ -564,14 +636,14 @@ function showAlert({ body, opens, title }: DesktopAlert) {
         : body,
     title,
   });
-  shownAlerts.add(notice);
+  shownNotices.add(notice);
   notice.on("click", () => {
-    shownAlerts.delete(notice);
-    openSelection(opens);
+    shownNotices.delete(notice);
+    onClick();
   });
   notice.on("failed", (_event, error) => {
-    shownAlerts.delete(notice);
-    console.warn("Alert not shown", error);
+    shownNotices.delete(notice);
+    console.warn("Notification not shown", error);
   });
   notice.show();
 }
@@ -598,7 +670,11 @@ if (!isMac) {
     }
   };
   openCalendar(process.argv);
-  app.on("second-instance", (_event, args) => openCalendar(args));
+  app.on("second-instance", (_event, args) => {
+    // Starting it again opens a closed window, also where its icon is missed.
+    showMain();
+    openCalendar(args);
+  });
 }
 
 function registerBridge() {
@@ -631,7 +707,16 @@ function registerBridge() {
   handle("openTask", (selection) => {
     openSelection(selection as DesktopTaskSelection);
   });
-  handle("showAlert", (alert) => showAlert(alert as DesktopAlert));
+  handle("showAlert", (alert) => {
+    const { body, opens, title } = alert as DesktopAlert;
+    notify(title, body, () => openSelection(opens));
+  });
+  handle("getKeepRunning", () =>
+    hasTray() ? settings.get("keepRunning") : null
+  );
+  handle("setKeepRunning", (keep) =>
+    settings.set("keepRunning", keep === true)
+  );
   handle("installUpdate", () => {
     if (readyUpdate && updater) {
       quitting = true;
@@ -679,6 +764,7 @@ function setUpMenu() {
           { click: toggleCommandBar, label: "Open Command Bar" },
           { type: "separator" },
           { role: "close" },
+          ...(isMac ? [] : [{ role: "quit" as const }]),
         ],
       },
       { role: "editMenu" },

@@ -33,6 +33,11 @@ export interface DesktopAlert {
 /** The desktop and web apps are updated together. */
 export interface DesktopBridge {
   dismissCommandBar: () => Promise<void>;
+  /**
+   * Whether closing the window leaves Kompose running, outside macOS. Null on
+   * a Linux desktop without a tray, where closing it always quits.
+   */
+  getKeepRunning: () => Promise<boolean | null>;
   getReadyUpdate: () => Promise<string | null>;
   getShortcut: () => Promise<DesktopCommandBarShortcutPresetId>;
   installUpdate: () => Promise<void>;
@@ -45,6 +50,7 @@ export interface DesktopBridge {
   onUpdateReady: (callback: (version: string) => void) => () => void;
   openTask: (selection: DesktopTaskSelection) => Promise<void>;
   resizeCommandBar: (height: number) => Promise<void>;
+  setKeepRunning: (keep: boolean) => Promise<void>;
   setShortcut: (id: DesktopCommandBarShortcutPresetId) => Promise<void>;
   setTaskListenerReady: (ready: boolean) => Promise<void>;
   showAlert: (alert: DesktopAlert) => Promise<void>;

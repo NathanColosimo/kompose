@@ -97,6 +97,11 @@ are denied.
 
 See [command-bar.md](./command-bar.md#desktop-global-shortcut-electron) for popup lifecycle, shortcuts, and focus behavior.
 
+Closing the main window leaves Kompose running, so the shortcut and alerts go
+on: always on macOS, and on Windows and Linux with an icon in the tray unless
+Settings turns that off. A Linux desktop without a tray, such as GNOME without
+an extension, quits it instead, so no app runs that nobody can reach.
+
 The main window reopens where it was last closed, and the popup reopens where it
 was last dragged when that spot is on the display under the cursor. Both are
 clamped into the display's work area. The popup's height follows its content;
