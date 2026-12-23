@@ -337,13 +337,14 @@ test("several updates with one ID are one step", async () => {
     message: expect.stringContaining("Moved 2 tasks to "),
   });
   // Lists sort by it, so a time of its own for each would reorder them.
-  const changed = { updatedAt: PICKED_AT };
-  expect(list()).toMatchObject([changed, changed, {}, changed]);
-  expect(sent.map(({ task }) => task)).toMatchObject([
-    changed,
-    changed,
-    changed,
-  ]);
+  // `toMatchObject` takes any two times for equal.
+  const times = [PICKED_AT, PICKED_AT, PICKED_AT];
+  expect(
+    list()?.flatMap(({ id, updatedAt }) =>
+      id === packed.id ? [] : [updatedAt]
+    )
+  ).toEqual(times);
+  expect(sent.map(({ task }) => task?.updatedAt)).toEqual(times);
   await settle(undoLast);
   expect(list()).toEqual(picked);
   expect(sent).toHaveLength(3 + 4);

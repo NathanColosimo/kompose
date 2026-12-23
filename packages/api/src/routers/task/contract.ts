@@ -7,7 +7,7 @@ import {
 } from "@kompose/db/schema/task";
 import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import { oc } from "@orpc/contract";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 
@@ -78,7 +78,7 @@ const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
       "Leave out, so it follows the status. Undoing a change passes the time the task had before it."
     ),
     updatedAt: taskUpdateSchema.shape.updatedAt.describe(
-      "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
+      "Leave out, so the task counts as updated now. A new status takes its completedAt from it. Undoing a change passes the time the task had before it."
     ),
   });
 
@@ -95,7 +95,7 @@ type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export function completedAtChange(
   status: TaskStatus,
   nextStatus: TaskStatus | undefined,
-  now: Temporal.Instant = Temporal.Now.instant()
+  now: Temporal.Instant
 ): { completedAt?: Temporal.Instant | null } {
   if (nextStatus === undefined || nextStatus === status) {
     return {};

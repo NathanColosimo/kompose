@@ -313,10 +313,12 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       scope: "this",
       task: { status: "done" },
     });
-    expect(byId(changed, open.id)).toMatchObject({
-      completedAt: expect.any(Temporal.Instant),
-      status: "done",
-    });
+    const finished = byId(changed, open.id);
+    expect(finished.status).toBe("done");
+    // One time for both, or the list puts them in another order once saved.
+    const { updatedAt } = byId(changed, parent.id);
+    expect(finished.completedAt).toEqual(updatedAt);
+    expect(finished.updatedAt).toEqual(updatedAt);
     expect(byId(await api.list({}), done.id).updatedAt).toEqual(done.updatedAt);
   });
 

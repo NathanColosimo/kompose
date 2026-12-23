@@ -33,14 +33,16 @@ type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
 };
 
 /**
- * A device can send when it made a change, and its clock can be ahead. Then
- * the time is left out, or a task would be done tomorrow. A minute is let
- * through: clocks are never quite equal, and tasks changed together need the
- * one time they were sent with.
+ * When a change was made: a device can say so, and its clock can be ahead.
+ * Then it's now, or a task would be done tomorrow. A minute is let through:
+ * clocks are never quite equal, and tasks changed together need the one time
+ * they were sent with.
  */
 function timeOfChange(sent: Temporal.Instant | undefined) {
-  const latest = Temporal.Now.instant().add({ minutes: 1 });
-  return sent && Temporal.Instant.compare(sent, latest) > 0 ? undefined : sent;
+  const now = Temporal.Now.instant();
+  return sent && Temporal.Instant.compare(sent, now.add({ minutes: 1 })) <= 0
+    ? sent
+    : now;
 }
 
 function stripSystemManagedTaskFields<
@@ -877,7 +879,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   userId: string,
   next: Pick<
     TaskSelect,
-    "dueDate" | "id" | "parentTaskId" | "startDate" | "status"
+    "dueDate" | "id" | "parentTaskId" | "startDate" | "status" | "updatedAt"
   >,
   repeats: boolean,
   options: { completeOpenSubtasks?: boolean; moveSubtasksInside?: boolean }
@@ -914,12 +916,15 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
       ...(outside.includes(subtask) && moveSubtaskInsideParent(subtask, next)),
       ...(finish &&
         subtask.status !== "done" && {
-          completedAt: Temporal.Now.instant(),
+          completedAt: next.updatedAt,
           status: "done",
         }),
     };
     if (Object.keys(edit).length > 0) {
-      yield* dbUpdate(userId, subtask.id, edit);
+      yield* dbUpdate(userId, subtask.id, {
+        ...edit,
+        updatedAt: next.updatedAt,
+      });
       changed.push(subtask.id);
     }
   }
