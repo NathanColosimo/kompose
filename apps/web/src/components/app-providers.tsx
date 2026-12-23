@@ -75,26 +75,35 @@ export default function AppProviders({
     () => ({
       notifyError: (error: Error, failed?: FailedSave) => {
         if (failed) {
-          toast.custom(
-            (id) => (
-              <FailedSaveNotice
-                error={error}
-                failed={failed}
-                isWhole={isCommandBarRoute}
-                onClose={() => {
-                  toast.dismiss(id);
-                  // Elsewhere Sonner hands it back.
-                  if (isCommandBarRoute) {
-                    document
-                      .querySelector<HTMLInputElement>("[cmdk-input]")
-                      ?.focus();
-                  }
-                }}
-              />
-            ),
-            // Not even a swipe drops it: it holds what was typed.
-            { dismissible: false, duration: Number.POSITIVE_INFINITY }
-          );
+          const show = (shownId?: number | string) =>
+            toast.custom(
+              (id) => (
+                <FailedSaveNotice
+                  error={error}
+                  failed={failed}
+                  isWhole={isCommandBarRoute}
+                  onClose={() => {
+                    toast.dismiss(id);
+                    // Elsewhere Sonner hands it back.
+                    if (isCommandBarRoute) {
+                      document
+                        .querySelector<HTMLInputElement>("[cmdk-input]")
+                        ?.focus();
+                    }
+                  }}
+                  // Sonner measures a notice only when it's handed one, and
+                  // places the others by that.
+                  onToggle={() => show(id)}
+                />
+              ),
+              {
+                // Not even a swipe drops it: it holds what was typed.
+                dismissible: false,
+                duration: Number.POSITIVE_INFINITY,
+                id: shownId,
+              }
+            );
+          show();
         } else if (!isCommandBarRoute) {
           toast.error(errorMessage(error));
         }

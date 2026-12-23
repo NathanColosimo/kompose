@@ -19,12 +19,15 @@ export function FailedSaveNotice({
   failed,
   isWhole,
   onClose,
+  onToggle,
 }: {
   error: Error;
   failed: FailedSave;
   /** Has room to show all of it, always. */
   isWhole: boolean;
   onClose: () => void;
+  /** It opened or closed, so its height changed. */
+  onToggle: () => void;
 }) {
   const [isOpen, setOpen] = useState(isWhole);
   const { data: hasChanged } = useTasksQuery({
@@ -65,7 +68,10 @@ export function FailedSaveNotice({
         <Button
           aria-expanded={isOpen}
           aria-label="Show all"
-          onClick={() => setOpen(!isOpen)}
+          onClick={() => {
+            setOpen(!isOpen);
+            onToggle();
+          }}
           onMouseDown={keepFocus}
           size="icon-sm"
           variant="ghost"

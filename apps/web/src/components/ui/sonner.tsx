@@ -17,7 +17,7 @@ import { isPhoneAtom } from "@/state/sidebar";
  * has it is turned off then.
  */
 const NOTICE =
-  "bg-popover text-popover-foreground [&_button]:tap-row phone:min-h-12 flex min-h-9 w-full items-center gap-2 rounded-md border py-0.5 px-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag] has-[button]:pr-1 data-[front=false]:data-[expanded=false]:*:invisible data-[expanded=true]:[pointer-events:auto]! data-[expanded=true]:h-auto! data-[expanded=true]:opacity-100!";
+  "bg-popover text-popover-foreground [&_button]:tap-row phone:min-h-12 flex min-h-9 w-full items-center gap-2 rounded-md border py-0.5 px-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag] has-[button]:pr-1 data-[front=false]:data-[expanded=false]:*:invisible data-[expanded=true]:[pointer-events:auto]! data-[expanded=true]:h-auto! data-[expanded=true]:data-[removed=false]:opacity-100!";
 
 /**
  * In the app's header, left of its search field: the one place no editor opens
