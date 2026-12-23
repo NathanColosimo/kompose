@@ -984,6 +984,9 @@ function TaskFields({
         <Input
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
+          // It would underline "monday" and "8am" in a new task, which are read
+          // as its time.
+          spellCheck={editForm !== undefined}
           value={values.title}
         />
         {savedTitle !== undefined && (
