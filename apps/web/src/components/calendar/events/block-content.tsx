@@ -210,9 +210,10 @@ export function BlockContent({
             // split ordinary words like "re-view"). A word that still can't
             // fit breaks anywhere rather than being clipped.
             "[overflow-wrap:break-word] hyphens-manual",
-            // The narrowest has no room beside a task's checkbox.
+            // The narrowest has no room beside a task's checkbox: under it,
+            // where two lines fit (30 minutes, 45 with larger text).
             "@max-[5.5rem]/task:indent-5",
-            "@max-[4rem]/task:pt-4 @max-[4rem]/task:indent-0",
+            "[@container_task_(max-width:4rem)_and_(min-height:1.6rem)]:pt-4 [@container_task_(max-width:4rem)_and_(min-height:1.6rem)]:indent-0",
             titleClampClass(isTall, hasTwoTitleLines)
           )}
         >
