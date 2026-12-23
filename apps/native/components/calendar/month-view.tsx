@@ -24,7 +24,14 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, startTransition, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -292,6 +299,7 @@ function DayNumber({
  */
 const WeekRow = memo(function WeekRowInner({
   dayWidth,
+  hasDots,
   index,
   items,
   lines,
@@ -304,6 +312,7 @@ const WeekRow = memo(function WeekRowInner({
   weekKey,
 }: {
   dayWidth: number;
+  hasDots: boolean;
   index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
@@ -429,7 +438,7 @@ const WeekRow = memo(function WeekRowInner({
             className={`flex-1 flex-row justify-center gap-[3px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
             key={week[column]?.day}
           >
-            {dots.map((dot) =>
+            {(hasDots ? dots : []).map((dot) =>
               "task" in dot.item ? (
                 <Dot
                   color={taskMarkSwatch(dot.item.task)}
@@ -550,6 +559,9 @@ export function MonthView({
     }
   }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
+  // A day's list and the dots are hidden until a day is pressed, so when Month
+  // opens without a list they're drawn right after what shows.
+  const hasList = useDeferredValue(true, isOpen) || isOpen;
 
   /** The slot at the strip's left edge; between slots while it moves. */
   const position = useSharedValue(0);
@@ -860,6 +872,7 @@ export function MonthView({
                   >
                     <MonthPage
                       dayWidth={dayWidth}
+                      hasDots={hasList}
                       items={items}
                       lines={lines}
                       monthKey={page}
@@ -895,23 +908,25 @@ export function MonthView({
             listStyle,
           ]}
         >
-          <MonthDayList
-            bottomInset={tabBarHeight}
-            day={date}
-            dragDown={dragDown}
-            onClose={closeList}
-            onCreate={onCreate}
-            onOpenDay={onOpenDay}
-            onOpenEvent={onOpenEvent}
-            onOpenTask={onOpenTask}
-            onOpenWorkout={onOpenWorkout}
-            onToggleTask={onToggleTask}
-            planned={planned}
-            plannedThrough={lastLoadedDay(date)}
-            rows={dayRows}
-            today={today}
-            undated={undated}
-          />
+          {hasList ? (
+            <MonthDayList
+              bottomInset={tabBarHeight}
+              day={date}
+              dragDown={dragDown}
+              onClose={closeList}
+              onCreate={onCreate}
+              onOpenDay={onOpenDay}
+              onOpenEvent={onOpenEvent}
+              onOpenTask={onOpenTask}
+              onOpenWorkout={onOpenWorkout}
+              onToggleTask={onToggleTask}
+              planned={planned}
+              plannedThrough={lastLoadedDay(date)}
+              rows={dayRows}
+              today={today}
+              undated={undated}
+            />
+          ) : null}
         </Animated.View>
       </View>
     </Animated.View>
