@@ -29,7 +29,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -43,6 +42,7 @@ import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import { useSelectedTaskSaves } from "@/components/tasks/use-selected-task-saves";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -616,6 +616,9 @@ function TasksHeader({
   );
 }
 
+const dayChange = (startDate: Temporal.PlainDate | null) =>
+  startDate ? { startDate } : { startDate: null, startTime: null };
+
 export default function TasksScreen() {
   const refreshTint = useColor("refreshTint");
   const noticeRoom = useUndoNoticeRoom();
@@ -624,10 +627,9 @@ export default function TasksScreen() {
   const router = useRouter();
 
   const tasksQuery = useTasksQuery();
-  const { deleteTask, updateTask, updateTaskOrAsk } = useTaskMutations();
+  const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
-  const { mutate: update } = updateTask;
   const { mutate: remove } = deleteTask;
 
   const { tagsQuery } = useTags();
@@ -758,8 +760,9 @@ export default function TasksScreen() {
     });
   }
 
-  const { completeAll, completing, toggleDone } = useTaskTicks();
+  const { completing, toggleDone } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
+  const { removeSelected, updateSelected } = useSelectedTaskSaves();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -796,18 +799,13 @@ export default function TasksScreen() {
 
   // Outside `actions`: a callback that reaches into `actions` (as `onSchedule`
   // would) has the compiler build it again on every render, and every row too.
-  function moveTo(
-    task: Task,
-    startDate: Temporal.PlainDate | null,
+  function moveTo(task: Task, startDate: Temporal.PlainDate | null) {
     // A parent's new day can leave subtasks outside it, which asks first.
-    send = updateTaskOrAsk,
-    offersUndo: string | true = true
-  ) {
-    send({
+    updateTaskOrAsk({
       id: task.id,
-      offersUndo,
+      offersUndo: true,
       scope: "this",
-      task: startDate ? { startDate } : { startDate: null, startTime: null },
+      task: dayChange(startDate),
     });
   }
 
@@ -833,22 +831,21 @@ export default function TasksScreen() {
   // The bar works out `isOnAll`: a function here that its props call during
   // render has the compiler build `actions` again on every render.
   function tagSelected(tagId: string, isOnAll: boolean) {
-    setSelected(null);
-    const offersUndo = uuidv7();
-    for (const task of selectedTasks) {
-      const others = task.tags.flatMap((tag) =>
-        tag.id === tagId ? [] : [tag.id]
-      );
+    updateSelected(
+      "change",
       // A task that has the tag already, when adding, is left alone.
-      if (isOnAll || others.length === task.tags.length) {
-        update({
-          id: task.id,
-          offersUndo,
-          scope: "this",
-          task: { tagIds: isOnAll ? others : [...others, tagId] },
-        });
+      isOnAll
+        ? selectedTasks
+        : selectedTasks.filter(({ tags: on }) =>
+            on.every(({ id }) => id !== tagId)
+          ),
+      (task) => {
+        const others = task.tags.flatMap(({ id }) =>
+          id === tagId ? [] : [id]
+        );
+        return { tagIds: isOnAll ? others : [...others, tagId] };
       }
-    }
+    );
   }
 
   function deleteSelected() {
@@ -867,13 +864,7 @@ export default function TasksScreen() {
       [
         { style: "cancel", text: "Cancel" },
         {
-          onPress: () => {
-            setSelected(null);
-            const offersUndo = uuidv7();
-            for (const task of selectedTasks) {
-              remove({ id: task.id, offersUndo, scope: "this" });
-            }
-          },
+          onPress: () => removeSelected(selectedTasks),
           style: "destructive",
           text: "Delete",
         },
@@ -1007,21 +998,16 @@ export default function TasksScreen() {
       {selected ? (
         <SelectionBar
           canComplete={selectedTodo.length > 0}
-          onComplete={() => {
-            setSelected(null);
-            completeAll(selectedTodo);
-          }}
+          onComplete={() =>
+            updateSelected("complete", selectedTodo, () => ({ status: "done" }))
+          }
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}
-          onSchedule={(date) => {
-            setSelected(null);
+          onSchedule={(date) =>
             // One question can wait at a time, so tasks moved together
             // don't ask: the server refuses a parent it would have asked for.
-            const offersUndo = uuidv7();
-            for (const task of selectedTasks) {
-              moveTo(task, date, update, offersUndo);
-            }
-          }}
+            updateSelected("move", selectedTasks, () => dayChange(date))
+          }
           onTag={tagSelected}
           tags={tags}
           tasks={selectedTasks}

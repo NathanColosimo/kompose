@@ -1,22 +1,19 @@
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import {
-  useTaskMutations,
-  useTasksQuery,
-} from "@kompose/state/hooks/use-tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { View } from "react-native";
-import { uuidv7 } from "uuidv7";
 import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import { useSelectedTaskSaves } from "@/components/tasks/use-selected-task-saves";
 
 export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  const selected = useAtomValue(selectedTaskIdsAtom);
   const tasksQuery = useTasksQuery();
-  const { updateTask } = useTaskMutations();
+  const { updateSelected } = useSelectedTaskSaves();
   const tasks = (tasksQuery.data ?? []).filter((task) =>
     selected?.has(task.id)
   );
@@ -40,16 +37,7 @@ export default function PickDateScreen() {
       </Stack.Toolbar>
       <DayPicker
         onChange={(startDate) => {
-          const offersUndo = uuidv7();
-          for (const task of tasks) {
-            updateTask.mutate({
-              id: task.id,
-              offersUndo,
-              scope: "this",
-              task: { startDate },
-            });
-          }
-          setSelected(null);
+          updateSelected("move", tasks, () => ({ startDate }));
           router.back();
         }}
         today={today}
