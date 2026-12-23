@@ -199,6 +199,9 @@ export function FormScroll({
     <>
       <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
+        // iOS adds its own to ours, and on the first page after a launch they put
+        // the scroll bar in the middle of the page.
+        automaticallyAdjustsScrollIndicatorInsets={false}
         contentContainerClassName="gap-5 px-4 pt-1"
         // Leave room to scroll the title away in the content. Changing
         // contentInset as a checklist grows overwrites iOS's keyboard inset.
