@@ -367,9 +367,7 @@ export const TaskRow = React.memo(function TaskRowInner({
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
-  // A repeating task's day belongs to its series, so it moves from the
-  // editor, where the change can be scoped.
-  const canMove = !(isDone || isDayOfRepeat(task));
+  const canMove = !isDone;
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday
