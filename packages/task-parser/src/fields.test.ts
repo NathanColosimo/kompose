@@ -348,6 +348,7 @@ describe("whole days and ranges", () => {
     ["[T:party] [R:friday till 2pm]", "14:00:00", null],
     ["[T:party] [S:friday 10pm] [R:till 1am]", "22:00:00", 180],
     ["[T:repeat blood test] [S:friday 2pm] [R:till 3pm]", "14:00:00", 60],
+    ["[T:order repeat prescription] [R:friday till 2pm]", "14:00:00", null],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
@@ -365,6 +366,7 @@ describe("whole days and ranges", () => {
     "[T:gym] [S:friday mornings from 7] [R:till 8]",
     "[T:gym] [R:recurring friday till 2pm]",
     "[T:party repeating] [R:friday till 2pm]",
+    "[T:gym repeat] [R:friday till 2pm]",
   ])("%s repeats without saying how often", (marked) => {
     expect(fields(marked).recurrence).toMatchObject({ byDay: ["FR"] });
   });
