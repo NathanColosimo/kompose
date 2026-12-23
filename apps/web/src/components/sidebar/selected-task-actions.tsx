@@ -296,6 +296,7 @@ function SelectedTaskMenuItems({
   taskId: string;
 }) {
   const { isAllDone, schedule, todo, toggleDone } = useSelectedTaskActions();
+  const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const days = [
     { date: today, Icon: Sun, label: "Do today" },
@@ -312,7 +313,13 @@ function SelectedTaskMenuItems({
       </ContextMenuItem>
       {days
         .filter(({ date }) =>
-          todo.some(({ startDate }) => String(startDate) !== String(date))
+          todo.some(
+            (task) =>
+              String(task.startDate) !== String(date) ||
+              // Planned for today, with a time that's over.
+              (task.startTime &&
+                changesForDay(task, date, timeZone).startTime === null)
+          )
         )
         .map(({ date, Icon, label }) => (
           <ContextMenuItem key={label} onSelect={() => schedule(date)}>
