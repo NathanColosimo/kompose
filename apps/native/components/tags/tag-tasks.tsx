@@ -113,6 +113,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
               <TaskRow
                 actions={actions}
                 completing={completing.has(task.id)}
+                hasButtons
                 hiddenTagId={tag.id}
                 onShowButtons={showRowButtons}
                 search=""
