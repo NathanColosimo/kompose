@@ -59,7 +59,18 @@ describe("readEventTitle", () => {
       reading(
         "[F:remind me to] [T:have lunch with Ana] on [S:friday at 1pm] for [M:45m]"
       ).title
-    ).toBe("have lunch with Ana");
+    ).toBe("Have lunch with Ana");
+  });
+
+  test("starts the name with a capital, as a task's", () => {
+    expect(reading("[T:lunch with Sam] [S:friday]").title).toBe(
+      "Lunch with Sam"
+    );
+    expect(reading("[T:mom's birthday]").title).toBe("Mom's birthday");
+    expect(reading("[T:iPhone repair] [S:friday]").title).toBe("iPhone repair");
+    expect(reading("[T:https://example.com] [S:friday]").title).toBe(
+      "https://example.com"
+    );
   });
 
   test("sets the day, the start and the length, and keeps the rest as the title", () => {
@@ -322,11 +333,11 @@ describe("what an event's title says that a task's doesn't", () => {
   test("keeps context beside an explicit clock", () => {
     expect(reading("[T:walk] [S:after dinner at] [S:8]")).toMatchObject({
       start: "2026-12-02 20:00:00",
-      title: "walk after dinner",
+      title: "Walk after dinner",
     });
     expect(reading("[S:2026-12-15 lunch at 1pm]")).toMatchObject({
       start: "2026-12-15 13:00:00",
-      title: "lunch",
+      title: "Lunch",
     });
   });
 

@@ -19,9 +19,6 @@ const REPEATED_SEPARATOR_PATTERN =
 const SPACES_PATTERN = /\s+/gu;
 const MERIDIEM_DOT_PATTERN = /[ap]\.m$/iu;
 const LEADING_DIGIT_PATTERN = /^\d/u;
-const UPPER_START_PATTERN = /^\p{Lu}/u;
-const LOWER_START_PATTERN = /^\p{Ll}/u;
-const LOWER_WORD_PATTERN = /^\p{Ll}[^\p{Lu}\s]*(?:\s|$)/u;
 const EDGE_PATTERN =
   /^(?:[\s\-–—|/,;:&+@.•·>]|(?:and|or|then)\s)+|(?:[\s\-–—|/,;:&+@•·>]|\s(?:and|or|then|for|at|by|from|until|till|starting|due|every|before|on))+$/giu;
 
@@ -75,12 +72,7 @@ export function titleWithoutSpans(
     const whole = removed.find((span) => dropped.has(span.label));
     return whole ? titleInWhen(whole, day.toZonedDateTime(timeZone)) : "";
   }
-  // "Wednesday all day training" is "Training", but "lunch fri" stays
-  // "lunch", and "Friday iPhone repair" keeps its "iPhone".
-  return UPPER_START_PATTERN.test(text.trimStart()) &&
-    LOWER_WORD_PATTERN.test(tidy)
-    ? tidy.replace(LOWER_START_PATTERN, (letter) => letter.toUpperCase())
-    : tidy;
+  return tidy;
 }
 
 /** Spaces, brackets and joining words left where words were cut out. */

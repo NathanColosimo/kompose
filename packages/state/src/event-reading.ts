@@ -245,6 +245,9 @@ function endOf(
     : start.add(slot);
 }
 
+/** The first letter of a name, unless its word is a link or like "iPhone". */
+const LOWER_START_PATTERN = /^\p{Ll}(?=[\p{Ll}\p{M}'’-]*[,:;.!?]?(?:\s|$))/u;
+
 /**
  * `initial` with the day, time, length and repeat read from its title, and
  * the title without them. A reading that leaves no title isn't one, and `title` is null: "Lunch"
@@ -269,7 +272,12 @@ export function readEventTitle<Draft extends EventTimes>(
       dropped.add("U");
     }
   }
-  const title = titleWithoutSpans(read, dropped, initial.startDate, timeZone);
+  const title = titleWithoutSpans(
+    read,
+    dropped,
+    initial.startDate,
+    timeZone
+  ).replace(LOWER_START_PATTERN, (letter) => letter.toUpperCase());
   if (!title) {
     return { draft: initial, title: null };
   }
