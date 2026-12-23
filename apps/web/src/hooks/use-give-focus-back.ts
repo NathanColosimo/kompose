@@ -6,11 +6,13 @@ import { useRef } from "react";
  * leave with the focus nowhere: what last had it outside gets it back.
  */
 export function useGiveFocusBack() {
-  const cameFrom = useRef<HTMLElement | null>(null);
+  // All of them: an editor opened in the dialog is outside it too, and gone
+  // by the time the dialog closes.
+  const cameFrom = useRef<HTMLElement[]>([]);
   const rememberOutside = (event: FocusEvent<HTMLElement>) => {
     const other = event.relatedTarget;
     if (other instanceof HTMLElement && !event.currentTarget.contains(other)) {
-      cameFrom.current = other;
+      cameFrom.current.push(other);
     }
   };
   return {
@@ -19,8 +21,13 @@ export function useGiveFocusBack() {
     onBlur: rememberOutside,
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      cameFrom.current?.focus({ preventScroll: true });
-      cameFrom.current = null;
+      // An editor the dialog opened as it closed keeps the focus.
+      if (!document.activeElement?.closest('[data-slot="popover-content"]')) {
+        cameFrom.current
+          .findLast((element) => element.isConnected)
+          ?.focus({ preventScroll: true });
+      }
+      cameFrom.current = [];
     },
     onFocus: rememberOutside,
   };
