@@ -343,15 +343,6 @@ function TagRow({
           Delete &ldquo;{tag.name}&rdquo;?
         </span>
         <Button
-          autoFocus
-          onClick={() => setConfirmDelete(false)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          No
-        </Button>
-        <Button
           disabled={isDeletePending}
           onClick={handleDelete}
           size="xs"
@@ -359,6 +350,16 @@ function TagRow({
           variant="destructive"
         >
           {isDeletePending ? "…" : "Yes"}
+        </Button>
+        {/* Last, where the bin was: a double tap on it deletes nothing. */}
+        <Button
+          autoFocus
+          onClick={() => setConfirmDelete(false)}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          No
         </Button>
       </div>
     );
@@ -408,7 +409,8 @@ function TagRow({
         aria-label={`Delete tag ${tag.name}`}
         autoFocus={confirmDelete === false}
         className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 focus-visible:opacity-100"
-        // Without a key React keeps this element, and its focus, as "Yes".
+        // Without a key React keeps this element as "No": the focus wouldn't
+        // move, and a screen reader might not say where it is.
         key="delete"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
