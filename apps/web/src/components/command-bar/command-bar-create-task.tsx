@@ -55,6 +55,7 @@ function fallbackTitle(link: string): string {
 
 interface TaskDraft extends TaskFields {
   tags: TagOption[];
+  text: string;
 }
 
 /** The model's parse, or the plain text (links apart) until there is one. */
@@ -72,6 +73,7 @@ function draft(text: string, task: ParsedTask | null): TaskDraft {
     startDate: null,
     startTime: null,
     tags: [],
+    text,
     title: text.replace(URL_PATTERN, "").trim(),
   };
 }
@@ -82,7 +84,9 @@ function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
   return {
     durationMinutes:
       parsed.durationMinutes ?? (first ? getLinkDurationMinutes(first) : null),
-    title: parsed.title || first?.title || (url ? fallbackTitle(url) : ""),
+    // Read whole as a date or a tag ("Lunch tomorrow"), it's named as typed.
+    title:
+      parsed.title || first?.title || (url ? fallbackTitle(url) : parsed.text),
   };
 }
 
@@ -182,8 +186,7 @@ export function CommandBarCreateTask({
   const smartClassName = smartFieldClassName(magic.parse);
   const [resolving, startResolving] = useTransition();
 
-  // Links alone are enough to create a task — the title will come from metadata
-  const isValid = parsed.title.length > 0 || parsed.links.length > 0;
+  const isValid = text !== "";
 
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
