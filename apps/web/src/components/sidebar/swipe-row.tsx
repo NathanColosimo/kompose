@@ -151,6 +151,18 @@ export function SwipeRow({
     setSwipe(null);
   }
 
+  // Safari scrolls with a finger that isn't quite level, whatever touch-action
+  // says, unless its touchmove is prevented. React's own listener is passive.
+  function keepSwipe(area: HTMLElement | null) {
+    const prevent = (event: TouchEvent) => {
+      if (fingerRef.current?.swipe && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    area?.addEventListener("touchmove", prevent, { passive: false });
+    return () => area?.removeEventListener("touchmove", prevent);
+  }
+
   return (
     <div
       className={cn(
@@ -161,6 +173,7 @@ export function SwipeRow({
       onPointerDown={handleDown}
       onPointerMove={handleMove}
       onPointerUp={letGo}
+      ref={isPhone ? keepSwipe : undefined}
     >
       {swipe ? (
         <div
