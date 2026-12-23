@@ -260,11 +260,18 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
   );
 }
 
-const TASK_NOUN_PATTERN =
-  /^(?:(?:an?|another|new|the)\s+)*(?:item|reminder|task|to-?do)\b/iu;
-const NOUN_GOES_ON_PATTERN =
-  /^\s*(?:about|for|from|of|that|which|with|without)\b/iu;
-const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b/iu;
+const NOUN_GOES_ON = "about|for|from|of|that|which|with|without";
+/**
+ * "A task", "Task for", and nothing more. "Reminder for me to" and "reminder
+ * that" only ask, as "remind me" does.
+ */
+const TASK_NOUN_PATTERN = new RegExp(
+  `^(?!.*reminder\\s+that$)(?:(?:an?|another|new|the)\\s+)*(?:item|reminder|task|to-?do)(?<goesOn>\\s+(?:${NOUN_GOES_ON}))?$`,
+  "iu"
+);
+const NAME_GOES_ON_PATTERN = new RegExp(`^(?:${NOUN_GOES_ON})\\b`, "iu");
+/** Not "that's" and "that one", which start a remark of their own. */
+const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b(?!['’]|\s+one\b)/iu;
 const SAME_LINE_PATTERN = /^[^\S\n]*$/u;
 
 /**
@@ -276,21 +283,21 @@ function completesTitle(spans: Span[], index: number, text: string) {
   const span = spans[index];
   const previous = spans[index - 1];
   const next = spans[index + 1];
+  const beforeTitle =
+    span &&
+    next?.label === "T" &&
+    SAME_LINE_PATTERN.test(text.slice(span.end, next.start));
   if (span?.label === "F") {
-    const noun = TASK_NOUN_PATTERN.exec(span.text)?.[0];
+    const noun = beforeTitle && TASK_NOUN_PATTERN.exec(span.text);
     return (
-      next?.label === "T" &&
-      noun &&
-      NOUN_GOES_ON_PATTERN.test(text.slice(span.start + noun.length))
+      noun && (noun.groups?.goesOn || NAME_GOES_ON_PATTERN.test(next.text))
     );
   }
   return (
     span?.label === "D" &&
     previous?.label === "T" &&
     SAME_LINE_PATTERN.test(text.slice(previous.end, span.start)) &&
-    (CLAUSE_PATTERN.test(span.text) ||
-      (next?.label === "T" &&
-        SAME_LINE_PATTERN.test(text.slice(span.end, next.start))))
+    (beforeTitle || CLAUSE_PATTERN.test(span.text))
   );
 }
 
