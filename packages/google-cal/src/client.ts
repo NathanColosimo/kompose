@@ -897,23 +897,17 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("eventId", eventId);
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
-      case "this": {
-        // Preserve the occurrence identity and time bounds when cancelling an exception.
-        const { start, end, originalStartTime, recurringEventId } =
-          currentEvent;
+      case "this":
+        // Not an update, which replaces the event: it would lose its title,
+        // place, notes and guests as it's cancelled.
         return yield* Effect.tryPromise({
           try: () =>
-            client.calendars.events.update(eventId, {
+            client.calendars.events.patch(eventId, {
               calendarId,
               status: "cancelled",
-              start,
-              end,
-              ...(originalStartTime && { originalStartTime }),
-              ...(recurringEventId && { recurringEventId }),
             }),
           catch: (cause) => new GoogleApiError({ cause }),
         }).pipe(Effect.asVoid);
-      }
       case "all":
         return yield* Effect.tryPromise({
           try: () =>
