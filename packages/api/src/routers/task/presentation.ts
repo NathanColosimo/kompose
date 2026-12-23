@@ -98,7 +98,8 @@ function isTimeOver(
 
 /**
  * What planning a task for a day changes; null is the Inbox. It keeps its
- * time, unless that's over by now: it would stay under Overdue.
+ * time, unless that's over by now: it would stay under Overdue. A repeating
+ * task does stay there: without a time it'd be in no list the day after.
  */
 export function changesForDay(
   task: Task,
@@ -106,7 +107,8 @@ export function changesForDay(
   timeZone: string
 ): TaskChanges {
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return startDate && !isTimeOver({ ...task, startDate }, now)
+  return startDate &&
+    (task.seriesMasterId || !isTimeOver({ ...task, startDate }, now))
     ? { startDate }
     : { startDate, startTime: null };
 }
