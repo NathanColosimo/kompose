@@ -48,6 +48,9 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
  */
 const IN_ORDER = { id: "task-update" };
 
+/** More of it would push the reason out of a notice. */
+const LONG_TITLE = /^(?<start>.{40}).+$/su;
+
 /** Says which task failed: by then the hand is somewhere else. */
 function named(
   error: Error,
@@ -59,9 +62,7 @@ function named(
   if (!task) {
     return error;
   }
-  const all = task.title || "(No title)";
-  // A long one would push the reason out of the notice's two lines.
-  const title = all.length > 40 ? `${all.slice(0, 40)}…` : all;
+  const title = (task.title || "(No title)").replace(LONG_TITLE, "$<start>…");
   return new Error(`Couldn't ${verb} “${title}”. ${errorMessage(error)}`, {
     cause: error,
   });

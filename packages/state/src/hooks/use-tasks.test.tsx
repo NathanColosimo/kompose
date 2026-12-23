@@ -308,6 +308,24 @@ test("a tick that fails says of which task, and has no words to keep", async () 
   ]);
 });
 
+test("a failed tick shortens a long title, and never through an emoji", async () => {
+  const notifyError = mock();
+  const client = await renderRow(
+    () => Promise.reject(new Error("offline")),
+    notifyError
+  );
+  const title = `${"a".repeat(39)}🎉 and more`;
+  client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door", title }]);
+  await act(async () => {
+    await updateTask
+      .mutateAsync({ id: "door", scope: "this", task: { status: "done" } })
+      .catch(() => undefined);
+  });
+  expect(notifyError.mock.lastCall?.[0].message).toBe(
+    `Couldn't save “${"a".repeat(39)}🎉…”. offline`
+  );
+});
+
 const edit = (id: string, task: TaskUpdateVariables["task"]) =>
   updateTask.mutateAsync({ id, scope: "this", task });
 /** As an editor does. */

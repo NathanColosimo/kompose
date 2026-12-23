@@ -27,9 +27,9 @@ const NOTICE =
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const isPhone = useAtomValue(isPhoneAtom);
-  // 21px above a phone's bar are for the line that says the connection is lost.
-  // Always, or a notice would move when that comes or goes.
-  const offset = { bottom: 27, left: 12, right: 12, top: 1 };
+  // Over a phone's bar there's room for the line that says the connection is
+  // lost. Always, or a notice would move when that comes or goes.
+  const offset = { bottom: "1.6875rem", left: 12, right: 12, top: 1 };
 
   return (
     <Sonner

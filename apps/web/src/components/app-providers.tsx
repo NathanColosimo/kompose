@@ -120,8 +120,9 @@ export default function AppProviders({
       {showReactQueryDevtools ? <ReactQueryDevtools /> : null}
       {isCommandBarRoute ? null : (
         // Radix would take a press on a toast for one outside an open editor
-        // and close it, and would ignore one while the command bar is open.
-        <DismissableLayer.Branch className="pointer-events-auto">
+        // and close it, and would ignore one while the command bar is open. Not
+        // with the class, which is turned off then.
+        <DismissableLayer.Branch style={{ pointerEvents: "auto" }}>
           <Toaster />
         </DismissableLayer.Branch>
       )}
