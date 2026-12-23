@@ -284,11 +284,20 @@ export function useTaskMutations() {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
-      queryClient.setQueryData<Task[]>(
-        TASKS_QUERY_KEY,
-        // The server deletes a task's subtasks with it.
-        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
-      );
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
+        const deleted = old?.find((t) => t.id === id);
+        return (
+          old
+            // The server deletes a task's subtasks with it.
+            ?.filter((t) => t.id !== id && t.parentTaskId !== id)
+            // And gives a deleted first day's repeat to the others.
+            .map((t) =>
+              deleted && t.seriesMasterId === id
+                ? { ...t, recurrence: deleted.recurrence }
+                : t
+            )
+        );
+      });
 
       return { previousTasks };
     },

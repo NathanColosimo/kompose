@@ -12,6 +12,7 @@ import { Temporal } from "temporal-polyfill";
 import type z from "zod";
 import type {
   CreateTaskInput,
+  DeleteScope,
   listTasksParamsSchema,
   Task,
   TaskChanges,
@@ -28,7 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
   let updateFollowing: (id: string, task: TaskChanges) => Promise<Task[]>;
-  let remove: (id: string) => Promise<unknown>;
+  let remove: (id: string, scope: DeleteScope) => Promise<unknown>;
   /** As "Only this occurrence" once left a series' first day. */
   let loseRepeat: (id: string) => Promise<unknown>;
   let search: (query: string) => Promise<Task[]>;
@@ -115,8 +116,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         .update(taskTable)
         .set({ recurrence: null })
         .where(eq(taskTable.id, taskId));
-    remove = (taskId) =>
-      call(taskRouter.delete, { id: taskId, scope: "this" }, { context });
+    remove = (taskId, scope) =>
+      call(taskRouter.delete, { id: taskId, scope }, { context });
     search = (query) =>
       call(taskRouter.list, { params: { query } }, { context });
     cleanUp = async () => {
@@ -270,15 +271,36 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       ]);
     });
 
-    test("keeps every day when one is edited after the first was deleted", async () => {
-      const before = await days();
-      await remove(on("2026-12-01", before).id);
-      await updateFollowing(on("2026-12-03", before).id, {
+    test("gives its repeat to the other days when the first is deleted", async () => {
+      const [first, ...others] = await days();
+      if (!first) {
+        throw new Error("The series has no first day");
+      }
+      const { recurrence } = first;
+      await remove(first.id, "this");
+      expect(await days()).toEqual(
+        others.map((task) => ({ ...task, recurrence }))
+      );
+
+      // The apps send the repeat back with every other edit.
+      await updateFollowing(on("2026-12-03", others).id, {
         durationMinutes: 45,
-        recurrence: null,
+        recurrence,
       });
       expect((await days()).map((task) => task.durationMinutes)).toEqual([
         30, 45, 45, 45,
+      ]);
+    });
+
+    test("gives its repeat to an earlier day when the first was moved past it", async () => {
+      const before = await days();
+      const first = on("2026-12-01", before);
+      await update(first.id, {
+        startDate: Temporal.PlainDate.from("2026-12-04"),
+      });
+      await remove(on("2026-12-03", before).id, "following");
+      expect(await days()).toMatchObject([
+        { recurrence: first.recurrence, startDate: before[1]?.startDate },
       ]);
     });
 

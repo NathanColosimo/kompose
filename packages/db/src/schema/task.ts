@@ -113,7 +113,7 @@ export const taskTable = pgTable(
       (): AnyPgColumn => taskTable.id,
       { onDelete: "cascade" }
     ),
-    /** Stored on the series master only. */
+    /** On the series master only or, once that's deleted, on every day left. */
     recurrence: jsonb("recurrence").$type<TaskRecurrence | null>(),
 
     /** Points to the master task of the series. null=non-recurring, self=master, other=occurrence */

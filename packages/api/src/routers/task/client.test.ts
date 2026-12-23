@@ -74,28 +74,13 @@ const saveFollowing = (
     title: "After",
   });
 
-/** The tasks after an edit to the one with `editedId`. */
-const saveEdit = (
+/** The tasks after an edit to the one with `editedId`. The first has a tag. */
+async function saveEdit(
   before: TaskSelect[],
   editedId: string,
   changes: TaskChanges,
   // As the apps send it.
   scope: UpdateScope = before[0]?.seriesMasterId ? "following" : "this"
-) =>
-  withTasks(before, (service) =>
-    service.updateTask("user", editedId, changes, scope, {})
-  );
-
-/** The tasks after `act`. The first one has a tag. */
-async function withTasks(
-  before: TaskSelect[],
-  act: (
-    service: Effect.Success<typeof TaskService.make>
-  ) => Effect.Effect<
-    unknown,
-    unknown,
-    Context.Service.Identifier<typeof Database>
-  >
 ) {
   let rows = [...before];
   stored = () => rows;
@@ -198,7 +183,7 @@ async function withTasks(
   await Effect.runPromise(
     Effect.gen(function* () {
       const service = yield* TaskService.make;
-      yield* act(service);
+      yield* service.updateTask("user", editedId, changes, scope, {});
     }).pipe(
       // The fake implements only the Drizzle operations used by these service paths.
       Effect.provideService(
@@ -499,19 +484,6 @@ test.each<{
     expect(days(rows)).toEqual(after);
   }
 );
-
-test("Deleting only the done task that leads a series leaves the later days, which still change together", async () => {
-  const left = await withTasks(await doneFirst(), (service) =>
-    service.deleteTask("user", "first", "this")
-  );
-  expect(days(left)).toEqual(later);
-  // The editors find no pattern any more, and send none.
-  const changes = { recurrence: null, title: "After" };
-  const rows = await saveEdit(left, String(left[0]?.id), changes, "following");
-  expect(lines(rows)).toEqual(
-    later.map((day) => `${day.replace(" ", " After ")} `)
-  );
-});
 
 test("A cleared pattern takes a task sent back whole out of its series", async () => {
   const [first] = await saveFollowing(null, "todo", undefined, {
