@@ -313,6 +313,8 @@ A webhook subscription keeps both, and they are not interchangeable
   isn't higher because Google's Calendar API refuses an account after 600 a
   minute, and the apps don't wait that refusal out.
 - `mapsRateLimit`: 20 a minute, on Maps search, on top of the global one.
+- `signInRateLimit`: 5 a minute, on connecting a plugin with a typed
+  password, on top of the global one.
 
 The apps wait as long as `Retry-After` says, up to the full minute, before
 they ask again. A refused save looks saved until then.

@@ -1,6 +1,7 @@
 import { redis } from "@kompose/redis";
 import { ratelimit } from "@orpc/ratelimit";
 import { BaseRedisRateLimiter } from "@orpc/ratelimit/base-redis";
+import { ORPCError } from "@orpc/server";
 import type { User } from "better-auth";
 
 class RedisRateLimiter extends BaseRedisRateLimiter {
@@ -32,6 +33,16 @@ const mapsLimiter = new RedisRateLimiter({
   window: 60_000,
 });
 
+/**
+ * Cronometer locks an account after a few refused sign-ins, so more tries help
+ * nobody.
+ */
+const signInLimiter = new RedisRateLimiter({
+  maxRequests: 5,
+  prefix: "orpc:ratelimit:sign-in:",
+  window: 60_000,
+});
+
 /** The global rate limit. `authed` (index.ts) runs it after `requireAuth` for every router. */
 export const globalRateLimit = ratelimit<{ user: User }, unknown>({
   key: ({ context }) => context.user.id,
@@ -41,4 +52,15 @@ export const globalRateLimit = ratelimit<{ user: User }, unknown>({
 export const mapsRateLimit = ratelimit<{ user: User }, unknown>({
   key: ({ context }) => context.user.id,
   limiter: mapsLimiter,
+});
+
+/** For a route that signs in to another service with what the user typed. */
+export const signInRateLimit = ratelimit<{ user: User }, unknown>({
+  // Not a 429: the apps wait that out, and the form would say nothing.
+  error: () =>
+    new ORPCError("BAD_REQUEST", {
+      message: "Too many tries. Wait a minute, then try again.",
+    }),
+  key: ({ context }) => context.user.id,
+  limiter: signInLimiter,
 });
