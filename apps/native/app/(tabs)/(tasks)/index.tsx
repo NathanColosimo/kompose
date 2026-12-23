@@ -1,6 +1,8 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { useSaveTogether } from "@kompose/state/hooks/use-save-together";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -42,7 +44,6 @@ import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
-import { useSelectedTaskSaves } from "@/components/tasks/use-selected-task-saves";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
@@ -616,9 +617,6 @@ function TasksHeader({
   );
 }
 
-const dayChange = (startDate: Temporal.PlainDate | null) =>
-  startDate ? { startDate } : { startDate: null, startTime: null };
-
 export default function TasksScreen() {
   const refreshTint = useColor("refreshTint");
   const noticeRoom = useUndoNoticeRoom();
@@ -762,7 +760,7 @@ export default function TasksScreen() {
 
   const { completing, toggleDone } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
-  const { removeSelected, updateSelected } = useSelectedTaskSaves();
+  const { deleteTogether, updateTogether } = useSaveTogether();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const selectedTasks = selected
@@ -805,7 +803,7 @@ export default function TasksScreen() {
       id: task.id,
       offersUndo: true,
       scope: "this",
-      task: dayChange(startDate),
+      task: startDate ? { startDate } : { startDate: null, startTime: null },
     });
   }
 
@@ -831,7 +829,8 @@ export default function TasksScreen() {
   // The bar works out `isOnAll`: a function here that its props call during
   // render has the compiler build `actions` again on every render.
   function tagSelected(tagId: string, isOnAll: boolean) {
-    updateSelected(
+    setSelected(null);
+    updateTogether(
       "change",
       // A task that has the tag already, when adding, is left alone.
       isOnAll
@@ -864,7 +863,10 @@ export default function TasksScreen() {
       [
         { style: "cancel", text: "Cancel" },
         {
-          onPress: () => removeSelected(selectedTasks),
+          onPress: () => {
+            setSelected(null);
+            deleteTogether(selectedTasks);
+          },
           style: "destructive",
           text: "Delete",
         },
@@ -997,17 +999,22 @@ export default function TasksScreen() {
       />
       {selected ? (
         <SelectionBar
-          canComplete={selectedTodo.length > 0}
-          onComplete={() =>
-            updateSelected("complete", selectedTodo, () => ({ status: "done" }))
-          }
+          hasTodo={selectedTodo.length > 0}
+          onComplete={() => {
+            setSelected(null);
+            updateTogether("complete", selectedTodo, () => ({
+              status: "done",
+            }));
+          }}
           onDelete={deleteSelected}
           onPickDate={() => router.push("/pick-date")}
-          onSchedule={(date) =>
-            // One question can wait at a time, so tasks moved together
-            // don't ask: the server refuses a parent it would have asked for.
-            updateSelected("move", selectedTasks, () => dayChange(date))
-          }
+          // What is done stays on its day.
+          onSchedule={(date) => {
+            setSelected(null);
+            updateTogether("move", selectedTodo, (task) =>
+              changesForDay(task, date, timeZone)
+            );
+          }}
           onTag={tagSelected}
           tags={tags}
           tasks={selectedTasks}

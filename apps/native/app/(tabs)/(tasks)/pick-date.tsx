@@ -1,21 +1,24 @@
+import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { useSaveTogether } from "@kompose/state/hooks/use-save-together";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
+import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
-import { useSelectedTaskSaves } from "@/components/tasks/use-selected-task-saves";
 
 export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const selected = useAtomValue(selectedTaskIdsAtom);
+  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const tasksQuery = useTasksQuery();
-  const { updateSelected } = useSelectedTaskSaves();
-  const tasks = (tasksQuery.data ?? []).filter((task) =>
-    selected?.has(task.id)
+  const { updateTogether } = useSaveTogether();
+  // What is done stays on its day.
+  const tasks = (tasksQuery.data ?? []).filter(
+    (task) => selected?.has(task.id) && task.status !== "done"
   );
 
   return (
@@ -37,7 +40,10 @@ export default function PickDateScreen() {
       </Stack.Toolbar>
       <DayPicker
         onChange={(startDate) => {
-          updateSelected("move", tasks, () => ({ startDate }));
+          setSelected(null);
+          updateTogether("move", tasks, (task) =>
+            changesForDay(task, startDate, getSystemTimeZone())
+          );
           router.back();
         }}
         today={today}

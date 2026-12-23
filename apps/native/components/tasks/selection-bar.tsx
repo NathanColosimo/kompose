@@ -43,7 +43,7 @@ const DAY_ICONS = {
  * iOS has turned frame layout off on it. Render the bar after the list.
  */
 export function SelectionBar({
-  canComplete,
+  hasTodo,
   onComplete,
   onDelete,
   onPickDate,
@@ -53,7 +53,8 @@ export function SelectionBar({
   tasks,
   today,
 }: {
-  canComplete: boolean;
+  /** Some of `tasks` aren't done, so can be completed or moved. */
+  hasTodo: boolean;
   onComplete: () => void;
   onDelete: () => void;
   onPickDate: () => void;
@@ -90,7 +91,7 @@ export function SelectionBar({
               <Menu
                 label={<Text modifiers={label(SHARES.schedule)}>Schedule</Text>}
                 // Today first from the top, not first from the bar.
-                modifiers={[menuOrder("fixed"), disabled(!hasTasks)]}
+                modifiers={[menuOrder("fixed"), disabled(!hasTodo)]}
               >
                 {scheduleDays(today).map((day) => (
                   <Button
@@ -128,7 +129,7 @@ export function SelectionBar({
                   );
                 })}
               </Menu>
-              <Button modifiers={[disabled(!canComplete)]} onPress={onComplete}>
+              <Button modifiers={[disabled(!hasTodo)]} onPress={onComplete}>
                 <Text modifiers={label(SHARES.complete)}>Complete</Text>
               </Button>
               <Button

@@ -26,7 +26,6 @@ export async function saveAll(
   if (!first) {
     return;
   }
-  const { reason } = first;
   const title = `Couldn't ${verb} ${
     failed.length > MAX_NAMED
       ? `${failed.length} of ${sent.length} tasks`
@@ -34,6 +33,7 @@ export async function saveAll(
   }`;
   // What the server refused, it would refuse again.
   const again = failed.filter((failure) => !isRefused(failure.reason));
+  const { reason } = again[0] ?? first;
   if (again.length > 0) {
     const tasks = again.map(({ task }) => task);
     notifyError?.(reason, {

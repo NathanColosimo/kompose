@@ -37,6 +37,7 @@ test("says once which of several failed, and sends only those again", async () =
   const { sent, told } = await save(answers);
   expect(told).toHaveLength(1);
   expect(told[0]?.failed?.title).toBe("Couldn't complete “Rent”, “Milk”");
+  expect(told[0]?.error).toBe(offline);
   answers.Milk = undefined;
   await told[0]?.failed?.tryAgain();
   // Not Rent: the server would refuse it again.
