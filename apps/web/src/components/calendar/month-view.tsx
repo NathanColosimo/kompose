@@ -25,7 +25,7 @@ import {
   nextPlannedDays,
   weekBars,
 } from "@kompose/state/month-grid";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { formatDayLabel, weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
@@ -85,8 +85,10 @@ export function MonthView() {
   const [isListWanted, setListWanted] = useState(false);
   const isListOpen = isPhone || isListWanted;
 
-  const { onSwipe, pages, slot, stripRef } = usePager();
   const monthKey = selected.toPlainYearMonth().toString();
+  const { onSwipe, pages, slot, stripRef } = usePager((offset) =>
+    Temporal.PlainYearMonth.from(monthKey).add({ months: offset }).toString()
+  );
   const months = useMemo(
     () =>
       pages.map(({ offset, slot: pageSlot }) => {
@@ -97,14 +99,22 @@ export function MonthView() {
       }),
     [monthKey, pages]
   );
-  // Loaded with everything the months one swipe away show.
-  const firstDay = (months[1] ?? months[0])?.weeks[0]?.[0] ?? selected;
-  const lastDay =
-    (months.at(-2) ?? months[0])?.weeks.at(-1)?.at(-1) ?? selected;
-  const windows = useMemo(
-    () => monthWindows(firstDay, lastDay, timeZone),
-    [firstDay, lastDay, timeZone]
-  );
+  // Loaded with everything the months one swipe away show, also while they
+  // aren't drawn: the list under the grid tells how far it knows.
+  const { lastDay, windows } = useMemo(() => {
+    const gridStart = (offset: number) =>
+      weekOf(
+        Temporal.PlainYearMonth.from(monthKey)
+          .add({ months: offset })
+          .toPlainDate({ day: 1 })
+      );
+    const swipes = isPhone ? 1 : 0;
+    const last = gridStart(swipes).add({ days: MONTH_WEEKS * 7 - 1 });
+    return {
+      lastDay: last,
+      windows: monthWindows(gridStart(-swipes), last, timeZone),
+    };
+  }, [isPhone, monthKey, timeZone]);
   const { items } = useDayItems(windows);
 
   // How many bars a day has room for, from the weeks' drawn height.

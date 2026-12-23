@@ -84,11 +84,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }[]
   >([]);
   const visibleDays = pins[0]?.days ?? days;
-  const { isAtRest, onSwipe, pages, slot, stripRef } = usePager();
   const daysAt = ({ offset }: { offset: number }) =>
     offset
       ? visibleDays.map((day) => day.add({ days: offset * visibleDays.length }))
       : visibleDays;
+  const { isAtRest, onSwipe, pages, slot, stripRef } = usePager((offset) =>
+    String(daysAt({ offset })[0])
+  );
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
   // Event creation context for click-and-drag

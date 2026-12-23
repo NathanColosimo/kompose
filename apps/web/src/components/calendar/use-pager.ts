@@ -24,9 +24,9 @@ export const PAGE_CLASS = "phone:w-full phone:snap-start phone:snap-always";
  * On a phone the days, or the months, are pages of a strip that the browser
  * scrolls and snaps. A page keeps its place in it, so turning one never sets
  * the scroll, which would stop the finger's. A date picked elsewhere takes the
- * place in view.
+ * place in view. `pageAt` names the page so many pages from the one in view.
  */
-export function usePager() {
+export function usePager(pageAt: (offset: number) => string) {
   const isPhone = useAtomValue(isPhoneAtom);
   const turnPage = useSetAtom(turnPageAtom);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -38,8 +38,13 @@ export function usePager() {
   // Safari takes half a second for the rest of the way, and the next swipe
   // would find no page.
   const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
-  // Late only to a phone: on a wide window more pages would stand in a pile.
-  const drawsAround = useDeferredValue(isPhone, false) && isPhone;
+  const isAtRest = slot === restSlot;
+  // The page the strip starts with. A swipe keeps it; ‹ ›, Today and another
+  // day count don't. They are answered with the page in view alone, and those
+  // around it follow, as on load. None on a wide window: they'd be a pile.
+  const start = isPhone ? pageAt(-slot) : null;
+  const isAnswered = useDeferredValue(start, null) === start;
+  const drawsAround = isPhone && (isAnswered || !isAtRest);
   const around = drawsAround ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
     const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
@@ -84,5 +89,5 @@ export function usePager() {
     }
   };
 
-  return { isAtRest: slot === restSlot, onSwipe, pages, slot, stripRef };
+  return { isAtRest, onSwipe, pages, slot, stripRef };
 }
