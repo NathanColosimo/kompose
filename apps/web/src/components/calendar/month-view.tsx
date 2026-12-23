@@ -91,11 +91,11 @@ export function MonthView() {
   );
   const months = useMemo(
     () =>
-      pages.map(({ offset, slot: pageSlot }) => {
+      pages.map(({ isDrawn, offset, slot: pageSlot }) => {
         const month = Temporal.PlainYearMonth.from(monthKey).add({
           months: offset,
         });
-        return { month, pageSlot, weeks: monthGridWeeks(month) };
+        return { isDrawn, month, pageSlot, weeks: monthGridWeeks(month) };
       }),
     [monthKey, pages]
   );
@@ -201,7 +201,17 @@ export function MonthView() {
         onScroll={onSwipe}
         ref={stripRef}
       >
-        {months.map(({ month, pageSlot, weeks }) => {
+        {months.map(({ isDrawn, month, pageSlot, weeks }) => {
+          const left = `${pageSlot * 100}%`;
+          if (!isDrawn) {
+            return (
+              <div
+                className={cn(PAGE_CLASS, "relative col-start-1 row-start-1")}
+                key={pageSlot}
+                style={{ left }}
+              />
+            );
+          }
           const inView = pageSlot === slot;
           const opensOn = inView ? selected : monthDate(month, today);
           return (
@@ -222,7 +232,7 @@ export function MonthView() {
               )}
               inert={!inView}
               key={pageSlot}
-              style={{ left: `${pageSlot * 100}%` }}
+              style={{ left }}
             >
               <thead className="block">
                 <tr className="grid grid-cols-7 border-b">

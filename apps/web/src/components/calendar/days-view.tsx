@@ -29,7 +29,7 @@ import {
 import { columnsForDay } from "./event-position";
 import { keyboardCreateStart } from "./keyboard-create-start";
 import { useDayItems } from "./use-day-items";
-import { STRIP_CLASS, usePager } from "./use-pager";
+import { PAGE_CLASS, STRIP_CLASS, usePager } from "./use-pager";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -248,6 +248,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         ref={stripRef}
       >
         {pages.map((page) => {
+          const left = `${page.slot * 100}%`;
+          if (!page.isDrawn) {
+            return (
+              <div
+                className={cn(PAGE_CLASS, "absolute inset-y-0")}
+                key={page.slot}
+                style={{ left }}
+              />
+            );
+          }
           const inView = page.slot === slot;
           return (
             <DaysPage
@@ -259,7 +269,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={items}
               key={page.slot}
-              left={`${page.slot * 100}%`}
+              left={left}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {

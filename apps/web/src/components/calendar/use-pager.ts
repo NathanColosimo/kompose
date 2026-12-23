@@ -40,16 +40,18 @@ export function usePager(pageAt: (offset: number) => string) {
   const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
   const isAtRest = slot === restSlot;
   // The page the strip starts with. A swipe keeps it; ‹ ›, Today and another
-  // day count don't. They are answered with the page in view alone, and those
-  // around it follow, as on load. None on a wide window: they'd be a pile.
+  // day count don't. They are answered with the page in view alone. Those
+  // around it are empty until they follow, as on load, so that a finger finds
+  // room to swipe. None on a wide window: they'd be a pile.
   const start = isPhone ? pageAt(-slot) : null;
   const isAnswered = useDeferredValue(start, null) === start;
-  const drawsAround = isPhone && (isAnswered || !isAtRest);
-  const around = drawsAround ? PAGES_AROUND : 0;
+  const drawsAround = isAnswered || !isAtRest;
+  const around = isPhone ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
-    const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
+    const pageSlot = (isPhone ? nearSlot : slot) - around + index;
     // How many pages it is from the one in view.
-    return { offset: pageSlot - slot, slot: pageSlot };
+    const offset = pageSlot - slot;
+    return { isDrawn: drawsAround || !offset, offset, slot: pageSlot };
   });
 
   const placeStrip = useEffectEvent(() => {
