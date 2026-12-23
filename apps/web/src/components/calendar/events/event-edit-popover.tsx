@@ -2613,6 +2613,9 @@ export function EventEditForm({
   const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
+  const startDay = watchedValues.startDate
+    ? pickerDateToTemporal(watchedValues.startDate)
+    : null;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
   // Any editable event can repeat, a one-off one included. While an
   // occurrence's pattern loads, the control waits: a change made before it
@@ -2759,20 +2762,25 @@ export function EventEditForm({
           name="endDate"
           render={({ field }) => (
             <DatePicker
-              from={
-                watchedValues.startDate
-                  ? pickerDateToTemporal(watchedValues.startDate)
-                  : null
-              }
+              // From 10 PM to 2 AM, it can't end on the day it starts.
+              from={startDay?.add({
+                days: endTimeValue < startTimeValue ? 1 : 0,
+              })}
               onPick={(date) => {
-                const clamped = clampToStartIfNeeded(
-                  watchedValues.startDate ?? null,
-                  temporalToPickerDate(date)
-                );
-                editWhen(() => {
-                  field.onChange(clamped.end);
-                  setValue("startDate", clamped.start, { shouldDirty: true });
-                });
+                if (
+                  startDay &&
+                  field.value &&
+                  Temporal.PlainDate.compare(date, startDay) < 0
+                ) {
+                  // An end before the start takes the start along.
+                  moveStart({
+                    date: startDay.add(
+                      pickerDateToTemporal(field.value).until(date)
+                    ),
+                  });
+                  return;
+                }
+                editWhen(() => field.onChange(temporalToPickerDate(date)));
               }}
               value={field.value ? pickerDateToTemporal(field.value) : null}
             >

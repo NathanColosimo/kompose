@@ -51,6 +51,27 @@ export function DatePicker({
       onClear?.();
     }
     setOpen(false);
+    // A double click's second press lands beside the picker that has closed. It
+    // would close the editor under it, or start an event in the grid.
+    const signal = AbortSignal.timeout(500);
+    for (const type of ["pointerdown", "mousedown", "click"] as const) {
+      window.addEventListener(
+        type,
+        (event) => {
+          if (
+            event.target instanceof Element &&
+            !event.target.closest('[role="dialog"]')
+          ) {
+            event.stopPropagation();
+            if (type === "mousedown") {
+              // Losing the focus closes the editor too.
+              event.preventDefault();
+            }
+          }
+        },
+        { capture: true, signal }
+      );
+    }
   };
 
   return (
@@ -71,7 +92,12 @@ export function DatePicker({
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-auto gap-0 overflow-y-auto p-0"
       >
-        <DayChoices days={days} onPick={pick} selected={value} />
+        <DayChoices
+          days={days}
+          month={value ?? from}
+          onPick={pick}
+          selected={value}
+        />
       </PopoverContent>
     </Popover>
   );
@@ -80,14 +106,17 @@ export function DatePicker({
 /** Near days by name, then a month with every other day. */
 export function DayChoices({
   days,
+  month,
   onPick,
   selected,
 }: {
   days: readonly ReturnType<typeof scheduleDays>[number][];
+  /** A day in the month to open on, instead of today's. */
+  month?: Temporal.PlainDate | null;
   onPick: (date: Temporal.PlainDate | null) => void;
   selected: Temporal.PlainDate | null;
 }) {
-  const selectedDate = selected ? temporalToPickerDate(selected) : undefined;
+  const today = useAtomValue(todayPlainDateAtom);
   return (
     <>
       {days.length > 0 ? (
@@ -97,7 +126,6 @@ export function DayChoices({
               className="justify-between font-normal"
               key={label}
               onClick={() => onPick(date)}
-              size="sm"
               type="button"
               variant="ghost"
             >
@@ -116,12 +144,12 @@ export function DayChoices({
         </div>
       ) : null}
       <Calendar
-        // Opens on the month of the day picked, not today's.
-        defaultMonth={selectedDate}
+        defaultMonth={month ? temporalToPickerDate(month) : undefined}
         mode="single"
         onSelect={(date) => onPick(pickerDateToTemporal(date))}
         required
-        selected={selectedDate}
+        selected={selected ? temporalToPickerDate(selected) : undefined}
+        today={temporalToPickerDate(today)}
       />
     </>
   );
