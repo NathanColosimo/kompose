@@ -48,8 +48,8 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
  */
 const IN_ORDER = { id: "task-update" };
 
-/** More of it would push the reason out of a notice. */
-const LONG_TITLE = /^(?<start>.{40}).+$/su;
+/** With more of it, and the longest reason, a notice takes three lines. */
+const LONG_TITLE = /^(?<start>.{25}).+$/su;
 
 /** Says which task failed: by then the hand is somewhere else. */
 function named(

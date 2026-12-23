@@ -314,7 +314,7 @@ test("a failed tick shortens a long title, and never through an emoji", async ()
     () => Promise.reject(new Error("offline")),
     notifyError
   );
-  const title = `${"a".repeat(39)}🎉 and more`;
+  const title = `${"a".repeat(24)}🎉 and more`;
   client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door", title }]);
   await act(async () => {
     await updateTask
@@ -322,7 +322,7 @@ test("a failed tick shortens a long title, and never through an emoji", async ()
       .catch(() => undefined);
   });
   expect(notifyError.mock.lastCall?.[0].message).toBe(
-    `Couldn't save “${"a".repeat(39)}🎉…”. offline`
+    `Couldn't save “${"a".repeat(24)}🎉…”. offline`
   );
 });
 
