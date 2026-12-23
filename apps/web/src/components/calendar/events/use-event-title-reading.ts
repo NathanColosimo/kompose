@@ -59,10 +59,10 @@ export function useEventTitleReading({
         }
       }
       applied.current = read && { text: read.text, title };
-      // A capital letter alone isn't worth showing.
-      setReadTitle(
-        title?.toLowerCase() === read?.text.toLowerCase() ? null : title
-      );
+      // A capital letter alone isn't worth showing. (A `?.` inside a `?:`
+      // makes React Compiler skip the hook.)
+      const isAsTyped = title?.toLowerCase() === read?.text.toLowerCase();
+      setReadTitle(isAsTyped ? null : title);
     },
     [getValues, setValue, timeZone, when]
   );
