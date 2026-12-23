@@ -238,9 +238,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   return (
     <>
-      {/* On a phone a sideways swipe goes to the next days. */}
+      {/* On a phone a sideways swipe goes to the next days. Safari
+          would select their text under a held finger; a mouse still can. */}
       <div
-        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full"
+        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
         onScroll={onSwipe}
         ref={stripRef}
       >
