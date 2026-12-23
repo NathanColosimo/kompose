@@ -363,12 +363,12 @@ describe("whole days and ranges", () => {
     expect([startDate, recurrence?.until]).toEqual([start, until]);
   });
 
-  test("a repeat keeps the length of its time range", () => {
-    const result = fields("[T:team standup] [R:every weekday 9:30-9:45]");
-    expect([result.startTime, result.durationMinutes]).toEqual([
-      "09:30:00",
-      15,
-    ]);
+  test.each([
+    ["[T:team standup] [R:every weekday 9:30-9:45]", "09:30:00", 15],
+    ["[T:camp] [R:mon and wed 9am to] [S:3pm next week]", "09:00:00", 360],
+  ])("%s keeps the length of its time range", (marked, start, minutes) => {
+    const { durationMinutes, startTime } = fields(marked);
+    expect([startTime, durationMinutes]).toEqual([start, minutes]);
   });
 
   test.each([

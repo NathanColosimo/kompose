@@ -795,10 +795,12 @@ function repeatStart({ phrase, text: start }: SchedulePiece, text: string) {
   if (!start) {
     return "";
   }
-  // The comma keeps "until friday" and "next week" apart.
-  return isWholeWeek(phrase.day) && !FROM_WEEK_PATTERN.test(text)
-    ? `, ${start}`
-    : ` starting ${start}`;
+  if (!isWholeWeek(phrase.day) || FROM_WEEK_PATTERN.test(text)) {
+    return ` starting ${start}`;
+  }
+  // "9am to" goes on with "3pm next week". The comma keeps "until friday" and
+  // "next week" apart.
+  return phrase.time ? ` ${start}` : `, ${start}`;
 }
 
 /**
