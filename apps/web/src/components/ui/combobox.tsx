@@ -52,10 +52,13 @@ function ComboboxInput({
   className,
   children,
   disabled = false,
+  label,
   showTrigger = true,
   showClear = false,
   ...props
 }: ComboboxPrimitive.Input.Props & {
+  /** What the field holds, in the names of its buttons: "Clear location". */
+  label: string;
   showTrigger?: boolean;
   showClear?: boolean;
 }) {
@@ -75,10 +78,12 @@ function ComboboxInput({
             size="icon-xs"
             variant="ghost"
           >
-            <ComboboxTrigger />
+            <ComboboxTrigger aria-label={`Show ${label} suggestions`} />
           </InputGroupButton>
         )}
-        {showClear && <ComboboxClear disabled={disabled} />}
+        {showClear && (
+          <ComboboxClear aria-label={`Clear ${label}`} disabled={disabled} />
+        )}
       </InputGroupAddon>
       {children}
     </InputGroup>

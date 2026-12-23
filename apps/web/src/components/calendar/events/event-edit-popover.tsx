@@ -1376,6 +1376,7 @@ function EventColorAndTitleRow({
               );
             })}
             <Button
+              aria-label="The calendar's color"
               className="size-7 p-0 text-[10px]"
               onClick={() => onSelectColor(undefined)}
               type="button"
@@ -1690,7 +1691,10 @@ function EventAllDayAndRecurrenceRow({
         />
       ) : null}
       <Select onValueChange={onCalendarChange} value={calendarValue}>
-        <SelectTrigger className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs">
+        <SelectTrigger
+          aria-label="Calendar"
+          className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs"
+        >
           <SelectValue placeholder="Calendar" />
         </SelectTrigger>
         <SelectContent>
@@ -1763,6 +1767,7 @@ function EventLocationCombobox({
             <ComboboxInput
               className="w-full"
               id={locationId}
+              label="location"
               onFocus={onFocusInput}
               placeholder="Where?"
               showClear={Boolean(location)}

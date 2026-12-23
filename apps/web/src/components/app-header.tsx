@@ -369,6 +369,7 @@ function TagRow({
         value={tag}
       >
         <Button
+          aria-label={`Pick icon and color for tag ${tag.name}`}
           className="text-muted-foreground"
           size="icon-sm"
           type="button"
@@ -380,6 +381,7 @@ function TagRow({
 
       {editingName ? (
         <Input
+          aria-label={`Name of tag ${tag.name}`}
           className="h-6 flex-1 bg-transparent"
           onBlur={saveName}
           onChange={(e) => setName(e.target.value)}
@@ -401,6 +403,7 @@ function TagRow({
       )}
 
       <Button
+        aria-label={`Delete tag ${tag.name}`}
         className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
@@ -483,6 +486,7 @@ function CreateTagRow({
         value={style}
       >
         <Button
+          aria-label="Pick icon and color for the new tag"
           className="text-muted-foreground"
           size="icon-sm"
           type="button"
