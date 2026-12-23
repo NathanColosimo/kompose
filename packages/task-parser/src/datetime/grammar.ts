@@ -1725,8 +1725,9 @@ const STRETCH_GAPS = new Set(["until", "till", "til"]);
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
  * mon to fri" and "mon until fri" are one stretch. The hours of "9-5 mon-fri"
- * are each day's, but "10pm-6am fri to sat" is one night and "9-5 this mon to
- * fri" one week. `i` is the second day.
+ * are each day's, but "10pm-6am fri to sat" is one night, "3pm-11am fri to sun"
+ * one stay (no shift is that long) and "9-5 this mon to fri" one week. `i` is
+ * the second day.
  */
 function closesDayRange(
   tokens: Token[],
@@ -1756,6 +1757,7 @@ function closesDayRange(
       hasEndClock ||
       (phrase.end &&
         (is(tokens[gap - 2], "this") ||
+          crossesMidnight(phrase, 17) ||
           (crossesMidnight(phrase) &&
             (value.weekday - phrase.day.weekday + 7) % 7 === 1))) ||
       (phrase.time &&

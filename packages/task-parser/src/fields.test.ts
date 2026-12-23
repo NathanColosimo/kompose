@@ -385,6 +385,7 @@ describe("whole days and ranges", () => {
   test.each([
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
     ["[T:shift] [S:10pm-6am friday to saturday]", "22:00:00", 480],
+    ["[T:cabin] [S:3pm-11am friday to sunday]", "15:00:00", 2640],
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
