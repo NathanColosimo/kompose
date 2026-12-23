@@ -495,7 +495,7 @@ function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
     return withYear(tokens, i, end, { type: "date", day: day.value, month });
   }
   const day = dayNumberAt(tokens, i);
-  if (!day) {
+  if (!day || endsHours(tokens, i)) {
     return null;
   }
   // "28. October", "26-Oct-2026"
@@ -508,6 +508,20 @@ function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
         month: monthNumber,
       })
     : null;
+}
+
+/**
+ * Whether the number before a month is the end of hours: "9-5 jan 11" and
+ * "9am-5 jan 11", as days can't count down. In "3-5 jan" it's a day.
+ */
+function endsHours(tokens: Token[], i: number): boolean {
+  const start = tokens[i - 2];
+  return (
+    RANGE_WORDS.has(word(tokens[i - 1]) ?? "") &&
+    (literalClock(start) !== null ||
+      (clockNumber(start) ?? 0) > (clockNumber(tokens[i]) ?? 0)) &&
+    readCalendarDate(tokens, i + 1) !== null
+  );
 }
 
 /** A date read from `i` up to `end`, with the year that may follow. */
@@ -916,7 +930,7 @@ function readTime(
   }
   // "by 3 november": a day, not 3 o'clock.
   const dot = is(tokens[at + 1], ".") ? 1 : 0;
-  if (monthOf(tokens[at + 1 + dot])) {
+  if (monthOf(tokens[at + 1 + dot]) && !endsHours(tokens, at)) {
     return null;
   }
   // "nine forty five", "four thirty", "6 30"
