@@ -349,14 +349,20 @@ const MEAL_CUE_PATTERN = new RegExp(
   `(?:^|\\s)(?:${CLOCK_CUE}|b4|with|over|during|until|'?till?)\\s*$`,
   "iu"
 );
+const MEAL_TIME_PATTERN = /^\s+(?:time|break|hour)\b/iu;
 const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
 /**
- * "Lunch friday" in one start: the meal is the title. Lunch says noon too,
- * unless the rest says when it starts. Only a time: "at lunch", and a lunch
- * after the title ("Call Bob lunch friday").
+ * "Lunch friday" in one start: the meal is the title, or the end of the one
+ * right before it ("Team lunch friday"). Lunch says noon too, unless the rest
+ * says when it starts. Only a time: "at lunch", "lunch break" after a title,
+ * and a lunch apart from the title ("Call Bob friday lunch").
  */
-function splitMeal(span: Span, hasTitle: boolean, text: string): Span[] {
+function splitMeal(
+  span: Span,
+  titleBefore: Span | undefined,
+  text: string
+): Span[] {
   const meal = MEAL_PATTERN.exec(span.text);
   const start = span.start + (meal?.index ?? 0);
   if (
@@ -377,7 +383,11 @@ function splitMeal(span: Span, hasTitle: boolean, text: string): Span[] {
     (each) => readWhen(each.text.replace(ENDING_PATTERN, "")).phrase.time
   );
   if (readWhen(meal[0]).phrase.time && !saysStart) {
-    if (hasTitle || !rest.length) {
+    const endsTitle =
+      titleBefore &&
+      ONLY_SPACE.test(text.slice(titleBefore.end, start)) &&
+      !MEAL_TIME_PATTERN.test(text.slice(end));
+    if (!endsTitle && (titleBefore || !rest.length)) {
       return [span];
     }
     // Right before the words it's read with: "noon until 2", "noon friday".
@@ -404,7 +414,7 @@ export function prepareSpans(original: Span[], text: string) {
     (span, index, all) =>
       splitMeal(
         span,
-        all.slice(0, index).some(({ label }) => label === "T"),
+        all.slice(0, index).findLast(({ label }) => label === "T"),
         text
       )
   );
