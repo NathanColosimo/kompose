@@ -34,6 +34,7 @@ import type { ComponentProps } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { DayChoices } from "@/components/date-picker";
 import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import {
@@ -47,7 +48,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -76,7 +76,6 @@ import {
 } from "@/components/ui/tooltip";
 import { focusTaskList, listedTaskIds } from "@/hooks/use-list-keys";
 import { dropRowsAtom, keepRowsAtom } from "@/hooks/use-toggle-done";
-import { formatPlainDate, pickerDateToTemporal } from "@/lib/temporal-utils";
 import {
   askDeleteSelectedAtom,
   selectedTaskIdsAtom,
@@ -390,32 +389,10 @@ export function SelectedTaskActions() {
           </Action>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-auto gap-0 p-0">
-          <div className="flex flex-col border-b p-1">
-            {scheduleDays(today).map(({ date, label }) => (
-              <Button
-                className="justify-between font-normal"
-                key={label}
-                onClick={() => schedule(date)}
-                variant="ghost"
-              >
-                {label}
-                {date ? (
-                  <span className="text-muted-foreground">
-                    {formatPlainDate(date, {
-                      day: "numeric",
-                      month: "short",
-                      weekday: "short",
-                    })}
-                  </span>
-                ) : null}
-              </Button>
-            ))}
-          </div>
-          <Calendar
-            mode="single"
-            onSelect={(date) => schedule(pickerDateToTemporal(date))}
-            required
-            selected={undefined}
+          <DayChoices
+            days={scheduleDays(today)}
+            onPick={schedule}
+            selected={null}
           />
         </PopoverContent>
       </Popover>

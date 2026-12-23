@@ -88,6 +88,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import { DatePicker } from "@/components/date-picker";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -2612,6 +2613,9 @@ export function EventEditForm({
   const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
+  const startDay = watchedValues.startDate
+    ? pickerDateToTemporal(watchedValues.startDate)
+    : null;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
   // Any editable event can repeat, a one-off one included. While an
   // occurrence's pattern loads, the control waits: a change made before it
@@ -2725,48 +2729,31 @@ export function EventEditForm({
           control={control}
           name="startDate"
           render={({ field }) => (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  className={cn(
-                    "justify-start gap-2 text-left text-xs font-medium",
-                    !field.value && "text-muted-foreground"
-                  )}
-                  variant="outline"
-                >
-                  <CalendarIcon className="size-4" />
-                  {field.value
-                    ? formatPlainDate(pickerDateToTemporal(field.value), {
-                        day: "numeric",
-                        month: "short",
-                      })
-                    : "Start date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <Calendar
-                  // Opens on the event's month, not today's.
-                  defaultMonth={field.value ?? undefined}
-                  mode="single"
-                  onSelect={(date) => {
-                    if (date && getValues("startDate")) {
-                      moveStart({ date: pickerDateToTemporal(date) });
-                      return;
-                    }
-                    const next = date ?? null;
-                    const clamped = clampToStartIfNeeded(
-                      next,
-                      watchedValues.endDate ?? null
-                    );
-                    editWhen(() => {
-                      field.onChange(clamped.start);
-                      setValue("endDate", clamped.end, { shouldDirty: true });
-                    });
-                  }}
-                  selected={field.value ?? undefined}
-                />
-              </PopoverContent>
-            </Popover>
+            <DatePicker
+              onPick={(date) => {
+                if (getValues("startDate")) {
+                  moveStart({ date });
+                  return;
+                }
+                const clamped = clampToStartIfNeeded(
+                  temporalToPickerDate(date),
+                  watchedValues.endDate ?? null
+                );
+                editWhen(() => {
+                  field.onChange(clamped.start);
+                  setValue("endDate", clamped.end, { shouldDirty: true });
+                });
+              }}
+              value={field.value ? pickerDateToTemporal(field.value) : null}
+            >
+              <CalendarIcon className="size-4" />
+              {field.value
+                ? formatPlainDate(pickerDateToTemporal(field.value), {
+                    day: "numeric",
+                    month: "short",
+                  })
+                : "Start date"}
+            </DatePicker>
           )}
         />
 
@@ -2774,46 +2761,37 @@ export function EventEditForm({
           control={control}
           name="endDate"
           render={({ field }) => (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  className={cn(
-                    "justify-start gap-2 text-left text-xs font-medium",
-                    !field.value && "text-muted-foreground"
-                  )}
-                  variant="outline"
-                >
-                  <CalendarIcon className="size-4" />
-                  {field.value
-                    ? formatPlainDate(pickerDateToTemporal(field.value), {
-                        day: "numeric",
-                        month: "short",
-                      })
-                    : "End date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-0">
-                <Calendar
-                  // Opens on the event's month, not today's.
-                  defaultMonth={field.value ?? undefined}
-                  mode="single"
-                  onSelect={(date) => {
-                    const next = date ?? null;
-                    const clamped = clampToStartIfNeeded(
-                      watchedValues.startDate ?? null,
-                      next
-                    );
-                    editWhen(() => {
-                      field.onChange(clamped.end);
-                      setValue("startDate", clamped.start, {
-                        shouldDirty: true,
-                      });
-                    });
-                  }}
-                  selected={field.value ?? undefined}
-                />
-              </PopoverContent>
-            </Popover>
+            <DatePicker
+              // From 10 PM to 2 AM, it can't end on the day it starts.
+              from={startDay?.add({
+                days: endTimeValue < startTimeValue ? 1 : 0,
+              })}
+              onPick={(date) => {
+                if (
+                  startDay &&
+                  field.value &&
+                  Temporal.PlainDate.compare(date, startDay) < 0
+                ) {
+                  // An end before the start takes the start along.
+                  moveStart({
+                    date: startDay.add(
+                      pickerDateToTemporal(field.value).until(date)
+                    ),
+                  });
+                  return;
+                }
+                editWhen(() => field.onChange(temporalToPickerDate(date)));
+              }}
+              value={field.value ? pickerDateToTemporal(field.value) : null}
+            >
+              <CalendarIcon className="size-4" />
+              {field.value
+                ? formatPlainDate(pickerDateToTemporal(field.value), {
+                    day: "numeric",
+                    month: "short",
+                  })
+                : "End date"}
+            </DatePicker>
           )}
         />
       </div>
