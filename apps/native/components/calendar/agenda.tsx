@@ -38,7 +38,13 @@ import type {
   LayoutChangeEvent,
   RefreshControlProps,
 } from "react-native";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
   useAnimatedStyle,
@@ -496,8 +502,10 @@ function StickyHeading({
 interface AgendaProps {
   /** How many days before `start` are listed. */
   earlier: number;
+  /** Whether events of these days are still being read. */
+  isLoading: boolean;
   items: ItemsByDay;
-  /** How many days from `start` on are listed. */
+  /** How many days from `start` on are listed, once their events are in. */
   later: number;
   listRef: AnimatedRef<FlatList>;
   onLoadLater: () => void;
@@ -517,6 +525,7 @@ interface AgendaProps {
  */
 export function Agenda({
   earlier,
+  isLoading,
   items,
   later,
   listRef,
@@ -531,9 +540,16 @@ export function Agenda({
   today,
 }: AgendaProps) {
   const { bottom: bottomInset } = useSafeAreaInsets();
+  // More days wait for their events: listed as empty, they were scrolled past
+  // by the month, and filling up threw the list back.
+  const [loadedLater, setLoadedLater] = useState(later);
+  if (!isLoading && loadedLater !== later) {
+    setLoadedLater(later);
+  }
+  const listed = Math.min(loadedLater, later);
   const rows = useMemo(
-    () => agendaRows({ earlier, items, later, start, today }),
-    [earlier, items, later, start, today]
+    () => agendaRows({ earlier, items, later: listed, start, today }),
+    [earlier, items, listed, start, today]
   );
   const headings = useMemo(
     () =>
@@ -609,19 +625,29 @@ export function Agenda({
         // The end is reached once for each height the list has, and days
         // with nothing on them add none: this lists the days after them.
         ListFooterComponent={
-          <Pressable
-            accessibilityRole="button"
-            className="items-center py-4 active:opacity-60"
-            onPress={onLoadLater}
-          >
-            <Text className="text-muted-foreground text-[15px]">
-              Show later days
-            </Text>
-          </Pressable>
+          isLoading ? (
+            <ActivityIndicator
+              accessibilityLabel="Loading later days"
+              className="py-4"
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              className="items-center py-4 active:opacity-60"
+              onPress={onLoadLater}
+            >
+              <Text className="text-muted-foreground text-[15px]">
+                Show later days
+              </Text>
+            </Pressable>
+          )
         }
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        onEndReached={onLoadLater}
-        onEndReachedThreshold={1}
+        // Not while loading: the spinner can have another height than the
+        // button, and at each new height the end is reached again. Months
+        // with nothing on them would load one after the other, forever.
+        onEndReached={isLoading ? undefined : onLoadLater}
+        onEndReachedThreshold={2}
         onViewableItemsChanged={followTop}
         ref={listRef}
         refreshControl={refreshControl}
