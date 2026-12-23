@@ -29,7 +29,14 @@ export const openEditor = () =>
  * the editor: Radix then doesn't take a click in it for one outside.
  * `inCommandBar` is an editor opened from the bar's results.
  */
-export function useDiscardQuestion(close: Exit, inCommandBar = false) {
+export function useDiscardQuestion(
+  isOpen: boolean,
+  { discard, hasChanges }: Exit,
+  inCommandBar = false
+) {
+  // While it fades it still hears a click outside. Asked then, the question
+  // would wait for the next time it opens, and lie over it.
+  const close = { discard, hasChanges: () => isOpen && hasChanges() };
   const [asked, setAsked] = useState<Exit | null>(null);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const fieldRef = useRef<HTMLElement | null>(null);
