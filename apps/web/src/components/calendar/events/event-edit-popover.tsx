@@ -879,7 +879,7 @@ export function EventEditPopover({
           onClose: () =>
             dispatchDialog({ type: "set-delete-question", value: null }),
           onCloseAutoFocus: focusAfterDeleteQuestion,
-          onDeleted: () => setOpen(false),
+          onDelete: () => setOpen(false),
         },
       }));
     } else {

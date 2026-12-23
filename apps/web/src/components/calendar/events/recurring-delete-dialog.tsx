@@ -24,7 +24,8 @@ export interface RecurringDelete {
   /** However it was answered. */
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
-  onDeleted: () => void;
+  /** As the delete starts, which takes the event out of every list. */
+  onDelete: () => void;
 }
 
 /**
@@ -81,6 +82,7 @@ function DeleteScopeDialog({
 
   // A failure rejects, so the dialog stays open.
   const confirm = async () => {
+    target.onDelete();
     await deleteEvent.mutateAsync({
       accountId,
       calendarId,
@@ -89,7 +91,6 @@ function DeleteScopeDialog({
 
       scope,
     });
-    target.onDeleted();
   };
 
   return (
