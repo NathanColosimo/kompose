@@ -106,7 +106,7 @@ const SCHEDULE_CUE_PATTERN =
   /^(?:at|on|in|the|for|from|to|by|of|@|-|–|—|,|:|and)$/iu;
 const DIGIT_PATTERN = /\d/u;
 const WORD_PATTERN = /\S+/gu;
-const MEAL_PATTERN = /^(?:breakfast|brunch|lunch|lunchtime|dinner|supper)$/iu;
+const LUNCH_PATTERN = /^lunch(?:time)?$/iu;
 
 /**
  * The title in a span the model read wholly as when: "Standup" in
@@ -124,14 +124,14 @@ function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
       JSON.stringify(read?.recurrence) === JSON.stringify(full?.recurrence)
     );
   };
-  // A meal names its own hour but is still the event's name.
+  // Lunch names its own hour but is still the event's name.
   const saysWhen = (text: string) => {
     const { phrase } = readWhen(text);
     return (
       DIGIT_PATTERN.test(text) ||
       phrase.day ||
       phrase.repeat ||
-      (phrase.time && !MEAL_PATTERN.test(text.trim()))
+      (phrase.time && !LUNCH_PATTERN.test(text.trim()))
     );
   };
   const words = [...span.text.matchAll(WORD_PATTERN)];
