@@ -21,14 +21,30 @@ export function TitleField({
       onChange={(event) =>
         onValueChange(event.target.value.replaceAll("\n", " "))
       }
+      // Its cursor starts before the text, where Tab would then type.
+      onFocus={({ currentTarget: field }) => {
+        if (field.selectionEnd === 0) {
+          field.setSelectionRange(field.value.length, field.value.length);
+        }
+      }}
       onKeyDown={(event) => {
         // The editor's own shortcut saves on Ctrl or Cmd+Enter.
         if (
           event.key === "Enter" &&
-          !(event.nativeEvent.isComposing || event.ctrlKey || event.metaKey)
+          !(
+            event.nativeEvent.isComposing ||
+            // Safari has ended the composition by the Enter that accepts it.
+            event.keyCode === 229 ||
+            event.ctrlKey ||
+            event.metaKey
+          )
         ) {
           event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
+          // As in an input: what the form's own button does, if it has one
+          // and it's on.
+          event.currentTarget.form
+            ?.querySelector<HTMLElement>('[type="submit"]')
+            ?.click();
         }
       }}
       onPaste={pasteOneLine}
