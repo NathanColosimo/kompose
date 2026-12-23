@@ -15,4 +15,9 @@ test("a link without a title is called by its host and path", () => {
     "example.com"
   );
   expect(title("https://example.com:abc/x")).toBe("example.com:abc/x");
+  expect(title("https://example.com/@sam")).toBe("example.com/@sam");
+});
+
+test("a password in the address isn't shown", () => {
+  expect(title("https://sam:secret@www.example.com/a")).toBe("example.com/a");
 });
