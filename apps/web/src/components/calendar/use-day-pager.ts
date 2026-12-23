@@ -31,8 +31,15 @@ export function useDayPager(days: Temporal.PlainDate[]) {
   // Safari takes half a second for the rest of the way, and the next swipe
   // would find no page.
   const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
-  // Late only to a phone: on a wide window more pages would stand in a pile.
-  const drawsAround = useDeferredValue(isPhone, false) && isPhone;
+  const isAtRest = slot === restSlot;
+  // The day the strip starts at. A swipe keeps it; ‹ ›, Today and another day
+  // count don't. They are answered with the days in view alone, and the pages
+  // around those follow, as on load. None on a wide window: they'd be a pile.
+  const start = isPhone
+    ? String(days[0]?.subtract({ days: slot * days.length }))
+    : null;
+  const isAnswered = useDeferredValue(start, null) === start;
+  const drawsAround = isPhone && (isAnswered || !isAtRest);
   const around = drawsAround ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
     const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
@@ -79,5 +86,5 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     }
   };
 
-  return { isAtRest: slot === restSlot, onSwipe, pages, slot, stripRef };
+  return { isAtRest, onSwipe, pages, slot, stripRef };
 }
