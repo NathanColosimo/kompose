@@ -205,8 +205,7 @@ interface TaskSection {
 /** Tab passes these, as it stops once in the list: there, X and Shift select. */
 function SectionActions({ label, tasks, tone }: TaskSection) {
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const selectAll = () =>
-    setSelected([...tasks.map(({ id }) => id), ...selected]);
+  const ids = tasks.map(({ id }) => id);
   const className =
     "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100";
   return (
@@ -222,7 +221,7 @@ function SectionActions({ label, tasks, tone }: TaskSection) {
               ? "pointer-coarse:opacity-100"
               : "pointer-coarse:invisible"
           )}
-          onClick={selectAll}
+          onClick={() => setSelected([...ids, ...selected])}
           size="sm"
           tabIndex={-1}
           variant="ghost"
@@ -237,7 +236,7 @@ function SectionActions({ label, tasks, tone }: TaskSection) {
             className,
             "aria-expanded:opacity-100 pointer-coarse:opacity-100"
           )}
-          onOpen={selectAll}
+          onOpen={() => setSelected(ids)}
           size="sm"
           tabIndex={-1}
           variant="ghost"
