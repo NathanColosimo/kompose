@@ -49,7 +49,7 @@ import { keyboardCreateStart } from "./keyboard-create-start";
 import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
 import { GridEditContext } from "./time-grid/grid-edit";
-import { TimeGutter } from "./time-grid/time-gutter";
+import { HourLines, TimeGutter } from "./time-grid/time-gutter";
 import { TimedBlocks } from "./time-grid/timed-blocks";
 import { useDayItems } from "./use-day-items";
 
@@ -305,7 +305,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           data-hours-scroller=""
           ref={scrollRef}
         >
-          <div className="flex w-full">
+          <div className="relative flex w-full">
+            <HourLines />
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               const pinned = pins.find((pin) => pin.day === dayKey)?.items;

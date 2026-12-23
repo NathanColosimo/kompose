@@ -2,17 +2,14 @@
 
 import { memo, useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
-import { cn } from "@/lib/utils";
-import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
+import { PIXELS_PER_HOUR } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
 
-/** Pixels, not rem, so the grid matches PIXELS_PER_HOUR at any font size. */
-const slotStyle = { height: SLOT_HEIGHT };
+/** Pixels, not rem, so the day matches PIXELS_PER_HOUR at any font size. */
+const dayStyle = { height: 24 * PIXELS_PER_HOUR };
 
-interface TimeSlotProps {
-  children?: React.ReactNode;
+interface DaySlotsProps {
   date: Temporal.PlainDate;
-  minutes: number;
   onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotLeave?: () => void;
@@ -21,19 +18,19 @@ interface TimeSlotProps {
   timeZone: string;
 }
 
-export const TimeSlot = memo(function TimeSlotInner({
+/**
+ * A day's 15-minute slots, to press or drag over. One button: one for each slot
+ * was a third of the page.
+ */
+export const DaySlots = memo(function DaySlotsInner({
   date,
-  minutes,
   timeZone,
-  children,
   onSlotHover,
   onSlotLeave,
   onSlotMouseDown,
   onSlotDragMove,
   onSlotMouseUp,
-}: TimeSlotProps) {
-  const isThirtyMinuteBoundary = minutes === 0 || minutes === 30;
-
+}: DaySlotsProps) {
   const getSnappedDateTimeFromPointer = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       const column = event.currentTarget.closest(
@@ -103,24 +100,20 @@ export const TimeSlot = memo(function TimeSlotInner({
 
   return (
     // Mouse-only: keyboard and screen readers create through "c" or the
-    // command bar (documents/hotkeys.md), not hundreds of empty slots.
+    // command bar (documents/hotkeys.md), not an empty day.
     <button
       aria-hidden
-      className={cn(
-        "block min-h-0 w-full min-w-0 appearance-none border-0 bg-transparent p-0 leading-none",
-        isThirtyMinuteBoundary ? "border-border/50 border-t" : ""
-      )}
+      // A tap would flash the whole day.
+      className="block w-full [-webkit-tap-highlight-color:transparent]"
       data-calendar-slot
       onMouseDown={handleMouseDown}
       onMouseEnter={handleMouseMove}
       onMouseLeave={onSlotLeave}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
-      style={slotStyle}
+      style={dayStyle}
       tabIndex={-1}
       type="button"
-    >
-      {children}
-    </button>
+    />
   );
 });
