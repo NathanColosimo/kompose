@@ -231,6 +231,36 @@
   }
 }
 
+/*
+ * A block's title, held at the top as the rest scrolls away under it, which
+ * it covers. A browser that can tell when it's held shows a fade below it
+ * instead of half a line.
+ */
+@utility held-title {
+  position: sticky;
+  top: 0.25rem;
+  z-index: 1;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
+    background-color: var(--block-fill, var(--card));
+  }
+
+  @supports (container-type: scroll-state) {
+    container-type: scroll-state;
+
+    &::before {
+      @container scroll-state(stuck: top) {
+        inset-block: -0.25rem -0.75rem;
+        mask-image: linear-gradient(black calc(100% - 0.75rem), transparent);
+      }
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

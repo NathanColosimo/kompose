@@ -192,26 +192,27 @@ export function BlockContent({
   return (
     <div className="@container flex h-full min-w-0">
       <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <span
-          className={cn(
-            titleClass,
-            "sticky top-1 z-1 shrink-0 bg-[var(--block-fill,var(--card))]",
-            // Only soft hyphens break words (manual: the dictionary would
-            // split ordinary words like "re-view"). A word that still can't
-            // fit breaks anywhere rather than being clipped.
-            "[overflow-wrap:break-word] hyphens-manual",
-            titleClampClass(isTall, hasTwoTitleLines)
-          )}
-        >
-          {/* Wide: words move down whole. Narrow: long words break with a
-              hyphen. Narrowest (about four letters a line, where hyphens
-              read as "Roa-d-…" and a clamped second line loses its
-              ellipsis): one line, cut with an ellipsis ("Revi…"). */}
-          <span className="@max-[5.5rem]:hidden">{title}</span>
-          <span className="hidden @max-[5.5rem]:inline @max-[4rem]:hidden">
-            {withSoftHyphens(title)}
+        <span className="held-title grid shrink-0">
+          <span
+            className={cn(
+              titleClass,
+              // Only soft hyphens break words (manual: the dictionary would
+              // split ordinary words like "re-view"). A word that still can't
+              // fit breaks anywhere rather than being clipped.
+              "[overflow-wrap:break-word] hyphens-manual",
+              titleClampClass(isTall, hasTwoTitleLines)
+            )}
+          >
+            {/* Wide: words move down whole. Narrow: long words break with a
+                hyphen. Narrowest (about four letters a line, where hyphens
+                read as "Roa-d-…" and a clamped second line loses its
+                ellipsis): one line, cut with an ellipsis ("Revi…"). */}
+            <span className="@max-[5.5rem]:hidden">{title}</span>
+            <span className="hidden @max-[5.5rem]:inline @max-[4rem]:hidden">
+              {withSoftHyphens(title)}
+            </span>
+            <span className="hidden truncate @max-[4rem]:block">{title}</span>
           </span>
-          <span className="hidden truncate @max-[4rem]:block">{title}</span>
         </span>
         {/* The time comes first: details that don't fit beside it wrap
             onto a hidden second line. A tall block has room to wrap the range
