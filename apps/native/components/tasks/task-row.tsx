@@ -317,11 +317,20 @@ function useTapped(listDone: boolean) {
   return [tapped ?? listDone, setTapped] as const;
 }
 
+// The buttons a swipe uncovers are a third of what a row costs. Until they're
+// built each side still has their width, which the swipeable measures as the
+// row starts to move.
+function useTouched(hasButtons: boolean) {
+  const [touched, setTouched] = React.useState(false);
+  return [hasButtons || touched, () => setTouched(true)] as const;
+}
+
 // Memoized: each chip tap tells a list's rows whether it is on screen, and
 // no row's own props change then.
 export const TaskRow = React.memo(function TaskRowInner({
   actions,
   completing,
+  hasButtons,
   hiddenTagId,
   onShowButtons,
   search,
@@ -333,6 +342,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   actions: TaskRowActions;
   /** Just marked done: it shows as done before the write that makes it so. */
   completing: boolean;
+  /** False leaves the buttons a swipe uncovers to be built on a touch. */
+  hasButtons: boolean;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
   onShowButtons: (row: SwipeableMethods) => void;
@@ -399,6 +410,7 @@ export const TaskRow = React.memo(function TaskRowInner({
     }
   }, [isBackDue]);
   const swipeUndoes = swiped ? swiped.wasDone : task.status === "done";
+  const [isBuilt, touch] = useTouched(hasButtons);
 
   /** From the circle or the menu. A swipe has given its own tap by then. */
   function toggleDone() {
@@ -431,44 +443,55 @@ export const TaskRow = React.memo(function TaskRowInner({
       }}
       overshootFriction={8}
       ref={swipeable}
-      renderLeftActions={(opened, moved) => (
-        <FullSwipe
-          icon={swipeUndoes ? Undo2 : Check}
-          label={swipeUndoes ? "Not done" : "Done"}
-          moved={moved}
-          opened={opened}
-          side="left"
-        />
-      )}
-      renderRightActions={(opened) => (
-        <View className="flex-row">
-          {canMove ? (
-            <SwipeAction
-              className="bg-foreground"
-              icon={quickDay.icon}
-              label={quickDay.label}
-              onPress={() => run(() => actions.onMoveTo(task, quickDay.date))}
-              opened={opened}
-              shownBy={0.9}
-              shownFrom={0.45}
-              tint="text-background"
-            />
-          ) : null}
-          <SwipeAction
-            className="bg-destructive"
-            icon={Trash2}
-            label="Delete"
-            onPress={() => run(() => actions.onDelete(task))}
+      renderLeftActions={(opened, moved) =>
+        isBuilt ? (
+          <FullSwipe
+            icon={swipeUndoes ? Undo2 : Check}
+            label={swipeUndoes ? "Not done" : "Done"}
+            moved={moved}
             opened={opened}
-            shownBy={canMove ? 0.45 : 0.9}
-            shownFrom={0.05}
-            tint="text-white"
+            side="left"
           />
-        </View>
-      )}
+        ) : (
+          <View className="w-full" />
+        )
+      }
+      renderRightActions={(opened) =>
+        isBuilt ? (
+          <View className="flex-row">
+            {canMove ? (
+              <SwipeAction
+                className="bg-foreground"
+                icon={quickDay.icon}
+                label={quickDay.label}
+                onPress={() => run(() => actions.onMoveTo(task, quickDay.date))}
+                opened={opened}
+                shownBy={0.9}
+                shownFrom={0.45}
+                tint="text-background"
+              />
+            ) : null}
+            <SwipeAction
+              className="bg-destructive"
+              icon={Trash2}
+              label="Delete"
+              onPress={() => run(() => actions.onDelete(task))}
+              opened={opened}
+              shownBy={canMove ? 0.45 : 0.9}
+              shownFrom={0.05}
+              tint="text-white"
+            />
+          </View>
+        ) : (
+          <View style={{ width: SWIPE_ACTION_WIDTH * (canMove ? 2 : 1) }} />
+        )
+      }
       rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
     >
-      <View className={selected ? "bg-secondary" : surface}>
+      <View
+        className={selected ? "bg-secondary" : surface}
+        onTouchStart={touch}
+      >
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
             <Pressable

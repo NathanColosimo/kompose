@@ -323,10 +323,15 @@ function TaskRows({
   const animates = isShown && !search;
   const moves = animates ? ROW_MOVES : undefined;
   const leaves = animates ? ROW_LEAVES : undefined;
+  // The list the app opens with builds them right after its first draw. A list
+  // built out of sight leaves them to a touch: there can be hundreds of rows.
+  const [isFirst] = React.useState(isShown);
+  const hasButtons = React.useDeferredValue(isFirst, false);
   const row = (task: Task) => (
     <TaskRow
       actions={actions}
       completing={completing.has(task.id)}
+      hasButtons={hasButtons}
       hiddenTagId={hiddenTagId}
       onShowButtons={onShowButtons}
       search={search}
