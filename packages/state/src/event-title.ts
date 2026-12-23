@@ -70,7 +70,7 @@ export function titleWithoutSpans(
   }
   title += text.slice(at);
   const tidy = tidyTitle(title);
-  // A name can hide inside a single schedule span ("Lunch on Christmas Day").
+  // A name can hide inside a single schedule span ("Standup on Christmas Day").
   if (!tidy) {
     const whole = removed.find((span) => dropped.has(span.label));
     return whole ? titleInWhen(whole, day.toZonedDateTime(timeZone)) : "";
@@ -109,9 +109,9 @@ const WORD_PATTERN = /\S+/gu;
 const MEAL_PATTERN = /^(?:breakfast|brunch|lunch|lunchtime|dinner|supper)$/iu;
 
 /**
- * The title in a span the model read wholly as when: "Lunch" in
- * "[S:Lunch on Christmas Day]", the words before the date; else those after
- * it ("Christmas Day lunch"); else the words that change nothing about when,
+ * The title in a span the model read wholly as when: "Standup" in
+ * "[S:Standup on Christmas Day]", the words before the date; else those after
+ * it ("Christmas Day standup"); else the words that change nothing about when,
  * "standup" in "[R:Daily standup 9am]".
  */
 function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
@@ -135,7 +135,7 @@ function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
     );
   };
   const words = [...span.text.matchAll(WORD_PATTERN)];
-  // Try the beginning first, then the end ("Christmas Day lunch").
+  // Try the beginning first, then the end ("Christmas Day standup").
   const breaks = words.slice(1).map((word) => word.index);
   const edgeTitle = (side: "before" | "after") => {
     let title = "";

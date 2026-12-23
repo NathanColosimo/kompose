@@ -351,6 +351,13 @@ describe("what an event's title says that a task's doesn't", () => {
       start: "2026-12-25 12:00:00",
       title: "Lunch",
     });
+    expect(
+      reading("[S:Lunch on Christmas Day until 2pm] [T:with Ann]")
+    ).toMatchObject({
+      start: "2026-12-25 12:00:00",
+      end: "2026-12-25 14:00:00",
+      title: "Lunch with Ann",
+    });
   });
 
   test("keeps all day when the repeat is taken off, and gives it back with the day", () => {
