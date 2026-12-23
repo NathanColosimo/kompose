@@ -79,7 +79,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, RefreshControl, View } from "react-native";
+import { ActionSheetIOS, Keyboard, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -977,6 +977,8 @@ export default function CalendarTab() {
         return;
       }
       impactHaptic("Light");
+      // The slot's menu can open where the keyboard is.
+      Keyboard.dismiss();
       setChosenSlot({
         day,
         // The slot under the finger, so the ghost block is drawn around it.
