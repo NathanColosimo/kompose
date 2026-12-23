@@ -3,11 +3,14 @@ import { useMemo } from "react";
 import type { SidebarLeftViewSelection } from "./sidebar";
 import { sidebarLeftViewSelectionAtom } from "./sidebar";
 
+type SelectionQuestion = "day" | "delete";
+
 interface TaskSelection {
   /** Where Shift extends from, and what is selected besides that range. */
   anchor: { id: string; others: ReadonlySet<string> };
+  /** What the list's heading asks about them. */
+  asks?: SelectionQuestion | null;
   ids: ReadonlySet<string>;
-  isAskingDelete?: boolean;
   /** The list they were selected in. Another one starts with none. */
   list: SidebarLeftViewSelection;
 }
@@ -40,13 +43,13 @@ export const selectedTaskIdsAtom = atom(
     })
 );
 
-/** Whether to delete them all is asked. It's over when the selection is. */
-export const askDeleteSelectedAtom = atom(
-  (get) => get(selectionAtom)?.isAskingDelete ?? false,
-  (get, set, isAskingDelete: boolean) => {
+/** Their new day, or whether to delete them. It's over when the selection is. */
+export const askSelectedAtom = atom(
+  (get) => get(selectionAtom)?.asks ?? null,
+  (get, set, asks: SelectionQuestion | null) => {
     const selection = get(selectionAtom);
     if (selection) {
-      set(selectionAtom, { ...selection, isAskingDelete });
+      set(selectionAtom, { ...selection, asks });
     }
   }
 );

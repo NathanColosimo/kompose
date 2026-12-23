@@ -19,6 +19,7 @@ import { scheduleDays } from "@kompose/state/schedule-days";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarClock,
+  CalendarDays,
   Check,
   Ellipsis,
   Inbox,
@@ -50,9 +51,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
 import {
@@ -79,7 +84,7 @@ import { focusTaskList, listedTaskIds } from "@/hooks/use-list-keys";
 import { dropRowsAtom, keepRowsAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate, pickerDateToTemporal } from "@/lib/temporal-utils";
 import {
-  askDeleteSelectedAtom,
+  askSelectedAtom,
   selectedTaskIdsAtom,
   toggleTaskSelectedAtom,
 } from "@/state/task-selection";
@@ -296,45 +301,79 @@ function SelectedTaskMenuItems({
   afterClose: ReturnType<typeof useContextMenuActions>["afterClose"];
   taskId: string;
 }) {
-  const { isAllDone, schedule, todo, toggleDone } = useSelectedTaskActions();
+  const { isAllDone, isOnAll, schedule, todo, toggleDone, toggleTag } =
+    useSelectedTaskActions();
+  const { tagsQuery } = useTags();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const days = [
-    { date: today, Icon: Sun, label: "Do today" },
-    { date: today.add({ days: 1 }), Icon: Sunrise, label: "Do tomorrow" },
-    { date: null, Icon: Inbox, label: "Move to Inbox" },
-  ];
-  const askDelete = useSetAtom(askDeleteSelectedAtom);
+  const ask = useSetAtom(askSelectedAtom);
   const toggleSelected = useSetAtom(toggleTaskSelectedAtom);
+  const moveTo = (date: Temporal.PlainDate | null) => ({
+    isShown: todo.some(
+      (task) =>
+        String(task.startDate) !== String(date) ||
+        // Planned for today, with a time that's over.
+        (task.startTime &&
+          changesForDay(task, date, timeZone).startTime === null)
+    ),
+    onSelect: () => schedule(date),
+  });
+  const moves = [
+    { Icon: Sun, label: "Do today", ...moveTo(today) },
+    {
+      Icon: Sunrise,
+      label: "Do tomorrow",
+      ...moveTo(today.add({ days: 1 })),
+    },
+    {
+      Icon: CalendarDays,
+      isShown: !isAllDone,
+      label: "Pick a date…",
+      onSelect: afterClose(() => ask("day")),
+    },
+    { Icon: Inbox, label: "Move to Inbox", ...moveTo(null) },
+  ];
   return (
     <>
       <ContextMenuItem onSelect={toggleDone}>
         {isAllDone ? <Undo2 /> : <Check />}
         {isAllDone ? "Mark as not done" : "Mark as done"}
       </ContextMenuItem>
-      {days
-        .filter(({ date }) =>
-          todo.some(
-            (task) =>
-              String(task.startDate) !== String(date) ||
-              // Planned for today, with a time that's over.
-              (task.startTime &&
-                changesForDay(task, date, timeZone).startTime === null)
-          )
-        )
-        .map(({ date, Icon, label }) => (
-          <ContextMenuItem key={label} onSelect={() => schedule(date)}>
+      {moves
+        .filter(({ isShown }) => isShown)
+        .map(({ Icon, label, onSelect }) => (
+          <ContextMenuItem key={label} onSelect={onSelect}>
             <Icon />
             {label}
           </ContextMenuItem>
         ))}
+      {tagsQuery.data?.length ? (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <Tag />
+            Tag
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {tagsQuery.data.map((tag) => (
+              <ContextMenuCheckboxItem
+                checked={isOnAll(tag.id)}
+                key={tag.id}
+                onSelect={() => toggleTag(tag.id)}
+              >
+                <TagGlyph tag={tag} />
+                <span className="truncate">{tag.name}</span>
+              </ContextMenuCheckboxItem>
+            ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      ) : null}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => toggleSelected(taskId)}>
         <ListChecks />
         Deselect
       </ContextMenuItem>
       <ContextMenuItem
-        onSelect={afterClose(() => askDelete(true))}
+        onSelect={afterClose(() => ask("delete"))}
         variant="destructive"
       >
         <Trash2 />
@@ -438,7 +477,7 @@ export function SelectedTaskActions() {
   } = useSelectedTaskActions();
   const { tagsQuery } = useTags();
   const setSelected = useSetAtom(selectedTaskIdsAtom);
-  const [isAskingDelete, setIsAskingDelete] = useAtom(askDeleteSelectedAtom);
+  const [asks, ask] = useAtom(askSelectedAtom);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const repeating = tasks.filter(({ seriesMasterId }) => seriesMasterId);
@@ -461,7 +500,10 @@ export function SelectedTaskActions() {
       >
         {isAllDone ? <Undo2 /> : <Check />}
       </Action>
-      <Popover>
+      <Popover
+        onOpenChange={(open) => ask(open ? "day" : null)}
+        open={asks === "day"}
+      >
         <PopoverTrigger asChild>
           <Action disabled={isAllDone} label="Schedule">
             <CalendarClock />
@@ -507,7 +549,7 @@ export function SelectedTaskActions() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem
-            onSelect={afterClose(() => setIsAskingDelete(true))}
+            onSelect={afterClose(() => ask("delete"))}
             variant="destructive"
           >
             <Trash2 />
@@ -515,7 +557,10 @@ export function SelectedTaskActions() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
+      <AlertDialog
+        onOpenChange={(open) => ask(open ? "delete" : null)}
+        open={asks === "delete"}
+      >
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
