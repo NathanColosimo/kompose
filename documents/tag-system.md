@@ -15,8 +15,9 @@ the name, not the hex, lets the swatches be retuned without a migration.
 
 - Calendar: a task takes the color of its first tag that has one
   (`taskTagSwatch`) and draws like an event, through the web's
-  `event-surface` utility or native's `useEventSurface`. Timed blocks with no
-  colored tag stay plain cards.
+  `event-surface` utility or native's `useEventSurface`. A task with no
+  colored tag stays a plain card with a grey mark, never a palette color:
+  that would look like a tag.
 - Icons: `TagGlyph` (web and native `components/tags/`) draws a tag's icon
   in its color, darkened toward the ink on light paper for contrast
   (`--tag-ink-mix` in `index.css`). The sidebar rail, task rows, pickers,

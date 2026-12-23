@@ -1,4 +1,4 @@
-import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
@@ -926,8 +926,9 @@ export function useEventSurface(
   const base = color ?? theme.foreground;
   const hollow = reply != null && reply !== "accepted";
   const declined = reply === "declined";
+  const bar = isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55);
   return {
-    bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55),
+    bar,
     border: hollow
       ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
       : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
@@ -936,6 +937,8 @@ export function useEventSurface(
     fill: hollow
       ? theme.background
       : mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
+    /** A task's checkbox or dot: grey when no tag gives it a color. */
+    mark: color ? bar : theme.mutedForeground,
   };
 }
 
@@ -1798,8 +1801,6 @@ export function AllDayBlock({
   );
 }
 
-const TASK_MARK_COLOR = tagColors.sky.swatch;
-
 /** A task in a bar too narrow for a separate tap target. */
 export function TaskMark({ color, done }: { color: string; done: boolean }) {
   return (
@@ -1810,16 +1811,12 @@ export function TaskMark({ color, done }: { color: string; done: boolean }) {
   );
 }
 
-export function taskMarkSwatch(task: Task) {
-  return taskTagSwatch(task.tags) ?? TASK_MARK_COLOR;
-}
-
 export function useTaskMarkColor(task: Task) {
-  return useEventSurface(taskMarkSwatch(task)).bar;
+  return useEventSurface(taskTagSwatch(task.tags)).mark;
 }
 
 export function AllDayTaskBlock({
-  color = TASK_MARK_COLOR,
+  color,
   done,
   onPress,
   onToggleDone,
@@ -1848,10 +1845,10 @@ export function AllDayTaskBlock({
   const widths = blockWidths(width);
   return (
     <View
-      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${sidePadding(widths, "px-1")} ${done ? "opacity-75" : ""}`}
+      className={`flex-row items-center gap-1 overflow-hidden rounded-[5px] border ${color ? "" : "border-foreground/20 bg-card"} ${sidePadding(widths, "px-1")} ${done ? "opacity-75" : ""}`}
       style={[
         { height: ALL_DAY_BAR_PT * scale },
-        widths.slim
+        color && widths.slim
           ? { backgroundColor: surface.fill, borderColor: surface.border }
           : taskCardStyle(color, surface),
       ]}
@@ -1875,7 +1872,7 @@ export function AllDayTaskBlock({
           onPress();
         }}
       >
-        {widths.slim ? <TaskMark color={surface.bar} done={done} /> : null}
+        {widths.slim ? <TaskMark color={surface.mark} done={done} /> : null}
         <Text
           className={`font-sans-medium text-foreground min-w-0 flex-1 leading-[13px] ${widths.slim ? "text-[9px]" : "text-[10px]"} ${done ? "line-through" : ""}`}
           maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
