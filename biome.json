@@ -39,17 +39,31 @@
       "enabled": false
     }
   },
-  "plugins": [
+  "overrides": [
     {
-      "path": "./no-to-sorted.grit",
       "includes": [
         "apps/native/**",
         "packages/**",
         "!packages/task-parser/training/**"
-      ]
-    }
-  ],
-  "overrides": [
+      ],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noJsRestrictedProperties": {
+              "level": "error",
+              "options": {
+                "entries": [
+                  {
+                    "property": "toSorted",
+                    "message": "The phone app's engine (Hermes 260318099.0.5) has no toSorted, so this closes the app. Bun, which runs our tests, has it. Use [...array].sort()."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["**/global.css"],
       "linter": {
