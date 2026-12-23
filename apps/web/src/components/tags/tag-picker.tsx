@@ -84,14 +84,20 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
             Add tags
           </Button>
         </PopoverTrigger>
-        {/* Its room keeps one height, so the field stays put while typing, also
-            over the button. The box in it is as tall as its tags. */}
+        {/* Its room has the height of all tags (2.42rem each), so the field stays
+            put while typing, also over the button. The box in it is as tall as
+            the tags it shows. `pointerEvents` is inline, as over a modal popover
+            Radix sets this one's to "auto". */}
         <PopoverContent
           align="start"
-          className="pointer-events-none h-69 overflow-visible bg-transparent p-0 shadow-none ring-0"
+          className="overflow-visible bg-transparent p-0 shadow-none ring-0"
+          style={{
+            height: `min(17.25rem, ${5.25 + 2.42 * (tags.length || 2)}rem)`,
+            pointerEvents: "none",
+          }}
         >
           <Command
-            className="ring-foreground/10 pointer-events-auto h-auto max-h-full rounded-lg shadow-md ring-1"
+            className="ring-foreground/10 h-auto max-h-(--radix-popover-content-available-height) rounded-lg shadow-md ring-1"
             label="Tags"
             onKeyDown={(event) => {
               // ⌘Enter saves the task, from here too. It doesn't also pick a tag.
@@ -101,6 +107,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
             }}
             shouldFilter={false}
             size="lg"
+            style={{ pointerEvents: "auto" }}
           >
             <CommandInput
               onValueChange={setSearch}
