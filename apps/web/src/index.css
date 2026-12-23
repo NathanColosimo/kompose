@@ -44,7 +44,7 @@
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(178 45% 38%);
   /* A tag's icon has its pastel's hue. On paper it's darker and stronger, for 3:1 and to tell the tags apart. */
-  --tag-ink: 53% 0.11 h;
+  --tag-ink: 50% 0.11 h;
   --radius: 0.625rem;
   --shadow-x: 0px;
   --shadow-y: 4px;

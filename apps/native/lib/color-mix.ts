@@ -89,7 +89,7 @@ function fromOklab([lightness, a, b]: Rgb): string {
 export function inkColor(hex: string): string {
   const [, a, b] = toOklab(parseHex(hex));
   const hue = Math.atan2(b, a);
-  return fromOklab([0.53, 0.11 * Math.cos(hue), 0.11 * Math.sin(hue)]);
+  return fromOklab([0.5, 0.11 * Math.cos(hue), 0.11 * Math.sin(hue)]);
 }
 
 /**
