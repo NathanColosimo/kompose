@@ -204,7 +204,7 @@ export function useLatestDraft(draft: EventDraft | null) {
     queries: opened
       ? monthWindows(
           opened.startDate.subtract({ months: 1 }),
-          opened.startDate.add({ months: 1 }),
+          opened.endDate.add({ months: 1 }),
           timeZone
         ).map((window) =>
           queryOptions<GoogleEvent[]>({
