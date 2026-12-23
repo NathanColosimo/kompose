@@ -97,7 +97,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
           }}
         >
           <Command
-            className="ring-foreground/10 h-auto max-h-(--radix-popover-content-available-height) rounded-lg shadow-md ring-1"
+            className="ring-foreground/10 h-auto max-h-(--radix-popover-content-available-height) shrink-0 rounded-lg shadow-md ring-1"
             label="Tags"
             onKeyDown={(event) => {
               // ⌘Enter saves the task, from here too. It doesn't also pick a tag.
