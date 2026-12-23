@@ -387,6 +387,28 @@ test.each([
     null,
   ],
   ["[T:Team] [S:lunch tomorrow]", "Team lunch", "2026-10-24", "12:00:00", null],
+  // The model can mark the rest as a start of its own.
+  [
+    "[T:Kickoff] [S:lunch] at [S:1:30 tomorrow]",
+    "Kickoff lunch",
+    "2026-10-24",
+    "13:30:00",
+    null,
+  ],
+  [
+    "[T:Kickoff] [S:lunch] [S:tomorrow until 2]",
+    "Kickoff lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Kickoff] [S:lunch] till [S:2]",
+    "Kickoff lunch",
+    "2026-10-23",
+    "12:00:00",
+    120,
+  ],
   // Only a time.
   [
     "[S:tomorrow at lunch] [T:call Bob]",
@@ -418,6 +440,13 @@ test.each([
   ],
   [
     "[T:Call Bob] [S:lunch break tomorrow]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:lunch-time tomorrow]",
     "Call Bob",
     "2026-10-24",
     "12:00:00",

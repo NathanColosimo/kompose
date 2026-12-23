@@ -349,7 +349,7 @@ const MEAL_CUE_PATTERN = new RegExp(
   `(?:^|\\s)(?:${CLOCK_CUE}|b4|with|over|during|until|'?till?)\\s*$`,
   "iu"
 );
-const MEAL_TIME_PATTERN = /^\s+(?:time|break|hour)\b/iu;
+const MEAL_TIME_PATTERN = /^[\s-]+(?:time|break|hour)\b/iu;
 const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
 /**
@@ -361,6 +361,7 @@ const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 function splitMeal(
   span: Span,
   titleBefore: Span | undefined,
+  next: Span | undefined,
   text: string
 ): Span[] {
   const meal = MEAL_PATTERN.exec(span.text);
@@ -379,8 +380,10 @@ function splitMeal(
       ? { ...each, text: `at ${each.text}` }
       : each
   );
-  const saysStart = rest.some(
-    (each) => readWhen(each.text.replace(ENDING_PATTERN, "")).phrase.time
+  // The rest can be a start of its own: "[S:lunch] at [S:1:30 friday]".
+  const upToNext = next?.label === "S" ? text.slice(end, next.end) : "";
+  const saysStart = [...rest.map((each) => each.text), upToNext].some(
+    (each) => readWhen(each.replace(ENDING_PATTERN, "")).phrase.time
   );
   if (readWhen(meal[0]).phrase.time && !saysStart) {
     const endsTitle =
@@ -390,8 +393,9 @@ function splitMeal(
     if (!endsTitle && (titleBefore || !rest.length)) {
       return [span];
     }
-    // Right before the words it's read with: "noon until 2", "noon friday".
-    const at = end < span.end ? end : span.start;
+    // Right before the words it's read with: "noon until 2", "noon friday",
+    // also when those are a start of their own.
+    const at = end === span.end && rest.length ? span.start : end;
     rest.unshift({ end: at, label: "S", start: at, text: "noon" });
   }
   return [title, ...rest].sort((a, b) => a.start - b.start);
@@ -415,6 +419,7 @@ export function prepareSpans(original: Span[], text: string) {
       splitMeal(
         span,
         all.slice(0, index).findLast(({ label }) => label === "T"),
+        all[index + 1],
         text
       )
   );
