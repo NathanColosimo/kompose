@@ -461,25 +461,28 @@ export function respondToGoogleEventMutationOptions(
       reportHeldSaveFailure(notifyError, err, {
         failureMessage: "Couldn't save your answer to the invitation.",
       });
+      const later = queryClient
+        .getMutationCache()
+        .findAll({ mutationKey: GOOGLE_EVENT_WRITE_KEY, status: "pending" })
+        .flatMap(({ state }) => {
+          const waiting = state.context as Partial<AnswerContext> | undefined;
+          return waiting?.before && waiting !== context ? [waiting.before] : [];
+        });
+      const before = new Map(context?.before);
+      for (const [eventId, reply] of before) {
+        // One given since stays on screen, and goes back to this if it fails.
+        const next = later.find((waiting) => waiting.has(eventId));
+        if (next) {
+          next.set(eventId, reply);
+          before.delete(eventId);
+        }
+      }
       editCachedCopies(queryClient, answer, (event) => {
-        const reply = context?.before.get(event.id);
+        const reply = before.get(event.id);
         return reply && eventReply(event) === answer.response
           ? withEventReply(event, reply)
           : event;
       });
-      // An answer given since would go back to this one if it fails too.
-      const waiting = queryClient.getMutationCache().findAll({
-        mutationKey: GOOGLE_EVENT_WRITE_KEY,
-        status: "pending",
-      });
-      for (const { state } of waiting) {
-        const later = (state.context as AnswerContext | undefined)?.before;
-        for (const [eventId, reply] of context?.before ?? []) {
-          if (later?.get(eventId) === answer.response) {
-            later.set(eventId, reply);
-          }
-        }
-      }
     },
     onSettled: (
       _data: unknown,

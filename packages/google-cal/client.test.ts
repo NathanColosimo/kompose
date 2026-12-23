@@ -261,3 +261,15 @@ test("an event the account isn't a guest of can't be answered", async () => {
   expect(result).toMatchObject({ _tag: "GoogleApiError" });
   expect(patch).not.toHaveBeenCalled();
 });
+
+test("the answer it already has isn't sent again", async () => {
+  const patch = spyOn(Events.prototype, "patch");
+  const google = makeGoogleCalendarService("test-token");
+
+  const kept = await Effect.runPromise(
+    google.respondToEvent("primary", declined, "declined", "this")
+  );
+
+  expect(kept).toEqual(declined);
+  expect(patch).not.toHaveBeenCalled();
+});

@@ -6,11 +6,7 @@ import type {
 } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import type { EventAnswer } from "@kompose/google-cal/event-guests";
-import {
-  eventPeople,
-  eventReply,
-  guestAnswer,
-} from "@kompose/google-cal/event-guests";
+import { eventPeople, guestAnswer } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
@@ -155,7 +151,7 @@ import {
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
-import { ANSWER_WORDS, InvitationAnswer } from "./invitation-answer";
+import { InvitationAnswer } from "./invitation-answer";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 import { useEventTitleReading } from "./use-event-title-reading";
 
@@ -987,8 +983,7 @@ export function EventEditPopover({
   const handleAnswer = (response: EventAnswer) => {
     if (event?.recurringEventId) {
       setAnswerScope({ open: true, response, scope: "this" });
-    } else if (event && eventReply(event) !== response) {
-      // The answer it already has would only email the organizer again.
+    } else {
       sendAnswer(response, "this");
     }
   };
@@ -1142,7 +1137,9 @@ export function EventEditPopover({
       />
 
       <RecurrenceScopeDialog
-        description={`Answer “${ANSWER_WORDS[answerScope.response]}” to:`}
+        description={SCOPE_DIALOG_COPY.answerEvent.description(
+          answerScope.response
+        )}
         // Nothing in Radix's tree opened it, so back to the editor by hand.
         onCloseAutoFocus={(e) => {
           e.preventDefault();
@@ -1155,7 +1152,7 @@ export function EventEditPopover({
         onValueChange={(scope) => setAnswerScope({ ...answerScope, scope })}
         open={answerScope.open}
         options={ANSWER_SCOPE_OPTIONS}
-        title="Answer recurring event"
+        title={SCOPE_DIALOG_COPY.answerEvent.title}
         value={answerScope.scope}
       />
 

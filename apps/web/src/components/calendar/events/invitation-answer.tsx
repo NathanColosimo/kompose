@@ -1,17 +1,12 @@
 import type { EventAnswer } from "@kompose/google-cal/event-guests";
 import {
+  ANSWER_WORDS,
   EVENT_ANSWERS,
   eventReply,
   isInvitation,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Button } from "@/components/ui/button";
-
-export const ANSWER_WORDS: Record<EventAnswer, string> = {
-  accepted: "Yes",
-  declined: "No",
-  tentative: "Maybe",
-};
 
 /** In a box of its own: an answer saves at once, the fields wait for Save. */
 export function InvitationAnswer({

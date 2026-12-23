@@ -34,11 +34,6 @@ command bar.
   can't undo what the organizer changed.
 - **`sendUpdates: "all"`, always,** so Google tells the organizer, as its own
   apps do. Its default emails only guests who don't use Google Calendar.
-- A repeating invitation asks Only this occurrence or Entire series. Google
-  keeps an answer on a meeting or on its series, so there is no "this and
-  following".
-- On a shared calendar the guest marked `self` is its owner, so there is
-  nothing to answer.
 
 ## Repeating events
 

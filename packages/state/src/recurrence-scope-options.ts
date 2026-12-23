@@ -3,6 +3,8 @@ import type {
   DeleteScope,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
+import { ANSWER_WORDS } from "@kompose/google-cal/event-guests";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 
 export interface RecurrenceScopeOption<TValue extends string = string> {
@@ -19,6 +21,11 @@ export const RECURRENCE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<Recurrence
   ] as const;
 
 export const SCOPE_DIALOG_COPY = {
+  answerEvent: {
+    description: (answer: EventAnswer) =>
+      `Answer “${ANSWER_WORDS[answer]}” to:`,
+    title: "Answer recurring event",
+  },
   deleteEvent: { description: "Delete:", title: "Delete recurring event" },
   deleteTask: { description: "Delete:", title: "Delete recurring task" },
   deleteTaskAlone: {

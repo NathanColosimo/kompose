@@ -854,13 +854,14 @@ export function makeGoogleCalendarService(
         catch: (cause) => new GoogleApiError({ cause }),
       }).pipe(Effect.flatMap(parseEventResponse));
 
-    if (scope === "this" || !event.recurringEventId) {
-      return yield* answer(event.id);
+    let meeting = event;
+    if (scope === "all" && event.recurringEventId) {
+      yield* answer(event.recurringEventId);
+      // One answered on its own before can keep that answer, and this is the
+      // one the user answered from.
+      meeting = yield* getEvent(calendarId, event.id);
     }
-    yield* answer(event.recurringEventId);
-    // One answered on its own before can keep that answer, and this is the
-    // one the user answered from.
-    const meeting = yield* getEvent(calendarId, event.id);
+    // The answer it already has would only email the organizer again.
     return eventReply(meeting) === response ? meeting : yield* answer(event.id);
   });
 

@@ -100,6 +100,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+            // Not on to the editor behind, whose Cmd+Enter saves.
+            e.stopPropagation();
             if (!e.repeat) {
               confirm();
             }

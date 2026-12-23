@@ -8,6 +8,13 @@ export const EVENT_ANSWERS = ["accepted", "tentative", "declined"] as const;
 export type EventAnswer = (typeof EVENT_ANSWERS)[number];
 export type EventReply = EventAnswer | "needsAction";
 
+/** What the user answers with. A guest's answer reads "Going" (`guestAnswer`). */
+export const ANSWER_WORDS: Record<EventAnswer, string> = {
+  accepted: "Yes",
+  declined: "No",
+  tentative: "Maybe",
+};
+
 /**
  * Null when the user isn't a guest. Google lists an event's organizer among
  * its guests too.
