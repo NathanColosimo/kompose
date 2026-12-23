@@ -693,6 +693,10 @@ function finish(when: When, phrase: Phrase, now: Temporal.ZonedDateTime): When {
   if (days !== 0 && recurrence?.freq === "MONTHLY") {
     recurrence = { ...recurrence, byMonthDay: start.day };
   }
+  if (days !== 0 && recurrence?.until) {
+    const until = Temporal.PlainDate.from(recurrence.until).add({ days });
+    recurrence = { ...recurrence, until: until.toString() };
+  }
   return {
     ...when,
     date: start.toPlainDate(),

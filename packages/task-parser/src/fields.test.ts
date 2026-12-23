@@ -386,6 +386,7 @@ describe("whole days and ranges", () => {
     ["[T:conference] [S:9am-5pm nov 9-13]", "2026-11-09", 480, "2026-11-13"],
     ["[T:conference] [S:nov 9 to nov 13 9-5]", "2026-11-09", 480, "2026-11-13"],
     ["[T:work] [S:9-5 today to monday]", "2026-10-23", 480, "2026-10-26"],
+    ["[T:webinar] [S:1am-3am GMT nov 9-13]", "2026-11-08", 120, "2026-11-12"],
     ["[T:work] [S:this monday to friday 9-5]", "2026-10-26", 480, "2026-10-30"],
   ])("%s repeats daily until its last day", (marked, start, minutes, until) => {
     const { dueDate, durationMinutes, recurrence, startDate } = fields(marked);
