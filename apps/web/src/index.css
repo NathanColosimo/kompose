@@ -212,11 +212,15 @@
 }
 
 /* Radix turns presses off on the body while a menu, a select, a dialog or a
-   modal popover is open, so a click outside only closes it. An element that
-   turns them back on for itself (a block, over a layer without any) would take
-   that click. */
-body[style*="pointer-events: none"] [class*="pointer-events-auto"] {
-  pointer-events: none;
+   modal popover is open, so a click outside only closes it. The calendar's
+   blocks turn them back on for themselves, so this lies over the page and takes
+   the click. What's open lies higher. */
+body[style*="pointer-events: none"]::after {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: auto;
+  content: "";
 }
 
 /*
