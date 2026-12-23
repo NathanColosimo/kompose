@@ -16,6 +16,7 @@ import {
 import { parseDuration } from "./duration";
 import type { TaskRecurrence } from "./recurrence";
 import type { Label, Span } from "./spans";
+import { without } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
@@ -343,10 +344,45 @@ function joinRanges(spans: Span[], text: string) {
   return joined;
 }
 
+const MEAL_PATTERN = /\b(?:breakfast|brunch|lunch|dinner|supper)\b/iu;
+const MEAL_CUE_PATTERN =
+  /\b(?:at|by|before|b4|after|over|during|from|until|till?)\s+$/iu;
+
+/**
+ * "Lunch friday" in one start: the meal is the title. Lunch says noon too,
+ * unless the rest says when it starts. Only a time: "at lunch", and a lunch
+ * after the title ("Call Bob lunch friday").
+ */
+function splitMeal(span: Span, hasTitle: boolean, text: string): Span[] {
+  const meal = MEAL_PATTERN.exec(span.text);
+  const start = span.start + (meal?.index ?? 0);
+  if (
+    !(meal && (span.label === "S" || span.label === "R")) ||
+    MEAL_CUE_PATTERN.test(text.slice(0, start))
+  ) {
+    return [span];
+  }
+  const end = start + meal[0].length;
+  const title: Span = { end, label: "T", start, text: meal[0] };
+  const rest = without(span, start, end);
+  const whole = readWhen(span.text).phrase;
+  const other = rest
+    .map((each) => readWhen(each.text).phrase)
+    .find(({ time }) => time);
+  // "until 2pm" alone says when it starts, but after lunch when it ends.
+  if (whole.time && (!other || (whole.end && !other.end))) {
+    if (hasTitle || !rest.length) {
+      return [span];
+    }
+    rest.push({ end, label: "S", start: end, text: "noon" });
+  }
+  return [title, ...rest].sort((a, b) => a.start - b.start);
+}
+
 /**
  * The model's spans as the fields read them: ranges joined, a number that
  * is the title's put back in it, a stretch the model read as a repeat made
- * a start.
+ * a start, a meal in a start made the title.
  */
 export function prepareSpans(original: Span[], text: string) {
   // Both the model and the markup reader already return spans in text order.
@@ -356,7 +392,14 @@ export function prepareSpans(original: Span[], text: string) {
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
-  const spans = joinRanges(onceNotRepeat(ordered), text);
+  const spans = joinRanges(onceNotRepeat(ordered), text).flatMap(
+    (span, index, all) =>
+      splitMeal(
+        span,
+        all.slice(0, index).some(({ label }) => label === "T"),
+        text
+      )
+  );
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
@@ -407,7 +450,12 @@ function collectOffset(
   hasStartSpan: boolean
 ) {
   const first = spans[index];
-  if (!first || (first.label !== "S" && first.label !== "M")) {
+  if (
+    !first ||
+    (first.label !== "S" && first.label !== "M") ||
+    // The noon that "lunch" says has no words of its own.
+    first.start === first.end
+  ) {
     return null;
   }
   const lead = ELAPSED_LEAD_PATTERN.exec(text.slice(0, first.start))?.[0] ?? "";
