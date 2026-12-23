@@ -299,7 +299,6 @@ function DayNumber({
  */
 const WeekRow = memo(function WeekRowInner({
   dayWidth,
-  hasDots,
   index,
   items,
   lines,
@@ -312,7 +311,6 @@ const WeekRow = memo(function WeekRowInner({
   weekKey,
 }: {
   dayWidth: number;
-  hasDots: boolean;
   index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
@@ -438,7 +436,7 @@ const WeekRow = memo(function WeekRowInner({
             className={`flex-1 flex-row justify-center gap-[3px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
             key={week[column]?.day}
           >
-            {(hasDots ? dots : []).map((dot) =>
+            {dots.map((dot) =>
               "task" in dot.item ? (
                 <Dot
                   color={taskMarkSwatch(dot.item.task)}
@@ -559,8 +557,8 @@ export function MonthView({
     }
   }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
-  // A day's list and the dots are hidden until a day is pressed, so when Month
-  // opens without a list they're drawn right after what shows.
+  // A day's list is hidden until a day is pressed, so when Month opens without
+  // one it's drawn right after what shows.
   const hasList = useDeferredValue(true, isOpen) || isOpen;
 
   /** The slot at the strip's left edge; between slots while it moves. */
@@ -872,7 +870,6 @@ export function MonthView({
                   >
                     <MonthPage
                       dayWidth={dayWidth}
-                      hasDots={hasList}
                       items={items}
                       lines={lines}
                       monthKey={page}
