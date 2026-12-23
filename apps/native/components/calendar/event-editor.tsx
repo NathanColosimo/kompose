@@ -22,6 +22,7 @@ import { EventDetails } from "@/components/calendar/event-details";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { EventRepeatRows } from "@/components/calendar/event-repeat-rows";
 import { EventTimeRows } from "@/components/calendar/event-time-rows";
+import { withoutTime } from "@/components/calendar/event-times";
 import {
   animateFormLayout,
   EditorBar,
@@ -212,9 +213,19 @@ export function EventEditor({
 }: {
   initialDraft: EditEventDraft;
 }) {
+  const [edits, setEdits] = useKeptState<EventEdits>("edits", {});
+  const [draggedAt, setDraggedAt] = useKeptState(
+    "dragged",
+    initialDraft.draggedAt
+  );
+  if (draggedAt !== initialDraft.draggedAt) {
+    // The drag is newer than a time typed before it.
+    setDraggedAt(initialDraft.draggedAt);
+    setEdits(withoutTime);
+  }
   return (
     <EventForm
-      editsState={useKeptState<EventEdits>("edits", {})}
+      editsState={[edits, setEdits]}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}

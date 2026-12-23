@@ -227,8 +227,8 @@ function findInSeries(
 export function useLatestDraft(draft: EventDraft | null) {
   const timeZone = useAtomValue(timezoneAtom);
   const opened = draft?.mode === "edit" ? draft : null;
-  // What a drag of the event saved, or its series.
-  const [saved] = useMutationState({
+  // The event's last drag here, and what it saved: the event, or its series.
+  const [drag] = useMutationState({
     filters: {
       predicate: ({ state }) => {
         // An answer to its invitation has the event's id too, but a `scope`.
@@ -241,9 +241,11 @@ export function useLatestDraft(draft: EventDraft | null) {
           sent.recurrenceScope !== undefined
         );
       },
-      status: "success",
     },
-    select: ({ state }) => state.data as GoogleEvent | undefined,
+    select: ({ state }) => ({
+      saved: state.data as GoogleEvent | undefined,
+      sentAt: state.submittedAt,
+    }),
   }).slice(-1);
   const event = useQueries({
     // The newest copy, if it's newer than `draft`: a month that's no longer
@@ -258,7 +260,7 @@ export function useLatestDraft(draft: EventDraft | null) {
         .flatMap(({ data = [] }) => data);
       return (
         events.find(({ id }) => id === opened.eventId) ??
-        findInSeries(events, opened, saved, timeZone)
+        findInSeries(events, opened, drag?.saved, timeZone)
       );
     },
     // The months around its own too, as it can move over a month's end.
@@ -278,6 +280,8 @@ export function useLatestDraft(draft: EventDraft | null) {
   return opened && event && event !== opened.sourceEvent
     ? {
         ...draftFromEvent({ ...opened.sourceCalendar, event }, timeZone),
+        draggedAt:
+          drag && drag.sentAt >= opened.readAt ? drag.sentAt : opened.draggedAt,
         openedId: opened.openedId,
       }
     : draft;
