@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import type { ComponentProps } from "react";
+import { useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -343,6 +344,81 @@ function SelectedTaskMenuItems({
   );
 }
 
+/** Near days by name, then the month. */
+function ScheduleContent({
+  onPick,
+  ...props
+}: {
+  onPick: (date: Temporal.PlainDate | null) => void;
+} & ComponentProps<typeof PopoverContent>) {
+  const today = useAtomValue(todayPlainDateAtom);
+  return (
+    <PopoverContent align="end" className="w-auto gap-0 p-0" {...props}>
+      <div className="flex flex-col border-b p-1">
+        {scheduleDays(today).map(({ date, label }) => (
+          <Button
+            className="justify-between font-normal"
+            key={label}
+            onClick={() => onPick(date)}
+            variant="ghost"
+          >
+            {label}
+            {date ? (
+              <span className="text-muted-foreground">
+                {formatPlainDate(date, {
+                  day: "numeric",
+                  month: "short",
+                  weekday: "short",
+                })}
+              </span>
+            ) : null}
+          </Button>
+        ))}
+      </div>
+      <Calendar
+        mode="single"
+        onSelect={(date) => onPick(pickerDateToTemporal(date))}
+        required
+        selected={undefined}
+      />
+    </PopoverContent>
+  );
+}
+
+/** Selects a section's tasks and asks for their new day. */
+export function RescheduleButton({
+  onOpen,
+  ...props
+}: { onOpen: () => void } & ComponentProps<typeof Button>) {
+  const { focusList, schedule } = useSelectedTaskActions();
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <Popover
+      onOpenChange={(open) => {
+        setIsOpen(open);
+        if (open) {
+          onOpen();
+        }
+      }}
+      open={isOpen}
+    >
+      <PopoverTrigger asChild>
+        <Button {...props}>Reschedule</Button>
+      </PopoverTrigger>
+      <ScheduleContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          focusList();
+        }}
+        onPick={(date) => {
+          setIsOpen(false);
+          schedule(date);
+        }}
+      />
+    </Popover>
+  );
+}
+
 /** In the list's heading while tasks are selected, for all of them at once. */
 export function SelectedTaskActions() {
   const {
@@ -358,7 +434,6 @@ export function SelectedTaskActions() {
     toggleTag,
   } = useSelectedTaskActions();
   const { tagsQuery } = useTags();
-  const today = useAtomValue(todayPlainDateAtom);
   const setSelected = useSetAtom(selectedTaskIdsAtom);
   const [isAskingDelete, setIsAskingDelete] = useAtom(askDeleteSelectedAtom);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
@@ -389,35 +464,7 @@ export function SelectedTaskActions() {
             <CalendarClock />
           </Action>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto gap-0 p-0">
-          <div className="flex flex-col border-b p-1">
-            {scheduleDays(today).map(({ date, label }) => (
-              <Button
-                className="justify-between font-normal"
-                key={label}
-                onClick={() => schedule(date)}
-                variant="ghost"
-              >
-                {label}
-                {date ? (
-                  <span className="text-muted-foreground">
-                    {formatPlainDate(date, {
-                      day: "numeric",
-                      month: "short",
-                      weekday: "short",
-                    })}
-                  </span>
-                ) : null}
-              </Button>
-            ))}
-          </div>
-          <Calendar
-            mode="single"
-            onSelect={(date) => schedule(pickerDateToTemporal(date))}
-            required
-            selected={undefined}
-          />
-        </PopoverContent>
+        <ScheduleContent onPick={schedule} />
       </Popover>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
