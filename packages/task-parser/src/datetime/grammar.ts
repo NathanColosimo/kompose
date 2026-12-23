@@ -512,12 +512,14 @@ function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
 
 /**
  * Whether the number before a month is the end of hours: "9-5 jan 11" and
- * "9am-5 jan 11", as days can't count down. In "3-5 jan" it's a day.
+ * "9am-5 jan 11", as days can't count down. In "3-5 jan" it's a day, and so it
+ * is after another date: "dec 28 to 3 jan 27".
  */
 function endsHours(tokens: Token[], i: number): boolean {
   const start = tokens[i - 2];
   return (
     RANGE_WORDS.has(word(tokens[i - 1]) ?? "") &&
+    !tokens.slice(0, i).some((token) => monthOf(token)) &&
     (literalClock(start) !== null ||
       (clockNumber(start) ?? 0) > (clockNumber(tokens[i]) ?? 0)) &&
     readCalendarDate(tokens, i + 1) !== null

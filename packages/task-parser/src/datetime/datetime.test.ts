@@ -87,6 +87,7 @@ describe("resolveWhen", () => {
     ["9-5 nov 11", "2026-11-11", "09:00", "17:00"],
     ["9am to 5 november 11", "2026-11-11", "09:00", "17:00"],
     ["9-12 nov 11", "2026-11-09", "11:00"],
+    ["dec 28 to 3 jan 27", "2026-12-28", null],
     // Offsets and periods
     ["in a fortnight", "2026-11-10", null],
     ["a week from friday", "2026-11-06", null],
