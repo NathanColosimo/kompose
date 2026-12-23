@@ -10,7 +10,7 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | --------- | -------------------------------------- |
 | `⌘K`      | Open command bar (works in inputs too) |
 | `c`       | New event at the next half hour today (9 AM tomorrow once today is over; else 9 AM on the first visible day); also "Create event" in the command bar. Without a Google calendar, the create popover's Event tab says why. The grid's time slots are mouse-only, so this is the keyboard and screen-reader path. |
-| `?`       | Show these shortcuts; also in the command bar and Settings |
+| `?`       | Show these shortcuts; also in the command bar and Settings, but not where touch is the main pointer |
 | `1` - `6` | Show 1 to 6 days from the selected date (also leaves the agenda or month) |
 | `7`, `w`  | Week, Sunday to Saturday around the selected date |
 | `t`       | Go to today and switch sidebar to Today |
