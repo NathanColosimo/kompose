@@ -101,6 +101,7 @@ export const TaskItem = memo(function TaskItemInner({
   // One just moved to a later day isn't, though its row waits under Overdue.
   const isPlanPast =
     isOverdue &&
+    !isDone &&
     task.startDate !== null &&
     Temporal.PlainDate.compare(task.startDate, today) < (isPastDue ? 0 : 1);
 
