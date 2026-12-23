@@ -116,7 +116,9 @@ export function TabTitle({
           <Stack.Toolbar.View hidesSharedBackground>
             <Text
               accessibilityRole="header"
-              adjustsFontSizeToFit
+              // The calendar's month shrinks to stay whole. The sidebar's title
+              // is a list's name: a long one, shrunk, was too small to read.
+              adjustsFontSizeToFit={pane?.role !== "sidebar"}
               // No `text-xl`: it keeps its line height as the title shrinks,
               // which set the title lower than the buttons.
               className="font-sans-medium text-[20px]"
