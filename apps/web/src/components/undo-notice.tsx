@@ -43,6 +43,10 @@ export const undoNotice = {
           Undo
         </Button>
       ) : null,
+      // As wide as the header has room beside its search field.
+      className:
+        "sm:max-w-[max(16rem,50vw-16rem-var(--window-controls-width,0px))]!",
+      classNames: { title: "line-clamp-2" },
       description: notice.detail,
       // Sonner gives a notice its full time again only when that changes.
       duration: NOTICE_MS + (shows % 2),
