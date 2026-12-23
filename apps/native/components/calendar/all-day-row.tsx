@@ -89,7 +89,7 @@ function BarPlace({
   inset,
   style,
 }: {
-  /** Something else is carried over the row. */
+  /** Something carried is over the row. */
   behindHeld: boolean;
   children: ReactElement;
   count: number;
@@ -340,7 +340,7 @@ export function AllDayRow({
         };
         return (
           <BarPlace
-            behindHeld={overRow !== null && overRow !== id}
+            behindHeld={overRow !== false && overRow !== id}
             count={count}
             days={bar.days}
             dayWidth={dayWidth}
