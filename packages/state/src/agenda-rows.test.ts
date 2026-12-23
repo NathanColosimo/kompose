@@ -62,10 +62,12 @@ test("ticking the first of two tasks at the same time keeps the top row in place
   const second = task("b", start.toString(), "08:00");
   const before = week([first, second]);
   const after = week([{ ...first, status: "done" }, second]);
-  expect(after[1]).toMatchObject({
-    item: { task: second },
-    key: before[1]?.key,
-  });
+  expect(after[1]).toEqual(
+    expect.objectContaining({
+      item: expect.objectContaining({ task: second }),
+      key: before[1]?.key,
+    })
+  );
 });
 
 test("days with nothing on them are one gap, but for the first day", () => {

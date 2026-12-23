@@ -195,3 +195,7 @@ all read it.
 start time, due date and completion, each across past, today and future
 selected dates, plus recurrence, overdue boundaries, DST and ordering. Add a
 case there when a rule changes.
+
+`toMatchObject` passes with any date or time in the place of another, in Bun
+as in Jest and Vitest (oven-sh/bun#39288). Compare those with `toEqual`, or
+with `expect.objectContaining` inside it.
