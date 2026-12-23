@@ -90,6 +90,7 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import { TitleField } from "@/components/title-field";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1338,7 +1339,7 @@ function EventColorAndTitleRow({
     undefined;
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-start gap-3">
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -1387,9 +1388,9 @@ function EventColorAndTitleRow({
         </PopoverContent>
       </Popover>
 
-      <Input
-        className="flex-1"
-        onChange={(e) => onSummaryChange(e.target.value)}
+      <TitleField
+        className="mt-0.5 flex-1"
+        onValueChange={onSummaryChange}
         placeholder={isCreateMode ? "Event title (required)" : "Event title"}
         value={summary}
       />

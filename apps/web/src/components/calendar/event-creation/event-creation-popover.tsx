@@ -209,8 +209,8 @@ function CreationChooser({
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
     contentRef.current
-      ?.querySelector<HTMLInputElement>(
-        '[role="tabpanel"][data-state="active"] input'
+      ?.querySelector<HTMLElement>(
+        '[role="tabpanel"][data-state="active"] :is(input, textarea)'
       )
       // On open, Popper hasn't placed the content yet; scrolling to it then
       // would jump the page.

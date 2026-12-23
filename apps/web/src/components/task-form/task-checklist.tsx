@@ -23,10 +23,11 @@ import {
   writtenItems,
 } from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
-import type { ClipboardEvent, KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
+import { pasteOneLine, rowsOf } from "@/lib/one-line-field";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -48,21 +49,6 @@ const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 // break its one line.
 const FIELD =
   "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
-
-/** For a browser that can't size a field by its text (Safari 26.1, Firefox 151). */
-const rowsOf = (text: string) => Math.ceil(text.length / 32) || 1;
-
-/**
- * Pasted lines go in as one, typed as the browser would: a value changed on
- * its way in moves the cursor to the end and can't be undone.
- */
-function pasteOneLine(event: ClipboardEvent<HTMLTextAreaElement>) {
-  const text = event.clipboardData.getData("text/plain");
-  if (text.includes("\n")) {
-    event.preventDefault();
-    document.execCommand("insertText", false, oneLine(text));
-  }
-}
 
 /**
  * The checklist a task's notes start with (`@kompose/state/checklist`), as
@@ -235,7 +221,7 @@ export function TaskChecklist({
           onPaste={pasteOneLine}
           placeholder={rows.length > 0 ? "Add item" : "Add checklist item"}
           ref={addRef}
-          rows={rowsOf(adding)}
+          rows={rowsOf(adding, 32)}
           value={adding}
         />
       </div>
@@ -318,7 +304,7 @@ function ChecklistRow({
           onEnter();
         }}
         onPaste={pasteOneLine}
-        rows={rowsOf(row.text)}
+        rows={rowsOf(row.text, 32)}
         value={row.text}
       />
       {onMakeSubtask ? (
