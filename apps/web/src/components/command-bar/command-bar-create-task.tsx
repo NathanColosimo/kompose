@@ -124,7 +124,7 @@ const TIME_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-function PreviewBadge({
+export function PreviewBadge({
   children,
   className,
 }: {
@@ -147,7 +147,7 @@ function startLabel(date: Temporal.PlainDate, time: Temporal.PlainTime | null) {
 }
 
 /** Model-filled fields fade in, and dim while a newer request replaces them. */
-function smartFieldClassName(parse: MagicParse) {
+export function smartFieldClassName(parse: MagicParse) {
   if (parse.status === "done") {
     return "fade-in-0 animate-in transition-opacity duration-150";
   }

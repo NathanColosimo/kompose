@@ -22,7 +22,7 @@ import type { CommandBarView } from "./command-bar-content";
 interface CommandBarRootProps {
   /**
    * False in the desktop popup, which is a separate window from the
-   * calendar: it has no event editor to open or create in.
+   * calendar: it has no event editor to open, and creates one from text.
    */
   hasCalendar: boolean;
   onNavigate: (view: CommandBarView) => void;
@@ -86,21 +86,25 @@ export function CommandBarRoot({
             <span>{action.label}</span>
           </CommandItem>
         ))}
-        {hasCalendar && (
-          <CommandItem
-            onSelect={() => {
+        <CommandItem
+          onSelect={() => {
+            if (hasCalendar) {
               setCommandBarOpen(false);
               requestCreateEvent();
-            }}
-            value="Create event"
-          >
-            <CalendarPlusIcon className="text-muted-foreground" />
-            <span>Create event</span>
+            } else {
+              onNavigate("create-event");
+            }
+          }}
+          value="Create event"
+        >
+          <CalendarPlusIcon className="text-muted-foreground" />
+          <span>Create event</span>
+          {hasCalendar && (
             <CommandShortcut>
               <Kbd>C</Kbd>
             </CommandShortcut>
-          </CommandItem>
-        )}
+          )}
+        </CommandItem>
       </CommandGroup>
     </>
   );

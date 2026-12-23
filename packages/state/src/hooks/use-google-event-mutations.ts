@@ -52,6 +52,8 @@ export type UpdateGoogleEventVariables = UpdateGoogleEventInput &
     optimistic?: boolean;
   };
 
+export const EVENT_CREATE_KEY = ["google-events", "create"] as const;
+
 export function useGoogleEventMutations() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
@@ -151,6 +153,7 @@ export function createGoogleEventMutationOptions(
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
   return {
+    mutationKey: EVENT_CREATE_KEY,
     networkMode: HELD_WRITE_NETWORK_MODE,
     mutationFn: async ({
       failureMessage: _failureMessage,

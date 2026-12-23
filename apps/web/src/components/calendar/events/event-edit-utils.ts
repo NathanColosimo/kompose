@@ -2,6 +2,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
 import {
@@ -199,7 +200,10 @@ export function eventForScope({
 }
 
 /** The same time or date range in the editor and the drop's scope question. */
-export function eventWhen({ start, end }: GoogleEvent, timeZone: string) {
+export function eventWhen(
+  { start, end }: Pick<GoogleEvent, "end" | "start">,
+  timeZone: string
+) {
   if (start?.date) {
     const first = Temporal.PlainDate.from(start.date);
     // Google's all-day end date is exclusive.
@@ -237,6 +241,21 @@ export function eventStartDay(
   return start?.dateTime
     ? isoStringToZonedDateTime(start.dateTime, timeZone).toPlainDate()
     : null;
+}
+
+/** When a new event is, and how it repeats, in words. */
+export function newEventWords(
+  event: Pick<GoogleEvent, "end" | "recurrence" | "start">,
+  timeZone: string
+) {
+  return {
+    repeat: describeEventRecurrence({
+      rules: event.recurrence,
+      start: eventStartDay(event.start, timeZone) ?? undefined,
+      timeZone,
+    }),
+    when: eventWhen(event, timeZone),
+  };
 }
 
 /** A day move would be lost when Entire series keeps the first event's date. */

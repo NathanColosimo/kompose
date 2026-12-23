@@ -172,12 +172,13 @@ function daysInARow({ recurrence: repeat, spans, startTime }: ParsedTask) {
 }
 
 /**
- * Apply event conventions to the model's spans before removing chips.
+ * Apply event conventions to the model's spans before removing chips. A time
+ * alone is on the slot's day, or without one the next time it comes.
  * Taking off a repeat must leave the start day it supplied.
  */
 export function readOnDay(
   read: ParsedTask,
-  slot: Pick<EventTimes, "startDate" | "startTime">,
+  slot: Partial<Pick<EventTimes, "startDate">> & Pick<EventTimes, "startTime">,
   now: Temporal.ZonedDateTime
 ): ParsedTask {
   const { text } = read;

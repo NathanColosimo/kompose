@@ -1,3 +1,7 @@
+import {
+  DEFAULT_END_TIME,
+  DEFAULT_START_TIME,
+} from "@kompose/state/google-event-times";
 import { formatDayLabel, moveEventStart } from "@kompose/state/temporal-utils";
 import { Switch } from "react-native";
 import type { Temporal } from "temporal-polyfill";
@@ -5,10 +9,6 @@ import type {
   EventDraft,
   EventPicker,
 } from "@/components/calendar/calendar-editor-types";
-import {
-  DEFAULT_END_TIME,
-  DEFAULT_START_TIME,
-} from "@/components/calendar/event-times";
 import { DayPicker } from "@/components/form/day-picker";
 import {
   animateFormLayout,

@@ -1,3 +1,4 @@
+import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import type { CreateTaskInput } from "@kompose/api/routers/task/contract";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
@@ -19,7 +20,10 @@ import {
 import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { MouseEvent } from "react";
+import type { Temporal } from "temporal-polyfill";
+import { newEventWords } from "@/components/calendar/events/event-edit-utils";
 import { Button } from "@/components/ui/button";
+import type { Added } from "@/hooks/use-last-add";
 import { cn } from "@/lib/utils";
 
 const CARD =
@@ -87,20 +91,11 @@ export function FailedSaveNotice({
   );
 }
 
-/** What the command bar just added, and where to find it. */
-export function AddedNotice({
-  className,
-  onOpen,
-  savedId,
-  task: { dueDate, recurrence, startDate, startTime, title },
-}: {
-  className?: string;
-  onOpen: (request: CommandBarTaskOpenRequest) => void;
-  savedId: string | undefined;
-  task: CreateTaskInput;
-}) {
-  const today = useAtomValue(todayPlainDateAtom);
-  const timeZone = useAtomValue(timezoneAtom);
+function addedTask(
+  { dueDate, recurrence, startDate, startTime, title }: CreateTaskInput,
+  today: Temporal.PlainDate,
+  timeZone: string
+) {
   let Icon = InboxIcon;
   let where = "Inbox";
   if (startDate && startTime) {
@@ -113,6 +108,38 @@ export function AddedNotice({
     Icon = CalendarClockIcon;
     where = formatDayLabel(startDate, today);
   }
+  return {
+    facts: [
+      where,
+      recurrence && getTaskRecurrenceDisplayText(recurrence),
+      dueDate && `Due ${formatDayLabel(dueDate, today)}`,
+    ],
+    Icon,
+    title,
+  };
+}
+
+function addedEvent(event: CreateEventInput["event"], timeZone: string) {
+  const { repeat, when } = newEventWords(event, timeZone);
+  return { facts: [when, repeat], Icon: CalendarIcon, title: event.summary };
+}
+
+/** What the command bar just added, and where to find it. */
+export function AddedNotice({
+  added,
+  className,
+  onOpen,
+}: {
+  added: Added;
+  className?: string;
+  onOpen: (request: CommandBarTaskOpenRequest) => void;
+}) {
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+  const { facts, Icon, title } =
+    added.kind === "task"
+      ? addedTask(added.task, today, timeZone)
+      : addedEvent(added.event, timeZone);
   return (
     // Fades in, so an add that fails at once doesn't first flash as added.
     <div
@@ -128,12 +155,12 @@ export function AddedNotice({
         </p>
         <p className="text-muted-foreground flex items-center gap-1.5">
           <Icon className="size-3.5 shrink-0" />
-          {where}
-          {recurrence && ` · ${getTaskRecurrenceDisplayText(recurrence)}`}
-          {dueDate && ` · Due ${formatDayLabel(dueDate, today)}`}
+          {facts.filter(Boolean).join(" · ")}
         </p>
       </div>
-      <OpenAddedTask id={savedId} onOpen={onOpen} />
+      {added.kind === "task" && (
+        <OpenAddedTask id={added.savedId} onOpen={onOpen} />
+      )}
     </div>
   );
 }

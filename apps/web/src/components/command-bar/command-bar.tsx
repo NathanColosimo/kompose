@@ -19,7 +19,7 @@ import { selectLocalTask } from "./command-bar-search-tasks";
 /** The bar, and under it what it added, until the next letter. */
 function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
   const [seenAt, setSeenAt] = useState(Date.now);
-  const added = useLastAdd(seenAt);
+  const last = useLastAdd(seenAt);
   const store = useStore();
   const pathname = usePathname();
   const { push } = useRouter();
@@ -27,16 +27,15 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
     <div className="group/bar min-w-0" onInput={() => setSeenAt(Date.now())}>
       <CommandBarContent className="h-auto" onRequestClose={onRequestClose} />
       <div aria-live="polite">
-        {added && (
+        {last && (
           <AddedNotice
+            added={last.added}
             // As on the desktop, only under an empty bar.
             className="hidden rounded-none border-x-0 border-b-0 shadow-none group-has-[input:placeholder-shown]/bar:flex"
-            key={added.addedAt}
+            key={last.addedAt}
             onOpen={(request) =>
               selectLocalTask(store, request, pathname, push)
             }
-            savedId={added.savedId}
-            task={added.task}
           />
         )}
       </div>

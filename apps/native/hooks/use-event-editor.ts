@@ -31,7 +31,7 @@ import {
   repeatChanged,
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import { draftTimes, withEditedTime } from "@kompose/state/google-event-times";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
@@ -51,7 +51,7 @@ import type {
   EventDraft,
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
-import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
+import { withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
 import { useAskFailedAdd } from "@/lib/failed-add";
