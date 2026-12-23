@@ -37,7 +37,8 @@ export function usePager() {
   // Safari takes half a second for the rest of the way, and the next swipe
   // would find no page.
   const [nearSlot, setNearSlot] = useState(FIRST_SLOT);
-  const drawsAround = useDeferredValue(isPhone, false);
+  // Late only to a phone: on a wide window more pages would stand in a pile.
+  const drawsAround = useDeferredValue(isPhone, false) && isPhone;
   const around = drawsAround ? PAGES_AROUND : 0;
   const pages = Array.from({ length: 2 * around + 1 }, (_, index) => {
     const pageSlot = (drawsAround ? nearSlot : slot) - around + index;
