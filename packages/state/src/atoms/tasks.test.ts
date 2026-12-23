@@ -10,7 +10,7 @@ import { getTagTaskSections } from "../hooks/use-tag-task-sections";
 import { getTaskSections } from "../hooks/use-task-sections";
 import { steadyTasks, TASKS_QUERY_KEY } from "./tasks";
 
-test("an edited task keeps its place in the open list, and leaves it at once", async () => {
+test("an edited task keeps its place in the open list, leaves it at once, and Undo returns it there", async () => {
   const store = createStore();
   const client = new QueryClient();
   store.set(queryClientAtom, client);
@@ -52,10 +52,14 @@ test("an edited task keeps its place in the open list, and leaves it at once", a
     task("Eggs", 5, { startDate: today }),
     task("Grapes", 4),
   ]);
-  const changed = new Promise<void>((resolve) => {
-    store.sub(steadyTasksAtom, resolve);
-  });
-  client.setQueryData(TASKS_QUERY_KEY, [
+  let onChange: (() => void) | undefined;
+  store.sub(steadyTasksAtom, () => onChange?.());
+  const change = (tasks: Task[]) =>
+    new Promise<void>((resolve) => {
+      onChange = resolve;
+      client.setQueryData(TASKS_QUERY_KEY, tasks);
+    });
+  await change([
     task("Apples", 9),
     task("Bread", 10, { startDate: today }),
     task("Cheese, blue", 11),
@@ -64,18 +68,21 @@ test("an edited task keeps its place in the open list, and leaves it at once", a
     task("Figs", 14),
     task("Grapes", 15, { status: "done" }),
   ]);
-  await changed;
   expect(lists()).toEqual({
     inbox: ["Figs", "Eggs", "Apples", "Cheese, blue", "Dates"],
     home: ["Bread", "Figs", "Eggs", "Apples", "Cheese, blue"],
   });
 
-  store.set(listAtom, "today");
-  expect(lists().inbox).toEqual([
-    "Figs",
-    "Eggs",
-    "Dates",
-    "Cheese, blue",
-    "Apples",
+  // Undo brings back the day taken off, and a deleted task.
+  await change([task("Apples", 9), task("Bread", 16)]);
+  await change([
+    task("Apples", 9),
+    task("Bread", 16),
+    task("Cheese, blue", 11),
+    task("Dates", 12),
   ]);
+  expect(lists().inbox).toEqual(["Apples", "Bread", "Cheese, blue", "Dates"]);
+
+  store.set(listAtom, "today");
+  expect(lists().inbox).toEqual(["Bread", "Dates", "Cheese, blue", "Apples"]);
 });
