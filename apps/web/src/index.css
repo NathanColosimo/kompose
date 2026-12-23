@@ -387,6 +387,9 @@ body:has(> .phone-sheet, > * > .phone-sheet) {
       top: 0;
       bottom: auto !important;
     }
+    & [data-sonner-toast][data-styled="false"] {
+      align-items: start !important;
+    }
   }
 }
 

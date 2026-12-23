@@ -10,9 +10,13 @@ import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { isPhoneAtom } from "@/state/sidebar";
 
-/** Sonner's own styles are in no layer, so what differs is `!important`. */
+/**
+ * Sonner's own styles are in no layer, so what differs is `!important`. It
+ * keeps the height a notice came with, so one that's opened grows out of it:
+ * upwards from the bottom.
+ */
 const NOTICE =
-  "[&_button]:tap-row [-webkit-app-region:no-drag] sm:max-w-full sm:data-[styled=true]:w-fit! data-[styled=true]:min-h-9 phone:data-[styled=true]:min-h-12 data-[styled=true]:gap-2! data-[styled=true]:py-0.5! data-[styled=true]:pr-3! data-[styled=true]:pl-3! data-[styled=true]:text-xs! data-[styled=true]:has-[button]:pr-1! data-[expanded=true]:pointer-events-auto! data-[expanded=true]:opacity-100!";
+  "data-[y-position=bottom]:data-[styled=false]:flex data-[y-position=bottom]:data-[styled=false]:items-end [&_button]:tap-row [-webkit-app-region:no-drag] sm:max-w-full sm:data-[styled=true]:w-fit! data-[styled=true]:min-h-9 phone:data-[styled=true]:min-h-12 data-[styled=true]:gap-2! data-[styled=true]:py-0.5! data-[styled=true]:pr-3! data-[styled=true]:pl-3! data-[styled=true]:text-xs! data-[styled=true]:has-[button]:pr-1! data-[expanded=true]:pointer-events-auto! data-[expanded=true]:opacity-100!";
 
 /**
  * In the app's header, left of its search field: the one place no editor opens
