@@ -12,6 +12,15 @@ export function useGiveFocusBack() {
   const rememberOutside = (event: FocusEvent<HTMLElement>) => {
     const other = event.relatedTarget;
     if (other instanceof HTMLElement && !event.currentTarget.contains(other)) {
+      // A list or an editor that closes for the dialog leaves only the button
+      // that opened it.
+      const box = other.closest('[data-slot="popover-content"]');
+      const button =
+        box &&
+        document.querySelector<HTMLElement>(`[aria-controls="${box.id}"]`);
+      if (button) {
+        cameFrom.current.push(button);
+      }
       cameFrom.current.push(other);
     }
   };
