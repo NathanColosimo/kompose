@@ -41,7 +41,7 @@ export function FailedSaveNotice({
   return (
     <div
       className={cn(
-        "bg-popover text-popover-foreground phone:min-h-12 flex min-h-9 w-full items-center gap-1 rounded-md border py-0.5 pr-1 pl-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag]",
+        "bg-popover text-popover-foreground phone:min-h-12 flex min-h-9 w-full min-w-0 items-center gap-1 rounded-md border py-0.5 pr-1 pl-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag]",
         isOpen && "flex-wrap justify-end gap-y-2 pb-1",
         isWhole && "rounded-lg p-4 text-sm"
       )}
