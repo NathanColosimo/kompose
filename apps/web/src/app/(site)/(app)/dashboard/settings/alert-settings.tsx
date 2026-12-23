@@ -35,7 +35,7 @@ export function AlertSettings() {
 
   return (
     <SettingsSection
-      description="A notification when a task starts, and before an event at the reminders it has in Google Calendar."
+      description="A notification when a task starts, and before events on the calendars you show, at their reminders in Google Calendar."
       title="Alerts"
     >
       <label className="flex items-center gap-3 px-4 py-3" htmlFor="alerts">
