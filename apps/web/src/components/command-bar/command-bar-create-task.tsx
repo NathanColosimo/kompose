@@ -186,7 +186,8 @@ export function CommandBarCreateTask({
   const smartClassName = smartFieldClassName(magic.parse);
   const [resolving, startResolving] = useTransition();
 
-  const isValid = text !== "";
+  // A tag just picked is no task yet: a second Enter would add "#Home".
+  const isValid = text !== "" && tags.every(({ name }) => text !== `#${name}`);
 
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
@@ -243,10 +244,6 @@ export function CommandBarCreateTask({
     });
   };
 
-  // Keep the command item value stable across async parsing so cmdk does not
-  // drop selection when the preview label changes.
-  const createItemValue = text || "create-task";
-
   return (
     <>
       {!isValid && matchingTags.length === 0 && (
@@ -272,12 +269,12 @@ export function CommandBarCreateTask({
 
       {isValid && (
         <CommandGroup heading="Create task">
-          <CommandItem onSelect={handleCreate} value={createItemValue}>
+          {/* The value is what's typed, not the title: cmdk would drop the
+              selection when the parse changes it. */}
+          <CommandItem onSelect={handleCreate} value={text}>
             <CheckIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate font-medium">
-                {title || "New task from link"}
-              </span>
+              <span className="truncate font-medium">{title}</span>
               {parsed.description && (
                 <span
                   className={cn(
