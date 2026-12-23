@@ -372,7 +372,19 @@ describe("whole days and ranges", () => {
   });
 
   test.each([
+    ["[T:work] [S:9-5 monday to friday]", 480, "MO,TU,WE,TH,FR"],
+    ["[T:work] [S:9-5 friday to monday]", 480, "MO,FR,SA,SU"],
+    ["[T:shift] [R:10pm-6am mon-thu]", 480, "MO,TU,WE,TH"],
+    ["[T:camp] [S:9am-3pm mon to wed next week]", 360, "MO,TU,WE"],
+  ])("%s has its hours on each of the days", (marked, minutes, days) => {
+    const { durationMinutes, recurrence } = fields(marked);
+    expect(recurrence?.freq === "WEEKLY" && recurrence.byDay.join()).toBe(days);
+    expect(durationMinutes).toBe(minutes);
+  });
+
+  test.each([
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
+    ["[T:shift] [S:10pm-6am friday to saturday]", "22:00:00", 480],
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
