@@ -159,11 +159,10 @@ function describeChange(
     isOnly && startTime
       ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
       : "";
-  const due = isOnly
-    ? `it was due ${dueDate && dayLabel(dueDate, today)}`
-    : "those past their due date";
   return {
-    detail: isStillToday ? `Still in Today: ${due}` : undefined,
+    detail: isStillToday
+      ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
+      : undefined,
     message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
   };
 }
@@ -186,13 +185,18 @@ export function describeAction(
     describeChange(task, what, Boolean(only), today)
   );
   const [first, ...others] = words;
+  const staying = words.filter(({ detail }) => detail).length;
+  const stillToday =
+    staying === 0
+      ? undefined
+      : `${staying} still in Today: past ${staying === 1 ? "its" : "their"} due date`;
   const subtasks = all.length - tasks.length;
   const withSubtasks =
     subtasks === 0
       ? undefined
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
-    detail: words.find(({ detail }) => detail)?.detail ?? withSubtasks,
+    detail: (only ? first?.detail : stillToday) ?? withSubtasks,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message
