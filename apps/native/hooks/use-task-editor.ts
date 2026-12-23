@@ -9,6 +9,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { URL_REGEX } from "@kompose/state/link-meta-utils";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
@@ -25,7 +26,10 @@ import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
+  /** The text in "Add a link". */
+  typedLink: string;
 }
+
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
@@ -37,6 +41,7 @@ export function newTaskDraft(
     recurrence: null,
     status: "todo",
     title: "",
+    typedLink: "",
   };
 }
 
@@ -52,7 +57,35 @@ export function draftFromTask(task: Task): TaskDraft {
     status: task.status,
     tagIds: task.tags.map((tag) => tag.id),
     title: task.title,
+    typedLink: "",
   };
+}
+
+/**
+ * An http(s) address the URL parser accepts too: the pattern alone lets
+ * through "https://host:abc", whose hostname the title fallback reads.
+ */
+export function isWebUrl(text: string): boolean {
+  if (!URL_REGEX.test(text)) {
+    return false;
+  }
+  try {
+    return new URL(text).hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The draft's links and, once it is an address, the one being typed. */
+export function linksWithTyped({ links, typedLink }: TaskDraft): LinkMeta[] {
+  const url = typedLink.trim();
+  if (!isWebUrl(url) || links.some((link) => link.url === url)) {
+    return links;
+  }
+  return [
+    ...links,
+    { fetchedAt: new Date().toISOString(), provider: "unknown", url },
+  ];
 }
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
@@ -60,7 +93,7 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
     description: draft.description.trim() || null,
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
-    links: draft.links,
+    links: linksWithTyped(draft),
     recurrence: draft.recurrence,
     startDate: draft.startDate,
     startTime: draft.startTime,
@@ -77,7 +110,8 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const previousTagIds = task.tags.map((tag) => tag.id);
   const hasChanges =
     hasCoreFieldChanges ||
-    JSON.stringify(task.links ?? []) !== JSON.stringify(draft.links) ||
+    JSON.stringify(task.links ?? []) !==
+      JSON.stringify(linksWithTyped(draft)) ||
     !taskRecurrenceEquals(task.recurrence, draft.recurrence) ||
     haveTaskTagIdsChanged(previousTagIds, draft.tagIds);
   return {

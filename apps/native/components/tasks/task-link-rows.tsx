@@ -5,7 +5,6 @@ import {
   getLinkDurationMinutes,
   getLinkWordCount,
   getProviderLabel,
-  URL_REGEX,
 } from "@kompose/state/link-meta-utils";
 import { Image } from "expo-image";
 import { Link2, X } from "lucide-react-native";
@@ -22,24 +21,10 @@ import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
-import { useKeptCaret, useKeptState } from "@/hooks/use-kept-state";
+import { useKeptCaret } from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
+import { isWebUrl, linksWithTyped } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
-
-/**
- * An http(s) address the URL parser accepts too: the pattern alone lets
- * through "https://host:abc", whose hostname the title fallback reads.
- */
-function isWebUrl(text: string): boolean {
-  if (!URL_REGEX.test(text)) {
-    return false;
-  }
-  try {
-    return new URL(text).hostname.length > 0;
-  } catch {
-    return false;
-  }
-}
 
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
   const providerLabel = getProviderLabel(meta.provider);
@@ -97,37 +82,33 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
 }
 
 export function TaskLinkRows({
-  links,
+  draft,
   updateDraft,
 }: {
-  links: LinkMeta[];
+  draft: TaskDraft;
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
+  const { links, typedLink } = draft;
   const { parseLink } = useTaskMutations();
-  const [input, setInput] = useKeptState("link", "");
   const field = React.useRef<TextInputInstance>(null);
-  const caret = useKeptCaret("link", field, { onBlur: () => addLink(input) });
+  const caret = useKeptCaret("link", field, { onBlur: addLink });
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
 
-  function addLink(raw: string) {
-    const url = raw.trim();
+  function addLink() {
+    const url = typedLink.trim();
     if (!isWebUrl(url)) {
       return;
     }
-    setInput("");
+    updateDraft((current) => ({
+      ...current,
+      links: linksWithTyped(current),
+      typedLink: "",
+    }));
     if (links.some((link) => link.url === url)) {
       return;
     }
     const isFirstLink = links.length === 0;
-    // A placeholder goes in at once, so the link survives a quick save.
-    updateDraft((current) => ({
-      ...current,
-      links: dedupeLinks([
-        ...current.links,
-        { fetchedAt: new Date().toISOString(), provider: "unknown", url },
-      ]),
-    }));
     // mutate()'s onSuccess fires only for the latest call, so a second link
     // would leave the first a placeholder. A failed parse keeps it too.
     parseLink
@@ -181,14 +162,16 @@ export function TaskLinkRows({
           autoCorrect={false}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
-          onChangeText={setInput}
-          onSubmitEditing={() => addLink(input)}
+          onChangeText={(text) =>
+            updateDraft((current) => ({ ...current, typedLink: text }))
+          }
+          onSubmitEditing={addLink}
           placeholder="Add a link"
           placeholderTextColor={placeholderColor}
           ref={field}
           returnKeyType="done"
           style={{ color: textColor }}
-          value={input}
+          value={typedLink}
           {...caret.props}
         />
       </FormItem>
