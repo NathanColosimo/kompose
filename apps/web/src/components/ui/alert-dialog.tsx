@@ -42,16 +42,27 @@ function AlertDialogOverlay({
 }
 
 /**
- * For the `onOpenAutoFocus` of a question about just what was asked for, like
- * "Delete event?": Enter says yes. Radix's own start is on Cancel, for a
- * question about something else that would be lost.
+ * For the content of a question about just what was asked for, like "Delete
+ * event?": Enter presses its action. The focus is on the question itself, so
+ * a title typed on at that moment, with a space in it, presses nothing. Other
+ * questions start on Cancel, as something you didn't mention would be lost.
  */
-function startOnAction(event: Event) {
-  event.preventDefault();
-  (event.currentTarget as HTMLElement)
-    .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')
-    ?.focus();
-}
+const enterAgrees = {
+  onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+    const isOnQuestion = event.target === event.currentTarget;
+    // An Enter still held from the button that asked isn't an answer.
+    if (event.key === "Enter" && isOnQuestion && !event.repeat) {
+      event.preventDefault();
+      event.currentTarget
+        .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')
+        ?.click();
+    }
+  },
+  onOpenAutoFocus(event: Event) {
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).focus();
+  },
+};
 
 function AlertDialogContent({
   className,
@@ -168,12 +179,6 @@ function AlertDialogAction({
       <AlertDialogPrimitive.Action
         className={cn(className)}
         data-slot="alert-dialog-action"
-        onKeyDown={(event) => {
-          // An Enter still held from the button that asked isn't an answer.
-          if (event.repeat) {
-            event.preventDefault();
-          }
-        }}
         {...props}
       />
     </Button>
@@ -211,5 +216,5 @@ export {
   AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
-  startOnAction,
+  enterAgrees,
 };
