@@ -1,19 +1,10 @@
 "use client";
 
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
-import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
-import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { useAtom, useAtomValue, useStore } from "jotai";
+import { useAtom, useStore } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { AddedNotice } from "@/components/failed-save-notice";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -29,6 +20,9 @@ import { selectLocalTask } from "./command-bar-search-tasks";
 function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
   const [seenAt, setSeenAt] = useState(Date.now);
   const added = useLastAdd(seenAt);
+  const store = useStore();
+  const pathname = usePathname();
+  const { push } = useRouter();
   return (
     <div className="group/bar min-w-0" onInput={() => setSeenAt(Date.now())}>
       <CommandBarContent className="h-auto" onRequestClose={onRequestClose} />
@@ -38,52 +32,15 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
             // As on the desktop, only under an empty bar.
             className="hidden rounded-none border-x-0 border-b-0 shadow-none group-has-[input:placeholder-shown]/bar:flex"
             key={added.addedAt}
+            onOpen={(request) =>
+              selectLocalTask(store, request, pathname, push)
+            }
+            savedId={added.savedId}
             task={added.task}
-          >
-            <OpenAddedTask id={added.savedId} />
-          </AddedNotice>
+          />
         )}
       </div>
     </div>
-  );
-}
-
-/**
- * Goes to the task and opens its editor. There once the task is saved, until
- * it's deleted.
- */
-function OpenAddedTask({ id }: { id: string | undefined }) {
-  const task = useAtomValue(tasksQueryAtom).data?.find(
-    (each) => each.id === id
-  );
-  const now = useAtomValue(nowZonedDateTimeAtom);
-  const timeZone = useAtomValue(timezoneAtom);
-  const today = useAtomValue(todayPlainDateAtom);
-  const store = useStore();
-  const pathname = usePathname();
-  const { push } = useRouter();
-  const destination =
-    task && deriveTaskPresentation(task, { now, timeZone, today }).destination;
-  const canOpen = destination && destination.kind !== "unmapped";
-  return (
-    <Button
-      className="transition-opacity disabled:opacity-0"
-      disabled={!canOpen}
-      onClick={() => {
-        if (canOpen) {
-          selectLocalTask(
-            store,
-            createCommandBarTaskOpenRequest({ destination, taskId: task.id }),
-            pathname,
-            push
-          );
-        }
-      }}
-      size="sm"
-      variant="outline"
-    >
-      Open
-    </Button>
   );
 }
 
