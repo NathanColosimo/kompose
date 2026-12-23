@@ -876,16 +876,15 @@ export function TaskCreateForm({
     return true;
   }
 
-  // The command bar opens over the new-task dialog, and its keys aren't for
-  // the form under it. A subtask's form can be in the bar itself.
-  const isUnderBar = useAtomValue(commandBarOpenAtom) && !parent;
+  const isBarOpen = useAtomValue(commandBarOpenAtom);
   useHotkeys(
     "mod+enter",
     (e) => {
       e.preventDefault();
       submit();
     },
-    { enabled: Boolean(onCreated) && !isUnderBar, enableOnFormTags: true },
+    // Not behind the command bar, where the key is meant for what's in it.
+    { enabled: Boolean(onCreated) && !isBarOpen, enableOnFormTags: true },
     [submit]
   );
   useImperativeHandle(submitRef, () => submit);
