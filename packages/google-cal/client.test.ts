@@ -240,6 +240,43 @@ describe("a weekly series from October, at eight in the evening", () => {
     });
   });
 
+  // The writes of a save from the moved meeting on, when one is refused.
+  const refused = async (write: "create" | "patch") => {
+    spyOn(console, "error").mockReturnValue();
+    spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+    const create = spyOn(Events.prototype, "create");
+    const patch = spyOn(Events.prototype, "patch");
+    const remove = spyOn(Events.prototype, "delete");
+    create.mockResolvedValue({ ...series, id: "new" });
+    patch.mockResolvedValue(series);
+    remove.mockResolvedValue(undefined);
+    spyOn(Events.prototype, write).mockRejectedValue(new Error("Forbidden"));
+    const google = makeGoogleCalendarService("test-token");
+    const saved = google.updateEvent(
+      "primary",
+      moved.id,
+      { summary: "Singing" },
+      "following",
+      moved
+    );
+    expect(await Effect.runPromise(Effect.isSuccess(saved))).toBe(false);
+    return {
+      changed: patch.mock.calls.map(([id]) => id),
+      deleted: remove.mock.calls.map(([id]) => id),
+    };
+  };
+
+  test("isn't touched when Google refuses the one that follows it", async () => {
+    expect(await refused("create")).toEqual({ changed: [], deleted: [] });
+  });
+
+  test("isn't doubled when Google refuses to end it", async () => {
+    expect(await refused("patch")).toEqual({
+      changed: ["series"],
+      deleted: ["new"],
+    });
+  });
+
   test("takes a new time on its own first day", async () => {
     // In UTC, as the apps send it: another date, and an hour off October's.
     const { patched } = await save("all", {
