@@ -345,7 +345,8 @@ describe("whole days and ranges", () => {
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
     ["[T:party] [S:fri 9pm-12]", "21:00:00", 180],
-  ])("%s happens once, across midnight", (marked, time, minutes) => {
+    ["[T:party] [R:friday till 2pm]", "14:00:00", null],
+  ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
       result.startDate,

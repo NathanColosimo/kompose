@@ -4,7 +4,6 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
-import { crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -277,9 +276,9 @@ export function oneOffRepeat(spans: Span[]) {
 }
 
 /**
- * Repeat spans that name one stretch of time and no repeat ("10:30pm til
- * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
- * ranges across midnight or days as repeats.
+ * A day repeats only with a word for it ("every", "weekly", "fridays"). The
+ * model also reads one day with an end as a repeat ("friday till 2pm",
+ * "10:30pm til 1am fri", "fri 6pm through sun 6pm").
  */
 function onceNotRepeat(spans: Span[]) {
   const when = oneOffRepeat(spans);
@@ -287,13 +286,12 @@ function onceNotRepeat(spans: Span[]) {
   if (!day) {
     return spans;
   }
-  const { phrase, tokens } = when;
-  const { lastDay } = phrase;
+  const { lastDay } = when.phrase;
   // "fri 7am through dec 18" still repeats until the 18th.
-  const stretch = lastDay
+  const once = lastDay
     ? lastDay.type === day.type
-    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
-  return stretch
+    : !hasWeekdayList(when.tokens);
+  return once
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
       )

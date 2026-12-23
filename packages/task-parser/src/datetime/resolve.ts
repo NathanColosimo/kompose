@@ -376,15 +376,6 @@ function timesOf({ allDay, end, noTime, part, time }: Phrase) {
   return { end: null, time: null };
 }
 
-/** Whether a phrase's time range ends past midnight ("10pm-1am"). */
-export function crossesMidnight(phrase: Phrase) {
-  if (!(phrase.time && phrase.end)) {
-    return false;
-  }
-  const { end, time } = rangeOf(phrase.time, phrase.end, phrase.part);
-  return Temporal.PlainTime.compare(end, time) <= 0;
-}
-
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */
 function clockOffset(phrase: Phrase, now: Temporal.ZonedDateTime): When | null {
   const day = phrase.day;
