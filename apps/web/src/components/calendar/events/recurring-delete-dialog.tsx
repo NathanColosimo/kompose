@@ -1,8 +1,10 @@
 "use client";
 
+import { hasGuestsToEmail } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
+  SendUpdates,
 } from "@kompose/google-cal/schema";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import {
@@ -12,6 +14,7 @@ import {
 import { atom, useAtom } from "jotai";
 import { useState } from "react";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import { EmailGuestsBox } from "./email-guests-box";
 
 const DELETE_FAILURE_MESSAGE = "Couldn't delete it. Try again.";
 
@@ -69,6 +72,8 @@ function DeleteScopeDialog({
   const { deleteEvent } = useGoogleEventMutations();
   // Deletes offer all three scopes.
   const [scope, setScope] = useState(target.defaultScope);
+  const [answer, setAnswer] = useState<SendUpdates>("all");
+  const sendUpdates = hasGuestsToEmail(event) ? answer : undefined;
   const { description, title } = SCOPE_DIALOG_COPY.deleteEvent;
 
   // A failure rejects, so the dialog stays open.
@@ -78,8 +83,8 @@ function DeleteScopeDialog({
       calendarId,
       eventId: event.id,
       failureMessage: DELETE_FAILURE_MESSAGE,
-
       scope,
+      sendUpdates,
     });
   };
 
@@ -96,6 +101,8 @@ function DeleteScopeDialog({
       pendingLabel="Deleting…"
       title={title}
       value={scope}
-    />
+    >
+      <EmailGuestsBox onValueChange={setAnswer} value={sendUpdates} />
+    </RecurrenceScopeDialog>
   );
 }

@@ -198,7 +198,13 @@ export const deleteEvent = Effect.fnUntraced(function* (
   yield* ensureGoogleEventEditable(currentEvent);
 
   yield* google
-    .deleteEvent(input.calendarId, input.eventId, input.scope, currentEvent)
+    .deleteEvent(
+      input.calendarId,
+      input.eventId,
+      input.scope,
+      currentEvent,
+      input.sendUpdates
+    )
     .pipe(
       Effect.ensuring(
         invalidateGoogleCalendarEvents({

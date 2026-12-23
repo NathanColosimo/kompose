@@ -660,7 +660,7 @@ interface EventEditDialogState {
 }
 
 type EventEditDialogAction =
-  | { type: "open-simple-delete" }
+  | { type: "open-simple-delete"; event: GoogleEvent }
   | { type: "set-simple-delete-open"; value: boolean }
   | {
       type: "open-scope-dialog";
@@ -684,7 +684,11 @@ function eventEditDialogReducer(
 ): EventEditDialogState {
   switch (action.type) {
     case "open-simple-delete":
-      return { ...state, simpleDeleteConfirmOpen: true };
+      return {
+        ...state,
+        sendUpdates: hasGuestsToEmail(action.event) ? "all" : undefined,
+        simpleDeleteConfirmOpen: true,
+      };
     case "set-simple-delete-open":
       return { ...state, simpleDeleteConfirmOpen: action.value };
     case "open-scope-dialog":
@@ -917,7 +921,7 @@ export function EventEditPopover({
         },
       }));
     } else {
-      dispatchDialog({ type: "open-simple-delete" });
+      dispatchDialog({ type: "open-simple-delete", event });
     }
   }, [
     accountId,
@@ -937,9 +941,10 @@ export function EventEditPopover({
       calendarId,
       eventId: event.id,
       scope: "this",
+      sendUpdates,
     });
     dispatchDialog({ type: "set-simple-delete-open", value: false });
-  }, [accountId, calendarId, deleteEvent, event]);
+  }, [accountId, calendarId, deleteEvent, event, sendUpdates]);
 
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
@@ -1222,6 +1227,12 @@ export function EventEditPopover({
               This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <EmailGuestsBox
+            onValueChange={(value) =>
+              dispatchDialog({ type: "set-send-updates", value })
+            }
+            value={sendUpdates}
+          />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmSimpleDelete}>

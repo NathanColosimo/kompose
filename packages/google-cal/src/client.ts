@@ -231,7 +231,8 @@ export interface GoogleCalendarService {
     calendarId: string,
     eventId: string,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    sendUpdates?: SendUpdates
   ) => Effect.Effect<void, GoogleApiError | GoogleCalendarZodError>;
   readonly getCalendar: (
     calendarId: string
@@ -911,7 +912,11 @@ export function makeGoogleCalendarService(
     );
   };
 
-  const deleteEventFollowing = (calendarId: string, currentEvent: Event) =>
+  const deleteEventFollowing = (
+    calendarId: string,
+    currentEvent: Event,
+    sendUpdates: SendUpdates | undefined
+  ) =>
     Effect.gen(function* () {
       yield* requireRecurringEvent(currentEvent);
       const master = yield* getMasterRecurrence(calendarId, currentEvent);
@@ -953,6 +958,7 @@ export function makeGoogleCalendarService(
               recurrence: truncatedRecurrence,
             }),
             calendarId,
+            sendUpdates,
           }),
         catch: (cause) => new GoogleApiError({ cause }),
       });
@@ -962,7 +968,8 @@ export function makeGoogleCalendarService(
     calendarId: string,
     eventId: string,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    sendUpdates?: SendUpdates
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan("eventId", eventId);
@@ -975,6 +982,7 @@ export function makeGoogleCalendarService(
           try: () =>
             client.calendars.events.patch(eventId, {
               calendarId,
+              sendUpdates,
               status: "cancelled",
             }),
           catch: (cause) => new GoogleApiError({ cause }),
@@ -984,12 +992,16 @@ export function makeGoogleCalendarService(
           try: () =>
             client.calendars.events.delete(
               currentEvent.recurringEventId || eventId,
-              { calendarId }
+              { calendarId, sendUpdates }
             ),
           catch: (cause) => new GoogleApiError({ cause }),
         }).pipe(Effect.asVoid);
       case "following":
-        return yield* deleteEventFollowing(calendarId, currentEvent);
+        return yield* deleteEventFollowing(
+          calendarId,
+          currentEvent,
+          sendUpdates
+        );
       default:
         return yield* Effect.fail(
           new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
