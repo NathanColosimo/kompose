@@ -134,6 +134,24 @@ test("a request its caller stops fails with the caller's reason, not as a lost c
   expect(failure).toBe(caller.signal.reason);
 });
 
+test("a request can still be stopped while its answer is read", async () => {
+  let signal: AbortSignal | null | undefined;
+  const fetch = withTimeLimit((_url, init) => {
+    signal = init.signal;
+    const body = new ReadableStream({
+      start: (line) =>
+        signal?.addEventListener("abort", () => line.error(signal?.reason)),
+    });
+    return Promise.resolve(new Response(body));
+  });
+  const caller = new AbortController();
+  const done = fetch(TASKS_URL, { signal: caller.signal });
+  await pass(5);
+  caller.abort(new Error("stopped"));
+  expect(signal?.aborted).toBe(true);
+  await expect(done).rejects.toBe(caller.signal.reason);
+});
+
 test("a request already stopped by its caller is never sent", async () => {
   const send = vi.fn(() => Promise.resolve(new Response("[]")));
   const signal = AbortSignal.abort();
