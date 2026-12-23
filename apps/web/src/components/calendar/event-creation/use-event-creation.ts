@@ -152,7 +152,7 @@ export function useEventCreationState(): EventCreationContextValue {
 
   const onSlotLeave = useCallback(() => {
     setState((prev) => {
-      if (prev.isCreating) {
+      if (prev.isCreating || !prev.hoverDateTime) {
         return prev;
       }
       return { ...prev, hoverDateTime: null };

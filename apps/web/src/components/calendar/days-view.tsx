@@ -303,6 +303,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
           // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
           data-hours-scroller=""
+          // They move under a still mouse, and it's over another time then.
+          onScroll={actions.onSlotLeave}
           ref={scrollRef}
         >
           <div className="relative flex w-full">
