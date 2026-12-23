@@ -200,16 +200,22 @@ export function formatTimeRange(
   return `${startText} – ${endParts.text}`;
 }
 
-/** A start alone, as short as it reads on its own: "9 AM", "9:30 AM". */
+/** A start alone, as short as it reads on its own: "9 AM", "9:30 AM", "09:00". */
 export function formatStart(
   time: Temporal.ZonedDateTime,
   locale?: string
 ): string {
+  const { epochMilliseconds, minute, timeZoneId: timeZone } = time;
+  const hourAlone = dateTimeFormat(locale, { hour: "numeric", timeZone });
+  // On a 24-hour clock it would be only a number: "14 Standup".
+  if (minute === 0 && hourAlone.resolvedOptions().hour12) {
+    return hourAlone.format(epochMilliseconds);
+  }
   return dateTimeFormat(locale, {
     hour: "numeric",
-    minute: time.minute === 0 ? undefined : "2-digit",
-    timeZone: time.timeZoneId,
-  }).format(time.epochMilliseconds);
+    minute: "2-digit",
+    timeZone,
+  }).format(epochMilliseconds);
 }
 
 /**

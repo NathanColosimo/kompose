@@ -7,6 +7,7 @@ import {
   formatDuration,
   formatEventWhen,
   formatScheduledAt,
+  formatStart,
   formatTimeRange,
   moveEventStart,
   nearestSlotMinutes,
@@ -63,6 +64,15 @@ describe("formatTimeRange", () => {
       ["Nov 8", "5 PM"]
     );
   });
+});
+
+test("a start keeps its minutes on the hour where there's no AM or PM", () => {
+  const start = (time: string, locale: string) =>
+    formatStart(at(`2026-11-07T${time}`), locale).replace(/\s/gu, " ");
+  expect(start("13:00", "en-US")).toBe("1 PM");
+  expect(start("13:30", "en-US")).toBe("1:30 PM");
+  expect(start("13:00", "de-DE")).toBe("13:00");
+  expect(start("13:00", "en-GB")).toBe("13:00");
 });
 
 describe("formatTimeRange edge cases", () => {
