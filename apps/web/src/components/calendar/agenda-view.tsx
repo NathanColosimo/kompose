@@ -119,10 +119,10 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [store, topDayAtom]
   );
 
-  // A list from today opens with now halfway down, or higher while the day
-  // hasn't filled that much, and again once its events are in, unless it was
-  // scrolled meanwhile. Today, pressed on it, goes back there. The request
-  // is the hours grid's too, so it's consumed here.
+  // A list from today opens with now halfway down, or lower to show no more
+  // than today, and again once its events are in, unless it was scrolled
+  // meanwhile. Today, pressed on it, goes back there. The request is the
+  // hours grid's too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLLIElement>(null);
   const openedAt = useRef<number | null>(0);
@@ -131,13 +131,27 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
   useLayoutEffect(() => {
     const list = scrollRef.current;
-    if (
-      !(list && (scrollToNowRequested || list.scrollTop === openedAt.current))
-    ) {
+    if (!list) {
+      return;
+    }
+    // Within a pixel, as a zoomed page rounds the position after it's read.
+    const isWhereItOpened =
+      openedAt.current !== null &&
+      Math.abs(list.scrollTop - openedAt.current) < 1;
+    if (!(scrollToNowRequested || isWhereItOpened)) {
       return;
     }
     const now = start.equals(today) ? nowRef.current : null;
-    list.scrollTo({ top: now ? now.offsetTop - list.clientHeight / 2 : 0 });
+    const day = now?.closest("section");
+    list.scrollTo({
+      top:
+        now && day
+          ? Math.min(
+              now.offsetTop - list.clientHeight / 2,
+              day.offsetTop + day.offsetHeight - list.clientHeight
+            )
+          : 0,
+    });
     openedAt.current = isLoading ? list.scrollTop : null;
     setScrollToNowRequested(false);
   }, [isLoading, scrollToNowRequested, setScrollToNowRequested, start, today]);
@@ -166,7 +180,7 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
                 {heading.day.equals(today) ? (
                   <TodayRows nowRef={nowRef} rows={rows} timeZone={timeZone} />
                 ) : (
-                  <Rows rows={rows} timeZone={timeZone} />
+                  rows.map((row) => rowLine(row, timeZone))
                 )}
               </ul>
             ) : null}
@@ -182,13 +196,11 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
 }
 
-function Rows({ rows, timeZone }: { rows: ItemRow[]; timeZone: string }) {
-  return rows.map((row) => (
-    <li key={row.key}>
-      <DayItemRow row={row} timeZone={timeZone} />
-    </li>
-  ));
-}
+const rowLine = (row: ItemRow, timeZone: string) => (
+  <li key={row.key}>
+    <DayItemRow row={row} timeZone={timeZone} />
+  </li>
+);
 
 /** Today's items, with the time now between those that have begun and the rest. */
 function TodayRows({
@@ -206,19 +218,20 @@ function TodayRows({
       "segmentStart" in item &&
       Temporal.ZonedDateTime.compare(item.segmentStart, now) > 0
   );
-  const begun = next === -1 ? rows.length : next;
-  return (
-    <>
-      <Rows rows={rows.slice(0, begun)} timeZone={timeZone} />
-      <li className="flex items-center gap-2 px-3" ref={nowRef}>
-        <span className="bg-now text-now-foreground rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums">
-          {formatTime(now)}
-        </span>
-        <span aria-hidden className="bg-now h-0.5 flex-1" />
-      </li>
-      <Rows rows={rows.slice(begun)} timeZone={timeZone} />
-    </>
+  // One list with the line in it, so that an item keeps its row, and the
+  // editor open on it, when it begins.
+  const lines = rows.map((row) => rowLine(row, timeZone));
+  lines.splice(
+    next === -1 ? rows.length : next,
+    0,
+    <li className="flex items-center gap-2 px-3" key="now" ref={nowRef}>
+      <span className="bg-now text-now-foreground rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums">
+        {formatTime(now)}
+      </span>
+      <span aria-hidden className="bg-now h-0.5 flex-1" />
+    </li>
   );
+  return lines;
 }
 
 const shortDate = (day: Temporal.PlainDate, today: Temporal.PlainDate) =>
