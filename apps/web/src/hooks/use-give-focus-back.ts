@@ -25,7 +25,14 @@ export function useGiveFocusBack() {
       if (!document.activeElement?.closest('[data-slot="popover-content"]')) {
         cameFrom.current
           .findLast((element) => element.isConnected)
-          ?.focus({ preventScroll: true });
+          ?.focus({
+            // After a text field the browser draws a ring, also around a
+            // button that was tapped.
+            focusVisible: matchMedia("(pointer: coarse)").matches
+              ? false
+              : undefined,
+            preventScroll: true,
+          });
       }
       cameFrom.current = [];
     },
